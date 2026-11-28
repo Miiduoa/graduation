@@ -77,6 +77,13 @@ export function applyCampusWalkingSegmentAudits(
   audits: readonly CampusWalkingSegmentAudit[],
   now: number,
 ): CampusWalkingGraph | null {
+  // Serialized discovery candidates can outlive a schema revision. Reject
+  // malformed collections before dereferencing or iterating them, including
+  // sparse arrays (Array.some/map would silently skip their holes).
+  if (!candidates || typeof candidates !== 'object' || Array.isArray(candidates) ||
+      !candidates.graph || typeof candidates.graph !== 'object' || Array.isArray(candidates.graph) ||
+      !Array.isArray(candidates.nodes) || !Array.isArray(candidates.ways) ||
+      !Array.isArray(candidates.graph.nodes) || !Array.isArray(candidates.graph.edges)) return null;
   const base = utcMillis(candidates.osmBaseAt);
   if (!schoolId || candidates.graph.schoolId !== schoolId ||
       candidates.graph.osmBaseAt !== candidates.osmBaseAt || !Number.isFinite(now) ||
@@ -84,6 +91,11 @@ export function applyCampusWalkingSegmentAudits(
       candidates.graph.nodes.length > 2000 || candidates.graph.edges.length > 4000 ||
       candidates.nodes.length > 2000 || candidates.ways.length > 4000 ||
       !Array.isArray(audits) || audits.length > 4000) return null;
+  for (const rows of [candidates.nodes, candidates.ways, candidates.graph.nodes, candidates.graph.edges]) {
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+    }
+  }
   // A serialized candidate may have bypassed discovery's tag validation.
   // Reject the snapshot rather than interpreting missing or malformed tags as open.
   if (candidates.nodes.some(n => !validWalkingSourceTags(n.tags)) ||
