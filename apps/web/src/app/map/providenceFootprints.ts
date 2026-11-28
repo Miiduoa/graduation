@@ -275,7 +275,14 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
         primary.trim() !== expectedName) return false;
     return true;
   }
-  if (primary !== undefined) return primary.trim() === expectedName || primaryAlias === expectedName;
+  if (primary !== undefined) {
+    // Two explicit English labels must not contradict each other when no
+    // Chinese locale anchors the identity. An official primary alias alone
+    // cannot validate a different, unchecked name:en on the same way.
+    if (primaryAlias === expectedName && english !== undefined &&
+        englishAlias !== expectedName) return false;
+    return primary.trim() === expectedName || primaryAlias === expectedName;
+  }
   // Unnamed OSM ways remain supported, but an explicit English-only name
   // needs to be one of the independently checked official names.
   return english === undefined || englishAlias === expectedName;
