@@ -101,6 +101,8 @@ describe('Providence OSM building outlines', () => {
     for (const tags of [
       { name: 'Luking Library' },
       { name: ' LUKING LIBRARY ' },
+      { name: 'Luking Library', 'name:en': ' LUKING LIBRARY ' },
+      { name: 'Luking Library', 'name:en': 'Guixa Library', 'name:zh': '蓋夏圖書館' },
       { 'name:en': 'Luking Library' },
       { name: '蓋夏圖書館', 'name:en': 'Luking Library' },
       { name: 'Guixa Library', 'name:zh': '蓋夏圖書館' },
@@ -122,6 +124,8 @@ describe('Providence OSM building outlines', () => {
       { 'name:en': '' },
       { 'name:en': null },
       { name: 'Other Library', 'name:en': 'Luking Library' },
+      { name: 'Luking Library', 'name:en': 'Other Library' },
+      { name: 'Luking Library', 'name:en': '主顧樓' },
     ]) {
       expect(parseProvidenceOsmFootprints({
         elements: [way(255784049, library, { building: 'school', ...tags })],
