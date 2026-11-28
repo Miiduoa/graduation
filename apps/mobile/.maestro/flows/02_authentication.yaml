@@ -22,7 +22,7 @@ tags: [smoke, auth]
     id: maestro-emulator-login
 - tapOn:
     id: maestro-password
-- clearText
+- eraseText: 80
 - inputText: 'campus-test-1234' # gitleaks:allow public loopback emulator fixture
 - assertVisible:
     id: maestro-password

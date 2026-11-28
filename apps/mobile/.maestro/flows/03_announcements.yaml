@@ -20,11 +20,15 @@ tags: [smoke, announcements]
 - tapOn:
     id: announcement-search
 - inputText: 'Maestro'
-# Search already dismisses on Return; scrolling the results is the real next action.
+# iOS keeps the search keyboard up after inputText; the matching row sits
+# behind it, so the tap never opens 公告詳情. Dismissing the keyboard is the
+# same next action as pressing Search/Return.
+- hideKeyboard
 - scrollUntilVisible:
     element:
       text: 'Maestro 選課測試公告'
     direction: DOWN
+    centerElement: true
     timeout: 20000
 - tapOn: 'Maestro 選課測試公告'
 - extendedWaitUntil:
