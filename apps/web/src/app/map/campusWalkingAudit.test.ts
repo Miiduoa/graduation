@@ -31,6 +31,26 @@ const apply = (audits: readonly CampusWalkingSegmentAudit[]) =>
   applyCampusWalkingSegmentAudits(candidates(), 'fixture', audits, now)!;
 
 describe('trusted OSM walking segment audit bridge', () => {
+  it('rejects malformed serialized candidate collections without throwing', () => {
+    const valid = candidates();
+    const invalid: unknown[] = [null, {}, [], { ...valid, graph: null }, { ...valid, graph: [] }];
+    for (const rows of [null, undefined, {}, 'invalid', [null], [[]], new Array(1)]) {
+      invalid.push(
+        { ...valid, nodes: rows },
+        { ...valid, ways: rows },
+        { ...valid, graph: { ...valid.graph, nodes: rows } },
+        { ...valid, graph: { ...valid.graph, edges: rows } },
+      );
+    }
+    for (const candidate of invalid) {
+      expect(applyCampusWalkingSegmentAudits(
+        candidate as ReturnType<typeof candidates>, 'fixture', [audit()], now,
+      )).toBeNull();
+    }
+    const graph = applyCampusWalkingSegmentAudits(valid, 'fixture', [audit()], now)!;
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
   it('fails closed for malformed audit identities without hiding a competing review', () => {
     const valid = audit();
     const sparse = new Array<unknown>(2);
