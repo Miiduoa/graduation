@@ -125,6 +125,60 @@ describe('withRetry abort listener lifecycle', () => {
     expect(jest.getTimerCount()).toBe(timersBefore);
   });
 
+  it('uses the default retry count when maxRetries is explicitly undefined', async () => {
+    const fn = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('ok');
+    const result = withRetry(fn, { ...config, maxRetries: undefined });
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(result).resolves.toBe('ok');
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses default delay, backoff and jitter for explicitly undefined fields', async () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const onRetry = jest.fn();
+    const fn = jest.fn()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce('ok');
+    const result = withRetry(fn, {
+      baseDelayMs: undefined,
+      maxDelayMs: undefined,
+      exponentialBackoff: undefined,
+      jitter: undefined,
+      onRetry,
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(onRetry).toHaveBeenNthCalledWith(1, expect.any(Error), 1, 750);
+    await jest.advanceTimersByTimeAsync(750);
+    expect(onRetry).toHaveBeenNthCalledWith(2, expect.any(Error), 2, 1500);
+    await jest.advanceTimersByTimeAsync(1500);
+    await expect(result).resolves.toBe('ok');
+    expect(fn).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves an explicit zero retry count', async () => {
+    const fn = jest.fn().mockRejectedValue(new Error('network'));
+    const onRetry = jest.fn();
+    await expect(withRetry(fn, { ...config, maxRetries: 0, onRetry })).rejects.toThrow('network');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('preserves explicit zero delays and disabled backoff and jitter', async () => {
+    const onRetry = jest.fn();
+    const fn = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('ok');
+    const result = withRetry(fn, {
+      baseDelayMs: 0,
+      maxDelayMs: 0,
+      exponentialBackoff: false,
+      jitter: false,
+      onRetry,
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(result).resolves.toBe('ok');
+    expect(onRetry).toHaveBeenCalledWith(expect.any(Error), 1, 0);
+  });
+
   it('preserves retry behavior without an abort signal', async () => {
     const fn = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('ok');
     const result = withRetry(fn, config);
