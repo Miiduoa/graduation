@@ -171,7 +171,21 @@ export function applyCampusWalkingSegmentAudits(
     reviews.set(segment, audit);
   }
 
+  // Conflicting cached declarations of one physical segment must not be
+  // promoted by the same audit or poison otherwise valid neighboring routes.
+  // Quarantine every occurrence, including reversed and restricted duplicates.
+  const seenEdges = new Set<string>();
+  const duplicateEdges = new Set<string>();
+  for (const edge of candidates.graph.edges) {
+    if (!validRevision(edge.osmWayId) || !validRevision(edge.from) ||
+        !validRevision(edge.to) || edge.from === edge.to ||
+        !graphNodeIds.has(edge.from) || !graphNodeIds.has(edge.to)) return null;
+    const segment = unorderedKey(edge.osmWayId, edge.from, edge.to);
+    if (seenEdges.has(segment)) duplicateEdges.add(segment);
+    seenEdges.add(segment);
+  }
   const eligibleEdges = candidates.graph.edges.filter(edge => {
+    if (duplicateEdges.has(unorderedKey(edge.osmWayId, edge.from, edge.to))) return false;
     const way = ways.get(edge.osmWayId);
     return !way || !excludesWalkingWay(way.tags);
   });
