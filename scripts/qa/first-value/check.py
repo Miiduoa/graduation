@@ -5,6 +5,8 @@ import http.server
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -444,4 +446,14 @@ async def run():
 
 
 if __name__ == '__main__':
+    # The pinned first-value workflow cannot add a new step; keep the
+    # diagnostic suite on this existing check.py entry that CI already runs.
+    tests = subprocess.run(
+        [sys.executable, '-m', 'unittest', 'discover',
+         '-s', str(Path(__file__).resolve().parent),
+         '-p', 'test_failure_capture.py', '-v'],
+        check=False,
+    )
+    if tests.returncode:
+        raise SystemExit(tests.returncode)
     asyncio.run(run())
