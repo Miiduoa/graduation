@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppFrame } from './AppFrame';
+import { OfflineBanner } from './OfflineBanner';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({
@@ -24,7 +25,9 @@ it('keeps the current task and the skip destination when connectivity changes', 
   const field = screen.getByRole('textbox', { name: '尚未送出的內容' });
   field.focus();
   fireEvent(window, new Event('offline'));
-  expect(screen.getByRole('status').textContent).toContain('目前沒有網路連線');
+  const offlineNotice = screen.getByText('目前沒有網路連線，恢復連線後再試。');
+  expect(screen.getByRole('status')).toBe(offlineNotice);
+  expect(offlineNotice.getAttribute('aria-live')).toBe('polite');
   expect(document.activeElement).toBe(field);
   expect((field as HTMLInputElement).value).toBe('下週小組報告');
   expect(screen.getByRole('link', { name: '跳到主要內容' }).getAttribute('href')).toBe(
@@ -32,8 +35,40 @@ it('keeps the current task and the skip destination when connectivity changes', 
   );
   expect(screen.getByRole('main').id).toBe('today-content');
   fireEvent(window, new Event('online'));
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText('目前沒有網路連線，恢復連線後再試。')).toBeNull();
+  expect(screen.getByText('裝置已恢復網路連線，可以再試一次。')).toBe(offlineNotice);
+  expect(document.activeElement).toBe(field);
+  expect((field as HTMLInputElement).value).toBe('下週小組報告');
   expect(screen.getByRole('textbox')).toBe(field);
+});
+
+it('keeps an empty live region mounted on initial online load and announces only transitions', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  render(<OfflineBanner />);
+  const region = screen.getByRole('status');
+  expect(region.getAttribute('aria-live')).toBe('polite');
+  expect(region?.getAttribute('aria-atomic')).toBe('true');
+  expect(region?.textContent).toBe('');
+  fireEvent(window, new Event('online'));
+  expect(region?.textContent).toBe('');
+  fireEvent(window, new Event('offline'));
+  expect(screen.getByText('目前沒有網路連線，恢復連線後再試。')).toBe(region);
+  fireEvent(window, new Event('online'));
+  expect(screen.getByText('裝置已恢復網路連線，可以再試一次。')).toBe(region);
+  expect(screen.getByRole('status')).toBe(region);
+  const restoredText = region?.firstChild;
+  fireEvent(window, new Event('online'));
+  expect(region?.firstChild).toBe(restoredText);
+  fireEvent(window, new Event('offline'));
+  expect(screen.getByText('目前沒有網路連線，恢復連線後再試。')).toBe(region);
+});
+
+it('shows the offline message on initial offline load and restores the same region', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  render(<OfflineBanner />);
+  const region = screen.getByText('目前沒有網路連線，恢復連線後再試。');
+  fireEvent(window, new Event('online'));
+  expect(screen.getByText('裝置已恢復網路連線，可以再試一次。')).toBe(region);
 });
 
 it('offers a waiting update without reloading or discarding the active task', async () => {
