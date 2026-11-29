@@ -164,9 +164,12 @@ it('lets an instructor start, then rejects a non-member join and an expired toke
   expect((await denied.json()).error.status).toBe('PERMISSION_DENIED');
 
   const student = runtime({ uid: 'student', store: teacher.store });
+  // joinLiveSession samples now() before reading qrExpiresAt. A live Date.now()-1
+  // thunk can then return a later millis and look unexpired. Freeze a past value.
+  const expiredAtMs = Date.now() - 60_000;
   teacher.store.docs.get(
     `groups/class-1/liveSessionSecrets/${session.result.sessionId}`,
-  )!.qrExpiresAt = { toMillis: () => Date.now() - 1 };
+  )!.qrExpiresAt = { toMillis: () => expiredAtMs };
   const expired = await dispatchFnRequest(
     'joinLiveSession',
     request('joinLiveSession', {
