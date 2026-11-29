@@ -110,7 +110,31 @@ describe('trusted OSM walking segment audit bridge', () => {
       .toEqual([1, 2, 3]);
   });
 
-  it('rejects invalid cached edge identities before deriving physical segment keys', () => {
+  it('rejects invalid cached source identities and matching invalid graph coordinates', () => {
+    const ids = [0, -1, 1.5, '1', null, undefined, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1];
+    for (const id of ids) {
+      const nodeData = candidates();
+      Object.assign(nodeData.nodes[0], { id });
+      Object.assign(nodeData.graph.nodes[0], { id });
+      expect(applyCampusWalkingSegmentAudits(nodeData, 'fixture', [audit()], now)).toBeNull();
+      const wayData = candidates();
+      Object.assign(wayData.ways[0], { id });
+      expect(applyCampusWalkingSegmentAudits(wayData, 'fixture', [audit()], now)).toBeNull();
+    }
+    for (const patch of [
+      ...[91, -91, '10', null, undefined, NaN, Infinity].map(lat => ({ lat })),
+      ...[181, -181, '20', null, undefined, NaN, Infinity].map(lng => ({ lng })),
+      { lat: 0, lng: 0 },
+    ]) {
+      const data = candidates();
+      Object.assign(data.nodes[0], patch);
+      Object.assign(data.graph.nodes[0], patch);
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
+
     for (const key of ['from', 'to', 'osmWayId'] as const) {
       for (const value of [null, undefined, '1', 0, -1, 1.5, NaN, Infinity, {}, Number.MAX_SAFE_INTEGER + 1]) {
         const data = candidates();
