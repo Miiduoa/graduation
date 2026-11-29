@@ -84,17 +84,28 @@ it.each([
 
 it('rechecks freshness after the device clock advances while the page stays open', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-23T04:00:00.000Z'));
+  const fetcher = vi.fn().mockResolvedValue(response([course], { fetchedAt: '2026-11-23T04:00:00.000Z' }));
   try {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([course], { fetchedAt: '2026-11-23T04:00:00.000Z' })));
+    vi.stubGlobal('fetch', fetcher);
     render(<PublicCourseSearch {...props} />);
-    submit('005076');
-    expect(await screen.findByRole('heading', { name: course.title })).toBeTruthy();
+    // Flush the accepted response and its passive focus subscription before
+    // simulating a return to the page; a visible heading alone is not that barrier.
+    await act(async () => { submit('005076'); });
+    expect(screen.getByRole('heading', { name: course.title })).toBeTruthy();
+    expect(screen.queryByText(/距離伺服器上次取得校方資料已超過 24 小時/)).toBeNull();
+    now.mockReturnValue(Date.parse('2026-11-24T04:00:00.000Z'));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
     expect(screen.queryByText(/距離伺服器上次取得校方資料已超過 24 小時/)).toBeNull();
     now.mockReturnValue(Date.parse('2026-11-24T04:00:01.000Z'));
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
     expect(screen.getByText(/距離伺服器上次取得校方資料已超過 24 小時/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '官方課程目錄' }).getAttribute('href'))
+      .toBe('https://ccweb6.ncnu.edu.tw/student/current_semester_opened_listlist.php?cmd=resetall');
+    expect(fetcher).toHaveBeenCalledTimes(1);
   } finally {
     now.mockRestore();
   }
@@ -635,6 +646,85 @@ it('keeps only the latest result, including when the previous response arrives l
 });
 
 
+it('lets a student cancel a slow lookup and retry with the original query without accepting a late reply', async () => {
+  let finishOld!: (reply: Response) => void;
+  const lateText = vi.fn().mockResolvedValue(await response([course]).text());
+  const fetcher = vi.fn()
+    .mockReturnValueOnce(new Promise<Response>((resolve) => { finishOld = resolve; }))
+    .mockResolvedValueOnce(response([]));
+  vi.stubGlobal('fetch', fetcher);
+  render(<PublicCourseSearch {...props} />);
+  submit('005076');
+  const cancel = screen.getByRole('button', { name: '取消查詢' });
+  cancel.focus();
+  fireEvent.click(cancel);
+  expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(screen.getByRole('status').textContent).toContain('已取消查詢');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: '取消查詢' })).toBeNull();
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('005076');
+  const retry = screen.getByRole('button', { name: '重新查詢' });
+  expect(document.activeElement).toBe(retry);
+  await act(async () => {
+    finishOld({ ok: true, headers: new Headers(), text: lateText } as unknown as Response);
+  });
+  expect(lateText).not.toHaveBeenCalled();
+  expect(screen.getByRole('status').textContent).toContain('已取消查詢');
+  fireEvent.click(retry);
+  await screen.findByText(/沒有找到「005076」課程/);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][0]).toBe(fetcher.mock.calls[0][0]);
+  expect(readPersonalImportDraft(importContext.scope)).toBeNull();
+});
+
+it.each(['success', 'failure'] as const)('returns focus when a %s removes the focused cancel control', async (outcome) => {
+  let resolve!: (reply: Response) => void;
+  let reject!: (error: Error) => void;
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  })));
+  render(<PublicCourseSearch {...props} />);
+  submit('005076');
+  screen.getByRole('button', { name: '取消查詢' }).focus();
+  await act(async () => {
+    if (outcome === 'success') resolve(response([course]));
+    else reject(new Error('network failure'));
+  });
+  expect(screen.queryByRole('button', { name: '取消查詢' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', {
+    name: outcome === 'success' ? '查詢課程' : '重新查詢',
+  }));
+});
+
+it('does not steal focus from the query field when a lookup finishes', async () => {
+  let resolve!: (reply: Response) => void;
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((ok) => { resolve = ok; })));
+  render(<PublicCourseSearch {...props} />);
+  submit('005076');
+  screen.getByRole('button', { name: '取消查詢' }).focus();
+  const input = screen.getByRole('searchbox');
+  input.focus();
+  await act(async () => { resolve(response([course])); });
+  expect(screen.getByRole('heading', { name: course.title })).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+});
+
+it('cancels a linked query without clearing its campus, weekday or credits', async () => {
+  const fetcher = vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>(() => {}))
+    .mockResolvedValueOnce(filteredResponse([], { weekday: 5, credits: 3 }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<PublicCourseSearch {...props} queryParameters={['005076']} weekdayParameters={['5']} creditsParameters={['3']} />);
+  fireEvent.click(screen.getByRole('button', { name: '取消查詢' }));
+  expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+  expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('5');
+  expect((screen.getByLabelText('學分（完全符合）') as HTMLInputElement).value).toBe('3');
+  fireEvent.click(screen.getByRole('button', { name: '重新查詢' }));
+  await screen.findByText(/沒有找到「005076」課程/);
+  expect(fetcher.mock.calls[1][0]).toBe(fetcher.mock.calls[0][0]);
+});
+
 it('does not consume a late cancelled fetch reply even without a readable stream', async () => {
   let finishOld!: (reply: Response) => void;
   const lateText = vi.fn().mockResolvedValue(await response([course]).text());
@@ -995,6 +1085,12 @@ it.each((['ncnu', 'nthu'] as const).flatMap((schoolId) =>
     expect(sessionStorage.getItem(personalImportDraftKey(scope))).toBe(full);
     expect(sessionStorage.getItem(personalImportPartialDraftKey(scope))).toBe(partial);
     expect(screen.getByText(/請先處理草稿|無法安全讀寫|請先確認目前帳號/)).toBeTruthy();
+    const recovery = screen.queryByRole('link', { name: '前往既有匯入草稿' });
+    if (reason === 'full' || reason === 'partial') {
+      expect(recovery?.getAttribute('href')).toBe(`/import?campus=${schoolId}`);
+    } else {
+      expect(recovery).toBeNull();
+    }
     expect(screen.getByRole('button', { name: '複製課表匯入資料' })).toBeTruthy();
   } finally { failed?.mockRestore(); }
 });
@@ -1211,11 +1307,13 @@ it('protects an existing draft, and clears batch selections when a search change
   });
   fireEvent.click(batch);
   expect(screen.getByRole('alert').textContent).toContain('已有待核對的草稿');
+  expect(within(screen.getByRole('alert')).getByRole('link', { name: '前往既有匯入草稿' }).getAttribute('href')).toBe('/import?campus=ncnu');
   expect(readPersonalImportDraft(importContext.scope)?.rows).toHaveLength(1);
   expect(push).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '更新查詢' } });
   expect(screen.queryByRole('button', { name: '將選取的課程一起帶入核對' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往既有匯入草稿' })).toBeNull();
   fireEvent.submit(screen.getByRole('search', { name: '搜尋校方開課資料' }));
   await screen.findByRole('heading', { name: '資料結構' });
   expect((screen.getByRole('button', { name: '將選取的課程一起帶入核對' }) as HTMLButtonElement).disabled).toBe(true);
