@@ -2,6 +2,9 @@ appId: ${APP_ID}
 ---
 # Fresh landing already shows the picker; scrolling a visible row out of the
 # viewport is what made 02_authentication time out with the control on screen.
+# Do not center: 08_settings failed after the control was already 100% visible
+# at the bottom (y≈739). The centering swipe then reported it missing, the
+# same way centering the export row parks it under the sticky header.
 - hideKeyboard
 - runFlow:
     when:
@@ -12,7 +15,7 @@ appId: ${APP_ID}
           element:
             id: school-picker-open
           direction: DOWN
-          centerElement: true
+          centerElement: false
           timeout: 20000
 - runFlow:
     when:
@@ -23,7 +26,7 @@ appId: ${APP_ID}
           element:
             id: school-picker-open
           direction: UP
-          centerElement: true
+          centerElement: false
           timeout: 20000
 - extendedWaitUntil:
     visible:
@@ -75,7 +78,7 @@ appId: ${APP_ID}
             id: school-picker-open
             text: '目前瀏覽靜宜大學，選擇其他學校'
           direction: DOWN
-          centerElement: true
+          centerElement: false
           timeout: 20000
 - assertVisible:
     id: school-picker-open
