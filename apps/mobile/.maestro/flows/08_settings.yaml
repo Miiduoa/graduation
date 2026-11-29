@@ -49,12 +49,36 @@ tags: [smoke, settings]
 - assertVisible: '測試學生甲'
 # Campus browsing stays on this screen; do not center, or the control sits
 # under the sticky 設定 header the same way the export row did.
-- scrollUntilVisible:
-    element:
+# scrollUntilVisible aborts before the opposite direction can run; probe
+# both ways with bounded swipes so a farther row can still be reached.
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
+- extendedWaitUntil:
+    visible:
       id: school-picker-open
-    direction: DOWN
-    centerElement: false
-    timeout: 20000
+    timeout: 15000
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'

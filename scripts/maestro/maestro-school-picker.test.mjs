@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const flow = readFileSync(new URL('../../apps/mobile/.maestro/helpers/select-pu.yaml', import.meta.url), 'utf8');
+const steps = flow.split(/\n(?=- )/);
+const probes = steps.filter(step => step.startsWith('- repeat:'));
+
+test('picker lookup probes both directions without aborting or moving a visible target', () => {
+  assert.equal(probes.length, 4);
+  assert.doesNotMatch(flow, /^\s*- scrollUntilVisible:/m);
+  for (const [index, step] of probes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /when:\n\s+notVisible:\n\s+id: school-picker-open/);
+    assert.match(step, new RegExp('direction: ' + (index % 2 === 0 ? 'UP' : 'DOWN')));
+    assert.match(step, /waitForAnimationToEnd/);
+    if (index >= 2) assert.match(step, /text: '目前瀏覽靜宜大學，選擇其他學校'/);
+    else assert.doesNotMatch(step, /text:/);
+  }
+});
+
+test('lookup still requires real picker, enabled tap and exact selected school', () => {
+  const wait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step));
+  const tap = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-open\n\s+enabled: true/m.test(step));
+  const selection = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-option-pu/m.test(step));
+  const end = steps.at(-1);
+  assert.ok(wait > steps.indexOf(probes[1]) && tap > wait);
+  const lift = steps.findIndex(step => /^- swipe:\n\s+start: 50%, 88%\n\s+end: 50%, 68%/m.test(step));
+  assert.ok(lift > wait && lift < tap);
+  assert.ok(steps.slice(lift + 1, tap).some(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step)));
+  assert.ok(selection > tap && steps.indexOf(probes[2]) > selection);
+  assert.match(end, /^- assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
+  assert.doesNotMatch(end, /optional:/);
+});
+
+test('signed-in settings uses the same guarded bidirectional lookup before mandatory campus assertions', () => {
+  const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
+  const start = settings.indexOf('# Campus browsing stays on this screen');
+  const end = settings.indexOf('- scrollUntilVisible:', start);
+  assert.ok(start >= 0 && end > start);
+  const lookup = settings.slice(start, end);
+  const settingsProbes = lookup.split(/\n(?=- )/).filter(step => step.startsWith('- repeat:'));
+  assert.equal(settingsProbes.length, 2);
+  for (const [index, step] of settingsProbes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /notVisible:\n\s+id: school-picker-open/);
+    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'UP' : 'DOWN')));
+  }
+  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
+  assert.match(lookup, /assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
+});

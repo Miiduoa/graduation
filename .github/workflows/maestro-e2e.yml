@@ -98,7 +98,7 @@ jobs:
           java-version: '21'
 
       - name: Verify isolated authentication configuration
-        run: node --experimental-strip-types --test scripts/maestro/emulator-config.test.mjs
+        run: node --experimental-strip-types --test scripts/maestro/emulator-config.test.mjs scripts/maestro/maestro-school-picker.test.mjs
 
       - name: Start and verify Firebase test identity
         run: bash scripts/maestro/start-emulators.sh

@@ -81,7 +81,10 @@ test('announcements flow still requires the public bulletin copy and detail afte
 test('PU school picker scroll does not center an already-visible control off screen', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
   assert.doesNotMatch(helper, /centerElement: true/);
-  assert.match(helper, /centerElement: false/);
+  assert.doesNotMatch(helper, /^\s*- scrollUntilVisible:/m);
+  assert.match(helper, /notVisible:\n\s+id: school-picker-open/);
+  assert.match(helper, /direction: UP/);
+  assert.match(helper, /direction: DOWN/);
   assert.match(helper, /id: school-picker-open/);
   assert.match(helper, /目前瀏覽靜宜大學，選擇其他學校/);
 });
