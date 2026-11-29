@@ -1152,6 +1152,12 @@ function normalizeSpatialSearch(value: string): string {
   return value.normalize('NFKC').toLowerCase().trim();
 }
 
+// A standalone floor term must match a recorded single-floor label, not a
+// substring of a different floor (3F vs 13F), building name or facility.
+function spatialSearchFloor(value: string): string | null {
+  return normalizeSpatialSearch(value).match(/^([1-9]\d*)(?:f|樓)$/)?.[1] ?? null;
+}
+
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
@@ -1290,7 +1296,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       point.name, point.category, point.location.building, point.location.floor,
       ...(point.location.facilities ?? []),
     ].filter(Boolean).join(' '));
-    return searchTerms.every((term) => searchable.includes(term));
+    const recordedFloor = spatialSearchFloor(point.location.floor ?? '');
+    return searchTerms.every((term) => {
+      const requestedFloor = spatialSearchFloor(term);
+      return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
+    });
   });
   // Filtering suggestions is not a destination change. Keep the explicit
   // current choice visible even when it does not match the search.

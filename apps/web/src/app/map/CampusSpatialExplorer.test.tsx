@@ -270,6 +270,34 @@ it('finds destinations by recorded facilities without changing or starting navig
   expect(destination()).toBe('24.228,120.582');
 });
 
+it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
+  // Synthetic labels, not verified campus floor information.
+  const rows: MapLocation[] = [
+    { ...places[0], id: 'third', name: '甲棟', floor: '3F' },
+    { ...places[1], id: 'thirteenth', name: '乙棟', floor: '13F' },
+    { ...places[0], id: 'chinese', name: '丙棟', lat: 24.229, floor: '3樓' },
+    { ...places[1], id: 'unknown', name: '3F 標籤', lat: 24.230, floor: undefined },
+  ];
+  render(<CampusSpatialExplorer school="other-school" locations={rows} selected={null} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  const values = () => Array.from(picker.options).map((option) => option.value);
+  for (const query of ['3F', '３樓']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(values()).toEqual(['', 'third', 'chinese']);
+    expect(dialog.getByText(/找到 2 個地點/)).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: /^選擇：/ })).toBeNull();
+  }
+  fireEvent.change(search, { target: { value: '乙棟 13樓' } });
+  expect(values()).toEqual(['', 'thirteenth']);
+  expect(dialog.getByRole('button', { name: '選擇：乙棟' })).toBeTruthy();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  fireEvent.change(search, { target: { value: '99樓' } });
+  expect(values()).toEqual(['']);
+  expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+});
+
 it('requires an explicit selection even when destination search finds a single result', async () => {
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={null} onSelect={vi.fn()} />);
   const dialog = within(await open());
