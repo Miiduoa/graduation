@@ -15,7 +15,7 @@ import {
 } from './campusSpatialCamera';
 import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
-import { isProvidencePendingVerification, providencePlaceSourceUrl } from './providenceCampus';
+import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
 import { parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
@@ -1300,6 +1300,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
       ...(point.location.facilities ?? []),
+      ...providencePublishedDepartmentSearchTerms(school, point.location),
     ].filter(Boolean).join(' '));
     const recordedFloor = spatialSearchFloor(point.location.floor ?? '');
     return searchTerms.every((term) => {
