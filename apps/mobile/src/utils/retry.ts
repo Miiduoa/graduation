@@ -161,9 +161,11 @@ export async function withRetry<T>(fn: () => Promise<T>, config: RetryConfig = {
       attempt++;
 
       // 檢查是否應該重試
-      if (attempt > maxRetries || !shouldRetry(lastError, attempt)) {
-        throw lastError;
-      }
+      if (attempt > maxRetries) throw lastError;
+      const retry = shouldRetry(lastError, attempt);
+      // A caller-provided policy can synchronously cancel the operation.
+      if (signal?.aborted) throw new Error('Aborted');
+      if (!retry) throw lastError;
 
       // 計算延遲
       const delay = calculateDelay(attempt, mergedConfig);

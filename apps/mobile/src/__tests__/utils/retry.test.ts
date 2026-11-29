@@ -102,6 +102,29 @@ describe('withRetry abort listener lifecycle', () => {
     expect(jest.getTimerCount()).toBe(timersBefore);
   });
 
+  it.each([true, false])('does not notify when the retry policy cancels (decision: %s)', async (decision) => {
+    const controller = new AbortController();
+    const fn = jest.fn().mockRejectedValue(new Error('network'));
+    const shouldRetry = jest.fn(() => {
+      controller.abort();
+      return decision;
+    });
+    const onRetry = jest.fn();
+    const timersBefore = jest.getTimerCount();
+
+    await expect(withRetry(fn, {
+      ...config,
+      signal: controller.signal,
+      shouldRetry,
+      onRetry,
+    })).rejects.toThrow('Aborted');
+
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(shouldRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(timersBefore);
+  });
+
   it('preserves retry behavior without an abort signal', async () => {
     const fn = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('ok');
     const result = withRetry(fn, config);
