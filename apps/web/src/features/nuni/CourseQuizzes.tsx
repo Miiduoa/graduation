@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   NuniError,
   nuniErrorMessage,
@@ -493,7 +493,7 @@ function Quiz({
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusReceiptId) return;
     const node = receiptNodes.current.get(focusReceiptId);
     if (!node) return;
