@@ -314,5 +314,9 @@ it('same-frame duplicate submit only sends once', async () => {
   fireEvent.click(button);
   expect(store.createCourseAppeal).toHaveBeenCalledTimes(1);
   await act(async () => pendingCreate.resolve('ok'));
-  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toMatch(/^已送出，/));
+  await waitFor(() => {
+    expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(
+      '這門課還沒對應老師，申訴暫時只有學校看得到。',
+    );
+  });
 });
