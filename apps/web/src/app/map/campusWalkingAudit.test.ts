@@ -88,9 +88,10 @@ describe('trusted OSM walking segment audit bridge', () => {
           const duplicate = { ...original, access,
             from: reversed ? original.to : original.from,
             to: reversed ? original.from : original.to };
-          if (duplicateFirst) data.graph.edges.unshift(duplicate);
-          else data.graph.edges.push(duplicate);
-          const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [
+          // Keep the readonly discovery graph intact while simulating corrupt cache rows.
+          const edges = duplicateFirst ? [duplicate, ...data.graph.edges] : [...data.graph.edges, duplicate];
+          const changed = { ...data, graph: { ...data.graph, edges } };
+          const graph = applyCampusWalkingSegmentAudits(changed, 'fixture', [
             audit(1, 2), audit(2, 3),
           ], now)!;
           expect(graph.edges.some(edge => edge.osmWayId === 101 &&
@@ -99,7 +100,8 @@ describe('trusted OSM walking segment audit bridge', () => {
           expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
           expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)?.nodes.map(n => n.id))
             .toEqual([2, 3]);
-          expect(data.graph.edges).toHaveLength(4);
+          expect(changed.graph.edges).toHaveLength(4);
+          expect(data.graph.edges).toHaveLength(3);
         }
       }
     }
