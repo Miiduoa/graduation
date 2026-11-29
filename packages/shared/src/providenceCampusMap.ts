@@ -55,6 +55,21 @@ function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePla
   return allBundledProvidencePlaces().find((entry) => samePlaceIdentity(entry, location));
 }
 
+// The official unit names are building-level search aliases, not floor or
+// room metadata. Keep them separate from arbitrary server descriptions.
+const PROVIDENCE_HALL_DEPARTMENT_NAMES = [
+  '資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院',
+] as const;
+
+export function providencePublishedDepartmentSearchTerms(
+  schoolId: string,
+  location: CampusMapPlaceLike,
+): readonly string[] {
+  if (schoolId !== 'pu' || location.id !== 'pu-zhugu' ||
+      !findBundledProvidencePlace(location)) return [];
+  return PROVIDENCE_HALL_DEPARTMENT_NAMES;
+}
+
 function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {
   // Nearby same-name stops may serve different directions. When the live
   // record declares stop IDs, it must cover every bundled ID before hiding
