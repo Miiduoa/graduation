@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { writeDemoRole } from '@/lib/demoRole';
@@ -235,7 +235,7 @@ it('presentation role changes clear prior teacher notes and recheck server autho
 it('null selected school does not call stores with pu', async () => {
   school.selectedSchoolId = null;
   render(<TeacherDeskPage />);
-  expect((await screen.findByRole('status')).textContent).toBe('選擇校園');
+  expect((await within(screen.getByRole('main')).findByRole('status')).textContent).toBe('選擇校園');
   expect(store.listTeacherAppeals).not.toHaveBeenCalled();
 });
 
@@ -257,7 +257,7 @@ it('rejected decision isolates notice/busy from a later school', async () => {
   expect((screen.getByRole('button', { name: '核准' }) as HTMLButtonElement).disabled).toBe(true);
 
   await act(async () => pendingDecide.reject(new Error('unavailable')));
-  expect(screen.getByRole('status').textContent).toBe('尚未確認這次處理結果，請先重新讀取申訴。');
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('尚未確認這次處理結果，請先重新讀取申訴。');
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull();
 
   school.selectedSchoolId = 'nthu';
@@ -278,7 +278,7 @@ it('same-frame duplicate decide only writes once', async () => {
   fireEvent.click(screen.getByRole('button', { name: '不核准' }));
   expect(store.decideCourseAppeal).toHaveBeenCalledTimes(1);
   await act(async () => pendingDecide.resolve());
-  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/已核准/));
+  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toMatch(/已核准/));
 });
 
 it('permission-denied read shows teacher-only copy without leaking other school rows', async () => {
