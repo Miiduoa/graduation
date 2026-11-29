@@ -1009,7 +1009,10 @@ it.each([false, true])('saves feedback and opens the next awaiting receipt only 
   expect(within(peerReceipt).getByLabelText('給陳同學的回饋')).toBeTruthy();
   expect(within(peerReceipt).getByRole('button', { name: '儲存回饋' })).toBeTruthy();
   await waitFor(() => {
-    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: 'nearest',
+      behavior: reduced ? 'instant' : 'smooth',
+    });
     expect(document.activeElement).toBe(within(peerReceipt).getByLabelText('給陳同學的回饋'));
   });
 });

@@ -677,6 +677,39 @@ it('lets a student cancel a slow lookup and retry with the original query withou
   expect(readPersonalImportDraft(importContext.scope)).toBeNull();
 });
 
+it.each(['success', 'failure'] as const)('returns focus when a %s removes the focused cancel control', async (outcome) => {
+  let resolve!: (reply: Response) => void;
+  let reject!: (error: Error) => void;
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  })));
+  render(<PublicCourseSearch {...props} />);
+  submit('005076');
+  screen.getByRole('button', { name: '取消查詢' }).focus();
+  await act(async () => {
+    if (outcome === 'success') resolve(response([course]));
+    else reject(new Error('network failure'));
+  });
+  expect(screen.queryByRole('button', { name: '取消查詢' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', {
+    name: outcome === 'success' ? '查詢課程' : '重新查詢',
+  }));
+});
+
+it('does not steal focus from the query field when a lookup finishes', async () => {
+  let resolve!: (reply: Response) => void;
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((ok) => { resolve = ok; })));
+  render(<PublicCourseSearch {...props} />);
+  submit('005076');
+  screen.getByRole('button', { name: '取消查詢' }).focus();
+  const input = screen.getByRole('searchbox');
+  input.focus();
+  await act(async () => { resolve(response([course])); });
+  expect(screen.getByRole('heading', { name: course.title })).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+});
+
 it('cancels a linked query without clearing its campus, weekday or credits', async () => {
   const fetcher = vi.fn()
     .mockImplementationOnce(() => new Promise<Response>(() => {}))

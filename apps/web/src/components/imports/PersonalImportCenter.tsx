@@ -699,18 +699,18 @@ function ImportWorkspace({
   const savedSearch = useRef<HTMLInputElement>(null);
   const savedEditButtons = useRef(new Map<string, HTMLButtonElement>());
   const pendingSavedFocus = useRef<string | null>(null);
-  useEffect(() => {
-    if (editing || paused || saving || pendingSavedFocus.current === null) return;
+  useLayoutEffect(() => {
+    if (editing || paused || pendingSavedFocus.current === null) return;
     const id = pendingSavedFocus.current;
     pendingSavedFocus.current = null;
-    // Runs after the closed dialogs release their native focus and scroll sessions.
+    // After the editor unmounts, modal layout cleanup has already released the session.
     const opener = savedEditButtons.current.get(id);
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     else {
       savedSearch.current?.focus({ preventScroll: true });
       savedSearch.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'nearest' });
     }
-  }, [editing, paused, saving]);
+  }, [editing, paused]);
   const setPreview = (url: string) => {
     if (previewUrl.current === url) return;
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);

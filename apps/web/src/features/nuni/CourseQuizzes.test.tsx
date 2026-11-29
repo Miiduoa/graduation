@@ -905,7 +905,12 @@ it.each([false, true])('saves quiz feedback and advances only after authoritativ
   fireEvent.click(within(firstRow).getByRole('button', { name: '儲存回饋並查看下一份' }));
   await screen.findByText('回饋已儲存。已移到 陳同學 的作答。');
   expect(screen.getByText(/目前批改這一份/)).toBeTruthy();
-  expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
+  await waitFor(() =>
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: 'nearest',
+      behavior: reduced ? 'instant' : 'smooth',
+    }),
+  );
   expect(document.activeElement).toBe(within(peerRow).getByLabelText('給 陳同學 的回饋'));
 });
 

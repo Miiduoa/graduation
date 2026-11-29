@@ -254,6 +254,8 @@ function PublicCourseSearchForm({
   useEffect(() => () => { copyAttempt.current += 1; }, []);
   const pending = useRef<{ controller: AbortController; timer: ReturnType<typeof setTimeout> } | null>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const restoreCancelFocus = useRef(false);
   const router = useRouter();
   const context = usePersonalImportScope();
   const importHref = campusServiceHref('/import?kind=timetable', schoolSearch);
@@ -341,12 +343,18 @@ function PublicCourseSearchForm({
     setResult(current => current?.status === 'loading' ? { ...current, status: 'cancelled' } : current);
   }
 
-  // The cancel control disappears after cancellation. Return keyboard focus
-  // to the retry action, but never override focus the user has moved elsewhere.
+  // Remember focus before an asynchronous result removes the cancel control.
+  const rememberCancelFocus = useCallback(() => {
+    restoreCancelFocus.current = cancelButton.current !== null && document.activeElement === cancelButton.current;
+  }, []);
+
+  // Return focus to the now-enabled submit action only if focus was lost.
+  // Never override focus the user has moved elsewhere while the request ran.
   useEffect(() => {
-    if (result?.status === 'cancelled' && document.activeElement === document.body) {
-      submitButton.current?.focus();
-    }
+    if (result?.status === 'loading') return;
+    const shouldRestore = result?.status === 'cancelled' || restoreCancelFocus.current;
+    restoreCancelFocus.current = false;
+    if (shouldRestore && document.activeElement === document.body) submitButton.current?.focus();
   }, [result?.status]);
 
   const searchCourses = useCallback(async (search: CourseSearch) => {
@@ -355,6 +363,7 @@ function PublicCourseSearchForm({
     const timer = setTimeout(() => {
       if (pending.current?.controller !== controller || controller.signal.aborted) return;
       controller.abort();
+      rememberCancelFocus();
       setResult({ status: 'error', ...search });
     }, 25_000);
     pending.current = { controller, timer };
@@ -395,17 +404,21 @@ function PublicCourseSearchForm({
       const data: unknown = JSON.parse(body);
       if (!isPublicCourseCatalog(data, schoolId, search.filters)) throw new Error('Invalid catalog');
       if (pending.current?.controller === controller && !controller.signal.aborted) {
+        rememberCancelFocus();
         setResult({
           status: 'ready', ...search, courses: data.courses, truncated: data.truncated,
           sourceUrl: data.sourceUrl, fetchedAt: data.fetchedAt, checkedAt: Date.now(), unresolvedCount: data.unresolvedCount,
         });
       }
     } catch {
-      if (pending.current?.controller === controller && !controller.signal.aborted) setResult({ status: 'error', ...search });
+      if (pending.current?.controller === controller && !controller.signal.aborted) {
+        rememberCancelFocus();
+        setResult({ status: 'error', ...search });
+      }
     } finally {
       clearTimeout(timer);
     }
-  }, [schoolId, cancelSearch]);
+  }, [schoolId, cancelSearch, rememberCancelFocus]);
 
   useEffect(() => {
     if (linked.search) void searchCourses(linked.search);
@@ -419,6 +432,7 @@ function PublicCourseSearchForm({
     ? INVALID_LINK_FILTER_NOTICE : filters === null ? FILTER_NOTICE : null;
 
   function editSearch() {
+    restoreCancelFocus.current = false;
     cancelSearch();
     setSelectedCards([]);
     setBulkNotice(null);
@@ -446,6 +460,7 @@ function PublicCourseSearchForm({
     setSelectedCards([]);
     setBulkNotice(null);
     const submitted = courseSearch(query, filters);
+    restoreCancelFocus.current = false;
     setResult({ status: 'loading', ...submitted });
     void searchCourses(submitted);
   }
@@ -559,7 +574,7 @@ function PublicCourseSearchForm({
             {(result?.status === 'error' || result?.status === 'cancelled') && isCurrentSearch ? '重新查詢' : '查詢課程'}
           </button>
           {result?.status === 'loading' && (
-            <button type="button" className="btn" onClick={cancelCurrentSearch}>取消查詢</button>
+            <button ref={cancelButton} type="button" className="btn" onClick={cancelCurrentSearch}>取消查詢</button>
           )}
           <button type="button" className="btn" onClick={clearFilters}
             disabled={!weekday && !credits && !invalidLinkedFields.weekday && !invalidLinkedFields.credits}>清除篩選</button>
