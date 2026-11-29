@@ -764,11 +764,22 @@ export function createCampusSpatialScene(
           display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         });
         const contextLine = document.createElement('span');
-        contextLine.textContent = `資料：${[building, floor, repeatedCategory
-          ? `第 ${index + 1} 項` : point.category || '未分類'].filter(Boolean).join(' · ')}`;
+        const discriminator = repeatedCategory ? `第 ${index + 1} 項` : point.category || '未分類';
+        // Long building names must not consume both lines and hide the floor
+        // and ordinal on small screens. Bound each row independently; the
+        // complete recorded context stays in the title and accessible name.
+        const appendContextRow = (text: string) => {
+          const row = document.createElement('span');
+          row.textContent = text;
+          Object.assign(row.style, {
+            display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          });
+          contextLine.append(row);
+        };
+        if (building) appendContextRow(`資料：${building}`);
+        appendContextRow(`${building ? ' · ' : '資料：'}${[floor, discriminator].filter(Boolean).join(' · ')}`);
         Object.assign(contextLine.style, {
-          display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere',
-          overflow: 'hidden', maxHeight: '2.8em',
+          display: 'block', overflow: 'hidden', maxHeight: '2.8em',
         });
         button.replaceChildren(nameLine, contextLine);
       }
