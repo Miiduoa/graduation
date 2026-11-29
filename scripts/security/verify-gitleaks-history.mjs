@@ -29,10 +29,17 @@ const reviewedTronclassEmulatorFixture = Object.freeze({
   observed: '149cfbe2f806ee15da1985854b34dfe72a7e07d9:scripts/test-env/verify-tronclass.cjs:generic-api-key:53',
   reviewedBlob: 'd85bd50fa1d4f0b86a36247b316822831f0d375a',
 });
+// #768's main squash repeats the same public course-access workflow object ID.
+// The policy file is not byte-identical (a new workflow pin shifted the line).
+const reviewedPolicySquash = Object.freeze({
+  fingerprint: '905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19',
+  policyBlob: 'aebcfff0b64029a1722cf9090e7a0b7454bfcd30',
+});
 const podfilePath = 'apps/mobile/ios/Podfile.lock';
 const podfileCommits = [
   'a818d9e02eb57cadd7fe0a0041a1fedba452e8a4',
   '08d3aa3e283b506e8e462f7aa6e1b771112e59a2',
+  '905ea57f27b32e85f758a8129fcc771792707f6c',
 ];
 const podfileBlob = 'cc00b26c76ebcc84c2081162a6ffae7e070f4e2a';
 // SHA-1 of the published CocoaPods spec JSON bytes at each immutable source.
@@ -123,6 +130,18 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
     assert.match(ref.workflowPath, /^\.github\/workflows\/[a-z0-9-]+\.ya?ml$/);
     assert.ok(!expected.has(ref.fingerprint), 'Duplicate public-reference fingerprint');
     expected.add(ref.fingerprint);
+    if (ref.squashFingerprint !== undefined) {
+      const squash = parseFingerprint(ref.squashFingerprint);
+      assert.deepEqual([squash.path, squash.rule], [path, rule], 'Squash fingerprint cannot change path or rule');
+      assert.notEqual(squash.commit, parseFingerprint(ref.fingerprint).commit, 'Squash must identify a different commit');
+      assert.deepEqual(
+        { fingerprint: ref.squashFingerprint, policyBlob: ref.squashPolicyBlob },
+        reviewedPolicySquash,
+        'Only the reviewed policy squash fingerprint and complete blob are allowed',
+      );
+      assert.ok(!expected.has(ref.squashFingerprint), 'Duplicate squash fingerprint');
+      expected.add(ref.squashFingerprint);
+    }
   }
   assert.deepEqual(ignoreEntries(candidate), expected, 'Candidate must preserve every original entry and add only the declared exact aliases');
   return pairs;
@@ -166,6 +185,17 @@ export function verifyPublicWorkflowReference(ref, resolveBlob = regularBlobAt,
     policy.workflowBlobs?.[ref.workflowPath] === ref.workflowBlob, 'Reported line must contain only the reviewed workflow and its blob ID');
   for (const revision of [commit, policy.baseline])
     assert.equal(resolveBlob(revision, ref.workflowPath), ref.workflowBlob, 'Workflow ID does not match the historical Git tree');
+  if (ref.squashFingerprint !== undefined) {
+    const squash = parseFingerprint(ref.squashFingerprint);
+    assert.equal(resolveBlob(squash.commit, squash.path), ref.squashPolicyBlob, 'Squash policy file identity changed');
+    const squashSource = readPolicy(ref.squashPolicyBlob);
+    assert.equal(blobSha(squashSource), ref.squashPolicyBlob, 'Squash policy content differs from its Git object');
+    const squashLine = squashSource.split('\n')[squash.line - 1]?.trim();
+    const squashPolicy = JSON.parse(squashSource);
+    assert.ok((squashLine === mapping || squashLine === mapping + ',') &&
+      squashPolicy.workflowBlobs?.[ref.workflowPath] === ref.workflowBlob, 'Squash line must contain only the reviewed workflow and its blob ID');
+    assert.equal(resolveBlob(squash.commit, ref.workflowPath), ref.workflowBlob, 'Workflow ID does not match the squash Git tree');
+  }
   return { ...ref, workflowBaseline: policy.baseline };
 }
 async function githubBlob(commit, path) {
@@ -208,7 +238,10 @@ function positiveControl() {
     if (emulatorFixture) fixturePositions.push(parseFingerprint(emulatorFixture.observed));
     const podPositions = reviewedPodspecs.map(({ line }) => ({ path: podfilePath, rule: 'generic-api-key', line }));
     const positions = [...fixturePositions, ...podPositions];
-    if (publicWorkflowReference) positions.push(parseFingerprint(publicWorkflowReference.fingerprint));
+    if (publicWorkflowReference) {
+      positions.push(parseFingerprint(publicWorkflowReference.fingerprint));
+      if (publicWorkflowReference.squashFingerprint) positions.push(parseFingerprint(publicWorkflowReference.squashFingerprint));
+    }
     const files = new Map();
     for (const { path, rule, line } of positions) {
       if (!files.has(path)) files.set(path, []);

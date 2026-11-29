@@ -4194,6 +4194,31 @@ it('keeps a still-valid destination after a temporary area-too-large model recov
 });
 
 
+it.each(['changed', 'malformed'] as const)('revokes a retained destination when wide-area data contains a %s duplicate', async (kind) => {
+  const far = { id: 'far-campus', name: '遠距校區', category: '其他', description: '', lat: 25, lng: 121 };
+  const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = await open();
+  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+
+  const duplicate = kind === 'changed'
+    ? { ...places[1], lng: places[1].lng + 0.001 }
+    : { id: places[1].id } as MapLocation;
+  await act(async () => {
+    view.rerender(<CampusSpatialExplorer {...props} locations={[...places, far, duplicate]} />);
+  });
+  expect(within(dialog).getByText(/這組地點的範圍超出單一校區/)).toBeTruthy();
+  await act(async () => {
+    view.rerender(<CampusSpatialExplorer {...props} locations={places} />);
+  });
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('');
+  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('opens a scoped building preview with one dialog and releases the campus graphics', async () => {
   const onSelect = vi.fn();
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={onSelect} />);

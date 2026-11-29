@@ -1254,8 +1254,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // is not a destination change. Keep the choice pending and restore
   // details plus walking navigation when the same place is projectable again.
   // Only a real removal or a changed identity revokes the destination.
-  const destinationStillInMap = !!(chosen && locations.some((location) =>
-    location?.id === chosen.id && spatialDestinationIdentity(location) === chosen.identity));
+  // A wide-area projection failure must not mask an ambiguous destination.
+  // Count all matching IDs (including malformed records) before restoring a choice.
+  const retainedMatches = chosen && model.unavailableReason === 'area-too-large'
+    ? locations.filter((location) => location?.id === chosen.id) : [];
+  const destinationStillInMap = !!(chosen && retainedMatches.length === 1 &&
+    spatialDestinationIdentity(retainedMatches[0]) === chosen.identity);
   if (chosen && (!selectedPoint ||
       (chosen.inherited && inheritedIdentity !== chosen.identity))) {
     const inheritedChanged = !!(chosen.inherited && inheritedIdentity !== chosen.identity);

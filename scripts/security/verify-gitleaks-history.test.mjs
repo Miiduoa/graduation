@@ -196,3 +196,41 @@ test('the exact line and actual regular blob in both historical trees must match
   assert.throws(() => verifyPublicWorkflowReference({...ref, policyBlob: 'd'.repeat(40)}, resolve, () => { readDifferentObject = true; return source; }));
   assert.equal(readDifferentObject, false);
 });
+test('allows only the reviewed policy squash fingerprint and complete blob', () => {
+  const { ref } = workflowFixture();
+  const squashFingerprint = '905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19';
+  const squashPolicyBlob = 'aebcfff0b64029a1722cf9090e7a0b7454bfcd30';
+  const m = { ...manifest(), publicWorkflowReference: { ...ref, squashFingerprint, squashPolicyBlob } };
+  const updated = candidate + ref.fingerprint + '\n' + squashFingerprint + '\n';
+  validateAliases(m, baseline, updated);
+  assert.throws(() => validateAliases(m, baseline, candidate + ref.fingerprint + '\n'), /Candidate must preserve/);
+  assert.throws(() => validateAliases({
+    ...m,
+    publicWorkflowReference: { ...m.publicWorkflowReference, squashFingerprint: squashFingerprint.replace(':19', ':20') },
+  }, baseline, candidate + ref.fingerprint + '\n' + squashFingerprint.replace(':19', ':20') + '\n'), /Only the reviewed policy squash/);
+});
+test('the squash line must still be the reviewed workflow object ID', () => {
+  const { ref, source, resolve } = workflowFixture();
+  const mapping = JSON.stringify(ref.workflowPath) + ': ' + JSON.stringify(ref.workflowBlob);
+  const squashLines = ['{', `  "baseline": ${JSON.stringify(oldCommit)},`];
+  for (let i = 0; i < 15; i++) squashLines.push(`  "pad${i}": 0,`);
+  squashLines.push('  "workflowBlobs": {', `    ${mapping}`, '  }', '}');
+  const squashSource = squashLines.join('\n');
+  const squashPolicyBlob = blobSha(squashSource);
+  const squashCommit = '905ea57f27b32e85f758a8129fcc771792707f6c';
+  const squashFingerprint = `${squashCommit}:scripts/merge-gate/policy.json:generic-api-key:19`;
+  const squashRef = { ...ref, squashFingerprint, squashPolicyBlob };
+  const squashResolve = (commit, path) => {
+    if (commit === squashCommit && path === 'scripts/merge-gate/policy.json') return squashPolicyBlob;
+    if (commit === squashCommit && path === ref.workflowPath) return ref.workflowBlob;
+    return resolve(commit, path);
+  };
+  const readPolicy = (sha) => sha === squashPolicyBlob ? squashSource : source;
+  assert.equal(verifyPublicWorkflowReference(squashRef, squashResolve, readPolicy).workflowBaseline, oldCommit);
+  const shifted = squashSource.replace(mapping, mapping.replace('.yml', '-other.yml'));
+  assert.throws(() => verifyPublicWorkflowReference(
+    { ...squashRef, squashPolicyBlob: blobSha(shifted) },
+    (commit, path) => commit === squashCommit && path === 'scripts/merge-gate/policy.json' ? blobSha(shifted) : squashResolve(commit, path),
+    (sha) => sha === blobSha(shifted) ? shifted : readPolicy(sha),
+  ));
+});
