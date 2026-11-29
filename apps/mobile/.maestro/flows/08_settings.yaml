@@ -146,36 +146,30 @@ tags: [smoke, settings]
     id: settings-current-account
 - assertVisible: '目前登入帳號'
 - assertVisible: '測試學生甲'
-# Do not center the export row: centering parks it under the sticky header
-# (tap 200,108 hits「設定」) or overscrolls to the page bottom. If a previous
-# attempt left the list at the end, search upward as well.
+# The account assertion above establishes a known position before export.
+# The 4+4 generic swipes missed the row in the iPhone 15 run. Restore
+# target-aware downward scrolling from that known position, as in the
+# previously passing settings flow. Re-anchor each retry if needed.
 - retry:
     maxRetries: 2
     commands:
-      - repeat:
-          times: 4
+      - runFlow:
+          when:
+            notVisible:
+              id: settings-export-data
           commands:
-            - runFlow:
-                when:
-                  notVisible:
-                    id: settings-export-data
-                commands:
-                  - swipe:
-                      direction: DOWN
-                  - waitForAnimationToEnd:
-                      timeout: 2500
-      - repeat:
-          times: 4
-          commands:
-            - runFlow:
-                when:
-                  notVisible:
-                    id: settings-export-data
-                commands:
-                  - swipe:
-                      direction: UP
-                  - waitForAnimationToEnd:
-                      timeout: 2500
+            - scrollUntilVisible:
+                element:
+                  id: settings-current-account
+                direction: UP
+                timeout: 20000
+            - assertVisible:
+                id: settings-current-account
+            - scrollUntilVisible:
+                element:
+                  id: settings-export-data
+                direction: DOWN
+                timeout: 20000
       - assertVisible:
           id: settings-export-data
       - assertVisible: '匯出我的資料'

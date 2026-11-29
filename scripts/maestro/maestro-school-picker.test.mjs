@@ -51,21 +51,20 @@ test('signed-in settings uses the same guarded bidirectional lookup before manda
   assert.match(lookup, /assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
 });
 
-test('data export lookup can recover in both directions without weakening privacy assertions', () => {
+test('data export lookup anchors on the signed-in account before target-aware scrolling', () => {
   const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
-  const start = settings.indexOf('# Do not center the export row');
+  const start = settings.indexOf('# The account assertion above');
   const end = settings.indexOf('      - tapOn:', start);
   assert.ok(start >= 0 && end > start);
   const lookup = settings.slice(start, end);
-  const probes = lookup.split(/\n(?=      - repeat:)/).filter(step => step.startsWith('      - repeat:'));
-  assert.equal(probes.length, 2);
-  for (const [index, step] of probes.entries()) {
-    assert.match(step, /times: 4\b/);
-    assert.match(step, /notVisible:\n\s+id: settings-export-data/);
-    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'DOWN' : 'UP')));
-    assert.match(step, /waitForAnimationToEnd/);
-  }
-  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  const anchor = lookup.indexOf('id: settings-current-account');
+  const target = lookup.indexOf('id: settings-export-data', anchor);
+  assert.ok(anchor >= 0 && target > anchor);
+  assert.match(lookup, /when:\n\s+notVisible:\n\s+id: settings-export-data/);
+  assert.match(lookup, /scrollUntilVisible:\n\s+element:\n\s+id: settings-current-account\n\s+direction: UP/);
+  assert.match(lookup, /assertVisible:\n\s+id: settings-current-account/);
+  assert.match(lookup, /scrollUntilVisible:\n\s+element:\n\s+id: settings-export-data\n\s+direction: DOWN/);
+  assert.doesNotMatch(lookup, /centerElement:|optional:|direction: (?:UP|DOWN)\n\s+- waitForAnimationToEnd/);
   assert.match(lookup, /assertVisible:\n\s+id: settings-export-data/);
   assert.match(lookup, /assertVisible: '匯出我的資料'/);
   const after = settings.slice(end);
