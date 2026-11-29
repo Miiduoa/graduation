@@ -42,11 +42,22 @@ const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : null;
 
-function safeCoordinate(value: unknown): [number, number] | null {
+// Global OSM node identity is independent of campus visibility. A relocated
+// way may still have valid node coordinates, but its outline must be rejected
+// locally without discarding other independently checked campus buildings.
+function osmNodeCoordinate(value: unknown): [number, number] | null {
   const record = object(value);
   if (!record || typeof record.lon !== 'number' || typeof record.lat !== 'number') return null;
   const { lon, lat } = record;
-  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) ||
+      lon < -180 || lon > 180 || lat < -90 || lat > 90) return null;
+  return [lon, lat];
+}
+
+function safeCoordinate(value: unknown): [number, number] | null {
+  const point = osmNodeCoordinate(value);
+  if (!point) return null;
+  const [lon, lat] = point;
   const bounds = PROVIDENCE_CAMPUS_BOUNDS;
   if (lat < bounds.south - ALLOWANCE || lat > bounds.north + ALLOWANCE ||
       lon < bounds.west - ALLOWANCE || lon > bounds.east + ALLOWANCE) return null;
@@ -440,7 +451,7 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
         way.nodes.length > MAX_VERTICES + 1) return false;
     for (let index = 0; index < way.nodes.length; index += 1) {
       const id = way.nodes[index];
-      const point = safeCoordinate(way.geometry[index]);
+      const point = osmNodeCoordinate(way.geometry[index]);
       if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 ||
           !point) return false;
       const previous = positions.get(id);

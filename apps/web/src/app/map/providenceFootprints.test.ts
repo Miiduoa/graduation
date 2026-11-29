@@ -916,3 +916,31 @@ describe('Providence footprint API snapshot freshness', () => {
     }
   });
 });
+
+describe('OSM node consistency independent of campus bounds', () => {
+  const local = { ...way(255784049), nodes: [1, 2, 3, 4, 1] };
+  // Synthetic relocation only; not a statement that the real hall has moved.
+  const movedGeometry = library.map((point) => ({ ...point, lat: point.lat + 1 }));
+  const moved = { ...way(255784268, movedGeometry), nodes: [5, 6, 7, 8, 5] };
+
+  it('keeps the checked library outline when another audited way moves outside campus', () => {
+    for (const elements of [[local, moved], [moved, local]]) {
+      const result = parseProvidenceOsmFootprints({ elements });
+      expect(result.map((building) => building.poiId)).toEqual(['pu-library']);
+    }
+    expect(parseProvidenceOsmFootprints({ elements: [moved] })).toEqual([]);
+  });
+
+  it('still rejects global node conflicts even when one way is outside campus', () => {
+    const contradictory = { ...moved, nodes: [1, 6, 7, 8, 1] };
+    expect(parseProvidenceOsmFootprints({ elements: [local, contradictory] })).toEqual([]);
+    expect(parseProvidenceOsmFootprints({ elements: [contradictory, local] })).toEqual([]);
+  });
+
+  it('still rejects impossible or malformed coordinates in an audited node list', () => {
+    for (const point of [{ lat: 91, lon: 120 }, { lat: 24, lon: 181 }, { lat: NaN, lon: 120 }]) {
+      const invalid = { ...moved, geometry: [point, ...movedGeometry.slice(1, -1), point] };
+      expect(parseProvidenceOsmFootprints({ elements: [local, invalid] })).toEqual([]);
+    }
+  });
+});
