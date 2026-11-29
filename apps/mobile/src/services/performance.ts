@@ -583,6 +583,28 @@ export function withScreenPerformance<P extends object>(
 }
 
 // Fetch wrapper with performance tracking
+function requestPayloadSize(body: RequestInit['body']): number | undefined {
+  if (body == null) return 0;
+  // Bound synchronous telemetry work; opaque and large bodies remain unknown.
+  if (typeof body !== 'string' || body.length > 4096) return undefined;
+  let bytes = 0;
+  for (let i = 0; i < body.length; i++) {
+    const code = body.charCodeAt(i);
+    if (code < 0x80) bytes++;
+    else if (code < 0x800) bytes += 2;
+    else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      body.charCodeAt(i + 1) >= 0xdc00 &&
+      body.charCodeAt(i + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 async function startHttpMetric(
   url: string,
   method: string,
@@ -591,6 +613,7 @@ async function startHttpMetric(
   try {
     const metric = performance.newHttpMetric(url, method);
     if (requestSize !== undefined) metric.setRequestPayloadSize(requestSize);
+    metric.putAttribute('request_size_source', requestSize === undefined ? 'unknown' : 'body-bytes');
     metric.putAttribute('duration_scope', 'response_headers');
     await metric.start();
     return metric;
@@ -652,7 +675,7 @@ export async function fetchWithPerformance(
   const started = startHttpMetric(
     url,
     options.method ?? 'GET',
-    options.body ? (typeof options.body === 'string' ? options.body.length : 0) : undefined,
+    requestPayloadSize(options.body),
   );
 
   // Measure the fetch itself, excluding asynchronous telemetry setup and shutdown.
