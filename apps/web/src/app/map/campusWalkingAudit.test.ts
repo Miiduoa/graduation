@@ -748,6 +748,25 @@ describe('trusted OSM walking segment audit bridge', () => {
     }
   });
 
+  it('reapplies current discovery area and barrier restrictions to older cached routes', () => {
+    for (const area of ['', 'yes']) {
+      const data = candidates();
+      data.ways[0].tags.area = area;
+      const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit(), audit(2, 3)], now)!;
+      expect(graph.edges.some(edge => edge.osmWayId === 101)).toBe(false);
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)).toBeNull();
+    }
+    for (const barrier of ['', 'gate', 'unknown', 'no']) {
+      const data = candidates();
+      data.nodes[0].tags.barrier = barrier;
+      const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit(), audit(2, 3)], now)!;
+      expect(graph.edges[0].access).toBe(barrier === 'no' ? 'reviewed-open' : 'restricted');
+      expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBe(barrier === 'no');
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)?.nodes.map(n => n.id))
+        .toEqual([2, 3]);
+    }
+  });
+
   it('leaves an ambiguously restricted endpoint closed in both directions', () => {
     const data = parseCampusWalkingOsmCandidates({
       osm3s: { timestamp_osm_base: '2026-11-24T08:00:00Z' },

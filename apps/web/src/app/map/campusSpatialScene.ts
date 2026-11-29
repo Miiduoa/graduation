@@ -133,6 +133,12 @@ export function createCampusSpatialScene(
   model: CampusSpatialModel,
   options: Options,
 ): CampusSpatialScene {
+  // Empty/oversized models have no anchor. Reject them before allocating scene
+  // resources or reading model.points[0], and let the caller keep its 2D fallback.
+  if (!model.points.length || model.unavailableReason) {
+    options.onError();
+    return { setView: () => {}, setActive: () => {}, dispose: () => {} };
+  }
   const root = document.createElement('div');
   Object.assign(root.style, { position: 'absolute', inset: '0', overflow: 'hidden' });
   const canvas = document.createElement('canvas');
@@ -288,7 +294,10 @@ export function createCampusSpatialScene(
   }
   function onPointerMove(event: PointerEvent) {
     if (disposed || !active || !drag || drag.pointerId !== event.pointerId) return;
-    if (event.type === 'pointermove' && event.pointerType === 'mouse' && event.buttons === 0) {
+    // Mouse pointerup fires only when the last held button is released. Stop
+    // rotating as soon as the primary button is no longer held, even if a
+    // secondary button keeps the pointer active.
+    if (event.type === 'pointermove' && event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
       cancelDrag();
       return;
     }
@@ -313,7 +322,8 @@ export function createCampusSpatialScene(
   function onPointerUp(event: PointerEvent) {
     if (drag?.pointerId !== event.pointerId) return;
     // The final position can differ from the most recently delivered pointermove.
-    if (drag.claimed) onPointerMove(event);
+    // A secondary-button release must not extend a primary-button drag.
+    if (drag.claimed && (event.pointerType !== 'mouse' || event.button === 0)) onPointerMove(event);
     cancelDrag();
   }
   function onPointerCancel(event: PointerEvent) {
@@ -627,10 +637,6 @@ export function createCampusSpatialScene(
   }
 
   try {
-    if (!model.points.length || model.unavailableReason) {
-      fail();
-      return { setView, setActive, dispose };
-    }
     renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
     const onContextLost = (event: Event) => { event.preventDefault(); fail(); };
     canvas.addEventListener('webglcontextlost', onContextLost);
