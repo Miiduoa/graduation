@@ -23,7 +23,7 @@ import courseStyles from './schoolCourses.module.css';
 
 type CourseSearch = { query: string; filters?: PublicCourseFilters };
 type SearchResult = CourseSearch & (
-  | { status: 'loading' | 'error' }
+  | { status: 'loading' | 'error' | 'cancelled' }
   | { status: 'ready'; courses: PublicCatalogCourse[]; truncated: boolean; sourceUrl: string; fetchedAt?: string; checkedAt: number; unresolvedCount?: number }
 );
 
@@ -120,6 +120,12 @@ function queuePublicCourseClipboardWrite(
   return operation;
 }
 
+type ReviewNotice = { message: string; href?: string };
+
+function ReviewNoticeContent({ notice }: { notice: ReviewNotice }) {
+  return <>{notice.message}{notice.href && <> <Link href={notice.href}>前往既有匯入草稿</Link></>}</>;
+}
+
 type ClipboardFeedback = { csv: string; cardId: string; status: 'copied' | 'manual' };
 
 function courseCardId(course: PublicCatalogCourse, index: number): string {
@@ -138,11 +144,11 @@ function CatalogCourse({ course, schoolId, importHref, cardId, rowNumber, select
   rowNumber: number;
   selected: boolean;
   onSelect: (selected: boolean) => void;
-  review: (course: PublicCatalogCourse, csv: string) => string;
+  review: (course: PublicCatalogCourse, csv: string) => ReviewNotice | null;
   copyFeedback: ClipboardFeedback | null;
   onCopy: (csv: string) => void;
 }) {
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<ReviewNotice | null>(null);
   const meetings = schoolId === 'ncnu' ? ncnuCourseMeetings(course.time, course.semester) : null;
   const pairedMeetings = schoolId === 'nthu'
     ? nthuCourseMeetings(course.meetings ?? [], course.semester)?.map((meeting) => ({ time: meeting.label, room: meeting.room }))
@@ -185,7 +191,7 @@ function CatalogCourse({ course, schoolId, importHref, cardId, rowNumber, select
           </label>
           <button type="button" className="btn primary" onClick={() => setNotice(review(course, csv))}>帶入課表核對</button>
           <button type="button" className="btn" onClick={() => onCopy(csv)}>複製課表匯入資料</button>
-          {notice && <p role="status">{notice}</p>}
+          {notice && <p role="status"><ReviewNoticeContent notice={notice} /></p>}
           {copyStatus !== 'idle' && (
             <>
               {copyStatus === 'manual' ? (
@@ -242,11 +248,14 @@ function PublicCourseSearchForm({
   const [result, setResult] = useState<SearchResult | null>(() => linked.search ? { status: 'loading', ...linked.search } : null);
   const [copyFeedback, setCopyFeedback] = useState<ClipboardFeedback | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
-  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<ReviewNotice | null>(null);
   const copyAttempt = useRef(0);
   // A pending queued copy belongs to the visible search, never a departed page.
   useEffect(() => () => { copyAttempt.current += 1; }, []);
   const pending = useRef<{ controller: AbortController; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const restoreCancelFocus = useRef(false);
   const router = useRouter();
   const context = usePersonalImportScope();
   const importHref = campusServiceHref('/import?kind=timetable', schoolSearch);
@@ -263,18 +272,23 @@ function PublicCourseSearchForm({
     }
   }, []);
 
-  function reviewCourses(courses: readonly PublicCatalogCourse[], csv: string): string {
+  function reviewCourses(courses: readonly PublicCatalogCourse[], csv: string): ReviewNotice | null {
     const first = courses[0];
     if (!first || courses.some((course) => course.semester !== first.semester)) {
-      return '所選課程包含不同學期，請分開核對與匯入。';
+      return { message: '所選課程包含不同學期，請分開核對與匯入。' };
     }
     const { scope } = context;
     if (!context.canPrepareSchoolDraft || scope.schoolId !== schoolId) {
-      return `請先確認目前帳號和所選校園為${schoolName}，也可以先複製課表資料。`;
+      return { message: `請先確認目前帳號和所選校園為${schoolName}，也可以先複製課表資料。` };
     }
     try {
       if (readPersonalImportDraft(scope) || readPersonalImportPartialDraft(scope)) {
-        return '匯入頁已有待核對的草稿。請先處理草稿，或複製本課程資料留用。';
+        // Do not force timetable or skip to review: the existing work may be
+        // grades, events, unparsed text, or a separately saved partial result.
+        return {
+          message: '匯入頁已有待核對的草稿。請先處理草稿，或複製本課程資料留用。',
+          href: campusServiceHref('/import', schoolSearch),
+        };
       }
       const year = first.semester.slice(0, -1);
       const semester = first.semester.slice(-1);
@@ -290,18 +304,18 @@ function PublicCourseSearchForm({
       };
       const { rows, issues } = parsePersonalImport(csv, { kind: 'timetable', schoolId, academicYear: year, semester, source });
       if (courses.length > 1 && issues.some(issue => issue.code === 'duplicate-row')) {
-        return '所選課程包含重複的課表資料。請取消問題課程後重試。';
+        return { message: '所選課程包含重複的課表資料。請取消問題課程後重試。' };
       }
-      if (!rows.length || issues.some(issue => issue.severity === 'error')) return '課表資料需要手動核對，請先複製再貼到匯入頁。';
+      if (!rows.length || issues.some(issue => issue.severity === 'error')) return { message: '課表資料需要手動核對，請先複製再貼到匯入頁。' };
       writePersonalImportDraft(scope, { kind: 'timetable', year, semester, text: csv, source, rows, parseIssues: issues, excluded: [], backup: null });
     } catch {
-      return '無法安全讀寫這個分頁的草稿，請先複製課表資料。';
+      return { message: '無法安全讀寫這個分頁的草稿，請先複製課表資料。' };
     }
     router.push(importHref + '#import-review');
-    return '';
+    return null;
   }
 
-  function review(course: PublicCatalogCourse, csv: string): string {
+  function review(course: PublicCatalogCourse, csv: string): ReviewNotice | null {
     return reviewCourses([course], csv);
   }
 
@@ -309,7 +323,7 @@ function PublicCourseSearchForm({
     setBulkNotice(null);
     if (checked && !selectedCards.includes(cardId) &&
         selectedCards.length >= MAX_PUBLIC_COURSE_BULK_SELECTION) {
-      setBulkNotice(`一次最多選取 ${MAX_PUBLIC_COURSE_BULK_SELECTION} 門課，請分批核對。`);
+      setBulkNotice({ message: `一次最多選取 ${MAX_PUBLIC_COURSE_BULK_SELECTION} 門課，請分批核對。` });
       return;
     }
     setSelectedCards((previous) => checked
@@ -324,12 +338,32 @@ function PublicCourseSearchForm({
   }, []);
   const catalog = resolveOfficialCourseQueryLink(schoolId);
 
+  function cancelCurrentSearch() {
+    cancelSearch();
+    setResult(current => current?.status === 'loading' ? { ...current, status: 'cancelled' } : current);
+  }
+
+  // Remember focus before an asynchronous result removes the cancel control.
+  const rememberCancelFocus = useCallback(() => {
+    restoreCancelFocus.current = cancelButton.current !== null && document.activeElement === cancelButton.current;
+  }, []);
+
+  // Return focus to the now-enabled submit action only if focus was lost.
+  // Never override focus the user has moved elsewhere while the request ran.
+  useEffect(() => {
+    if (result?.status === 'loading') return;
+    const shouldRestore = result?.status === 'cancelled' || restoreCancelFocus.current;
+    restoreCancelFocus.current = false;
+    if (shouldRestore && document.activeElement === document.body) submitButton.current?.focus();
+  }, [result?.status]);
+
   const searchCourses = useCallback(async (search: CourseSearch) => {
     cancelSearch();
     const controller = new AbortController();
     const timer = setTimeout(() => {
       if (pending.current?.controller !== controller || controller.signal.aborted) return;
       controller.abort();
+      rememberCancelFocus();
       setResult({ status: 'error', ...search });
     }, 25_000);
     pending.current = { controller, timer };
@@ -370,17 +404,21 @@ function PublicCourseSearchForm({
       const data: unknown = JSON.parse(body);
       if (!isPublicCourseCatalog(data, schoolId, search.filters)) throw new Error('Invalid catalog');
       if (pending.current?.controller === controller && !controller.signal.aborted) {
+        rememberCancelFocus();
         setResult({
           status: 'ready', ...search, courses: data.courses, truncated: data.truncated,
           sourceUrl: data.sourceUrl, fetchedAt: data.fetchedAt, checkedAt: Date.now(), unresolvedCount: data.unresolvedCount,
         });
       }
     } catch {
-      if (pending.current?.controller === controller && !controller.signal.aborted) setResult({ status: 'error', ...search });
+      if (pending.current?.controller === controller && !controller.signal.aborted) {
+        rememberCancelFocus();
+        setResult({ status: 'error', ...search });
+      }
     } finally {
       clearTimeout(timer);
     }
-  }, [schoolId, cancelSearch]);
+  }, [schoolId, cancelSearch, rememberCancelFocus]);
 
   useEffect(() => {
     if (linked.search) void searchCourses(linked.search);
@@ -394,6 +432,7 @@ function PublicCourseSearchForm({
     ? INVALID_LINK_FILTER_NOTICE : filters === null ? FILTER_NOTICE : null;
 
   function editSearch() {
+    restoreCancelFocus.current = false;
     cancelSearch();
     setSelectedCards([]);
     setBulkNotice(null);
@@ -421,6 +460,7 @@ function PublicCourseSearchForm({
     setSelectedCards([]);
     setBulkNotice(null);
     const submitted = courseSearch(query, filters);
+    restoreCancelFocus.current = false;
     setResult({ status: 'loading', ...submitted });
     void searchCourses(submitted);
   }
@@ -477,7 +517,7 @@ function PublicCourseSearchForm({
   function reviewSelectedCourses() {
     const csv = mergePublicCourseTimetableCsv(schoolId, selectedCourses);
     if (!csv) {
-      setBulkNotice('所選課程可能有不同學期、重複課號班別或無法核對的節次／學分。請取消問題課程後重試。');
+      setBulkNotice({ message: '所選課程可能有不同學期、重複課號班別或無法核對的節次／學分。請取消問題課程後重試。' });
       return;
     }
     const notice = reviewCourses(selectedCourses, csv);
@@ -530,9 +570,12 @@ function PublicCourseSearchForm({
             }} />
         </label>
         <div className={courseStyles.searchActions}>
-          <button type="submit" className="btn primary" disabled={result?.status === 'loading' && isCurrentSearch}>
-            {result?.status === 'error' && isCurrentSearch ? '重新查詢' : '查詢課程'}
+          <button ref={submitButton} type="submit" className="btn primary" disabled={result?.status === 'loading' && isCurrentSearch}>
+            {(result?.status === 'error' || result?.status === 'cancelled') && isCurrentSearch ? '重新查詢' : '查詢課程'}
           </button>
+          {result?.status === 'loading' && (
+            <button ref={cancelButton} type="button" className="btn" onClick={cancelCurrentSearch}>取消查詢</button>
+          )}
           <button type="button" className="btn" onClick={clearFilters}
             disabled={!weekday && !credits && !invalidLinkedFields.weekday && !invalidLinkedFields.credits}>清除篩選</button>
         </div>
@@ -548,6 +591,7 @@ function PublicCourseSearchForm({
         {appliedFilters ? ` · ${appliedFilters}` : ' · 星期與學分不限'}
       </p>}
       {result?.status === 'loading' && <p role="status">正在查詢{term}開課資料…</p>}
+      {result?.status === 'cancelled' && <p role="status">已取消查詢，搜尋條件已保留，可重新查詢。</p>}
       {result?.status === 'error' && (
         <p role="alert">暫時無法取得校方課程資料，請重新查詢{catalog && <>或前往<a href={catalog.url} target="_blank" rel="noopener noreferrer">校方課程目錄</a></>}。</p>
       )}
@@ -580,7 +624,7 @@ function PublicCourseSearchForm({
                 onClick={reviewSelectedCourses}>將選取的課程一起帶入核對</button>
               <button type="button" className="btn" disabled={selectedCourses.length === 0}
                 onClick={() => { setSelectedCards([]); setBulkNotice(null); }}>清除已選課程</button>
-              {bulkNotice && <p role="alert">{bulkNotice}</p>}
+              {bulkNotice && <p role="alert"><ReviewNoticeContent notice={bulkNotice} /></p>}
             </div>
           )}
           {result.courses.length > 0 && (
