@@ -3,28 +3,32 @@ appId: ${APP_ID}
 # Fresh landing already shows the picker; scrolling a visible row out of the
 # viewport is what made 02_authentication time out with the control on screen.
 - hideKeyboard
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
+# A failed scrollUntilVisible aborts the flow before its opposite-direction fallback.
+# Probe both directions with bounded swipes, preserving the required wait/tap.
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-          direction: DOWN
-          centerElement: true
-          timeout: 20000
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-          direction: UP
-          centerElement: true
-          timeout: 20000
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
 - extendedWaitUntil:
     visible:
       id: school-picker-open
@@ -64,19 +68,32 @@ appId: ${APP_ID}
       id: school-picker-search
     timeout: 15000
 - hideKeyboard
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
-        text: '目前瀏覽靜宜大學，選擇其他學校'
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-            text: '目前瀏覽靜宜大學，選擇其他學校'
-          direction: DOWN
-          centerElement: true
-          timeout: 20000
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'
