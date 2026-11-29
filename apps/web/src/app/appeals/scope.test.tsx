@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { writeDemoRole } from '@/lib/demoRole';
@@ -231,7 +231,7 @@ it('pending submit cannot set new scope state or trigger new scope reads', async
   ).length;
 
   await act(async () => pendingCreate.resolve('created'));
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(within(screen.getByRole('main')).queryByRole('status')).toBeNull();
   expect(screen.queryByText('已送出，等老師看。')).toBeNull();
   expect(screen.queryByText('這次沒有送出，請稍後再試。')).toBeNull();
   expect(store.listCourseAppeals.mock.calls.filter((call) => call[0] === 'nthu').length).toBe(
@@ -269,7 +269,7 @@ it('presentation role changes clear the prior draft without granting a school id
 it('null selected school does not call stores with pu', async () => {
   school.selectedSchoolId = null;
   render(<AppealsPage />);
-  expect((await screen.findByRole('status')).textContent).toBe('選擇校園');
+  expect((await within(screen.getByRole('main')).findByRole('status')).textContent).toBe('選擇校園');
   expect(store.listCourseAppeals).not.toHaveBeenCalled();
   expect(store.loadPersonalTimetable).not.toHaveBeenCalled();
   expect(store.loadAppealTeacherStatus).not.toHaveBeenCalled();
@@ -289,7 +289,7 @@ it('rejected submit keeps drafts and isolates busy/notice from a later school', 
   expect(screen.getByRole('button', { name: '送出中…' })).toBeTruthy();
 
   await act(async () => pendingCreate.reject(new Error('unavailable')));
-  expect(screen.getByRole('status').textContent).toBe('這次沒有送出，請稍後再試。');
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('這次沒有送出，請稍後再試。');
   expect((screen.getByLabelText('主旨') as HTMLInputElement).value).toBe('失敗仍保留');
   expect(screen.getByRole('button', { name: '送出' })).toBeTruthy();
 
@@ -314,5 +314,5 @@ it('same-frame duplicate submit only sends once', async () => {
   fireEvent.click(button);
   expect(store.createCourseAppeal).toHaveBeenCalledTimes(1);
   await act(async () => pendingCreate.resolve('ok'));
-  await waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
+  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toMatch(/^已送出，/));
 });
