@@ -84,7 +84,21 @@ export function withProvidenceCampusPlaces(
 ): CampusMapPlaceLike[] {
   if (schoolId !== 'pu') return [...locations];
   const base: readonly CampusMapPlaceLike[] = locations.length ? locations : PROVIDENCE_CAMPUS_PLACES;
-  const merged = [...base];
+  // Published department locations are building-level reference information,
+  // not room, entrance or building-height evidence. Source (checked 2026-11-30):
+  // https://c067.pu.edu.tw/p/412-1121-4218.php
+  // Leave the pinned Agent catalog unchanged and never overwrite a server
+  // description or attach this information to an ambiguous/reused POI.
+  const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu');
+  const merged = base.map((place) => {
+    if (!zhugu || place.id !== zhugu.id || !samePlaceIdentity(place, zhugu) ||
+        base.filter((candidate) => candidate.id === zhugu.id).length !== 1 ||
+        typeof place.description !== 'string' || place.description.trim()) return place;
+    return {
+      ...place,
+      description: '校史資料室公布的單位位置：4樓 資訊管理學系、人工智慧應用學系；5樓 資訊工程學系；6樓 資訊學院。僅供找校舍參考，未核實教室及入口。',
+    };
+  });
   for (const stop of PROVIDENCE_BUS_STOPS) {
     // 同 ID 以伺服器／既有紀錄為準；不同 ID 仍用名稱＋鄰近座標保守去重。
     if (merged.some((place) => place.id === stop.id || samePlace(place, stop))) continue;
