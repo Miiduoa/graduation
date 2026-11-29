@@ -2314,6 +2314,59 @@ describe('public Providence building geometry route', () => {
     },
   );
 
+  it('keeps a valid HTTP 200 cooldown after the OSM replication freshness deadline', async () => {
+    const start = Math.floor(Date.now() / 1000) * 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const payload = JSON.stringify({
+        osm3s: {
+          timestamp_osm_base: new Date(start - (47 * 60 + 30) * 60_000)
+            .toISOString().replace('.000Z', 'Z'),
+        },
+        ...JSON.parse(osmPayload),
+      });
+      const renewed = JSON.stringify({
+        osm3s: {
+          timestamp_osm_base: new Date(start).toISOString().replace('.000Z', 'Z'),
+        },
+        ...JSON.parse(osmPayload),
+      });
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(payload, {
+          status: 200, headers: { 'Retry-After': '3600' },
+        }))
+        .mockResolvedValueOnce(jsonResponse(renewed, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const initial = await GET();
+      expect(initial.status).toBe(200);
+      const original = await initial.json();
+      expect(original.stale).toBe(false);
+      expect(initial.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=1800');
+
+      clock.mockReturnValue(start + 30 * 60_000 + 1_000);
+      const fallback = await GET();
+      expect(fallback.status).toBe(200);
+      expect(fallback.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(fallback.headers.get('Retry-After')).toBe('1799');
+      const body = await fallback.json();
+      expect(body.stale).toBe(true);
+      expect(body.fetchedAt).toBe(original.fetchedAt);
+      expect(body.osmBaseAt).toBe(original.osmBaseAt);
+      expect(body.buildings).toEqual(original.buildings);
+      expect(upstream).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(start + 60 * 60_000);
+      const recovered = await GET();
+      expect(recovered.status).toBe(200);
+      expect((await recovered.json()).stale).toBe(false);
+      expect(recovered.headers.get('Retry-After')).toBeNull();
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('still accepts valid HTTP 200 geometry when Retry-After happens to be present', async () => {
     const upstream = vi.fn().mockResolvedValue(jsonResponse(osmPayload, {
       status: 200, headers: { 'Retry-After': '3600' },
