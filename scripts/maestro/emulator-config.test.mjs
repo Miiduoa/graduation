@@ -77,3 +77,27 @@ test('announcements flow still requires the public bulletin copy and detail afte
   assert.match(flow, /公告詳情/);
   assert.match(flow, /本機模擬器選課公告內容。/);
 });
+
+test('PU school picker scroll does not center an already-visible control off screen', () => {
+  const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
+  assert.doesNotMatch(helper, /centerElement: true/);
+  assert.match(helper, /centerElement: false/);
+  assert.match(helper, /id: school-picker-open/);
+  assert.match(helper, /目前瀏覽靜宜大學，選擇其他學校/);
+});
+
+test('settings flow still requires the campus picker on the signed-in settings screen', () => {
+  const flow = readFileSync('apps/mobile/.maestro/flows/08_settings.yaml', 'utf8');
+  assert.match(flow, /id: school-picker-open/);
+  assert.match(flow, /目前瀏覽靜宜大學，選擇其他學校/);
+  assert.doesNotMatch(flow, /assertVisible: '靜宜大學'/);
+  assert.match(flow, /id: settings-current-account/);
+  assert.match(flow, /id: settings-export-data/);
+});
+
+test('PU school picker is lifted out of the home-indicator band before tap', () => {
+  const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
+  assert.match(helper, /start: 50%, 88%/);
+  assert.match(helper, /end: 50%, 68%/);
+  assert.match(helper, /id: school-picker-search/);
+});

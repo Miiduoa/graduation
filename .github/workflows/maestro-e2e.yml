@@ -54,7 +54,7 @@ jobs:
       (needs.scope.result == 'success' && needs.scope.outputs.required == 'true'))
     name: Maestro E2E Tests
     runs-on: macos-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 120 || 90 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 150 || 90 }}
     env:
       CI: '1'
       APP_ENV: development

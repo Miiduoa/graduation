@@ -47,6 +47,17 @@ tags: [smoke, settings]
     id: settings-current-account
 - assertVisible: '目前登入帳號'
 - assertVisible: '測試學生甲'
+# Campus browsing stays on this screen; do not center, or the control sits
+# under the sticky 設定 header the same way the export row did.
+- scrollUntilVisible:
+    element:
+      id: school-picker-open
+    direction: DOWN
+    centerElement: false
+    timeout: 20000
+- assertVisible:
+    id: school-picker-open
+    text: '目前瀏覽靜宜大學，選擇其他學校'
 - scrollUntilVisible:
     element:
       text: '^深色$'
