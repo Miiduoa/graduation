@@ -438,7 +438,7 @@ it('restores saved-record search focus when a saved rename no longer matches the
   fireEvent.submit(within(editor).getByRole('form', { name: '修改個人紀錄' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.queryByRole('button', { name: '編輯 資訊管理' })).toBeNull();
-  expect(document.activeElement).toBe(search);
+  await waitFor(() => expect(document.activeElement).toBe(search));
   expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(search);
   expect(readPersonalImports(context).some((row) => row.title === '資訊管理')).toBe(true);
 });
@@ -549,7 +549,7 @@ it('confirms saved-record removal by name and returns focus to record search aft
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(readPersonalImports(context).some((row) => row.id === original.id)).toBe(false);
   const search = screen.getByRole('searchbox', { name: '搜尋個人紀錄' });
-  expect(document.activeElement).toBe(search);
+  await waitFor(() => expect(document.activeElement).toBe(search));
   expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(search);
 });
 

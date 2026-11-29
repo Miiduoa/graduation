@@ -2,7 +2,7 @@
 
 import { startAssignmentLive, assignmentReader, assignmentSyncLabel, type AssignmentSync } from '@campus/shared/src/assignmentLive';
 import { assignmentLifecycle } from './assignmentLifecycle';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { preferredScrollBehavior } from '@/lib/scrollBehavior';
 import {
   NuniError,
@@ -205,7 +205,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusReceiptId) return;
     const node = receiptNodes.current.get(focusReceiptId);
     if (!node) return;
