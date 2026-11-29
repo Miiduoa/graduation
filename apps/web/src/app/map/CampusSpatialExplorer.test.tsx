@@ -270,6 +270,46 @@ it('finds destinations by recorded facilities without changing or starting navig
   expect(destination()).toBe('24.228,120.582');
 });
 
+it.each([
+  { school: 'pu', variant: 'verified', matches: true },
+  { school: 'pu', variant: 'displaced', matches: false },
+  { school: 'pu', variant: 'reclassified', matches: false },
+  { school: 'other-school', variant: 'verified', matches: false },
+])('limits published department aliases to the verified Hall ($school / $variant)', async ({ school, variant, matches }) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const destination: MapLocation = variant === 'displaced'
+    ? { ...hall, lat: hall.lat + 0.001 }
+    : variant === 'reclassified' ? { ...hall, category: '行政' } : { ...hall };
+  // A free-text description is not an independently verified department alias.
+  const library = { ...places[0], description: '資訊管理學系' };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[library, destination]} selected={library} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const value of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(picker.value).toBe('library');
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：主顧樓' }))).toBe(matches);
+  }
+  for (const value of ['資訊管理學系 4樓', '入口', '教室']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: '資訊管理學系' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：主顧樓' }));
+    expect(picker.value).toBe(hall.id);
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+      .searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  }
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
