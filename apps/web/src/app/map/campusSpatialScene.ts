@@ -728,8 +728,13 @@ export function createCampusSpatialScene(
     model.points.forEach((point, index) => {
       const repeatedName = (nameCounts.get(point.name) ?? 0) > 1;
       const repeatedCategory = (categoryCounts.get(JSON.stringify([point.name, point.category || '未分類'])) ?? 0) > 1;
+      // Match the destination picker's recorded building/floor context so
+      // identical room or facility names do not require decoding coordinates.
+      const building = point.location.building?.trim();
+      const floor = point.location.floor?.trim();
+      const context = [building, floor ? `樓層：${floor}` : null].filter(Boolean).join(' · ');
       const markerName = repeatedName
-        ? `${point.name}（${point.category || '未分類'}${repeatedCategory ? ` · 清單第 ${index + 1} 項` : ''}）`
+        ? `${point.name}（${point.category || '未分類'}${context ? ` · 地點資料：${context}` : ''}${repeatedCategory ? ` · 清單第 ${index + 1} 項` : ''}）`
         : point.name;
       const roof = rooftopMarkerHeightById.get(point.id);
       if (roof === undefined) {
