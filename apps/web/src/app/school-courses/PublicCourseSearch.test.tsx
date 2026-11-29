@@ -1052,6 +1052,12 @@ it.each((['ncnu', 'nthu'] as const).flatMap((schoolId) =>
     expect(sessionStorage.getItem(personalImportDraftKey(scope))).toBe(full);
     expect(sessionStorage.getItem(personalImportPartialDraftKey(scope))).toBe(partial);
     expect(screen.getByText(/請先處理草稿|無法安全讀寫|請先確認目前帳號/)).toBeTruthy();
+    const recovery = screen.queryByRole('link', { name: '前往既有匯入草稿' });
+    if (reason === 'full' || reason === 'partial') {
+      expect(recovery?.getAttribute('href')).toBe(`/import?campus=${schoolId}`);
+    } else {
+      expect(recovery).toBeNull();
+    }
     expect(screen.getByRole('button', { name: '複製課表匯入資料' })).toBeTruthy();
   } finally { failed?.mockRestore(); }
 });
@@ -1268,11 +1274,13 @@ it('protects an existing draft, and clears batch selections when a search change
   });
   fireEvent.click(batch);
   expect(screen.getByRole('alert').textContent).toContain('已有待核對的草稿');
+  expect(within(screen.getByRole('alert')).getByRole('link', { name: '前往既有匯入草稿' }).getAttribute('href')).toBe('/import?campus=ncnu');
   expect(readPersonalImportDraft(importContext.scope)?.rows).toHaveLength(1);
   expect(push).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '更新查詢' } });
   expect(screen.queryByRole('button', { name: '將選取的課程一起帶入核對' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往既有匯入草稿' })).toBeNull();
   fireEvent.submit(screen.getByRole('search', { name: '搜尋校方開課資料' }));
   await screen.findByRole('heading', { name: '資料結構' });
   expect((screen.getByRole('button', { name: '將選取的課程一起帶入核對' }) as HTMLButtonElement).disabled).toBe(true);
