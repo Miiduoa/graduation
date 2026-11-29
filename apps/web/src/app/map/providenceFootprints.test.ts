@@ -1017,7 +1017,7 @@ describe('identical audited building geometry', () => {
     expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
   });
 
-
+  it('does not reject different vertex geometry just because the bounds overlap', () => {
     const distinct = shared.map((point, index) => index === 0
       ? { ...point, lon: point.lon + 0.00002 } : point);
     const buildings = parseProvidenceOsmFootprints({
