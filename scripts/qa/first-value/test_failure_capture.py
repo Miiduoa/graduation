@@ -1,5 +1,6 @@
+import asyncio
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from playwright.async_api import Error as PlaywrightError
 
@@ -100,6 +101,51 @@ class FailureCaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('fonts.ready', source)
         self.assertIn('requestAnimationFrame', source)
         self.assertIn("scrollBehavior = 'auto'", source)
+
+
+class DiagnosticTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stalled_viewport_does_not_block_full_page(self):
+        page = AsyncMock()
+        page.evaluate.return_value = 'smooth'
+
+        async def screenshot(**kwargs):
+            if not kwargs['full_page']:
+                await asyncio.Event().wait()
+
+        page.screenshot.side_effect = screenshot
+        report = {'passed': False}
+        original = AssertionError('wrong destination')
+        with patch('check.DIAGNOSTIC_CAPTURE_TIMEOUT_SECONDS', 0.02):
+            await asyncio.wait_for(capture_failure(page, {'name': 'desktop'}, report, original), timeout=1)
+
+        self.assertEqual(report['failure'], repr(original))
+        self.assertFalse(report['passed'])
+        self.assertEqual([c.kwargs['full_page'] for c in page.screenshot.await_args_list], [False, True])
+        self.assertEqual(report['diagnosticErrors'], [{'artifact': 'failure-viewport', 'error': 'TimeoutError()'}])
+        self.assertEqual(report['screenshotFailure'], 'TimeoutError()')
+
+    async def test_stalled_restore_does_not_block_full_page(self):
+        page = AsyncMock()
+        restore_calls = 0
+
+        async def evaluate(source, *args):
+            nonlocal restore_calls
+            if source.startswith('(value)'):
+                restore_calls += 1
+                if restore_calls == 1:
+                    await asyncio.Event().wait()
+            return 'smooth'
+
+        page.evaluate.side_effect = evaluate
+        report = {'passed': False}
+        original = AssertionError('wrong destination')
+        with patch('check.DIAGNOSTIC_RESTORE_TIMEOUT_SECONDS', 0.02):
+            await asyncio.wait_for(capture_failure(page, {'name': 'desktop'}, report, original), timeout=1)
+
+        self.assertEqual(report['failure'], repr(original))
+        self.assertEqual(restore_calls, 2)
+        self.assertEqual([c.kwargs['full_page'] for c in page.screenshot.await_args_list], [False, True])
+        self.assertEqual(report['diagnosticErrors'], [{'artifact': 'failure-viewport', 'error': 'TimeoutError()'}])
 
 
 class EvidenceCaptureTests(unittest.IsolatedAsyncioTestCase):

@@ -116,6 +116,7 @@ async def teacher_and_offline(page, context, report, capture):
     await capture('offline-home')
     await context.set_offline(False)
     await expect(page.get_by_role('status').filter(has_text='目前沒有網路連線')).to_have_count(0)
+    await expect(page.get_by_role('status').filter(has_text='裝置已恢復網路連線，可以再試一次。')).to_have_count(1)
     report['checks'].append('Actual AppFrame reports offline without replacing the task; teacher loading, failure, absent timetable and unselected school never claim no classes; independent retries and available teaching links remain usable')
 
 

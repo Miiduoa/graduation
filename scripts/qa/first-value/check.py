@@ -80,7 +80,11 @@ async def geometry(page, report, stage):
     report['geometry'].append({'stage': stage, **measurements})
 
 
-async def capture(page, path, full_page=True):
+DIAGNOSTIC_CAPTURE_TIMEOUT_SECONDS = 5
+DIAGNOSTIC_RESTORE_TIMEOUT_SECONDS = 1
+
+
+async def capture(page, path, full_page=True, *, restore_timeout=None):
     async def paint_ready():
         await page.evaluate('''async () => {
           await document.fonts.ready;
@@ -106,7 +110,12 @@ async def capture(page, path, full_page=True):
             await paint_ready()
             await page.screenshot(path=path, full_page=full_page, animations='disabled')
     finally:
-        await page.evaluate('(value) => { document.documentElement.style.scrollBehavior = value; }', previous)
+        restore = page.evaluate('(value) => { document.documentElement.style.scrollBehavior = value; }', previous)
+        if restore_timeout is None:
+            await restore
+        else:
+            # Cancellation must not stall indefinitely in the cleanup path.
+            await asyncio.wait_for(restore, timeout=restore_timeout)
 
 
 async def shortcuts(page, campus, report):
@@ -362,10 +371,16 @@ async def capture_failure(page, config, report, error):
     report['failure'] = repr(error)
     for suffix, full_page in (('failure-viewport', False), ('failure', True)):
         try:
-            await capture(
-                page,
-                str(OUTPUT / f"{config['name']}-{suffix}.png"),
-                full_page=full_page,
+            # Bound fonts, paint, screenshot and retry together; allow a
+            # separately bounded restoration when cancellation unwinds capture().
+            await asyncio.wait_for(
+                capture(
+                    page,
+                    str(OUTPUT / f"{config['name']}-{suffix}.png"),
+                    full_page=full_page,
+                    restore_timeout=DIAGNOSTIC_RESTORE_TIMEOUT_SECONDS,
+                ),
+                timeout=DIAGNOSTIC_CAPTURE_TIMEOUT_SECONDS,
             )
         except Exception as capture_error:
             report.setdefault('screenshotFailure', repr(capture_error))

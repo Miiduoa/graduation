@@ -26,6 +26,7 @@ it('keeps the current task and the skip destination when connectivity changes', 
   field.focus();
   fireEvent(window, new Event('offline'));
   const offlineNotice = screen.getByText('目前沒有網路連線，恢復連線後再試。');
+  expect(screen.getByRole('status')).toBe(offlineNotice);
   expect(offlineNotice.getAttribute('aria-live')).toBe('polite');
   expect(document.activeElement).toBe(field);
   expect((field as HTMLInputElement).value).toBe('下週小組報告');
@@ -43,9 +44,9 @@ it('keeps the current task and the skip destination when connectivity changes', 
 
 it('keeps an empty live region mounted on initial online load and announces only transitions', () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-  const { container } = render(<OfflineBanner />);
-  const region = container.querySelector('[aria-live="polite"]');
-  expect(region).not.toBeNull();
+  render(<OfflineBanner />);
+  const region = screen.getByRole('status');
+  expect(region.getAttribute('aria-live')).toBe('polite');
   expect(region?.getAttribute('aria-atomic')).toBe('true');
   expect(region?.textContent).toBe('');
   fireEvent(window, new Event('online'));
@@ -54,6 +55,7 @@ it('keeps an empty live region mounted on initial online load and announces only
   expect(screen.getByText('目前沒有網路連線，恢復連線後再試。')).toBe(region);
   fireEvent(window, new Event('online'));
   expect(screen.getByText('裝置已恢復網路連線，可以再試一次。')).toBe(region);
+  expect(screen.getByRole('status')).toBe(region);
   const restoredText = region?.firstChild;
   fireEvent(window, new Event('online'));
   expect(region?.firstChild).toBe(restoredText);

@@ -28,6 +28,7 @@ export function OfflineBanner() {
   return (
     <div
       className={isOffline ? styles.offline : styles.offlineStatusIdle}
+      role="status"
       aria-live="polite"
       aria-atomic="true"
     >
