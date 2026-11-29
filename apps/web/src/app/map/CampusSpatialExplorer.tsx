@@ -1288,6 +1288,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
+      ...(point.location.facilities ?? []),
     ].filter(Boolean).join(' '));
     return searchTerms.every((term) => searchable.includes(term));
   });
@@ -1906,7 +1907,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   <label htmlFor={searchId}>搜尋導覽地點</label>
                   <div className={styles.searchRow}>
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
-                      placeholder="地點、棟別或樓層"
+                      placeholder="地點、棟別、樓層或設施"
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
                       onChange={(event) => setDestinationQuery(event.target.value)} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"
