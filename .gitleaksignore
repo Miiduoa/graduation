@@ -75,6 +75,8 @@ a818d9e02eb57cadd7fe0a0041a1fedba452e8a4:apps/mobile/ios/Podfile.lock:generic-ap
 a818d9e02eb57cadd7fe0a0041a1fedba452e8a4:apps/mobile/ios/Podfile.lock:generic-api-key:2573
 08d3aa3e283b506e8e462f7aa6e1b771112e59a2:apps/mobile/ios/Podfile.lock:generic-api-key:2526
 08d3aa3e283b506e8e462f7aa6e1b771112e59a2:apps/mobile/ios/Podfile.lock:generic-api-key:2573
+905ea57f27b32e85f758a8129fcc771792707f6c:apps/mobile/ios/Podfile.lock:generic-api-key:2526
+905ea57f27b32e85f758a8129fcc771792707f6c:apps/mobile/ios/Podfile.lock:generic-api-key:2573
 
 # #616 main squash of the byte-identical, loopback-only public emulator helper.
 # The verifier pins both complete file blobs; new same-position markers remain rejected.
@@ -82,3 +84,5 @@ a818d9e02eb57cadd7fe0a0041a1fedba452e8a4:apps/mobile/ios/Podfile.lock:generic-ap
 
 # Public Git object ID of the reviewed course-access workflow in the original pilot commit.
 5313e3dca4d731c7451181390bdbecb8842e33fa:scripts/merge-gate/policy.json:generic-api-key:18
+# Same public workflow object ID after the integration squash; the pin moved to line 19.
+905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19
