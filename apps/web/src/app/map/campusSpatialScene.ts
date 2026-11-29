@@ -755,6 +755,23 @@ export function createCampusSpatialScene(
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = markerName;
+      if (repeatedName && context) {
+        // A single 180px line can hide the distinguishing suffix entirely.
+        // Reserve a separate, bounded context line even for a long room name.
+        const nameLine = document.createElement('span');
+        nameLine.textContent = point.name;
+        Object.assign(nameLine.style, {
+          display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        });
+        const contextLine = document.createElement('span');
+        contextLine.textContent = `資料：${[building, floor, repeatedCategory
+          ? `第 ${index + 1} 項` : point.category || '未分類'].filter(Boolean).join(' · ')}`;
+        Object.assign(contextLine.style, {
+          display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere',
+          overflow: 'hidden', maxHeight: '2.8em',
+        });
+        button.replaceChildren(nameLine, contextLine);
+      }
       button.title = markerName;
       button.setAttribute('aria-label', `聚焦${markerName}${repeatedCategory
         ? ` · 地圖座標 ${point.location.lat}, ${point.location.lng}`
