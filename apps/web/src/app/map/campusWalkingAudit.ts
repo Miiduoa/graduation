@@ -96,6 +96,11 @@ export function applyCampusWalkingSegmentAudits(
       if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
     }
   }
+  // A malformed edge enum would otherwise be hidden by a successful audit
+  // and could invalidate unrelated routes when it reaches the solver.
+  if (candidates.graph.edges.some(edge =>
+    !['unknown', 'restricted', 'reviewed-open'].includes(edge.access) ||
+    !['both', 'forward', 'reverse'].includes(edge.direction))) return null;
   // A serialized candidate may have bypassed discovery's tag validation.
   // Reject the snapshot rather than interpreting missing or malformed tags as open.
   if (candidates.nodes.some(n => !validWalkingSourceTags(n.tags)) ||
@@ -181,7 +186,10 @@ export function applyCampusWalkingSegmentAudits(
     }
     // Reject any pre-promoted input rather than inheriting untrusted access.
     const blocked: WalkingEdge = { ...edge, access: 'unknown' };
-    if (!from || !to || !way || edge.access !== 'unknown') return blocked;
+    // Discovery emits 'both' only as an unreviewed placeholder. A cached
+    // directional restriction is inconsistent with that contract; do not
+    // widen it by replacing it with an audit's direction.
+    if (!from || !to || !way || edge.access !== 'unknown' || edge.direction !== 'both') return blocked;
     const segment = key(edge.osmWayId, edge.from, edge.to);
     const audit = reviews.get(segment);
     if (!audit || duplicates.has(unorderedKey(edge.osmWayId, edge.from, edge.to))) return blocked;
