@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AppealsPage from './page';
 
@@ -90,7 +90,7 @@ it('沒有對應老師時，頂卡、清單和送出後都說只有學校看得�
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '送出' }));
   });
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(NO_TEACHER));
+  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(NO_TEACHER));
   expect(document.body.textContent).not.toMatch(/會通知/);
 });
 
@@ -110,7 +110,7 @@ it('有對應老師時，頂卡、清單和送出後都是「已送出，等老�
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: '送出' }));
   });
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('已送出，等老師看。'));
+  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('已送出，等老師看。'));
 });
 
 it('舊申訴沒有開課代號：就算課有對應老師，也照實說只有學校看得到；核准後是「老師已核准。」', async () => {

@@ -4,15 +4,17 @@ import { useState, useEffect } from 'react';
 import styles from './SystemNotice.module.css';
 
 export function OfflineBanner() {
-  const [isOffline, setIsOffline] = useState(false);
+  const [connectivity, setConnectivity] = useState<'initial' | 'offline' | 'restored'>('initial');
 
   useEffect(() => {
-    setIsOffline(!navigator.onLine);
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
+    const handleOnline = () => setConnectivity((previous) =>
+      previous === 'offline' ? 'restored' : previous,
+    );
+    const handleOffline = () => setConnectivity('offline');
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (!navigator.onLine) handleOffline();
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -20,11 +22,21 @@ export function OfflineBanner() {
     };
   }, []);
 
-  if (!isOffline) return null;
-
+  const isOffline = connectivity === 'offline';
+  // Keep the live region mounted before the first change, so assistive
+  // technology can announce both loss and restoration without moving focus.
   return (
-    <div className={styles.offline} role="status">
-      <span>目前沒有網路連線，恢復連線後再試。</span>
+    <div
+      className={isOffline ? styles.offline : styles.offlineStatusIdle}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {isOffline
+        ? '目前沒有網路連線，恢復連線後再試。'
+        : connectivity === 'restored'
+          ? '裝置已恢復網路連線，可以再試一次。'
+          : ''}
     </div>
   );
 }
