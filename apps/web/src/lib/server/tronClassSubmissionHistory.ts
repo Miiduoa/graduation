@@ -15,6 +15,9 @@ function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
   return value as Record<string, unknown>;
 }
+function owns(value: object, key: PropertyKey): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
 function id(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
@@ -23,9 +26,36 @@ function createdAt(value: unknown, now: number): string | null {
   const instant = parseTaipeiInstant(value);
   return instant !== null && instant <= now + 60_000 ? new Date(instant).toISOString() : null;
 }
+function messageHasErrorSemantics(message: unknown): boolean {
+  if (typeof message !== 'string') return false;
+  const text = message.trim();
+  return text.length > 0 &&
+    /error|fail|invalid|unauthori[sz]ed|forbidden|denied|exception|錯誤|失敗|無效/i.test(text);
+}
+function historyEnvelopeUnavailable(envelope: Record<string, unknown>): boolean {
+  const prototype = Object.getPrototypeOf(envelope);
+  // Unknown extra fields are ignored, as on main. Reject only non-plain shapes,
+  // inherited lists, symbol keys, explicit error signals, and incomplete pagination.
+  return (prototype !== Object.prototype && prototype !== null) ||
+    !owns(envelope, 'list') ||
+    Reflect.ownKeys(envelope).some(key => typeof key !== 'string') ||
+    owns(envelope, 'error') || owns(envelope, 'errors') || envelope.success === false ||
+    (typeof envelope.status === 'number' && Number.isSafeInteger(envelope.status) && envelope.status >= 400) ||
+    messageHasErrorSemantics(envelope.message) ||
+    (envelope.total !== undefined && envelope.total !== (envelope.list as unknown[]).length) ||
+    (envelope.has_next !== undefined && envelope.has_next !== false) ||
+    (envelope.next_page !== undefined && envelope.next_page !== null) ||
+    ['paging', 'pagination', 'page', 'pages', 'page_size', 'page_count', 'total_pages', 'total_count',
+      'next', 'next_cursor', 'cursor', 'has_more'].some(key => owns(envelope, key));
+}
 function stateOf(row: Record<string, unknown>): TronClassSubmissionHistoryEntry['state'] {
-  if (row.is_draft === true && row.is_redo === true) return 'unknown';
-  if (row.is_draft === true) return 'draft';
+  if (row.is_draft === true) {
+    // Missing flags follow main. Only explicit contradictions become unknown.
+    if (row.is_redo === true || row.marked_submitted === true || row.submit_by_instructor === true) {
+      return 'unknown';
+    }
+    return 'draft';
+  }
   if (row.is_redo === true) return 'returned';
   // Never repeat the upstream client's !undefined -> submitted inference.
   if (row.is_draft !== false || row.is_redo !== false) return 'unknown';
@@ -57,13 +87,7 @@ export function normalizeTronClassSubmissionHistory(
   if (!id(binding.userId) || !id(scope.courseId) || !id(scope.homeworkId) || !Number.isFinite(now)) return invalid();
   const envelope = object(value);
   if (!Array.isArray(envelope.list) || envelope.list.length > TRONCLASS_HISTORY_MAX_ENTRIES) return invalid();
-  // The public client does not document pagination. Explicit incomplete metadata
-  // must not be silently discarded if a tenant starts returning it.
-  if ((envelope.total !== undefined && envelope.total !== envelope.list.length) ||
-    (envelope.has_next !== undefined && envelope.has_next !== false) ||
-    (envelope.next_page !== undefined && envelope.next_page !== null) ||
-    ['paging', 'pagination', 'page', 'pages', 'page_size', 'page_count', 'total_pages', 'total_count',
-      'next', 'next_cursor', 'cursor', 'has_more'].some(key => Object.prototype.hasOwnProperty.call(envelope, key))) return invalid();
+  if (historyEnvelopeUnavailable(envelope)) return invalid();
   const ids = new Set<number>();
   let latestId: string | null = null;
   const entries = envelope.list.map((value): TronClassSubmissionHistoryEntry => {
