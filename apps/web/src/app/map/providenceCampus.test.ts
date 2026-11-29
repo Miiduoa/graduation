@@ -311,8 +311,10 @@ it('finds the published Providence Hall department locations without inventing a
     expect(locationMatchesSearch(fallback, term)).toBe(true);
   }
   expect(fallback.description).toContain('校史資料室');
-  expect(fallback.description).toContain('未核實教室及入口');
+  expect(fallback.description).toContain('不代表室內定位或通行資訊');
   expect(fallback).toMatchObject({ id: hall.id, lat: hall.lat, lng: hall.lng });
+  expect(locationMatchesSearch(fallback, '入口')).toBe(false);
+  expect(locationMatchesSearch(fallback, '教室')).toBe(false);
   expect(fallback.floor).toBeUndefined();
   expect(fallback.building).toBeUndefined();
   expect(providencePlaceSourceUrl('pu', fallback)).toBe(hall.sourceUrl);
