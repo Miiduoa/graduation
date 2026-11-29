@@ -357,15 +357,15 @@ async def check_journey(page, config, report):
 
 async def capture_failure(page, config, report, error):
     # Diagnostic captures must not mask the original failure or prevent the
-    # second artifact from being attempted. Bound each independent capture.
+    # second artifact from being attempted. Each artifact uses capture() so
+    # fonts, rAF, scrollBehavior, and the protocol retry still apply.
     report['failure'] = repr(error)
     for suffix, full_page in (('failure-viewport', False), ('failure', True)):
         try:
-            await page.screenshot(
-                path=str(OUTPUT / f"{config['name']}-{suffix}.png"),
+            await capture(
+                page,
+                str(OUTPUT / f"{config['name']}-{suffix}.png"),
                 full_page=full_page,
-                animations='disabled',
-                timeout=5000,
             )
         except Exception as capture_error:
             report.setdefault('screenshotFailure', repr(capture_error))

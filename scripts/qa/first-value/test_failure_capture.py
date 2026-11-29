@@ -6,9 +6,14 @@ from playwright.async_api import Error as PlaywrightError
 from check import capture, capture_failure
 
 
+def evaluate_source(page):
+    return '\n'.join(call.args[0] for call in page.evaluate.await_args_list if call.args)
+
+
 class FailureCaptureTests(unittest.IsolatedAsyncioTestCase):
     async def test_screenshot_failure_preserves_journey_error_and_attempts_both(self):
         page = AsyncMock()
+        page.evaluate.return_value = 'smooth'
         page.screenshot.side_effect = [RuntimeError('viewport unavailable'), None]
         report = {'passed': False}
         original = AssertionError('focus ring clipped')
@@ -25,11 +30,17 @@ class FailureCaptureTests(unittest.IsolatedAsyncioTestCase):
         calls = page.screenshot.await_args_list
         self.assertFalse(calls[0].kwargs['full_page'])
         self.assertTrue(calls[1].kwargs['full_page'])
-        self.assertEqual([call.kwargs['timeout'] for call in calls], [5000, 5000])
+        self.assertTrue(calls[0].kwargs['path'].endswith('320-light-200-failure-viewport.png'))
+        self.assertTrue(calls[1].kwargs['path'].endswith('320-light-200-failure.png'))
         self.assertEqual([call.kwargs['animations'] for call in calls], ['disabled', 'disabled'])
+        self.assertNotIn('timeout', calls[0].kwargs)
+        source = evaluate_source(page)
+        self.assertIn('fonts.ready', source)
+        self.assertIn("scrollBehavior = 'auto'", source)
 
     async def test_both_screenshots_fail_without_hiding_original(self):
         page = AsyncMock()
+        page.evaluate.return_value = 'smooth'
         page.screenshot.side_effect = [RuntimeError('viewport'), RuntimeError('full')]
         report = {'passed': False}
         original = AssertionError('unexpected external request')
@@ -41,9 +52,13 @@ class FailureCaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item['artifact'] for item in report['diagnosticErrors']],
                          ['failure-viewport', 'failure'])
         self.assertEqual(report['screenshotFailure'], "RuntimeError('viewport')")
+        source = evaluate_source(page)
+        self.assertIn('fonts.ready', source)
+        self.assertIn("scrollBehavior = 'auto'", source)
 
     async def test_successful_diagnostics_do_not_change_failure(self):
         page = AsyncMock()
+        page.evaluate.return_value = 'smooth'
         report = {'passed': False}
         original = AssertionError('wrong destination')
 
@@ -53,6 +68,38 @@ class FailureCaptureTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(report['passed'])
         self.assertNotIn('diagnosticErrors', report)
         self.assertNotIn('screenshotFailure', report)
+        self.assertEqual(page.screenshot.await_count, 2)
+        source = evaluate_source(page)
+        self.assertIn('fonts.ready', source)
+        self.assertIn("scrollBehavior = 'auto'", source)
+
+    async def test_diagnostic_protocol_error_retries_through_capture(self):
+        page = AsyncMock()
+        page.evaluate.return_value = 'smooth'
+        protocol = PlaywrightError('Page.captureScreenshot: Unable to capture screenshot')
+        page.screenshot.side_effect = [protocol, None, None]
+        report = {'passed': False}
+        original = AssertionError('focus ring clipped')
+
+        await capture_failure(page, {'name': '320-light-200'}, report, original)
+
+        self.assertEqual(report['failure'], repr(original))
+        self.assertFalse(report['passed'])
+        self.assertNotIn('diagnosticErrors', report)
+        self.assertNotIn('screenshotFailure', report)
+        viewport = [call for call in page.screenshot.await_args_list if not call.kwargs['full_page']]
+        full = [call for call in page.screenshot.await_args_list if call.kwargs['full_page']]
+        self.assertEqual(len(viewport), 2)
+        self.assertEqual(len(full), 1)
+        self.assertEqual(viewport[0], viewport[1])
+        self.assertTrue(viewport[0].kwargs['path'].endswith('320-light-200-failure-viewport.png'))
+        self.assertTrue(full[0].kwargs['path'].endswith('320-light-200-failure.png'))
+        self.assertEqual(page.evaluate.await_count, 7)
+        self.assertEqual(page.evaluate.await_args.args[1], 'smooth')
+        source = evaluate_source(page)
+        self.assertIn('fonts.ready', source)
+        self.assertIn('requestAnimationFrame', source)
+        self.assertIn("scrollBehavior = 'auto'", source)
 
 
 class EvidenceCaptureTests(unittest.IsolatedAsyncioTestCase):
