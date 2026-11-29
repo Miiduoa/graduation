@@ -363,6 +363,45 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   expect(origin()).toEqual([null, null]);
 });
 
+it('keeps the selected destination and valid route usable beside null cached rows', async () => {
+  const mapRoute: [MapLocation, MapLocation] = [places[0], places[1]];
+  const props = { school: 'other-school', selected: places[1], onSelect: vi.fn(), mapRoute };
+  const rows = [null, undefined, ...places] as unknown as MapLocation[];
+  const view = render(<CampusSpatialExplorer {...props} locations={rows} />);
+  const dialog = within(await open());
+  const origin = () => [
+    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('origin'),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!).searchParams.get('saddr'),
+  ];
+  expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
+  expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
+  expect(dialog.getByText('部分地點資料無法用於空間圖。')).toBeTruthy();
+
+  // A malformed row with the origin's ID is still an ambiguous identity.
+  const duplicate = { id: places[0].id };
+  view.rerender(<CampusSpatialExplorer {...props}
+    locations={[duplicate, ...rows] as unknown as MapLocation[]} />);
+  expect(origin()).toEqual([null, null]);
+  expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer {...props} locations={rows} />);
+  expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
+});
+
+it('retains the building preview beside null rows but revokes an ambiguous building ID', async () => {
+  const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = await open();
+  fireEvent.click(within(dialog).getByRole('button', { name: '平面圖建模預覽' }));
+  await screen.findByRole('dialog', { name: '平面圖建模預覽' });
+  const rows = [null, undefined, ...places] as unknown as MapLocation[];
+  view.rerender(<CampusSpatialExplorer {...props} locations={rows} />);
+  expect(screen.getByRole('dialog', { name: '平面圖建模預覽' })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer {...props}
+    locations={[{ id: places[0].id }, ...rows] as unknown as MapLocation[]} />);
+  expect(screen.queryByRole('dialog', { name: '平面圖建模預覽' })).toBeNull();
+  expect(screen.getByText(/原圖面地點已變更或無法唯一確認/)).toBeTruthy();
+});
+
 it('uses the observer during startup and restore when host coordinates are non-finite', async () => {
   vi.stubGlobal('IntersectionObserver', class {
     constructor(callback: IntersectionObserverCallback) { intersection = callback; }
