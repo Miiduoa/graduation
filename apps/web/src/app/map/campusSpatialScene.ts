@@ -728,8 +728,13 @@ export function createCampusSpatialScene(
     model.points.forEach((point, index) => {
       const repeatedName = (nameCounts.get(point.name) ?? 0) > 1;
       const repeatedCategory = (categoryCounts.get(JSON.stringify([point.name, point.category || '未分類'])) ?? 0) > 1;
+      // Match the destination picker's recorded building/floor context so
+      // identical room or facility names do not require decoding coordinates.
+      const building = point.location.building?.trim();
+      const floor = point.location.floor?.trim();
+      const context = [building, floor ? `樓層：${floor}` : null].filter(Boolean).join(' · ');
       const markerName = repeatedName
-        ? `${point.name}（${point.category || '未分類'}${repeatedCategory ? ` · 清單第 ${index + 1} 項` : ''}）`
+        ? `${point.name}（${point.category || '未分類'}${context ? ` · 地點資料：${context}` : ''}${repeatedCategory ? ` · 清單第 ${index + 1} 項` : ''}）`
         : point.name;
       const roof = rooftopMarkerHeightById.get(point.id);
       if (roof === undefined) {
@@ -750,6 +755,34 @@ export function createCampusSpatialScene(
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = markerName;
+      if (repeatedName && context) {
+        // A single 180px line can hide the distinguishing suffix entirely.
+        // Reserve a separate, bounded context line even for a long room name.
+        const nameLine = document.createElement('span');
+        nameLine.textContent = point.name;
+        Object.assign(nameLine.style, {
+          display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        });
+        const contextLine = document.createElement('span');
+        const discriminator = repeatedCategory ? `第 ${index + 1} 項` : point.category || '未分類';
+        // Long building names must not consume both lines and hide the floor
+        // and ordinal on small screens. Bound each row independently; the
+        // complete recorded context stays in the title and accessible name.
+        const appendContextRow = (text: string) => {
+          const row = document.createElement('span');
+          row.textContent = text;
+          Object.assign(row.style, {
+            display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          });
+          contextLine.append(row);
+        };
+        if (building) appendContextRow(`資料：${building}`);
+        appendContextRow(`${building ? ' · ' : '資料：'}${[floor, discriminator].filter(Boolean).join(' · ')}`);
+        Object.assign(contextLine.style, {
+          display: 'block', overflow: 'hidden', maxHeight: '2.8em',
+        });
+        button.replaceChildren(nameLine, contextLine);
+      }
       button.title = markerName;
       button.setAttribute('aria-label', `聚焦${markerName}${repeatedCategory
         ? ` · 地圖座標 ${point.location.lat}, ${point.location.lng}`
