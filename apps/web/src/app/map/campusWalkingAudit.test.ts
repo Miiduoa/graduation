@@ -31,6 +31,124 @@ const apply = (audits: readonly CampusWalkingSegmentAudit[]) =>
   applyCampusWalkingSegmentAudits(candidates(), 'fixture', audits, now)!;
 
 describe('trusted OSM walking segment audit bridge', () => {
+  it('rejects malformed serialized candidate collections without throwing', () => {
+    const valid = candidates();
+    const invalid: unknown[] = [null, {}, [], { ...valid, graph: null }, { ...valid, graph: [] }];
+    for (const rows of [null, undefined, {}, 'invalid', [null], [[]], new Array(1)]) {
+      invalid.push(
+        { ...valid, nodes: rows },
+        { ...valid, ways: rows },
+        { ...valid, graph: { ...valid.graph, nodes: rows } },
+        { ...valid, graph: { ...valid.graph, edges: rows } },
+      );
+    }
+    for (const candidate of invalid) {
+      expect(applyCampusWalkingSegmentAudits(
+        candidate as ReturnType<typeof candidates>, 'fixture', [audit()], now,
+      )).toBeNull();
+    }
+    const graph = applyCampusWalkingSegmentAudits(valid, 'fixture', [audit()], now)!;
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
+  it('never widens a directional cached edge, while unrelated audited edges remain usable', () => {
+    for (const direction of ['forward', 'reverse'] as const) {
+      for (const auditedDirection of ['both', 'forward', 'reverse'] as const) {
+        const data = candidates();
+        data.graph.edges[0].direction = direction;
+        const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [
+          audit(1, 2, { direction: auditedDirection }), audit(2, 3),
+        ], now)!;
+        expect(graph.edges[0].access).toBe('unknown');
+        expect(graph.edges[0].direction).toBe(direction);
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)).not.toBeNull();
+      }
+    }
+  });
+
+  it('rejects malformed edge enums before an audit can overwrite them', () => {
+    for (const key of ['direction', 'access'] as const) {
+      for (const value of [null, undefined, '', 'invalid', 1, {}]) {
+        const data = candidates();
+        Object.assign(data.graph.edges[0], { [key]: value });
+        expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+      }
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
+  it('quarantines conflicting cached edges without disabling an unrelated audited route', () => {
+    for (const reversed of [false, true]) {
+      for (const access of ['unknown', 'restricted', 'reviewed-open'] as const) {
+        for (const duplicateFirst of [false, true]) {
+          const data = candidates();
+          const original = data.graph.edges[0];
+          const duplicate = { ...original, access,
+            from: reversed ? original.to : original.from,
+            to: reversed ? original.from : original.to };
+          // Keep the readonly discovery graph intact while simulating corrupt cache rows.
+          const edges = duplicateFirst ? [duplicate, ...data.graph.edges] : [...data.graph.edges, duplicate];
+          const changed = { ...data, graph: { ...data.graph, edges } };
+          const graph = applyCampusWalkingSegmentAudits(changed, 'fixture', [
+            audit(1, 2), audit(2, 3),
+          ], now)!;
+          expect(graph.edges.some(edge => edge.osmWayId === 101 &&
+            ((edge.from === 1 && edge.to === 2) || (edge.from === 2 && edge.to === 1)))).toBe(false);
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)?.nodes.map(n => n.id))
+            .toEqual([2, 3]);
+          expect(changed.graph.edges).toHaveLength(4);
+          expect(data.graph.edges).toHaveLength(3);
+        }
+      }
+    }
+    const graph = apply([audit(1, 2), audit(2, 3)]);
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)?.nodes.map(n => n.id))
+      .toEqual([1, 2, 3]);
+  });
+
+  it('rejects invalid cached source identities and matching invalid graph coordinates', () => {
+    const ids = [0, -1, 1.5, '1', null, undefined, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1];
+    for (const id of ids) {
+      const nodeData = candidates();
+      Object.assign(nodeData.nodes[0], { id });
+      Object.assign(nodeData.graph.nodes[0], { id });
+      expect(applyCampusWalkingSegmentAudits(nodeData, 'fixture', [audit()], now)).toBeNull();
+      const wayData = candidates();
+      Object.assign(wayData.ways[0], { id });
+      expect(applyCampusWalkingSegmentAudits(wayData, 'fixture', [audit()], now)).toBeNull();
+    }
+    for (const patch of [
+      ...[91, -91, '10', null, undefined, NaN, Infinity].map(lat => ({ lat })),
+      ...[181, -181, '20', null, undefined, NaN, Infinity].map(lng => ({ lng })),
+      { lat: 0, lng: 0 },
+    ]) {
+      const data = candidates();
+      Object.assign(data.nodes[0], patch);
+      Object.assign(data.graph.nodes[0], patch);
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
+  it('rejects invalid cached edge identities before deriving physical segment keys', () => {
+    for (const key of ['from', 'to', 'osmWayId'] as const) {
+      for (const value of [null, undefined, '1', 0, -1, 1.5, NaN, Infinity, {}, Number.MAX_SAFE_INTEGER + 1]) {
+        const data = candidates();
+        Object.assign(data.graph.edges[0], { [key]: value });
+        expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+      }
+    }
+    for (const patch of [{ from: 999 }, { to: 999 }, { to: 1 }]) {
+      const data = candidates();
+      Object.assign(data.graph.edges[0], patch);
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+  });
+
   it('fails closed for malformed audit identities without hiding a competing review', () => {
     const valid = audit();
     const sparse = new Array<unknown>(2);
@@ -83,6 +201,38 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(graph.osmBaseAt).toBe('2026-11-24T08:00:00Z');
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)?.nodes.map(n => n.id)).toEqual([1, 2, 3]);
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, Date.parse('2026-11-27T08:00:01Z'))).toBeNull();
+  });
+
+  it('requires the canonical OSM attribution before auditing cached data', () => {
+    for (const attribution of [undefined, null, '', 'http://www.openstreetmap.org/copyright',
+      'https://example.invalid/copyright']) {
+      const data = candidates();
+      Object.assign(data, { attribution });
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)?.attribution)
+      .toBe('https://www.openstreetmap.org/copyright');
+  });
+
+  it('returns only audited graph fields and never copies a cached expiry onto closed edges', () => {
+    const data = candidates();
+    for (const node of data.graph.nodes) Object.assign(node, { internalNote: 'synthetic' });
+    for (const edge of data.graph.edges) {
+      Object.assign(edge, { internalNote: 'synthetic', validUntil: '2099-01-01T00:00:00Z' });
+    }
+    const review = audit();
+    const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [review], now)!;
+    expect(graph.nodes).toEqual(data.graph.nodes.map(({ id, lat, lng }) => ({ id, lat, lng })));
+    expect(graph.edges).toEqual([
+      { from: 1, to: 2, osmWayId: 101, direction: 'both', access: 'reviewed-open', validUntil: review.validUntil },
+      { from: 2, to: 3, osmWayId: 101, direction: 'both', access: 'unknown' },
+      { from: 3, to: 4, osmWayId: 102, direction: 'both', access: 'restricted' },
+    ]);
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)?.reviewExpiresAtMs)
+      .toBe(Date.parse(review.validUntil));
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)).toBeNull();
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 3, 4, now)).toBeNull();
+    expect(data.graph.edges[0].validUntil).toBe('2099-01-01T00:00:00Z');
   });
 
   it('rejects a mixed snapshot even when its outer timestamp is fresh', () => {
@@ -225,12 +375,36 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
   });
 
-  it('does not promote a cached edge whose ordered adjacency is missing', () => {
+  it('removes cached edges whose ordered source adjacency is missing', () => {
     const data = candidates();
     data.ways[0].nodes = [2, 1, 3];
     const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)!;
-    expect(graph.edges[0].access).toBe('unknown');
+    expect(graph.edges.map(edge => edge.osmWayId)).toEqual([102]);
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+  });
+
+  it('quarantines unsupported cached geometry without disabling a verified neighbor', () => {
+    for (const patch of [
+      { osmWayId: 999, from: 1, to: 4 },
+      { osmWayId: 101, from: 1, to: 3 },
+      { osmWayId: 101, from: 4, to: 1 },
+    ]) {
+      const data = candidates();
+      // Non-adjacent source nodes may share coordinates (e.g. disconnected paths).
+      data.nodes[3].lat = data.nodes[0].lat;
+      data.nodes[3].lng = data.nodes[0].lng;
+      const nodes = data.graph.nodes.map(node => node.id === 4
+        ? { ...node, lat: data.nodes[0].lat, lng: data.nodes[0].lng } : node);
+      const phantom = { ...data.graph.edges[0], ...patch };
+      const changed = { ...data, graph: { ...data.graph, nodes, edges: [...data.graph.edges, phantom] } };
+      const graph = applyCampusWalkingSegmentAudits(changed, 'fixture', [audit(1, 2), audit(2, 3)], now)!;
+      expect(graph.edges).toHaveLength(3);
+      expect(graph.edges.some(edge => edge.osmWayId === patch.osmWayId &&
+        edge.from === patch.from && edge.to === patch.to)).toBe(false);
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)?.nodes.map(node => node.id))
+        .toEqual([1, 2, 3]);
+      expect(changed.graph.edges).toHaveLength(4);
+    }
   });
 
   it('keeps other-school, changed node, changed way and wrong order audits closed', () => {
@@ -627,6 +801,25 @@ describe('trusted OSM walking segment audit bridge', () => {
         expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBe(!restricted);
         expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 1, 1, now)).toBe(!restricted);
       }
+    }
+  });
+
+  it('reapplies current discovery area and barrier restrictions to older cached routes', () => {
+    for (const area of ['', 'yes']) {
+      const data = candidates();
+      data.ways[0].tags.area = area;
+      const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit(), audit(2, 3)], now)!;
+      expect(graph.edges.some(edge => edge.osmWayId === 101)).toBe(false);
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)).toBeNull();
+    }
+    for (const barrier of ['', 'gate', 'unknown', 'no']) {
+      const data = candidates();
+      data.nodes[0].tags.barrier = barrier;
+      const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit(), audit(2, 3)], now)!;
+      expect(graph.edges[0].access).toBe(barrier === 'no' ? 'reviewed-open' : 'restricted');
+      expect(!!findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBe(barrier === 'no');
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)?.nodes.map(n => n.id))
+        .toEqual([2, 3]);
     }
   });
 

@@ -77,17 +77,42 @@ export function applyCampusWalkingSegmentAudits(
   audits: readonly CampusWalkingSegmentAudit[],
   now: number,
 ): CampusWalkingGraph | null {
+  // Serialized discovery candidates can outlive a schema revision. Reject
+  // malformed collections before dereferencing or iterating them, including
+  // sparse arrays (Array.some/map would silently skip their holes).
+  if (!candidates || typeof candidates !== 'object' || Array.isArray(candidates) ||
+      !candidates.graph || typeof candidates.graph !== 'object' || Array.isArray(candidates.graph) ||
+      !Array.isArray(candidates.nodes) || !Array.isArray(candidates.ways) ||
+      !Array.isArray(candidates.graph.nodes) || !Array.isArray(candidates.graph.edges)) return null;
   const base = utcMillis(candidates.osmBaseAt);
   if (!schoolId || candidates.graph.schoolId !== schoolId ||
+      candidates.attribution !== 'https://www.openstreetmap.org/copyright' ||
       candidates.graph.osmBaseAt !== candidates.osmBaseAt || !Number.isFinite(now) ||
       !Number.isFinite(base) || base > now + 5 * 60 * 1000 || now - base > 2 * DAY_MS ||
       candidates.graph.nodes.length > 2000 || candidates.graph.edges.length > 4000 ||
       candidates.nodes.length > 2000 || candidates.ways.length > 4000 ||
       !Array.isArray(audits) || audits.length > 4000) return null;
+  for (const rows of [candidates.nodes, candidates.ways, candidates.graph.nodes, candidates.graph.edges]) {
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+    }
+  }
+  // A malformed edge enum would otherwise be hidden by a successful audit
+  // and could invalidate unrelated routes when it reaches the solver.
+  if (candidates.graph.edges.some(edge =>
+    !['unknown', 'restricted', 'reviewed-open'].includes(edge.access) ||
+    !['both', 'forward', 'reverse'].includes(edge.direction))) return null;
   // A serialized candidate may have bypassed discovery's tag validation.
   // Reject the snapshot rather than interpreting missing or malformed tags as open.
   if (candidates.nodes.some(n => !validWalkingSourceTags(n.tags)) ||
       candidates.ways.some(w => !validWalkingSourceTags(w.tags))) return null;
+  // A cache can contain matching but invalid source/graph coordinates. Reject
+  // these before producing an audited graph the route solver cannot consume.
+  if (candidates.nodes.some(n => !validRevision(n.id) ||
+      !Number.isFinite(n.lat) || Math.abs(n.lat) > 90 ||
+      !Number.isFinite(n.lng) || Math.abs(n.lng) > 180 ||
+      (n.lat === 0 && n.lng === 0)) ||
+      candidates.ways.some(w => !validRevision(w.id))) return null;
   const nodes = new Map(candidates.nodes.map(n => [n.id, n]));
   const ways = new Map(candidates.ways.map(w => [w.id, w]));
   if (nodes.size !== candidates.nodes.length || ways.size !== candidates.ways.length) return null;
@@ -154,22 +179,43 @@ export function applyCampusWalkingSegmentAudits(
     reviews.set(segment, audit);
   }
 
+  // Conflicting cached declarations of one physical segment must not be
+  // promoted by the same audit or poison otherwise valid neighboring routes.
+  // Quarantine every occurrence, including reversed and restricted duplicates.
+  const seenEdges = new Set<string>();
+  const duplicateEdges = new Set<string>();
+  for (const edge of candidates.graph.edges) {
+    if (!validRevision(edge.osmWayId) || !validRevision(edge.from) ||
+        !validRevision(edge.to) || edge.from === edge.to ||
+        !graphNodeIds.has(edge.from) || !graphNodeIds.has(edge.to)) return null;
+    const segment = unorderedKey(edge.osmWayId, edge.from, edge.to);
+    if (seenEdges.has(segment)) duplicateEdges.add(segment);
+    seenEdges.add(segment);
+  }
   const eligibleEdges = candidates.graph.edges.filter(edge => {
-    const way = ways.get(edge.osmWayId);
-    return !way || !excludesWalkingWay(way.tags);
+    if (duplicateEdges.has(unorderedKey(edge.osmWayId, edge.from, edge.to))) return false;
+    // Only display/retain segments backed by the current ordered source way.
+    // A fabricated or stale shortcut must not poison neighboring valid routes.
+    return adjacentSegments.has(key(edge.osmWayId, edge.from, edge.to));
   });
   const edges: WalkingEdge[] = eligibleEdges.map(edge => {
+    // Project only the graph contract: cached metadata and expiry are not
+    // evidence of a current review, and must not leak into the audited graph.
+    const segmentEdge = { from: edge.from, to: edge.to, osmWayId: edge.osmWayId, direction: edge.direction };
     const from = nodes.get(edge.from);
     const to = nodes.get(edge.to);
     const way = ways.get(edge.osmWayId);
     // Never promote an OSM-tagged restriction, even with an older open audit.
     if (edge.access === 'restricted' ||
         (way && from && to && hasWalkingRestriction(way.tags, from.tags, to.tags))) {
-      return { ...edge, access: 'restricted' };
+      return { ...segmentEdge, access: 'restricted' };
     }
     // Reject any pre-promoted input rather than inheriting untrusted access.
-    const blocked: WalkingEdge = { ...edge, access: 'unknown' };
-    if (!from || !to || !way || edge.access !== 'unknown') return blocked;
+    const blocked: WalkingEdge = { ...segmentEdge, access: 'unknown' };
+    // Discovery emits 'both' only as an unreviewed placeholder. A cached
+    // directional restriction is inconsistent with that contract; do not
+    // widen it by replacing it with an audit's direction.
+    if (!from || !to || !way || edge.access !== 'unknown' || edge.direction !== 'both') return blocked;
     const segment = key(edge.osmWayId, edge.from, edge.to);
     const audit = reviews.get(segment);
     if (!audit || duplicates.has(unorderedKey(edge.osmWayId, edge.from, edge.to))) return blocked;
@@ -188,12 +234,12 @@ export function applyCampusWalkingSegmentAudits(
     if (![reviewed, expiry, edited].every(Number.isFinite) ||
         edited > base || reviewed < edited || reviewed > now || expiry <= now ||
         expiry - reviewed > MAX_AUDIT_AGE_MS) return blocked;
-    return { ...edge, access: 'reviewed-open', direction: audit.direction, validUntil: audit.validUntil };
+    return { ...segmentEdge, access: 'reviewed-open', direction: audit.direction, validUntil: audit.validUntil };
   });
   return {
     schoolId,
     osmBaseAt: candidates.osmBaseAt,
-    nodes: candidates.graph.nodes.map(n => ({ ...n })),
+    nodes: candidates.graph.nodes.map(({ id, lat, lng }) => ({ id, lat, lng })),
     edges,
   };
 }
