@@ -67,7 +67,7 @@ const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; des
   ['pu-wenxing', {
     terms: ['學生事務處', '學務處', '教務處', '綜合業務組'],
     // https://osa.pu.edu.tw/ and https://dorac.pu.edu.tw/
-    description: '校方單位網站公布：學生事務處在3樓，教務處綜合業務組在2樓。僅供找校舍參考，不代表室內定位或通行資訊。',
+    description: '校方單位網站公布：學生事務處（學務處）在3樓，教務處綜合業務組在2樓。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
   ['pu-siyuan', {
     terms: ['管理學院'],
