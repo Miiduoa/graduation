@@ -240,6 +240,36 @@ it('filters visible destinations without silently replacing the selected navigat
   expect(destination()).toBe('24.229,120.58');
 });
 
+it('finds destinations by recorded facilities without changing or starting navigation', async () => {
+  // Synthetic facility records; not a claim of physical accessibility.
+  const facilityPlaces: MapLocation[] = [
+    { ...places[0], facilities: ['飲水機', '電梯'], floor: '2F' },
+    { ...places[1], facilities: ['飲水機', '洗衣機'], floor: '3F' },
+  ];
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school="other-school" locations={facilityPlaces} selected={facilityPlaces[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  const destination = () => new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    .searchParams.get('destination');
+
+  fireEvent.change(search, { target: { value: '飲水機' } });
+  expect(dialog.getByText(/找到 2 個地點/)).toBeTruthy();
+  expect(dialog.queryByRole('button', { name: /^選擇：/ })).toBeNull();
+  fireEvent.change(search, { target: { value: '洗衣機　３ｆ' } });
+  expect(dialog.getByText(/找到 1 個地點/)).toBeTruthy();
+  expect(picker.value).toBe('library');
+  expect(destination()).toBe('24.226,120.58');
+  fireEvent.click(dialog.getByRole('button', { name: '選擇：本校宿舍' }));
+  expect(picker.value).toBe('dorm');
+  expect(destination()).toBe('24.228,120.582');
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.change(search, { target: { value: '不存在的設施' } });
+  expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  expect(destination()).toBe('24.228,120.582');
+});
+
 it('requires an explicit selection even when destination search finds a single result', async () => {
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={null} onSelect={vi.fn()} />);
   const dialog = within(await open());
