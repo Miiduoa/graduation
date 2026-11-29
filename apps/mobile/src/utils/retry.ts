@@ -134,7 +134,15 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * ```
  */
 export async function withRetry<T>(fn: () => Promise<T>, config: RetryConfig = {}): Promise<T> {
-  const mergedConfig = { ...DEFAULT_CONFIG, ...config };
+  // Optional fields can explicitly be undefined (for example, forwarded settings).
+  // Preserve defaults without replacing intentional zero or false values.
+  const mergedConfig = {
+    maxRetries: config.maxRetries ?? DEFAULT_CONFIG.maxRetries,
+    baseDelayMs: config.baseDelayMs ?? DEFAULT_CONFIG.baseDelayMs,
+    maxDelayMs: config.maxDelayMs ?? DEFAULT_CONFIG.maxDelayMs,
+    exponentialBackoff: config.exponentialBackoff ?? DEFAULT_CONFIG.exponentialBackoff,
+    jitter: config.jitter ?? DEFAULT_CONFIG.jitter,
+  };
   const { maxRetries, shouldRetry, onRetry, signal } = {
     ...mergedConfig,
     shouldRetry: config.shouldRetry ?? isRetryableError,
