@@ -89,7 +89,15 @@ test('PU school picker scroll does not center an already-visible control off scr
 test('settings flow still requires the campus picker on the signed-in settings screen', () => {
   const flow = readFileSync('apps/mobile/.maestro/flows/08_settings.yaml', 'utf8');
   assert.match(flow, /id: school-picker-open/);
-  assert.match(flow, /靜宜大學/);
+  assert.match(flow, /目前瀏覽靜宜大學，選擇其他學校/);
+  assert.doesNotMatch(flow, /assertVisible: '靜宜大學'/);
   assert.match(flow, /id: settings-current-account/);
   assert.match(flow, /id: settings-export-data/);
+});
+
+test('PU school picker is lifted out of the home-indicator band before tap', () => {
+  const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
+  assert.match(helper, /start: 50%, 88%/);
+  assert.match(helper, /end: 50%, 68%/);
+  assert.match(helper, /id: school-picker-search/);
 });

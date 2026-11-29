@@ -32,6 +32,19 @@ appId: ${APP_ID}
     visible:
       id: school-picker-open
     timeout: 15000
+# 04_events tapped the control at y≈822 on an 874-tall screen; that is the
+# home-indicator band, so the sheet never opened. Lift it out of that band
+# without centering (centering from y≈739 made Maestro lose the control).
+- swipe:
+    start: 50%, 88%
+    end: 50%, 68%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: school-picker-open
+    timeout: 15000
 - tapOn:
     id: school-picker-open
     enabled: true

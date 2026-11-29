@@ -57,7 +57,7 @@ tags: [smoke, settings]
     timeout: 20000
 - assertVisible:
     id: school-picker-open
-- assertVisible: '靜宜大學'
+    text: '目前瀏覽靜宜大學，選擇其他學校'
 - scrollUntilVisible:
     element:
       text: '^深色$'
