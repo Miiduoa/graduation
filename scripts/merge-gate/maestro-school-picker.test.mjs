@@ -29,3 +29,21 @@ test('lookup still requires real picker, enabled tap and exact selected school',
   assert.match(end, /^- assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
   assert.doesNotMatch(end, /optional:/);
 });
+
+test('signed-in settings uses the same guarded bidirectional lookup before mandatory campus assertions', () => {
+  const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
+  const start = settings.indexOf('# Campus browsing stays on this screen');
+  const end = settings.indexOf("- assertVisible: '靜宜大學'", start);
+  assert.ok(start >= 0 && end > start);
+  const lookup = settings.slice(start, end);
+  const settingsProbes = lookup.split(/\n(?=- )/).filter(step => step.startsWith('- repeat:'));
+  assert.equal(settingsProbes.length, 2);
+  for (const [index, step] of settingsProbes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /notVisible:\n\s+id: school-picker-open/);
+    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'UP' : 'DOWN')));
+  }
+  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
+  assert.match(lookup, /assertVisible:\n\s+id: school-picker-open/);
+});
