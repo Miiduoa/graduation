@@ -51,6 +51,34 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).not.toBeNull();
   });
 
+  it('never widens a directional cached edge, while unrelated audited edges remain usable', () => {
+    for (const direction of ['forward', 'reverse'] as const) {
+      for (const auditedDirection of ['both', 'forward', 'reverse'] as const) {
+        const data = candidates();
+        data.graph.edges[0].direction = direction;
+        const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [
+          audit(1, 2, { direction: auditedDirection }), audit(2, 3),
+        ], now)!;
+        expect(graph.edges[0].access).toBe('unknown');
+        expect(graph.edges[0].direction).toBe(direction);
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
+        expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)).not.toBeNull();
+      }
+    }
+  });
+
+  it('rejects malformed edge enums before an audit can overwrite them', () => {
+    for (const key of ['direction', 'access'] as const) {
+      for (const value of [null, undefined, '', 'invalid', 1, {}]) {
+        const data = candidates();
+        Object.assign(data.graph.edges[0], { [key]: value });
+        expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+      }
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
+  });
+
   it('fails closed for malformed audit identities without hiding a competing review', () => {
     const valid = audit();
     const sparse = new Array<unknown>(2);
