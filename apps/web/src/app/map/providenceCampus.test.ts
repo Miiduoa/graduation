@@ -355,8 +355,13 @@ it('finds independently published student and academic service offices at the co
     expect(place.description).toContain('不代表室內定位或通行資訊');
     const live = { ...original, description: '既有伺服器說明' };
     expect(withProvidenceCampusPlaces('pu', [live]).find((candidate) => candidate.id === live.id)).toEqual(live);
-    expect(withProvidenceCampusPlaces('pu', [original, { ...original, name: '另一地點' }])
-      .find((candidate) => candidate.id === original.id)).toEqual(original);
+    const reused = { ...original, name: '另一地點' };
+    const isolated = withProvidenceCampusPlaces('pu', [original, reused]);
+    const sameId = isolated.filter((candidate) => candidate.id === original.id);
+    expect(sameId).toHaveLength(2);
+    expect(sameId).toEqual(expect.arrayContaining([original, reused]));
+    expect(sameId.map((candidate) => candidate.description)).toEqual(['', '']);
+    expect(providencePublishedDepartmentSearchTerms('pu', reused)).toEqual([]);
     expect(withProvidenceCampusPlaces('nthu', [original])).toEqual([original]);
   }
   expect(providencePublishedDepartmentSearchTerms('pu', wenxing)).not.toContain('管理學院');
