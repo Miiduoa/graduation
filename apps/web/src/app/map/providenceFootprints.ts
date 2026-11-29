@@ -462,6 +462,29 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
   return true;
 }
 
+/** Different audited POI IDs must not inherit the exact same source polygon.
+ * Compare only identical vertices (not proximity or partial overlap), ignoring
+ * cyclic start and winding. Preserve independent outlines; keep the ambiguous
+ * POIs as markers without claiming two verified building volumes.
+ */
+function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
+  const keys = buildings.map(({ outline }) => {
+    let start = 0;
+    for (let i = 1; i < outline.length; i += 1) {
+      const [x, y] = outline[i];
+      const [sx, sy] = outline[start];
+      if (x < sx || (x === sx && y < sy)) start = i;
+    }
+    const count = outline.length;
+    const forward = JSON.stringify(outline.map((_, i) => outline[(start + i) % count]));
+    const reverse = JSON.stringify(outline.map((_, i) => outline[(start - i + count) % count]));
+    return forward < reverse ? forward : reverse;
+  });
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return buildings.filter((_, i) => counts.get(keys[i]) === 1);
+}
+
 /** Overpass JSON：不接收動態 way ID、不猜位置、不補無來源的建築。 */
 export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
@@ -504,7 +527,7 @@ export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprin
   }
   // 與共用靜宜地點名錄保持同順序，而非依伺服器回傳順序。
   const order = new Map(PROVIDENCE_CAMPUS_PLACES.map((p, index) => [p.id, index]));
-  return buildings.sort((a, b) => (order.get(a.poiId) ?? 999) - (order.get(b.poiId) ?? 999));
+  return withoutDuplicateOutlines(buildings).sort((a, b) => (order.get(a.poiId) ?? 999) - (order.get(b.poiId) ?? 999));
 }
 
 /** 將已篩過的資料再於使用端核對，不信任外來 JSON 的名稱與 URL。 */
@@ -549,7 +572,7 @@ export function parseProvidenceFootprintResponse(value: unknown): ProvidenceFoot
       ...osmWayRevision({ version: item.osmVersion, timestamp: item.osmEditedAt }),
     });
   }
-  return accepted;
+  return withoutDuplicateOutlines(accepted);
 }
 
 /** OSM way edit metadata cannot postdate the source database snapshot.
