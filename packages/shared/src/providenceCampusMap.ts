@@ -96,7 +96,7 @@ export function withProvidenceCampusPlaces(
         typeof place.description !== 'string' || place.description.trim()) return place;
     return {
       ...place,
-      description: '校史資料室公布的單位位置：4樓 資訊管理學系、人工智慧應用學系；5樓 資訊工程學系；6樓 資訊學院。僅供找校舍參考，未核實教室及入口。',
+      description: '校史資料室公布的單位位置：4樓 資訊管理學系、人工智慧應用學系；5樓 資訊工程學系；6樓 資訊學院。僅供找校舍參考，不代表室內定位或通行資訊。',
     };
   });
   for (const stop of PROVIDENCE_BUS_STOPS) {
