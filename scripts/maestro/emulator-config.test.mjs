@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { assertMaestroEmulatorConfig } from '../../apps/mobile/e2e/emulatorConfig.ts';
+import './maestro-school-picker.test.mjs';
 
 const valid = {
   appEnv: 'development', maestro: '1', useEmulator: '1', projectId: 'demo-campus-one',
