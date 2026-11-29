@@ -1273,7 +1273,11 @@ it('identifies same-name spatial markers using recorded building and floor conte
   expect(getMarker('b').children[1].textContent).toBe('資料：乙棟 · B1F · 第 2 項');
   expect(getMarker('a').children[1].textContent).toBe('資料：甲棟 · 3F · 第 1 項');
   expect((getMarker('b').children[0] as HTMLElement).style.textOverflow).toBe('ellipsis');
-  expect((getMarker('b').children[1] as HTMLElement).style.whiteSpace).toBe('normal');
+  const contextRows = getMarker('b').children[1].children;
+  expect(contextRows[0].textContent).toBe('資料：乙棟');
+  expect(contextRows[1].textContent).toBe(' · B1F · 第 2 項');
+  expect((contextRows[0] as HTMLElement).style.textOverflow).toBe('ellipsis');
+  expect((contextRows[1] as HTMLElement).style.whiteSpace).toBe('nowrap');
   expect((getMarker('b').children[1] as HTMLElement).style.maxHeight).toBe('2.8em');
   expect(getMarker('c').children).toHaveLength(0);
   expect(getMarker('b').getAttribute('aria-label')).toBe('聚焦討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項） · 地圖座標 24.001, 120.001');
@@ -1302,4 +1306,38 @@ it('reserves separate building context for a long same-name marker on a narrow s
   expect(button.getAttribute('aria-label')).toContain('乙棟 · 樓層：B1F');
   button.click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('room-b');
+});
+
+it('keeps recorded floor and list identity on their own row when the building name is long', () => {
+  const longBuilding = '合成校舍名稱'.repeat(20);
+  const records: MapLocation[] = [
+    { ...locations[0], id: 'long-a', name: '討論室', building: longBuilding, floor: '3F' },
+    { ...locations[0], id: 'long-b', name: '討論室', building: longBuilding, floor: 'B1F' },
+    { ...locations[0], id: 'long-c', name: '討論室', building: longBuilding },
+    { ...locations[0], id: 'floor-only', name: '討論室', floor: '2F' },
+  ];
+  const { scene, container, bounds, onSelect } = setup(buildCampusSpatialModel(records));
+  Object.assign(bounds, { width: 240, height: 600 });
+  window.dispatchEvent(new Event('resize'));
+  scene.setView({ selectedId: 'long-b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
+    `button[data-spatial-marker="${id}"]`,
+  )!;
+  const button = getMarker('long-b');
+  const rows = button.children[1].children;
+  expect(button.hidden).toBe(false);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].textContent).toBe(`資料：${longBuilding}`);
+  expect((rows[0] as HTMLElement).style.whiteSpace).toBe('nowrap');
+  expect((rows[0] as HTMLElement).style.textOverflow).toBe('ellipsis');
+  expect(rows[1].textContent).toBe(' · B1F · 第 2 項');
+  expect((rows[1] as HTMLElement).style.display).toBe('block');
+  expect(getMarker('long-a').children[1].children[1].textContent).toBe(' · 3F · 第 1 項');
+  expect(getMarker('long-c').children[1].children[1].textContent).toBe(' · 第 3 項');
+  expect(getMarker('floor-only').children[1].children[0].textContent).toBe('資料：2F · 第 4 項');
+  expect(button.title).toContain(longBuilding);
+  expect(button.getAttribute('aria-label')).toContain('樓層：B1F');
+  button.click();
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('long-b');
 });
