@@ -225,24 +225,29 @@ export async function withConcurrencyLimit<T, R>(
   concurrency = 5,
 ): Promise<R[]> {
   const results: R[] = [];
-  const executing: Promise<void>[] = [];
+  // Preserve the previous numeric limit behavior (including fractional limits).
+  const workerCount = Math.min(
+    items.length,
+    Number.isNaN(concurrency) ? items.length : Math.max(1, Math.ceil(concurrency)),
+  );
+  let nextIndex = 0;
+  let stopped = false;
 
-  for (let i = 0; i < items.length; i++) {
-    const promise = fn(items[i], i).then((result) => {
-      results[i] = result;
-    });
-
-    executing.push(promise);
-
-    if (executing.length >= concurrency) {
-      await Promise.race(executing);
-      executing.splice(
-        executing.findIndex((p) => p === promise),
-        1,
-      );
+  const worker = async () => {
+    while (!stopped && nextIndex < items.length) {
+      const index = nextIndex++;
+      try {
+        results[index] = await fn(items[index], index);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
     }
-  }
+  };
 
-  await Promise.all(executing);
+  // A worker awaits each task once. Repeated Promise.race calls would attach
+  // additional reactions to a slow pending task every time another task ends.
+  // Promise.all observes every worker, including failures after the first one.
+  await Promise.all(Array.from({ length: workerCount }, () => Promise.resolve().then(worker)));
   return results;
 }
