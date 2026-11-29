@@ -79,6 +79,50 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
   });
 
+  it('quarantines conflicting cached edges without disabling an unrelated audited route', () => {
+    for (const reversed of [false, true]) {
+      for (const access of ['unknown', 'restricted', 'reviewed-open'] as const) {
+        for (const duplicateFirst of [false, true]) {
+          const data = candidates();
+          const original = data.graph.edges[0];
+          const duplicate = { ...original, access,
+            from: reversed ? original.to : original.from,
+            to: reversed ? original.from : original.to };
+          if (duplicateFirst) data.graph.edges.unshift(duplicate);
+          else data.graph.edges.push(duplicate);
+          const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [
+            audit(1, 2), audit(2, 3),
+          ], now)!;
+          expect(graph.edges.some(edge => edge.osmWayId === 101 &&
+            ((edge.from === 1 && edge.to === 2) || (edge.from === 2 && edge.to === 1)))).toBe(false);
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 1, now)).toBeNull();
+          expect(findCampusWalkingRoute(graph, 'fixture', bounds, 2, 3, now)?.nodes.map(n => n.id))
+            .toEqual([2, 3]);
+          expect(data.graph.edges).toHaveLength(4);
+        }
+      }
+    }
+    const graph = apply([audit(1, 2), audit(2, 3)]);
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)?.nodes.map(n => n.id))
+      .toEqual([1, 2, 3]);
+  });
+
+  it('rejects invalid cached edge identities before deriving physical segment keys', () => {
+    for (const key of ['from', 'to', 'osmWayId'] as const) {
+      for (const value of [null, undefined, '1', 0, -1, 1.5, NaN, Infinity, {}, Number.MAX_SAFE_INTEGER + 1]) {
+        const data = candidates();
+        Object.assign(data.graph.edges[0], { [key]: value });
+        expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+      }
+    }
+    for (const patch of [{ from: 999 }, { to: 999 }, { to: 1 }]) {
+      const data = candidates();
+      Object.assign(data.graph.edges[0], patch);
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+  });
+
   it('fails closed for malformed audit identities without hiding a competing review', () => {
     const valid = audit();
     const sparse = new Array<unknown>(2);
