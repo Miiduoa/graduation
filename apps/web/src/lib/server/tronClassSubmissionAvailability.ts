@@ -100,6 +100,13 @@ function specialWindow(
     (own(row, 'user_id') && row.user_id !== binding.userId) ||
     (own(row, 'student') && record(row.student)?.id !== binding.userId) ||
     (own(row, 'group_id') && ![null, 0].includes(row.group_id as null | number)) || row.group) unavailable();
+  // A valid-looking personal record can still carry an explicit upstream error.
+  // Do not turn mixed error/record evidence into a permission or a used window.
+  // Keep unknown metadata compatible with the observed record schema.
+  if (own(row, 'error') || own(row, 'errors') || row.success === false ||
+    (typeof row.status === 'number' && Number.isSafeInteger(row.status) && row.status >= 400)) {
+    return { state: 'unknown', updatedAt: null };
+  }
   const updatedAt = sourceTime(row.last_updated_time, now);
   // These are the individual student-detail endpoint fields, not the teacher
   // list's submitted/is_closed/closed_time projection. Never mix those schemas.
