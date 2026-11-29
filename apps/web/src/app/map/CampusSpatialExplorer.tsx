@@ -1131,7 +1131,7 @@ function spatialRouteOrigin(
   if (!route || !destination || route[0].id === route[1].id ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
   const confirmed = (endpoint: MapLocation) => {
-    const matches = locations.filter((location) => location.id === endpoint.id);
+    const matches = locations.filter((location) => location?.id === endpoint.id);
     return matches.length === 1 && isUsableMapCoordinate(endpoint) &&
       spatialDestinationIdentity(matches[0]) === spatialDestinationIdentity(endpoint);
   };
@@ -1150,6 +1150,17 @@ function spatialPlaceContext(place: MapLocation): string {
 // or route data. NFKC allows full-width letters and digits from timetables.
 function normalizeSpatialSearch(value: string): string {
   return value.normalize('NFKC').toLowerCase().trim();
+}
+
+// A standalone floor term must match a recorded single-floor label, not a
+// substring of a different floor (3F vs 13F), building name or facility.
+function spatialSearchFloor(value: string): string | null {
+  const label = normalizeSpatialSearch(value);
+  const aboveGround = label.match(/^([1-9]\d*)(?:f|樓)$/);
+  if (aboveGround) return aboveGround[1];
+  // Keep basement levels distinct from above-ground floors and room codes.
+  const basement = label.match(/^(?:b([1-9]\d*)(?:f|樓)|地下([1-9]\d*)樓)$/);
+  return basement ? `b${basement[1] ?? basement[2]}` : null;
 }
 
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
@@ -1242,7 +1253,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // that merely reuses the same ID. Preserve the session during projection
   // failure only when the full marker identity is still uniquely present.
   const buildingPlanMatches = typeof buildingPlanChoice === 'object' && buildingPlanChoice !== null
-    ? locations.filter((location) => location.id === buildingPlanChoice.id)
+    ? locations.filter((location) => location?.id === buildingPlanChoice.id)
     : [];
   const buildingPlanPlace = typeof buildingPlanChoice === 'object' && buildingPlanChoice !== null &&
     buildingPlanMatches.length === 1 &&
@@ -1254,8 +1265,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // is not a destination change. Keep the choice pending and restore
   // details plus walking navigation when the same place is projectable again.
   // Only a real removal or a changed identity revokes the destination.
-  const destinationStillInMap = !!(chosen && locations.some((location) =>
-    location.id === chosen.id && spatialDestinationIdentity(location) === chosen.identity));
+  // A wide-area projection failure must not mask an ambiguous destination.
+  // Count all matching IDs (including malformed records) before restoring a choice.
+  const retainedMatches = chosen && model.unavailableReason === 'area-too-large'
+    ? locations.filter((location) => location?.id === chosen.id) : [];
+  const destinationStillInMap = !!(chosen && retainedMatches.length === 1 &&
+    spatialDestinationIdentity(retainedMatches[0]) === chosen.identity);
   if (chosen && (!selectedPoint ||
       (chosen.inherited && inheritedIdentity !== chosen.identity))) {
     const inheritedChanged = !!(chosen.inherited && inheritedIdentity !== chosen.identity);
@@ -1284,8 +1299,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
+      ...(point.location.facilities ?? []),
     ].filter(Boolean).join(' '));
-    return searchTerms.every((term) => searchable.includes(term));
+    const recordedFloor = spatialSearchFloor(point.location.floor ?? '');
+    return searchTerms.every((term) => {
+      const requestedFloor = spatialSearchFloor(term);
+      return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
+    });
   });
   // Filtering suggestions is not a destination change. Keep the explicit
   // current choice visible even when it does not match the search.
@@ -1902,7 +1922,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   <label htmlFor={searchId}>搜尋導覽地點</label>
                   <div className={styles.searchRow}>
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
-                      placeholder="地點、棟別或樓層"
+                      placeholder="地點、棟別、樓層或設施"
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
                       onChange={(event) => setDestinationQuery(event.target.value)} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"

@@ -50,3 +50,31 @@ test('signed-in settings uses the same guarded bidirectional lookup before manda
   assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
   assert.match(lookup, /assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
 });
+
+test('data export lookup can recover in both directions without weakening privacy assertions', () => {
+  const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
+  const start = settings.indexOf('# Do not center the export row');
+  const end = settings.indexOf('      - tapOn:', start);
+  assert.ok(start >= 0 && end > start);
+  const lookup = settings.slice(start, end);
+  const probes = lookup.split(/\n(?=      - repeat:)/).filter(step => step.startsWith('      - repeat:'));
+  assert.equal(probes.length, 2);
+  for (const [index, step] of probes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /notVisible:\n\s+id: settings-export-data/);
+    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'DOWN' : 'UP')));
+    assert.match(step, /waitForAnimationToEnd/);
+  }
+  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  assert.match(lookup, /assertVisible:\n\s+id: settings-export-data/);
+  assert.match(lookup, /assertVisible: '匯出我的資料'/);
+  const after = settings.slice(end);
+  assert.match(after, /tapOn:\n\s+id: settings-export-data/);
+  assert.match(after, /extendedWaitUntil:\n\s+visible:\n\s+id: data-export-screen/);
+  for (const id of ['data-export-screen', 'data-export-instructions', 'data-export-scope']) {
+    assert.match(after, new RegExp('^- assertVisible:\\n\\s+id: ' + id + '$', 'm'));
+  }
+  assert.match(after, /assertVisible: '選擇內容，將資料保存到自己的裝置。'/);
+  assert.match(after, /assertNotVisible:\n\s+id: settings-export-data/);
+  assert.doesNotMatch(after, /optional:/);
+});
