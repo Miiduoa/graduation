@@ -1155,7 +1155,12 @@ function normalizeSpatialSearch(value: string): string {
 // A standalone floor term must match a recorded single-floor label, not a
 // substring of a different floor (3F vs 13F), building name or facility.
 function spatialSearchFloor(value: string): string | null {
-  return normalizeSpatialSearch(value).match(/^([1-9]\d*)(?:f|樓)$/)?.[1] ?? null;
+  const label = normalizeSpatialSearch(value);
+  const aboveGround = label.match(/^([1-9]\d*)(?:f|樓)$/);
+  if (aboveGround) return aboveGround[1];
+  // Keep basement levels distinct from above-ground floors and room codes.
+  const basement = label.match(/^(?:b([1-9]\d*)(?:f|樓)|地下([1-9]\d*)樓)$/);
+  return basement ? `b${basement[1] ?? basement[2]}` : null;
 }
 
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
