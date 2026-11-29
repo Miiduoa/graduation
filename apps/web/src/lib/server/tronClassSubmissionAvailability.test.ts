@@ -173,6 +173,29 @@ describe('read-only personal submission windows', () => {
       .toEqual({ state: 'unknown', updatedAt: null });
   });
 
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+  ])('does not project special windows from records carrying explicit errors: %j', error => {
+    for (const has_submitted of [false, true]) {
+      const result = project({
+        makeUp: { make_up_record: { ...MAKE_UP, has_submitted, ...error } },
+        resubmit: { resubmit_record: { ...RESUBMIT, has_submitted, ...error } },
+      });
+      expect(result.makeUp).toEqual({ state: 'unknown', updatedAt: null });
+      expect(result.resubmit).toEqual({ state: 'unknown', updatedAt: null });
+      expect(isTronClassSubmissionAvailability(result, SCOPE, REVISION)).toBe(true);
+    }
+  });
+
+  it('preserves valid personal records with unrelated extra metadata', () => {
+    const result = project({
+      makeUp: { make_up_record: { ...MAKE_UP, extra: 'ignored', success: true, status: 200 } },
+      resubmit: { resubmit_record: { ...RESUBMIT, extra: 'ignored', success: true, status: 200 } },
+    });
+    expect(result.makeUp.state).toBe('open');
+    expect(result.resubmit.state).toBe('open');
+  });
+
   it('accepts explicit unlimited and exact decimal limits but not missing attempt counts', () => {
     expect(project({ activity: { non_submit_times: true, submit_times: null } }).ordinary)
       .toEqual({ state: 'open', kind: 'first', remainingAttempts: null });
