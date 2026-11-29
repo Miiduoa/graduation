@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
 import { isOutsideDialog, openModalSession } from './modalSession';
@@ -40,7 +40,7 @@ function ModalSurface({
   const backdropStart = useRef(false);
   const id = useId();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!isOpen || !clientReady || !dialog) return;
     const preferredFocus = initialFocusRef?.current;
@@ -128,11 +128,12 @@ interface ConfirmModalProps {
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'info';
   loading?: boolean;
+  pendingAction?: ReactNode;
 }
 
 function ConfirmDialog({
   onClose, onConfirm, title, message, confirmText = '確認', cancelText = '取消',
-  variant = 'info', loading = false,
+  variant = 'info', loading = false, pendingAction,
 }: ConfirmModalProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
@@ -193,6 +194,7 @@ function ConfirmDialog({
     >
       <p id={messageId} className={styles.message}>{message}</p>
       {busy && <p role="status" className={styles.notice}>正在處理，請勿重複送出。</p>}
+      {busy && pendingAction}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </ModalSurface>
   );
