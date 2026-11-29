@@ -651,7 +651,7 @@ function MapContent({
               <p id={routeNoteId}>
                 也可以直接在地圖服務選擇起點；不會使用 nuni 先前取得的定位。
                 終點為地點標記，並非已核實的入口或室內教室；實際路線由第三方地圖規劃。
-                {isProvidencePendingVerification(school, routeEnd) && (
+                {isProvidencePendingVerification(publicSchool, routeEnd) && (
                   <strong>這個地點只有單一資料來源，位置待再次確認。</strong>
                 )}
               </p>

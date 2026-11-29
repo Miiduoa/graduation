@@ -564,14 +564,15 @@ it.each([true, false])('plans a classroom destination using an existing origin (
   expect(document.activeElement).toBe(search);
 });
 
-it('lets a classroom-first student choose an explicit walking origin without losing the destination', async () => {
+it.each(['pu', 'tw-pu'] as const)('lets a classroom-first student choose an explicit walking origin without losing the destination (%s)', async (school) => {
   const source = deferred<MapLocation[]>();
   vi.mocked(loadMapLocations).mockReturnValueOnce(source.promise);
   const classroom = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
-  render(<MapClient school="pu" query="PH303" />);
+  render(<MapClient school={school} query="PH303" />);
   const card = within(screen.getByRole('region', { name: '教室定位結果' }));
   expect(card.queryByRole('button', { name: '選擇步行起點' })).toBeNull();
   await act(async () => source.resolve([library, gate, classroom]));
+  expect(loadMapLocations).toHaveBeenCalledWith(school);
   fireEvent.click(card.getByRole('button', { name: '選擇步行起點' }));
   const search = screen.getByRole('searchbox', { name: '搜尋地點' }) as HTMLInputElement;
   expect(search.value).toBe('');
@@ -583,9 +584,11 @@ it('lets a classroom-first student choose an explicit walking origin without los
   const mapState = () => JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(mapState().locations.some((place: MapLocation) => place.id === classroom.id)).toBe(true);
   const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
-  const pendingGoogle = new URL(pending.getByRole('link', { name: '在 Google 地圖選擇起點' }).getAttribute('href')!);
-  expect(pendingGoogle.searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
-  expect(pendingGoogle.searchParams.has('origin')).toBe(false);
+  const pendingGoogle = pending.getByRole('link', { name: '在 Google 地圖選擇起點' });
+  const pendingNote = document.getElementById(pendingGoogle.getAttribute('aria-describedby')!);
+  expect(pendingNote?.textContent).toContain('並非已核實的入口或室內教室');
+  expect(new URL(pendingGoogle.getAttribute('href')!).searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
+  expect(new URL(pendingGoogle.getAttribute('href')!).searchParams.has('origin')).toBe(false);
   expect(mapState().route).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看正門' }));
   fireEvent.click(screen.getByRole('button', { name: '設為起點' }));
