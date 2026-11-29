@@ -303,3 +303,27 @@ it('retains nearby bundled stops when declared transit IDs do not cover all dire
   expect(withProvidenceCampusPlaces('pu', [legacy]).some((place) => place.id === stop.id)).toBe(false);
   expect(withProvidenceCampusPlaces('nthu', [covered])).toEqual([covered]);
 });
+
+it('finds the published Providence Hall department locations without inventing a room or entrance', () => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const fallback = withProvidenceCampusPlaces('pu', []).find((place) => place.id === hall.id)!;
+  for (const term of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院']) {
+    expect(locationMatchesSearch(fallback, term)).toBe(true);
+  }
+  expect(fallback.description).toContain('校史資料室');
+  expect(fallback.description).toContain('未核實教室及入口');
+  expect(fallback).toMatchObject({ id: hall.id, lat: hall.lat, lng: hall.lng });
+  expect(fallback.floor).toBeUndefined();
+  expect(fallback.building).toBeUndefined();
+  expect(providencePlaceSourceUrl('pu', fallback)).toBe(hall.sourceUrl);
+  expect(hall.description).toBe('');
+  expect(sharedPackageMerge('pu', [hall]).find((place) => place.id === hall.id)).toEqual(fallback);
+  const live = { ...hall, description: '既有伺服器說明' };
+  for (const unchanged of [live, { ...hall, lat: hall.lat + 0.01 },
+    { ...hall, name: '不同校舍' }, { ...hall, floor: '4F' }]) {
+    expect(withProvidenceCampusPlaces('pu', [unchanged]).find((place) => place.id === hall.id)).toEqual(unchanged);
+  }
+  expect(withProvidenceCampusPlaces('pu', [hall, { ...hall, name: '另一地點' }])
+    .filter((place) => place.id === hall.id)[0].description).toBe('');
+  expect(withProvidenceCampusPlaces('nthu', [hall])).toEqual([hall]);
+});
