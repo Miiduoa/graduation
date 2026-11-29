@@ -134,7 +134,7 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)).not.toBeNull();
   });
 
-
+  it('rejects invalid cached edge identities before deriving physical segment keys', () => {
     for (const key of ['from', 'to', 'osmWayId'] as const) {
       for (const value of [null, undefined, '1', 0, -1, 1.5, NaN, Infinity, {}, Number.MAX_SAFE_INTEGER + 1]) {
         const data = candidates();
