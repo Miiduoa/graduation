@@ -194,8 +194,9 @@ export function applyCampusWalkingSegmentAudits(
   }
   const eligibleEdges = candidates.graph.edges.filter(edge => {
     if (duplicateEdges.has(unorderedKey(edge.osmWayId, edge.from, edge.to))) return false;
-    const way = ways.get(edge.osmWayId);
-    return !way || !excludesWalkingWay(way.tags);
+    // Only display/retain segments backed by the current ordered source way.
+    // A fabricated or stale shortcut must not poison neighboring valid routes.
+    return adjacentSegments.has(key(edge.osmWayId, edge.from, edge.to));
   });
   const edges: WalkingEdge[] = eligibleEdges.map(edge => {
     // Project only the graph contract: cached metadata and expiry are not

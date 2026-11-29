@@ -375,12 +375,36 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
   });
 
-  it('does not promote a cached edge whose ordered adjacency is missing', () => {
+  it('removes cached edges whose ordered source adjacency is missing', () => {
     const data = candidates();
     data.ways[0].nodes = [2, 1, 3];
     const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)!;
-    expect(graph.edges[0].access).toBe('unknown');
+    expect(graph.edges.map(edge => edge.osmWayId)).toEqual([102]);
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)).toBeNull();
+  });
+
+  it('quarantines unsupported cached geometry without disabling a verified neighbor', () => {
+    for (const patch of [
+      { osmWayId: 999, from: 1, to: 4 },
+      { osmWayId: 101, from: 1, to: 3 },
+      { osmWayId: 101, from: 4, to: 1 },
+    ]) {
+      const data = candidates();
+      // Non-adjacent source nodes may share coordinates (e.g. disconnected paths).
+      data.nodes[3].lat = data.nodes[0].lat;
+      data.nodes[3].lng = data.nodes[0].lng;
+      const nodes = data.graph.nodes.map(node => node.id === 4
+        ? { ...node, lat: data.nodes[0].lat, lng: data.nodes[0].lng } : node);
+      const phantom = { ...data.graph.edges[0], ...patch };
+      const changed = { ...data, graph: { ...data.graph, nodes, edges: [...data.graph.edges, phantom] } };
+      const graph = applyCampusWalkingSegmentAudits(changed, 'fixture', [audit(1, 2), audit(2, 3)], now)!;
+      expect(graph.edges).toHaveLength(3);
+      expect(graph.edges.some(edge => edge.osmWayId === patch.osmWayId &&
+        edge.from === patch.from && edge.to === patch.to)).toBe(false);
+      expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)?.nodes.map(node => node.id))
+        .toEqual([1, 2, 3]);
+      expect(changed.graph.edges).toHaveLength(4);
+    }
   });
 
   it('keeps other-school, changed node, changed way and wrong order audits closed', () => {
