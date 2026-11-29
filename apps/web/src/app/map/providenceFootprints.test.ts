@@ -944,3 +944,62 @@ describe('OSM node consistency independent of campus bounds', () => {
     }
   });
 });
+
+describe('identical audited building geometry', () => {
+  // Synthetic shared polygon encompassing two bundled POIs, not real geometry.
+  const shared = [
+    { lat: 24.22618, lon: 120.58105 },
+    { lat: 24.22618, lon: 120.58148 },
+    { lat: 24.22705, lon: 120.58148 },
+    { lat: 24.22705, lon: 120.58105 },
+  ];
+  const close = (points: typeof shared) => [...points, points[0]];
+  const hall = [
+    { lat: 24.22689, lon: 120.58353 },
+    { lat: 24.22689, lon: 120.58365 },
+    { lat: 24.22699, lon: 120.58365 },
+    { lat: 24.22699, lon: 120.58353 },
+  ];
+  const libraryWay = way(255784049, close(shared));
+  const hallWay = way(255784268, close(hall));
+
+  it('omits both ambiguous volumes but keeps independently checked buildings', () => {
+    for (const points of [
+      shared,
+      [...shared.slice(2), ...shared.slice(0, 2)],
+      [...shared].reverse(),
+    ]) {
+      const other = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({ elements: [libraryWay] })).toHaveLength(1);
+      expect(parseProvidenceOsmFootprints({ elements: [other] })).toHaveLength(1);
+      const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+      expect(independent.map((building) => building.poiId)).toEqual(['pu-zhugu']);
+      for (const elements of [[libraryWay, other, hallWay], [hallWay, other, libraryWay]]) {
+        expect(parseProvidenceOsmFootprints({ elements })).toEqual(independent);
+      }
+    }
+  });
+
+  it('rechecks duplicate geometry in a client snapshot without dropping independent buildings', () => {
+    const buildings = [libraryWay, way(255783884, close([...shared].reverse())), hallWay]
+      .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+    expect(buildings).toHaveLength(3);
+    const independent = buildings.filter((building) => building.poiId === 'pu-zhugu');
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: buildings.slice(0, 2) })).toEqual([]);
+    expect(parseProvidenceFootprintSnapshot({
+      schoolId: 'pu', source: 'OpenStreetMap',
+      fetchedAt: '2026-11-30T00:00:00.000Z', stale: false, buildings,
+    }, Date.parse('2026-11-30T01:00:00.000Z'))?.buildings).toEqual(independent);
+  });
+
+  it('does not reject different vertex geometry just because the bounds overlap', () => {
+    const distinct = shared.map((point, index) => index === 0
+      ? { ...point, lon: point.lon + 0.00002 } : point);
+    const buildings = parseProvidenceOsmFootprints({
+      elements: [libraryWay, way(255783884, close(distinct))],
+    });
+    expect(buildings).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(buildings);
+  });
+});
