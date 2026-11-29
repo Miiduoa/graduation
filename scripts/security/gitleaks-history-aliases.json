@@ -7,7 +7,9 @@
     "fingerprint": "5313e3dca4d731c7451181390bdbecb8842e33fa:scripts/merge-gate/policy.json:generic-api-key:18",
     "policyBlob": "7fc7c50d7add53919c401d2729464e5b93fb347a",
     "workflowPath": ".github/workflows/course-access-review.yml",
-    "workflowBlob": "11d270b1acd222b158b2a182e46d7ccb3c3aa099"
+    "workflowBlob": "11d270b1acd222b158b2a182e46d7ccb3c3aa099",
+    "squashFingerprint": "905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19",
+    "squashPolicyBlob": "aebcfff0b64029a1722cf9090e7a0b7454bfcd30"
   },
   "aliases": [
     {
