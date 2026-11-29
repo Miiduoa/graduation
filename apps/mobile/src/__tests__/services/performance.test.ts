@@ -79,6 +79,45 @@ describe('fetchWithPerformance', () => {
     },
   );
 
+  it.each([
+    ['', 0],
+    ['abc', 3],
+    ['靜宜😀', 10],
+    ['é', 2],
+    ['\ud800', 3],
+    ['a'.repeat(4096), 4096],
+  ] as const)('records UTF-8 request bytes for a bounded string body', async (body, bytes) => {
+    responseWithLength('0');
+    await fetchWithPerformance('https://example.test/data', { method: 'POST', body });
+    expect(performance.getDataStore().getHttpMetrics()[0]).toMatchObject({
+      requestSize: bytes,
+      attributes: { request_size_source: 'body-bytes' },
+    });
+  });
+
+  it('records unknown size for opaque or oversized request bodies', async () => {
+    responseWithLength('0');
+    const bodies = [new FormData(), 'a'.repeat(4097)];
+    for (const body of bodies) {
+      const options = { method: 'POST', body };
+      await fetchWithPerformance('https://example.test/data', options);
+      expect(mockFetch).toHaveBeenLastCalledWith('https://example.test/data', options);
+    }
+    expect(performance.getDataStore().getHttpMetrics()).toHaveLength(2);
+    for (const metric of performance.getDataStore().getHttpMetrics()) {
+      expect(metric.attributes.request_size_source).toBe('unknown');
+    }
+  });
+
+  it('distinguishes a request with no body from unknown size', async () => {
+    responseWithLength('0');
+    await fetchWithPerformance('https://example.test/data');
+    expect(performance.getDataStore().getHttpMetrics()[0]).toMatchObject({
+      requestSize: 0,
+      attributes: { request_size_source: 'body-bytes' },
+    });
+  });
+
   it('returns the original response without cloning or consuming its body', async () => {
     const response = responseWithLength('1024');
     const options = { method: 'GET' };
