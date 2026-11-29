@@ -1255,3 +1255,23 @@ it('distinguishes duplicate 3D POI names by category and list position without i
   getMarker('office-b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('office-b');
 });
+
+
+it('identifies same-name spatial markers using recorded building and floor context', () => {
+  // Synthetic records, not surveyed classrooms or building entrances.
+  const repeated: MapLocation[] = [
+    { id: 'a', name: '討論室', category: '教學', description: '', lat: 24, lng: 120, building: ' 甲棟 ', floor: ' 3F ' },
+    { id: 'b', name: '討論室', category: '教學', description: '', lat: 24.001, lng: 120.001, building: '乙棟', floor: 'B1F' },
+    { id: 'c', name: '討論室', category: '教學', description: '', lat: 24.002, lng: 120.002, building: ' ', floor: ' ' },
+  ];
+  const { container, onSelect } = setup(buildCampusSpatialModel(repeated));
+  const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
+    `button[data-spatial-marker="${id}"]`,
+  )!;
+  expect(getMarker('a').title).toBe('討論室（教學 · 地點資料：甲棟 · 樓層：3F · 清單第 1 項）');
+  expect(getMarker('b').textContent).toBe('討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項）');
+  expect(getMarker('b').getAttribute('aria-label')).toBe('聚焦討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項） · 地圖座標 24.001, 120.001');
+  expect(getMarker('c').title).toBe('討論室（教學 · 清單第 3 項）');
+  getMarker('b').click();
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('b');
+});
