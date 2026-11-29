@@ -105,6 +105,13 @@ export function applyCampusWalkingSegmentAudits(
   // Reject the snapshot rather than interpreting missing or malformed tags as open.
   if (candidates.nodes.some(n => !validWalkingSourceTags(n.tags)) ||
       candidates.ways.some(w => !validWalkingSourceTags(w.tags))) return null;
+  // A cache can contain matching but invalid source/graph coordinates. Reject
+  // these before producing an audited graph the route solver cannot consume.
+  if (candidates.nodes.some(n => !validRevision(n.id) ||
+      !Number.isFinite(n.lat) || Math.abs(n.lat) > 90 ||
+      !Number.isFinite(n.lng) || Math.abs(n.lng) > 180 ||
+      (n.lat === 0 && n.lng === 0)) ||
+      candidates.ways.some(w => !validRevision(w.id))) return null;
   const nodes = new Map(candidates.nodes.map(n => [n.id, n]));
   const ways = new Map(candidates.ways.map(w => [w.id, w]));
   if (nodes.size !== candidates.nodes.length || ways.size !== candidates.ways.length) return null;
