@@ -154,13 +154,18 @@ export async function withRetry<T>(fn: () => Promise<T>, config: RetryConfig = {
     try {
       return await fn();
     } catch (error) {
+      // A request may reject after its caller has already cancelled retries.
+      // Do not evaluate retry policy or emit retry callbacks for that request.
+      if (signal?.aborted) throw new Error('Aborted');
       lastError = error instanceof Error ? error : new Error(String(error));
       attempt++;
 
       // 檢查是否應該重試
-      if (attempt > maxRetries || !shouldRetry(lastError, attempt)) {
-        throw lastError;
-      }
+      if (attempt > maxRetries) throw lastError;
+      const retry = shouldRetry(lastError, attempt);
+      // A caller-provided policy can synchronously cancel the operation.
+      if (signal?.aborted) throw new Error('Aborted');
+      if (!retry) throw lastError;
 
       // 計算延遲
       const delay = calculateDelay(attempt, mergedConfig);
