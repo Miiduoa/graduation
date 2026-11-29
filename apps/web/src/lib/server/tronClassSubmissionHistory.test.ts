@@ -89,10 +89,22 @@ describe('read-only student submission history', () => {
   });
 
   it.each([
-    { marked_submitted: true }, { marked_submitted: undefined },
-    { is_redo: undefined }, { submit_by_instructor: undefined },
-    { submit_by_instructor: true },
-  ])('does not label a contradictory draft or grant an attachment download: %j', change => {
+    { marked_submitted: undefined }, { is_redo: undefined }, { submit_by_instructor: undefined },
+  ])('treats a draft with missing flags the same as main: %j', change => {
+    const result = normalize([{ ...submission, is_draft: true,
+      uploads: [{ ...submission.uploads[0], allow_download: true }], ...change }]);
+    expect(result.entries[0].state).toBe('draft');
+    expect(isTronClassSubmissionHistory(result, scope)).toBe(true);
+    if ('submit_by_instructor' in change) {
+      expect(result.entries[0].attachments[0]).not.toHaveProperty('download');
+    } else {
+      expect(result.entries[0].attachments).toEqual([{ name: '報告.pdf', size: 2048, download: { uploadId: 601 } }]);
+    }
+  });
+
+  it.each([
+    { marked_submitted: true }, { is_redo: true }, { submit_by_instructor: true },
+  ])('does not label an explicitly contradictory draft or grant an attachment download: %j', change => {
     const result = normalize([{ ...submission, is_draft: true,
       uploads: [{ ...submission.uploads[0], allow_download: true }], ...change }]);
     expect(result.entries[0].state).toBe('unknown');
@@ -197,11 +209,19 @@ describe('read-only student submission history', () => {
 
   it.each([
     { error: 'synthetic-error' }, { errors: [] }, { success: false },
-    { status: 401 }, { unknown: null },
-  ])('rejects mixed or unknown history envelopes rather than reporting an empty or complete history: %j', extras => {
+    { status: 401 }, { message: 'Internal Server Error' }, { message: '請求失敗' },
+  ])('rejects mixed error history envelopes rather than reporting an empty or complete history: %j', extras => {
     for (const rows of [[], [submission]]) {
       expect(() => normalize(rows, extras)).toThrowError('TRONCLASS_HISTORY_UNAVAILABLE');
     }
+  });
+
+  it.each([
+    { unknown: null }, { extra: 'ignored' }, { success: true }, { status: 200 },
+    { message: 'ok' },
+  ])('ignores unknown extra envelope fields and still projects history: %j', extras => {
+    expect(normalize([submission], extras)).toEqual(normalize([submission]));
+    expect(normalize([], extras)).toEqual(normalize([]));
   });
 
   it('accepts only consistent known completeness fields', () => {
@@ -211,15 +231,20 @@ describe('read-only student submission history', () => {
       .toEqual(normalize([submission]));
   });
 
-  it('rejects an inherited history list and hidden or symbolic envelope fields', () => {
+  it('rejects an inherited history list and symbolic envelope fields', () => {
     for (const value of [
       Object.create({ list: [] }),
-      Object.defineProperty({ list: [] }, 'hidden', { value: true }),
       { list: [], [Symbol('synthetic')]: true },
     ]) {
       expect(() => normalizeTronClassSubmissionHistory(value, binding, scope, now))
         .toThrowError('TRONCLASS_HISTORY_UNAVAILABLE');
     }
+  });
+
+  it('ignores a hidden extra envelope field the same as other unknown fields', () => {
+    const value = Object.defineProperty({ list: [submission] }, 'hidden', { value: true });
+    expect(normalizeTronClassSubmissionHistory(value, binding, scope, now))
+      .toEqual(normalize([submission]));
   });
 
   it('bounds result size and does not silently truncate a longer history', () => {
