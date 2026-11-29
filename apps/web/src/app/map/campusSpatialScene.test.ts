@@ -1269,9 +1269,37 @@ it('identifies same-name spatial markers using recorded building and floor conte
     `button[data-spatial-marker="${id}"]`,
   )!;
   expect(getMarker('a').title).toBe('討論室（教學 · 地點資料：甲棟 · 樓層：3F · 清單第 1 項）');
-  expect(getMarker('b').textContent).toBe('討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項）');
+  expect(getMarker('b').children[0].textContent).toBe('討論室');
+  expect(getMarker('b').children[1].textContent).toBe('資料：乙棟 · B1F · 第 2 項');
+  expect(getMarker('a').children[1].textContent).toBe('資料：甲棟 · 3F · 第 1 項');
+  expect((getMarker('b').children[0] as HTMLElement).style.textOverflow).toBe('ellipsis');
+  expect((getMarker('b').children[1] as HTMLElement).style.whiteSpace).toBe('normal');
+  expect((getMarker('b').children[1] as HTMLElement).style.maxHeight).toBe('2.8em');
+  expect(getMarker('c').children).toHaveLength(0);
   expect(getMarker('b').getAttribute('aria-label')).toBe('聚焦討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項） · 地圖座標 24.001, 120.001');
   expect(getMarker('c').title).toBe('討論室（教學 · 清單第 3 項）');
   getMarker('b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('b');
+});
+
+it('reserves separate building context for a long same-name marker on a narrow scene', () => {
+  const longName = '同名討論室'.repeat(12);
+  const records: MapLocation[] = [
+    { ...locations[0], id: 'room-a', name: longName, building: '甲棟', floor: '3F' },
+    { ...locations[0], id: 'room-b', name: longName, building: '乙棟', floor: 'B1F' },
+  ];
+  const { scene, container, bounds, onSelect } = setup(buildCampusSpatialModel(records));
+  Object.assign(bounds, { width: 240, height: 600 });
+  window.dispatchEvent(new Event('resize'));
+  scene.setView({ selectedId: 'room-b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  const button = container.querySelector<HTMLButtonElement>('[data-spatial-marker="room-b"]')!;
+  expect(button.hidden).toBe(false);
+  expect(button.style.maxWidth).toBe('180px');
+  expect(button.children[0].textContent).toBe(longName);
+  expect(button.children[1].textContent).toBe('資料：乙棟 · B1F · 第 2 項');
+  expect(button.title).toContain(longName);
+  expect(button.getAttribute('aria-label')).toContain('乙棟 · 樓層：B1F');
+  button.click();
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('room-b');
 });
