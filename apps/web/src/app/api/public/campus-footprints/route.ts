@@ -168,7 +168,7 @@ function freshCacheControl(validUntil: number): string {
 const query = '[out:json][timeout:8][maxsize:67108864];way(id:' +
   PROVIDENCE_OSM_BUILDING_WAY_IDS.join(',') + ');out meta geom;';
 
-type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number };
+type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number; retryUntil: number };
 let cache: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
 let unavailableUntil = 0;
@@ -472,6 +472,12 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
   return {
     buildings, fetchedAt: new Date(now).toISOString(), osmBaseAt,
     validUntil,
+    // Successful geometry can still carry an operator-requested pause. The
+    // replication deadline may be earlier than that pause; do not extend
+    // freshness or contact Overpass again until the cooldown has elapsed.
+    retryUntil: response.headers.get('retry-after') === null ? 0 : now + overpassRetryAfterMs(
+      response.headers.get('retry-after'), now, response.headers.get('date'),
+    ),
     // The fallback cannot be younger than the underlying OSM database state.
     // A 47-hour replication lag must not silently extend seven-day retention.
     discardAfter: Math.min(now + MAX_SNAPSHOT_AGE_MS,
@@ -516,7 +522,7 @@ export async function GET() {
     try {
       if (!pending) pending = readOsmWithDeadline().finally(() => { pending = null; });
       cache = await pending;
-      unavailableUntil = 0;
+      unavailableUntil = cache.retryUntil;
     } catch (error) {
       unavailableUntil = Date.now() + (error instanceof OverpassRateLimitError
         ? error.cooldownMs : ERROR_COOLDOWN_MS);
