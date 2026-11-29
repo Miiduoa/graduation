@@ -47,3 +47,26 @@ test('signed-in settings uses the same guarded bidirectional lookup before manda
   assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
   assert.match(lookup, /assertVisible:\n\s+id: school-picker-open/);
 });
+
+test('data export lookup can recover in both directions without skipping privacy-screen assertions', () => {
+  const settings = readFileSync(new URL('../../apps/mobile/.maestro/flows/08_settings.yaml', import.meta.url), 'utf8');
+  const start = settings.indexOf('# Do not center the export row');
+  const end = settings.indexOf('      - assertVisible:\n          id: settings-export-data', start);
+  assert.ok(start >= 0 && end > start);
+  const lookup = settings.slice(start, end);
+  const probes = lookup.split(/\n(?=      - repeat:)/).filter(step => step.startsWith('      - repeat:'));
+  assert.equal(probes.length, 2);
+  for (const [index, step] of probes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /notVisible:\n\s+id: settings-export-data/);
+    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'DOWN' : 'UP')));
+    assert.match(step, /waitForAnimationToEnd/);
+  }
+  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  const remaining = settings.slice(end);
+  assert.match(remaining, /assertVisible:\n\s+id: settings-export-data[\s\S]*tapOn:\n\s+id: settings-export-data[\s\S]*extendedWaitUntil:\n\s+visible:\n\s+id: data-export-screen/);
+  assert.match(remaining, /assertVisible:\n\s+id: data-export-instructions/);
+  assert.match(remaining, /assertVisible:\n\s+id: data-export-scope/);
+  assert.match(remaining, /assertNotVisible:\n\s+id: settings-export-data/);
+  assert.doesNotMatch(remaining, /optional:/);
+});

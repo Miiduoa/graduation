@@ -150,26 +150,30 @@ tags: [smoke, settings]
 - retry:
     maxRetries: 2
     commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: settings-export-data
+      - repeat:
+          times: 4
           commands:
-            - scrollUntilVisible:
-                element:
-                  id: settings-export-data
-                direction: DOWN
-                timeout: 12000
-      - runFlow:
-          when:
-            notVisible:
-              id: settings-export-data
+            - runFlow:
+                when:
+                  notVisible:
+                    id: settings-export-data
+                commands:
+                  - swipe:
+                      direction: DOWN
+                  - waitForAnimationToEnd:
+                      timeout: 2500
+      - repeat:
+          times: 4
           commands:
-            - scrollUntilVisible:
-                element:
-                  id: settings-export-data
-                direction: UP
-                timeout: 12000
+            - runFlow:
+                when:
+                  notVisible:
+                    id: settings-export-data
+                commands:
+                  - swipe:
+                      direction: UP
+                  - waitForAnimationToEnd:
+                      timeout: 2500
       - assertVisible:
           id: settings-export-data
       - assertVisible: '匯出我的資料'
