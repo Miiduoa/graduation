@@ -1131,7 +1131,7 @@ function spatialRouteOrigin(
   if (!route || !destination || route[0].id === route[1].id ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
   const confirmed = (endpoint: MapLocation) => {
-    const matches = locations.filter((location) => location.id === endpoint.id);
+    const matches = locations.filter((location) => location?.id === endpoint.id);
     return matches.length === 1 && isUsableMapCoordinate(endpoint) &&
       spatialDestinationIdentity(matches[0]) === spatialDestinationIdentity(endpoint);
   };
@@ -1242,7 +1242,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // that merely reuses the same ID. Preserve the session during projection
   // failure only when the full marker identity is still uniquely present.
   const buildingPlanMatches = typeof buildingPlanChoice === 'object' && buildingPlanChoice !== null
-    ? locations.filter((location) => location.id === buildingPlanChoice.id)
+    ? locations.filter((location) => location?.id === buildingPlanChoice.id)
     : [];
   const buildingPlanPlace = typeof buildingPlanChoice === 'object' && buildingPlanChoice !== null &&
     buildingPlanMatches.length === 1 &&
@@ -1255,7 +1255,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // details plus walking navigation when the same place is projectable again.
   // Only a real removal or a changed identity revokes the destination.
   const destinationStillInMap = !!(chosen && locations.some((location) =>
-    location.id === chosen.id && spatialDestinationIdentity(location) === chosen.identity));
+    location?.id === chosen.id && spatialDestinationIdentity(location) === chosen.identity));
   if (chosen && (!selectedPoint ||
       (chosen.inherited && inheritedIdentity !== chosen.identity))) {
     const inheritedChanged = !!(chosen.inherited && inheritedIdentity !== chosen.identity);
