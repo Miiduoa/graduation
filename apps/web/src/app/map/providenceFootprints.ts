@@ -463,12 +463,24 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
 }
 
 /** Different audited POI IDs must not inherit the exact same source polygon.
- * Compare only identical vertices (not proximity or partial overlap), ignoring
+ * Compare identical rings, allowing exact axis-aligned edge subdivision, ignoring
  * cyclic start and winding. Preserve independent outlines; keep the ambiguous
  * POIs as markers without claiming two verified building volumes.
  */
 function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
-  const keys = buildings.map(({ outline }) => {
+  const keys = buildings.map(({ outline: original }) => {
+    // A mapper may subdivide an axis-aligned edge with extra nodes without
+    // changing the occupied area. Remove only exactly collinear intermediate
+    // points that lie strictly between their neighbours, for identity comparison
+    // only. Never round, simplify a bend, or alter the displayed geometry.
+    const outline = original.filter(([x, y], i) => {
+      const [ax, ay] = original[(i + original.length - 1) % original.length];
+      const [bx, by] = original[(i + 1) % original.length];
+      const between = (value: number, a: number, b: number) =>
+        value > Math.min(a, b) && value < Math.max(a, b);
+      return !((x === ax && x === bx && between(y, ay, by)) ||
+        (y === ay && y === by && between(x, ax, bx)));
+    });
     let start = 0;
     for (let i = 1; i < outline.length; i += 1) {
       const [x, y] = outline[i];

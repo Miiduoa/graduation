@@ -216,11 +216,15 @@ it('shows a lost connection on Today while keeping the already loaded assignment
   await screen.findAllByText('資料庫管理 作業');
   const main = screen.getByRole('main');
   fireEvent(window, new Event('offline'));
-  expect(screen.getByText('目前沒有網路連線，恢復連線後再試。')).toBeTruthy();
+  const connectivityNotice = screen.getByText('目前沒有網路連線，恢復連線後再試。');
+  expect(screen.getAllByRole('status')).toContain(connectivityNotice);
+  expect(main.contains(connectivityNotice)).toBe(false);
   expect(screen.getByRole('main')).toBe(main);
   expect(within(main).getAllByText('資料庫管理 作業').length).toBeGreaterThan(0);
   fireEvent(window, new Event('online'));
   expect(screen.queryByText('目前沒有網路連線，恢復連線後再試。')).toBeNull();
+  expect(screen.getByText('裝置已恢復網路連線，可以再試一次。')).toBe(connectivityNotice);
+  expect(main.contains(connectivityNotice)).toBe(false);
   expect(screen.getByRole('main').id).toBe('today-content');
 });
 
@@ -411,7 +415,7 @@ it('keeps confirmed work visible while the same account refreshes in the backgro
   expect(loadNuniHomeSections).toHaveBeenCalledTimes(2);
   expect(screen.getAllByText('資料結構 作業').length).toBeGreaterThan(0);
   expect(screen.queryByTestId('today-skeleton')).toBeNull();
-  expect(screen.getByRole('status').textContent).toBe('正在更新課程待辦…');
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('正在更新課程待辦…');
   await act(async () => finishRefresh(data('新作業')));
   expect(screen.getAllByText('新作業 作業').length).toBeGreaterThan(0);
   await waitFor(() => expect(screen.queryByText('資料結構 作業')).toBeNull());

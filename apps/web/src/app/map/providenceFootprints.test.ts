@@ -993,7 +993,31 @@ describe('identical audited building geometry', () => {
     }, Date.parse('2026-11-30T01:00:00.000Z'))?.buildings).toEqual(independent);
   });
 
-  it('does not reject different vertex geometry just because the bounds overlap', () => {
+  it('recognizes the same outline when an axis-aligned edge has additional nodes', () => {
+    const midpoint = { lat: shared[0].lat, lon: (shared[0].lon + shared[1].lon) / 2 };
+    const subdivided = [shared[0], midpoint, ...shared.slice(1)];
+    const other = way(255783884, close(subdivided));
+    const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+    expect(parseProvidenceOsmFootprints({ elements: [other] })).toHaveLength(1);
+    for (const points of [subdivided, [...subdivided].reverse()]) {
+      const candidate = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({
+        elements: [libraryWay, candidate, hallWay],
+      })).toEqual(independent);
+      const buildings = [libraryWay, candidate, hallWay]
+        .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+      expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    }
+    // A nearby non-collinear vertex is not an exact edge subdivision.
+    const bent = [shared[0], { ...midpoint, lat: midpoint.lat + 0.00002 }, ...shared.slice(1)];
+    const distinct = parseProvidenceOsmFootprints({
+      elements: [libraryWay, way(255783884, close(bent))],
+    });
+    expect(distinct).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
+  });
+
+
     const distinct = shared.map((point, index) => index === 0
       ? { ...point, lon: point.lon + 0.00002 } : point);
     const buildings = parseProvidenceOsmFootprints({
