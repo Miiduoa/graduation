@@ -41,12 +41,15 @@ export function buildCampusSpatialModel(locations: readonly MapLocation[]): Camp
   // Count before validation so an invalid duplicate cannot hide the conflict.
   const counts = new Map<string, number>();
   for (const location of locations) {
+    if (!location || typeof location !== 'object' || Array.isArray(location) ||
+        typeof location.id !== 'string') continue;
     counts.set(location.id, (counts.get(location.id) ?? 0) + 1);
   }
   const valid: MapLocation[] = [];
   let excludedCount = 0;
   for (const location of locations) {
     if (
+      !location || typeof location !== 'object' || Array.isArray(location) ||
       typeof location.id !== 'string' || !location.id.trim() || counts.get(location.id) !== 1 ||
       typeof location.name !== 'string' || !location.name.trim() ||
       // These values feed React text, search and room context directly.
@@ -56,7 +59,7 @@ export function buildCampusSpatialModel(locations: readonly MapLocation[]): Camp
       (location.building !== undefined && typeof location.building !== 'string') ||
       (location.floor !== undefined && typeof location.floor !== 'string') ||
       (location.facilities !== undefined &&
-        (!Array.isArray(location.facilities) || location.facilities.some((facility) => typeof facility !== 'string'))) ||
+        (!Array.isArray(location.facilities) || Array.from(location.facilities).some((facility) => typeof facility !== 'string'))) ||
       !Number.isFinite(location.lat) || Math.abs(location.lat) > 90 ||
       !Number.isFinite(location.lng) || Math.abs(location.lng) > 180 ||
       // (0, 0) is the common missing-GPS sentinel (Null Island), not a

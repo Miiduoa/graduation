@@ -85,6 +85,25 @@ describe('campus spatial coordinates', () => {
     expect(buildCampusSpatialModel(malformed).unavailableReason).toBe('no-locations');
   });
 
+  it('isolates malformed rows and sparse facility lists without moving valid places', () => {
+    const valid = [place('a', 24, 120), place('b', 24.001, 120.001)];
+    const original = buildCampusSpatialModel(valid);
+    const malformed = [
+      null, undefined, 42, 'invalid', [], {},
+      { ...place('sparse-facilities', 24, 120), facilities: new Array<string>(1) },
+    ];
+    for (const row of malformed) {
+      const result = buildCampusSpatialModel([row, ...valid] as unknown as MapLocation[]);
+      expect(result).toEqual({ ...original, excludedCount: 1 });
+      expect(buildCampusSpatialModel([row] as unknown as MapLocation[]).unavailableReason).toBe('no-locations');
+    }
+    const sparse = new Array<MapLocation>(1);
+    sparse.push(...valid);
+    expect(buildCampusSpatialModel(sparse)).toEqual({ ...original, excludedCount: 1 });
+    const duplicate = { ...valid[0], facilities: new Array<string>(1) };
+    expect(buildCampusSpatialModel([duplicate, ...valid]).points.map(p => p.id)).toEqual(['b']);
+  });
+
   it('does not allow a malformed duplicate to authorize the other record', () => {
     const valid = place('duplicate', 24, 120);
     const malformed = { ...valid, building: 12 } as unknown as MapLocation;
