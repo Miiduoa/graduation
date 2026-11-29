@@ -86,6 +86,7 @@ export function applyCampusWalkingSegmentAudits(
       !Array.isArray(candidates.graph.nodes) || !Array.isArray(candidates.graph.edges)) return null;
   const base = utcMillis(candidates.osmBaseAt);
   if (!schoolId || candidates.graph.schoolId !== schoolId ||
+      candidates.attribution !== 'https://www.openstreetmap.org/copyright' ||
       candidates.graph.osmBaseAt !== candidates.osmBaseAt || !Number.isFinite(now) ||
       !Number.isFinite(base) || base > now + 5 * 60 * 1000 || now - base > 2 * DAY_MS ||
       candidates.graph.nodes.length > 2000 || candidates.graph.edges.length > 4000 ||
@@ -197,16 +198,19 @@ export function applyCampusWalkingSegmentAudits(
     return !way || !excludesWalkingWay(way.tags);
   });
   const edges: WalkingEdge[] = eligibleEdges.map(edge => {
+    // Project only the graph contract: cached metadata and expiry are not
+    // evidence of a current review, and must not leak into the audited graph.
+    const segmentEdge = { from: edge.from, to: edge.to, osmWayId: edge.osmWayId, direction: edge.direction };
     const from = nodes.get(edge.from);
     const to = nodes.get(edge.to);
     const way = ways.get(edge.osmWayId);
     // Never promote an OSM-tagged restriction, even with an older open audit.
     if (edge.access === 'restricted' ||
         (way && from && to && hasWalkingRestriction(way.tags, from.tags, to.tags))) {
-      return { ...edge, access: 'restricted' };
+      return { ...segmentEdge, access: 'restricted' };
     }
     // Reject any pre-promoted input rather than inheriting untrusted access.
-    const blocked: WalkingEdge = { ...edge, access: 'unknown' };
+    const blocked: WalkingEdge = { ...segmentEdge, access: 'unknown' };
     // Discovery emits 'both' only as an unreviewed placeholder. A cached
     // directional restriction is inconsistent with that contract; do not
     // widen it by replacing it with an audit's direction.
@@ -229,12 +233,12 @@ export function applyCampusWalkingSegmentAudits(
     if (![reviewed, expiry, edited].every(Number.isFinite) ||
         edited > base || reviewed < edited || reviewed > now || expiry <= now ||
         expiry - reviewed > MAX_AUDIT_AGE_MS) return blocked;
-    return { ...edge, access: 'reviewed-open', direction: audit.direction, validUntil: audit.validUntil };
+    return { ...segmentEdge, access: 'reviewed-open', direction: audit.direction, validUntil: audit.validUntil };
   });
   return {
     schoolId,
     osmBaseAt: candidates.osmBaseAt,
-    nodes: candidates.graph.nodes.map(n => ({ ...n })),
+    nodes: candidates.graph.nodes.map(({ id, lat, lng }) => ({ id, lat, lng })),
     edges,
   };
 }

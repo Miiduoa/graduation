@@ -203,6 +203,38 @@ describe('trusted OSM walking segment audit bridge', () => {
     expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, Date.parse('2026-11-27T08:00:01Z'))).toBeNull();
   });
 
+  it('requires the canonical OSM attribution before auditing cached data', () => {
+    for (const attribution of [undefined, null, '', 'http://www.openstreetmap.org/copyright',
+      'https://example.invalid/copyright']) {
+      const data = candidates();
+      Object.assign(data, { attribution });
+      expect(applyCampusWalkingSegmentAudits(data, 'fixture', [audit()], now)).toBeNull();
+    }
+    expect(findCampusWalkingRoute(apply([audit()]), 'fixture', bounds, 1, 2, now)?.attribution)
+      .toBe('https://www.openstreetmap.org/copyright');
+  });
+
+  it('returns only audited graph fields and never copies a cached expiry onto closed edges', () => {
+    const data = candidates();
+    for (const node of data.graph.nodes) Object.assign(node, { internalNote: 'synthetic' });
+    for (const edge of data.graph.edges) {
+      Object.assign(edge, { internalNote: 'synthetic', validUntil: '2099-01-01T00:00:00Z' });
+    }
+    const review = audit();
+    const graph = applyCampusWalkingSegmentAudits(data, 'fixture', [review], now)!;
+    expect(graph.nodes).toEqual(data.graph.nodes.map(({ id, lat, lng }) => ({ id, lat, lng })));
+    expect(graph.edges).toEqual([
+      { from: 1, to: 2, osmWayId: 101, direction: 'both', access: 'reviewed-open', validUntil: review.validUntil },
+      { from: 2, to: 3, osmWayId: 101, direction: 'both', access: 'unknown' },
+      { from: 3, to: 4, osmWayId: 102, direction: 'both', access: 'restricted' },
+    ]);
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 2, now)?.reviewExpiresAtMs)
+      .toBe(Date.parse(review.validUntil));
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)).toBeNull();
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 3, 4, now)).toBeNull();
+    expect(data.graph.edges[0].validUntil).toBe('2099-01-01T00:00:00Z');
+  });
+
   it('rejects a mixed snapshot even when its outer timestamp is fresh', () => {
     const data = candidates();
     for (const osmBaseAt of ['2026-11-20T08:00:00Z', '2026-11-24T07:59:59Z',
