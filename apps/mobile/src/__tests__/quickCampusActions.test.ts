@@ -238,3 +238,19 @@ test.each([
   expect(actions.map(action => action.destination)).toEqual(expected);
   expect(actions.every(action => Boolean(ROUTE_TO_TAB[action.route]))).toBe(true);
 });
+
+
+test.each([
+  ["圖書館怎麼走？公車何時到？", ["/map","/bus"]],
+  ["公車何時到？教室在哪裡？", ["/map","/bus"]],
+  ["Where is the library? Bus arrival", ["/map","/bus"]],
+  ["Bus arrival; where are the classrooms?", ["/map","/bus"]],
+  ["課表在哪裡看？教室怎麼走？公車何時到？", ["/map","/bus","/timetable"]],
+  ["Where is my wallet? Bus arrival", ["/bus"]],
+  ["錢包在哪裡？公車何時到？", ["/bus"]],
+  ["公車站在哪裡？", ["/bus"]],
+])('preserves independent campus wayfinding and transit requests: %s', (phrase, expected) => {
+  const actions = getMobileQuickActions(phrase);
+  expect(actions.map(action => action.destination)).toEqual(expected);
+  expect(actions.every(action => Boolean(ROUTE_TO_TAB[action.route]))).toBe(true);
+});
