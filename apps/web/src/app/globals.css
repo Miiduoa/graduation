@@ -284,6 +284,12 @@ html {
 }
 
 @media (max-width: 760px) {
+  /* Keep implicit navigation and focus scrolling immediate on small viewports.
+     Explicit component animations and desktop scrolling remain unchanged. */
+  html {
+    scroll-behavior: auto;
+  }
+
   body:has([data-campus-navigation='true']) {
     padding-bottom: var(--mobile-nav-offset);
   }
