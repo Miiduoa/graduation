@@ -2109,6 +2109,30 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-wenxing' && (
+                  <div className={styles.officialFloors}>
+                    <strong>文興樓 · 校方公開樓層資訊</strong>
+                    <p>2 樓：教務處綜合業務組。</p>
+                    <a href="https://dorac.pu.edu.tw/p/412-1059-3643.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看綜合業務組辦公室位置
+                    </a>
+                    <p>3 樓：學生事務處。</p>
+                    <a href="https://osa.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看學務處辦公室位置
+                    </a>
+                    <small>公開單位位置僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
+                  </div>
+                )}
+                {school === 'pu' && source !== null && place.id === 'pu-siyuan' && (
+                  <div className={styles.officialFloors}>
+                    <strong>思源樓 · 校方公開樓層資訊</strong>
+                    <p>管理學院辦公室：303 室。</p>
+                    <a href="https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看管理學院辦公室位置
+                    </a>
+                    <small>公開辦公室門牌僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
+                  </div>
+                )}
                 {isProvidencePendingVerification(school, place) && (
                   <p className={styles.pending} role="status">此地點僅有單一資料來源，位置待再次確認。</p>
                 )}
