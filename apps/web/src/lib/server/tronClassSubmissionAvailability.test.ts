@@ -196,6 +196,22 @@ describe('read-only personal submission windows', () => {
     expect(result.resubmit.state).toBe('open');
   });
 
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+  ])('rejects explicit errors in activity or activity settings: %j', error => {
+    for (const activity of [error, { data: { ...ACTIVITY.data, ...error } }]) {
+      expect(() => project({
+        activity, makeUp: { make_up_record: MAKE_UP }, resubmit: { resubmit_record: RESUBMIT },
+      })).toThrow(expect.objectContaining({ code: 'TRONCLASS_AVAILABILITY_UNAVAILABLE' }));
+    }
+  });
+
+  it('preserves activity availability with unrelated metadata and successful status', () => {
+    expect(project({ activity: {
+      success: true, status: 200, data: { ...ACTIVITY.data, extra: 'ignored' },
+    } }).ordinary).toEqual(project().ordinary);
+  });
+
   it('accepts explicit unlimited and exact decimal limits but not missing attempt counts', () => {
     expect(project({ activity: { non_submit_times: true, submit_times: null } }).ordinary)
       .toEqual({ state: 'open', kind: 'first', remainingAttempts: null });
@@ -358,6 +374,30 @@ describe('availability reader ownership and freshness', () => {
     });
     expect(s.source.fetchStudentMakeUpRecord).not.toHaveBeenCalled();
     expect(s.source.fetchStudentResubmitRecord).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { error: 'synthetic-error' }, { data: { ...ACTIVITY.data, success: false } },
+  ])('stops before personal reads on mixed activity evidence: %j', async activity => {
+    const s = setup();
+    s.changeActivity(activity);
+    await expect(s.reader(OWNER, SCOPE, REVISION)).rejects.toMatchObject({
+      status: 502, code: 'TRONCLASS_AVAILABILITY_UNAVAILABLE',
+    });
+    expect(s.source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+    expect(s.source.fetchStudentMakeUpRecord).not.toHaveBeenCalled();
+    expect(s.source.fetchStudentResubmitRecord).not.toHaveBeenCalled();
+  });
+
+  it('rejects a late mixed activity response instead of returning earlier personal windows', async () => {
+    const s = setup();
+    vi.mocked(s.source.fetchStudentResubmitRecord!).mockImplementationOnce(async () => {
+      s.changeActivity({ status: 503 });
+      return { ok: true, value: { resubmit_record: RESUBMIT } };
+    });
+    await expect(s.reader(OWNER, SCOPE, REVISION)).rejects.toMatchObject({
+      status: 502, code: 'TRONCLASS_AVAILABILITY_UNAVAILABLE',
+    });
   });
 
   it('stops before the next student read when history delivery changes the bound account', async () => {
