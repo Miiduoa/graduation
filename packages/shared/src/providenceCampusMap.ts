@@ -65,6 +65,21 @@ const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; des
     // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
     description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
+  ['pu-renyuan', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['社會科學院', '資訊處', '推廣教育處', '法律學系', '大眾傳播學系', '社會工作與兒童少年福利學系', '藝術中心'],
+    description: '校史資料室公布的任垣樓單位包含社會科學院、資訊處、推廣教育處、法律學系、大眾傳播學系、社會工作與兒童少年福利學系及藝術中心。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-boduo', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['外語暨人文創意學院', '中國文學系', '英國語文學系', '西班牙語文學系', '日本語文學系', '華語文教學中心', '世宗學堂'],
+    description: '校史資料室公布的伯鐸樓單位包含外語暨人文創意學院、中國文學系、英國語文學系、西班牙語文學系、日本語文學系、華語文教學中心及世宗學堂。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-fangji', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['永續生態學院', '生態人文學系'],
+    description: '校史資料室公布方濟樓設有永續生態學院與生態人文學系。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
   ['pu-wenxing', {
     terms: ['學生事務處', '學務處', '教務處', '綜合業務組'],
     // https://osa.pu.edu.tw/ and https://dorac.pu.edu.tw/

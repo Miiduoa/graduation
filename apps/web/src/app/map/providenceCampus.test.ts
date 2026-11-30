@@ -372,3 +372,36 @@ it('finds independently published student and academic service offices at the co
   expect(merged.find((place) => place.id === wenxing.id)?.description).toContain('綜合業務組在2樓');
   expect(merged.find((place) => place.id === siyuan.id)?.description).toContain('303室');
 });
+
+it('finds published teaching units in Renyuan, Boduo and Fangji without assigning rooms or floors', () => {
+  const merged = withProvidenceCampusPlaces('pu', []);
+  const cases = [
+    ['pu-renyuan', ['社會科學院', '資訊處', '推廣教育處', '法律學系', '大眾傳播學系', '社會工作與兒童少年福利學系', '藝術中心']],
+    ['pu-boduo', ['外語暨人文創意學院', '中國文學系', '英國語文學系', '西班牙語文學系', '日本語文學系', '華語文教學中心', '世宗學堂']],
+    ['pu-fangji', ['永續生態學院', '生態人文學系']],
+  ] as const;
+  for (const [id, terms] of cases) {
+    const original = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+    const place = merged.find((candidate) => candidate.id === id)!;
+    for (const term of terms) {
+      expect(locationMatchesSearch(place, term)).toBe(true);
+      expect(providencePublishedDepartmentSearchTerms('pu', original)).toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('nthu', original)).not.toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('pu', { ...original, lat: original.lat + 0.01 })).not.toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('pu', { ...original, floor: '3F' })).not.toContain(term);
+      for (const [otherId] of cases) {
+        if (otherId === id) continue;
+        const other = merged.find((candidate) => candidate.id === otherId)!;
+        expect(providencePublishedDepartmentSearchTerms('pu', other)).not.toContain(term);
+      }
+    }
+    expect(place).toMatchObject({ id, lat: original.lat, lng: original.lng });
+    expect(place.floor).toBeUndefined();
+    expect(place.building).toBeUndefined();
+    expect(place.description).toContain('不代表室內定位或通行資訊');
+    const live = { ...original, description: '即時校方說明' };
+    expect(withProvidenceCampusPlaces('pu', [live]).find((candidate) => candidate.id === id)).toEqual(live);
+    expect(withProvidenceCampusPlaces('nthu', [original])).toEqual([original]);
+    expect(withProvidenceCampusPlaces('pu', [original, original]).filter((candidate) => candidate.id === id)).toEqual([original, original]);
+  }
+});
