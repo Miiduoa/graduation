@@ -3,6 +3,7 @@ import {
   parseProvidenceOsmFootprints,
   parseProvidenceFootprintResponse,
   parseProvidenceFootprintSnapshot,
+  canReplaceProvidenceSnapshot,
   PROVIDENCE_OSM_BUILDING_WAY_IDS,
 } from './providenceFootprints';
 
@@ -1048,5 +1049,21 @@ describe('identical audited building geometry', () => {
     });
     expect(buildings).toHaveLength(2);
     expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(buildings);
+  });
+});
+
+describe('Providence snapshot refresh source ordering', () => {
+  const dated = { fetchedAt: '2026-11-09T09:00:00.000Z', osmBaseAt: '2026-11-09T08:30:00Z' };
+  const newer = { fetchedAt: '2026-11-09T10:00:00.000Z', osmBaseAt: '2026-11-09T09:30:00Z' };
+  it('rejects rollback or lost replication provenance but accepts non-regressing clocks', () => {
+    expect(canReplaceProvidenceSnapshot(null, dated)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, dated)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, newer)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(newer, dated)).toBe(false);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: '2026-11-09T07:30:00Z' })).toBe(false);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: null })).toBe(false);
+    expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, newer)).toBe(true);
+    expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, { ...newer, osmBaseAt: null })).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: dated.osmBaseAt })).toBe(true);
   });
 });

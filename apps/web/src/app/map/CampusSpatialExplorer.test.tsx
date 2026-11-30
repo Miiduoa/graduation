@@ -7800,3 +7800,49 @@ it.each(['coordinates', 'name', 'floor', 'duplicate', 'removed', 'unchanged', 'w
     }
   },
 );
+
+it.each(['older fetch', 'older replication', 'missing replication'])('retains the dated map when a refresh returns %s', async (kind) => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const buildings = parseProvidenceOsmFootprints({ elements: [{
+    type: 'way', id: 255784049, tags: { building: 'yes' },
+    geometry: [
+      { lat: 24.22624, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58131 },
+    ],
+  }] });
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const baseTime = (offset: number) => new Date(Math.floor((now - offset * hour) / 1000) * 1000)
+    .toISOString().replace('.000Z', 'Z');
+  const initial = {
+    schoolId: 'pu', source: 'OpenStreetMap', buildings,
+    fetchedAt: new Date(now - 25 * hour).toISOString(),
+    osmBaseAt: baseTime(26), stale: true,
+  };
+  // A different valid height in the synthetic response makes a rollback
+  // observable in the scene, without asserting a real campus measurement.
+  const incoming = {
+    ...initial,
+    buildings: buildings.map((building) => ({ ...building, heightMeters: 18, heightBasis: 'osm-tag' })),
+    fetchedAt: new Date(now - (kind === 'older fetch' ? 27 : 24) * hour).toISOString(),
+    osmBaseAt: kind === 'missing replication' ? null : baseTime(kind === 'older replication' ? 28 : 26),
+  };
+  const response = (payload: unknown) => ({
+    ok: true, status: 200, headers: { get: () => null },
+    text: async () => JSON.stringify(payload),
+  });
+  const fetchMock = vi.fn().mockResolvedValueOnce(response(initial)).mockResolvedValueOnce(response(incoming));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
+  const dialog = await open();
+  expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }));
+  expect(await within(dialog).findByText(/更新未成功，仍顯示先前/)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
+  await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});

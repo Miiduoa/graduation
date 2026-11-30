@@ -17,7 +17,7 @@ import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
 import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentFloorSearchTerms, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
-import { parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
+import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
@@ -1260,6 +1260,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // Refresh previously valid snapshots at their deadline, including in suspended tabs.
   const [footprintClock, setFootprintClock] = useState<{ staleAt: number; expiresAt: number } | null>(null);
   const footprintExpiresAtRef = useRef<number | null>(null);
+  const lastAcceptedFootprintSourceRef = useRef<{ fetchedAt: string; osmBaseAt: string | null } | null>(null);
   const footprintRequestActiveRef = useRef(false);
   // A hidden tab must evict expired geometry without fetching; retry when visible.
   const deferredExpiredRefreshRef = useRef(false);
@@ -1805,6 +1806,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
           pauseForInvalidPayload(cooldownSeconds);
           throw new Error('No recent, source-checked building outlines');
         }
+        if (!canReplaceProvidenceSnapshot(lastAcceptedFootprintSourceRef.current, snapshot)) {
+          pauseForInvalidPayload(cooldownSeconds);
+          throw new Error('Building outline source moved backwards');
+        }
+        lastAcceptedFootprintSourceRef.current = {
+          fetchedAt: snapshot.fetchedAt, osmBaseAt: snapshot.osmBaseAt,
+        };
         const fetchedMs = Date.parse(snapshot.fetchedAt);
         const replicationMs = snapshot.osmBaseAt === null ? Infinity : Date.parse(snapshot.osmBaseAt);
         const expiresAt = Math.min(fetchedMs + 7 * FOOTPRINT_DAY_MS, replicationMs + 7 * FOOTPRINT_DAY_MS);

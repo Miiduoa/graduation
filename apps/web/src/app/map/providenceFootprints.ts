@@ -671,3 +671,18 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
     osmBaseAt: typeof osmBaseAt === 'string' ? osmBaseAt : null,
   };
 }
+
+/** A refresh may reach a different server instance or a lagging CDN. Keep
+ * the most recently accepted source clocks for this open map, independently
+ * of whether the old geometry is still within its retention window.
+ * Both inputs have already passed parseProvidenceFootprintSnapshot.
+ */
+export function canReplaceProvidenceSnapshot(
+  previous: { fetchedAt: string; osmBaseAt: string | null } | null,
+  next: { fetchedAt: string; osmBaseAt: string | null },
+): boolean {
+  if (previous === null) return true;
+  if (Date.parse(next.fetchedAt) < Date.parse(previous.fetchedAt)) return false;
+  return previous.osmBaseAt === null ||
+    (next.osmBaseAt !== null && Date.parse(next.osmBaseAt) >= Date.parse(previous.osmBaseAt));
+}
