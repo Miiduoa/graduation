@@ -474,6 +474,7 @@ it('confirms a unique search destination with Enter but not during IME or ambigu
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(picker.value).toBe('a');
   }
+  act(() => search.focus());
   fireEvent.change(search, { target: { value: '乙棟' } });
   expect(dialog.getByText(/按 Enter 或選擇按鈕確認地點/)).toBeTruthy();
   expect(picker.value).toBe('a');
@@ -481,8 +482,10 @@ it('confirms a unique search destination with Enter but not during IME or ambigu
   fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
   fireEvent.keyDown(search, { key: 'Enter', repeat: true });
   expect(picker.value).toBe('a');
+  expect(document.activeElement).toBe(search);
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(picker.value).toBe('b');
+  expect(document.activeElement).toBe(dialog.getByRole('button', { name: /^選擇：/ }));
   expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.228,120.582');
   expect(onSelect).not.toHaveBeenCalled();
@@ -3324,7 +3327,9 @@ it.each(['startup', 'resume'])('keeps WebGL blocked during %s while the keyboard
   }
 });
 
-it.each(['startup', 'resume'])('resumes 3D during %s after choosing a unique search result even if the viewport stays shrunken', async (phase) => {
+it.each([
+  ['startup', 'click'], ['resume', 'click'], ['startup', 'Enter'], ['resume', 'Enter'],
+])('resumes 3D during %s via %s after choosing a unique search result even if the viewport stays shrunken', async (phase, method) => {
   vi.stubGlobal('navigator', Object.create(navigator, { virtualKeyboard: { value: undefined } }));
   const viewport = Object.assign(new EventTarget(), {
     width: window.innerWidth, height: window.innerHeight, offsetLeft: 0, offsetTop: 0, scale: 1,
@@ -3360,8 +3365,12 @@ it.each(['startup', 'resume'])('resumes 3D during %s after choosing a unique sea
     const choice = dialog.getByRole('button', { name: /^選擇：本校圖書館/ });
     const picker = dialog.getByRole<HTMLSelectElement>('combobox', { name: '想去哪裡' });
     expect(picker.value).toBe('dorm');
-    act(() => choice.focus());
-    fireEvent.click(choice);
+    if (method === 'Enter') {
+      fireEvent.keyDown(field, { key: 'Enter' });
+    } else {
+      act(() => choice.focus());
+      fireEvent.click(choice);
+    }
     expect(document.activeElement).toBe(choice);
     expect(picker.value).toBe('library');
     expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
