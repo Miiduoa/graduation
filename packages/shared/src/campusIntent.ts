@@ -59,9 +59,9 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
   // "Library catalog" describes a resource, not a physical building. Keep
   // matching an independent place in the same request (e.g. classrooms).
   const englishLibraryCatalog = /\blibrary catalog(?:ue)?\b/.test(normalized);
-  const englishLocation = /\b(?:campus map|find (?:my |a |the )?classroom)\b/.test(normalized) ||
-    (/\b(?:directions|where is|where's|where are|where can i find|how (?:do i |to )?get to)\b/.test(normalized) &&
-      /\b(?:library(?! catalog(?:ue)?\b)|libraries|classrooms?|campus buildings?|cafeterias?|dormitory|dormitories|dorms?|bus stops?)\b/.test(normalized));
+  const hasEnglishLocation = (text: string) => /\b(?:campus map|find (?:my |a |the )?classroom)\b/.test(text) ||
+    (/\b(?:directions|where is|where's|where are|where can i find|how (?:do i |to )?get to)\b/.test(text) &&
+      /\b(?:library(?! catalog(?:ue)?\b)|libraries|classrooms?|campus buildings?|cafeterias?|dormitory|dormitories|dorms?|bus stops?)\b/.test(text));
   // A question about the location of an explicitly named online catalog
   // is a library-service request. Preserve independent physical questions
   // and floor/direction wording instead of treating every 在哪 as a map.
@@ -77,12 +77,25 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
     /(?:作業|教材|課表|成績|行事曆|公告|通知)在哪(?:裡|裏|兒)?(?:可以|能)?(?:查看|查詢|下載|上傳|繳交|看|查|交)(?:呢|啊|嗎)?(?=$|[，。！？、；,.!?;])/g,
     '',
   );
-  const locationQuestion = /在哪|位置|怎麼走|如何走|帶我去|走去|導航|找教室|地圖/.test(physicalServicePhrase) || englishLocation;
+  const chineseLocation = /在哪|位置|怎麼走|如何走|帶我去|走去|導航|找教室|地圖/;
+  const locationQuestion = chineseLocation.test(physicalServicePhrase) || hasEnglishLocation(normalized);
   const englishBus = /\b(?:bus|buses|bus stop|shuttle)\b/;
-  const busQuestion = /公車|巴士|站牌|到站|搭車|幾號車/.test(phrase) || englishBus.test(normalized);
+  const chineseBus = /公車|巴士|站牌|到站|搭車|幾號車/;
+  const busQuestion = chineseBus.test(phrase) || englishBus.test(normalized);
+  // A bus request must not suppress a separate, explicit campus wayfinding
+  // question. Keep same-clause bus directions on the existing bus route.
+  const clauseBoundary = /[，。！？、；,.!?;]/;
+  const independentMapQuestion = busQuestion && (
+    physicalServicePhrase.split(clauseBoundary).some(clause =>
+      !chineseBus.test(clause) && !englishBus.test(clause) &&
+      chineseLocation.test(clause) && /教室|圖書館|校園|大樓|宿舍|寢室|餐廳|食堂|地圖/.test(clause),
+    ) || normalized.split(clauseBoundary).some(clause =>
+      !englishBus.test(clause) && !chineseBus.test(clause) && hasEnglishLocation(clause),
+    )
+  );
 
   if (/\bwow\s*class\b|\btron\s*class\b|玩課雲/.test(normalized)) result.push('/school-courses');
-  if (locationQuestion && !busQuestion) result.push('/map');
+  if ((locationQuestion && !busQuestion) || independentMapQuestion) result.push('/map');
   match(/公車|巴士|站牌|到站|搭車|幾號車/, '/bus', englishBus);
   match(/交作業|繳作業|繳交作業|交報告|繳報告|作業|測驗|教材|上傳作業/, '/classroom', /\b(?:homework|assignments?|course materials?|quiz(?:zes)?)\b/);
   match(/課表|上什麼課|哪堂課|下堂課|空堂|排課|下一節課/, '/timetable', /\b(?:timetable|class schedule|next class)\b/);
