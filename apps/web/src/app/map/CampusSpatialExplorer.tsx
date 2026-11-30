@@ -2010,7 +2010,17 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
                       placeholder={school === 'pu' ? '地點、教室代碼、樓層或設施' : '地點、棟別、樓層或設施'}
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
-                      onChange={(event) => setDestinationQuery(event.target.value)} />
+                      enterKeyHint="go"
+                      onChange={(event) => setDestinationQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        // Enter confirms a unique visible result; it never chooses
+                        // between ambiguous destinations or commits an IME candidate.
+                        if (event.key !== 'Enter' || event.nativeEvent.isComposing ||
+                            event.nativeEvent.keyCode === 229 || event.repeat ||
+                            searchTerms.length === 0 || matchingPoints.length !== 1) return;
+                        event.preventDefault();
+                        selectPlace(matchingPoints[0].id);
+                      }} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"
                       disabled={destinationQuery.length === 0}
                       onClick={() => {
@@ -2025,6 +2035,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
                     {classroomFallback ? ' 依校方樓別資料尋找校舍，未核實教室、樓層或室內路線。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
+                    {matchingPoints.length === 1 ? ' 按 Enter 或選擇按鈕確認地點。' : ''}
                   </small>}
                   {school === 'pu' && searchTerms.length > 0 && matchingPoints.length === 0 && (
                     <>
