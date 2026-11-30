@@ -42,11 +42,22 @@ const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : null;
 
-function safeCoordinate(value: unknown): [number, number] | null {
+// Global OSM node identity is independent of campus visibility. A relocated
+// way may still have valid node coordinates, but its outline must be rejected
+// locally without discarding other independently checked campus buildings.
+function osmNodeCoordinate(value: unknown): [number, number] | null {
   const record = object(value);
   if (!record || typeof record.lon !== 'number' || typeof record.lat !== 'number') return null;
   const { lon, lat } = record;
-  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) ||
+      lon < -180 || lon > 180 || lat < -90 || lat > 90) return null;
+  return [lon, lat];
+}
+
+function safeCoordinate(value: unknown): [number, number] | null {
+  const point = osmNodeCoordinate(value);
+  if (!point) return null;
+  const [lon, lat] = point;
   const bounds = PROVIDENCE_CAMPUS_BOUNDS;
   if (lat < bounds.south - ALLOWANCE || lat > bounds.north + ALLOWANCE ||
       lon < bounds.west - ALLOWANCE || lon > bounds.east + ALLOWANCE) return null;
@@ -440,7 +451,7 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
         way.nodes.length > MAX_VERTICES + 1) return false;
     for (let index = 0; index < way.nodes.length; index += 1) {
       const id = way.nodes[index];
-      const point = safeCoordinate(way.geometry[index]);
+      const point = osmNodeCoordinate(way.geometry[index]);
       if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 ||
           !point) return false;
       const previous = positions.get(id);
@@ -449,6 +460,54 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
     }
   }
   return true;
+}
+
+/** Different audited POI IDs must not inherit the exact same source polygon.
+ * Compare identical rings, allowing exact edge subdivision, ignoring
+ * cyclic start and winding. Preserve independent outlines; keep the ambiguous
+ * POIs as markers without claiming two verified building volumes.
+ */
+function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
+  const keys = buildings.map(({ outline: original }) => {
+    // A mapper may subdivide an edge with extra nodes without
+    // changing the occupied area. Remove only provably collinear intermediate
+    // points that lie strictly between their neighbours, for identity comparison
+    // only. Never round, simplify a bend, or alter the displayed geometry.
+    const outline = original.filter(([x, y], i) => {
+      const [ax, ay] = original[(i + original.length - 1) % original.length];
+      const [bx, by] = original[(i + 1) % original.length];
+      const between = (value: number, a: number, b: number) =>
+        value > Math.min(a, b) && value < Math.max(a, b);
+      if ((x === ax && x === bx && between(y, ay, by)) ||
+          (y === ay && y === by && between(x, ax, bx))) return false;
+      // OSM coordinates use a seven-decimal degree grid. Only when all
+      // coordinates round-trip exactly to that grid can we compare diagonal
+      // subdivisions with integer arithmetic, without a floating tolerance.
+      // Reject unsafe products rather than guessing whether a bend is straight.
+      const coords = [ax, ay, x, y, bx, by];
+      const grid = coords.map((value) => Math.round(value * 1e7));
+      if (!grid.every((value, index) => Number.isSafeInteger(value) &&
+          value / 1e7 === coords[index])) return true;
+      const [aX, aY, pX, pY, bX, bY] = grid;
+      if (!between(pX, aX, bX) || !between(pY, aY, bY)) return true;
+      const left = (pX - aX) * (bY - aY);
+      const right = (pY - aY) * (bX - aX);
+      return !Number.isSafeInteger(left) || !Number.isSafeInteger(right) || left !== right;
+    });
+    let start = 0;
+    for (let i = 1; i < outline.length; i += 1) {
+      const [x, y] = outline[i];
+      const [sx, sy] = outline[start];
+      if (x < sx || (x === sx && y < sy)) start = i;
+    }
+    const count = outline.length;
+    const forward = JSON.stringify(outline.map((_, i) => outline[(start + i) % count]));
+    const reverse = JSON.stringify(outline.map((_, i) => outline[(start - i + count) % count]));
+    return forward < reverse ? forward : reverse;
+  });
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return buildings.filter((_, i) => counts.get(keys[i]) === 1);
 }
 
 /** Overpass JSON：不接收動態 way ID、不猜位置、不補無來源的建築。 */
@@ -493,7 +552,7 @@ export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprin
   }
   // 與共用靜宜地點名錄保持同順序，而非依伺服器回傳順序。
   const order = new Map(PROVIDENCE_CAMPUS_PLACES.map((p, index) => [p.id, index]));
-  return buildings.sort((a, b) => (order.get(a.poiId) ?? 999) - (order.get(b.poiId) ?? 999));
+  return withoutDuplicateOutlines(buildings).sort((a, b) => (order.get(a.poiId) ?? 999) - (order.get(b.poiId) ?? 999));
 }
 
 /** 將已篩過的資料再於使用端核對，不信任外來 JSON 的名稱與 URL。 */
@@ -538,7 +597,7 @@ export function parseProvidenceFootprintResponse(value: unknown): ProvidenceFoot
       ...osmWayRevision({ version: item.osmVersion, timestamp: item.osmEditedAt }),
     });
   }
-  return accepted;
+  return withoutDuplicateOutlines(accepted);
 }
 
 /** OSM way edit metadata cannot postdate the source database snapshot.
@@ -611,4 +670,19 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
       now - Date.parse(osmBaseAt) >= 48 * 60 * 60 * 1000),
     osmBaseAt: typeof osmBaseAt === 'string' ? osmBaseAt : null,
   };
+}
+
+/** A refresh may reach a different server instance or a lagging CDN. Keep
+ * the most recently accepted source clocks for this open map, independently
+ * of whether the old geometry is still within its retention window.
+ * Both inputs have already passed parseProvidenceFootprintSnapshot.
+ */
+export function canReplaceProvidenceSnapshot(
+  previous: { fetchedAt: string; osmBaseAt: string | null } | null,
+  next: { fetchedAt: string; osmBaseAt: string | null },
+): boolean {
+  if (previous === null) return true;
+  if (Date.parse(next.fetchedAt) < Date.parse(previous.fetchedAt)) return false;
+  return previous.osmBaseAt === null ||
+    (next.osmBaseAt !== null && Date.parse(next.osmBaseAt) >= Date.parse(previous.osmBaseAt));
 }

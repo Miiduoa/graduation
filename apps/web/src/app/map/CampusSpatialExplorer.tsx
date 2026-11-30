@@ -15,9 +15,9 @@ import {
 } from './campusSpatialCamera';
 import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
-import { isProvidencePendingVerification, providencePlaceSourceUrl } from './providenceCampus';
+import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentFloorSearchTerms, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
-import { parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
+import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
@@ -62,6 +62,8 @@ const FOOTPRINT_DAY_MS = 24 * 60 * 60 * 1000;
 // Link the original university building-unit listing, not the virtual tour.
 // No university photographs or floor plans are copied into nuni.
 const PROVIDENCE_OFFICIAL_BUILDING_UNITS_URL = 'https://c067.pu.edu.tw/p/412-1121-4218.php';
+// Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
+const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
 // ambiguous downstream Content-Length must not make mobile JSON parsing
 // allocate unbounded memory if an intermediary changes the response.
@@ -96,6 +98,13 @@ function isWellFormedUtf8(bytes: Uint8Array): boolean {
     i += need + 1;
   }
   return true;
+}
+
+// Dispose a response whose headers arrive after the request has been abandoned.
+function cancelUnreadFootprintBody(response: Response): void {
+  try {
+    if (response.body) void Promise.resolve(response.body.cancel()).catch(() => {});
+  } catch { /* Best-effort cleanup for incomplete WebView stream bridges. */ }
 }
 
 async function readBoundedFootprintJson(response: Response, signal?: AbortSignal): Promise<unknown> {
@@ -1163,6 +1172,30 @@ function spatialSearchFloor(value: string): string | null {
   return basement ? `b${basement[1] ?? basement[2]}` : null;
 }
 
+// Compact Chinese building/facility + explicit floor queries are common when
+// copying a timetable. Split only a Han-script prefix followed by a complete
+// floor suffix; do not interpret arbitrary alphanumeric room codes as floors.
+function spatialSearchTerms(value: string): string[] {
+  return normalizeSpatialSearch(value).split(/\s+/).filter(Boolean).flatMap((term) => {
+    if (spatialSearchFloor(term) !== null) return [term];
+    const compact = /^(.*?[\u3400-\u9fff\uf900-\ufaff])((?:地下[1-9]\d*樓|b[1-9]\d*(?:f|樓)|[1-9]\d*(?:f|樓)))$/u.exec(term);
+    return compact ? [compact[1], compact[2]] : [term];
+  });
+}
+
+// An explicit published unit + its correct floor can locate the building,
+// never an indoor destination. A floor alone or an unverified unit is not enough.
+function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
+  if (terms.length !== 2) return false;
+  const firstFloor = spatialSearchFloor(terms[0]);
+  const secondFloor = spatialSearchFloor(terms[1]);
+  if ((firstFloor === null) === (secondFloor === null)) return false;
+  const floor = firstFloor ?? secondFloor!;
+  const unit = firstFloor === null ? terms[0] : terms[1];
+  return providencePublishedDepartmentFloorSearchTerms(school, location, floor)
+    .some((alias) => normalizeSpatialSearch(alias) === unit);
+}
+
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
@@ -1227,6 +1260,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // Refresh previously valid snapshots at their deadline, including in suspended tabs.
   const [footprintClock, setFootprintClock] = useState<{ staleAt: number; expiresAt: number } | null>(null);
   const footprintExpiresAtRef = useRef<number | null>(null);
+  const lastAcceptedFootprintSourceRef = useRef<{ fetchedAt: string; osmBaseAt: string | null } | null>(null);
   const footprintRequestActiveRef = useRef(false);
   // A hidden tab must evict expired geometry without fetching; retry when visible.
   const deferredExpiredRefreshRef = useRef(false);
@@ -1295,13 +1329,15 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const destinationSearchRef = useRef<HTMLInputElement>(null);
   const searchId = useId();
   const searchStatusId = useId();
-  const searchTerms = model.points.length > 1 ? normalizeSpatialSearch(destinationQuery).split(/\s+/).filter(Boolean) : [];
+  const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
   const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
       ...(point.location.facilities ?? []),
+      ...providencePublishedDepartmentSearchTerms(school, point.location),
     ].filter(Boolean).join(' '));
     const recordedFloor = spatialSearchFloor(point.location.floor ?? '');
+    if (recordedFloor === null && matchesPublishedUnitFloor(school, point.location, searchTerms)) return true;
     return searchTerms.every((term) => {
       const requestedFloor = spatialSearchFloor(term);
       return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
@@ -1512,9 +1548,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       return;
     }
     if (!hasOutlineCandidate) {
-      // With no audited outline candidate, do not contact Overpass and do not
-      // retain unused volumes in memory. An in-flight request is aborted by
-      // this effect's previous cleanup when the map filter changes.
+      // Never render or fetch outlines for a filter with no audited candidate.
+      // A still-retainable stale snapshot during an active cooldown is useful
+      // if the student switches back to buildings before the source recovers.
+      // The existing hard-expiry timer stays armed; visibleFootprints still
+      // independently filters by the audited POI identity.
+      if (footprintRetryAfter !== null && staleSnapshotRef.current &&
+          footprintExpiresAtRef.current !== null && Date.now() < footprintExpiresAtRef.current) {
+        setFootprintRefreshing(false);
+        return;
+      }
+      // Otherwise release unused volumes; the previous effect's cleanup
+      // aborts any in-flight request when the map filter changes.
       deferredExpiredRefreshRef.current = false;
       footprintExpiresAtRef.current = null;
       staleSnapshotRef.current = false;
@@ -1533,6 +1578,28 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       // downloading optional whole-campus geometry on metered connections.
       // Reopening the dialog resets consent; manualStart changes this gate.
       setFootprintStatus((current) => current === 'ready' ? current : 'deferred');
+      return;
+    }
+    // A cooldown received in this open dialog must also survive changes to
+    // the map filter or Save-Data consent. Those dependencies can restart
+    // this effect without a deliberate retry, even while the button is disabled.
+    if (footprintRetryAfter !== null) {
+      // A suspended tab can return to an audited filter before its expiry
+      // timer runs. Never restore a snapshot past its hard retention limit.
+      if (footprintExpiresAtRef.current !== null && Date.now() >= footprintExpiresAtRef.current) {
+        footprintExpiresAtRef.current = null;
+        staleSnapshotRef.current = false;
+        setFootprintClock(null);
+        setFootprints([]);
+        setFootprintDate(null);
+        setFootprintBaseDate(null);
+        setFootprintStale(false);
+        setFootprintRefreshFailed(false);
+        setFootprintStatus('unavailable');
+      } else {
+        setFootprintStatus((current) => current === 'ready' ? current : 'unavailable');
+      }
+      setFootprintRefreshing(false);
       return;
     }
     if (restoredCooldownRef.current) {
@@ -1646,6 +1713,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     // Redirects to login pages or other hosts must never become OSM snapshots.
     void fetch('/api/public/campus-footprints', { signal: controller.signal, redirect: 'error' })
       .then(async (response) => {
+        // Some mobile fetch bridges ignore AbortSignal until after headers.
+        // Do not acquire a reader or buffer a response for a closed, hidden,
+        // filtered-out or timed-out map. Release the unused body immediately.
+        if (!active || timedOut || controller.signal.aborted) {
+          cancelUnreadFootprintBody(response);
+          throw new Error('Building outline request abandoned');
+        }
         receivedResponse = true;
         // Fail closed even if a legacy fetch bridge ignored redirect: 'error'
         // and exposed the final JSON from a different endpoint.
@@ -1680,17 +1754,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
           // can still stream a large body; release it without awaiting an
           // uncooperative proxy, rather than waste mobile bandwidth/memory.
           // The status and Retry-After headers remain usable after cancellation.
-          if (response.body) {
-            try {
-              // A locked stream or some WebView implementations can throw
-              // synchronously rather than returning a rejected promise.
-              // Disposal is best-effort; never skip the status-derived
-              // Retry-After cooldown because cancellation itself failed.
-              void Promise.resolve(response.body.cancel()).catch(() => {});
-            } catch {
-              // Continue to evaluate the HTTP status and Retry-After below.
-            }
-          }
+          cancelUnreadFootprintBody(response);
           // Match the API's fail-closed response policy: an upstream/proxy can
           // request a cooldown on 408, gateway failures, or partial content,
           // not only 429/503. Do not hammer a source that rejected a full map.
@@ -1742,6 +1806,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
           pauseForInvalidPayload(cooldownSeconds);
           throw new Error('No recent, source-checked building outlines');
         }
+        if (!canReplaceProvidenceSnapshot(lastAcceptedFootprintSourceRef.current, snapshot)) {
+          pauseForInvalidPayload(cooldownSeconds);
+          throw new Error('Building outline source moved backwards');
+        }
+        lastAcceptedFootprintSourceRef.current = {
+          fetchedAt: snapshot.fetchedAt, osmBaseAt: snapshot.osmBaseAt,
+        };
         const fetchedMs = Date.parse(snapshot.fetchedAt);
         const replicationMs = snapshot.osmBaseAt === null ? Infinity : Date.parse(snapshot.osmBaseAt);
         const expiresAt = Math.min(fetchedMs + 7 * FOOTPRINT_DAY_MS, replicationMs + 7 * FOOTPRINT_DAY_MS);
@@ -1935,6 +2006,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   </div>
                   {searchTerms.length > 0 && <small id={searchStatusId} role="status">
                     {matchingPoints.length === 0 ? '沒有符合的地點，請調整關鍵字。' : `找到 ${matchingPoints.length} 個地點。`}
+                    {matchingPoints.some((point) => matchesPublishedUnitFloor(school, point.location, searchTerms))
+                      ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
                   </small>}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
@@ -2036,6 +2109,30 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-wenxing' && (
+                  <div className={styles.officialFloors}>
+                    <strong>文興樓 · 校方公開樓層資訊</strong>
+                    <p>2 樓：教務處綜合業務組。</p>
+                    <a href="https://dorac.pu.edu.tw/p/412-1059-3643.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看綜合業務組辦公室位置
+                    </a>
+                    <p>3 樓：學生事務處。</p>
+                    <a href="https://osa.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看學務處辦公室位置
+                    </a>
+                    <small>公開單位位置僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
+                  </div>
+                )}
+                {school === 'pu' && source !== null && place.id === 'pu-siyuan' && (
+                  <div className={styles.officialFloors}>
+                    <strong>思源樓 · 校方公開樓層資訊</strong>
+                    <p>管理學院辦公室：303 室。</p>
+                    <a href="https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看管理學院辦公室位置
+                    </a>
+                    <small>公開辦公室門牌僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
+                  </div>
+                )}
                 {isProvidencePendingVerification(school, place) && (
                   <p className={styles.pending} role="status">此地點僅有單一資料來源，位置待再次確認。</p>
                 )}
@@ -2050,6 +2147,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {routeOrigin && <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</>}
                   導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
                 </p>
+                {school === 'pu' && (
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                      校方無障礙設施位置資料（PDF）
+                    </a>
+                    {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
+                  </p>
+                )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
                 {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
               </div>

@@ -168,7 +168,7 @@ function freshCacheControl(validUntil: number): string {
 const query = '[out:json][timeout:8][maxsize:67108864];way(id:' +
   PROVIDENCE_OSM_BUILDING_WAY_IDS.join(',') + ');out meta geom;';
 
-type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number };
+type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number; retryUntil: number };
 let cache: Snapshot | null = null;
 let pending: Promise<Snapshot> | null = null;
 let unavailableUntil = 0;
@@ -309,7 +309,7 @@ async function readBoundedResponse(response: Response, signal: AbortSignal): Pro
   }
 }
 
-async function readOsm(signal: AbortSignal): Promise<Snapshot> {
+async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => void): Promise<Snapshot> {
   const url = OVERPASS_ENDPOINT + '?data=' + encodeURIComponent(query);
   const response = await fetch(url, {
     signal,
@@ -330,6 +330,13 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
   if (signal.aborted) {
     cancelUnreadBody(response);
     throw new Error('OSM response aborted');
+  }
+  // Keep a provider-requested pause even if the body never settles and the
+  // independent deadline wins the race. Late headers after abort cannot
+  // change this request's cooldown or the live cache.
+  const providerRetryAfter = response.headers.get('retry-after');
+  if (providerRetryAfter !== null) {
+    rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
   }
   // Overpass returns one complete JSON document on HTTP 200. Fetch's ok flag
   // also accepts 206 Partial Content and other 2xx codes: a truncated or
@@ -472,6 +479,12 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
   return {
     buildings, fetchedAt: new Date(now).toISOString(), osmBaseAt,
     validUntil,
+    // Successful geometry can still carry an operator-requested pause. The
+    // replication deadline may be earlier than that pause; do not extend
+    // freshness or contact Overpass again until the cooldown has elapsed.
+    retryUntil: response.headers.get('retry-after') === null ? 0 : now + overpassRetryAfterMs(
+      response.headers.get('retry-after'), now, response.headers.get('date'),
+    ),
     // The fallback cannot be younger than the underlying OSM database state.
     // A 47-hour replication lag must not silently extend seven-day retention.
     discardAfter: Math.min(now + MAX_SNAPSHOT_AGE_MS,
@@ -487,14 +500,30 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
 async function readOsmWithDeadline(): Promise<Snapshot> {
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let providerCooldownMs: number | null = null;
   const deadline = new Promise<never>((_, reject) => {
     timeout = setTimeout(() => {
       controller.abort();
-      reject(new Error('OSM request deadline exceeded'));
+      reject(providerCooldownMs === null ? new Error('OSM request deadline exceeded')
+        : new OverpassRateLimitError(providerCooldownMs));
     }, OVERPASS_REQUEST_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readOsm(controller.signal), deadline]);
+    return await Promise.race([readOsm(controller.signal, (ms) => {
+      if (!controller.signal.aborted) providerCooldownMs = ms;
+    }), deadline]);
+  } catch (error) {
+    // Every rejected response must honour an explicit provider pause, not
+    // just selected HTTP statuses or the deadline. Never shorten a stronger
+    // local policy (e.g. a full-day pause for a forbidden fixed query).
+    if (providerCooldownMs !== null) {
+      const existingCooldown = error instanceof OverpassRateLimitError
+        ? error.cooldownMs : ERROR_COOLDOWN_MS;
+      if (providerCooldownMs > existingCooldown) {
+        throw new OverpassRateLimitError(providerCooldownMs);
+      }
+    }
+    throw error;
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);
   }
@@ -516,7 +545,7 @@ export async function GET() {
     try {
       if (!pending) pending = readOsmWithDeadline().finally(() => { pending = null; });
       cache = await pending;
-      unavailableUntil = 0;
+      unavailableUntil = cache.retryUntil;
     } catch (error) {
       unavailableUntil = Date.now() + (error instanceof OverpassRateLimitError
         ? error.cooldownMs : ERROR_COOLDOWN_MS);

@@ -184,7 +184,8 @@
 .place > .pending { padding-left: 12px; border-left: 2px solid currentColor; }
 /* Source links inside the selected-place details must be finger-sized even
    when the browser renders the original OSM way label as inline text. */
-.place > .note a {
+.place > .note a,
+.actions > .note a {
   display: inline-flex;
   align-items: center;
   min-width: 44px;

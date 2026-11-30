@@ -3,6 +3,7 @@ import {
   parseProvidenceOsmFootprints,
   parseProvidenceFootprintResponse,
   parseProvidenceFootprintSnapshot,
+  canReplaceProvidenceSnapshot,
   PROVIDENCE_OSM_BUILDING_WAY_IDS,
 } from './providenceFootprints';
 
@@ -914,5 +915,155 @@ describe('Providence footprint API snapshot freshness', () => {
     ]) {
       expect(parseProvidenceFootprintSnapshot(input, now)).toBeNull();
     }
+  });
+});
+
+describe('OSM node consistency independent of campus bounds', () => {
+  const local = { ...way(255784049), nodes: [1, 2, 3, 4, 1] };
+  // Synthetic relocation only; not a statement that the real hall has moved.
+  const movedGeometry = library.map((point) => ({ ...point, lat: point.lat + 1 }));
+  const moved = { ...way(255784268, movedGeometry), nodes: [5, 6, 7, 8, 5] };
+
+  it('keeps the checked library outline when another audited way moves outside campus', () => {
+    for (const elements of [[local, moved], [moved, local]]) {
+      const result = parseProvidenceOsmFootprints({ elements });
+      expect(result.map((building) => building.poiId)).toEqual(['pu-library']);
+    }
+    expect(parseProvidenceOsmFootprints({ elements: [moved] })).toEqual([]);
+  });
+
+  it('still rejects global node conflicts even when one way is outside campus', () => {
+    const contradictory = { ...moved, nodes: [1, 6, 7, 8, 1] };
+    expect(parseProvidenceOsmFootprints({ elements: [local, contradictory] })).toEqual([]);
+    expect(parseProvidenceOsmFootprints({ elements: [contradictory, local] })).toEqual([]);
+  });
+
+  it('still rejects impossible or malformed coordinates in an audited node list', () => {
+    for (const point of [{ lat: 91, lon: 120 }, { lat: 24, lon: 181 }, { lat: NaN, lon: 120 }]) {
+      const invalid = { ...moved, geometry: [point, ...movedGeometry.slice(1, -1), point] };
+      expect(parseProvidenceOsmFootprints({ elements: [local, invalid] })).toEqual([]);
+    }
+  });
+});
+
+describe('identical audited building geometry', () => {
+  // Synthetic shared polygon encompassing two bundled POIs, not real geometry.
+  const shared = [
+    { lat: 24.22618, lon: 120.58105 },
+    { lat: 24.22618, lon: 120.58148 },
+    { lat: 24.22705, lon: 120.58148 },
+    { lat: 24.22705, lon: 120.58105 },
+  ];
+  const close = (points: typeof shared) => [...points, points[0]];
+  const hall = [
+    { lat: 24.22689, lon: 120.58353 },
+    { lat: 24.22689, lon: 120.58365 },
+    { lat: 24.22699, lon: 120.58365 },
+    { lat: 24.22699, lon: 120.58353 },
+  ];
+  const libraryWay = way(255784049, close(shared));
+  const hallWay = way(255784268, close(hall));
+
+  it('omits both ambiguous volumes but keeps independently checked buildings', () => {
+    for (const points of [
+      shared,
+      [...shared.slice(2), ...shared.slice(0, 2)],
+      [...shared].reverse(),
+    ]) {
+      const other = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({ elements: [libraryWay] })).toHaveLength(1);
+      expect(parseProvidenceOsmFootprints({ elements: [other] })).toHaveLength(1);
+      const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+      expect(independent.map((building) => building.poiId)).toEqual(['pu-zhugu']);
+      for (const elements of [[libraryWay, other, hallWay], [hallWay, other, libraryWay]]) {
+        expect(parseProvidenceOsmFootprints({ elements })).toEqual(independent);
+      }
+    }
+  });
+
+  it('rechecks duplicate geometry in a client snapshot without dropping independent buildings', () => {
+    const buildings = [libraryWay, way(255783884, close([...shared].reverse())), hallWay]
+      .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+    expect(buildings).toHaveLength(3);
+    const independent = buildings.filter((building) => building.poiId === 'pu-zhugu');
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: buildings.slice(0, 2) })).toEqual([]);
+    expect(parseProvidenceFootprintSnapshot({
+      schoolId: 'pu', source: 'OpenStreetMap',
+      fetchedAt: '2026-11-30T00:00:00.000Z', stale: false, buildings,
+    }, Date.parse('2026-11-30T01:00:00.000Z'))?.buildings).toEqual(independent);
+  });
+
+  it('recognizes the same outline when an axis-aligned edge has additional nodes', () => {
+    const midpoint = { lat: shared[0].lat, lon: (shared[0].lon + shared[1].lon) / 2 };
+    const subdivided = [shared[0], midpoint, ...shared.slice(1)];
+    const other = way(255783884, close(subdivided));
+    const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+    expect(parseProvidenceOsmFootprints({ elements: [other] })).toHaveLength(1);
+    for (const points of [subdivided, [...subdivided].reverse()]) {
+      const candidate = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({
+        elements: [libraryWay, candidate, hallWay],
+      })).toEqual(independent);
+      const buildings = [libraryWay, candidate, hallWay]
+        .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+      expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    }
+    // A nearby non-collinear vertex is not an exact edge subdivision.
+    const bent = [shared[0], { ...midpoint, lat: midpoint.lat + 0.00002 }, ...shared.slice(1)];
+    const distinct = parseProvidenceOsmFootprints({
+      elements: [libraryWay, way(255783884, close(bent))],
+    });
+    expect(distinct).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
+  });
+
+  it('recognizes exact diagonal OSM grid subdivisions without erasing real bends', () => {
+    // Synthetic geometry only; the sloped edge is not a surveyed campus shape.
+    const sloped = [shared[0], { ...shared[1], lat: 24.22628 }, ...shared.slice(2)];
+    const midpoint = { lat: 24.22623, lon: 120.581265 };
+    const base = way(255784049, close(sloped));
+    const subdivided = [sloped[0], midpoint, ...sloped.slice(1)];
+    const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+    expect(parseProvidenceOsmFootprints({ elements: [base] })).toHaveLength(1);
+    for (const points of [subdivided, [...subdivided].reverse()]) {
+      const candidate = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({ elements: [candidate] })).toHaveLength(1);
+      expect(parseProvidenceOsmFootprints({ elements: [base, candidate, hallWay] })).toEqual(independent);
+      const buildings = [base, candidate, hallWay]
+        .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+      expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    }
+    // A one-grid-step bend is real geometry, not an exact subdivision.
+    const bent = [sloped[0], { ...midpoint, lat: 24.2262301 }, ...sloped.slice(1)];
+    const distinct = parseProvidenceOsmFootprints({ elements: [base, way(255783884, close(bent))] });
+    expect(distinct).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
+  });
+
+  it('does not reject different vertex geometry just because the bounds overlap', () => {
+    const distinct = shared.map((point, index) => index === 0
+      ? { ...point, lon: point.lon + 0.00002 } : point);
+    const buildings = parseProvidenceOsmFootprints({
+      elements: [libraryWay, way(255783884, close(distinct))],
+    });
+    expect(buildings).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(buildings);
+  });
+});
+
+describe('Providence snapshot refresh source ordering', () => {
+  const dated = { fetchedAt: '2026-11-09T09:00:00.000Z', osmBaseAt: '2026-11-09T08:30:00Z' };
+  const newer = { fetchedAt: '2026-11-09T10:00:00.000Z', osmBaseAt: '2026-11-09T09:30:00Z' };
+  it('rejects rollback or lost replication provenance but accepts non-regressing clocks', () => {
+    expect(canReplaceProvidenceSnapshot(null, dated)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, dated)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, newer)).toBe(true);
+    expect(canReplaceProvidenceSnapshot(newer, dated)).toBe(false);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: '2026-11-09T07:30:00Z' })).toBe(false);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: null })).toBe(false);
+    expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, newer)).toBe(true);
+    expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, { ...newer, osmBaseAt: null })).toBe(true);
+    expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: dated.osmBaseAt })).toBe(true);
   });
 });
