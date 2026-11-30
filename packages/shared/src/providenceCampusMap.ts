@@ -55,6 +55,86 @@ function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePla
   return allBundledProvidencePlaces().find((entry) => samePlaceIdentity(entry, location));
 }
 
+// Official unit names are building-level search aliases, not floor or room
+// metadata. Sources checked 2026-11-30; never copy photos or infer geometry.
+// Keep location facts separate from the pinned Agent production catalog.
+// Hall, Wenxing, and Siyuan have independently published unit-by-floor directories used below.
+// These are office/department locations, not a floor geometry or room catalog.
+const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
+  ['4', ['資訊管理學系', '資管系', '人工智慧應用學系']],
+  ['5', ['資訊工程學系', '資工系']],
+  ['6', ['資訊學院', '台灣文學系', '管理碩士在職專班', 'EMBA']],
+  ['7', ['會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處']],
+  ['8', ['校長室', '副校長室', '秘書室', '研發處', '人事室']],
+]);
+
+const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; description: string }>([
+  ['pu-zhugu', {
+    terms: [...HALL_UNIT_TERMS_BY_FLOOR.values()].flat(),
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (unit locations)
+    // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
+    description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-renyuan', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['社會科學院', '資訊處', '推廣教育處', '法律學系', '大眾傳播學系', '社會工作與兒童少年福利學系', '藝術中心'],
+    description: '校史資料室公布的任垣樓單位包含社會科學院、資訊處、推廣教育處、法律學系、大眾傳播學系、社會工作與兒童少年福利學系及藝術中心。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-boduo', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['外語暨人文創意學院', '中國文學系', '英國語文學系', '西班牙語文學系', '日本語文學系', '華語文教學中心', '世宗學堂'],
+    description: '校史資料室公布的伯鐸樓單位包含外語暨人文創意學院、中國文學系、英國語文學系、西班牙語文學系、日本語文學系、華語文教學中心及世宗學堂。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-fangji', {
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
+    terms: ['永續生態學院', '生態人文學系'],
+    description: '校史資料室公布方濟樓設有永續生態學院與生態人文學系。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-wenxing', {
+    terms: ['學生事務處', '學務處', '教務處', '綜合業務組'],
+    // https://osa.pu.edu.tw/ and https://dorac.pu.edu.tw/
+    description: '校方單位網站公布：學生事務處（學務處）在3樓，教務處綜合業務組在2樓。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-siyuan', {
+    terms: ['管理學院'],
+    // https://mgt.pu.edu.tw/
+    description: '管理學院官網公布：院辦公室在3樓303室。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+]);
+
+export function providencePublishedDepartmentSearchTerms(
+  schoolId: string,
+  location: CampusMapPlaceLike,
+): readonly string[] {
+  if (schoolId !== 'pu' || !findBundledProvidencePlace(location)) return [];
+  return PUBLISHED_BUILDING_UNITS.get(location.id)?.terms ?? [];
+}
+
+// Only independently published office floors belong here. For Academic Affairs,
+// the source identifies the General Affairs section, not every office of the division.
+// https://osa.pu.edu.tw/ ; https://dorac.pu.edu.tw/p/412-1059-3937.php?Lang=zh-tw
+// https://b007.pu.edu.tw/
+const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<string, readonly string[]>>([
+  ['pu-zhugu', HALL_UNIT_TERMS_BY_FLOOR],
+  ['pu-wenxing', new Map([
+    ['2', ['綜合業務組', '教務處綜合業務組']],
+    ['3', ['學生事務處', '學務處']],
+  ])],
+  ['pu-siyuan', new Map([
+    ['3', ['管理學院', '管理學院辦公室']],
+  ])],
+]);
+
+/** Published office aliases for an explicit floor; not a POI floor field. */
+export function providencePublishedDepartmentFloorSearchTerms(
+  schoolId: string,
+  location: CampusMapPlaceLike,
+  floor: string,
+): readonly string[] {
+  if (schoolId !== 'pu' || !findBundledProvidencePlace(location)) return [];
+  return PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR.get(location.id)?.get(floor) ?? [];
+}
+
 function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {
   // Nearby same-name stops may serve different directions. When the live
   // record declares stop IDs, it must cover every bundled ID before hiding
@@ -84,7 +164,15 @@ export function withProvidenceCampusPlaces(
 ): CampusMapPlaceLike[] {
   if (schoolId !== 'pu') return [...locations];
   const base: readonly CampusMapPlaceLike[] = locations.length ? locations : PROVIDENCE_CAMPUS_PLACES;
-  const merged = [...base];
+  // Do not overwrite server descriptions or attach official unit facts to
+  // ambiguous/reused POIs. Unit locations do not establish indoor routes.
+  const merged = base.map((place) => {
+    const published = PUBLISHED_BUILDING_UNITS.get(place.id);
+    if (!published || !findBundledProvidencePlace(place) ||
+        base.filter((candidate) => candidate.id === place.id).length !== 1 ||
+        typeof place.description !== 'string' || place.description.trim()) return place;
+    return { ...place, description: published.description };
+  });
   for (const stop of PROVIDENCE_BUS_STOPS) {
     // 同 ID 以伺服器／既有紀錄為準；不同 ID 仍用名稱＋鄰近座標保守去重。
     if (merged.some((place) => place.id === stop.id || samePlace(place, stop))) continue;

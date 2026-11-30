@@ -12,6 +12,7 @@ import {
   PROVIDENCE_CAMPUS_PLACES,
   PROVIDENCE_CAMPUS_SOURCE,
   providencePlaceSourceUrl,
+  providencePublishedDepartmentSearchTerms,
   walkingEstimateLabel,
   walkingMinutesFromMeters,
   WALKING_METERS_PER_MINUTE,
@@ -302,4 +303,105 @@ it('retains nearby bundled stops when declared transit IDs do not cover all dire
   };
   expect(withProvidenceCampusPlaces('pu', [legacy]).some((place) => place.id === stop.id)).toBe(false);
   expect(withProvidenceCampusPlaces('nthu', [covered])).toEqual([covered]);
+});
+
+it('finds the published Providence Hall department locations without inventing a room or entrance', () => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const fallback = withProvidenceCampusPlaces('pu', []).find((place) => place.id === hall.id)!;
+  for (const term of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室']) {
+    expect(locationMatchesSearch(fallback, term)).toBe(true);
+    expect(providencePublishedDepartmentSearchTerms('pu', hall)).toContain(term);
+    expect(providencePublishedDepartmentSearchTerms('nthu', hall)).not.toContain(term);
+    expect(providencePublishedDepartmentSearchTerms('pu', { ...hall, lat: hall.lat + 0.01 })).not.toContain(term);
+  }
+  expect(fallback.description).toContain('校史資料室');
+  expect(fallback.description).toContain('不代表室內定位或通行資訊');
+  expect(fallback).toMatchObject({ id: hall.id, lat: hall.lat, lng: hall.lng });
+  expect(locationMatchesSearch(fallback, '入口')).toBe(false);
+  expect(locationMatchesSearch(fallback, '教室')).toBe(false);
+  expect(fallback.floor).toBeUndefined();
+  expect(fallback.building).toBeUndefined();
+  expect(providencePlaceSourceUrl('pu', fallback)).toBe(hall.sourceUrl);
+  expect(hall.description).toBe('');
+  expect(sharedPackageMerge('pu', [hall]).find((place) => place.id === hall.id)).toEqual(fallback);
+  const live = { ...hall, description: '既有伺服器說明' };
+  for (const unchanged of [live, { ...hall, lat: hall.lat + 0.01 },
+    { ...hall, name: '不同校舍' }, { ...hall, floor: '4F' }]) {
+    expect(withProvidenceCampusPlaces('pu', [unchanged]).find((place) => place.id === hall.id)).toEqual(unchanged);
+  }
+  expect(withProvidenceCampusPlaces('pu', [hall, { ...hall, name: '另一地點' }])
+    .filter((place) => place.id === hall.id)[0].description).toBe('');
+  expect(withProvidenceCampusPlaces('nthu', [hall])).toEqual([hall]);
+});
+
+it('finds independently published student and academic service offices at the correct audited buildings', () => {
+  const merged = withProvidenceCampusPlaces('pu', []);
+  const wenxing = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const siyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-siyuan')!;
+  const expected = [
+    [wenxing, ['學生事務處', '學務處', '教務處', '綜合業務組']],
+    [siyuan, ['管理學院']],
+  ] as const;
+  for (const [original, terms] of expected) {
+    const place = merged.find((candidate) => candidate.id === original.id)!;
+    for (const term of terms) {
+      expect(locationMatchesSearch(place, term)).toBe(true);
+      expect(providencePublishedDepartmentSearchTerms('pu', place)).toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('nthu', place)).not.toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('pu', { ...place, lat: place.lat + 0.01 })).not.toContain(term);
+    }
+    expect(place).toMatchObject({ id: original.id, lat: original.lat, lng: original.lng });
+    expect(place.floor).toBeUndefined();
+    expect(place.building).toBeUndefined();
+    expect(providencePlaceSourceUrl('pu', place)).toBe(original.sourceUrl);
+    expect(locationMatchesSearch(place, '入口')).toBe(false);
+    expect(place.description).toContain('不代表室內定位或通行資訊');
+    const live = { ...original, description: '既有伺服器說明' };
+    expect(withProvidenceCampusPlaces('pu', [live]).find((candidate) => candidate.id === live.id)).toEqual(live);
+    const reused = { ...original, name: '另一地點' };
+    const isolated = withProvidenceCampusPlaces('pu', [original, reused]);
+    const sameId = isolated.filter((candidate) => candidate.id === original.id);
+    expect(sameId).toHaveLength(2);
+    expect(sameId).toEqual(expect.arrayContaining([original, reused]));
+    expect(sameId.map((candidate) => candidate.description)).toEqual(['', '']);
+    expect(providencePublishedDepartmentSearchTerms('pu', reused)).toEqual([]);
+    expect(withProvidenceCampusPlaces('nthu', [original])).toEqual([original]);
+  }
+  expect(providencePublishedDepartmentSearchTerms('pu', wenxing)).not.toContain('管理學院');
+  expect(providencePublishedDepartmentSearchTerms('pu', siyuan)).not.toContain('學務處');
+  expect(merged.find((place) => place.id === wenxing.id)?.description).toContain('綜合業務組在2樓');
+  expect(merged.find((place) => place.id === siyuan.id)?.description).toContain('303室');
+});
+
+it('finds published teaching units in Renyuan, Boduo and Fangji without assigning rooms or floors', () => {
+  const merged = withProvidenceCampusPlaces('pu', []);
+  const cases = [
+    ['pu-renyuan', ['社會科學院', '資訊處', '推廣教育處', '法律學系', '大眾傳播學系', '社會工作與兒童少年福利學系', '藝術中心']],
+    ['pu-boduo', ['外語暨人文創意學院', '中國文學系', '英國語文學系', '西班牙語文學系', '日本語文學系', '華語文教學中心', '世宗學堂']],
+    ['pu-fangji', ['永續生態學院', '生態人文學系']],
+  ] as const;
+  for (const [id, terms] of cases) {
+    const original = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+    const place = merged.find((candidate) => candidate.id === id)!;
+    for (const term of terms) {
+      expect(locationMatchesSearch(place, term)).toBe(true);
+      expect(providencePublishedDepartmentSearchTerms('pu', original)).toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('nthu', original)).not.toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('pu', { ...original, lat: original.lat + 0.01 })).not.toContain(term);
+      expect(providencePublishedDepartmentSearchTerms('pu', { ...original, floor: '3F' })).not.toContain(term);
+      for (const [otherId] of cases) {
+        if (otherId === id) continue;
+        const other = merged.find((candidate) => candidate.id === otherId)!;
+        expect(providencePublishedDepartmentSearchTerms('pu', other)).not.toContain(term);
+      }
+    }
+    expect(place).toMatchObject({ id, lat: original.lat, lng: original.lng });
+    expect(place.floor).toBeUndefined();
+    expect(place.building).toBeUndefined();
+    expect(place.description).toContain('不代表室內定位或通行資訊');
+    const live = { ...original, description: '即時校方說明' };
+    expect(withProvidenceCampusPlaces('pu', [live]).find((candidate) => candidate.id === id)).toEqual(live);
+    expect(withProvidenceCampusPlaces('nthu', [original])).toEqual([original]);
+    expect(withProvidenceCampusPlaces('pu', [original, original]).filter((candidate) => candidate.id === id)).toEqual([original, original]);
+  }
 });

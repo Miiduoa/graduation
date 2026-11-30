@@ -270,6 +270,109 @@ it('finds destinations by recorded facilities without changing or starting navig
   expect(destination()).toBe('24.228,120.582');
 });
 
+it.each([
+  { school: 'pu', variant: 'verified', matches: true },
+  { school: 'pu', variant: 'displaced', matches: false },
+  { school: 'pu', variant: 'reclassified', matches: false },
+  { school: 'other-school', variant: 'verified', matches: false },
+])('limits published department aliases to the verified Hall ($school / $variant)', async ({ school, variant, matches }) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const destination: MapLocation = variant === 'displaced'
+    ? { ...hall, lat: hall.lat + 0.001 }
+    : variant === 'reclassified' ? { ...hall, category: '行政' } : { ...hall };
+  // A free-text description is not an independently verified department alias.
+  const library = { ...places[0], description: '資訊管理學系' };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[library, destination]} selected={library} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const value of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(picker.value).toBe('library');
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：主顧樓' }))).toBe(matches);
+  }
+  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
+    expect(picker.value).toBe('library');
+  }
+  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '入口', '教室']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: '資管系4F' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：主顧樓' }));
+    expect(picker.value).toBe(hall.id);
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+      .searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  }
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it.each([
+  { school: 'pu', moved: false, matches: true },
+  { school: 'pu', moved: true, matches: false },
+  { school: 'other-school', moved: false, matches: false },
+])('finds only published service office floors ($school / moved=$moved)', async ({ school, moved, matches }) => {
+  const wenxing = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const siyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-siyuan')!;
+  const destinations = [wenxing, siyuan].map((place) => moved
+    ? { ...place, lat: place.lat + 0.001 } : { ...place });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[places[0], ...destinations]} selected={places[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const [query, place] of [
+    ['學務處3F', wenxing], ['學生事務處３樓', wenxing],
+    ['2F 綜合業務組', wenxing], ['教務處綜合業務組2樓', wenxing],
+    ['管理學院3F', siyuan], ['管理學院辦公室３樓', siyuan],
+  ] as const) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
+    expect(picker.value).toBe(places[0].id);
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + place.name }))).toBe(matches);
+  }
+  for (const query of ['學務處2F', '教務處2F', '綜合業務組3F', '文興樓3F',
+    '管理學院2F', '思源樓3F', '管理學院303', '管理學院B3F', '3F', '綜合業務組2F 3F']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: '管理學院3F' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：思源樓' }));
+    expect(picker.value).toBe(siyuan.id);
+    expect(dialog.getByText('思源樓 · 校方公開樓層資訊')).toBeTruthy();
+    expect(dialog.getByText('管理學院辦公室：303 室。')).toBeTruthy();
+    expect(dialog.getByRole('link', { name: '查看管理學院辦公室位置' }).getAttribute('href'))
+      .toBe('https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw');
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+      .searchParams.get('destination')).toBe(`${siyuan.lat},${siyuan.lng}`);
+  }
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.change(picker, { target: { value: wenxing.id } });
+  expect(Boolean(dialog.queryByText('文興樓 · 校方公開樓層資訊'))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看學務處辦公室位置' }))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看綜合業務組辦公室位置' }))).toBe(matches);
+  expect(dialog.queryByText('思源樓 · 校方公開樓層資訊')).toBeNull();
+  fireEvent.change(picker, { target: { value: siyuan.id } });
+  expect(Boolean(dialog.queryByText('思源樓 · 校方公開樓層資訊'))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看管理學院辦公室位置' }))).toBe(matches);
+  expect(dialog.queryByText('文興樓 · 校方公開樓層資訊')).toBeNull();
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
@@ -326,6 +429,34 @@ it('matches explicit basement floor aliases without mixing above-ground floors o
   }
   fireEvent.change(search, { target: { value: '地下99樓' } });
   expect(values()).toEqual(['']);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('finds compact Chinese building and floor queries without inferring classroom locations', async () => {
+  // Synthetic recorded floors only; no claim about actual campus rooms.
+  const rows: MapLocation[] = [
+    { ...places[0], id: 'third', name: '甲棟', floor: '3F' },
+    { ...places[1], id: 'thirteenth', name: '甲棟', floor: '13F' },
+    { ...places[0], id: 'basement', name: '乙棟', lat: 24.229, floor: 'B1F' },
+    { ...places[1], id: 'unknown', name: '丙棟3F', lat: 24.230, floor: undefined },
+    { ...places[0], id: 'room', name: 'A304F', lat: 24.231, floor: undefined },
+  ];
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school="other-school" locations={rows} selected={null} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const [query, expected] of [
+    ['甲棟3F', 'third'], ['甲棟１３樓', 'thirteenth'], ['乙棟地下1樓', 'basement'],
+    ['乙棟Ｂ１Ｆ', 'basement'], ['A304F', 'room'],
+  ]) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
+    expect(picker.value).toBe('');
+    expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  }
+  fireEvent.change(search, { target: { value: '丙棟3F' } });
+  expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
   expect(onSelect).not.toHaveBeenCalled();
 });
 
@@ -4532,12 +4663,15 @@ it('withdraws a visible OSM building when the map POI identity changes while the
 it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores late success', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   let signal: AbortSignal | undefined;
-  let resolveFetch: ((value: { ok: true; text: () => Promise<string> }) => void) | undefined;
+  type LateResponse = { ok: true; text: () => Promise<string>; body: {
+    cancel: () => Promise<void>; getReader: () => unknown;
+  } };
+  let resolveFetch: ((value: LateResponse) => void) | undefined;
   // Simulate a response that ignores AbortSignal entirely: abort alone must
   // never leave the campus browser stuck on its loading message.
   vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => {
     signal = init.signal;
-    return new Promise<{ ok: true; text: () => Promise<string> }>((resolve) => {
+    return new Promise<LateResponse>((resolve) => {
       resolveFetch = resolve;
     });
   }));
@@ -4575,12 +4709,18 @@ it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores 
       elements: [{ type: 'way', id: 255784049, geometry: outline, tags: { building: 'yes' } }],
     });
     expect(buildings).toHaveLength(1);
+    const text = vi.fn(async () => JSON.stringify({
+      schoolId: 'pu', source: 'OpenStreetMap', buildings,
+      fetchedAt: new Date().toISOString(), stale: false,
+    }));
+    const cancel = vi.fn(async () => {});
+    const getReader = vi.fn();
     await act(async () => {
-      resolveFetch?.({ ok: true, text: async () => JSON.stringify({
-        schoolId: 'pu', source: 'OpenStreetMap', buildings,
-        fetchedAt: new Date().toISOString(), stale: false,
-      }) });
+      resolveFetch?.({ ok: true, text, body: { cancel, getReader } });
     });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(getReader).not.toHaveBeenCalled();
+    expect(text).not.toHaveBeenCalled();
     expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
     expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
     expect(retry.hasAttribute('disabled')).toBe(true);
@@ -6264,15 +6404,14 @@ it('quarantines an in-flight OSM response on Safari pagehide even before documen
     ], tags: { building: 'yes' },
   }] });
   expect(buildings).toHaveLength(1);
+  const text = vi.fn(async () => JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings,
+    fetchedAt: new Date().toISOString(), stale: false,
+  }));
   await act(async () => {
-    resolveFirst?.({
-      ok: true, status: 200, headers: { get: () => null },
-      text: async () => JSON.stringify({
-        schoolId: 'pu', source: 'OpenStreetMap', buildings,
-        fetchedAt: new Date().toISOString(), stale: false,
-      }),
-    });
+    resolveFirst?.({ ok: true, status: 200, headers: { get: () => null }, text });
   });
+  expect(text).not.toHaveBeenCalled();
   expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -7266,6 +7405,29 @@ it('rejects an expired OSM API snapshot while keeping the known place and walkin
 });
 
 
+it.each([
+  { school: 'pu', audited: true, visible: true },
+  { school: 'pu', audited: false, visible: true },
+  { school: 'nthu', audited: true, visible: false },
+  { school: 'nthu', audited: false, visible: false },
+])('scopes the official accessibility guide to Providence ($school / $audited)', async ({ school, audited, visible }) => {
+  const place = audited ? PROVIDENCE_CAMPUS_PLACES.find((candidate) => candidate.id === 'pu-zhugu')! : places[0];
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[place]} selected={place} onSelect={vi.fn()} />);
+  const dialog = await open();
+  const guide = within(dialog).queryByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
+  expect(Boolean(guide)).toBe(visible);
+  if (visible) {
+    expect(guide?.getAttribute('href')).toBe('https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf');
+    expect(guide?.getAttribute('target')).toBe('_blank');
+    expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(dialog).getByText(/不代表目前地點的入口或無障礙路線已核實/)).toBeTruthy();
+  }
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('uses current official Providence Hall floor unit names without inventing classroom coordinates', async () => {
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   // Official floor labels must remain usable when live Overpass data fails:
@@ -7407,6 +7569,87 @@ it('skips public footprint fetch for a bus-stop-only Providence tour, then loads
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(within(dialog).queryByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeNull();
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
+it('preserves an active OSM cooldown across map filter changes in the same dialog', async () => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: false, status: 503,
+    headers: { get: (name: string) => name === 'retry-after' ? '600' : null },
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const onSelect = vi.fn();
+  const view = render(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+  const dialog = await open();
+  const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
+  await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  view.rerender(<CampusSpatialExplorer school="pu" locations={[stop]} selected={stop} onSelect={onSelect} />);
+  expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+  fireEvent.change(within(dialog).getByRole('combobox', { name: '想去哪裡' }), { target: { value: library.id } });
+  const restoredRetry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
+  expect(restoredRetry.hasAttribute('disabled')).toBe(true);
+  expect(within(dialog).getByText(/約 10 分鐘冷卻，到期後可再試/)).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  fireEvent(window, new Event('pageshow'));
+  fireEvent.click(restoredRetry);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('restores a retainable stale outline after a transit filter during cooldown, but never after hard expiry', async () => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
+  const buildings = parseProvidenceOsmFootprints({ elements: [{
+    type: 'way', id: 255784049, tags: { building: 'yes' },
+    geometry: [
+      { lat: 24.22624, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58131 },
+    ],
+  }] });
+  expect(buildings).toHaveLength(1);
+  const start = Date.now();
+  const fetchedAt = new Date(start - 7 * 24 * 60 * 60_000 + 5 * 60_000).toISOString();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true, status: 200,
+    headers: { get: (name: string) => name === 'retry-after' ? '600' : null },
+    text: async () => JSON.stringify({
+      schoolId: 'pu', source: 'OpenStreetMap', buildings, fetchedAt, stale: true,
+    }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const onSelect = vi.fn();
+    const view = render(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    const toTransit = () => view.rerender(<CampusSpatialExplorer school="pu" locations={[stop]} selected={stop} onSelect={onSelect} />);
+    const toBuildings = () => view.rerender(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+    toTransit();
+    expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
+    expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
+    toBuildings();
+    expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    expect(within(dialog).getByText(/暫用舊快照/)).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    toTransit();
+    clock.mockReturnValue(start + 5 * 60_000 + 1);
+    toBuildings();
+    expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
+    expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it('aborts an in-flight OSM download when a Providence filter changes to transit stops only', async () => {
@@ -7571,3 +7814,49 @@ it.each(['coordinates', 'name', 'floor', 'duplicate', 'removed', 'unchanged', 'w
     }
   },
 );
+
+it.each(['older fetch', 'older replication', 'missing replication'])('retains the dated map when a refresh returns %s', async (kind) => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const buildings = parseProvidenceOsmFootprints({ elements: [{
+    type: 'way', id: 255784049, tags: { building: 'yes' },
+    geometry: [
+      { lat: 24.22624, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58131 },
+    ],
+  }] });
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const baseTime = (offset: number) => new Date(Math.floor((now - offset * hour) / 1000) * 1000)
+    .toISOString().replace('.000Z', 'Z');
+  const initial = {
+    schoolId: 'pu', source: 'OpenStreetMap', buildings,
+    fetchedAt: new Date(now - 25 * hour).toISOString(),
+    osmBaseAt: baseTime(26), stale: true,
+  };
+  // A different valid height in the synthetic response makes a rollback
+  // observable in the scene, without asserting a real campus measurement.
+  const incoming = {
+    ...initial,
+    buildings: buildings.map((building) => ({ ...building, heightMeters: 18, heightBasis: 'osm-tag' })),
+    fetchedAt: new Date(now - (kind === 'older fetch' ? 27 : 24) * hour).toISOString(),
+    osmBaseAt: kind === 'missing replication' ? null : baseTime(kind === 'older replication' ? 28 : 26),
+  };
+  const response = (payload: unknown) => ({
+    ok: true, status: 200, headers: { get: () => null },
+    text: async () => JSON.stringify(payload),
+  });
+  const fetchMock = vi.fn().mockResolvedValueOnce(response(initial)).mockResolvedValueOnce(response(incoming));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
+  const dialog = await open();
+  expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }));
+  expect(await within(dialog).findByText(/更新未成功，仍顯示先前/)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
+  await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
