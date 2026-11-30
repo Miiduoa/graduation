@@ -17,6 +17,7 @@ import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
 import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentFloorSearchTerms, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
+import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
@@ -62,6 +63,10 @@ const FOOTPRINT_DAY_MS = 24 * 60 * 60 * 1000;
 // Link the original university building-unit listing, not the virtual tour.
 // No university photographs or floor plans are copied into nuni.
 const PROVIDENCE_OFFICIAL_BUILDING_UNITS_URL = 'https://c067.pu.edu.tw/p/412-1121-4218.php';
+// Link the original dated classroom listing; do not import an unverified room catalog.
+const PROVIDENCE_CLASSROOM_LIST_URL = 'https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw';
+// The registrar's bilingual building-abbreviation table is in this dated notice.
+const PROVIDENCE_CLASSROOM_BUILDING_CODES_URL = 'https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw';
 // Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
 const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
@@ -1327,10 +1332,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // Discard their hidden query so expanding the map cannot restore an invisible stale filter.
   if (model.points.length <= 1 && destinationQuery !== '') setDestinationQuery('');
   const destinationSearchRef = useRef<HTMLInputElement>(null);
+  const confirmSearchRef = useRef<HTMLButtonElement>(null);
   const searchId = useId();
   const searchStatusId = useId();
   const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
-  const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
+  const textMatchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
       ...(point.location.facilities ?? []),
@@ -1343,6 +1349,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
     });
   });
+  // Reuse the timetable resolver only after ordinary destination search misses.
+  // No hidden points, new coordinates, or automatic selection. Reject the whole
+  // fallback if any candidate lacks a sourced identity rather than hiding ambiguity.
+  const classroomMatches = school === 'pu' && searchTerms.length > 0 && textMatchingPoints.length === 0
+    ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
+        locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
+    : [];
+  const classroomFallback = classroomMatches.length > 0 &&
+    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)));
+  const matchingPoints = classroomFallback
+    ? model.points.filter((point) => classroomMatches.includes(point.location))
+    : textMatchingPoints;
   // Filtering suggestions is not a destination change. Keep the explicit
   // current choice visible even when it does not match the search.
   const currentOutsideSearch = selectedPoint && !matchingPoints.some((point) => point.id === selectedPoint.id);
@@ -1993,9 +2011,22 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   <label htmlFor={searchId}>搜尋導覽地點</label>
                   <div className={styles.searchRow}>
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
-                      placeholder="地點、棟別、樓層或設施"
+                      placeholder={school === 'pu' ? '地點、教室代碼、樓層或設施' : '地點、棟別、樓層或設施'}
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
-                      onChange={(event) => setDestinationQuery(event.target.value)} />
+                      enterKeyHint="go"
+                      onChange={(event) => setDestinationQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        // Enter confirms a unique visible result; it never chooses
+                        // between ambiguous destinations or commits an IME candidate.
+                        if (event.key !== 'Enter' || event.nativeEvent.isComposing ||
+                            event.nativeEvent.keyCode === 229 || event.repeat ||
+                            searchTerms.length === 0 || matchingPoints.length !== 1) return;
+                        event.preventDefault();
+                        selectPlace(matchingPoints[0].id);
+                        // A confirmed search is no longer text entry. Keep keyboard focus
+                        // on the visible confirmation control and let mobile 3D resume.
+                        confirmSearchRef.current?.focus();
+                      }} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"
                       disabled={destinationQuery.length === 0}
                       onClick={() => {
@@ -2008,10 +2039,28 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     {matchingPoints.length === 0 ? '沒有符合的地點，請調整關鍵字。' : `找到 ${matchingPoints.length} 個地點。`}
                     {matchingPoints.some((point) => matchesPublishedUnitFloor(school, point.location, searchTerms))
                       ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
+                    {classroomFallback ? ' 依校方樓別資料尋找校舍，未核實教室、樓層或室內路線。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
+                    {matchingPoints.length === 1 ? ' 按 Enter 或選擇按鈕確認地點。' : ''}
                   </small>}
+                  {classroomFallback && matchingPoints.length > 0 && (
+                    <p className={styles.note}>
+                      <a href={PROVIDENCE_CLASSROOM_BUILDING_CODES_URL} target="_blank" rel="noopener noreferrer">查看校方樓別簡稱表</a>
+                      {' · '}
+                      <a href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">查看校方教室設備及借用清單</a>
+                      {' '}（僅供核對，非已驗證的教室位置）
+                    </p>
+                  )}
+                  {school === 'pu' && searchTerms.length > 0 && matchingPoints.length === 0 && (
+                    <>
+                      <small>若要找課表教室，可查校方教室清單；清單不代表目前教室位置或通行路線已核實。</small>
+                      <a className="btn" href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">
+                        查看校方教室設備及借用清單
+                      </a>
+                    </>
+                  )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
-                    <button className="btn" type="button"
+                    <button ref={confirmSearchRef} className="btn" type="button"
                       onClick={() => selectPlace(matchingPoints[0].id)}>
                       選擇：{optionLabels.get(matchingPoints[0].id) ?? matchingPoints[0].name}
                     </button>
