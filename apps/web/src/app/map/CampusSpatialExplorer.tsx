@@ -62,6 +62,8 @@ const FOOTPRINT_DAY_MS = 24 * 60 * 60 * 1000;
 // Link the original university building-unit listing, not the virtual tour.
 // No university photographs or floor plans are copied into nuni.
 const PROVIDENCE_OFFICIAL_BUILDING_UNITS_URL = 'https://c067.pu.edu.tw/p/412-1121-4218.php';
+// Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
+const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
 // ambiguous downstream Content-Length must not make mobile JSON parsing
 // allocate unbounded memory if an intermediary changes the response.
@@ -2051,6 +2053,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {routeOrigin && <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</>}
                   導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
                 </p>
+                {school === 'pu' && (
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                      校方無障礙設施位置資料（PDF）
+                    </a>
+                    {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
+                  </p>
+                )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
                 {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
               </div>

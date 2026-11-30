@@ -49,12 +49,36 @@ tags: [smoke, settings]
 - assertVisible: '測試學生甲'
 # Campus browsing stays on this screen; do not center, or the control sits
 # under the sticky 設定 header the same way the export row did.
-- scrollUntilVisible:
-    element:
+# scrollUntilVisible aborts before the opposite direction can run; probe
+# both ways with bounded swipes so a farther row can still be reached.
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
+- extendedWaitUntil:
+    visible:
       id: school-picker-open
-    direction: DOWN
-    centerElement: false
-    timeout: 20000
+    timeout: 15000
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'
@@ -122,9 +146,10 @@ tags: [smoke, settings]
     id: settings-current-account
 - assertVisible: '目前登入帳號'
 - assertVisible: '測試學生甲'
-# Do not center the export row: centering parks it under the sticky header
-# (tap 200,108 hits「設定」) or overscrolls to the page bottom. If a previous
-# attempt left the list at the end, search upward as well.
+# The account assertion above establishes a known position before export.
+# The 4+4 generic swipes missed the row in the iPhone 15 run. Restore
+# target-aware downward scrolling from that known position, as in the
+# previously passing settings flow. Re-anchor each retry if needed.
 - retry:
     maxRetries: 2
     commands:
@@ -135,19 +160,16 @@ tags: [smoke, settings]
           commands:
             - scrollUntilVisible:
                 element:
-                  id: settings-export-data
-                direction: DOWN
-                timeout: 12000
-      - runFlow:
-          when:
-            notVisible:
-              id: settings-export-data
-          commands:
+                  id: settings-current-account
+                direction: UP
+                timeout: 20000
+            - assertVisible:
+                id: settings-current-account
             - scrollUntilVisible:
                 element:
                   id: settings-export-data
-                direction: UP
-                timeout: 12000
+                direction: DOWN
+                timeout: 20000
       - assertVisible:
           id: settings-export-data
       - assertVisible: '匯出我的資料'

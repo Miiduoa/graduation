@@ -7306,6 +7306,29 @@ it('rejects an expired OSM API snapshot while keeping the known place and walkin
 });
 
 
+it.each([
+  { school: 'pu', audited: true, visible: true },
+  { school: 'pu', audited: false, visible: true },
+  { school: 'nthu', audited: true, visible: false },
+  { school: 'nthu', audited: false, visible: false },
+])('scopes the official accessibility guide to Providence ($school / $audited)', async ({ school, audited, visible }) => {
+  const place = audited ? PROVIDENCE_CAMPUS_PLACES.find((candidate) => candidate.id === 'pu-zhugu')! : places[0];
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[place]} selected={place} onSelect={vi.fn()} />);
+  const dialog = await open();
+  const guide = within(dialog).queryByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
+  expect(Boolean(guide)).toBe(visible);
+  if (visible) {
+    expect(guide?.getAttribute('href')).toBe('https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf');
+    expect(guide?.getAttribute('target')).toBe('_blank');
+    expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(dialog).getByText(/不代表目前地點的入口或無障礙路線已核實/)).toBeTruthy();
+  }
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('uses current official Providence Hall floor unit names without inventing classroom coordinates', async () => {
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   // Official floor labels must remain usable when live Overpass data fails:
