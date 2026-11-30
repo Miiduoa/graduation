@@ -2078,7 +2078,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
                     <button ref={confirmSearchRef} className="btn" type="button"
-                      onClick={() => selectPlace(matchingPoints[0].id)}>
+                      onClick={(event) => {
+                        // Touch activation (notably Safari) need not focus a button.
+                        // Move focus out of the search field just as Enter does.
+                        event.currentTarget.focus();
+                        selectPlace(matchingPoints[0].id);
+                      }}>
                       選擇：{optionLabels.get(matchingPoints[0].id) ?? matchingPoints[0].name}
                     </button>
                   )}
