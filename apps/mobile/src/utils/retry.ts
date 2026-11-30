@@ -143,6 +143,21 @@ export async function withRetry<T>(fn: () => Promise<T>, config: RetryConfig = {
     exponentialBackoff: config.exponentialBackoff ?? DEFAULT_CONFIG.exponentialBackoff,
     jitter: config.jitter ?? DEFAULT_CONFIG.jitter,
   };
+  // Invalid numeric configuration must not skip the first request, retry forever,
+  // or let the timer coerce NaN/overflow into an immediate retry.
+  if (!Number.isSafeInteger(mergedConfig.maxRetries) || mergedConfig.maxRetries < 0) {
+    throw new RangeError('maxRetries must be a non-negative safe integer');
+  }
+  if (!Number.isFinite(mergedConfig.baseDelayMs) || mergedConfig.baseDelayMs < 0) {
+    throw new RangeError('baseDelayMs must be a finite non-negative number');
+  }
+  if (
+    !Number.isFinite(mergedConfig.maxDelayMs) ||
+    mergedConfig.maxDelayMs < 0 ||
+    mergedConfig.maxDelayMs > 2_147_483_647
+  ) {
+    throw new RangeError('maxDelayMs must be between 0 and 2147483647');
+  }
   const { maxRetries, shouldRetry, onRetry, signal } = {
     ...mergedConfig,
     shouldRetry: config.shouldRetry ?? isRetryableError,
