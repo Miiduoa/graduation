@@ -17,6 +17,7 @@ import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
 import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentFloorSearchTerms, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
+import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
@@ -1332,7 +1333,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const searchId = useId();
   const searchStatusId = useId();
   const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
-  const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
+  const textMatchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
       ...(point.location.facilities ?? []),
@@ -1345,6 +1346,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
     });
   });
+  // Reuse the timetable resolver only after ordinary destination search misses.
+  // No hidden points, new coordinates, or automatic selection. Reject the whole
+  // fallback if any candidate lacks a sourced identity rather than hiding ambiguity.
+  const classroomMatches = school === 'pu' && searchTerms.length > 0 && textMatchingPoints.length === 0
+    ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
+        locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
+    : [];
+  const classroomFallback = classroomMatches.length > 0 &&
+    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)));
+  const matchingPoints = classroomFallback
+    ? model.points.filter((point) => classroomMatches.includes(point.location))
+    : textMatchingPoints;
   // Filtering suggestions is not a destination change. Keep the explicit
   // current choice visible even when it does not match the search.
   const currentOutsideSearch = selectedPoint && !matchingPoints.some((point) => point.id === selectedPoint.id);
@@ -1995,7 +2008,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   <label htmlFor={searchId}>搜尋導覽地點</label>
                   <div className={styles.searchRow}>
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
-                      placeholder="地點、棟別、樓層或設施"
+                      placeholder={school === 'pu' ? '地點、教室代碼、樓層或設施' : '地點、棟別、樓層或設施'}
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
                       onChange={(event) => setDestinationQuery(event.target.value)} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"
@@ -2010,6 +2023,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     {matchingPoints.length === 0 ? '沒有符合的地點，請調整關鍵字。' : `找到 ${matchingPoints.length} 個地點。`}
                     {matchingPoints.some((point) => matchesPublishedUnitFloor(school, point.location, searchTerms))
                       ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
+                    {classroomFallback ? ' 依校方樓別資料尋找校舍，未核實教室、樓層或室內路線。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
                   </small>}
                   {school === 'pu' && searchTerms.length > 0 && matchingPoints.length === 0 && (
