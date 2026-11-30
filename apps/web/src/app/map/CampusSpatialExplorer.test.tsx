@@ -290,7 +290,7 @@ it.each([
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
-  for (const value of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院']) {
+  for (const value of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(picker.value).toBe('library');
