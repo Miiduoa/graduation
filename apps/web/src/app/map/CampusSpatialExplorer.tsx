@@ -1332,6 +1332,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // Discard their hidden query so expanding the map cannot restore an invisible stale filter.
   if (model.points.length <= 1 && destinationQuery !== '') setDestinationQuery('');
   const destinationSearchRef = useRef<HTMLInputElement>(null);
+  const confirmSearchRef = useRef<HTMLButtonElement>(null);
   const searchId = useId();
   const searchStatusId = useId();
   const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
@@ -2022,6 +2023,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                             searchTerms.length === 0 || matchingPoints.length !== 1) return;
                         event.preventDefault();
                         selectPlace(matchingPoints[0].id);
+                        // A confirmed search is no longer text entry. Keep keyboard focus
+                        // on the visible confirmation control and let mobile 3D resume.
+                        confirmSearchRef.current?.focus();
                       }} />
                     <button className="btn" type="button" aria-label="清除地點搜尋"
                       disabled={destinationQuery.length === 0}
@@ -2056,7 +2060,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     </>
                   )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
-                    <button className="btn" type="button"
+                    <button ref={confirmSearchRef} className="btn" type="button"
                       onClick={() => selectPlace(matchingPoints[0].id)}>
                       選擇：{optionLabels.get(matchingPoints[0].id) ?? matchingPoints[0].name}
                     </button>
