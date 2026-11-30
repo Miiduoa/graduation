@@ -314,7 +314,10 @@ async def check_guest_mixed_shortcuts(page, report):
     prompt = '圖書館怎麼走？公車何時到？'
     await home.fill(prompt)
     journey['steps'].append('enter mixed task')
-    await page.get_by_role('button', name='開啟任務', exact=True).click()
+    # The guest workspace has already been opened and minimized above, so
+    # the home composer now offers continuation, not the first-open action.
+    composer = page.get_by_role('form', name='開始校園任務', exact=True)
+    await composer.get_by_role('button', name='接續任務', exact=True).click()
     journey['steps'].append('open local service results')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     search = panel.get_by_role('searchbox')
