@@ -110,14 +110,29 @@ export function providencePublishedDepartmentSearchTerms(
   return PUBLISHED_BUILDING_UNITS.get(location.id)?.terms ?? [];
 }
 
-/** Published Hall unit aliases for an explicit floor; not a POI floor field. */
+// Only independently published office floors belong here. For Academic Affairs,
+// the source identifies the General Affairs section, not every office of the division.
+// https://osa.pu.edu.tw/ ; https://dorac.pu.edu.tw/p/412-1059-3937.php?Lang=zh-tw
+// https://b007.pu.edu.tw/
+const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<string, readonly string[]>>([
+  ['pu-zhugu', HALL_UNIT_TERMS_BY_FLOOR],
+  ['pu-wenxing', new Map([
+    ['2', ['綜合業務組', '教務處綜合業務組']],
+    ['3', ['學生事務處', '學務處']],
+  ])],
+  ['pu-siyuan', new Map([
+    ['3', ['管理學院', '管理學院辦公室']],
+  ])],
+]);
+
+/** Published office aliases for an explicit floor; not a POI floor field. */
 export function providencePublishedDepartmentFloorSearchTerms(
   schoolId: string,
   location: CampusMapPlaceLike,
   floor: string,
 ): readonly string[] {
-  if (schoolId !== 'pu' || location.id !== 'pu-zhugu' || !findBundledProvidencePlace(location)) return [];
-  return HALL_UNIT_TERMS_BY_FLOOR.get(floor) ?? [];
+  if (schoolId !== 'pu' || !findBundledProvidencePlace(location)) return [];
+  return PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR.get(location.id)?.get(floor) ?? [];
 }
 
 function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {
