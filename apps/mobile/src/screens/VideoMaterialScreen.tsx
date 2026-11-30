@@ -87,7 +87,10 @@ function VideoMaterialSession(props: RouteProps) {
       // 紀錄 companion signal
       (async () => {
         try {
-          const { onMaterialRead } = await import('../services/companionHooks');
+          // Keep the lazy, asynchronous signal boundary without relying on native dynamic import support.
+          await Promise.resolve();
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
           onMaterialRead({
             materialId,
             minutes: Math.round(duration / 60),
