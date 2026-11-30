@@ -1526,9 +1526,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       return;
     }
     if (!hasOutlineCandidate) {
-      // With no audited outline candidate, do not contact Overpass and do not
-      // retain unused volumes in memory. An in-flight request is aborted by
-      // this effect's previous cleanup when the map filter changes.
+      // Never render or fetch outlines for a filter with no audited candidate.
+      // A still-retainable stale snapshot during an active cooldown is useful
+      // if the student switches back to buildings before the source recovers.
+      // The existing hard-expiry timer stays armed; visibleFootprints still
+      // independently filters by the audited POI identity.
+      if (footprintRetryAfter !== null && staleSnapshotRef.current &&
+          footprintExpiresAtRef.current !== null && Date.now() < footprintExpiresAtRef.current) {
+        setFootprintRefreshing(false);
+        return;
+      }
+      // Otherwise release unused volumes; the previous effect's cleanup
+      // aborts any in-flight request when the map filter changes.
       deferredExpiredRefreshRef.current = false;
       footprintExpiresAtRef.current = null;
       staleSnapshotRef.current = false;
@@ -1553,7 +1562,21 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     // the map filter or Save-Data consent. Those dependencies can restart
     // this effect without a deliberate retry, even while the button is disabled.
     if (footprintRetryAfter !== null) {
-      setFootprintStatus((current) => current === 'ready' ? current : 'unavailable');
+      // A suspended tab can return to an audited filter before its expiry
+      // timer runs. Never restore a snapshot past its hard retention limit.
+      if (footprintExpiresAtRef.current !== null && Date.now() >= footprintExpiresAtRef.current) {
+        footprintExpiresAtRef.current = null;
+        staleSnapshotRef.current = false;
+        setFootprintClock(null);
+        setFootprints([]);
+        setFootprintDate(null);
+        setFootprintBaseDate(null);
+        setFootprintStale(false);
+        setFootprintRefreshFailed(false);
+        setFootprintStatus('unavailable');
+      } else {
+        setFootprintStatus((current) => current === 'ready' ? current : 'unavailable');
+      }
       setFootprintRefreshing(false);
       return;
     }

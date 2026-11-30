@@ -7528,6 +7528,59 @@ it('preserves an active OSM cooldown across map filter changes in the same dialo
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('restores a retainable stale outline after a transit filter during cooldown, but never after hard expiry', async () => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
+  const buildings = parseProvidenceOsmFootprints({ elements: [{
+    type: 'way', id: 255784049, tags: { building: 'yes' },
+    geometry: [
+      { lat: 24.22624, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58143 },
+      { lat: 24.22634, lon: 120.58131 },
+      { lat: 24.22624, lon: 120.58131 },
+    ],
+  }] });
+  expect(buildings).toHaveLength(1);
+  const start = Date.now();
+  const fetchedAt = new Date(start - 7 * 24 * 60 * 60_000 + 5 * 60_000).toISOString();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true, status: 200,
+    headers: { get: (name: string) => name === 'retry-after' ? '600' : null },
+    text: async () => JSON.stringify({
+      schoolId: 'pu', source: 'OpenStreetMap', buildings, fetchedAt, stale: true,
+    }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const onSelect = vi.fn();
+    const view = render(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    const toTransit = () => view.rerender(<CampusSpatialExplorer school="pu" locations={[stop]} selected={stop} onSelect={onSelect} />);
+    const toBuildings = () => view.rerender(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+    toTransit();
+    expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
+    expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
+    toBuildings();
+    expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    expect(within(dialog).getByText(/暫用舊快照/)).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    toTransit();
+    clock.mockReturnValue(start + 5 * 60_000 + 1);
+    toBuildings();
+    expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
+    expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it('aborts an in-flight OSM download when a Providence filter changes to transit stops only', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
