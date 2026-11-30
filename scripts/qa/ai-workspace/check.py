@@ -273,12 +273,21 @@ async def check_explore_return(page, report):
                'steps': [], 'completed': False}
     report.setdefault('journeys', []).append(journey)
     started = time.perf_counter()
+    phase_started = started
+    journey['phaseTimingsMs'] = {}
+
+    def record_phase(name):
+        nonlocal phase_started
+        now = time.perf_counter()
+        journey['phaseTimingsMs'][name] = round((now - phase_started) * 1000, 1)
+        phase_started = now
 
     await search.fill('地圖')
     card = page.locator('[data-experience-return="campus-map"]')
     await expect(card).to_be_visible()
     await expect(page.get_by_role('status').filter(has_text='1 個可以開始的起點')).to_be_visible()
     journey['steps'].append('filter experiences')
+    record_phase('filter')
 
     await card.click()
     await expect(page.get_by_role('region', name='合成目的地頁面')).to_be_visible()
@@ -286,16 +295,20 @@ async def check_explore_return(page, report):
     destination = urlparse(page.url)
     assert dict(parse_qsl(destination.query)).get('schoolId') == 'ntu', destination
     journey['steps'].append('open public map')
+    record_phase('open_map')
 
     await page.get_by_role('link', name='返回探索', exact=True).click()
+    record_phase('return_click')
     await expect(search).to_have_value('地圖')
     await expect(card).to_be_focused()
     returned = urlparse(page.url)
     params = dict(parse_qsl(returned.query))
     assert returned.path == '/explore' and params.get('schoolId') == 'ntu' and params.get('q') == '地圖', returned
     journey['steps'].append('return to filtered card')
+    record_phase('restore_filter_and_focus')
     after = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert after['requests'] == before['requests'], 'Public discovery must not send a model request'
+    record_phase('verify_no_model_request')
     journey.update({'completed': True, 'stepCount': len(journey['steps']),
                     'elapsedMs': round((time.perf_counter() - started) * 1000, 1)})
     report['checks'].append('Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request')
@@ -507,6 +520,8 @@ async def main():
                         'steps': journey.get('stepCount', len(journey['steps'])),
                         'elapsedMs': journey.get('elapsedMs'),
                         'measurement': journey['measurement'],
+                        **({'phaseTimingsMs': journey['phaseTimingsMs']}
+                           if 'phaseTimingsMs' in journey else {}),
                     }, ensure_ascii=False), flush=True)
                 if report['status'] != 'passed':
                     break
