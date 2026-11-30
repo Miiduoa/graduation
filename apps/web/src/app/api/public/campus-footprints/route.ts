@@ -309,7 +309,7 @@ async function readBoundedResponse(response: Response, signal: AbortSignal): Pro
   }
 }
 
-async function readOsm(signal: AbortSignal): Promise<Snapshot> {
+async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => void): Promise<Snapshot> {
   const url = OVERPASS_ENDPOINT + '?data=' + encodeURIComponent(query);
   const response = await fetch(url, {
     signal,
@@ -330,6 +330,13 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
   if (signal.aborted) {
     cancelUnreadBody(response);
     throw new Error('OSM response aborted');
+  }
+  // Keep a provider-requested pause even if the body never settles and the
+  // independent deadline wins the race. Late headers after abort cannot
+  // change this request's cooldown or the live cache.
+  const providerRetryAfter = response.headers.get('retry-after');
+  if (providerRetryAfter !== null) {
+    rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
   }
   // Overpass returns one complete JSON document on HTTP 200. Fetch's ok flag
   // also accepts 206 Partial Content and other 2xx codes: a truncated or
@@ -493,14 +500,18 @@ async function readOsm(signal: AbortSignal): Promise<Snapshot> {
 async function readOsmWithDeadline(): Promise<Snapshot> {
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let providerCooldownMs: number | null = null;
   const deadline = new Promise<never>((_, reject) => {
     timeout = setTimeout(() => {
       controller.abort();
-      reject(new Error('OSM request deadline exceeded'));
+      reject(providerCooldownMs === null ? new Error('OSM request deadline exceeded')
+        : new OverpassRateLimitError(providerCooldownMs));
     }, OVERPASS_REQUEST_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readOsm(controller.signal), deadline]);
+    return await Promise.race([readOsm(controller.signal, (ms) => {
+      if (!controller.signal.aborted) providerCooldownMs = ms;
+    }), deadline]);
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);
   }

@@ -1396,6 +1396,38 @@ describe('public Providence building geometry route', () => {
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { retryAfter: '3600', cooldown: 3600 },
+    { retryAfter: '120', cooldown: 600 },
+    { retryAfter: null, cooldown: 600 },
+  ])('preserves the $cooldown-second cooldown when HTTP 200 headers arrive but the body stalls', async ({ retryAfter, cooldown }) => {
+    vi.useFakeTimers();
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(osmPayload)); },
+      cancel() { return new Promise<void>(() => {}); },
+    });
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response(stalled, {
+        status: 200, headers: retryAfter === null ? {} : { 'Retry-After': retryAfter },
+      }))
+      .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(12_000);
+    const response = await pending;
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe(String(cooldown));
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(upstream.mock.calls[0][1].signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync((cooldown - 1) * 1000);
+    expect((await GET()).headers.get('Retry-After')).toBe('1');
+    expect(upstream).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await GET()).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels a stalled body reader on deadline without accepting a truncated JSON snapshot', async () => {
     vi.useFakeTimers();
     let cancelCalls = 0;
