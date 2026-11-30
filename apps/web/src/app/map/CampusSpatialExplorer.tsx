@@ -62,6 +62,8 @@ const FOOTPRINT_DAY_MS = 24 * 60 * 60 * 1000;
 // Link the original university building-unit listing, not the virtual tour.
 // No university photographs or floor plans are copied into nuni.
 const PROVIDENCE_OFFICIAL_BUILDING_UNITS_URL = 'https://c067.pu.edu.tw/p/412-1121-4218.php';
+// Link the original dated classroom listing; do not import an unverified room catalog.
+const PROVIDENCE_CLASSROOM_LIST_URL = 'https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw';
 // Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
 const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
@@ -2010,6 +2012,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
                   </small>}
+                  {school === 'pu' && searchTerms.length > 0 && matchingPoints.length === 0 && (
+                    <>
+                      <small>若要找課表教室，可查校方教室清單；清單不代表目前教室位置或通行路線已核實。</small>
+                      <a className="btn" href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">
+                        查看校方教室設備及借用清單
+                      </a>
+                    </>
+                  )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
                     <button className="btn" type="button"
                       onClick={() => selectPlace(matchingPoints[0].id)}>
