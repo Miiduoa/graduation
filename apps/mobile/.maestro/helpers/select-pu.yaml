@@ -2,32 +2,36 @@ appId: ${APP_ID}
 ---
 # Fresh landing already shows the picker; scrolling a visible row out of the
 # viewport is what made 02_authentication time out with the control on screen.
-# Do not center: 08_settings failed after the control was already 100% visible
-# at the bottom (y≈739). The centering swipe then reported it missing, the
-# same way centering the export row parks it under the sticky header.
+# Avoid centering: settings can expose the row at the viewport bottom, and
+# centering may move it beneath the sticky header.
 - hideKeyboard
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
+# A failed scrollUntilVisible aborts the flow before its opposite-direction
+# fallback. Probe both directions with at most four swipes, stopping once
+# the picker is visible so farther rows remain reachable.
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-          direction: DOWN
-          centerElement: false
-          timeout: 20000
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-          direction: UP
-          centerElement: false
-          timeout: 20000
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
 - extendedWaitUntil:
     visible:
       id: school-picker-open
@@ -80,19 +84,32 @@ appId: ${APP_ID}
       id: school-picker-search
     timeout: 15000
 - hideKeyboard
-- runFlow:
-    when:
-      notVisible:
-        id: school-picker-open
-        text: '目前瀏覽靜宜大學，選擇其他學校'
+- repeat:
+    times: 4
     commands:
-      - scrollUntilVisible:
-          element:
-            id: school-picker-open
-            text: '目前瀏覽靜宜大學，選擇其他學校'
-          direction: DOWN
-          centerElement: false
-          timeout: 20000
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                direction: UP
+            - waitForAnimationToEnd:
+                timeout: 2500
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-open
+              text: '目前瀏覽靜宜大學，選擇其他學校'
+          commands:
+            - swipe:
+                direction: DOWN
+            - waitForAnimationToEnd:
+                timeout: 2500
 - assertVisible:
     id: school-picker-open
     text: '目前瀏覽靜宜大學，選擇其他學校'
