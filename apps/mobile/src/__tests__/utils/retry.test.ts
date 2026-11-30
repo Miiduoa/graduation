@@ -179,6 +179,31 @@ describe('withRetry abort listener lifecycle', () => {
     expect(onRetry).toHaveBeenCalledWith(expect.any(Error), 1, 0);
   });
 
+  it.each([
+    { field: 'maxRetries', config: { maxRetries: -1 } },
+    { field: 'maxRetries', config: { maxRetries: NaN } },
+    { field: 'maxRetries', config: { maxRetries: 1.5 } },
+    { field: 'maxRetries', config: { maxRetries: Infinity } },
+    { field: 'baseDelayMs', config: { baseDelayMs: NaN } },
+    { field: 'baseDelayMs', config: { baseDelayMs: -1 } },
+    { field: 'baseDelayMs', config: { baseDelayMs: Infinity } },
+    { field: 'maxDelayMs', config: { maxDelayMs: NaN } },
+    { field: 'maxDelayMs', config: { maxDelayMs: -1 } },
+    { field: 'maxDelayMs', config: { maxDelayMs: 2_147_483_648 } },
+    { field: 'maxDelayMs', config: { maxDelayMs: Infinity } },
+  ])('rejects invalid $field before starting work', async ({ field, config: invalidConfig }) => {
+    const fn = jest.fn().mockResolvedValue('ok');
+    const onRetry = jest.fn();
+    const timersBefore = jest.getTimerCount();
+    const result = withRetry(fn, { ...config, ...invalidConfig, onRetry });
+
+    await expect(result).rejects.toThrow(RangeError);
+    await expect(result).rejects.toThrow(field);
+    expect(fn).not.toHaveBeenCalled();
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(timersBefore);
+  });
+
   it('preserves retry behavior without an abort signal', async () => {
     const fn = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce('ok');
     const result = withRetry(fn, config);
