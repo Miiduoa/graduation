@@ -369,6 +369,34 @@ it('matches explicit basement floor aliases without mixing above-ground floors o
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it('finds compact Chinese building and floor queries without inferring classroom locations', async () => {
+  // Synthetic recorded floors only; no claim about actual campus rooms.
+  const rows: MapLocation[] = [
+    { ...places[0], id: 'third', name: '甲棟', floor: '3F' },
+    { ...places[1], id: 'thirteenth', name: '甲棟', floor: '13F' },
+    { ...places[0], id: 'basement', name: '乙棟', lat: 24.229, floor: 'B1F' },
+    { ...places[1], id: 'unknown', name: '丙棟3F', lat: 24.230, floor: undefined },
+    { ...places[0], id: 'room', name: 'A304F', lat: 24.231, floor: undefined },
+  ];
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school="other-school" locations={rows} selected={null} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const [query, expected] of [
+    ['甲棟3F', 'third'], ['甲棟１３樓', 'thirteenth'], ['乙棟地下1樓', 'basement'],
+    ['乙棟Ｂ１Ｆ', 'basement'], ['A304F', 'room'],
+  ]) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
+    expect(picker.value).toBe('');
+    expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  }
+  fireEvent.change(search, { target: { value: '丙棟3F' } });
+  expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('requires an explicit selection even when destination search finds a single result', async () => {
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={null} onSelect={vi.fn()} />);
   const dialog = within(await open());
