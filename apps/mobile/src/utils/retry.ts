@@ -212,20 +212,28 @@ export function withTimeout<T>(
   timeoutMs: number,
   message = 'Operation timed out',
 ): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) {
+    // The caller already started this promise; observe a late rejection even
+    // when the timeout configuration is invalid.
+    void promise.catch(() => undefined);
+    return Promise.reject(new RangeError('timeoutMs must be between 0 and 2147483647'));
+  }
+
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error(message));
     }, timeoutMs);
 
-    promise
-      .then((result) => {
+    promise.then(
+      (result) => {
         clearTimeout(timer);
         resolve(result);
-      })
-      .catch((error) => {
+      },
+      (error) => {
         clearTimeout(timer);
         reject(error);
-      });
+      },
+    );
   });
 }
 
