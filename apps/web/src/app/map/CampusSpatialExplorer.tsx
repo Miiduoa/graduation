@@ -1170,10 +1170,10 @@ function normalizeSpatialSearch(value: string): string {
 // substring of a different floor (3F vs 13F), building name or facility.
 function spatialSearchFloor(value: string): string | null {
   const label = normalizeSpatialSearch(value);
-  const aboveGround = label.match(/^([1-9]\d*)(?:f|樓)$/);
+  const aboveGround = label.match(/^([1-9]\d*)\s*(?:f|樓)$/);
   if (aboveGround) return aboveGround[1];
   // Keep basement levels distinct from above-ground floors and room codes.
-  const basement = label.match(/^(?:b([1-9]\d*)(?:f|樓)|地下([1-9]\d*)樓)$/);
+  const basement = label.match(/^(?:b\s*([1-9]\d*)\s*(?:f|樓)|地下\s*([1-9]\d*)\s*樓)$/);
   return basement ? `b${basement[1] ?? basement[2]}` : null;
 }
 
@@ -1181,7 +1181,14 @@ function spatialSearchFloor(value: string): string | null {
 // copying a timetable. Split only a Han-script prefix followed by a complete
 // floor suffix; do not interpret arbitrary alphanumeric room codes as floors.
 function spatialSearchTerms(value: string): string[] {
-  return normalizeSpatialSearch(value).split(/\s+/).filter(Boolean).flatMap((term) => {
+  // Copied timetables and accessibility text may put whitespace inside an
+  // explicit floor label. Join only complete labels at token/Han boundaries,
+  // never digits across whitespace or an alphanumeric classroom code.
+  const joined = normalizeSpatialSearch(value).replace(
+    /(^|[\s\u3400-\u9fff\uf900-\ufaff])(地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?=\s|$)/gu,
+    (_match, prefix: string, label: string) => prefix + label.replace(/\s+/g, ''),
+  );
+  return joined.split(/\s+/).filter(Boolean).flatMap((term) => {
     if (spatialSearchFloor(term) !== null) return [term];
     const compact = /^(.*?[\u3400-\u9fff\uf900-\ufaff])((?:地下[1-9]\d*樓|b[1-9]\d*(?:f|樓)|[1-9]\d*(?:f|樓)))$/u.exec(term);
     return compact ? [compact[1], compact[2]] : [term];
@@ -1191,14 +1198,24 @@ function spatialSearchTerms(value: string): string[] {
 // An explicit published unit + its correct floor can locate the building,
 // never an indoor destination. A floor alone or an unverified unit is not enough.
 function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
-  if (terms.length !== 2) return false;
-  const firstFloor = spatialSearchFloor(terms[0]);
-  const secondFloor = spatialSearchFloor(terms[1]);
-  if ((firstFloor === null) === (secondFloor === null)) return false;
-  const floor = firstFloor ?? secondFloor!;
-  const unit = firstFloor === null ? terms[0] : terms[1];
-  return providencePublishedDepartmentFloorSearchTerms(school, location, floor)
-    .some((alias) => normalizeSpatialSearch(alias) === unit);
+  if (terms.length !== 2 && terms.length !== 3) return false;
+  const floors: string[] = [];
+  const names: string[] = [];
+  for (const term of terms) {
+    const floor = spatialSearchFloor(term);
+    if (floor === null) names.push(term);
+    else floors.push(floor);
+  }
+  if (floors.length !== 1) return false;
+  // An optional exact building name may qualify the published unit. Do not
+  // accept a partial building name, additional unit, or conflicting floor.
+  const buildingName = normalizeSpatialSearch(location.name);
+  const units = names.length === 2
+    ? names.filter((name) => name !== buildingName)
+    : names;
+  if (units.length !== 1) return false;
+  return providencePublishedDepartmentFloorSearchTerms(school, location, floors[0])
+    .some((alias) => normalizeSpatialSearch(alias) === units[0]);
 }
 
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
