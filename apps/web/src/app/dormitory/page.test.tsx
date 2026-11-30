@@ -270,14 +270,20 @@ it('keeps repair copy honest: local memo only, no ticket or school-progress clai
 });
 
 it('keeps contact arrangements and follow-up notes through edits and reopening a repaired item', () => {
+  const followUpDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
   render(<DormitoryPage />);
   fireEvent.click(screen.getByRole('button', { name: '設備問題' }));
   fireEvent.click(screen.getByRole('button', { name: '冷氣無法正常運作' }));
   fireEvent.change(screen.getByLabelText('可聯繫時段／入室協調（選填）'), { target: { value: '週五 18 點後，入室前聯絡' } });
-  fireEvent.change(screen.getByLabelText('下次追問日期（選填）'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('下次追問日期（選填）'), { target: { value: followUpDate } });
   fireEvent.change(screen.getByLabelText('聯繫紀錄（自行記錄）'), { target: { value: '11/14 服務台請我補照片' } });
   fireEvent.click(screen.getByRole('button', { name: DORM_REPAIR_COPY.saveMemo }));
-  expect(screen.getByText(/下次追問：2026-12-01/)).toBeTruthy();
+  expect(screen.getByText(`下次追問：${followUpDate}`)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '編輯' }));
   expect((screen.getByLabelText('聯繫紀錄（自行記錄）') as HTMLTextAreaElement).value).toBe('11/14 服務台請我補照片');
   fireEvent.click(screen.getByRole('button', { name: DORM_REPAIR_COPY.saveMemo }));
@@ -285,5 +291,5 @@ it('keeps contact arrangements and follow-up notes through edits and reopening a
   expect(screen.queryByText(/下次追問：/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新開啟備忘' }));
   const saved = JSON.parse(localStorage.getItem(dormStorageKey('guest', 'pu'))!).repairs[0];
-  expect(saved).toMatchObject({ status: 'draft', availability: '週五 18 點後，入室前聯絡', followUpDate: '2026-12-01', followUpNote: '11/14 服務台請我補照片' });
+  expect(saved).toMatchObject({ status: 'draft', availability: '週五 18 點後，入室前聯絡', followUpDate, followUpNote: '11/14 服務台請我補照片' });
 });

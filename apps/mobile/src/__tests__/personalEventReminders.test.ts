@@ -22,9 +22,12 @@ import {
 } from '../services/personalEventReminders';
 import { PersonalEventReminderJournalCorruptError } from '../services/personalEventReminderJournal';
 import {
+  ALL_DAY_REMINDER_HOUR,
+  ALL_DAY_REMINDER_MINUTE,
   PERSONAL_EVENT_REMINDER_OS_PREFIX,
   PERSONAL_EVENT_REMINDER_TYPE,
   allDayPreference,
+  asiaTaipeiInstant,
   buildPersonalEventReminderPayload,
   defaultOffPreference,
   personalEventReminderJournalKey,
@@ -59,6 +62,15 @@ const scope = {
 
 const scheduled = new Map<string, { identifier: string; content: unknown; trigger: unknown }>();
 
+function futureTaipeiDate(daysAhead = 1): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000));
+}
+
 function futureEvent(overrides: Partial<PersonalImportRow> = {}): PersonalImportRow {
   return {
     id: createPersonalImportId(),
@@ -67,7 +79,7 @@ function futureEvent(overrides: Partial<PersonalImportRow> = {}): PersonalImport
     schoolId: 'pu',
     academicYear: '',
     semester: '',
-    date: '2026-12-01',
+    date: futureTaipeiDate(),
     startTime: '15:00',
     endTime: '16:00',
     source: { type: 'paste', name: '手動新增', line: 1, rawText: '私人讀書會' },
@@ -172,7 +184,11 @@ test('all-day enable requires explicit Taiwan 09:00 preference path', async () =
     date: Date;
   };
   expect(trigger.type).toBe('date');
-  expect(new Date(trigger.date).toISOString()).toBe('2026-12-01T01:00:00.000Z');
+  const hh = String(ALL_DAY_REMINDER_HOUR).padStart(2, '0');
+  const mm = String(ALL_DAY_REMINDER_MINUTE).padStart(2, '0');
+  expect(new Date(trigger.date).toISOString()).toBe(
+    asiaTaipeiInstant(record.date, `${hh}:${mm}`)!.toISOString(),
+  );
 });
 
 test('edit moves time, revokes old tap generation, and reschedules with the same OS id', async () => {
