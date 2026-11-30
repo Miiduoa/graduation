@@ -58,7 +58,7 @@ function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePla
 // Official unit names are building-level search aliases, not floor or room
 // metadata. Sources checked 2026-11-30; never copy photos or infer geometry.
 // Keep location facts separate from the pinned Agent production catalog.
-// Only the Hall has the already-published unit-by-floor directory used below.
+// Hall, Wenxing, and Siyuan have independently published unit-by-floor directories used below.
 // These are office/department locations, not a floor geometry or room catalog.
 const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
   ['4', ['資訊管理學系', '資管系', '人工智慧應用學系']],
