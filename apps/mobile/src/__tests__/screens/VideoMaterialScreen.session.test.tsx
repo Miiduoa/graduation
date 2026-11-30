@@ -45,10 +45,16 @@ describe('VideoMaterialScreen playback session', () => {
     view.rerender(<VideoMaterialScreen route={{ params: params('first', 'Updated title') }} />);
     expect(view.getByText('進度 50%')).toBeTruthy();
 
+    status(89000);
+    expect(view.getByText('進度 89%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
     status(90000);
+    expect(view.getByText('進度 90%')).toBeTruthy();
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
     expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
     expect(view.getByText('已記錄完成')).toBeTruthy();
+    status(100000);
+    expect(onMaterialRead).toHaveBeenCalledTimes(1);
     const staleStatus = view.getByTestId('mock-video').props.onPlaybackStatusUpdate;
 
     // Same URL, different material: the old completion and native callbacks must not leak.
@@ -65,6 +71,23 @@ describe('VideoMaterialScreen playback session', () => {
     status(90000);
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(2));
     expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second', minutes: 2 });
+  });
+
+  it('does not report an abandoned incomplete session when a delayed native callback arrives', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 50000, durationMillis: 100000,
+    });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    const staleStatus = view.getByTestId('mock-video').props.onPlaybackStatusUpdate;
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    await act(async () => {
+      staleStatus({ isLoaded: true, positionMillis: 100000, durationMillis: 100000 });
+    });
+    expect(view.getByText('進度 0%')).toBeTruthy();
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
   it('ignores invalid or missing timing after valid playback progress', () => {
