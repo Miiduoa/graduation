@@ -254,3 +254,19 @@ test.each([
   expect(actions.map(action => action.destination)).toEqual(expected);
   expect(actions.every(action => Boolean(ROUTE_TO_TAB[action.route]))).toBe(true);
 });
+
+
+test.each([
+  ["我要借書。教室在哪裡？",["/map","/library"]],
+  ["教室怎麼走？我要續借",["/map","/library"]],
+  ["我要還書；教室在哪裡？",["/map","/library"]],
+  ["Borrow books; where are the classrooms?",["/map","/library"]],
+  ["Where are the classrooms? Renew books",["/map","/library"]],
+  ["Return books; where are the classrooms?",["/map","/library"]],
+  ["我要還書",["/library"]],
+  ["return books",["/library"]],
+])('preserves borrowing and returns alongside independent wayfinding: %s', (phrase, expected) => {
+  const actions = getMobileQuickActions(phrase);
+  expect(actions.map(action => action.destination)).toEqual(expected);
+  expect(actions.every(action => Boolean(ROUTE_TO_TAB[action.route]))).toBe(true);
+});

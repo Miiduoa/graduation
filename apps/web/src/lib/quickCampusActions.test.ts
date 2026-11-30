@@ -258,3 +258,17 @@ it.each([
 ])('preserves independent campus wayfinding and transit requests: %s', (phrase, expected) => {
   expect(getQuickCampusActions(phrase).map(action => action.href)).toEqual(expected);
 });
+
+
+it.each([
+  ["我要借書。教室在哪裡？",["/map","/library"]],
+  ["教室怎麼走？我要續借",["/map","/library"]],
+  ["我要還書；教室在哪裡？",["/map","/library"]],
+  ["Borrow books; where are the classrooms?",["/map","/library"]],
+  ["Where are the classrooms? Renew books",["/map","/library"]],
+  ["Return books; where are the classrooms?",["/map","/library"]],
+  ["我要還書",["/library"]],
+  ["return books",["/library"]],
+])('preserves borrowing and returns alongside independent wayfinding: %s', (phrase, expected) => {
+  expect(getQuickCampusActions(phrase).map(action => action.href)).toEqual(expected);
+});
