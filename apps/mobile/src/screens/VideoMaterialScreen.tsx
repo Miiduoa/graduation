@@ -4,12 +4,13 @@
  * 取代 webview 看影片的體驗。記錄播放進度 → 寫回 TronClass。
  * 用 expo-av Video（已隨 Expo SDK 包含）；若不可用 fallback webview。
  */
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ActivityIndicator, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { playbackSessionKey, playbackSeconds, playbackProgressPercent } from '../utils/videoPlaybackState';
 import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
@@ -41,6 +42,17 @@ try {
 }
 
 export default function VideoMaterialScreen(props: RouteProps) {
+  const params = props.route?.params;
+  return (
+    <VideoMaterialSession
+      key={playbackSessionKey(params?.url, params?.materialId, params?.courseName)}
+      {...props}
+    />
+  );
+}
+
+// A different material must not inherit the previous native player or completion state.
+function VideoMaterialSession(props: RouteProps) {
   useThemeVersion();
   const navigation = useNavigation<any>();
   const url = props.route?.params?.url ?? '';
@@ -62,7 +74,6 @@ export default function VideoMaterialScreen(props: RouteProps) {
     }
   }, [navigation]);
 
-  const playerRef = useRef<any>(null);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -70,13 +81,16 @@ export default function VideoMaterialScreen(props: RouteProps) {
 
   // 觀看進度 ≥ 90% 視為完成
   useEffect(() => {
-    if (!duration || completedReported) return;
-    if (position / duration >= 0.9) {
+    if (completedReported) return;
+    if (playbackProgressPercent(position, duration) >= 90) {
       setCompletedReported(true);
       // 紀錄 companion signal
       (async () => {
         try {
-          const { onMaterialRead } = await import('../services/companionHooks');
+          // Keep the lazy, asynchronous signal boundary without relying on native dynamic import support.
+          await Promise.resolve();
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
           onMaterialRead({
             materialId,
             minutes: Math.round(duration / 60),
@@ -176,26 +190,27 @@ export default function VideoMaterialScreen(props: RouteProps) {
     );
   }
 
-  const progressPct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const progressPct = playbackProgressPercent(position, duration);
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       {/* 影片區：維持純黑高對比媒體畫布 */}
       <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000000' }}>
         <Video
-          ref={playerRef}
           source={{ uri: url }}
           useNativeControls
           resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
           shouldPlay
           onLoad={(s: { durationMillis?: number }) => {
-            setDuration((s.durationMillis ?? expectedDuration * 1000) / 1000);
+            setDuration(playbackSeconds(s.durationMillis) ?? playbackSeconds(expectedDuration * 1000) ?? 0);
             setLoaded(true);
           }}
           onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
             if (s.isLoaded) {
-              setPosition((s.positionMillis ?? 0) / 1000);
-              if (s.durationMillis) setDuration(s.durationMillis / 1000);
+              const nextPosition = playbackSeconds(s.positionMillis);
+              const nextDuration = playbackSeconds(s.durationMillis);
+              if (nextPosition !== undefined) setPosition(nextPosition);
+              if (nextDuration !== undefined && nextDuration > 0) setDuration(nextDuration);
             }
           }}
           style={{ flex: 1 }}
