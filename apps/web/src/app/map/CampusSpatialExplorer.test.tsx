@@ -682,17 +682,25 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   ];
   expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
   expect(dialog.getByText(/沿用平面地圖設定的起點/).textContent).toContain(places[0].name);
+  expect(dialog.queryByText(/請在外部地圖確認起點後再出發/)).toBeNull();
 
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' });
   fireEvent.change(picker, { target: { value: places[0].id } });
   expect(origin()).toEqual([null, null]);
+  expect(dialog.getByText(/目前目的地與平面地圖路線不同，未沿用原起點/).textContent).toContain('請在外部地圖確認起點後再出發');
   fireEvent.change(picker, { target: { value: places[1].id } });
   expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
+  expect(dialog.queryByText(/未沿用原起點/)).toBeNull();
 
   view.rerender(<CampusSpatialExplorer {...props} mapRoute={mapRoute}
     locations={[{ ...places[0], lat: 24.227 }, places[1]]} />);
   expect(origin()).toEqual([null, null]);
   expect(dialog.queryByText(/沿用平面地圖設定的起點/)).toBeNull();
+  const note = dialog.getByText(/原平面地圖路線的起訖地點已無法確認，未沿用原起點/);
+  expect(note.textContent).toContain('請在外部地圖確認起點後再出發');
+  for (const name of ['開啟步行導航', '開啟 Apple 地圖步行導航']) {
+    expect(dialog.getByRole('link', { name }).getAttribute('aria-describedby')).toBe(note.id);
+  }
 
 
   view.rerender(<CampusSpatialExplorer {...props} mapRoute={[
@@ -705,6 +713,8 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
 
   view.rerender(<CampusSpatialExplorer {...props} mapRoute={null} />);
   expect(origin()).toEqual([null, null]);
+  expect(dialog.getByText(/目前未指定起點/).textContent).toContain('請在外部地圖確認起點後再出發');
+  expect(dialog.queryByText(/未沿用原起點/)).toBeNull();
 });
 
 it('keeps the selected destination and valid route usable beside null cached rows', async () => {
@@ -726,6 +736,7 @@ it('keeps the selected destination and valid route usable beside null cached row
   view.rerender(<CampusSpatialExplorer {...props}
     locations={[duplicate, ...rows] as unknown as MapLocation[]} />);
   expect(origin()).toEqual([null, null]);
+  expect(dialog.getByText(/原平面地圖路線的起訖地點已無法確認，未沿用原起點/)).toBeTruthy();
   expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
   view.rerender(<CampusSpatialExplorer {...props} locations={rows} />);
   expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
