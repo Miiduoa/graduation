@@ -60,9 +60,10 @@ function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePla
 // Keep location facts separate from the pinned Agent production catalog.
 const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; description: string }>([
   ['pu-zhugu', {
-    terms: ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院'],
-    // https://c067.pu.edu.tw/p/412-1121-4218.php
-    description: '校史資料室公布的單位位置：4樓 資訊管理學系、人工智慧應用學系；5樓 資訊工程學系；6樓 資訊學院。僅供找校舍參考，不代表室內定位或通行資訊。',
+    terms: ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室'],
+    // https://c067.pu.edu.tw/p/412-1121-4218.php (unit locations)
+    // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
+    description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
   ['pu-wenxing', {
     terms: ['學生事務處', '學務處', '教務處', '綜合業務組'],
