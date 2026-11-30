@@ -101,14 +101,18 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
   match(/課表|上什麼課|哪堂課|下堂課|空堂|排課|下一節課/, '/timetable', /\b(?:timetable|class schedule|next class)\b/);
   // An independent borrowing or renewal request is still a library service
   // even when another clause asks for physical directions.
+  const englishLibraryService = /\b(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?\b/;
   const independentLibraryService = locationQuestion && (
     physicalServicePhrase.split(clauseBoundary).some(clause =>
       !chineseLocation.test(clause) && /借書|續借|還書/.test(clause),
     ) || normalized.split(clauseBoundary).some(clause =>
-      !hasEnglishLocation(clause) && /\b(?:borrow books?|renew books?|return books?)\b/.test(clause),
+      !hasEnglishLocation(clause) && englishLibraryService.test(clause),
     )
   );
-  if (!locationQuestion || englishLibraryCatalog || chineseLibraryLookup || independentLibraryService) match(/借書|續借|還書|館藏|找書|圖書館/, '/library', /\b(?:library|borrow books?|library catalog(?:ue)?|renew books?|return books?)\b/);
+  if (!locationQuestion || englishLibraryCatalog || chineseLibraryLookup || independentLibraryService) {
+    match(/借書|續借|還書|館藏|找書|圖書館/, '/library', /\blibrary\b/);
+    if (englishLibraryService.test(normalized) && !result.includes('/library')) result.push('/library');
+  }
   match(/分數|成績|評分|學期成績/, '/grades');
   match(/學分|畢業門檻|畢業條件/, '/credit-planner');
   match(/午餐|晚餐|吃什麼|找吃的|餐廳|菜單|食堂/, '/cafeteria', /\b(?:cafeteria|campus dining|campus restaurant|lunch menu)\b/);
