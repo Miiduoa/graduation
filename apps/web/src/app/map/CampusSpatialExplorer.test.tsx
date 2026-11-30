@@ -7673,6 +7673,9 @@ it('withdraws filtered-out Providence volumes and counts only buildings in the c
   const dialog = await open();
   await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
   expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
+  expect(within(dialog).getByText(/外框涵蓋：1 \/ 1 筆目前範圍內/)).toBeTruthy();
+  expect(within(dialog).getByText('高度來源：OSM 標註 1 棟；示意高度 0 棟。')).toBeTruthy();
+  expect(within(dialog).queryByText(/待核對地點：/)).toBeNull();
   // A sourced numerical height must be distinguishable from a 12m illustrative volume.
   expect(within(dialog).getByText(/高度：100 公尺.*OSM 使用者標註.*非校方實測/)).toBeTruthy();
   expect(within(dialog).queryByText(/高度：12 公尺示意/)).toBeNull();
@@ -7696,6 +7699,9 @@ it('withdraws filtered-out Providence volumes and counts only buildings in the c
   await waitFor(() => expect(scene.create.mock.calls.length).toBeGreaterThan(beforeFilter));
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(within(dialog).getByText(/0 棟公開建築輪廓/)).toBeTruthy();
+  expect(within(dialog).getByText(/外框涵蓋：0 \/ 1 筆目前範圍內/)).toBeTruthy();
+  expect(within(dialog).getByText(/待核對地點：主顧樓。/)).toBeTruthy();
+  expect(within(dialog).queryByText(/高度來源：OSM 標註/)).toBeNull();
   expect(within(dialog).getByText(/此地點沒有可用的已核對 OSM 建築外框.*不代表已驗證入口/)).toBeTruthy();
   expect(within(dialog).queryByText(/高度：100 公尺/)).toBeNull();
   // A source from a filtered-out POI must never appear under a different
@@ -7893,6 +7899,9 @@ it('discloses missing audited way outlines without treating a partial OSM reply 
   expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
   expect(within(dialog).getByText(/另有 1 筆清單中的 OSM 建築 way 未取得可顯示的有效外框/))
     .toBeTruthy();
+  expect(within(dialog).getByText(/外框涵蓋：1 \/ 2 筆目前範圍內.*非全校建築總數/)).toBeTruthy();
+  expect(within(dialog).getByText(/待核對地點：主顧樓。/)).toBeTruthy();
+  expect(within(dialog).getByText('高度來源：OSM 標註 0 棟；示意高度 1 棟。')).toBeTruthy();
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
