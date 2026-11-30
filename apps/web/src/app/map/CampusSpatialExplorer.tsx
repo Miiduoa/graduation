@@ -1191,14 +1191,24 @@ function spatialSearchTerms(value: string): string[] {
 // An explicit published unit + its correct floor can locate the building,
 // never an indoor destination. A floor alone or an unverified unit is not enough.
 function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
-  if (terms.length !== 2) return false;
-  const firstFloor = spatialSearchFloor(terms[0]);
-  const secondFloor = spatialSearchFloor(terms[1]);
-  if ((firstFloor === null) === (secondFloor === null)) return false;
-  const floor = firstFloor ?? secondFloor!;
-  const unit = firstFloor === null ? terms[0] : terms[1];
-  return providencePublishedDepartmentFloorSearchTerms(school, location, floor)
-    .some((alias) => normalizeSpatialSearch(alias) === unit);
+  if (terms.length !== 2 && terms.length !== 3) return false;
+  const floors: string[] = [];
+  const names: string[] = [];
+  for (const term of terms) {
+    const floor = spatialSearchFloor(term);
+    if (floor === null) names.push(term);
+    else floors.push(floor);
+  }
+  if (floors.length !== 1) return false;
+  // An optional exact building name may qualify the published unit. Do not
+  // accept a partial building name, additional unit, or conflicting floor.
+  const buildingName = normalizeSpatialSearch(location.name);
+  const units = names.length === 2
+    ? names.filter((name) => name !== buildingName)
+    : names;
+  if (units.length !== 1) return false;
+  return providencePublishedDepartmentFloorSearchTerms(school, location, floors[0])
+    .some((alias) => normalizeSpatialSearch(alias) === units[0]);
 }
 
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
