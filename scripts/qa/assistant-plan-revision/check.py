@@ -1230,6 +1230,9 @@ async def revision_native_focus_policy_case(page):
     evidence = {'mode': 'real product auto-follow, editor and native keyboard focus; no test scroll or focus repair',
                 'checkpoints': []}
     await observe_revision_scroll_policy(page)
+    # The mobile root is now instant even outside the editor. Keep the real
+    # focus/geometry and explicit auto-follow assertions below unchanged.
+    assert await page.evaluate("matchMedia('(max-width: 760px)').matches")
 
     async def checkpoint(label, expected, in_revision):
         value = await page.evaluate('name => window.__qaRevisionScrollPolicy.checkpoint(name)', label)
@@ -1239,7 +1242,7 @@ async def revision_native_focus_policy_case(page):
         return value
 
     try:
-        await checkpoint('before plan: global smooth policy', 'smooth', False)
+        await checkpoint('before plan: mobile instant policy', 'auto', False)
         await start_plan(page)
         ledger = await snapshot(page)
         automatic = await page.evaluate('window.__qaRevisionScrollPolicy.requests.filter(request=>request.target.isThreadEnd)')
@@ -1248,7 +1251,7 @@ async def revision_native_focus_policy_case(page):
                                  and request['options'].get('behavior') == 'instant'
                                  for request in automatic), (
                                      f'Actual product auto-follow did not use instant scrolling: {automatic}')
-        await checkpoint('before opening revision', 'smooth', False)
+        await checkpoint('before opening revision', 'auto', False)
         await page.get_by_role('button', name='修改時間或條件', exact=True).first.click()
         field = page.get_by_role('textbox', name='修改條件', exact=True)
         await expect(field).to_be_focused()
@@ -1321,7 +1324,7 @@ async def revision_native_focus_policy_case(page):
             value = await page.evaluate('name => window.__qaRevisionScrollPolicy.checkpoint(name)', f'exit Tab {index + 1}')
             evidence['checkpoints'].append(value)
             if not value['inRevision']:
-                assert value['rootScrollBehavior'] == 'smooth', value
+                assert value['rootScrollBehavior'] == 'auto', value
                 break
             assert value['rootScrollBehavior'] == 'auto', value
         else:

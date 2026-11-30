@@ -20,8 +20,8 @@ SCENARIOS = [
     {'name': 'phone-light', 'width': 390, 'height': 844, 'theme': 'light'},
     {'name': 'small-dark', 'width': 320, 'height': 740, 'theme': 'dark'},
     {'name': 'small-large-text', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200'},
-    {'name': 'small-large-text-instant-scroll-diagnostic', 'width': 320, 'height': 740,
-     'theme': 'light', 'text': '200', 'exploreScrollDiagnostic': True},
+    {'name': 'small-large-text-smooth-scroll-control', 'width': 320, 'height': 740,
+     'theme': 'light', 'text': '200', 'exploreSmoothScrollControl': True},
     {'name': 'phone-reduced-motion', 'width': 390, 'height': 844, 'theme': 'dark', 'motion': 'reduce'},
     {'name': 'phone-app-reduced-motion', 'width': 390, 'height': 844, 'theme': 'light', 'appMotion': 'reduce'},
     {'name': 'coursework-desktop', 'width': 1440, 'height': 1000, 'theme': 'light', 'coursework': 'normal'},
@@ -475,13 +475,19 @@ async def run_scenario(browser, origin, config):
         report['checks'].append('Guest handoff uses real local service search and Escape closes without a model call')
 
         await check_guest_mixed_shortcuts(page, report)
-        # Paired diagnostic: change only root scroll behavior for this journey.
-        # Keep the default large-text scenario, real click actionability, text
-        # scale, motion preferences and every route/focus/network assertion.
-        if config.get('exploreScrollDiagnostic'):
+        # Verify actual product CSS before any diagnostic override. Keep the
+        # old smooth behavior as a separate control, not the default scenario.
+        expected_scroll = 'auto' if (
+            config['width'] <= 760 or config.get('motion') == 'reduce'
+            or config.get('appMotion') == 'reduce'
+        ) else 'smooth'
+        actual_scroll = await page.evaluate("getComputedStyle(document.documentElement).scrollBehavior")
+        assert actual_scroll == expected_scroll, (config['name'], actual_scroll, expected_scroll)
+        if config.get('exploreSmoothScrollControl'):
+            assert config['text'] == '200' and expected_scroll == 'auto'
+            assert config.get('motion') != 'reduce' and config.get('appMotion') != 'reduce'
+            await page.evaluate("document.documentElement.style.setProperty('scroll-behavior', 'smooth', 'important')")
             assert await page.evaluate("getComputedStyle(document.documentElement).scrollBehavior") == 'smooth'
-            await page.evaluate("document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important')")
-            assert await page.evaluate("getComputedStyle(document.documentElement).scrollBehavior") == 'auto'
         await check_explore_return(page, report)
         await inspect_layout(page, report, 'explore-return')
 
