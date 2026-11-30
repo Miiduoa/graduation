@@ -296,13 +296,13 @@ it.each([
     expect(picker.value).toBe('library');
     expect(Boolean(dialog.queryByRole('button', { name: '選擇：主顧樓' }))).toBe(matches);
   }
-  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F']) {
+  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F', '主顧樓 資管系4F', '5F 主顧樓 資工系', 'EMBA 主顧樓 6F']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
     expect(picker.value).toBe('library');
   }
-  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '入口', '教室']) {
+  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '文興樓 資管系4F', '主顧 資管系4F', '主顧樓 資管系5F', '主顧樓 資管系 資工系4F', '主顧樓 主顧樓 4F', '主顧樓 4F 5F', '入口', '教室']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
   }
@@ -337,6 +337,7 @@ it.each([
     ['學務處3F', wenxing], ['學生事務處３樓', wenxing],
     ['2F 綜合業務組', wenxing], ['教務處綜合業務組2樓', wenxing],
     ['管理學院3F', siyuan], ['管理學院辦公室３樓', siyuan],
+    ['文興樓 學務處3F', wenxing], ['3F 管理學院 思源樓', siyuan],
   ] as const) {
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
@@ -345,7 +346,8 @@ it.each([
     expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + place.name }))).toBe(matches);
   }
   for (const query of ['學務處2F', '教務處2F', '綜合業務組3F', '文興樓3F',
-    '管理學院2F', '思源樓3F', '管理學院303', '管理學院B3F', '3F', '綜合業務組2F 3F']) {
+    '管理學院2F', '思源樓3F', '管理學院303', '管理學院B3F', '3F', '綜合業務組2F 3F',
+    '思源樓 學務處3F', '文興樓 管理學院3F', '文興 學務處3F', '思源樓 管理學院2F']) {
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
   }
