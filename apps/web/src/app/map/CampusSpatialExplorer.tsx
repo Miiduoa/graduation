@@ -1549,6 +1549,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       setFootprintStatus((current) => current === 'ready' ? current : 'deferred');
       return;
     }
+    // A cooldown received in this open dialog must also survive changes to
+    // the map filter or Save-Data consent. Those dependencies can restart
+    // this effect without a deliberate retry, even while the button is disabled.
+    if (footprintRetryAfter !== null) {
+      setFootprintStatus((current) => current === 'ready' ? current : 'unavailable');
+      setFootprintRefreshing(false);
+      return;
+    }
     if (restoredCooldownRef.current) {
       // A resumed or hidden dialog must not bypass the previous failed request.
       if (footprintRetryAfter !== null || footprintAttempt === 0) {

@@ -7500,6 +7500,34 @@ it('skips public footprint fetch for a bus-stop-only Providence tour, then loads
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
+it('preserves an active OSM cooldown across map filter changes in the same dialog', async () => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: false, status: 503,
+    headers: { get: (name: string) => name === 'retry-after' ? '600' : null },
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const onSelect = vi.fn();
+  const view = render(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+  const dialog = await open();
+  const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
+  await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  view.rerender(<CampusSpatialExplorer school="pu" locations={[stop]} selected={stop} onSelect={onSelect} />);
+  expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer school="pu" locations={[library, stop]} selected={library} onSelect={onSelect} />);
+  fireEvent.change(within(dialog).getByRole('combobox', { name: '想去哪裡' }), { target: { value: library.id } });
+  const restoredRetry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
+  expect(restoredRetry.hasAttribute('disabled')).toBe(true);
+  expect(within(dialog).getByText(/約 10 分鐘冷卻，到期後可再試/)).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  fireEvent(window, new Event('pageshow'));
+  fireEvent.click(restoredRetry);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it('aborts an in-flight OSM download when a Providence filter changes to transit stops only', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const stop = PROVIDENCE_BUS_STOPS.find((place) => place.id === 'pu-bus-main-a')!;
