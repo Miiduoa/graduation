@@ -512,6 +512,18 @@ async function readOsmWithDeadline(): Promise<Snapshot> {
     return await Promise.race([readOsm(controller.signal, (ms) => {
       if (!controller.signal.aborted) providerCooldownMs = ms;
     }), deadline]);
+  } catch (error) {
+    // Every rejected response must honour an explicit provider pause, not
+    // just selected HTTP statuses or the deadline. Never shorten a stronger
+    // local policy (e.g. a full-day pause for a forbidden fixed query).
+    if (providerCooldownMs !== null) {
+      const existingCooldown = error instanceof OverpassRateLimitError
+        ? error.cooldownMs : ERROR_COOLDOWN_MS;
+      if (providerCooldownMs > existingCooldown) {
+        throw new OverpassRateLimitError(providerCooldownMs);
+      }
+    }
+    throw error;
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);
   }

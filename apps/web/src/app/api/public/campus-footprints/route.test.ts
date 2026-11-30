@@ -113,6 +113,44 @@ describe('public Providence building geometry route', () => {
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { status: 203, retryAfter: '3600', cooldown: 3600 },
+    { status: 404, retryAfter: '3600', cooldown: 3600 },
+    { status: 418, retryAfter: '7200', cooldown: 7200 },
+    { status: 404, retryAfter: null, cooldown: 600 },
+    { status: 403, retryAfter: '3600', cooldown: 86400 },
+  ])('preserves provider backoff on rejected HTTP $status ($retryAfter)', async ({
+    status, retryAfter, cooldown,
+  }) => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(osmPayload, {
+          status, headers: retryAfter === null ? {} : { 'Retry-After': retryAfter },
+        }))
+        .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Cache-Control')).toBe('no-store');
+      expect(rejected.headers.get('Retry-After')).toBe(String(cooldown));
+      clock.mockReturnValue(start + (cooldown - 1) * 1000);
+      const cooling = await GET();
+      expect(cooling.status).toBe(503);
+      expect(cooling.headers.get('Retry-After')).toBe('1');
+      expect(upstream).toHaveBeenCalledOnce();
+      clock.mockReturnValue(start + cooldown * 1000);
+      const recovered = await GET();
+      expect(recovered.status).toBe(200);
+      expect((await recovered.json()).buildings).toHaveLength(1);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([206, 203])('rejects an upstream HTTP %i even when its JSON body is valid', async (status) => {
     // Fetch Response.ok is true for every 2xx. A proxy's partial (206) or
     // transformed (203) response is not a complete OSM source snapshot.
