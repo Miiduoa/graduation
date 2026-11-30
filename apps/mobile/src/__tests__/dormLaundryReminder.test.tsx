@@ -34,6 +34,14 @@ jest.mock('expo-notifications', () => ({
 }));
 
 const scope = dormStorageKey('firebase:private-id', 'pu');
+function futureTaipeiDate(daysAhead = 1): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000));
+}
 const later = Date.now() + 90 * 60_000;
 const alarms = new Map<string, Notifications.NotificationContentInput>();
 const permission = (granted: boolean, canAskAgain = false) =>
@@ -263,22 +271,23 @@ test('a resident can start a timer after denying notifications, turn reminders o
 
 
 test('a resident records repair follow-up, copies the handoff and reopens a memo', async () => {
+  const followUpDate = futureTaipeiDate();
   const screen = render(<DormApp />);
   await screen.findByText('我的住宿備忘');
   fireEvent.press(screen.getByText('設備問題'));
   fireEvent.press(screen.getByText('冷氣無法正常運作'));
   fireEvent.changeText(screen.getByLabelText('可聯繫時段／入室協調（選填）'), '週五晚上請先聯絡');
-  fireEvent.changeText(screen.getByLabelText('下次追問日期（選填，YYYY-MM-DD）'), '2026-12-01');
+  fireEvent.changeText(screen.getByLabelText('下次追問日期（選填，YYYY-MM-DD）'), followUpDate);
   fireEvent.changeText(screen.getByLabelText('聯繫紀錄（自行記錄）'), '服務台請我補照片');
   await act(async () => fireEvent.press(screen.getByText('存成我的報修備忘')));
-  expect(screen.getByText('下次追問：2026-12-01')).toBeTruthy();
+  expect(screen.getByText(`下次追問：${followUpDate}`)).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByText('複製內容')));
   expect(require('expo-clipboard').setStringAsync).toHaveBeenCalledWith(expect.stringContaining('週五晚上請先聯絡'));
   await act(async () => fireEvent.press(screen.getByText('我已確認修復')));
-  expect(screen.queryByText('下次追問：2026-12-01')).toBeNull();
+  expect(screen.queryByText(`下次追問：${followUpDate}`)).toBeNull();
   await act(async () => fireEvent.press(screen.getByText('重新開啟備忘')));
   const saved = JSON.parse((await AsyncStorage.getItem(scope))!);
-  expect(saved.repairs[0]).toMatchObject({ status: 'draft', followUpDate: '2026-12-01', followUpNote: '服務台請我補照片' });
+  expect(saved.repairs[0]).toMatchObject({ status: 'draft', followUpDate, followUpNote: '服務台請我補照片' });
   fireEvent.press(screen.getByText('包裹領取'));
   expect(screen.getByText(/官方包裹查詢未串接/)).toBeTruthy();
   expect(screen.getByText('到校方確認包裹查詢方式 ↗')).toBeTruthy();
