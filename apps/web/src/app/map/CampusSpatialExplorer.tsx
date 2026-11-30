@@ -1165,6 +1165,17 @@ function spatialSearchFloor(value: string): string | null {
   return basement ? `b${basement[1] ?? basement[2]}` : null;
 }
 
+// Compact Chinese building/facility + explicit floor queries are common when
+// copying a timetable. Split only a Han-script prefix followed by a complete
+// floor suffix; do not interpret arbitrary alphanumeric room codes as floors.
+function spatialSearchTerms(value: string): string[] {
+  return normalizeSpatialSearch(value).split(/\s+/).filter(Boolean).flatMap((term) => {
+    if (spatialSearchFloor(term) !== null) return [term];
+    const compact = /^(.*?[\u3400-\u9fff\uf900-\ufaff])((?:地下[1-9]\d*樓|b[1-9]\d*(?:f|樓)|[1-9]\d*(?:f|樓)))$/u.exec(term);
+    return compact ? [compact[1], compact[2]] : [term];
+  });
+}
+
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
@@ -1297,7 +1308,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const destinationSearchRef = useRef<HTMLInputElement>(null);
   const searchId = useId();
   const searchStatusId = useId();
-  const searchTerms = model.points.length > 1 ? normalizeSpatialSearch(destinationQuery).split(/\s+/).filter(Boolean) : [];
+  const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
   const matchingPoints = searchTerms.length === 0 ? model.points : model.points.filter((point) => {
     const searchable = normalizeSpatialSearch([
       point.name, point.category, point.location.building, point.location.floor,
