@@ -4649,12 +4649,15 @@ it('withdraws a visible OSM building when the map POI identity changes while the
 it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores late success', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   let signal: AbortSignal | undefined;
-  let resolveFetch: ((value: { ok: true; text: () => Promise<string> }) => void) | undefined;
+  type LateResponse = { ok: true; text: () => Promise<string>; body: {
+    cancel: () => Promise<void>; getReader: () => unknown;
+  } };
+  let resolveFetch: ((value: LateResponse) => void) | undefined;
   // Simulate a response that ignores AbortSignal entirely: abort alone must
   // never leave the campus browser stuck on its loading message.
   vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => {
     signal = init.signal;
-    return new Promise<{ ok: true; text: () => Promise<string> }>((resolve) => {
+    return new Promise<LateResponse>((resolve) => {
       resolveFetch = resolve;
     });
   }));
@@ -4692,12 +4695,18 @@ it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores 
       elements: [{ type: 'way', id: 255784049, geometry: outline, tags: { building: 'yes' } }],
     });
     expect(buildings).toHaveLength(1);
+    const text = vi.fn(async () => JSON.stringify({
+      schoolId: 'pu', source: 'OpenStreetMap', buildings,
+      fetchedAt: new Date().toISOString(), stale: false,
+    }));
+    const cancel = vi.fn(async () => {});
+    const getReader = vi.fn();
     await act(async () => {
-      resolveFetch?.({ ok: true, text: async () => JSON.stringify({
-        schoolId: 'pu', source: 'OpenStreetMap', buildings,
-        fetchedAt: new Date().toISOString(), stale: false,
-      }) });
+      resolveFetch?.({ ok: true, text, body: { cancel, getReader } });
     });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(getReader).not.toHaveBeenCalled();
+    expect(text).not.toHaveBeenCalled();
     expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
     expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
     expect(retry.hasAttribute('disabled')).toBe(true);
@@ -6381,15 +6390,14 @@ it('quarantines an in-flight OSM response on Safari pagehide even before documen
     ], tags: { building: 'yes' },
   }] });
   expect(buildings).toHaveLength(1);
+  const text = vi.fn(async () => JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings,
+    fetchedAt: new Date().toISOString(), stale: false,
+  }));
   await act(async () => {
-    resolveFirst?.({
-      ok: true, status: 200, headers: { get: () => null },
-      text: async () => JSON.stringify({
-        schoolId: 'pu', source: 'OpenStreetMap', buildings,
-        fetchedAt: new Date().toISOString(), stale: false,
-      }),
-    });
+    resolveFirst?.({ ok: true, status: 200, headers: { get: () => null }, text });
   });
+  expect(text).not.toHaveBeenCalled();
   expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(fetchMock).toHaveBeenCalledTimes(1);

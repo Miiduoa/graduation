@@ -100,6 +100,13 @@ function isWellFormedUtf8(bytes: Uint8Array): boolean {
   return true;
 }
 
+// Dispose a response whose headers arrive after the request has been abandoned.
+function cancelUnreadFootprintBody(response: Response): void {
+  try {
+    if (response.body) void Promise.resolve(response.body.cancel()).catch(() => {});
+  } catch { /* Best-effort cleanup for incomplete WebView stream bridges. */ }
+}
+
 async function readBoundedFootprintJson(response: Response, signal?: AbortSignal): Promise<unknown> {
   // Browser fetch exposes decoded body bytes, while a compressed response's
   // Content-Length describes the wire representation. Compare exact lengths
@@ -1705,6 +1712,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     // Redirects to login pages or other hosts must never become OSM snapshots.
     void fetch('/api/public/campus-footprints', { signal: controller.signal, redirect: 'error' })
       .then(async (response) => {
+        // Some mobile fetch bridges ignore AbortSignal until after headers.
+        // Do not acquire a reader or buffer a response for a closed, hidden,
+        // filtered-out or timed-out map. Release the unused body immediately.
+        if (!active || timedOut || controller.signal.aborted) {
+          cancelUnreadFootprintBody(response);
+          throw new Error('Building outline request abandoned');
+        }
         receivedResponse = true;
         // Fail closed even if a legacy fetch bridge ignored redirect: 'error'
         // and exposed the final JSON from a different endpoint.
@@ -1739,17 +1753,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
           // can still stream a large body; release it without awaiting an
           // uncooperative proxy, rather than waste mobile bandwidth/memory.
           // The status and Retry-After headers remain usable after cancellation.
-          if (response.body) {
-            try {
-              // A locked stream or some WebView implementations can throw
-              // synchronously rather than returning a rejected promise.
-              // Disposal is best-effort; never skip the status-derived
-              // Retry-After cooldown because cancellation itself failed.
-              void Promise.resolve(response.body.cancel()).catch(() => {});
-            } catch {
-              // Continue to evaluate the HTTP status and Retry-After below.
-            }
-          }
+          cancelUnreadFootprintBody(response);
           // Match the API's fail-closed response policy: an upstream/proxy can
           // request a cooldown on 408, gateway failures, or partial content,
           // not only 429/503. Do not hammer a source that rejected a full map.
