@@ -1017,7 +1017,30 @@ describe('identical audited building geometry', () => {
     expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
   });
 
-  it('does not reject different vertex geometry just because the bounds overlap', () => {
+  it('recognizes exact diagonal OSM grid subdivisions without erasing real bends', () => {
+    // Synthetic geometry only; the sloped edge is not a surveyed campus shape.
+    const sloped = [shared[0], { ...shared[1], lat: 24.22628 }, ...shared.slice(2)];
+    const midpoint = { lat: 24.22623, lon: 120.581265 };
+    const base = way(255784049, close(sloped));
+    const subdivided = [sloped[0], midpoint, ...sloped.slice(1)];
+    const independent = parseProvidenceOsmFootprints({ elements: [hallWay] });
+    expect(parseProvidenceOsmFootprints({ elements: [base] })).toHaveLength(1);
+    for (const points of [subdivided, [...subdivided].reverse()]) {
+      const candidate = way(255783884, close(points));
+      expect(parseProvidenceOsmFootprints({ elements: [candidate] })).toHaveLength(1);
+      expect(parseProvidenceOsmFootprints({ elements: [base, candidate, hallWay] })).toEqual(independent);
+      const buildings = [base, candidate, hallWay]
+        .flatMap((element) => parseProvidenceOsmFootprints({ elements: [element] }));
+      expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings })).toEqual(independent);
+    }
+    // A one-grid-step bend is real geometry, not an exact subdivision.
+    const bent = [sloped[0], { ...midpoint, lat: 24.2262301 }, ...sloped.slice(1)];
+    const distinct = parseProvidenceOsmFootprints({ elements: [base, way(255783884, close(bent))] });
+    expect(distinct).toHaveLength(2);
+    expect(parseProvidenceFootprintResponse({ schoolId: 'pu', buildings: distinct })).toEqual(distinct);
+  });
+
+
     const distinct = shared.map((point, index) => index === 0
       ? { ...point, lon: point.lon + 0.00002 } : point);
     const buildings = parseProvidenceOsmFootprints({

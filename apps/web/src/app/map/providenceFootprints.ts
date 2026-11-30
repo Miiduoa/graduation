@@ -463,14 +463,14 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
 }
 
 /** Different audited POI IDs must not inherit the exact same source polygon.
- * Compare identical rings, allowing exact axis-aligned edge subdivision, ignoring
+ * Compare identical rings, allowing exact edge subdivision, ignoring
  * cyclic start and winding. Preserve independent outlines; keep the ambiguous
  * POIs as markers without claiming two verified building volumes.
  */
 function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
   const keys = buildings.map(({ outline: original }) => {
-    // A mapper may subdivide an axis-aligned edge with extra nodes without
-    // changing the occupied area. Remove only exactly collinear intermediate
+    // A mapper may subdivide an edge with extra nodes without
+    // changing the occupied area. Remove only provably collinear intermediate
     // points that lie strictly between their neighbours, for identity comparison
     // only. Never round, simplify a bend, or alter the displayed geometry.
     const outline = original.filter(([x, y], i) => {
@@ -478,8 +478,21 @@ function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceF
       const [bx, by] = original[(i + 1) % original.length];
       const between = (value: number, a: number, b: number) =>
         value > Math.min(a, b) && value < Math.max(a, b);
-      return !((x === ax && x === bx && between(y, ay, by)) ||
-        (y === ay && y === by && between(x, ax, bx)));
+      if ((x === ax && x === bx && between(y, ay, by)) ||
+          (y === ay && y === by && between(x, ax, bx))) return false;
+      // OSM coordinates use a seven-decimal degree grid. Only when all
+      // coordinates round-trip exactly to that grid can we compare diagonal
+      // subdivisions with integer arithmetic, without a floating tolerance.
+      // Reject unsafe products rather than guessing whether a bend is straight.
+      const coords = [ax, ay, x, y, bx, by];
+      const grid = coords.map((value) => Math.round(value * 1e7));
+      if (!grid.every((value, index) => Number.isSafeInteger(value) &&
+          value / 1e7 === coords[index])) return true;
+      const [aX, aY, pX, pY, bX, bY] = grid;
+      if (!between(pX, aX, bX) || !between(pY, aY, bY)) return true;
+      const left = (pX - aX) * (bY - aY);
+      const right = (pY - aY) * (bX - aX);
+      return !Number.isSafeInteger(left) || !Number.isSafeInteger(right) || left !== right;
     });
     let start = 0;
     for (let i = 1; i < outline.length; i += 1) {
