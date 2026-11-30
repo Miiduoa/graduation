@@ -15,7 +15,7 @@ import {
 } from './campusSpatialCamera';
 import type { CampusSpatialScene } from './campusSpatialScene';
 import { appleWalkingDirectionsUrl, isUsableMapCoordinate, walkingDirectionsUrl, type MapLocation } from './mapService';
-import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentSearchTerms } from './providenceCampus';
+import { isProvidencePendingVerification, providencePlaceSourceUrl, providencePublishedDepartmentFloorSearchTerms, providencePublishedDepartmentSearchTerms } from './providenceCampus';
 import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shared/src/providenceCampus';
 import { parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
@@ -1176,6 +1176,19 @@ function spatialSearchTerms(value: string): string[] {
   });
 }
 
+// An explicit published unit + its correct floor can locate the building,
+// never an indoor destination. A floor alone or an unverified unit is not enough.
+function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
+  if (terms.length !== 2) return false;
+  const firstFloor = spatialSearchFloor(terms[0]);
+  const secondFloor = spatialSearchFloor(terms[1]);
+  if ((firstFloor === null) === (secondFloor === null)) return false;
+  const floor = firstFloor ?? secondFloor!;
+  const unit = firstFloor === null ? terms[0] : terms[1];
+  return providencePublishedDepartmentFloorSearchTerms(school, location, floor)
+    .some((alias) => normalizeSpatialSearch(alias) === unit);
+}
+
 function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
@@ -1316,6 +1329,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       ...providencePublishedDepartmentSearchTerms(school, point.location),
     ].filter(Boolean).join(' '));
     const recordedFloor = spatialSearchFloor(point.location.floor ?? '');
+    if (recordedFloor === null && matchesPublishedUnitFloor(school, point.location, searchTerms)) return true;
     return searchTerms.every((term) => {
       const requestedFloor = spatialSearchFloor(term);
       return requestedFloor === null ? searchable.includes(term) : requestedFloor === recordedFloor;
@@ -1980,6 +1994,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   </div>
                   {searchTerms.length > 0 && <small id={searchStatusId} role="status">
                     {matchingPoints.length === 0 ? '沒有符合的地點，請調整關鍵字。' : `找到 ${matchingPoints.length} 個地點。`}
+                    {matchingPoints.some((point) => matchesPublishedUnitFloor(school, point.location, searchTerms))
+                      ? ' 校方公開單位樓層僅供找校舍參考，非室內定位。' : ''}
                     {currentOutsideSearch ? ' 目前選擇仍保留，搜尋不會變更導航目的地。' : ''}
                   </small>}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (

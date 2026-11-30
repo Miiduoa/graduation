@@ -58,9 +58,19 @@ function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePla
 // Official unit names are building-level search aliases, not floor or room
 // metadata. Sources checked 2026-11-30; never copy photos or infer geometry.
 // Keep location facts separate from the pinned Agent production catalog.
+// Only the Hall has the already-published unit-by-floor directory used below.
+// These are office/department locations, not a floor geometry or room catalog.
+const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
+  ['4', ['資訊管理學系', '資管系', '人工智慧應用學系']],
+  ['5', ['資訊工程學系', '資工系']],
+  ['6', ['資訊學院', '台灣文學系', '管理碩士在職專班', 'EMBA']],
+  ['7', ['會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處']],
+  ['8', ['校長室', '副校長室', '秘書室', '研發處', '人事室']],
+]);
+
 const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; description: string }>([
   ['pu-zhugu', {
-    terms: ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室'],
+    terms: [...HALL_UNIT_TERMS_BY_FLOOR.values()].flat(),
     // https://c067.pu.edu.tw/p/412-1121-4218.php (unit locations)
     // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
     description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
@@ -98,6 +108,16 @@ export function providencePublishedDepartmentSearchTerms(
 ): readonly string[] {
   if (schoolId !== 'pu' || !findBundledProvidencePlace(location)) return [];
   return PUBLISHED_BUILDING_UNITS.get(location.id)?.terms ?? [];
+}
+
+/** Published Hall unit aliases for an explicit floor; not a POI floor field. */
+export function providencePublishedDepartmentFloorSearchTerms(
+  schoolId: string,
+  location: CampusMapPlaceLike,
+  floor: string,
+): readonly string[] {
+  if (schoolId !== 'pu' || location.id !== 'pu-zhugu' || !findBundledProvidencePlace(location)) return [];
+  return HALL_UNIT_TERMS_BY_FLOOR.get(floor) ?? [];
 }
 
 function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {

@@ -296,12 +296,18 @@ it.each([
     expect(picker.value).toBe('library');
     expect(Boolean(dialog.queryByRole('button', { name: '選擇：主顧樓' }))).toBe(matches);
   }
-  for (const value of ['資訊管理學系 4樓', '入口', '教室']) {
+  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
+    expect(picker.value).toBe('library');
+  }
+  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '入口', '教室']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
   }
   if (matches) {
-    fireEvent.change(search, { target: { value: '資訊管理學系' } });
+    fireEvent.change(search, { target: { value: '資管系4F' } });
     fireEvent.click(dialog.getByRole('button', { name: '選擇：主顧樓' }));
     expect(picker.value).toBe(hall.id);
     expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
