@@ -1,4 +1,4 @@
-import { withConcurrencyLimit, withRetry } from '../../utils/retry';
+import { withConcurrencyLimit, withRetry, withTimeout } from '../../utils/retry';
 
 describe('withRetry abort listener lifecycle', () => {
   beforeEach(() => {
@@ -326,5 +326,65 @@ describe('withConcurrencyLimit settlement tracking', () => {
     const run = jest.fn();
     await expect(withConcurrencyLimit([], run)).resolves.toEqual([]);
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('withTimeout timer lifecycle', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it.each([NaN, -1, Infinity, 2_147_483_648])(
+    'rejects invalid timeout %s without allocating a timer',
+    async (timeoutMs) => {
+      const timersBefore = jest.getTimerCount();
+      await expect(withTimeout(Promise.resolve('ok'), timeoutMs)).rejects.toThrow(RangeError);
+      expect(jest.getTimerCount()).toBe(timersBefore);
+    },
+  );
+
+  it('observes a late rejection even when the timeout is invalid', async () => {
+    let rejectRequest!: (error: Error) => void;
+    const request = new Promise<string>((_, reject) => {
+      rejectRequest = reject;
+    });
+    const timersBefore = jest.getTimerCount();
+    await expect(withTimeout(request, NaN)).rejects.toThrow(RangeError);
+    rejectRequest(new Error('late failure'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(jest.getTimerCount()).toBe(timersBefore);
+  });
+
+  it.each([0, 100, 2_147_483_647])('clears a valid timeout %s after success', async (timeoutMs) => {
+    const timersBefore = jest.getTimerCount();
+    await expect(withTimeout(Promise.resolve('ok'), timeoutMs)).resolves.toBe('ok');
+    expect(jest.getTimerCount()).toBe(timersBefore);
+  });
+
+  it('preserves the original rejection and clears its timer', async () => {
+    const error = new Error('request failed');
+    const timersBefore = jest.getTimerCount();
+    await expect(withTimeout(Promise.reject(error), 100)).rejects.toBe(error);
+    expect(jest.getTimerCount()).toBe(timersBefore);
+  });
+
+  it('reports the timeout and observes a subsequent request rejection', async () => {
+    let rejectRequest!: (error: Error) => void;
+    const request = new Promise<string>((_, reject) => {
+      rejectRequest = reject;
+    });
+    const timersBefore = jest.getTimerCount();
+    const result = withTimeout(request, 100, 'deadline');
+    const assertion = expect(result).rejects.toThrow('deadline');
+    await jest.advanceTimersByTimeAsync(100);
+    await assertion;
+    rejectRequest(new Error('late failure'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(jest.getTimerCount()).toBe(timersBefore);
   });
 });
