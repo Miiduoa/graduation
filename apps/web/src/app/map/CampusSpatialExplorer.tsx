@@ -2210,7 +2210,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 <a className="btn" href={walkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟步行導航</a>
                 <a className="btn" href={appleWalkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟 Apple 地圖步行導航</a>
                 <p id={directionsNoteId} className={styles.note}>
-                  {routeOrigin && <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</>}
+                  {routeOrigin ? <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</> : <>
+                    {mapRoute
+                      ? mapRoute[1].id === place.id
+                        ? '原平面地圖路線的起訖地點已無法確認，未沿用原起點。'
+                        : '目前目的地與平面地圖路線不同，未沿用原起點。'
+                      : '目前未指定起點。'}
+                    {' '}請在外部地圖確認起點後再出發。{' '}
+                  </>}
                   導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
                 </p>
                 {school === 'pu' && (
