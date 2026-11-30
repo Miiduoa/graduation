@@ -405,6 +405,45 @@ it.each(['pu', 'other-school'])('offers the official classroom reference only on
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each([
+  { school: 'pu', moved: false, matches: true },
+  { school: 'pu', moved: true, matches: false },
+  { school: 'other-school', moved: false, matches: false },
+])('uses sourced classroom codes in the spatial picker ($school / moved=$moved)', async ({ school, moved, matches }) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const renyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const destinations = [hall, renyuan].map((place) => moved
+    ? { ...place, lat: place.lat + 0.001 } : { ...place });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[places[0], ...destinations]} selected={places[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const [query, name] of [['ＰＨ３０３', hall.name], ['AK-303', renyuan.name]] as const) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/依校方樓別資料尋找校舍/))).toBe(matches);
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + name }))).toBe(matches);
+    expect(picker.value).toBe(places[0].id);
+  }
+  for (const query of ['PHxyz303', 'PH3F', 'AK303 / PH303', 'ZZ999']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+    expect(dialog.queryByText(/依校方樓別資料尋找校舍/)).toBeNull();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: 'AK303' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：' + renyuan.name }));
+    expect(picker.value).toBe(renyuan.id);
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+      .searchParams.get('destination')).toBe(`${renyuan.lat},${renyuan.lng}`);
+  }
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
