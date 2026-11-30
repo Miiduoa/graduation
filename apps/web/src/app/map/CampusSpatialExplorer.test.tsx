@@ -373,6 +373,38 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each(['pu', 'other-school'])('offers the official classroom reference only on an unmatched Providence search (%s)', async (school) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={places} selected={places[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  const classroomLink = () => dialog.queryByRole('link', { name: '查看校方教室設備及借用清單' });
+  expect(classroomLink()).toBeNull();
+  fireEvent.change(search, { target: { value: 'ZZ999' } });
+  expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  expect(picker.value).toBe(places[0].id);
+  expect(Boolean(classroomLink())).toBe(school === 'pu');
+  if (school === 'pu') {
+    expect(classroomLink()?.getAttribute('href'))
+      .toBe('https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw');
+    expect(classroomLink()?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/清單不代表目前教室位置或通行路線已核實/)).toBeTruthy();
+  }
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    .searchParams.get('destination')).toBe(`${places[0].lat},${places[0].lng}`);
+  fireEvent.change(search, { target: { value: '圖書館' } });
+  expect(classroomLink()).toBeNull();
+  fireEvent.change(search, { target: { value: 'ZZ999' } });
+  fireEvent.click(dialog.getByRole('button', { name: '清除地點搜尋' }));
+  expect(classroomLink()).toBeNull();
+  expect(picker.value).toBe(places[0].id);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
