@@ -353,9 +353,23 @@ it.each([
     fireEvent.change(search, { target: { value: '管理學院3F' } });
     fireEvent.click(dialog.getByRole('button', { name: '選擇：思源樓' }));
     expect(picker.value).toBe(siyuan.id);
+    expect(dialog.getByText('思源樓 · 校方公開樓層資訊')).toBeTruthy();
+    expect(dialog.getByText('管理學院辦公室：303 室。')).toBeTruthy();
+    expect(dialog.getByRole('link', { name: '查看管理學院辦公室位置' }).getAttribute('href'))
+      .toBe('https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw');
     expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
       .searchParams.get('destination')).toBe(`${siyuan.lat},${siyuan.lng}`);
   }
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.change(picker, { target: { value: wenxing.id } });
+  expect(Boolean(dialog.queryByText('文興樓 · 校方公開樓層資訊'))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看學務處辦公室位置' }))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看綜合業務組辦公室位置' }))).toBe(matches);
+  expect(dialog.queryByText('思源樓 · 校方公開樓層資訊')).toBeNull();
+  fireEvent.change(picker, { target: { value: siyuan.id } });
+  expect(Boolean(dialog.queryByText('思源樓 · 校方公開樓層資訊'))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看管理學院辦公室位置' }))).toBe(matches);
+  expect(dialog.queryByText('文興樓 · 校方公開樓層資訊')).toBeNull();
   expect(onSelect).not.toHaveBeenCalled();
 });
 
