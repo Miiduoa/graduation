@@ -308,8 +308,11 @@ it('retains nearby bundled stops when declared transit IDs do not cover all dire
 it('finds the published Providence Hall department locations without inventing a room or entrance', () => {
   const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   const fallback = withProvidenceCampusPlaces('pu', []).find((place) => place.id === hall.id)!;
-  for (const term of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院']) {
+  for (const term of ['資訊管理學系', '人工智慧應用學系', '資訊工程學系', '資訊學院', '資管系', '資工系', '台灣文學系', '管理碩士在職專班', 'EMBA', '會計室', '校友聯絡暨就業輔導室', '國際暨兩岸事務處', '校長室', '副校長室', '秘書室', '研發處', '人事室']) {
     expect(locationMatchesSearch(fallback, term)).toBe(true);
+    expect(providencePublishedDepartmentSearchTerms('pu', hall)).toContain(term);
+    expect(providencePublishedDepartmentSearchTerms('nthu', hall)).not.toContain(term);
+    expect(providencePublishedDepartmentSearchTerms('pu', { ...hall, lat: hall.lat + 0.01 })).not.toContain(term);
   }
   expect(fallback.description).toContain('校史資料室');
   expect(fallback.description).toContain('不代表室內定位或通行資訊');
