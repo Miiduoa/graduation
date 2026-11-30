@@ -1,0 +1,112 @@
+import React from 'react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import VideoMaterialScreen from '../../screens/VideoMaterialScreen';
+import { onMaterialRead } from '../../services/companionHooks';
+
+jest.mock('expo-av', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    Video: (props: object) => React.createElement(View, { ...props, testID: 'mock-video' }),
+    ResizeMode: { CONTAIN: 'contain' },
+  };
+});
+
+jest.mock('../../services/companionHooks', () => ({
+  onMaterialRead: jest.fn(),
+}));
+
+const url = 'https://example.com/material.mp4';
+const params = (materialId: string, title = materialId) => ({
+  url,
+  title,
+  materialId,
+  courseName: 'Course',
+});
+
+describe('VideoMaterialScreen playback session', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('preserves progress for metadata updates and resets it when the material changes', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const status = (positionMillis: number) => {
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+        isLoaded: true,
+        positionMillis,
+        durationMillis: 100000,
+      });
+    };
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    status(50000);
+    expect(view.getByText('進度 50%')).toBeTruthy();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('first', 'Updated title') }} />);
+    expect(view.getByText('進度 50%')).toBeTruthy();
+
+    status(89000);
+    expect(view.getByText('進度 89%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+    status(90000);
+    expect(view.getByText('進度 90%')).toBeTruthy();
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
+    expect(view.getByText('已記錄完成')).toBeTruthy();
+    status(100000);
+    expect(onMaterialRead).toHaveBeenCalledTimes(1);
+    const staleStatus = view.getByTestId('mock-video').props.onPlaybackStatusUpdate;
+
+    // Same URL, different material: the old completion and native callbacks must not leak.
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByText('進度 0%')).toBeTruthy();
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    await act(async () => {
+      staleStatus({ isLoaded: true, positionMillis: 100000, durationMillis: 100000 });
+    });
+    expect(view.getByText('進度 0%')).toBeTruthy();
+    expect(onMaterialRead).toHaveBeenCalledTimes(1);
+
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    status(90000);
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(2));
+    expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second', minutes: 2 });
+  });
+
+  it('does not report an abandoned incomplete session when a delayed native callback arrives', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 50000, durationMillis: 100000,
+    });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    const staleStatus = view.getByTestId('mock-video').props.onPlaybackStatusUpdate;
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    await act(async () => {
+      staleStatus({ isLoaded: true, positionMillis: 100000, durationMillis: 100000 });
+    });
+    expect(view.getByText('進度 0%')).toBeTruthy();
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('ignores invalid or missing timing after valid playback progress', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 25000, durationMillis: 100000,
+    });
+    for (const timing of [
+      { positionMillis: Infinity, durationMillis: NaN },
+      { positionMillis: -1, durationMillis: -1 },
+      { durationMillis: 0 },
+    ]) {
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+        isLoaded: true, ...timing,
+      });
+      expect(view.getByText('進度 25%')).toBeTruthy();
+    }
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+});
