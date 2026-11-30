@@ -296,13 +296,13 @@ it.each([
     expect(picker.value).toBe('library');
     expect(Boolean(dialog.queryByRole('button', { name: '選擇：主顧樓' }))).toBe(matches);
   }
-  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F', '主顧樓 資管系4F', '5F 主顧樓 資工系', 'EMBA 主顧樓 6F']) {
+  for (const value of ['資訊管理學系 4樓', '資管系４Ｆ', '5F 資工系', 'EMBA 6F', '會計室7樓', '研發處8F', '主顧樓 資管系4F', '5F 主顧樓 資工系', 'EMBA 主顧樓 6F', '資管系 4 F', '資管系4 F', '主顧樓 資管系 ４　樓', '4 F 資管系']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
     expect(picker.value).toBe('library');
   }
-  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '文興樓 資管系4F', '主顧 資管系4F', '主顧樓 資管系5F', '主顧樓 資管系 資工系4F', '主顧樓 主顧樓 4F', '主顧樓 4F 5F', '入口', '教室']) {
+  for (const value of ['資訊管理學系 5樓', '資工系4F', 'EMBA 7F', '主顧樓4F', '4F', '資管系 B1F', '資管系 4F 5F', '文興樓 資管系4F', '主顧 資管系4F', '主顧樓 資管系5F', '主顧樓 資管系 資工系4F', '主顧樓 主顧樓 4F', '主顧樓 4F 5F', '資管系 4 F 5 F', '資管系 1 4 F', '資管系 5 F', '資管系 B 4 F', '入口', '教室']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
   }
@@ -338,6 +338,7 @@ it.each([
     ['2F 綜合業務組', wenxing], ['教務處綜合業務組2樓', wenxing],
     ['管理學院3F', siyuan], ['管理學院辦公室３樓', siyuan],
     ['文興樓 學務處3F', wenxing], ['3F 管理學院 思源樓', siyuan],
+    ['文興樓 學務處 3 F', wenxing], ['管理學院 ３　樓 思源樓', siyuan],
   ] as const) {
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
@@ -497,7 +498,7 @@ it('matches recorded floor aliases exactly without guessing floors from other fi
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
     { ...places[0], id: 'third', name: '甲棟', floor: '3F' },
-    { ...places[1], id: 'thirteenth', name: '乙棟', floor: '13F' },
+    { ...places[1], id: 'thirteenth', name: '乙棟', floor: '13 F' },
     { ...places[0], id: 'chinese', name: '丙棟', lat: 24.229, floor: '3樓' },
     { ...places[1], id: 'unknown', name: '3F 標籤', lat: 24.230, floor: undefined },
   ];
@@ -506,7 +507,7 @@ it('matches recorded floor aliases exactly without guessing floors from other fi
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
   const values = () => Array.from(picker.options).map((option) => option.value);
-  for (const query of ['3F', '３樓']) {
+  for (const query of ['3F', '３樓', '3 F', '３　樓']) {
     fireEvent.change(search, { target: { value: query } });
     expect(values()).toEqual(['', 'third', 'chinese']);
     expect(dialog.getByText(/找到 2 個地點/)).toBeTruthy();
@@ -525,7 +526,7 @@ it('matches explicit basement floor aliases without mixing above-ground floors o
   // Synthetic floor labels only; no real campus floor or facility claim.
   const rows: MapLocation[] = [
     { ...places[0], id: 'basement', name: '甲棟', floor: 'B1F', facilities: ['飲水機'] },
-    { ...places[1], id: 'deep', name: '乙棟', floor: 'B11F' },
+    { ...places[1], id: 'deep', name: '乙棟', floor: 'B 11 F' },
     { ...places[0], id: 'chinese', name: '丙棟', lat: 24.229, floor: '地下1樓' },
     { ...places[1], id: 'ground', name: '丁棟', lat: 24.230, floor: '1F' },
     { ...places[0], id: 'room', name: 'B1F 標籤', lat: 24.231, floor: undefined },
@@ -536,7 +537,7 @@ it('matches explicit basement floor aliases without mixing above-ground floors o
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
   const values = () => Array.from(picker.options).map((option) => option.value);
-  for (const query of ['B1F', 'Ｂ１Ｆ', '地下1樓', 'B1樓']) {
+  for (const query of ['B1F', 'Ｂ１Ｆ', '地下1樓', 'B1樓', 'B 1 F', '地下 1 樓']) {
     fireEvent.change(search, { target: { value: query } });
     expect(values()).toEqual(['', 'basement', 'chinese']);
     expect(dialog.queryByRole('button', { name: /^選擇：/ })).toBeNull();
@@ -569,14 +570,17 @@ it('finds compact Chinese building and floor queries without inferring classroom
   for (const [query, expected] of [
     ['甲棟3F', 'third'], ['甲棟１３樓', 'thirteenth'], ['乙棟地下1樓', 'basement'],
     ['乙棟Ｂ１Ｆ', 'basement'], ['A304F', 'room'],
+    ['甲棟3 F', 'third'], ['乙棟地下 1 樓', 'basement'], ['乙棟 B 1 F', 'basement'],
   ]) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
     expect(picker.value).toBe('');
     expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
   }
-  fireEvent.change(search, { target: { value: '丙棟3F' } });
-  expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
+  for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
+  }
   expect(onSelect).not.toHaveBeenCalled();
 });
 
