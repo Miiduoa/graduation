@@ -444,6 +444,36 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it('confirms a unique search destination with Enter but not during IME or ambiguous searches', async () => {
+  const rows: MapLocation[] = [
+    { ...places[0], id: 'a', name: '討論室', building: '甲棟', floor: '2F' },
+    { ...places[1], id: 'b', name: '討論室', building: '乙棟', floor: '3F' },
+    { ...places[0], id: 'c', name: '圖書館', lat: 24.229 },
+  ];
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school="other-school" locations={rows} selected={rows[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const query of ['', '不存在', '討論室']) {
+    fireEvent.change(search, { target: { value: query } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(picker.value).toBe('a');
+  }
+  fireEvent.change(search, { target: { value: '乙棟' } });
+  expect(dialog.getByText(/按 Enter 或選擇按鈕確認地點/)).toBeTruthy();
+  expect(picker.value).toBe('a');
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
+  fireEvent.keyDown(search, { key: 'Enter', repeat: true });
+  expect(picker.value).toBe('a');
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(picker.value).toBe('b');
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    .searchParams.get('destination')).toBe('24.228,120.582');
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
