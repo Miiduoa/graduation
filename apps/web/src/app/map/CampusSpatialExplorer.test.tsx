@@ -316,6 +316,49 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each([
+  { school: 'pu', moved: false, matches: true },
+  { school: 'pu', moved: true, matches: false },
+  { school: 'other-school', moved: false, matches: false },
+])('finds only published service office floors ($school / moved=$moved)', async ({ school, moved, matches }) => {
+  const wenxing = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-wenxing')!;
+  const siyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-siyuan')!;
+  const destinations = [wenxing, siyuan].map((place) => moved
+    ? { ...place, lat: place.lat + 0.001 } : { ...place });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[places[0], ...destinations]} selected={places[0]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  for (const [query, place] of [
+    ['學務處3F', wenxing], ['學生事務處３樓', wenxing],
+    ['2F 綜合業務組', wenxing], ['教務處綜合業務組2樓', wenxing],
+    ['管理學院3F', siyuan], ['管理學院辦公室３樓', siyuan],
+  ] as const) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/校方公開單位樓層僅供找校舍參考/))).toBe(matches);
+    expect(picker.value).toBe(places[0].id);
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + place.name }))).toBe(matches);
+  }
+  for (const query of ['學務處2F', '教務處2F', '綜合業務組3F', '文興樓3F',
+    '管理學院2F', '思源樓3F', '管理學院303', '管理學院B3F', '3F', '綜合業務組2F 3F']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: '管理學院3F' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：思源樓' }));
+    expect(picker.value).toBe(siyuan.id);
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+      .searchParams.get('destination')).toBe(`${siyuan.lat},${siyuan.lng}`);
+  }
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('matches recorded floor aliases exactly without guessing floors from other fields', async () => {
   // Synthetic labels, not verified campus floor information.
   const rows: MapLocation[] = [
