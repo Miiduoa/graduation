@@ -614,7 +614,9 @@ it('offers an explicit direct choice only for a unique search result and never l
   const button = dialog.getByRole('button', { name: /^選擇：討論室.*乙棟.*3F/ });
   expect(picker.value).toBe('');
   expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  button.focus();
+  // A touch browser can dispatch click without focusing the button first.
+  act(() => search.focus());
+  expect(document.activeElement).toBe(search);
   fireEvent.click(button);
   expect(picker.value).toBe('b');
   expect(document.activeElement).toBe(button);
@@ -3547,6 +3549,30 @@ it('resumes 3D after focus moves from the search field to the destination picker
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
     expect(within(dialog).queryByRole('button', { name: '重新啟動立體畫面' })).toBeNull();
+  } finally {
+    bounds.mockRestore();
+  }
+});
+
+it('resumes 3D after touch confirmation of a unique search result without native button focus', async () => {
+  vi.stubGlobal('navigator', Object.create(navigator, { virtualKeyboard: { value: undefined } }));
+  const { viewport, dialog, graphics, bounds } = await openKeyboardCoveredScene();
+  try {
+    const ui = within(dialog);
+    const search = ui.getByRole('searchbox', { name: '搜尋導覽地點' });
+    act(() => search.focus());
+    fireEvent.change(search, { target: { value: '宿舍' } });
+    expect(document.activeElement).toBe(search);
+    expect(scene.setActive).toHaveBeenLastCalledWith(false);
+    const button = ui.getByRole('button', { name: '選擇：本校宿舍' });
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+    act(() => viewport.dispatchEvent(new Event('resize')));
+    act(() => intersection?.([observerEntry(graphics, true)], {} as IntersectionObserver));
+    expect(viewport.height).toBe(200);
+    expect(scene.setActive).toHaveBeenLastCalledWith(true);
+    expect(ui.getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
+    expect(ui.queryByRole('button', { name: '重新啟動立體畫面' })).toBeNull();
   } finally {
     bounds.mockRestore();
   }
