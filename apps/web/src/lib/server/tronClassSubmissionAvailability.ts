@@ -59,9 +59,18 @@ function unknownAvailability(
   };
 }
 
+function hasExplicitSourceError(row: Row): boolean {
+  return own(row, 'error') || own(row, 'errors') || row.success === false ||
+    (typeof row.status === 'number' && Number.isSafeInteger(row.status) && row.status >= 400);
+}
+
 function checkedActivity(value: unknown, scope: TronClassHomeworkScope): Row {
   const activity = record(value);
   if (!activity || activity.id !== scope.homeworkId || activity.course_id !== scope.courseId || activity.type !== 'homework') unavailable();
+  // A successful HTTP response can still contain contradictory error evidence.
+  // Reject it before deriving permissions or requesting personal submission records.
+  const data = record(activity.data);
+  if (hasExplicitSourceError(activity) || (data && hasExplicitSourceError(data))) unavailable();
   if (!isTronClassSourceVisible(activity)) fail(404, 'TRONCLASS_HOMEWORK_NOT_FOUND');
   if (typeof activity.submit_by_group !== 'boolean') unavailable();
   return activity;
@@ -103,8 +112,7 @@ function specialWindow(
   // A valid-looking personal record can still carry an explicit upstream error.
   // Do not turn mixed error/record evidence into a permission or a used window.
   // Keep unknown metadata compatible with the observed record schema.
-  if (own(row, 'error') || own(row, 'errors') || row.success === false ||
-    (typeof row.status === 'number' && Number.isSafeInteger(row.status) && row.status >= 400)) {
+  if (hasExplicitSourceError(row)) {
     return { state: 'unknown', updatedAt: null };
   }
   const updatedAt = sourceTime(row.last_updated_time, now);
