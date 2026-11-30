@@ -426,6 +426,19 @@ it.each([
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(Boolean(dialog.queryByText(/依校方樓別資料尋找校舍/))).toBe(matches);
+    const codeSource = dialog.queryByRole('link', { name: '查看校方樓別簡稱表' });
+    const classroomSource = dialog.queryByRole('link', { name: '查看校方教室設備及借用清單' });
+    expect(Boolean(codeSource)).toBe(matches);
+    expect(Boolean(classroomSource)).toBe(school === 'pu');
+    if (matches) {
+      expect(codeSource?.getAttribute('href')).toBe('https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw');
+      expect(classroomSource?.getAttribute('href')).toBe('https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw');
+      for (const link of [codeSource, classroomSource]) {
+        expect(link?.getAttribute('target')).toBe('_blank');
+        expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+      }
+      expect(dialog.getByText(/僅供核對，非已驗證的教室位置/)).toBeTruthy();
+    }
     expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + name }))).toBe(matches);
     expect(picker.value).toBe(places[0].id);
   }
@@ -433,6 +446,7 @@ it.each([
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
     expect(dialog.queryByText(/依校方樓別資料尋找校舍/)).toBeNull();
+    expect(dialog.queryByRole('link', { name: '查看校方樓別簡稱表' })).toBeNull();
   }
   if (matches) {
     fireEvent.change(search, { target: { value: 'AK303' } });
