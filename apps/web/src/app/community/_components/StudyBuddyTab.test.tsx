@@ -360,9 +360,11 @@ it('focuses the persistent review button when the first review is submitted', as
     },
   ]);
   fireEvent.click(screen.getByRole('button', { name: '送出評價' }));
-  await screen.findByText('第一則評價');
-  expect(screen.queryByRole('button', { name: '寫第一則評價' })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '＋ 寫評價' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: '寫第一則評價' })).toBeNull();
+    expect(screen.getByText('第一則評價')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '＋ 寫評價' }));
+  });
 });
 
 const existingReview = {
@@ -443,9 +445,11 @@ it.each([
   });
   expect(write).toHaveBeenCalledOnce();
   expect(screen.getByText(previousList)).toBeTruthy();
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(document.body.style.overflow).toBe('');
-  expect(document.activeElement).toBe(initialOpener);
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    expect(document.activeElement).toBe(initialOpener);
+  });
 
   if (switchTabs) {
     fireEvent.click(screen.getByRole('tab', { name: otherTab }));
@@ -776,9 +780,11 @@ it.each(
     : undefined;
   await act(async () => write.resolve('saved'));
   staleFocus?.mockRestore();
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(document.activeElement).toBe(target);
-  expect(document.body.style.overflow).toBe('');
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(target);
+    expect(document.body.style.overflow).toBe('');
+  });
 });
 
 
