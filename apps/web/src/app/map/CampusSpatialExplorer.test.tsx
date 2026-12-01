@@ -4844,6 +4844,53 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('offers dated outlines only on explicit request during live OSM cooldown and removes them on suspension', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', {
+    status: 503, headers: { 'Retry-After': '60' },
+  })).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/',
+    buildings,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
+    const dialog = await open();
+    const referenceButton = await within(dialog).findByRole('button', { name: '查看有日期的建築外框參考' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(referenceButton);
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-footprint-reference',
+      expect.objectContaining({ redirect: 'error', cache: 'no-store', signal: expect.anything() }));
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
+      .toEqual(buildings.filter((building) => building.poiId === library.id)));
+    expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    fireEvent(window, new Event('pagehide'));
+    expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+    expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
 it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores late success', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   let signal: AbortSignal | undefined;
