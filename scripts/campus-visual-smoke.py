@@ -735,10 +735,18 @@ async def check_unsigned_login_entry(page):
     await page.keyboard.press('Tab')
     await keyboard_focus(google)
 
-    # Exercise the real select with native keys. Switching campus must replace
-    # the previous university's LMS and keep all surrounding destinations scoped.
+    # Headless Chromium on macOS delegates arrow selection to a native popup
+    # outside the page. Select the real HTML option there and exercise keyboard
+    # selection on other platforms. Both paths verify focus and scoped links.
+    macos_select = await page.evaluate("navigator.platform.startsWith('Mac')")
+    async def choose_campus(value, key):
+        if macos_select:
+            await picker.select_option(value)
+        else:
+            await picker.press(key)
+
     await picker.focus()
-    await picker.press('End')
+    await choose_campus('nthu', 'End')
     await expect(picker).to_have_value('nthu')
     await keyboard_focus(picker)
     await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
@@ -746,7 +754,7 @@ async def check_unsigned_login_entry(page):
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
     await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
-    await picker.press('ArrowUp')
+    await choose_campus('pu', 'ArrowUp')
     await expect(picker).to_have_value('pu')
     await keyboard_focus(picker)
     await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
