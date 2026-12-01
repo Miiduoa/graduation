@@ -16,9 +16,11 @@ vi.mock('./tronClassRetentionScheduler', () => ({
 }));
 const closureReady = vi.hoisted(() => vi.fn(() => true));
 const waitForFirstClosureBatch = vi.hoisted(() => vi.fn<() => Promise<void>>());
+const catchUpClosure = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('./tronClassPlatformClosureScheduler', () => ({
   isTronClassPlatformClosureSchedulerReady: closureReady,
   waitForTronClassPlatformClosureFirstBatch: waitForFirstClosureBatch,
+  ensureTronClassPlatformClosureCatchUp: catchUpClosure,
 }));
 
 const OWNER = 'platform:pa_12345678-1234-1234-1234-123456789abc';
@@ -73,6 +75,7 @@ beforeEach(() => {
   schedulerReady.mockReturnValue(true);
   closureReady.mockReset().mockReturnValue(true);
   waitForFirstClosureBatch.mockReset().mockResolvedValue(undefined);
+  catchUpClosure.mockReset().mockResolvedValue(true);
   vi.stubEnv('TRONCLASS_RETENTION_ENABLED', 'true');
   vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED', 'true');
   vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL', 'postgresql://synthetic:synthetic@127.0.0.1:5432/synthetic');
@@ -236,8 +239,8 @@ describe('independent TronClass binding', () => {
     expect([...docs.values()].filter(row => row.scope === 'owner' || row.scope === 'owner-account'))
       .toEqual(expect.arrayContaining([expect.objectContaining({ timestamps: [expect.objectContaining({ timestamp: NOW })] })]));
     const registered = add.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener);
-    // Retention, platform closure readiness, store and transaction waits; each listener is removed.
-    expect(registered).toHaveLength(4);
+    // Retention, platform closure import, catch-up, store and login waits; each listener is removed.
+    expect(registered).toHaveLength(5);
     expect(remove.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener)).toEqual(registered);
     expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: null });
   });
@@ -288,8 +291,8 @@ describe('independent TronClass binding', () => {
     const remove = vi.spyOn(controller.signal, 'removeEventListener');
     const status = await service.connect(OWNER, input(), controller.signal);
     const registered = add.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener);
-    // Retention, platform closure readiness, store and transaction waits; each listener is removed.
-    expect(registered).toHaveLength(4);
+    // Retention, platform closure import, catch-up, store and login waits; each listener is removed.
+    expect(registered).toHaveLength(5);
     expect(remove.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener)).toEqual(registered);
     controller.abort();
     expect(await service.getStatus(OWNER)).toEqual(status);
@@ -490,6 +493,28 @@ describe('independent TronClass binding', () => {
     await expect(service.connect('firebase:school-user-1', input())).resolves.toMatchObject({ connected: true });
     expect(login).toHaveBeenCalledOnce();
     expect(waitForFirstClosureBatch).not.toHaveBeenCalled();
+    expect(catchUpClosure).not.toHaveBeenCalled();
+  });
+
+  it('rejects a platform binding when on-demand closure catch-up fails', async () => {
+    catchUpClosure.mockResolvedValue(false);
+    const { service, login, docs } = setup();
+    await expect(service.connect(OWNER, input())).rejects.toMatchObject({ status: 503, code: 'TRONCLASS_RETENTION_REQUIRED' });
+    expect(catchUpClosure).toHaveBeenCalledOnce();
+    expect(login).not.toHaveBeenCalled();
+    expect(docs.size).toBe(0);
+  });
+
+  it('lets a stale verified pipeline catch up during connect before opening a platform binding', async () => {
+    closureReady.mockReturnValue(false);
+    catchUpClosure.mockImplementation(async () => {
+      closureReady.mockReturnValue(true);
+      return true;
+    });
+    const { service, login } = setup();
+    await expect(service.connect(OWNER, input())).resolves.toMatchObject({ connected: true });
+    expect(catchUpClosure).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledOnce();
   });
 
   it('rejects binding before login and storage when retention is still unready after the initial wait', async () => {
