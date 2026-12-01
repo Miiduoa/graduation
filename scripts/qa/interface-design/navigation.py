@@ -14,6 +14,7 @@ async def check_navigation_geometry(page, config, report):
         return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
       };
       return {nav:box(nav), fixed:getComputedStyle(nav).position === 'fixed',
+        rail:box(nav.parentElement), railFixed:getComputedStyle(nav.parentElement).position === 'fixed',
         viewport:{width:innerWidth,height:innerHeight},
         contentPadding:parseFloat(getComputedStyle(document.body).paddingBottom),
         // The workspace heading is decorative; measure every real destination.
@@ -41,7 +42,13 @@ async def check_navigation_geometry(page, config, report):
             assert part['top'] >= box['top'] - 1 and part['bottom'] <= box['bottom'] + 1, item
         if geometry['fixed'] and geometry['viewport']['width'] <= 760 and item['current']:
             assert item['label']['bottom'] <= box['bottom'] - 5, ('Label overlaps current marker', item)
-    if geometry['fixed']:
+    if geometry['railFixed']:
+        rail = geometry['rail']
+        assert rail['left'] >= 0 and rail['right'] <= geometry['viewport']['width'] + 1, geometry
+        assert rail['top'] >= 0 and rail['bottom'] <= geometry['viewport']['height'] + 1, geometry
+        main = await page.locator('main').first.bounding_box()
+        assert main['x'] >= rail['right'] - 1, ('Desktop content overlaps the real workspace rail', geometry, main)
+    elif geometry['fixed']:
         nav = geometry['nav']
         assert nav['left'] >= 0 and nav['right'] <= geometry['viewport']['width'] + 1, geometry
         assert nav['bottom'] <= geometry['viewport']['height'] + 1, geometry

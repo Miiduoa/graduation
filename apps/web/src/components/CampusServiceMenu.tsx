@@ -383,7 +383,14 @@ export function CampusServiceMenu() {
                     event.preventDefault();
                     return;
                   }
-                  if (event.key === 'ArrowDown' && !choosingCharacters) {
+                  if (
+                    event.key === 'ArrowDown' &&
+                    !choosingCharacters &&
+                    !event.altKey &&
+                    !event.ctrlKey &&
+                    !event.metaKey &&
+                    !event.shiftKey
+                  ) {
                     const first =
                       results.current?.querySelector<HTMLAnchorElement>('[data-service-link]');
                     if (first) {

@@ -133,6 +133,28 @@ it('returns to the unfiltered event list when switching from a detail to all cam
   expect(navigation.replace).toHaveBeenCalledWith('/events?campus=all', { scroll: false });
 });
 
+it('leaves an event detail when recovering an unavailable campus to all campuses', () => {
+  navigation.pathname = '/events/shared-id';
+  navigation.search = '?campus=removed&source=school-events&q=講座&page=3';
+  window.history.replaceState({}, '', '/events/shared-id#registration');
+  const key = schoolPreferenceKey(defaults.ownerKey);
+  localStorage.setItem(key, JSON.stringify({ schoolId: 'school-a' }));
+  navigation.replace.mockImplementation(() => {});
+  const view = render(<View />);
+  expect(capturedSelection.requestedUnavailable).toBe(true);
+
+  fireEvent.change(screen.getByLabelText('瀏覽校園'), { target: { value: '' } });
+  expect(navigation.replace).toHaveBeenCalledWith('/events?campus=all', { scroll: false });
+  // The preference must not change before navigation leaves the old event ID.
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ schoolId: 'school-a' }));
+  navigation.pathname = '/events';
+  navigation.search = '?campus=all';
+  view.rerender(<View />);
+  expect(capturedSelection.requestedUnavailable).toBe(false);
+  expect(capturedSelection.selectedSchoolId).toBeNull();
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ schoolId: null }));
+});
+
 it('keeps event identity when the campus has not changed', () => {
   navigation.pathname = '/events/shared-id';
   navigation.search = '?campus=school-a&source=school-events&page=2';
@@ -560,6 +582,40 @@ function DraftHost({ children, uid = "alice", identityReady = true }: { children
     </CampusDraftProvider>
   );
 }
+
+it('preserves an all-campus draft during unavailable-campus recovery and still confirms a real scope change', () => {
+  navigation.search = '?campus=all';
+  const view = render(<DraftView />);
+  fireEvent.change(screen.getByLabelText('助理草稿'), { target: { value: '跨校瀏覽未送文字' } });
+  const draftKey = scopeStorageKey('alice', null);
+  const storedDraft = sessionStorage.getItem(draftKey);
+  expect(storedDraft).toContain('跨校瀏覽未送文字');
+
+  navigation.search = '?campus=removed&q=topic';
+  view.rerender(<DraftView />);
+  expect(capturedSelection.requestedUnavailable).toBe(true);
+  fireEvent.change(screen.getByLabelText('瀏覽校園'), { target: { value: '' } });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(navigation.replace).toHaveBeenCalledOnce();
+  const destination = new URL(navigation.replace.mock.calls[0][0], 'https://campus.test');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ campus: 'all', q: 'topic' });
+  view.rerender(<DraftView />);
+  expect(capturedSelection.requestedUnavailable).toBe(false);
+  expect((screen.getByLabelText('助理草稿') as HTMLInputElement).value).toBe('跨校瀏覽未送文字');
+  expect(sessionStorage.getItem(draftKey)).toBe(storedDraft);
+
+  fireEvent.change(screen.getByLabelText('瀏覽校園'), { target: { value: 'school-b' } });
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(navigation.replace).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: '保留在原校' }));
+  expect(sessionStorage.getItem(draftKey)).toBe(storedDraft);
+  fireEvent.change(screen.getByLabelText('瀏覽校園'), { target: { value: 'school-b' } });
+  fireEvent.click(screen.getByRole('button', { name: '捨棄草稿並切換' }));
+  expect(navigation.replace).toHaveBeenCalledTimes(2);
+  expect(capturedSelection.selectedSchoolId).toBe('school-b');
+  expect((screen.getByLabelText('助理草稿') as HTMLInputElement).value).toBe('');
+  expect(sessionStorage.getItem(draftKey)).toBeNull();
+});
 
 it('asks before switching schools when the current campus has an unsaved draft', () => {
   localStorage.setItem(

@@ -15,7 +15,7 @@
 .finder {
   container: service-directory-finder / inline-size;
   display: grid;
-  gap: 8px;
+  gap: 14px;
   min-width: 0;
   font-size: var(--font-body-size);
 }

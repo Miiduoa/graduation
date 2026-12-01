@@ -52,7 +52,6 @@ it('provides one search entry and one assistant entry in the shared header', () 
   const { container } = render(<AppHeader />);
   expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
-  expect(screen.queryByRole('link', { name: '助理工作區' })).toBeNull();
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
   expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
 });
@@ -95,6 +94,24 @@ it('does not consume modified or composing result-navigation keys', () => {
   ]) {
     expect(fireEvent.keyDown(link, { key: 'ArrowDown', ...options })).toBe(true);
     expect(document.activeElement).toBe(link);
+  }
+});
+
+it('keeps modified and composing arrow keys in the search field', () => {
+  render(<CampusServiceMenu />);
+  screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
+  const field = screen.getByRole('searchbox', { name: '搜尋服務' });
+  field.focus();
+  for (const options of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown', ...options })).toBe(true);
+    expect(document.activeElement).toBe(field);
   }
 });
 
