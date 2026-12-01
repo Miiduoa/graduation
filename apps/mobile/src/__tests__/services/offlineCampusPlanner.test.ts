@@ -54,8 +54,8 @@ function plan(
   });
 }
 
-test('prioritizes real deadlines, known course slots, and evidence without a model', () => {
-  const result = plan('今天要先處理什麼？');
+test.each(['今天要先處理什麼？', '我今天有什麼要注意的？'])('prioritizes real deadlines and course slots without a model: %s', question => {
+  const result = plan(question);
   expect(result).toBeTruthy();
   expect(result?.title).toBe('今日優先行動');
   expect(result?.steps[0]).toMatchObject({

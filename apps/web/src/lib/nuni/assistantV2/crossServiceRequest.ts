@@ -1,6 +1,7 @@
 import { isTronClassNavigationTarget } from '../../tronClassAgentIntent';
 import type { AssistantServiceId } from '@campus/shared/src/assistantServices';
 import { parseAssistantCalendarIntent } from '@campus/shared/src/assistantCalendarIntent';
+import { parseClubMembershipRead } from '@campus/shared/src/assistantRoleReadIntent';
 import { parseAssistantWorkSessionIntent, type AssistantWorkSessionIntent } from '@campus/shared/src/assistantWorkSessionIntent';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
 import { publicCourseAssistantSource, type PublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
@@ -264,9 +265,11 @@ export function crossServiceRequest(question: string, now: number, schoolId = ''
     if (/^(?:公車|交通|公車到站|公車站牌|公車站點|到站資訊|公車到站資訊)$/.test(short)) {
       add({ kind: 'transit', label: '查公車資訊', serviceId: 'bus', args: { action: 'campus' } }); continue;
     }
-    if (/^(?:社團|社團目錄|社團動態|已加入的社團)$/.test(short)) {
-      add({ kind: 'clubs', label: /動態/.test(short) ? '查社團動態' : '查社團', serviceId: 'clubs',
-        args: { membership: /目錄/.test(short) ? 'all' : 'joined', feed: /動態/.test(short) } }); continue;
+    const club = parseClubMembershipRead(clause);
+    if (club || /^(?:社團|社團目錄|社團動態|已加入的社團)$/.test(short)) {
+      const args = club ?? { membership: /目錄/.test(short) ? 'all' : 'joined', feed: /動態/.test(short) };
+      const scope = args.membership === 'moderated' ? '我管理的社團' : args.membership === 'joined' ? '我加入的社團' : '社團目錄';
+      add({ kind: 'clubs', label: '查' + scope + (args.feed ? '動態' : ''), serviceId: 'clubs', args }); continue;
     }
     if (/^(?:相關|對應|這些作業的|作業相關的)?教材$/.test(short)) {
       add({ kind: 'materials', label: '找課程教材', serviceId: 'classroom', args: {}, question: clause }); continue;
@@ -290,19 +293,20 @@ export function crossServiceRequest(question: string, now: number, schoolId = ''
     if (services[0] === 'lost-found' && !/^(?:開啟|打開|前往|進入)/.test(short)) return null;
     add({ kind: 'handoff', label: '', serviceId: services[0], args: {} });
   }
-  const singleSourceRead = requested.length === 1 && requested[0].kind === 'read' &&
-    ['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview'].includes(requested[0].tool || '');
+  const singleSourceRead = requested.length === 1 && (requested[0].kind === 'clubs' && !!parseClubMembershipRead(text) ||
+    requested[0].kind === 'read' && ['get_campus_announcements', 'get_campus_events', 'get_lost_found', 'get_campus_map', 'get_public_social', 'get_school_info', 'get_library_catalog', 'get_teaching_overview', 'get_merchant_overview'].includes(requested[0].tool || ''));
   const singleWorkSession = requested.length === 1 && Boolean(requested[0].workSession);
   if ((!singleSourceRead && !singleWorkSession && requested.length < 2) || requested.length > 12 || (!singleSourceRead && !singleWorkSession &&
       new Set(requested.map(op => op.workSession ? op.kind + ':' + op.workSession.title + ':' + JSON.stringify(op.args)
-        : op.kind === 'public-course' || op.tool === 'get_campus_map' || op.tool === 'get_school_info' ? op.kind + ':' + op.tool + ':' + JSON.stringify(op.args)
+        : op.kind === 'clubs' || op.kind === 'public-course' || op.tool === 'get_campus_map' || op.tool === 'get_school_info' || op.tool === 'get_teaching_overview' ? op.kind + ':' + op.tool + ':' + JSON.stringify(op.args)
         : op.kind === 'read' ? op.tool : op.kind + ':' + op.serviceId)).size < 2)) return null;
   const operations: CrossServiceOperation[] = [];
   let serial = requested.length;
-  const prerequisite = (tool: string, args: Obj, label: string, serviceId: AssistantServiceId) => {
-    const previous = operations.find(op => op.tool === tool && JSON.stringify(op.args) === JSON.stringify(args));
+  const prerequisite = (tool: string, args: Obj, label: string, serviceId: AssistantServiceId, dependsOn: string[] = []) => {
+    const previous = operations.find(op => op.tool === tool && JSON.stringify(op.args) === JSON.stringify(args) &&
+      op.dependsOn.length === dependsOn.length && dependsOn.every(id => op.dependsOn.includes(id)));
     if (previous) return previous;
-    const operation: CrossServiceOperation = { id: 'task-' + (++serial), kind: 'read', tool, args, label, serviceId, dependsOn: [] };
+    const operation: CrossServiceOperation = { id: 'task-' + (++serial), kind: 'read', tool, args, label, serviceId, dependsOn };
     operations.push(operation);
     return operation;
   };
@@ -317,8 +321,11 @@ export function crossServiceRequest(question: string, now: number, schoolId = ''
           : work.profileId === 'club' ? source.kind === 'clubs' : false);
       for (const source of sources)
         if (!operations.some(previous => previous.id === source.id)) operations.push(source);
-      const schedule = prerequisite('get_schedule', { from: work.date, to: work.date }, '核對安排當日課表', 'timetable');
-      const calendar = prerequisite('get_calendar', { from: work.date, to: work.date }, '核對安排當日行程', 'calendar');
+      // Check the requested grading queue or club membership before reading personal time.
+      const requiredWorkSources = sources.filter(source => source.kind === 'clubs' ? source.args.membership !== 'all'
+        : source.args.reviewQueue === true && ['批改', '批改作業'].includes(work.title)).map(source => source.id);
+      const schedule = prerequisite('get_schedule', { from: work.date, to: work.date }, '核對安排當日課表', 'timetable', requiredWorkSources);
+      const calendar = prerequisite('get_calendar', { from: work.date, to: work.date }, '核對安排當日行程', 'calendar', requiredWorkSources);
       const dependencies = [...sources.map(source => source.id), schedule.id, calendar.id];
       if (operation.kind === 'free-time') operation.dependsOn = dependencies;
       else {
