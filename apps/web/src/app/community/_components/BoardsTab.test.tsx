@@ -289,8 +289,10 @@ it.each(['close', 'escape'] as const)('keeps an unconfirmed result blocked after
   await within(dialog).findByText(/尚未確認是否建立/);
   if (method === 'close') fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
   else fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新讀取並檢視清單' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新讀取並檢視清單' }));
+  });
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
   const trigger = screen.getByRole('button', { name: /建立看板/ });
   expect((trigger as HTMLButtonElement).disabled).toBe(true);
@@ -437,9 +439,9 @@ it('keeps recovery focus when a late rejection replaces the focused reload actio
   const dialog = await openCreate();
   fireEvent.click(within(dialog).getByRole('button', { name: '建立' }));
   fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新讀取看板' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新讀取看板' })));
   await act(async () => pending.reject({ code: 'permission-denied' }));
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新確認權限' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新確認權限' })));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 

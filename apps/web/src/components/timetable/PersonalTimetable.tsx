@@ -5,7 +5,7 @@ import { withClassExceptions } from '@campus/shared';
 import { ClassExceptions } from './ClassExceptions';
 import { manualClassRecords } from '@campus/shared';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
@@ -246,19 +246,34 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
   const editorOpen = editing !== null;
   // Wait for the editor to release focus and the saved course to become interactive.
   // A save may commit the new course and close the editor in separate renders.
-  useEffect(() => {
+  // Layout timing is required: modal cleanup restores the empty-state opener (or
+  // body once it unmounts) before a passive effect would run.
+  useLayoutEffect(() => {
     const request = focusAfterCommit.current;
     if (editorOpen || busy || !request) return;
+    if (!activeRef.current) {
+      focusAfterCommit.current = null;
+      return;
+    }
+    let target: HTMLElement | undefined;
+    switch (request.kind) {
+      case 'course':
+        target = Array.from(
+          workspaceRef.current?.querySelectorAll<HTMLElement>('[data-course-focus-id]') ?? [],
+        ).find((element) => element.dataset.courseFocusId === request.id);
+        break;
+      case 'add':
+        target = addCourseRef.current ?? undefined;
+        break;
+      default: {
+        const _exhaustive: never = request;
+        return _exhaustive;
+      }
+    }
+    if (!target?.isConnected) return;
     focusAfterCommit.current = null;
-    if (!activeRef.current) return;
-    const savedCourse =
-      request.kind === 'course'
-        ? Array.from(
-            workspaceRef.current?.querySelectorAll<HTMLElement>('[data-course-focus-id]') ?? [],
-          ).find((element) => element.dataset.courseFocusId === request.id)
-        : undefined;
-    (savedCourse ?? addCourseRef.current)?.focus();
-  }, [editorOpen, busy]);
+    target.focus();
+  }, [editorOpen, busy, timetable, view, day]);
   const [notice, setNotice] = useState('');
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [drafts, setDrafts] = useState<ImportDraft[]>([]);
