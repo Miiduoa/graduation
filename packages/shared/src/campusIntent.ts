@@ -102,16 +102,48 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
   // An independent borrowing or renewal request is still a library service
   // even when another clause asks for physical directions.
   const englishLibraryService = /\b(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?\b/;
-  const independentLibraryService = locationQuestion && (
-    physicalServicePhrase.split(clauseBoundary).some(clause =>
-      !chineseLocation.test(clause) && /借書|續借|還書/.test(clause),
-    ) || normalized.split(clauseBoundary).some(clause =>
-      !hasEnglishLocation(clause) && englishLibraryService.test(clause),
-    )
+  const chineseLibraryAction = /借書|續借|還書/;
+  const explicitlyNegative = (clause: string) =>
+    /(?:不要|不想|不用|不需要|不必|別|取消)(?:再|幫我|去|辦理){0,3}(?:借書|續借|還書)/.test(clause.replace(/\s+/g, '')) ||
+    /\b(?:don't|do not|won't|will not|never|no need to|not (?:wanting|going) to|(?:don't|do not) (?:want|need) to|cancel)\s+(?:borrow|renew|return)\b/.test(clause);
+  const cancelled = (clause: string) => /^(?:not really|never mind|nevermind|forget it|cancel that|算了|不用了|取消|不要了)$/.test(clause);
+  // Preserve conjunction versus contrast boundaries: a bare coordinated action
+  // inherits an explicit negative request, but a new affirmative request does not.
+  const joinedParts = normalized.split(/([，。！？、；,.!?;]|以及|並且|而且|但是|不過|\b(?:and(?: also)?|as well as|but|however)\b)/);
+  const joinedLibraryClauses: string[] = [];
+  const inheritedNegation: boolean[] = [];
+  let previousNegative = false;
+  for (let index = 0; index < joinedParts.length; index += 2) {
+    const clause = joinedParts[index].trim();
+    if (!clause) continue;
+    const separator = joinedParts[index - 1] || '';
+    const conjunction = /^(?:以及|並且|而且|and(?: also)?|as well as)$/.test(separator);
+    const bareAction = /^(?:借書|續借|還書)(?:嗎|呢|吧|謝謝)?$/.test(clause.replace(/\s+/g, '')) || /^(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?(?: (?:please|today|tomorrow))?$/.test(clause);
+    const inherited = previousNegative && conjunction && bareAction;
+    joinedLibraryClauses.push(clause);
+    inheritedNegation.push(inherited);
+    previousNegative = explicitlyNegative(clause) || inherited;
+  }
+  const positiveClause = (clause: string, index: number, clauses: string[]) => !explicitlyNegative(clause) && !cancelled(clauses[index + 1] || '');
+  const standaloneLibraryAction = (clause: string) =>
+    /^(?:(?:我)?(?:想|要|想要|需要|可以|能不能|還想|還要)|請(?:幫我)?|麻煩(?:幫我)?)?(?:借書|續借|還書)(?:嗎|呢|吧|謝謝)?$/.test(clause.replace(/\s+/g, '')) ||
+    /^(?:(?:i (?:want|need|would like) to|can i|could i|please(?: help me)?|(?:can|could) you help me) )?(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?(?: (?:please|today|tomorrow))?$/.test(clause);
+  const joinedLibraryService = locationQuestion && joinedLibraryClauses.some(clause => {
+    const compact = clause.replace(/\s+/g, '');
+    return (chineseLocation.test(compact) && /教室|校園|大樓|宿舍|寢室|餐廳|食堂/.test(compact)) ||
+      (hasEnglishLocation(clause) && /\b(?:classrooms?|campus buildings?|cafeterias?|dormitory|dormitories|dorms?)\b/.test(clause));
+  }) && joinedLibraryClauses.some((clause, index, clauses) => standaloneLibraryAction(clause) && positiveClause(clause, index, clauses) && !inheritedNegation[index]);
+  const independentLibraryService = locationQuestion && normalized.split(clauseBoundary).map(clause => clause.trim()).filter(Boolean).some((clause, index, clauses) =>
+    positiveClause(clause, index, clauses) &&
+    ((!chineseLocation.test(clause.replace(/\s+/g, '')) && chineseLibraryAction.test(clause.replace(/\s+/g, ''))) ||
+      (!hasEnglishLocation(clause) && englishLibraryService.test(clause)))
   );
-  if (!locationQuestion || englishLibraryCatalog || chineseLibraryLookup || independentLibraryService) {
-    match(/借書|續借|還書|館藏|找書|圖書館/, '/library', /\blibrary\b/);
-    if (englishLibraryService.test(normalized) && !result.includes('/library')) result.push('/library');
+  const libraryMention = (clause: string) => /借書|續借|還書|館藏|找書|圖書館/.test(clause.replace(/\s+/g, '')) || /\blibrary\b/.test(clause) || englishLibraryService.test(clause);
+  const directLibraryService = !locationQuestion && joinedLibraryClauses.some((clause, index, clauses) =>
+    libraryMention(clause) && positiveClause(clause, index, clauses) && !inheritedNegation[index]
+  );
+  if (directLibraryService || (locationQuestion && (englishLibraryCatalog || chineseLibraryLookup || independentLibraryService || joinedLibraryService))) {
+    result.push('/library');
   }
   match(/分數|成績|評分|學期成績/, '/grades');
   match(/學分|畢業門檻|畢業條件/, '/credit-planner');
