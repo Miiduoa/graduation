@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { readSavedExport, buildAuditReport } from './audit-providence-osm.mjs';
+import { readSavedExport, buildAuditReport, formatOsmiumWayIds } from './audit-providence-osm.mjs';
 
 async function withFile(bytes, run) {
   const dir = await mkdtemp(join(tmpdir(), 'pu-osm-audit-'));
@@ -60,6 +60,14 @@ test('reports missing candidates without asserting provenance or freshness', () 
   assert.equal('buildings' in report, false);
 });
 
+test('formats a bounded, unique way whitelist for osmium getid', () => {
+  assert.equal(formatOsmiumWayIds([255784049, 255784268]), 'w255784049\nw255784268\n');
+  for (const invalid of [[], [1, 1], [0], [-1], [1.5], ['1'], [NaN],
+    [Number.MAX_SAFE_INTEGER + 1], Array.from({ length: 129 }, (_, i) => i + 1)]) {
+    assert.throws(() => formatOsmiumWayIds(invalid), /whitelist/);
+  }
+});
+
 test('CLI integration uses the real application validator on synthetic geometry', async () => {
   // Same synthetic ring as providenceFootprints.test.ts, not surveyed geometry.
   const nodes = [
@@ -68,9 +76,16 @@ test('CLI integration uses the real application validator on synthetic geometry'
   ].map(([lon, lat], i) => ({ type: 'node', id: i + 1, lon, lat }));
   const way = { type: 'way', id: 255784049, nodes: [1, 2, 3, 4, 1], tags: { building: 'yes' } };
   const cli = fileURLToPath(new URL('./audit-providence-osm.mjs', import.meta.url));
+  const wayIds = execFileSync(process.execPath, [cli, '--way-ids'], { encoding: 'utf8' });
+  assert.match(wayIds, /^(?:w[1-9][0-9]*\n)+$/);
+  const candidateIds = wayIds.trimEnd().split('\n').map((line) => Number(line.slice(1)));
+  assert.equal(candidateIds.length, new Set(candidateIds).size);
+  assert.ok(candidateIds.includes(255784049));
   await withFile(JSON.stringify({ elements: [...nodes, way] }), async (filename) => {
     const report = JSON.parse(execFileSync(process.execPath, [cli, filename], { encoding: 'utf8' }));
     assert.equal(report.acceptedCount, 1);
+    assert.equal(report.candidateWayCount, candidateIds.length);
+    assert.deepEqual(report.missingWayIds, candidateIds.filter((id) => id !== 255784049));
     assert.equal(report.footprints[0].poiId, 'pu-library');
     assert.equal(report.footprints[0].heightBasis, 'illustrative');
     assert.equal(report.sourceAuthenticated, false);
