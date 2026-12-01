@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
 
@@ -19,7 +19,8 @@ jest.mock('../state/notifications', () => ({
   useOptionalNotifications: () => ({ unreadCount: 0 }),
 }));
 jest.mock('../components/HeaderDrawer', () => ({ headerDrawer: { open: jest.fn() } }));
-jest.mock('../ui/aiFirst', () => ({ AIScreen: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 const navigation = {
   navigate: jest.fn(),
@@ -106,4 +107,21 @@ test('a direct service match keeps assistant filters available for the same sear
   fireEvent.press(view.getByRole('button', { name: '全部用法' }));
   expect(view.getByText('出門前，看看公車')).toBeTruthy();
   expect(view.getByLabelText('搜尋校園服務與 nuni 用法').props.value).toBe('公車');
+});
+
+test('the native stack owns the guest heading and top inset while a headerless tab keeps both', () => {
+  const insets = jest.spyOn(require('react-native-safe-area-context'), 'useSafeAreaInsets')
+    .mockReturnValue({ top: 54, right: 0, bottom: 34, left: 0 });
+  try {
+    const view = render(<ExploreScreen navigation={navigation} nativeHeaderShown />);
+    const paddingTop = () => StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingTop;
+    expect(view.queryByRole('header', { name: '探索' })).toBeNull();
+    expect(view.getByTestId('header-avatar-button')).toBeTruthy();
+    expect(paddingTop()).toBe(0);
+    view.rerender(<ExploreScreen navigation={navigation} />);
+    expect(view.getByRole('header', { name: '探索' })).toBeTruthy();
+    expect(paddingTop()).toBe(54);
+  } finally {
+    insets.mockRestore();
+  }
 });

@@ -23,7 +23,9 @@ import { isRouteRegistered, safeNavigate } from '../utils/safeNavigate';
 import { exploreCampusServices, guestCampusServices } from './guestCampusServices';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
-export function ExploreScreen(props: ServiceScreenProps) {
+type ExploreProps = ServiceScreenProps & { nativeHeaderShown?: boolean };
+
+export function ExploreScreen(props: ExploreProps) {
   const auth = useAuth();
   const platform = useOptionalNuniSession();
   const { school, selectionReady } = useSchool();
@@ -36,7 +38,7 @@ export function ExploreScreen(props: ServiceScreenProps) {
   return <ExploreContent key={JSON.stringify([scope, context])} {...props} audience={audience} initialContext={context} />;
 }
 
-function ExploreContent({ navigation, audience, initialContext }: ServiceScreenProps & {
+function ExploreContent({ navigation, audience, initialContext, nativeHeaderShown }: ExploreProps & {
   audience: MobileAssistantAudience;
   initialContext: AssistantWorkContext;
 }) {
@@ -77,11 +79,11 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
     catch { setOpenError('無法開啟網頁，請確認連線後再試。'); }
   };
   return (
-    <AIScreen contentContainerStyle={s.content} testID="explore-screen">
-      <View style={s.masthead}>
+    <AIScreen contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]} testID="explore-screen">
+      <View style={[s.masthead, nativeHeaderShown && s.compactMasthead]}>
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
-            <Text accessibilityRole="header" style={s.title}>探索</Text>
+            {!nativeHeaderShown && <Text accessibilityRole="header" style={s.title}>探索</Text>}
             <Text style={s.lead}>找校園服務，也可以問 nuni。</Text>
           </View>
           <HeaderAvatarButton />
@@ -199,7 +201,9 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
 
 const createStyles = () => StyleSheet.create({
   content: { paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 20 },
+  belowNativeHeader: { paddingTop: 0 },
   masthead: { paddingTop: 24, gap: 16 },
+  compactMasthead: { paddingTop: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titleBlock: { flex: 1, minWidth: 0, gap: 8 },
   title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 34, lineHeight: 42, fontWeight: '700' },
