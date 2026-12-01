@@ -157,9 +157,11 @@ describe('workspace safety', () => {
     fireEvent.change(screen.getByLabelText('課名'), { target: { value: '第一門課' } });
     fireEvent.click(screen.getByRole('button', { name: '儲存' }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(opener.isConnected).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /編輯 第一門課/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(opener.isConnected).toBe(false);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /編輯 第一門課/ }));
+    });
   });
   it.each(['empty', 'partial'])('blocks planning and invitations for a %s own timetable', async (mode) => {
     mocks.load.mockResolvedValue(stored(mode === 'empty' ? [] : [course, { ...course, id: 'pending', day: 0 }]));
