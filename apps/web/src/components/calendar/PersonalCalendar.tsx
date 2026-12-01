@@ -402,28 +402,22 @@ function PersonalCalendarWorkspace({
                 accountId,
                 { cancelled: () => !active },
               )
-            : Promise.resolve([] as CalendarCourseDeadline[]),
+            : Promise.resolve(null),
         ]);
         if (!active) return;
-        if (nuniResult.status === 'fulfilled' && nuniResult.value === 'cancelled') return;
+        const classroom = nuniResult.status === 'fulfilled' ? nuniResult.value : null;
+        if (classroom === 'cancelled') return;
         const lms =
           lmsResult.status === 'fulfilled' && lmsResult.value
             ? calendarDeadlinesFromLmsTasks(lmsResult.value.tasks)
             : [];
-        const classroom =
-          nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled'
-            ? nuniResult.value
-            : [];
-        const lmsOk = lmsResult.status === 'fulfilled';
-        const nuniOk = nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled';
-        if (!lmsOk && !nuniOk) {
-          setDues({ uid: uid ?? null, items: [], status: 'error' });
-          return;
-        }
+        const incomplete =
+          lmsResult.status === 'rejected' || Boolean(lmsResult.value?.tasksError) ||
+          nuniResult.status === 'rejected' || Boolean(classroom?.incomplete);
         setDues({
           uid: uid ?? null,
-          items: mergeCalendarCourseDeadlines(classroom, lms),
-          status: 'ready',
+          items: mergeCalendarCourseDeadlines(classroom?.items ?? [], lms),
+          status: incomplete ? 'error' : 'ready',
         });
       })
       .catch(() => {
@@ -1319,18 +1313,11 @@ function PersonalCalendarWorkspace({
           {paused || ledger.loading ? (
             <p role="status">正在讀取行程…</p>
           ) : ledger.error ? null : !events.length ? (
-            <p className={styles.empty}>
-              {selectedDate
-                ? visibleDues.length
-                  ? '這一天還沒有行程；下方仍可查看作業截止。'
-                  : CALENDAR_DUE_EMPTY_DAY
-                : '這個月還沒有行程。'}
-              {!selectedDate && (
-                <>
-                  按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
-                </>
-              )}
-            </p>
+            !selectedDate && (
+              <p className={styles.empty}>
+                這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
+              </p>
+            )
           ) : calendarView === 'list' || selectedDate ? (
             <ul
               ref={attachMonthList}
@@ -1396,10 +1383,10 @@ function PersonalCalendarWorkspace({
           authLoading ||
           nuniLoading ? (
           <p role="status">正在讀取作業截止…</p>
-        ) : dueStatus === 'error' && visibleDues.length === 0 ? (
+        ) : dueStatus === 'error' ? (
           <>
-            <p className={styles.empty} role="alert">
-              {CALENDAR_DUE_LOAD_ERROR}
+            <p className={styles.empty} role={visibleDues.length ? 'status' : 'alert'}>
+              {visibleDues.length ? '部分課程的截止日期尚未讀到。' : CALENDAR_DUE_LOAD_ERROR}
             </p>
             <button type="button" className="btn" onClick={() => setDueRetry((n) => n + 1)}>
               重試作業
@@ -1410,7 +1397,9 @@ function PersonalCalendarWorkspace({
             {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>
           </p>
-        ) : (
+        ) : null}
+        {signedIn && !authLoading && !nuniLoading &&
+          (dueStatus === 'ready' || dueStatus === 'error') && visibleDues.length > 0 && (
           <ul className={styles.saved} data-testid="calendar-due-list">
             {visibleDues.map((item) => (
               <li key={item.id}>

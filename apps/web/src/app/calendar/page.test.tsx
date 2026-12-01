@@ -38,7 +38,7 @@ vi.mock('@/lib/homeOverview', () => ({
 
 vi.mock('@/lib/calendarCourseDeadlines', async (actual) => ({
   ...(await actual<typeof import('@/lib/calendarCourseDeadlines')>()),
-  loadNuniCalendarDeadlines: vi.fn(async () => []),
+  loadNuniCalendarDeadlines: vi.fn(async () => ({ items: [], incomplete: false })),
 }));
 
 vi.mock('@/components/SiteShell', () => ({

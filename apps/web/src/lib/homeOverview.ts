@@ -85,6 +85,12 @@ export interface HomeData {
 
 const FEEDBACK_LIMIT = 8;
 
+export function isRetryableSchoolRead(failure: unknown): boolean {
+  if (!failure || typeof failure !== 'object' || !('code' in failure)) return false;
+  return ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown']
+    .includes(String(failure.code));
+}
+
 function serverConfirmed({ metadata }: { metadata: SnapshotMetadata }): boolean {
   return metadata?.fromCache === false && metadata.hasPendingWrites === false;
 }
@@ -138,10 +144,18 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
   });
   const tasks: HomeTask[] = [];
   const recentFeedback: HomeFeedback[] = [];
+  let incomplete = false;
+  function skipUnavailableRead(error: unknown) {
+    if (!isRetryableSchoolRead(error)) throw error;
+    incomplete = true;
+    return null;
+  }
   await Promise.all(
     courses.map(async (course) => {
       if (['owner', 'instructor', 'moderator'].includes(course.role)) return;
-      const assignments = await getDocs(collection(db, 'groups', course.id, 'assignments'));
+      const assignments = await getDocs(collection(db, 'groups', course.id, 'assignments'))
+        .catch(skipUnavailableRead);
+      if (!assignments) return;
       await Promise.all(
         assignments.docs.map(async (entry) => {
           const assignment = entry.data();
@@ -152,7 +166,9 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
           const title = String(assignment.title ?? '未命名作業');
           const submission = await getDoc(
             doc(db, 'groups', course.id, 'assignments', entry.id, 'submissions', uid),
-          );
+          ).catch(skipUnavailableRead);
+          // An unread submission could already have been handed in.
+          if (!submission) return;
           if (submission.exists()) {
             const row = submission.data();
             const submittedAt = dateString(row.submittedAt);
@@ -199,6 +215,7 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
   return {
     courses,
     tasks,
+    ...(incomplete ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
     recentFeedback: sortFeedback(recentFeedback),
     unreadCount: courses.reduce((sum, course) => sum + course.unreadCount, 0),
   };

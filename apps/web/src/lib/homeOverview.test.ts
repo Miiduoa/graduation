@@ -239,3 +239,38 @@ it('does not turn a permission failure into a successful empty page', async () =
   vi.mocked(getDocs).mockRejectedValue(new Error('permission-denied'));
   await expect(loadHomeData('alice')).rejects.toThrow('permission-denied');
 });
+
+it('retains confirmed siblings when a course and one submission are temporarily unavailable', async () => {
+  const snapshot = (...docs: ReturnType<typeof entry>[]) => ({ metadata: confirmed, docs }) as never;
+  const temporary = Object.assign(new Error('offline'), { code: 'unavailable' });
+  vi.mocked(getDocs).mockImplementation(async (ref) => {
+    if (String(ref) === 'users/alice/groups') {
+      const course = { type: 'course', status: 'active', schoolId: 'pu' };
+      return snapshot(entry('c1', course), entry('c2', course));
+    }
+    if (String(ref) === 'groups/c2/assignments') throw temporary;
+    return snapshot(entry('ready', {}), entry('unknown', {}), entry('submitted', {}));
+  });
+  vi.mocked(getDoc).mockImplementation(async (ref) => {
+    if (String(ref).includes('/unknown/')) throw temporary;
+    return {
+      metadata: confirmed,
+      exists: () => String(ref).includes('/submitted/'),
+      data: () => ({ submittedAt: '2026-10-01', gradePublished: true, gradeScore: 0 }),
+    } as never;
+  });
+  const home = await loadHomeData('alice');
+  expect(home.courses.map((course) => course.id)).toEqual(['c1', 'c2']);
+  expect(home.tasks.map((task) => task.id)).toEqual(['ready']);
+  expect(home.recentFeedback?.map((item) => item.id)).toEqual(['submitted']);
+  expect(home.tasksError).toBeTruthy();
+});
+
+it('propagates revoked access to a submission instead of returning partial results', async () => {
+  vi.mocked(getDocs)
+    .mockResolvedValueOnce({ metadata: confirmed, docs: [entry('c1', { type: 'course', status: 'active' })] } as never)
+    .mockResolvedValueOnce({ metadata: confirmed, docs: [entry('hw', {})] } as never);
+  const revoked = Object.assign(new Error('revoked'), { code: 'permission-denied' });
+  vi.mocked(getDoc).mockRejectedValueOnce(revoked);
+  await expect(loadHomeData('alice')).rejects.toBe(revoked);
+});

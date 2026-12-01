@@ -23,6 +23,8 @@ export type CalendarCourseDeadline = CalendarDueItem & {
   sourceLabel: string;
 };
 
+type DeadlineRead = { items: CalendarCourseDeadline[]; incomplete: boolean };
+
 type Classes = Pick<ReturnType<typeof createNuniClasses>, 'list' | 'assignments' | 'quizzes'>;
 
 const COURSE_CONCURRENCY = 3;
@@ -168,34 +170,23 @@ export function calendarCourseDeadlinesInMonth(
 async function readCourseDeadlines(
   classes: Classes,
   course: NuniWorkspace,
-): Promise<CalendarCourseDeadline[]> {
+): Promise<DeadlineRead> {
+  let incomplete = false;
+  function unavailable(error: unknown): never[] {
+    if (error instanceof NuniError) {
+      if (error.status === 401 || error.code === 'SESSION_CHANGED' || error.code === 'INVALID_RESPONSE') {
+        throw error;
+      }
+      if (error.status === 403 || error.status === 404) return [];
+    }
+    incomplete = true;
+    return [];
+  }
   const [assignments, quizzes] = await Promise.all([
-    classes.assignments(course.id).catch((error: unknown) => {
-      if (
-        error instanceof NuniError &&
-        (error.status === 401 || error.code === 'SESSION_CHANGED' || error.code === 'INVALID_RESPONSE')
-      ) {
-        throw error;
-      }
-      if (error instanceof NuniError && (error.status === 403 || error.status === 404)) {
-        return [] as NuniAssignment[];
-      }
-      return [] as NuniAssignment[];
-    }),
-    classes.quizzes(course.id).catch((error: unknown) => {
-      if (
-        error instanceof NuniError &&
-        (error.status === 401 || error.code === 'SESSION_CHANGED' || error.code === 'INVALID_RESPONSE')
-      ) {
-        throw error;
-      }
-      if (error instanceof NuniError && (error.status === 403 || error.status === 404)) {
-        return [] as NuniQuiz[];
-      }
-      return [] as NuniQuiz[];
-    }),
+    classes.assignments(course.id).catch(unavailable),
+    classes.quizzes(course.id).catch(unavailable),
   ]);
-  return [
+  const items = [
     ...assignments.flatMap((item) => {
       const row = fromNuniAssignment(course, item);
       return row ? [row] : [];
@@ -205,6 +196,7 @@ async function readCourseDeadlines(
       return row ? [row] : [];
     }),
   ];
+  return { items, incomplete };
 }
 
 /** Loads dated nuni /classroom assignments for studying or teaching memberships. */
@@ -212,13 +204,13 @@ export async function loadNuniCalendarDeadlines(
   transport: NuniTransport,
   platformAccountId: string,
   fence?: { cancelled(): boolean },
-): Promise<CalendarCourseDeadline[] | 'cancelled'> {
+): Promise<DeadlineRead | 'cancelled'> {
   if (fence?.cancelled()) return 'cancelled';
   const classes = createNuniClasses(transport, platformAccountId);
   const memberships = await classes.list();
   if (fence?.cancelled()) return 'cancelled';
   const courses = memberships.filter(isRelevantMembership);
-  const results: CalendarCourseDeadline[][] = new Array(courses.length);
+  const results: DeadlineRead[] = [];
   let next = 0;
 
   async function worker() {
@@ -234,5 +226,8 @@ export async function loadNuniCalendarDeadlines(
     ),
   );
   if (fence?.cancelled()) return 'cancelled';
-  return sortDeadlines(results.flat());
+  return {
+    items: sortDeadlines(results.flatMap((result) => result.items)),
+    incomplete: results.some((result) => result.incomplete),
+  };
 }

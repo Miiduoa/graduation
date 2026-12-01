@@ -27,6 +27,7 @@ const context = vi.hoisted(() => {
   type HomeDataRow = {
     courses: { id: string; name: string; role: string; unreadCount: number }[];
     tasks: HomeTaskRow[];
+    tasksError?: string;
     unreadCount: number;
   };
   type DeadlineRow = {
@@ -55,7 +56,7 @@ const context = vi.hoisted(() => {
         transport: unknown,
         platformAccountId: string,
         fence?: { cancelled(): boolean },
-      ) => Promise<DeadlineRow[]>
+      ) => Promise<{ items: DeadlineRow[]; incomplete: boolean }>
     >,
   };
 });
@@ -116,7 +117,7 @@ beforeEach(() => {
   context.user = null;
   context.nuni = null;
   context.loadHomeData.mockReset().mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
-  context.loadNuniCalendarDeadlines.mockReset().mockResolvedValue([]);
+  context.loadNuniCalendarDeadlines.mockReset().mockResolvedValue({ items: [], incomplete: false });
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
     value: { request: (_key: string, fn: () => unknown) => Promise.resolve().then(fn) },
@@ -544,18 +545,21 @@ it('顯示 nuni 課程作業截止，標示來源並連到 classroom 作業', as
     ],
     unreadCount: 0,
   });
-  context.loadNuniCalendarDeadlines.mockResolvedValue([
-    {
-      id: `${courseId}:${assignmentId}`,
-      title: '專題一',
-      courseName: '資料庫',
-      courseId,
-      dueDate: '2026-10-22',
-      href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  context.loadNuniCalendarDeadlines.mockResolvedValue({
+    incomplete: false,
+    items: [
+      {
+        id: `${courseId}:${assignmentId}`,
+        title: '專題一',
+        courseName: '資料庫',
+        courseId,
+        dueDate: '2026-10-22',
+        href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
   renderCalendar();
   const due = await screen.findByTestId('calendar-due-list');
   expect(within(due).getByText('專題一')).toBeTruthy();
@@ -584,23 +588,42 @@ it('LMS 失敗時仍顯示 nuni 作業截止', async () => {
     loading: false,
   };
   context.loadHomeData.mockRejectedValue(new Error('lms down'));
-  context.loadNuniCalendarDeadlines.mockResolvedValue([
-    {
-      id: `${courseId}:${assignmentId}`,
-      title: '專題一',
-      courseName: '資料庫',
-      courseId,
-      dueDate: '2026-10-22',
-      href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  context.loadNuniCalendarDeadlines.mockResolvedValue({
+    incomplete: false,
+    items: [
+      {
+        id: `${courseId}:${assignmentId}`,
+        title: '專題一',
+        courseName: '資料庫',
+        courseId,
+        dueDate: '2026-10-22',
+        href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
   renderCalendar();
   const due = await screen.findByTestId('calendar-due-list');
   expect(within(due).getByText('專題一')).toBeTruthy();
   expect(within(due).getByText(/nuni 課程/)).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: '重試作業' })).toBeTruthy();
+});
+
+it('offers retry when the only signed-in source is incomplete and clears the warning after recovery', async () => {
+  context.user = { uid: 'alice' };
+  context.loadHomeData.mockResolvedValueOnce({
+    courses: [], tasks: [], tasksError: '部分課業紀錄暫時讀不到', unreadCount: 0,
+  });
+  renderCalendar();
+  const due = within(await screen.findByTestId('calendar-due'));
+  const retry = await due.findByRole('button', { name: '重試作業' });
+  expect(due.getByRole('alert')).toBeTruthy();
+  fireEvent.click(retry);
+  await waitFor(() => expect(context.loadHomeData).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(due.queryByRole('alert')).toBeNull());
+  expect(due.queryByRole('button', { name: '重試作業' })).toBeNull();
 });
 
 it('nuni 失敗時仍顯示 LMS 作業截止', async () => {

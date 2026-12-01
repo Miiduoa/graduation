@@ -15,7 +15,7 @@ export const CALENDAR_DUE_TITLE = '作業截止';
 export const CALENDAR_DUE_UNSIGNED =
   '登入後，行事曆會一併顯示已加入課程的作業截止日期，與手機版相同。';
 export const CALENDAR_DUE_EMPTY = '這段期間沒有作業截止。';
-export const CALENDAR_DUE_EMPTY_DAY = '這天沒有校園活動或作業截止。';
+export const CALENDAR_DUE_EMPTY_DAY = '這天沒有作業截止。';
 export const CALENDAR_DUE_LOAD_ERROR = '目前無法確認已加入課程的作業截止日期。';
 export const TODAY_NOTIFY_TITLE = '未讀通知';
 export const TODAY_NOTIFY_UNSIGNED = '登入後，這裡會摘要尚未讀取的通知。';
