@@ -20,7 +20,7 @@ import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shar
 import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
-import { isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
+import { isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, subscribeProvidenceReferenceAvailability, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import styles from './CampusSpatialExplorer.module.css';
@@ -1408,10 +1408,10 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const source = place ? providencePlaceSourceUrl(school, place) : null;
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
+  const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
   const referenceEligible = school === 'pu' && !model.unavailableReason && hasOutlineCandidate &&
-    !deferOutlinesForSaveData && footprintStatus === 'unavailable' && isProvidenceReferenceAvailable();
-  const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' &&
-    Date.now() < referenceState.expiresAt ? referenceState : null;
+    !deferOutlinesForSaveData && footprintStatus === 'unavailable' && referenceWindowOpen;
+  const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
   const visibleFootprints = useMemo(() => {
     if (school !== 'pu' || (footprintStatus !== 'ready' && !historicalReference) || model.unavailableReason) {
       return NO_VISIBLE_FOOTPRINTS;
@@ -1925,7 +1925,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // Historical data is explicitly requested, never written to the live cache,
   // and never used to reset the Overpass cooldown or claim a fresh snapshot.
   useEffect(() => {
-    if (!referenceEligible) {
+    if (!referenceEligible || !isProvidenceReferenceAvailable()) {
       setReferenceAttempt(0);
       setReferenceState(null);
       return;
@@ -2060,7 +2060,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
                   {referenceEligible && !historicalReference && <>
                     <button className={styles.retryFootprints} type="button" disabled={referenceState === 'loading'}
-                      onClick={() => setReferenceAttempt((value) => value + 1)}>查看有日期的建築外框參考</button>
+                      onClick={() => {
+                        if (isProvidenceReferenceAvailable()) setReferenceAttempt((value) => value + 1);
+                      }}>查看有日期的建築外框參考</button>
                     {referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
                     {referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
                   </>}
