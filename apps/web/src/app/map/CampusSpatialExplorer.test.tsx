@@ -4844,7 +4844,7 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it('offers dated outlines only on explicit request during live OSM cooldown and removes them on suspension', async () => {
+it.each(['pagehide', 'expiry-focus'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -4882,7 +4882,13 @@ it('offers dated outlines only on explicit request during live OSM cooldown and 
     expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
     expect(retry.hasAttribute('disabled')).toBe(true);
     expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-    fireEvent(window, new Event('pagehide'));
+    if (reason === 'expiry-focus') {
+      dateSpy.mockReturnValue(Date.parse('2026-12-08T00:00:00Z'));
+      fireEvent(window, new Event('focus'));
+      expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    } else {
+      fireEvent(window, new Event('pagehide'));
+    }
     expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
     expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
