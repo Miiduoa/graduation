@@ -4244,6 +4244,20 @@ it('reflects gesture camera changes in accessible bounded controls without reloa
   expect(scene.create).toHaveBeenCalledTimes(1);
 });
 
+it('restores north and normal scale in one action while retaining the selected place', async () => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = await open();
+  const changed = scene.create.mock.calls[0][2].onCameraChange;
+  act(() => changed({ bearing: 359.8, zoom: 1.5 }));
+  expect(within(dialog).getByText('視角方位 0° · 縮放 150%')).toBeTruthy();
+  expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 359.8, zoom: 1.5 }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '北向 100%' }));
+  expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 0, zoom: 1 }));
+  expect(within(dialog).getByText('視角方位 0° · 縮放 100%')).toBeTruthy();
+  expect(within(dialog).getByRole('heading', { name: '本校圖書館' })).toBeTruthy();
+  expect(scene.create).toHaveBeenCalledTimes(1);
+});
+
 it('keeps real place information and navigation available after WebGL failure and permits a retry', async () => {
   scene.create.mockImplementationOnce(() => { throw new Error('WebGL unavailable'); });
   render(<CampusSpatialExplorer school="other-school" locations={places} selected={null} onSelect={vi.fn()} />);
