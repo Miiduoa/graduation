@@ -1,0 +1,52 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GET } from './route';
+import { parseProvidenceFootprintSnapshot } from '@/app/map/providenceFootprints';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('dated Providence outline reference endpoint', () => {
+  it('serves all six original outlines without live requests or a fresh snapshot claim', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const response = GET();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    const body = await response.json();
+    expect(body).toMatchObject({
+      schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+      observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+      atomicSnapshot: false, fieldVerified: false,
+      attributionUrl: 'https://www.openstreetmap.org/copyright',
+      license: 'https://opendatacommons.org/licenses/odbl/1-0/',
+    });
+    expect(body.buildings.map((building: { poiId: string }) => building.poiId)).toEqual([
+      'pu-zhugu', 'pu-library', 'pu-renyuan', 'pu-boduo', 'pu-wenxing', 'pu-siyuan',
+    ]);
+    expect(body.buildings.reduce((n: number, building: { outline: unknown[] }) =>
+      n + building.outline.length, 0)).toBe(64);
+    expect(body.buildings.every((building: { heightBasis: string }) =>
+      building.heightBasis === 'illustrative')).toBe(true);
+    expect(body).not.toHaveProperty('fetchedAt');
+    expect(body).not.toHaveProperty('osmBaseAt');
+    expect(parseProvidenceFootprintSnapshot(body)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2026-11-30T23:59:59.999Z', 410],
+    ['2026-12-01T00:00:00.000Z', 200],
+    ['2026-12-07T23:59:59.999Z', 200],
+    ['2026-12-08T00:00:00.000Z', 410],
+    ['2027-01-01T00:00:00.000Z', 410],
+  ] as const)('enforces the original reference retention at %s', async (time, status) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(time));
+    const response = GET();
+    expect(response.status).toBe(status);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    if (status === 410) expect(await response.json()).not.toHaveProperty('buildings');
+  });
+});
