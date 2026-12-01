@@ -37,12 +37,12 @@ tags:
     timeout: 15000
 - runFlow: ../helpers/select-nthu.yaml
 
-# Keep the tap target clear of the development warning banner at the screen edge.
+# The selected-school control is below the guest map shortcut on the landing page.
 # A cold iOS accessibility swipe can exceed 20s; allow subsequent swipes to run.
 - scrollUntilVisible:
     element:
       id: public-Map
-    direction: DOWN
+    direction: UP
     centerElement: true
     timeout: 60000
 - assertVisible:
