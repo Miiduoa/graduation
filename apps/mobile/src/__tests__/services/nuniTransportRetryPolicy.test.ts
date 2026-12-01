@@ -9,10 +9,21 @@ const unavailable = () => ({
 } as Response);
 
 describe('native nuni transport replay policy', () => {
-  afterEach(() => jest.restoreAllMocks());
+  const originalFetch = Object.getOwnPropertyDescriptor(global, 'fetch');
+  let fetcher: jest.MockedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetcher = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+    global.fetch = fetcher;
+  });
+
+  afterEach(() => {
+    if (originalFetch) Object.defineProperty(global, 'fetch', originalFetch);
+    else Reflect.deleteProperty(global, 'fetch');
+  });
 
   it('does not replay a platform POST after a lost response', async () => {
-    const fetcher = jest.spyOn(global, 'fetch')
+    fetcher
       .mockRejectedValueOnce(new TypeError('connection lost'))
       .mockResolvedValueOnce(success());
     await expect(nuniPlatformRequest('class-workspaces', handle, { title: '課程' })).rejects.toMatchObject({
@@ -22,7 +33,7 @@ describe('native nuni transport replay policy', () => {
   });
 
   it('does not replay a platform PUT after a 503', async () => {
-    const fetcher = jest.spyOn(global, 'fetch')
+    fetcher
       .mockResolvedValueOnce(unavailable())
       .mockResolvedValueOnce(success());
     await expect(nuniPlatformRequest('class-workspaces', handle, {}, undefined, 'PUT')).rejects.toMatchObject({
@@ -32,7 +43,7 @@ describe('native nuni transport replay policy', () => {
   });
 
   it('does not replay a BFF POST after a lost response', async () => {
-    const fetcher = jest.spyOn(global, 'fetch')
+    fetcher
       .mockRejectedValueOnce(new TypeError('connection lost'))
       .mockResolvedValueOnce(success());
     await expect(nuniBffRequest('assistant', handle, { message: '新增行程' })).rejects.toMatchObject({
@@ -42,7 +53,7 @@ describe('native nuni transport replay policy', () => {
   });
 
   it.each(['platform', 'bff'])('retains one retry for a %s read', async (transport) => {
-    const fetcher = jest.spyOn(global, 'fetch')
+    fetcher
       .mockResolvedValueOnce(unavailable())
       .mockResolvedValueOnce(success());
     const read = transport === 'platform' ? nuniPlatformRequest : nuniBffRequest;
@@ -51,7 +62,7 @@ describe('native nuni transport replay policy', () => {
   });
 
   it('retains the exact read-only snapshot POST exception', async () => {
-    const fetcher = jest.spyOn(global, 'fetch')
+    fetcher
       .mockRejectedValueOnce(new TypeError('connection lost'))
       .mockResolvedValueOnce(success());
     await expect(nuniPlatformRequest('personal-imports/read', handle, { schoolId: 'pu' })).resolves.toEqual({
