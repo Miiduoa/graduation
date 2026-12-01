@@ -9,19 +9,17 @@
 .header {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 0;
-  padding-block: 4px 14px;
+  gap: 4px 18px;
+  padding-block: 0 clamp(12px, 2vw, 20px);
   border-bottom: 1px solid var(--border);
 }
 
 .title {
   margin: 0;
   color: var(--text);
-  font: 600 var(--page-title-size) / 1.2 var(--font-heading);
-  letter-spacing: -0.025em;
+  font: 650 calc(var(--page-title-size) + 0.5rem) / 1.12 var(--font-heading);
+  letter-spacing: -0.04em;
 }
 
 .date,
@@ -35,6 +33,11 @@
 
 .updated {
   font-size: calc(var(--font-body-sm-size) - 0.0625rem);
+}
+
+.date {
+  color: var(--brand);
+  font-weight: 550;
 }
 
 .guestAccess {

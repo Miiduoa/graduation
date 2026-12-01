@@ -952,9 +952,8 @@ async def check_unsigned_today(page, campus='pu'):
     welcome = today.get_by_role('region', name=title, exact=True)
     await expect(welcome).to_be_visible()
     if needs_school:
-        await expect(welcome.get_by_role('link', name='選校園、整理課表', exact=True)).to_have_attribute(
-            'href', '/timetable?campus=all'
-        )
+        await expect(welcome.get_by_role('searchbox', name='搜尋校園', exact=True)).to_be_visible()
+        await expect(welcome.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
         await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_attribute(
             'href', '/life?campus=all'
         )
@@ -1797,7 +1796,25 @@ async def main():
             await goto_path(page, '/?campus=all')
             await check_unsigned_today(page, 'all')
             await no_overflow(page)
-            results.append('unselected-campus home starts with choosing a campus and keeps public services available')
+            picker = page.get_by_role('region', name='選擇課表所屬校園', exact=True)
+            school_search = picker.get_by_role('searchbox', name='搜尋校園', exact=True)
+            await school_search.fill('NTHU')
+            await school_search.press('ArrowDown')
+            school = picker.get_by_role('button', name=re.compile('國立清華大學'))
+            await expect(school).to_be_focused()
+            await school.press('Enter')
+            starter = page.get_by_role('link', name='匯入我的課表', exact=True)
+            await expect(starter).to_be_focused()
+            await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nthu')
+            search = page.get_by_role('searchbox', name='搜尋校園服務', exact=True)
+            await search.fill('失物招領')
+            await search.press('Enter')
+            await page.wait_for_url('**/search?**')
+            assert parse_qs(urlparse(page.url).query) == {
+                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'], 'q': ['失物招領'],
+            }, page.url
+            await expect(page.locator('#service-search')).to_have_value('失物招領')
+            results.append('guest selects a school on the home page and opens the service directory with the original query and campus')
             await goto_path(page, '/?campus=pu')
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')

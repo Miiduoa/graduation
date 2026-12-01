@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES,
@@ -19,7 +19,7 @@ import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { flattenCampusServices, presentCampusService, SERVICE_ACCESS } from '@/lib/campusServices';
+import { flattenCampusServices, presentCampusService, searchCampusServices, SERVICE_ACCESS } from '@/lib/campusServices';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
@@ -146,8 +146,27 @@ export function ExploreExperiences() {
 
   const experiences = filterAssistantExperiences(filters);
   const services = flattenCampusServices(schoolLmsEnabled).map(presentCampusService);
+  const term = filters.query.trim();
+  const experienceDestinations = new Set(experiences.map((item) => getAssistantService(item.serviceId)?.href));
+  const matches = term
+    ? searchCampusServices(term, 'all', schoolLmsEnabled).filter((item) => !experienceDestinations.has(item.href))
+    : [];
+  const directoryHref = campusServiceHref(term ? `/search?${new URLSearchParams({ q: term })}` : '/search', campusSearch);
   const filtering =
-    filters.category !== 'all' || filters.workContext !== 'all' || Boolean(filters.query.trim());
+    filters.category !== 'all' || filters.workContext !== 'all' || Boolean(term);
+
+  function rememberService(event: MouseEvent<HTMLAnchorElement>, row: string) {
+    if (!isCurrentTabNavigationClick(event, event.currentTarget)) return;
+    const back = new URLSearchParams(campusSearch);
+    if (filters.category !== 'all') back.set('category', filters.category);
+    if (filters.workContext !== 'all') back.set('workContext', filters.workContext);
+    if (filters.query) back.set('q', filters.query);
+    visit?.remember({
+      journey: 'life', source: 'explore', serviceHref: row,
+      destination: event.currentTarget.pathname + event.currentTarget.search,
+      returnHref: `/explore${back.size ? `?${back}` : ''}`,
+    });
+  }
 
   useLayoutEffect(() => {
     if (!visit?.restoreRow) return;
@@ -206,7 +225,7 @@ export function ExploreExperiences() {
             </span>
           </label>
         </div>
-        <div className={styles.categories} role="group" aria-label="想做的事">
+        <div className={styles.categories} role="group" aria-label="助理範例分類">
           <button
             type="button"
             aria-pressed={filters.category === 'all'}
@@ -226,9 +245,11 @@ export function ExploreExperiences() {
           ))}
         </div>
         <div className={styles.resultsSummary}>
-          <p role="status">{experiences.length} 個可以開始的起點</p>
-          <Link className={styles.serviceLink} href={campusServiceHref('/search', campusSearch)}>
-            查看所有服務
+          <p role="status">
+            {experiences.length} 個助理範例{matches.length > 0 && ` · ${matches.length} 項相關服務`}
+          </p>
+          <Link className={styles.serviceLink} href={directoryHref}>
+            {term ? '在服務目錄搜尋' : '查看所有服務'}
           </Link>
           {filtering && (
             <button
@@ -244,11 +265,31 @@ export function ExploreExperiences() {
         </div>
       </section>
 
-      {experiences.length === 0 ? (
+      {matches.length > 0 && (
+        <section className={styles.category} aria-labelledby={`${id}-services`}>
+          <div className={styles.categoryHeading}><h2 id={`${id}-services`}>相關服務</h2></div>
+          <ul className={styles.serviceResults}>
+            {matches.slice(0, 4).map((service) => (
+              <li key={service.href}>
+                <Link
+                  href={campusServiceHref(service.href, campusSearch)}
+                  data-experience-return={service.href}
+                  onClick={(event) => rememberService(event, service.href)}
+                >
+                  <strong>{service.name}</strong>
+                  <small>{SERVICE_ACCESS[service.access]}</small>
+                  <p>{service.text}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {experiences.length === 0 && matches.length === 0 ? (
         <section className={styles.empty} aria-labelledby={`${id}-empty`}>
           <h2 id={`${id}-empty`}>換個關鍵字試試看</h2>
           <p>可以試試「課表」「餐廳」或「社團」，也能直接到服務目錄尋找。</p>
-          <Link href={campusServiceHref('/search', campusSearch)}>開啟服務目錄</Link>
         </section>
       ) : (
         ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => {
@@ -261,10 +302,10 @@ export function ExploreExperiences() {
               aria-labelledby={`${id}-${category.id}`}
             >
               <div className={styles.categoryHeading}>
+                <CampusIcon name={categoryIcons[category.id]} size={24} />
                 <h2 id={`${id}-${category.id}`}>{category.label}</h2>
-                <p>{category.description}</p>
               </div>
-              <div className={styles.grid}>
+              <div className={styles.entries}>
                 {items.map((experience) => {
                   const service = getAssistantService(experience.serviceId);
                   const availableService = service
@@ -273,59 +314,44 @@ export function ExploreExperiences() {
                   return (
                     <article
                       key={experience.id}
-                      className={styles.card}
+                      className={styles.entry}
                       aria-labelledby={`${id}-${experience.id}`}
                     >
-                      <div className={styles.cardMeta}>
-                        <span className={styles.icon}>
-                          <CampusIcon name={categoryIcons[category.id]} size={23} />
-                        </span>
-                        <span>
-                          {experience.workContext === 'all'
-                            ? '校園日常'
-                            : getAssistantRoleWorkflow(experience.workContext).label}
-                        </span>
+                      <div className={styles.subject}>
+                        {filters.workContext === 'all' && experience.workContext !== 'all' && (
+                          <span className={styles.context}>{getAssistantRoleWorkflow(experience.workContext).label}</span>
+                        )}
+                        <h3>
+                          <Link
+                            className={styles.tryLink}
+                            href={experienceHref(experience, campusSearch, filters.workContext)}
+                            aria-label={`試著問 nuni：${experience.title}`}
+                            onClick={(event) => {
+                              if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
+                              if (workspace.requestEntry({ prompt: experience.prompt,
+                                workContext: experienceWorkContext(experience, filters.workContext), schoolId: campus.schoolId }))
+                                event.preventDefault();
+                            }}
+                          >
+                            <span id={`${id}-${experience.id}`}>{experience.title}</span>
+                            <CampusIcon name="arrow" size={16} />
+                          </Link>
+                        </h3>
+                        <p className={styles.description}>{experience.description}</p>
                       </div>
-                      <h3 id={`${id}-${experience.id}`}>{experience.title}</h3>
-                      <p className={styles.description}>{experience.description}</p>
-                      <div className={styles.cardActions}>
-                        <Link
-                          className={styles.tryLink}
-                          href={experienceHref(experience, campusSearch, filters.workContext)}
-                          aria-label={`試著問 nuni：${experience.title}`}
-                          onClick={(event) => {
-                            if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
-                            if (workspace.requestEntry({ prompt: experience.prompt,
-                              workContext: experienceWorkContext(experience, filters.workContext), schoolId: campus.schoolId }))
-                              event.preventDefault();
-                          }}
-                        >
-                          試著問 nuni
-                        </Link>
-                        {availableService && (
+                      {availableService && (
+                        <div className={styles.destination}>
                           <Link
                             className={styles.directLink}
                             href={campusServiceHref(availableService.href, campusSearch)}
                             aria-label={`開啟相關服務：${availableService.name}`}
                             data-experience-return={experience.id}
-                            onClick={(event) => {
-                              if (!isCurrentTabNavigationClick(event, event.currentTarget)) return;
-                              const link = event.currentTarget;
-                              const back = new URLSearchParams(campusSearch);
-                              if (filters.category !== 'all') back.set('category', filters.category);
-                              if (filters.workContext !== 'all') back.set('workContext', filters.workContext);
-                              if (filters.query) back.set('q', filters.query);
-                              visit?.remember({ journey: 'life', source: 'explore', serviceHref: experience.id,
-                                destination: link.pathname + link.search,
-                                returnHref: `/explore${back.size ? `?${back}` : ''}` });
-                            }}
+                            onClick={(event) => rememberService(event, experience.id)}
                           >
-                            開啟相關服務
+                            {availableService.name}
                           </Link>
-                        )}
-                      </div>
-                      {availableService && (
-                        <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                          <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                        </div>
                       )}
                     </article>
                   );
@@ -335,9 +361,6 @@ export function ExploreExperiences() {
           );
         })
       )}
-      <p className={styles.footnote}>
-        範例會先放進問題欄，送出前可以修改。需要的資料與權限，會在接續操作時確認。
-      </p>
     </div>
   );
 }
