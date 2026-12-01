@@ -371,7 +371,7 @@ function V2Conversation({
         setStates(actionStates.current);
         setTurns(cards.map((card) => ({ question: '核對先前送出的行程',
           reply: { answer: '已保留原確認內容，這次先查核執行結果。', steps: [], cards: [card],
-            ...(card.sourceBound === 'food-pickup' ? { dataRead: true } : {}) } })));
+            ...(card.sourceBound !== undefined ? { dataRead: true } : {}) } })));
         busy.current = true;
         setPendingAction('reconcile');
         setPending(true);
@@ -1566,7 +1566,7 @@ function V2Conversation({
       }}
       renderPlanRevision={turn => {
         if (turn.reply.campusEventPreview) return null;
-        if (turn.reply.cards.some(card => card.sourceBound === 'food-pickup')) return null;
+        if (turn.reply.cards.some(card => card.sourceBound !== undefined)) return null;
         const source = sourceForTurn(turn);
         return <>
           <AssistantPlanSelection turn={turn} states={states} pending={pending}

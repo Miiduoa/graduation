@@ -1,5 +1,6 @@
 import { operationSignal } from './operation';
 import { cartArgs, foodCardArgs, priceCart } from './food';
+import { parseGradingGuard, verifyGradingGuard, type GradingGuard } from './gradingQueueGuard';
 import { courseworkStudyGuard, verifyCourseworkStudyGuard } from './courseworkStudy';
 import { courseworkRecoveryGuard, courseworkRecoveryId, verifyCourseworkRecoveryCalendar,
   type CourseworkRecoveryGuard } from './courseworkRecovery';
@@ -141,14 +142,16 @@ export function signCard(
   proposalSeq: string = beginProposal(binding, now),
   previousEvent?: Card,
   studyGuard?: CourseworkStudyGuard,
-  sourceGuard?: PublicEventGuard | FoodPickupGuard,
+  sourceGuard?: PublicEventGuard | FoodPickupGuard | GradingGuard,
   recoveryGuard?: CourseworkRecoveryGuard,
   pickupGuard?: FoodPickupGuard,
 ): Card {
   operationSignal()?.throwIfAborted();
   const publicEventGuard = sourceGuard && 'target' in sourceGuard ? sourceGuard : undefined;
+  const gradingGuard = sourceGuard && 'gradingCourses' in sourceGuard ? parseGradingGuard(sourceGuard) : undefined;
+  if (gradingGuard && (tool !== 'propose_personal_event' || studyGuard || recoveryGuard || pickupGuard)) return fail();
   if (studyGuard && tool !== 'propose_personal_event') return fail();
-  if (sourceGuard && !('target' in sourceGuard)) {
+  if (sourceGuard && 'tenantId' in sourceGuard) {
     if (pickupGuard) return fail('CONFIRMATION_INVALID', 409);
     pickupGuard = sourceGuard;
   }
@@ -173,6 +176,7 @@ export function signCard(
     binding: hash(binding),
     tool,
     argsHash: hash(args),
+    ...(gradingGuard ? { gradingGuard } : {}),
     ...(studyGuard ? { studyGuard: courseworkStudyGuard(studyGuard) } : {}),
     ...(publicEventGuard ? { publicEventGuard: parsePublicEventGuard(publicEventGuard) } : {}),
     ...(recoveryGuard ? { recoveryGuard: courseworkRecoveryGuard(recoveryGuard) } : {}),
@@ -194,6 +198,7 @@ export function signCard(
     token: body + '.' + mac(secret, body),
     mutationId,
     schoolId: binding.schoolId,
+    ...(gradingGuard ? { sourceBound: 'grading-queue' as const } : {}),
     ...(pickupGuard ? { sourceBound: 'food-pickup' as const } : {}),
     ...(tool === 'propose_personal_event' ? { coursework: Boolean(studyGuard) } : {}),
     destination:
@@ -271,6 +276,9 @@ function authenticatedCard(binding: Binding, raw: unknown, secret: string, now: 
   const pickupGuard = p.pickupGuard === undefined ? undefined : foodPickupGuard(p.pickupGuard);
   if (pickupGuard && (p.tool !== 'propose_personal_event' || studyGuard || publicEventGuard || recoveryGuard))
     return fail('CONFIRMATION_INVALID', 409);
+  const gradingGuard = p.gradingGuard === undefined ? undefined : parseGradingGuard(p.gradingGuard);
+  if (gradingGuard && (p.tool !== 'propose_personal_event' || studyGuard || publicEventGuard || recoveryGuard || pickupGuard))
+    return fail('CONFIRMATION_INVALID', 409);
   const args =
     p.tool === 'propose_food_order'
       ? foodCardArgs(v.args)
@@ -288,6 +296,7 @@ function authenticatedCard(binding: Binding, raw: unknown, secret: string, now: 
     card: {
       tool: p.tool as Card['tool'],
       args,
+      ...(gradingGuard ? { gradingGuard } : {}),
       ...(studyGuard ? { studyGuard } : {}),
       ...(publicEventGuard ? { publicEventGuard } : {}),
       ...(recoveryGuard ? { recoveryGuard } : {}),
@@ -309,7 +318,7 @@ type VerifiedCard = AuthenticatedCard['card'];
  */
 export function authenticateCourseworkFollowup(binding: Binding, raw: unknown, secret: string, now: number) {
   const { card } = authenticatedCard(binding, raw, secret, now);
-  if (card.tool !== 'propose_personal_event' || card.pickupGuard) return fail('INVALID_INPUT', 422);
+  if (card.tool !== 'propose_personal_event' || card.pickupGuard || card.gradingGuard) return fail('INVALID_INPUT', 422);
   return { mutationId: card.mutationId, iat: card.iat, event: eventArgs(card.args),
     studyGuard: card.studyGuard ? { ...card.studyGuard } : null };
 }
@@ -368,7 +377,7 @@ export function verifyRevokedCalendarPlan(
   const current = liveAuthorization(binding, authenticated[0].payload, now, true);
   const cards = authenticated.map(value => value.card);
   // A generic plan revision must not strip recovery provenance or allocate a new child ID.
-  if (cards.some(card => card.recoveryGuard)) return fail('INVALID_PLAN_REVISION', 409);
+  if (cards.some(card => card.recoveryGuard || card.gradingGuard)) return fail('INVALID_PLAN_REVISION', 409);
   if (cards.length !== current.issued.length ||
       cards.some((card, index) => card.tool !== 'propose_personal_event' || card.publicEventGuard ||
         card.mutationId !== current.issued[index]) ||
@@ -636,6 +645,7 @@ export async function confirm(
       await verifyCourseworkStudyGuard(adapter, binding, p.studyGuard, event, ledger, currentTime());
     if (p.publicEventGuard)
       await verifyPublicEventGuard(adapter, binding, p.publicEventGuard, event, currentTime());
+    if (p.gradingGuard) await verifyGradingGuard(adapter, binding, p.gradingGuard);
     if (p.pickupGuard)
       await verifyFoodPickupGuard(adapter, binding, p.pickupGuard, event, currentTime());
     await requireAssistantPermission(adapter, 'createPersonalEvent');

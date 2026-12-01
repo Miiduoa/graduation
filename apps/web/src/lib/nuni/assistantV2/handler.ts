@@ -18,6 +18,7 @@ import { createAdapter } from './adapter';
 import { directReads } from './directRead';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import { bounded, hash, history, id, object, text, V2Error, type Obj } from './contracts';
+import { hasRoleWorkspaceReader } from './roleWorkspaceReads';
 import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUserMessage } from './groq';
 import { run, safeCode } from './runner';
 import { courseworkStudyTarget } from './courseworkStudy';
@@ -214,8 +215,7 @@ export async function handleV2(request: NextRequest, action: string) {
     // zero-model consent boundary. A task context never manufactures a source.
     const roleGuide = !personalTimetable && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
       typeof raw.question === 'string' ? assistantRoleTaskGuide(profile!.id, raw.question, Date.now(),
-        profile!.id === 'teacher' ? typeof source.adapter.teachingOverview === 'function'
-          : profile!.id === 'merchant' ? typeof source.adapter.merchantOverview === 'function' : false) : null;
+        hasRoleWorkspaceReader(profile!.id, source.adapter)) : null;
     const binding = {
       account: principal.platformAccountId,
       session: sessionContext(session),
@@ -470,6 +470,8 @@ export async function handleV2(request: NextRequest, action: string) {
           ? { message: '這次重查次數已達上限，請稍後再試；已完成的結果仍保留。' }
           : code === 'TASK_RETRY_BUSY'
           ? { message: '仍有一項資料重查正在進行，請等結果回來後再試。' }
+          : code === 'GRADING_QUEUE_CHANGED'
+          ? { message: '課程版本或待批狀態已變更，請重新查詢待批作業後安排時間。' }
           : code === 'EVENT_START_PASSED'
           ? { message: '這個時段已經開始，請重新安排時間。' }
           : CAMPUS_EVENT_MESSAGES[code] ? { message: CAMPUS_EVENT_MESSAGES[code] }
