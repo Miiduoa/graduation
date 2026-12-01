@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import { parseProvidenceHistoricalReference } from '@/app/map/providenceHistoricalReference';
-import { parseProvidenceFootprintSnapshot } from '@/app/map/providenceFootprints';
+import { parseProvidenceFootprintResponse, parseProvidenceFootprintSnapshot } from '@/app/map/providenceFootprints';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -101,6 +101,28 @@ describe('client historical outline contract', () => {
       [{ ...first, outline: first.outline.slice(0, -1) }, ...rest],
     ]) {
       expect(parseProvidenceHistoricalReference({ ...body, buildings }, now)).toBeNull();
+    }
+  });
+
+  it('rejects altered ordered coordinates even when the general geometry parser accepts them', async () => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const body = await GET().json();
+    expect(parseProvidenceHistoricalReference(body, now)?.buildings).toHaveLength(6);
+    for (const [index, building] of body.buildings.entries()) {
+      const outline = building.outline as Array<[number, number]>;
+      const moved = outline.map(([lon, lat]) => [lon + 0.0000001, lat]);
+      const rotated = [...outline.slice(1), outline[0]];
+      const reversed = [...outline].reverse();
+      for (const altered of [moved, rotated, reversed]) {
+        const buildings = body.buildings.map((candidate: { poiId: string }, position: number) =>
+          position === index ? { ...candidate, outline: altered } : candidate);
+        const modified = { ...body, buildings };
+        // The live geometry validator permits a valid alternative polygon;
+        // a dated reference must retain the exact original node sequence.
+        expect(parseProvidenceFootprintResponse(modified)).toHaveLength(6);
+        expect(parseProvidenceHistoricalReference(modified, now)).toBeNull();
+      }
     }
   });
 });
