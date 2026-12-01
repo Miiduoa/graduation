@@ -40,6 +40,8 @@ Next 與 Firebase emulators 固定監聽 `127.0.0.1`。若 `TEST_HOST` 或 `HOST
 
 同源 rewrite 僅提供 Auth SDK 的密碼登入、帳號查詢、token refresh，以及 Firestore SDK 通道；不提供 Auth 管理 API。production 不安裝這些 rewrites。launcher 禁用正式平台登入、legacy backend 與保留排程，並建立獨立的本機 session keys。學校 session 由既有 binding service 加密保存；停止環境時不自動 export Firestore。
 
+正式 Web runtime 的平台關帳 worker 預設每 60 分鐘跑一批（啟動仍立即第一批，間隔可用 `TRONCLASS_CLOSURE_INTERVAL_MS` 覆寫），就緒視窗隨間隔放大。平台帳號連接若距上次成功批次超過 10 分鐘，會先同步補跑一批再決定是否接受綁定；Firebase owner 不補跑。驗證 launcher 仍不啟用這組正式 worker。
+
 啟動腳本先完整解析 `main()` 再執行長時間子程序，避免開發期間編輯腳本造成 Bash 後續讀取位置錯亂。修改 launcher、Next config 或環境設定後，應停止再重新啟動；不靠放寬瀏覽器或網路政策恢復測試。
 
 ## 尚未完成的真人驗收

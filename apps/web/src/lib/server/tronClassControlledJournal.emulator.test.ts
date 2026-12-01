@@ -17,7 +17,11 @@ import {
 vi.mock('server-only', () => ({}));
 
 vi.mock('./tronClassRetentionScheduler', () => ({ isTronClassRetentionSchedulerReady: () => true, waitForTronClassRetentionFirstSweep: async () => undefined }));
-vi.mock('./tronClassPlatformClosureScheduler', () => ({ isTronClassPlatformClosureSchedulerReady: () => true, waitForTronClassPlatformClosureFirstBatch: async () => undefined }));
+vi.mock('./tronClassPlatformClosureScheduler', () => ({
+  isTronClassPlatformClosureSchedulerReady: () => true,
+  waitForTronClassPlatformClosureFirstBatch: async () => undefined,
+  ensureTronClassPlatformClosureCatchUp: async () => true,
+}));
 
 const { closeTronClassOwner } = createRequire(import.meta.url)(
   '../../../../../backend/functions/tronClassAccountLifecycle.js',
