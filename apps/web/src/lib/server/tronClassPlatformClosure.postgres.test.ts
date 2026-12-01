@@ -5,8 +5,14 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-import { createSqlTronClassPlatformClosureStore, createTronClassPlatformClosureWorker, verifyTronClassPlatformClosureReady } from './tronClassPlatformClosure';
-import { createTronClassPlatformClosureDatabase } from './tronClassPlatformClosureDatabase';
+import {
+  adoptPeerTronClassPlatformClosureSuccess, createSqlTronClassPlatformClosureStore,
+  createTronClassPlatformClosureWorker, verifyTronClassPlatformClosureReady,
+} from './tronClassPlatformClosure';
+import {
+  createTronClassPlatformClosureDatabase, TRONCLASS_CLOSURE_BATCH_LOCK_KEYS,
+  TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL,
+} from './tronClassPlatformClosureDatabase';
 
 // A disposable loopback test database only. Product DB URLs are never read.
 const port = process.env.NUNI_TEST_POSTGRES_PORT;
@@ -309,6 +315,51 @@ describe.skipIf(!port)('real PostgreSQL platform closure outbox', () => {
     try {
       await expect(store(first).claim()).rejects.toMatchObject({ code: 'TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE' });
     } finally { await control.query('ALTER TABLE temporarily_missing_closure_outbox RENAME TO tronclass_account_closure_outbox'); }
+  });
+
+  it('allows only one exclusive closure batch while the advisory lock is held', async () => {
+    const databaseUrl = `postgresql://box:attachment_test_only@127.0.0.1:${port}/postgres?sslmode=disable`;
+    const firstDb = createTronClassPlatformClosureDatabase(databaseUrl);
+    const secondDb = createTronClassPlatformClosureDatabase(databaseUrl);
+    try {
+      let resume!: (value: string) => void;
+      let holding = false;
+      const first = firstDb.runExclusive(async () => {
+        holding = true;
+        return new Promise<string>(resolve => { resume = resolve; });
+      });
+      for (let attempt = 0; attempt < 200 && !holding; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(holding).toBe(true);
+      expect(await secondDb.runExclusive(async () => 'overlap')).toEqual({ status: 'busy' });
+      resume('held');
+      expect(await first).toEqual({ status: 'ran', value: 'held' });
+      expect(await secondDb.runExclusive(async () => 'after')).toEqual({ status: 'ran', value: 'after' });
+    } finally {
+      await Promise.all([firstDb.close(), secondDb.close()]);
+    }
+  }, 20_000);
+
+  it('observes peer success only after the advisory lock is free and the outbox is empty', async () => {
+    const query = async (sql: string, parameters?: unknown[]) => (await first.query(sql, parameters)).rows;
+    await first.query(`SET ROLE ${workerRole}`);
+    try {
+      expect(await adoptPeerTronClassPlatformClosureSuccess(query)).toBe(true);
+      await close();
+      expect(await adoptPeerTronClassPlatformClosureSuccess(query)).toBe(false);
+      await first.query('DELETE FROM tronclass_account_closure_outbox');
+      expect(await adoptPeerTronClassPlatformClosureSuccess(query)).toBe(true);
+      expect((await first.query(TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle,
+        [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS])).rows).toEqual([{ idle: true }]);
+      await first.query('SELECT pg_advisory_lock($1::integer, $2::integer)', [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS]);
+      try {
+        expect(await adoptPeerTronClassPlatformClosureSuccess(query)).toBe(false);
+      } finally {
+        await first.query('SELECT pg_advisory_unlock($1::integer, $2::integer)', [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS]);
+      }
+      expect(await adoptPeerTronClassPlatformClosureSuccess(query)).toBe(true);
+    } finally { await first.query('RESET ROLE'); }
   });
 
   it('enforces real server query deadlines and recovers the dedicated pool after a timeout', async () => {

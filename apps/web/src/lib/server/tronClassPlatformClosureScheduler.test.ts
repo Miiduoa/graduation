@@ -30,6 +30,21 @@ describe('opt-in platform closure scheduler', () => {
     expect(warning).toHaveBeenCalledExactlyOnceWith('TronClass platform account cleanup configuration is invalid');
   });
 
+  it('stays not-ready when the dedicated URL is a Neon transaction pooler host', async () => {
+    vi.resetModules();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const run = vi.fn();
+    const { startTronClassPlatformClosureScheduler, isTronClassPlatformClosureSchedulerReady } =
+      await import('./tronClassPlatformClosureScheduler');
+    expect(startTronClassPlatformClosureScheduler({ ...configured,
+      TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL:
+        'postgresql://synthetic:synthetic@ep-cool-123-pooler.ap-southeast-1.aws.neon.tech/neondb' }, run)).toBe(false);
+    expect(isTronClassPlatformClosureSchedulerReady()).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      'TronClass platform account cleanup requires a direct database host');
+  });
+
   it('starts once and retries after a generalized failure without logging private exception details', async () => {
     vi.useFakeTimers(); vi.resetModules();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
@@ -41,6 +56,7 @@ describe('opt-in platform closure scheduler', () => {
     expect(run).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenNthCalledWith(1, 10_000);
     expect(log).toHaveBeenCalledExactlyOnceWith('TronClass platform account cleanup failed');
     await vi.advanceTimersByTimeAsync(TRONCLASS_CLOSURE_INTERVAL_MS + 2499);
     expect(run).toHaveBeenCalledTimes(1);
@@ -140,35 +156,38 @@ describe('opt-in platform closure scheduler', () => {
 });
 
 describe('closure interval and freshness window', () => {
-  it('defaults to one hour and scales readiness with that interval', async () => {
+  it('defaults to one hour and scales readiness to twice that interval', async () => {
     vi.resetModules();
     const {
-      TRONCLASS_CLOSURE_INTERVAL_MS, TRONCLASS_CLOSURE_INTERVAL_MIN_MS, TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS,
-      readTronClassClosureIntervalMs, tronClassClosureFreshnessWindowMs,
+      TRONCLASS_CLOSURE_INTERVAL_MS, TRONCLASS_CLOSURE_INTERVAL_MIN_MS,
+      TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS, readTronClassClosureIntervalMs, tronClassClosureFreshnessWindowMs,
     } = await import('./tronClassPlatformClosureScheduler');
+    const { TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS } = await import('./tronClassPlatformClosureDatabase');
     expect(TRONCLASS_CLOSURE_INTERVAL_MS).toBe(60 * 60_000);
+    expect(TRONCLASS_CLOSURE_INTERVAL_MIN_MS).toBe(5 * 60_000 + 1);
+    expect(TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS).toBe(10_000);
+    expect(TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS).toBeLessThan(TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS);
     expect(readTronClassClosureIntervalMs({})).toBe(TRONCLASS_CLOSURE_INTERVAL_MS);
     expect(readTronClassClosureIntervalMs({ TRONCLASS_CLOSURE_INTERVAL_MS: '' })).toBe(TRONCLASS_CLOSURE_INTERVAL_MS);
-    expect(tronClassClosureFreshnessWindowMs()).toBe(TRONCLASS_CLOSURE_INTERVAL_MS + TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS);
-    expect(tronClassClosureFreshnessWindowMs(TRONCLASS_CLOSURE_INTERVAL_MS))
-      .toBe(TRONCLASS_CLOSURE_INTERVAL_MS + TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS);
+    expect(tronClassClosureFreshnessWindowMs()).toBe(TRONCLASS_CLOSURE_INTERVAL_MS * 2);
+    expect(tronClassClosureFreshnessWindowMs(TRONCLASS_CLOSURE_INTERVAL_MS)).toBe(TRONCLASS_CLOSURE_INTERVAL_MS * 2);
     expect(tronClassClosureFreshnessWindowMs(TRONCLASS_CLOSURE_INTERVAL_MIN_MS))
-      .toBe(TRONCLASS_CLOSURE_INTERVAL_MIN_MS + TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS);
+      .toBe(TRONCLASS_CLOSURE_INTERVAL_MIN_MS * 2);
   });
 
   it.each([
-    ['60000', 60_000],
-    ['60001', 60_001],
-    ['120000', 120_000],
-    [' 60000', 60_000],
-    ['1', 60_000],
-    ['59999', 60_000],
-  ])('honors a numeric override and clamps below the minimum: %s', async (raw, expected) => {
+    ['300001', 300_001],
+    ['300002', 300_002],
+    ['600000', 600_000],
+    [' 300001', 300_001],
+    ['1', 300_001],
+    ['300000', 300_001],
+  ])('honors a numeric override and clamps at or below five minutes: %s', async (raw, expected) => {
     vi.resetModules();
-    const { readTronClassClosureIntervalMs, tronClassClosureFreshnessWindowMs, TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS } =
+    const { readTronClassClosureIntervalMs, tronClassClosureFreshnessWindowMs } =
       await import('./tronClassPlatformClosureScheduler');
     expect(readTronClassClosureIntervalMs({ TRONCLASS_CLOSURE_INTERVAL_MS: raw })).toBe(expected);
-    expect(tronClassClosureFreshnessWindowMs(expected)).toBe(expected + TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS);
+    expect(tronClassClosureFreshnessWindowMs(expected)).toBe(expected * 2);
   });
 
   it.each(['0', '-60000', '60000.5', '1e5', 'hour', '060000', '60000ms'])(
@@ -189,17 +208,17 @@ describe('closure interval and freshness window', () => {
       startTronClassPlatformClosureScheduler, isTronClassPlatformClosureSchedulerReady,
       tronClassClosureFreshnessWindowMs,
     } = await import('./tronClassPlatformClosureScheduler');
-    expect(startTronClassPlatformClosureScheduler({ ...configured, TRONCLASS_CLOSURE_INTERVAL_MS: '120000' }, run)).toBe(true);
+    expect(startTronClassPlatformClosureScheduler({ ...configured, TRONCLASS_CLOSURE_INTERVAL_MS: '600000' }, run)).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(1);
     expect(isTronClassPlatformClosureSchedulerReady()).toBe(true);
-    await vi.advanceTimersByTimeAsync(119_999);
+    await vi.advanceTimersByTimeAsync(599_999);
     expect(run).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(run).toHaveBeenCalledTimes(2);
     run.mockRejectedValue(new Error('outbox missing'));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await vi.advanceTimersByTimeAsync(tronClassClosureFreshnessWindowMs(120_000) + 1);
+    await vi.advanceTimersByTimeAsync(tronClassClosureFreshnessWindowMs(600_000) + 1);
     expect(isTronClassPlatformClosureSchedulerReady()).toBe(false);
   });
 });
@@ -305,5 +324,41 @@ describe('on-demand closure catch-up', () => {
     const { ensureTronClassPlatformClosureCatchUp } = await import('./tronClassPlatformClosureScheduler');
     expect(await ensureTronClassPlatformClosureCatchUp({ ...configured, TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'false' }, run)).toBe(false);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a lock-busy skipped batch as a verified success', async () => {
+    vi.useFakeTimers(); vi.resetModules();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const run = vi.fn().mockResolvedValue({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true });
+    const {
+      startTronClassPlatformClosureScheduler, ensureTronClassPlatformClosureCatchUp,
+      isTronClassPlatformClosureSchedulerReady, TRONCLASS_CLOSURE_CATCH_UP_STALE_MS,
+      TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS, TRONCLASS_CLOSURE_PEER_LOCK_WAIT_MS,
+    } = await import('./tronClassPlatformClosureScheduler');
+    startTronClassPlatformClosureScheduler(configured, run);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isTronClassPlatformClosureSchedulerReady()).toBe(false);
+    expect(run).toHaveBeenNthCalledWith(1, TRONCLASS_CLOSURE_PEER_LOCK_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(TRONCLASS_CLOSURE_CATCH_UP_STALE_MS + 1);
+    expect(await ensureTronClassPlatformClosureCatchUp(configured, run)).toBe(false);
+    expect(run).toHaveBeenNthCalledWith(2, TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(isTronClassPlatformClosureSchedulerReady()).toBe(false);
+  });
+
+  it('learns a peer success from an unskipped empty batch so later connects skip catch-up', async () => {
+    vi.useFakeTimers(); vi.resetModules();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const run = vi.fn().mockResolvedValue({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 });
+    const {
+      startTronClassPlatformClosureScheduler, ensureTronClassPlatformClosureCatchUp,
+      isTronClassPlatformClosureSchedulerReady, TRONCLASS_CLOSURE_CATCH_UP_STALE_MS,
+    } = await import('./tronClassPlatformClosureScheduler');
+    startTronClassPlatformClosureScheduler(configured, run);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isTronClassPlatformClosureSchedulerReady()).toBe(true);
+    await vi.advanceTimersByTimeAsync(TRONCLASS_CLOSURE_CATCH_UP_STALE_MS);
+    expect(await ensureTronClassPlatformClosureCatchUp(configured, run)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
