@@ -52,7 +52,6 @@ it('provides one search entry and one assistant entry in the shared header', () 
   const { container } = render(<AppHeader />);
   expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
-  expect(screen.queryByRole('link', { name: '助理工作區' })).toBeNull();
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
   expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
 });

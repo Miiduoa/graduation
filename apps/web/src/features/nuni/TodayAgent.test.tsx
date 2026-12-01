@@ -134,6 +134,167 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const reviewedWorkspace = 'cw_12345678-1234-1234-1234-123456789abc';
+const otherWorkspace = 'cw_12345678-1234-1234-1234-123456789abd';
+function directoryReceipt(workspaceId: string, schoolId: string) {
+  return { workspaceId, membershipActive: true, memberRole: 'student', status: 'reviewed', course: {
+    workspaceId, schoolId, id: 'ccd_12345678-1234-1234-1234-123456789abc', version: 1,
+    verification: 'administrator-reviewed', academicYear: '115', semester: '1', courseCode: 'CS301',
+    className: '三甲', teacher: '老師', title: '已審查課程',
+  } };
+}
+
+it('brings the nearest reviewed campus deadline and its exact source to the homepage before any write', async () => {
+  const other = { ...urgent, courseId: otherWorkspace };
+  const quiz = { ...later, courseId: reviewedWorkspace, href: '/course/unrelated#assignment-wrong' };
+  const another = { ...quiz, id: 'even-later', dueAt: '2026-11-19T21:00:00+08:00' };
+  const { calls, actions } = api(cardFor(), call => {
+    if (call.action !== 'workspace-course') return;
+    const workspace = String(call.body.workspaceId);
+    return json(directoryReceipt(workspace, workspace === reviewedWorkspace ? 'pu' : 'nthu'));
+  });
+  render(<TodayAgent {...props} compact tasks={[other, another, quiz]} />);
+  await screen.findByRole('button', { name: '確認' });
+  const brief = screen.getByRole('group', { name: '近期截止提醒' });
+  expect(brief.textContent).toContain('英文測驗');
+  expect(brief.textContent).toContain('待作答');
+  expect(brief.querySelector('time')?.dateTime).toBe(quiz.dueAt);
+  expect(screen.getByRole('link', { name: '查看這份測驗' }).getAttribute('href'))
+    .toBe(`/classroom/course/${reviewedWorkspace}?schoolId=pu#quiz-${quiz.id}`);
+  expect(screen.queryByText(other.title)).toBeNull();
+  expect(calls.filter(call => call.action === 'workspace-course')).toHaveLength(2);
+  expect(calls.filter(call => call.action === 'plan').map(call => call.body.task)).toEqual(
+    Array(2).fill({ workspaceId: reviewedWorkspace, taskId: quiz.id, kind: 'quiz' }),
+  );
+  expect(actions()).not.toContain('confirm');
+});
+
+it('opens the reviewed source directly and starts a plan from the brief during the automatic cooldown', async () => {
+  sessionStorage.setItem('campus.today-agent-auto.v1:' + [context, accountId, 'pu'].join(':'), String(Date.now()));
+  const { actions } = api(cardFor(), call => call.action === 'workspace-course'
+    ? json(directoryReceipt(reviewedWorkspace, 'pu')) : undefined);
+  render(<TodayAgent {...props} compact tasks={[{ ...urgent, courseId: reviewedWorkspace }]} />);
+  const choose = await screen.findByRole('button', { name: '找準備時段' });
+  expect(choose.closest('details')).toBeNull();
+  expect(actions()).toEqual(['workspace-course']);
+  fireEvent.click(choose);
+  await screen.findByRole('button', { name: '確認' });
+  expect(actions()).toEqual(['workspace-course', 'plan', 'plan']);
+});
+
+it.each(['school', 'account', 'refresh'] as const)(
+  'withdraws the homepage evidence immediately on %s change and ignores stale or revoked receipts', async change => {
+    const first = deferred<Response>();
+    const fresh = deferred<Response>();
+    let reads = 0;
+    const { actions } = api(cardFor(), call => call.action === 'workspace-course'
+      ? (++reads === 1 ? first.promise : fresh.promise) : undefined);
+    const tasks = [{ ...urgent, courseId: reviewedWorkspace }];
+    const view = render(<TodayAgent {...props} compact tasks={tasks} />);
+    await waitFor(() => expect(reads).toBe(1));
+    if (change === 'school') environment.schoolId = 'nthu';
+    if (change === 'refresh') view.rerender(<TodayAgent {...props} compact loading tasks={tasks} />);
+    view.rerender(<TodayAgent {...props} compact accountId={change === 'account' ? 'bob' : accountId} tasks={tasks} />);
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => first.resolve(json(directoryReceipt(reviewedWorkspace, 'pu'))));
+    expect(screen.queryByRole('group', { name: '近期截止提醒' })).toBeNull();
+    await act(async () => fresh.resolve(json({ ...directoryReceipt(reviewedWorkspace, environment.schoolId), membershipActive: false })));
+    expect(screen.queryByRole('link', { name: '查看這份作業' })).toBeNull();
+    expect(screen.queryByText(urgent.title)).toBeNull();
+    expect(actions()).toEqual(['workspace-course', 'workspace-course']);
+  },
+);
+
+it.each([[401, 'UNAUTHORIZED'], [409, 'SESSION_CHANGED']] as const)(
+  'discards successful sibling evidence when the campus review loses its session (%s)', async (status, code) => {
+    const revoked = deferred<Response>();
+    const { actions } = api(cardFor(), call => {
+      if (call.action === 'workspace-course') return call.body.workspaceId === otherWorkspace
+        ? revoked.promise : json(directoryReceipt(reviewedWorkspace, 'pu'));
+    });
+    const tasks = [{ ...urgent, courseId: reviewedWorkspace }, { ...later, courseId: otherWorkspace }];
+    render(<TodayAgent {...props} compact tasks={tasks} />);
+    await waitFor(() => expect(actions()).toEqual(['workspace-course', 'workspace-course']));
+    await act(async () => revoked.resolve(json({ error: code }, status)));
+    expect((await screen.findByRole('alert')).textContent).toContain('登入狀態已變更');
+    expect(screen.queryByText(urgent.title)).toBeNull();
+    expect(screen.queryByRole('link', { name: '查看這份作業' })).toBeNull();
+    expect(actions()).not.toContain('plan');
+  },
+);
+
+it('offers verified work from a partial home read for manual planning and leaves automatic planning idle', async () => {
+  const { actions } = api(cardFor(), call => call.action === 'workspace-course'
+    ? json(directoryReceipt(reviewedWorkspace, 'pu')) : undefined);
+  render(<TodayAgent {...props} compact tasks={[{ ...urgent, courseId: reviewedWorkspace }]}
+    partialError="部分測驗還沒讀到，已讀到的項目仍可查看。" />);
+  const choose = await screen.findByRole('button', { name: '找準備時段' });
+  expect(screen.getByRole('link', { name: '查看這份作業' }).getAttribute('href'))
+    .toBe(`/classroom/course/${reviewedWorkspace}?schoolId=pu#assignment-${urgent.id}`);
+  expect(screen.getByRole('alert').textContent).toContain('部分測驗還沒讀到');
+  expect(actions()).toEqual(['workspace-course']);
+  fireEvent.click(choose);
+  await screen.findByRole('button', { name: '確認' });
+  expect(actions()).toEqual(['workspace-course', 'plan', 'plan']);
+});
+
+it('keeps the source retry and original calendar reconciliation reachable during a coursework outage', async () => {
+  const original = cardFor('original-calendar-01', 'pu', '原行事曆安排');
+  saveRecovery(original);
+  const retry = vi.fn();
+  const { actions } = api(original, call => call.action === 'reconcile' ? json({}, 503) : undefined);
+  render(<TodayAgent {...props} compact tasks={[{ ...urgent, courseId: reviewedWorkspace }]}
+    error="課程資料暫時無法讀取" onRetry={retry} />);
+  const reconcile = await screen.findByRole('button', { name: '重新核對結果' });
+  await waitFor(() => expect((reconcile as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByRole('alert').textContent).toBe('課程資料暫時無法讀取');
+  expect(screen.queryByText(urgent.title)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認資料' }));
+  expect(retry).toHaveBeenCalledOnce();
+  await waitFor(() => expect((reconcile as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(reconcile);
+  await waitFor(() => expect(actions()).toEqual(['reconcile', 'reconcile']));
+  expect(readAssistantExecutionJournal(journalScope)).toHaveLength(1);
+});
+
+it('removes the visible source and unsent calendar preview when the campus receipt is revoked', async () => {
+  let allowed = true;
+  const { actions } = api(cardFor(), call => call.action === 'workspace-course'
+    ? allowed ? json(directoryReceipt(reviewedWorkspace, 'pu')) : json({}, 403) : undefined);
+  const tasks = [{ ...urgent, courseId: reviewedWorkspace }];
+  const view = render(<TodayAgent {...props} compact tasks={tasks} />);
+  await screen.findByRole('button', { name: '確認' });
+  expect(screen.getByRole('link', { name: '查看這份作業' })).toBeTruthy();
+  allowed = false;
+  view.rerender(<TodayAgent {...props} compact tasks={[...tasks]} />);
+  expect(screen.queryByRole('link', { name: '查看這份作業' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  await waitFor(() => expect(actions().filter(action => action === 'workspace-course')).toHaveLength(2));
+  await act(async () => {});
+  expect(screen.queryByText(urgent.title)).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(actions()).not.toContain('confirm');
+});
+
+it('finishes a dispatched confirmation once when a refresh introduces another reviewed workspace', async () => {
+  const card = cardFor();
+  const pending = deferred<Response>();
+  const { actions } = api(card, call => {
+    if (call.action === 'workspace-course') return json(directoryReceipt(String(call.body.workspaceId), 'pu'));
+    if (call.action === 'confirm') return pending.promise;
+  });
+  const tasks = [{ ...urgent, courseId: reviewedWorkspace }];
+  const view = render(<TodayAgent {...props} compact tasks={tasks} />);
+  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  await waitFor(() => expect(actions()).toContain('confirm'));
+  view.rerender(<TodayAgent {...props} compact tasks={[...tasks, { ...later, courseId: otherWorkspace }]} />);
+  await waitFor(() => expect(actions().filter(action => action === 'workspace-course')).toHaveLength(3));
+  await act(async () => pending.resolve(json(receiptFor(card))));
+  await waitFor(() => expect(readPersonalImports(localScope)).toEqual([receiptFor(card).record]));
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(actions()).not.toContain('reconcile');
+});
+
 it('automatically prepares the nearest future task without a chat prompt or any write', async () => {
   const { calls, actions } = api();
   const tasks = [later, { ...urgent, id: 'old-task', dueAt: '2026-11-12T12:00:00+08:00' },

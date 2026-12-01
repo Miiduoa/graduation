@@ -41,7 +41,7 @@ const publicRoutes: Partial<Record<AssistantServiceId, readonly string[]>> = {
   bus: ['BusV2', 'BusSchedule'],
 };
 
-function canNavigate(navigation: Navigation, route: string): boolean {
+export function canNavigateToMobileService(navigation: Navigation, route: string): boolean {
   if (!navigation?.navigate) return false;
   if (isRouteRegistered(navigation, route)) return true;
   const tab = resolveTabForRoute(route);
@@ -61,7 +61,7 @@ export function mobileAssistantServiceDestination(
   const service = getAssistantService(serviceId);
   if (!service) return null;
   const native = (route?: string, params?: Record<string, unknown>): NativeDestination | null =>
-    route && canNavigate(navigation, route)
+    route && canNavigateToMobileService(navigation, route)
       ? { kind: 'native', route, ...(params && { params }) }
       : null;
   let target: NativeDestination | null = null;

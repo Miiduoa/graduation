@@ -1,4 +1,4 @@
-import { assistantTaskProfileForWorkContext, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { assistantTaskProfileForWorkContext, getAssistantRoleWorkflow, TEACHING_REVIEW_PLAN_PROMPT, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import type { ResolvedDashboardRole } from './dashboardRole';
 import type { AssistantExperience } from '@campus/shared/src/assistantExperiences';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
@@ -29,7 +29,7 @@ export function mobileWorkspaceExperience(experience: AssistantExperience, platf
   if (experience.id === 'next-class') return { ...experience, prompt: '下一堂課在哪裡' };
   if (experience.id === 'coursework-week') return { ...experience, prompt: '這禮拜有哪些待交作業' };
   if (experience.id === 'study-evening') return {
-    ...experience, title: '把這週的課業排進生活', prompt: '幫我安排未來七天的課表與作業',
+    ...experience, title: '安排本週課表與作業', prompt: '幫我安排未來七天的課表與作業',
     description: '依已儲存的課表與可讀取的作業，準備未來七天的安排。',
   };
   if (experience.id === 'library') return {
@@ -62,5 +62,6 @@ export function mobileWorkspaceSuggestions(context: AssistantWorkContext, platfo
     club: '安排明天下午一小時社團籌備', staff: '安排明天下午一小時行政會議', operator: '安排明天下午半小時維護檢查',
   }[context] : '開啟個人行事曆';
   const service = getAssistantService(getAssistantRoleWorkflow(context).services[0]?.id);
-  return [`開啟${service?.label ?? '校園服務'}`, time, '查學校電話'];
+  return [`開啟${service?.label ?? '校園服務'}`, time,
+    ...(context === 'teacher' && platform ? [TEACHING_REVIEW_PLAN_PROMPT] : []), '查學校電話'];
 }

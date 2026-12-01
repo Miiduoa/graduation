@@ -38,7 +38,7 @@ vi.mock('@/lib/homeOverview', () => ({
 
 vi.mock('@/lib/calendarCourseDeadlines', async (actual) => ({
   ...(await actual<typeof import('@/lib/calendarCourseDeadlines')>()),
-  loadNuniCalendarDeadlines: vi.fn(async () => []),
+  loadNuniCalendarDeadlines: vi.fn(async () => ({ items: [], status: 'ready' })),
 }));
 
 vi.mock('@/components/SiteShell', () => ({
@@ -91,7 +91,7 @@ it('分清公開活動、個人行程與課表，並標出目前頁面', () => {
   render(<CalendarPage />);
   expect(screen.getByRole('heading', { name: '個人行事曆', level: 1 })).toBeTruthy();
   expect(
-    screen.getByText(/手動新增或匯入的活動與考試，並顯示已加入課程的作業截止/),
+    screen.getByText(/在同一天查看個人行程、作業與測驗期限/),
   ).toBeTruthy();
   const links = navigationLinks().getAllByRole('link');
   expect(links.map((link) => link.textContent)).toEqual([
@@ -101,7 +101,7 @@ it('分清公開活動、個人行程與課表，並標出目前頁面', () => {
   ]);
   const current = navigationLinks().getByText('個人行程').parentElement!;
   expect(current.getAttribute('aria-current')).toBe('page');
-  expect(current.textContent).toBe('個人行程自己新增或匯入的活動、考試與作業截止');
+  expect(current.textContent).toBe('個人行程個人行程與課程期限');
   expect(navigationLinks().queryByRole('link', { name: /個人行程/ })).toBeNull();
   expect(
     links.map((link) => new URL(link.getAttribute('href')!, 'https://campus.local').pathname),

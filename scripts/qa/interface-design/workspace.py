@@ -26,6 +26,8 @@ SCENARIOS = [
      'theme': 'dark', 'text': '200', 'font': 'large', 'motion': 'reduce'},
     {'name': 'workspace-compact-large', 'width': 320, 'height': 740,
      'theme': 'dark', 'text': '200', 'font': 'large', 'motion': 'reduce'},
+    {'name': 'workspace-short-large', 'width': 1440, 'height': 480,
+     'theme': 'dark', 'text': '200', 'font': 'large', 'motion': 'reduce'},
 ]
 
 
@@ -45,8 +47,14 @@ async def check_workspace_navigation(page, config, report, capture):
     await expect(trigger).to_be_visible()
     await expect(assistant).to_be_visible()
     await expect(header.get_by_role('link', name='搜尋服務與語音輸入', exact=True)).to_have_count(0)
-    await expect(header.get_by_role('link', name='助理工作區', exact=True)).to_have_count(0)
-    report['checks'].append('One shared services search and one assistant opener remain in the real header')
+    # This fixture mounts the standalone header without a persistent assistant
+    # provider. Its scoped full-page fallback must remain available; the real
+    # provider's no-duplicate behavior is covered by the integration suite.
+    fallback = header.locator('nav[aria-label="工作工具"] > a[href^="/ai-assistant"]')
+    await expect(fallback).to_have_count(1)
+    fallback_scope = parse_qs(urlsplit(await fallback.get_attribute('href')).query)
+    assert fallback_scope.get('campus') == ['pu'], fallback_scope
+    report['checks'].append('One shared services search and one assistant opener remain; a standalone header retains its campus-scoped full-page fallback')
 
     geometry = await shell.evaluate('''shell => {
       const rect = node => {
@@ -59,8 +67,9 @@ async def check_workspace_navigation(page, config, report, capture):
       const assistant = header.querySelector('button[aria-label="開啟校園助理"]');
       return {
         viewport:{width:innerWidth,height:innerHeight}, documentWidth:document.documentElement.scrollWidth,
-        header:rect(header), nav:rect(nav), main:rect(shell.querySelector(':scope > main')),
-        navPosition:getComputedStyle(nav).position,
+        header:rect(header), nav:rect(nav), rail:rect(nav.parentElement),
+        main:rect(shell.querySelector(':scope > main')),
+        navPosition:getComputedStyle(nav).position, railPosition:getComputedStyle(nav.parentElement).position,
         search:rect(trigger), assistant:rect(assistant),
         links:[...nav.querySelectorAll(':scope > a')].map(link=>({name:link.textContent, ...rect(link)})),
       };
@@ -72,14 +81,14 @@ async def check_workspace_navigation(page, config, report, capture):
         assert box['left'] >= -1 and box['right'] <= config['width'] + 1, (control, geometry)
         assert box['width'] >= 43.5 and box['height'] >= 43.5, (control, geometry)
     if config['width'] >= 1140:
-        assert geometry['navPosition'] == 'fixed', geometry
-        assert geometry['nav']['left'] >= -1, geometry
-        assert geometry['main']['left'] >= geometry['nav']['right'] - 1, geometry
-        assert geometry['header']['left'] >= geometry['nav']['right'] - 1, geometry
-        assert geometry['nav']['bottom'] <= config['height'] + 1, geometry
+        assert geometry['railPosition'] == 'fixed', geometry
+        assert geometry['rail']['left'] >= -1, geometry
+        assert geometry['main']['left'] >= geometry['rail']['right'] - 1, geometry
+        assert geometry['header']['left'] >= geometry['rail']['right'] - 1, geometry
+        assert geometry['rail']['bottom'] <= config['height'] + 1, geometry
         for link in geometry['links']:
-            assert link['left'] >= geometry['nav']['left'] - 1, (link, geometry)
-            assert link['right'] <= geometry['nav']['right'] + 1, (link, geometry)
+            assert link['left'] >= geometry['rail']['left'] - 1, (link, geometry)
+            assert link['right'] <= geometry['rail']['right'] + 1, (link, geometry)
         report['checks'].append('Desktop rail stays inside the viewport and does not cover header or page content')
     elif config['width'] > 760:
         assert geometry['navPosition'] != 'fixed', geometry
@@ -89,6 +98,22 @@ async def check_workspace_navigation(page, config, report, capture):
         assert geometry['nav']['bottom'] <= config['height'] + 1, geometry
         report['checks'].append('Mobile navigation and both header controls fit the viewport with usable target sizes')
     await capture('shell')
+
+    if config['width'] >= 1140:
+        # The rail is the scroller; all destinations must remain reachable in a
+        # short window instead of hiding the lower tools or clipping focus.
+        rail_links = header.locator('nav[aria-label="主要導覽"] > a, nav[aria-label="工作工具"] > a')
+        await rail_links.first.focus()
+        for index in range(await rail_links.count()):
+            link = rail_links.nth(index)
+            await expect(link).to_be_focused()
+            bounds = await link.bounding_box()
+            rail = geometry['rail']
+            assert bounds['y'] >= rail['top'] - 1, (index, bounds, rail)
+            assert bounds['y'] + bounds['height'] <= rail['bottom'] + 1, (index, bounds, rail)
+            if index + 1 < await rail_links.count():
+                await link.press('Tab')
+        report['checks'].append('Native Tab reaches every rail destination, including lower tools in a short window with large text')
 
     menu = trigger.locator('..')
     search = menu.get_by_role('searchbox', name='搜尋服務', exact=True)

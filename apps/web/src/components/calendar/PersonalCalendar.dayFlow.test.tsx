@@ -52,7 +52,7 @@ vi.mock('@/lib/homeOverview', () => ({
 }));
 vi.mock('@/lib/calendarCourseDeadlines', async (actual) => ({
   ...(await actual<typeof import('@/lib/calendarCourseDeadlines')>()),
-  loadNuniCalendarDeadlines: vi.fn(async () => []),
+  loadNuniCalendarDeadlines: vi.fn(async () => ({ items: [], status: 'ready' })),
 }));
 vi.mock('@/lib/usePersonalImports', async (actual) => ({
   ...(await actual<typeof import('@/lib/usePersonalImports')>()),
@@ -72,7 +72,7 @@ const scope = () => ({ owner: `platform:${state.accountId}`, schoolId: state.sch
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.mocked(loadNuniCalendarDeadlines).mockReset().mockResolvedValue([]);
+  vi.mocked(loadNuniCalendarDeadlines).mockReset().mockResolvedValue({ items: [], status: 'ready' });
   vi.useFakeTimers({ toFake: ['Date'] });
   // 台灣已經是 11/24；不能用 UTC 日期代替畫面上的「今天」。
   vi.setSystemTime(new Date('2026-11-23T16:30:00.000Z'));
@@ -238,6 +238,29 @@ it.each([true, false])('按 Enter 開啟整月列表後交接焦點（有行程�
   expect(document.activeElement).toBe(destination);
 });
 
+it('keeps an incomplete day distinct from a day with no deadlines until retry succeeds', async () => {
+  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValueOnce({
+    items: [{
+      id: 'known', title: '已讀到的作業', dueDate: '2026-11-15',
+      courseId: 'course', courseName: '合成課程',
+      href: '/classroom/course/course#assignment-known', kind: 'assignment', source: 'nuni', sourceLabel: 'nuni 課程',
+    }],
+    status: 'partial',
+  });
+  render(<PersonalCalendar />);
+  await ready();
+  expect(await screen.findByRole('heading', { name: '已讀到的作業' })).toBeTruthy();
+  expect(screen.getByText('nuni 課程的期限尚未全部載入。')).toBeTruthy();
+
+  activate(screen.getByRole('button', { name: '2026-11-14' }));
+  expect(screen.getByText('尚無個人行程')).toBeTruthy();
+  expect(screen.getByText('按「新增行程」即可安排這一天。')).toBeTruthy();
+  expect(screen.queryByText(/沒有.*作業或測驗截止/)).toBeNull();
+  activate(screen.getByRole('button', { name: '重新讀取期限' }));
+  expect(await screen.findByText(/這天沒有作業或測驗截止/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重新讀取期限' })).toBeNull();
+});
+
 it.each(['列表', '查看整月列表'])(
   'clears the day filter for personal events and deadlines when opening the month list via %s',
   async (entry) => {
@@ -246,8 +269,9 @@ it.each(['列表', '查看整月列表'])(
       event('two', '合成隔日安排', '2026-11-15'),
       event('outside', '合成下月安排', '2026-12-01'),
     ]);
-    vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue(
-      [
+    vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue({
+      status: 'ready',
+      items: [
         { id: 'same-day', title: '合成當日作業', dueDate: '2026-11-14' },
         { id: 'next-day', title: '合成隔日作業', dueDate: '2026-11-15' },
         { id: 'next-month', title: '合成下月作業', dueDate: '2026-12-01' },
@@ -256,10 +280,11 @@ it.each(['列表', '查看整月列表'])(
         courseId: 'course',
         courseName: '合成課程',
         href: `/classroom/course/course#assignment-${deadline.id}`,
+        kind: 'assignment' as const,
         source: 'nuni' as const,
         sourceLabel: 'nuni 課程',
       })),
-    );
+    });
 
     render(<PersonalCalendar />);
     await ready();
@@ -439,18 +464,22 @@ it('shows a saved event on its actual day and restores focus to that day after t
 it('編輯並儲存既有行程後保留整月列表與其他日期的行程及作業', async () => {
   const stored = event('existing', '待修改行程', '2026-11-14');
   seed([stored, event('other-day', '隔日行程', '2026-11-15')]);
-  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue([
-    {
-      id: 'next-day',
-      title: '隔日作業',
-      dueDate: '2026-11-15',
-      courseId: 'course',
-      courseName: '合成課程',
-      href: '/classroom/course/course#assignment-next-day',
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue({
+    status: 'ready',
+    items: [
+      {
+        id: 'next-day',
+        title: '隔日作業',
+        dueDate: '2026-11-15',
+        courseId: 'course',
+        courseName: '合成課程',
+        href: '/classroom/course/course#assignment-next-day',
+        kind: 'assignment',
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
 
   render(<PersonalCalendar />);
   await ready();
@@ -524,18 +553,22 @@ it.each([false, true])(
 it('在單日檢視修改跨月行程標題後保留選取日期、當日其他行程與作業截止', async () => {
   const stored = { ...event('crossing', '跨月行程', '2026-10-31'), endDate: '2026-11-02' };
   seed([stored, event('same-day', '當日其他行程', '2026-11-01')]);
-  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue([
-    {
-      id: 'same-day-due',
-      title: '當日作業',
-      dueDate: '2026-11-01',
-      courseId: 'course',
-      courseName: '合成課程',
-      href: '/classroom/course/course#assignment-same-day-due',
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue({
+    status: 'ready',
+    items: [
+      {
+        id: 'same-day-due',
+        title: '當日作業',
+        dueDate: '2026-11-01',
+        courseId: 'course',
+        courseName: '合成課程',
+        href: '/classroom/course/course#assignment-same-day-due',
+        kind: 'assignment',
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
   render(<PersonalCalendar />);
   await ready();
   const dateControl = screen.getByRole('button', { name: '2026-11-01' });

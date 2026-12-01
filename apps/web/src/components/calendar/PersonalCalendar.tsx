@@ -59,12 +59,15 @@ import {
 import { loadHomeData } from '@/lib/homeOverview';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
+  CALENDAR_DEADLINE_SOURCE_LMS,
+  CALENDAR_DEADLINE_SOURCE_NUNI,
+  calendarDeadlineStatus,
   calendarCourseDeadlinesInMonth,
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
-  type CalendarCourseDeadline,
+  type CalendarDeadlineRead,
 } from '@/lib/calendarCourseDeadlines';
 import {
   CALENDAR_DUE_EMPTY,
@@ -377,63 +380,79 @@ function PersonalCalendarWorkspace({
   }));
   const { month, calendarView, selectedDate } = navigation;
   const [dateSelectionRevision, setDateSelectionRevision] = useState(0);
-  const [dues, setDues] = useState<{
-    uid: string | null;
-    items: CalendarCourseDeadline[];
-    status: 'idle' | 'loading' | 'ready' | 'error';
-  }>({ uid: null, items: [], status: 'idle' });
-  const dueUid = user?.uid ?? null;
-  const dueStatus = dues.uid === dueUid ? dues.status : 'idle';
+  const uid = user?.uid;
   const [dueRetry, setDueRetry] = useState(0);
-  useEffect(() => {
-    if (authLoading || nuniLoading || (!user?.uid && !nuniAccountId)) return;
-    let active = true;
-    const uid = user?.uid;
-    const accountId = nuniAccountId;
-    const sessionContext = nuniContext;
-    void Promise.resolve()
-      .then(async () => {
-        if (active) setDues({ uid: uid ?? null, items: [], status: 'loading' });
-        const [lmsResult, nuniResult] = await Promise.allSettled([
-          uid ? loadHomeData(uid) : Promise.resolve(null),
-          accountId && sessionContext
-            ? loadNuniCalendarDeadlines(
-                (path, input) => browserRequest(path, sessionContext, input),
-                accountId,
-                { cancelled: () => !active },
-              )
-            : Promise.resolve([] as CalendarCourseDeadline[]),
-        ]);
-        if (!active) return;
-        if (nuniResult.status === 'fulfilled' && nuniResult.value === 'cancelled') return;
-        const lms =
-          lmsResult.status === 'fulfilled' && lmsResult.value
-            ? calendarDeadlinesFromLmsTasks(lmsResult.value.tasks)
-            : [];
-        const classroom =
-          nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled'
-            ? nuniResult.value
-            : [];
-        const lmsOk = lmsResult.status === 'fulfilled';
-        const nuniOk = nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled';
-        if (!lmsOk && !nuniOk) {
-          setDues({ uid: uid ?? null, items: [], status: 'error' });
-          return;
-        }
-        setDues({
-          uid: uid ?? null,
-          items: mergeCalendarCourseDeadlines(classroom, lms),
-          status: 'ready',
-        });
+  const [dues, setDues] = useState<
+    | (CalendarDeadlineRead & {
+        uid?: string;
+        accountId?: string;
+        sessionContext?: string;
+        attempt: number;
+        unavailable: string[];
       })
-      .catch(() => {
-        if (!active) return;
-        setDues({ uid: uid ?? null, items: [], status: 'error' });
+    | null
+  >(null);
+  const currentDues =
+    !paused &&
+    !authLoading &&
+    !nuniLoading &&
+    dues &&
+    dues.uid === uid &&
+    dues.accountId === nuniAccountId &&
+    dues.sessionContext === nuniContext
+      ? dues
+      : null;
+  const dueStatus = currentDues?.attempt === dueRetry ? currentDues.status : 'loading';
+  useEffect(() => {
+    if (paused || authLoading || nuniLoading || (!uid && !nuniAccountId)) return;
+    let active = true;
+    async function loadDeadlines() {
+      const [lmsResult, nuniResult] = await Promise.allSettled([
+        uid ? loadHomeData(uid, { forCalendar: true }) : null,
+        nuniAccountId && nuniContext
+          ? loadNuniCalendarDeadlines(
+              (path, input) => browserRequest(path, nuniContext, input),
+              nuniAccountId,
+              { cancelled: () => !active },
+            )
+          : null,
+      ]);
+      if (!active || (nuniResult.status === 'fulfilled' && nuniResult.value === 'cancelled'))
+        return;
+      const lms = lmsResult.status === 'fulfilled' ? lmsResult.value : null;
+      const classroom =
+        nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled'
+          ? nuniResult.value
+          : null;
+      const statuses: CalendarDeadlineRead['status'][] = [];
+      const unavailable: string[] = [];
+      if (uid) {
+        const status = !lms ? 'error' : lms.tasksUnconfirmed || lms.tasksError ? 'partial' : 'ready';
+        statuses.push(status);
+        if (status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_LMS);
+      }
+      if (nuniAccountId) {
+        statuses.push(classroom?.status ?? 'error');
+        if (classroom?.status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_NUNI);
+      }
+      setDues({
+        uid,
+        accountId: nuniAccountId,
+        sessionContext: nuniContext,
+        attempt: dueRetry,
+        items: mergeCalendarCourseDeadlines(
+          classroom?.items ?? [],
+          calendarDeadlinesFromLmsTasks(lms?.tasks ?? []),
+        ),
+        status: calendarDeadlineStatus(statuses),
+        unavailable,
       });
+    }
+    void loadDeadlines();
     return () => {
       active = false;
     };
-  }, [authLoading, nuniLoading, user?.uid, nuniAccountId, nuniContext, dueRetry]);
+  }, [paused, authLoading, nuniLoading, uid, nuniAccountId, nuniContext, dueRetry]);
   const [mode, setMode] = useState<'idle' | 'create' | 'edit'>('idle');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PersonalEventDraft>(() => emptyPersonalEventDraft());
@@ -800,11 +819,11 @@ function PersonalCalendarWorkspace({
   );
   const events = selectedDate ? personalEventsOnDate(monthEvents, selectedDate) : monthEvents;
   const monthDues = useMemo(
-    () => calendarCourseDeadlinesInMonth(dues.uid === dueUid ? dues.items : [], month),
-    [dues, dueUid, month],
+    () => calendarCourseDeadlinesInMonth(currentDues?.items ?? [], month),
+    [currentDues, month],
   );
   const visibleDues = selectedDate
-    ? calendarCourseDeadlinesOnDate(dues.uid === dueUid ? dues.items : [], selectedDate)
+    ? calendarCourseDeadlinesOnDate(currentDues?.items ?? [], selectedDate)
     : monthDues;
   const draftRow = personalEventRowFromDraft(
     draft,
@@ -1320,14 +1339,9 @@ function PersonalCalendarWorkspace({
             <p role="status">正在讀取行程…</p>
           ) : ledger.error ? null : !events.length ? (
             <p className={styles.empty}>
-              {selectedDate
-                ? visibleDues.length
-                  ? '這一天還沒有行程；下方仍可查看作業截止。'
-                  : CALENDAR_DUE_EMPTY_DAY
-                : '這個月還沒有行程。'}
-              {!selectedDate && (
+              {selectedDate ? '按「新增行程」即可安排這一天。' : (
                 <>
-                  按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
+                  這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
                 </>
               )}
             </p>
@@ -1390,19 +1404,17 @@ function PersonalCalendarWorkspace({
           <p className={styles.empty}>
             {CALENDAR_DUE_UNSIGNED} <Link href={todayHref}>前往今天</Link>
           </p>
-        ) : !signedIn ||
-          dueStatus === 'loading' ||
-          dueStatus === 'idle' ||
-          authLoading ||
-          nuniLoading ? (
-          <p role="status">正在讀取作業截止…</p>
-        ) : dueStatus === 'error' && visibleDues.length === 0 ? (
+        ) : dueStatus === 'loading' ? (
+          <p role="status">正在讀取課程期限…</p>
+        ) : dueStatus === 'partial' || dueStatus === 'error' ? (
           <>
             <p className={styles.empty} role="alert">
-              {CALENDAR_DUE_LOAD_ERROR}
+              {dueStatus === 'error'
+                ? CALENDAR_DUE_LOAD_ERROR
+                : `${currentDues?.unavailable.join('、')}的期限尚未全部載入。`}
             </p>
             <button type="button" className="btn" onClick={() => setDueRetry((n) => n + 1)}>
-              重試作業
+              重新讀取期限
             </button>
           </>
         ) : visibleDues.length === 0 ? (
@@ -1410,19 +1422,25 @@ function PersonalCalendarWorkspace({
             {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>
           </p>
-        ) : (
+        ) : null}
+        {signedIn && visibleDues.length > 0 && (
           <ul className={styles.saved} data-testid="calendar-due-list">
             {visibleDues.map((item) => (
               <li key={item.id}>
                 <div>
-                  <time dateTime={item.dueDate}>{item.dueDate}</time>
+                  <time
+                    dateTime={item.dueTime ? `${item.dueDate}T${item.dueTime}+08:00` : item.dueDate}
+                  >
+                    {item.dueDate}
+                    {item.dueTime && ` ${item.dueTime}（台灣時間）`}
+                  </time>
                   <h3>{item.title}</h3>
                   <p>
-                    {item.courseName} · 作業截止 · {item.sourceLabel}
+                    {item.courseName} · {item.kind === 'quiz' ? '測驗' : '作業'} · {item.sourceLabel}
                   </p>
                 </div>
                 <Link className="btn primary" href={item.href}>
-                  查看作業
+                  {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
                 </Link>
               </li>
             ))}

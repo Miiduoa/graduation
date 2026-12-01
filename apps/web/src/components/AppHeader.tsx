@@ -421,38 +421,49 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </LoginLink>
           ) : null}
         </div>
-        <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
-          <span className={headerStyles.navigationHeading} aria-hidden="true">
-            你的工作空間
-          </span>
-          {PRIMARY_DESTINATIONS.map((destination) => (
-            <Link
-              key={destination.id}
-              href={href(destination.href)}
-              aria-current={activeSection === destination.id ? 'page' : undefined}
-              title={
-                destination.id === 'study'
-                  ? '課務：課表、課程與作業、成績'
-                  : destination.id === 'life'
-                    ? '探索：發現 nuni 的用法與校園服務'
-                    : undefined
-              }
-            >
-              <CampusIcon name={destination.icon} size={17} />
-              <span className={headerStyles.navLabel}>{destination.label}</span>
+        <div className={headerStyles.navigationRail}>
+          <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
+            {PRIMARY_DESTINATIONS.map((destination) => (
+              <Link
+                key={destination.id}
+                href={href(destination.href)}
+                aria-current={activeSection === destination.id ? 'page' : undefined}
+                title={
+                  destination.id === 'study'
+                    ? '課務：課表、課程與作業、成績'
+                    : destination.id === 'life'
+                      ? '探索：發現 nuni 的用法與校園服務'
+                      : undefined
+                }
+              >
+                <CampusIcon name={destination.icon} size={17} />
+                <span className={headerStyles.navLabel}>{destination.label}</span>
+              </Link>
+            ))}
+          </nav>
+          <nav className={headerStyles.workspaceTools} aria-label="工作工具">
+            {!workspace && (
+              <Link
+                href={href('/ai-assistant')}
+                aria-current={pathname === '/ai-assistant' ? 'page' : undefined}
+              >
+                <CampusIcon name="social" size={18} />
+                <span>助理工作區</span>
+              </Link>
+            )}
+            <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
+              <CampusIcon name="map" size={18} />
+              <span>校園生活</span>
             </Link>
-          ))}
-        </nav>
-        <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-          <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
-            <CampusIcon name="map" size={18} />
-            <span>校園生活</span>
-          </Link>
-          <Link href={href('/support')} aria-current={pathname === '/support' ? 'page' : undefined}>
-            <CampusIcon name="support" size={18} />
-            <span>支援與回饋</span>
-          </Link>
-        </nav>
+            <Link
+              href={href('/support')}
+              aria-current={pathname === '/support' ? 'page' : undefined}
+            >
+              <CampusIcon name="support" size={18} />
+              <span>支援與回饋</span>
+            </Link>
+          </nav>
+        </div>
       </header>
       {panel && !onOpenAssistant && !workspace && (
         <section

@@ -11,8 +11,14 @@
 }
 
 .intro {
+  position: relative;
   min-width: 0;
   padding-block: 4px;
+}
+
+.setup,
+.setup + .shortcuts {
+  grid-column: 1 / -1;
 }
 
 .eyebrow {
@@ -117,6 +123,69 @@
   line-height: 1.6;
 }
 
+.serviceSearch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  max-width: 32rem;
+  margin-block: 0 16px;
+}
+
+.searchField {
+  display: flex;
+  flex: 1 1 9rem;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.searchField svg {
+  flex: none;
+}
+
+.searchField input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: max(16px, var(--font-body-sm-size));
+  line-height: 1.5;
+}
+
+.searchField:focus-within,
+.serviceSearch button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.serviceSearch button {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--brand);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
 .shortcutGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,9 +286,15 @@
   padding-top: 12px;
 }
 
+.setup + .shortcuts .shortcutGrid,
 .standalone .shortcutGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0 28px;
+}
+
+.welcome :is(a, input, button),
+.shortcuts :is(a, input, button) {
+  scroll-margin: 12px;
 }
 
 .welcome a:focus-visible {
@@ -234,6 +309,30 @@
   border-radius: 5px;
 }
 
+/* The photograph supports the selected-campus setup only when its text has
+   room. Inline campus selection and enlarged text keep the full reading width. */
+@container today-welcome (min-width: 48rem) {
+  .setup {
+    min-height: 15rem;
+    padding: 28px;
+    padding-inline-end: calc(40% + 28px);
+    border-radius: var(--radius-sm);
+    background: var(--bg-soft);
+  }
+
+  .setup::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 40%;
+    border-start-end-radius: inherit;
+    border-end-end-radius: inherit;
+    background: url('./timetable-notebook.webp') center / cover no-repeat;
+    pointer-events: none;
+  }
+}
+
 @container today-welcome (max-width: 42rem) {
   .intro,
   .welcome > .shortcuts {
@@ -242,6 +341,7 @@
 }
 
 @container welcome-shortcuts (max-width: 40rem) {
+  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 20px;
@@ -250,6 +350,7 @@
 
 @container welcome-shortcuts (max-width: 16rem) {
   .shortcutGrid,
+  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -283,10 +384,28 @@
   .shortcut:hover {
     background: var(--bg-soft);
   }
+  .serviceSearch button:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .primary:active {
   background: var(--brand2);
+}
+
+.serviceSearch button:active {
+  background: var(--panel2);
+}
+
+@media (prefers-contrast: more) {
+  .description,
+  .shortcut small,
+  .accountCopy {
+    color: var(--text);
+  }
+  .shortcut {
+    border-color: var(--border-strong);
+  }
 }
 
 @media (forced-colors: active) {
@@ -298,16 +417,31 @@
   .accountStep {
     border-color: CanvasText;
   }
+  .setup::after {
+    display: none;
+  }
+  .setup {
+    min-height: 0;
+    padding: 0;
+  }
+  .searchField,
+  .serviceSearch button {
+    border-color: ButtonText;
+  }
+  .searchField:focus-within,
+  .serviceSearch button:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 :global([data-reduced-motion='true']) .welcome a,
-:global([data-reduced-motion='true']) .shortcuts a {
+:global([data-reduced-motion='true']) .shortcuts :is(a, button) {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
-  .shortcuts a {
+  .shortcuts :is(a, button) {
     transition: none;
   }
 }

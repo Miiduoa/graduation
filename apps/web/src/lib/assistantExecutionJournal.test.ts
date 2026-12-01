@@ -153,13 +153,17 @@ it('accepts matching UI conversation metadata without persisting it twice', () =
   expect(snapshot()).toBe(before);
 });
 
-it.each([undefined, false])('retains source-bound pickup policy with coursework=%s and rejects unknown policies', (coursework) => {
+it.each([
+  { sourceBound: 'food-pickup', coursework: undefined },
+  { sourceBound: 'food-pickup', coursework: false },
+  { sourceBound: 'grading-queue', coursework: false },
+])('retains $sourceBound with coursework=$coursework and rejects changes to its source', ({ sourceBound, coursework }) => {
   const value = input();
   const card = coursework === undefined ? value.card : { ...value.card, coursework };
-  const pickup = { ...value, card: { ...card, sourceBound: 'food-pickup' } };
-  saveAssistantExecutionJournal(scope, pickup, active);
+  const scoped = { ...value, card: { ...card, sourceBound } };
+  saveAssistantExecutionJournal(scope, scoped, active);
   expect(readAssistantExecutionJournal(scope)[0].card).toMatchObject({
-    ...card, sourceBound: 'food-pickup',
+    ...card, sourceBound,
   });
   const before = snapshot();
   expect(() => saveAssistantExecutionJournal(scope, { ...value,

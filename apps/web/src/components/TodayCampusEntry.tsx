@@ -457,14 +457,13 @@ function LocalAssistantDisclosure({
   return (
     <section className={styles.starter} aria-labelledby={`${questionId}-title`}>
       <div className={styles.starterHeading}>
-        <h2 id={`${questionId}-title`}>今天想完成什麼？</h2>
+        <h2 id={`${questionId}-title`}>問 nuni</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>
           探索用法
         </Link>
       </div>
       {!opened && (
         <>
-          <p className={styles.starterDescription}>{workflow.purpose}</p>
           <form
             className={styles.starterComposer}
             aria-label="開始一個任務"
@@ -483,19 +482,17 @@ function LocalAssistantDisclosure({
               onChange={(event) => setText(event.target.value)}
               placeholder={
                 workflow.id === 'student'
-                  ? '問問題、整理課業，或安排接下來的時間'
+                  ? '這週有哪些作業？'
                   : workflow.placeholder
               }
-              rows={2}
+              rows={1}
               maxLength={1000}
             />
-            <div className={styles.composerFooter}>
-              <span>先寫下想法，再一起完成</span>
-              <button type="submit" disabled={!text.trim()}>
-                繼續
-              </button>
-            </div>
+            <button className={styles.openTask} type="submit" disabled={!text.trim()}>
+              繼續
+            </button>
           </form>
+          {workflow.id !== 'student' && <p className={styles.draftHint}>{workflow.purpose}</p>}
           <div className={styles.suggestions} aria-label="試試這些問題">
             {workflow.suggestions.slice(0, 3).map((suggestion) => (
               <button
