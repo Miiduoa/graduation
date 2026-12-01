@@ -98,6 +98,24 @@ it('does not consume modified or composing result-navigation keys', () => {
   }
 });
 
+it('keeps modified and composing arrow keys in the search field', () => {
+  render(<CampusServiceMenu />);
+  screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
+  const field = screen.getByRole('searchbox', { name: '搜尋服務' });
+  field.focus();
+  for (const options of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown', ...options })).toBe(true);
+    expect(document.activeElement).toBe(field);
+  }
+});
+
 const originalServices = [
   ['/announcements', '公告'],
   ['/timetable', '課表'],
