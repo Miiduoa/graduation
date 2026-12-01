@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  courseworkLocationQuestion,
   courseworkStudyFollowup,
   courseworkStudyTarget,
   parseAssistantCourseworkTargets,
@@ -16,6 +17,11 @@ const target = {
 };
 
 describe('source-bound study follow-ups', () => {
+  it.each(['不要幫我查這份要去哪裡交', '這份作業在哪裡交然後幫我繳', '請翻譯「這份要去哪裡交」',
+    '這份作業在哪裡作答', '明天我要去哪裡交作業'])('does not turn a different request into a source link: %s', question => {
+    expect(courseworkLocationQuestion(question)).toBeNull();
+  });
+
   it.each([
     '幫這份作業，找 30 分鐘空堂。',
     '幫我替這份作業找半小時',

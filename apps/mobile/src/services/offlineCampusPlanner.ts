@@ -1,3 +1,4 @@
+import { isTodayPriorityQuestion } from '@campus/shared/src/todayPriorityQuestion';
 import type { OnDeviceSchoolContext } from './onDeviceSchoolContext';
 import type { CampusSenseSnapshot } from './campusSenseSnapshot';
 import { CAMPUS_SENSE_MAX_AGE_MS } from './campusSenseSnapshot';
@@ -58,6 +59,7 @@ function cleaned(value: string): string {
 }
 
 function wantsSourceBackedPlan(question: string): boolean {
+  if (isTodayPriorityQuestion(question)) return true;
   const planning = /安排|規劃|計畫|今日重點|今天要做|今天要先|今天先做|今天該做|先處理|先完成|優先順序|待辦摘要|校園摘要|本週重點|這週重點|接下來七天|未來七天|讀書進度|怎麼分配/.test(question);
   const scope = /今天|明天|今日|這週|本週|下週|下星期|下禮拜|七天|7天|課表|空堂|作業|待交|待繳|截止|學習|讀書|複習|報告|待辦|校園/.test(question);
   const write = /(?:幫我|替我|直接|立刻).{0,22}(?:送出|提交|請假|下單|付款|發訊息|訂餐|報修|刪除|改成已讀)/.test(question);
