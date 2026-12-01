@@ -16,6 +16,7 @@ import { rootNavigateNested } from '../app/rootNavigation';
 import { hasTCSession } from '../services/tronClassClient';
 import { SENSE_EMPTY_TEXT, SENSE_SECTION_TITLE } from '@campus/shared/src/todaySense';
 import { applyTheme, clearSchoolTheme, createDarkTheme } from '../ui/theme';
+import { todayClassRowKey } from '../utils/scheduleDisplayDays';
 
 let mockAuth = {
   user: { uid: 'student-a' } as { uid: string } | null,
@@ -575,6 +576,7 @@ function todayClass(
     location?: string;
     startAt?: number;
     endAt?: number;
+    originalDate?: string;
     courseId?: string;
     courseCode?: string;
     courseWorkNav?: import('../hooks/timetableClassroomNav').TimetableClassroomDestination | false;
@@ -608,11 +610,33 @@ function todayClass(
     location: overrides.location ?? '主顧 303',
     startAt,
     endAt,
+    originalDate: overrides.originalDate,
     courseId,
     courseCode,
     ...(courseWorkNav ? { courseWorkNav } : {}),
   };
 }
+
+test('two makeup classes at the same time keep distinct list keys by original date', async () => {
+  jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
+  const startAt = Date.parse('2026-11-03T08:00:00+08:00');
+  const endAt = Date.parse('2026-11-03T09:00:00+08:00');
+  const first = todayClass({
+    id: 'course-a', originalDate: '2026-11-02', startAt, endAt, location: '補課教室 1',
+  });
+  const second = todayClass({
+    id: 'course-a', originalDate: '2026-11-09', startAt, endAt, location: '補課教室 2',
+  });
+  expect(todayClassRowKey(first)).toBe(
+    JSON.stringify(['course-a', '2026-11-02', startAt, endAt]),
+  );
+  expect(todayClassRowKey(second)).not.toBe(todayClassRowKey(first));
+  expect(todayClassRowKey(first)).not.toBe(JSON.stringify(['course-a', startAt, endAt]));
+  mockTimetable.classes = [first, second];
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByText('補課教室 1')).toBeTruthy();
+  expect(view.getByText('補課教室 2')).toBeTruthy();
+});
 
 test('today class without linkedCourseId opens Classroom with timetable search params', async () => {
   jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });

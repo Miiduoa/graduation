@@ -19,6 +19,11 @@ export function deriveScheduleDisplayDays(slots: { dayOfWeek: number }[]): numbe
   return SCHEDULE_COLUMN_DAY_ORDER.filter((d) => used.has(d));
 }
 
+/** Same identity as web `todayClassFromMeeting` id: course, original date, and clock. */
+export function todayClassRowKey(item: Pick<TodayClass, 'id' | 'startAt' | 'endAt' | 'originalDate'>) {
+  return JSON.stringify([item.id, item.originalDate, item.startAt, item.endAt]);
+}
+
 /** A saved overnight meeting can occupy today even when its start or end is on another date. */
 export function todayClassTimeLabels({ startAt, endAt }: TodayClass, now: Date) {
   const start = formatClock(startAt);

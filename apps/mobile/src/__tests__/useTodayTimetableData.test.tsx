@@ -150,6 +150,34 @@ test('uses the current semester even when a future timetable is saved', async ()
   expect(view.result.current.classes.map(row => row.title)).toEqual(['資料結構']);
 });
 
+test('two makeup meetings at the same clock keep originalDate so today-list keys stay unique', async () => {
+  const original = { ...record, dayOfWeek: 1 };
+  jest.mocked(loadPersonalImports).mockResolvedValue(ledger([original]));
+  jest.mocked(loadPersonalTimetable).mockResolvedValue({
+    schoolId: 'pu', shareWithFriends: false, updatedAt: '2026-10-18T01:00:00Z',
+    meta: { year: '115', semester: '1', school: '', className: '', credits: 0, title: '' },
+    courses: [],
+    classExceptions: [
+      {
+        id: 'move-a', courseKey: classMeetingKey(original), originalDate: '2026-10-12', kind: 'move' as const,
+        date: '2026-10-19', startTime: '09:00', endTime: '10:00', location: '補課教室 1', createdAt: '', original,
+      },
+      {
+        id: 'move-b', courseKey: classMeetingKey(original), originalDate: '2026-10-26', kind: 'move' as const,
+        date: '2026-10-19', startTime: '09:00', endTime: '10:00', location: '補課教室 2', createdAt: '', original,
+      },
+    ],
+  });
+  const view = renderHook(() => useTodayTimetableData(now));
+  await waitFor(() => expect(view.result.current.classes.filter((row) => row.startAt === Date.parse('2026-10-19T09:00:00+08:00'))).toHaveLength(3));
+  const makeups = view.result.current.classes.filter((row) => row.location.startsWith('補課教室'));
+  expect(makeups.map((row) => [row.id, row.originalDate, row.location])).toEqual([
+    ['class-a', '2026-10-12', '補課教室 1'],
+    ['class-a', '2026-10-26', '補課教室 2'],
+  ]);
+  expect(new Set(makeups.map((row) => JSON.stringify([row.id, row.originalDate, row.startAt, row.endAt]))).size).toBe(2);
+});
+
 test('school Today projects canonical manual records alongside calendar records from the selected legacy PU scope', async () => {
   mockScope = { owner: 'firebase:student-a', schoolId: 'tw-pu' };
   const event = { ...record, schoolId: 'tw-pu', kind: 'events' as const, id: 'event', date: '2026-10-19' };

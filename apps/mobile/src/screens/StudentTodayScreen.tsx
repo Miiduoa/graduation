@@ -22,7 +22,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
-import { todayClassTimeLabels } from '../utils/scheduleDisplayDays';
+import { todayClassRowKey, todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
 import { rootNavigateNested } from '../app/rootNavigation';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
@@ -530,7 +530,7 @@ function TodayClassList({
                   ? TODAY_COPY.nextClass
                   : '';
             return (
-              <View key={JSON.stringify([item.id, item.startAt, item.endAt])} style={[s.classActions, index > 0 && s.rowBorder]}>
+              <View key={todayClassRowKey(item)} style={[s.classActions, index > 0 && s.rowBorder]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={[

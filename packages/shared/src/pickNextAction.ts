@@ -33,6 +33,8 @@ export type TodayClass = {
   location: string;
   startAt: number;
   endAt: number;
+  /** Original meeting date; two makeups can share a course id and clock. */
+  originalDate?: string;
   courseId?: string;
 };
 

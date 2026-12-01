@@ -371,6 +371,20 @@ test('an unavailable linked term cannot select the same course id in another ter
   expect(view.getAllByText('成大課程')).toHaveLength(1);
 });
 
+test('a pu session still lists imported rows stored under the tw-pu alias', async () => {
+  mockSchool = { id: 'pu', name: '靜宜大學' };
+  mockScope = { owner: 'nuni:account-a', schoolId: 'pu' };
+  jest.mocked(loadPersonalImports).mockResolvedValue({
+    version: 1, records: [record({ schoolId: 'tw-pu', title: '靜宜課程' })], batches: [],
+  });
+  const base = await jest.mocked(loadPersonalTimetable)(null, 'pu', 'nuni:account-a');
+  jest.mocked(loadPersonalTimetable).mockResolvedValue({ ...base, schoolId: 'tw-pu' });
+  const view = render(<PersonalTimetableScreen />);
+  await view.findByText('靜宜課程');
+  expect(loadPersonalImports).toHaveBeenCalledWith(mockScope);
+  expect(loadPersonalTimetable).toHaveBeenCalledWith(null, 'pu', 'nuni:account-a');
+});
+
 test('a Providence alias keeps the account scope while locating its canonical manual course', async () => {
   mockUser = { uid: 'student' };
   mockSchool = { id: 'tw-pu', name: '靜宜大學' };

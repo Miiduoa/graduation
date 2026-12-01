@@ -101,6 +101,7 @@ export function useTodayTimetableData(now: Date) {
             location: entry.row.location?.trim() || '',
             startAt,
             endAt,
+            originalDate: entry.originalDate,
             courseId: entry.row.linkedCourseId,
             courseCode: entry.row.courseCode,
             courseWorkNav: resolveTimetableClassroomNav({
