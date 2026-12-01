@@ -37,6 +37,13 @@ class ConversionTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 converter.convert(bad)
 
+    def test_reject_open_or_repeated_vertex_rings(self):
+        ring = b'<nd ref="2"/><nd ref="1"/><nd ref="3"/><nd ref="2"/>'
+        for invalid in (b'<nd ref="2"/><nd ref="1"/><nd ref="3"/><nd ref="4"/>',
+                        b'<nd ref="2"/><nd ref="1"/><nd ref="3"/><nd ref="1"/><nd ref="2"/>'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                converter.convert(XML.replace(ring, invalid))
+
     def test_reject_unsafe_xml_and_values(self):
         for bad in (b'<!DOCTYPE osm [<!ENTITY x "test">]>' + XML,
                     b'\xff' + XML, b' ' * (converter.MAX_BYTES + 1),
