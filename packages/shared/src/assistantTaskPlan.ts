@@ -51,7 +51,7 @@ const capabilityDescriptions = {
   },
   classroom: {
     modes: ['read', 'prepare'],
-    summary: '可查本人有權限的 nuni 課程、作業、測驗與教材，並準備讀書行程；教師可另查已核對校園的負責授課概況與收件數，不會代交、作答或批改。',
+    summary: '可查本人有權限的 nuni 課程、作業、測驗與教材，並準備讀書行程；教師可核對負責課程的收件數、首次待批與重繳待複閱份數，再安排個人批改時間。',
     tools: ['list_courses', 'get_course_work', 'get_due_work', 'get_materials', 'propose_study_plan', 'get_teaching_overview'],
   },
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
@@ -149,7 +149,7 @@ const capabilityDescriptions = {
   friends: handoff('可開啟好友管理；本助理尚未搜尋同學或送出邀請。'),
   clubs: {
     modes: ['read'],
-    summary: '可查有權限的社團目錄、成員關係與社團動態；不會代替入社、發文或報名。',
+    summary: '可查可見社團目錄、本人加入的社團與動態。在社團幹部情境可查本人實際管理的社團，並接續安排個人籌備時間。',
     tools: ['list_clubs', 'get_club_feed'],
   },
   account: handoff('可開啟我的帳號；本助理不會變更個人資料或登入身分。'),

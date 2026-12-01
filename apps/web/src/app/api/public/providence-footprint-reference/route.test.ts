@@ -87,7 +87,7 @@ describe('client historical outline contract', () => {
     expect(parseProvidenceHistoricalReference({ ...body, ...patch }, now)).toBeNull();
   });
 
-  it('rejects partial, duplicate, modified height and future-revision records', async () => {
+  it('rejects partial, duplicate, modified height and mismatched source revisions', async () => {
     const now = Date.parse('2026-12-02T00:00:00Z');
     vi.spyOn(Date, 'now').mockReturnValue(now);
     const body = await GET().json();
@@ -96,6 +96,9 @@ describe('client historical outline contract', () => {
       rest, [rest[0], ...rest],
       [{ ...first, heightBasis: 'osm-tag', heightMeters: 20 }, ...rest],
       [{ ...first, osmEditedAt: '2026-12-02T00:00:00Z' }, ...rest],
+      [{ ...first, osmVersion: first.osmVersion + 1 }, ...rest],
+      [{ ...first, osmEditedAt: '2019-01-22T17:44:38Z' }, ...rest],
+      [{ ...first, outline: first.outline.slice(0, -1) }, ...rest],
     ]) {
       expect(parseProvidenceHistoricalReference({ ...body, buildings }, now)).toBeNull();
     }

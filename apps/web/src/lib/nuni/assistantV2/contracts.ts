@@ -141,7 +141,7 @@ export type Card = {
   schoolId: string;
   destination: string;
   /** Presentation hint only; the signed source guard is the execution authority. */
-  sourceBound?: 'food-pickup';
+  sourceBound?: 'food-pickup' | 'grading-queue';
   /** Read-continuation hint only. Follow-up authenticates the signed study guard. */
   coursework?: boolean;
 };
@@ -239,6 +239,7 @@ export type Adapter = {
   /** Platform public feed for this fixed school; never private school conversations. */
   publicSocial?(args: import('./publicSocial').PublicSocialArguments): Promise<unknown>;
   /** Fresh reviewed owner-teacher membership; never the student's own submission view. */
+  assignmentReviewQueue?(workspaceId: string): Promise<unknown>;
   teachingOverview?(args: import('./teacherWorkspace').TeachingArguments): Promise<unknown>;
   /** Merchant-authorized locations in this fixed school; never customer order history. */
   merchantOverview?(args: import('./merchantWorkspace').MerchantArguments,

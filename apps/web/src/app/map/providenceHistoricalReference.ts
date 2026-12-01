@@ -3,7 +3,16 @@ import { parseProvidenceFootprintResponse, type ProvidenceFootprint } from './pr
 const OBSERVED_DATE = '2026-12-01';
 const START = Date.parse(OBSERVED_DATE + 'T00:00:00Z');
 const EXPIRES = START + 7 * 24 * 60 * 60 * 1000;
-const EXPECTED_IDS = new Set(['pu-zhugu', 'pu-library', 'pu-renyuan', 'pu-boduo', 'pu-wenxing', 'pu-siyuan']);
+// Bind each dated reference to its audited way revision and vertex count.
+// Update this manifest together with the original source exports when refreshing.
+const EXPECTED_REVISIONS = new Map<string, readonly [number, string, number]>([
+  ['pu-zhugu', [6, '2019-01-23T17:44:38Z', 8]],
+  ['pu-library', [2, '2014-01-09T05:25:01Z', 4]],
+  ['pu-renyuan', [4, '2018-04-02T09:27:17Z', 24]],
+  ['pu-boduo', [5, '2018-04-02T09:27:17Z', 14]],
+  ['pu-wenxing', [3, '2018-04-02T09:27:17Z', 6]],
+  ['pu-siyuan', [3, '2018-04-02T09:27:17Z', 8]],
+]);
 
 export type ProvidenceHistoricalReference = {
   observedDate: string;
@@ -57,12 +66,15 @@ export function parseProvidenceHistoricalReference(
       data.attributionUrl !== 'https://www.openstreetmap.org/copyright' ||
       data.license !== 'https://opendatacommons.org/licenses/odbl/1-0/' ||
       'fetchedAt' in data || 'osmBaseAt' in data || 'stale' in data ||
-      !Array.isArray(data.buildings) || data.buildings.length !== EXPECTED_IDS.size) return null;
+      !Array.isArray(data.buildings) || data.buildings.length !== EXPECTED_REVISIONS.size) return null;
   const buildings = parseProvidenceFootprintResponse(data);
-  if (buildings.length !== EXPECTED_IDS.size ||
-      new Set(buildings.map((building) => building.poiId)).size !== EXPECTED_IDS.size ||
-      buildings.some((building) => !EXPECTED_IDS.has(building.poiId) ||
-        building.heightBasis !== 'illustrative' || !building.osmVersion || !building.osmEditedAt ||
-        Date.parse(building.osmEditedAt) >= START + 24 * 60 * 60 * 1000)) return null;
+  if (buildings.length !== EXPECTED_REVISIONS.size ||
+      new Set(buildings.map((building) => building.poiId)).size !== EXPECTED_REVISIONS.size ||
+      buildings.some((building) => {
+        const expected = EXPECTED_REVISIONS.get(building.poiId);
+        return !expected || building.heightBasis !== 'illustrative' ||
+          building.osmVersion !== expected[0] || building.osmEditedAt !== expected[1] ||
+          building.outline.length !== expected[2];
+      })) return null;
   return { observedDate: OBSERVED_DATE, expiresAt: EXPIRES, buildings };
 }

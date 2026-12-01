@@ -27,6 +27,7 @@ function isRead(operation: CrossServiceOperation): boolean {
 /** A retry keeps the original task context as well as the API's authorization.
  * It cannot repair a context mismatch by falling back to the student tool set. */
 function contextAllowsRead(operation: CrossServiceOperation, taskProfile: AssistantRoleProfileId): boolean {
+  if (operation.kind === 'clubs' && operation.args.membership === 'moderated' && taskProfile !== 'club') return false;
   if (operation.workSession && taskProfile !== 'student' && operation.workSession.profileId !== taskProfile) return false;
   const names = operation.kind === 'read' ? [operation.tool || '']
     : operation.kind === 'free-time' ? ['find_free_time']
