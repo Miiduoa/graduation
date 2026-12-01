@@ -29,14 +29,17 @@ function classOccurrence({ row, startAt, startTime, endTime }: PersonalTodayEntr
 
 /** Resolve the requested source row before the daily view deduplicates manual/imported copies. */
 export function findSavedClassOccurrences(records: readonly PersonalImportRecord[], target: {
-  schoolId: string; term?: string; courseId: string; date: string; startAt?: number;
+  schoolId: string; term?: string; courseId: string; date: string; originalDate?: string; startAt?: number;
 }): PersonalTodayEntry[] {
   if (!validClassDate(target.date)) return [];
   const rows = records.filter((row) => row.id === target.courseId &&
     row.schoolId === target.schoolId && `${row.academicYear}|${row.semester}` === target.term);
   return buildPersonalToday(rows, {
     schoolId: target.schoolId, termKey: target.term, now: new Date(`${target.date}T12:00:00+08:00`),
-  }).today.filter((entry) => target.startAt === undefined || entry.startAt === target.startAt);
+  }).today.filter((entry) =>
+    (target.startAt === undefined || entry.startAt === target.startAt) &&
+    (target.originalDate === undefined || entry.originalDate === target.originalDate),
+  );
 }
 
 function refreshSavedClasses(records: PersonalImportRecord[], schoolId: string, now: Date, prior: readonly SavedClassOccurrence[], current = false) {

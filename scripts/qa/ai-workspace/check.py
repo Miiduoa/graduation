@@ -36,6 +36,12 @@ SCENARIOS = [
      'libraryTask': 'Where are the classrooms? Renew my books', 'libraryTaskId': 'english-renew', 'libraryTarget': '/map'},
     {'name': 'small-large-text-english-library-return', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200',
      'libraryTask': 'Return the book; where are the classrooms?', 'libraryTaskId': 'english-return', 'libraryTarget': '/library'},
+    {'name': 'phone-english-library-cancel', 'width': 390, 'height': 844, 'theme': 'light',
+     'libraryTask': 'Where are the classrooms, borrow a book and never mind', 'libraryTaskId': 'english-cancel',
+     'libraryTarget': '/map', 'libraryCancelled': True},
+    {'name': 'small-dark-library-cancel', 'width': 320, 'height': 740, 'theme': 'dark', 'text': '200',
+     'libraryTask': '教室在哪裡，借書以及算了', 'libraryTaskId': 'cancel',
+     'libraryTarget': '/map', 'libraryCancelled': True},
     {'name': 'coursework-desktop', 'width': 1440, 'height': 1000, 'theme': 'light', 'coursework': 'normal'},
     {'name': 'coursework-phone-read-retry', 'width': 390, 'height': 844, 'theme': 'dark', 'coursework': 'read-failure'},
 ]
@@ -358,14 +364,17 @@ async def check_guest_mixed_shortcuts(page, report, config):
     bus_link = results.get_by_role('link').filter(has_text='公車')
     library_link = results.get_by_role('link').filter(has_text='圖書館')
     links = {'/map': map_link, '/bus': bus_link, '/library': library_link}
-    expected = ('/map', '/library') if library_task else ('/map', '/bus')
+    expected = ('/map',) if config.get('libraryCancelled') else (
+        ('/map', '/library') if library_task else ('/map', '/bus'))
     for path in expected:
         link = links[path]
         await expect(link).to_have_count(1)
         await expect(link).to_be_visible()
         target = urlparse(await link.get_attribute('href'))
         assert target.path == path and dict(parse_qsl(target.query)).get('schoolId') == 'ntu', target
-    await expect(links['/bus' if library_task else '/library']).to_have_count(0)
+    for path, link in links.items():
+        if path not in expected:
+            await expect(link).to_have_count(0)
     assert urlparse(page.url).path == '/', 'Typing a mixed query must not navigate automatically'
     pending = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert pending['requests'] == before['requests'], 'Guest shortcuts must not send a model request'
@@ -381,7 +390,7 @@ async def check_guest_mixed_shortcuts(page, report, config):
                     'elapsedMs': round((time.perf_counter() - started) * 1000, 1)})
     report['checks'].append(
         'Mixed guest wayfinding and library request (' + config['libraryTaskId'] +
-        ') shows both scoped links; explicit navigation preserves campus without a model request'
+        ') shows only expected scoped links; explicit navigation preserves campus without a model request'
         if library_task else
         'Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request')
 
