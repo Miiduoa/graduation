@@ -338,6 +338,14 @@ async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => vo
   if (providerRetryAfter !== null) {
     rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
   }
+  // Fail closed if a fetch adapter follows a redirect despite redirect: 'error'.
+  // Never promote JSON from a different response origin into an OSM snapshot.
+  if (response.redirected === true) {
+    cancelUnreadBody(response);
+    throw new OverpassRateLimitError(overpassRetryAfterMs(
+      providerRetryAfter, Date.now(), response.headers.get('date'),
+    ));
+  }
   // Overpass returns one complete JSON document on HTTP 200. Fetch's ok flag
   // also accepts 206 Partial Content and other 2xx codes: a truncated or
   // intermediary-transformed reply must never become a 24-hour OSM snapshot.

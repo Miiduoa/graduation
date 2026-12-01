@@ -114,6 +114,40 @@ describe('public Providence building geometry route', () => {
   });
 
   it.each([
+    { retryAfter: null, cooldown: 600 },
+    { retryAfter: '3600', cooldown: 3600 },
+  ])('rejects a followed HTTP 200 redirect before reading OSM geometry ($retryAfter)', async ({
+    retryAfter, cooldown,
+  }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const redirected = jsonResponse(osmPayload, {
+        status: 200, headers: retryAfter === null ? {} : { 'Retry-After': retryAfter },
+      });
+      // Simulate an adapter ignoring redirect: 'error'. A valid-looking
+      // response from a followed redirect is not the fixed OSM source.
+      Object.defineProperty(redirected, 'redirected', { value: true });
+      const cancel = vi.spyOn(redirected.body!, 'cancel');
+      const read = vi.spyOn(redirected.body!, 'getReader');
+      const upstream = vi.fn().mockResolvedValue(redirected);
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Cache-Control')).toBe('no-store');
+      expect(rejected.headers.get('Retry-After')).toBe(String(cooldown));
+      expect(await rejected.json()).not.toHaveProperty('buildings');
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(read).not.toHaveBeenCalled();
+      expect((await GET()).status).toBe(503);
+      expect(upstream).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([
     { status: 203, retryAfter: '3600', cooldown: 3600 },
     { status: 404, retryAfter: '3600', cooldown: 3600 },
     { status: 418, retryAfter: '7200', cooldown: 7200 },
