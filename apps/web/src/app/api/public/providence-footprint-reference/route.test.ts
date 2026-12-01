@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
+import { parseProvidenceHistoricalReference } from '@/app/map/providenceHistoricalReference';
 import { parseProvidenceFootprintSnapshot } from '@/app/map/providenceFootprints';
 
 afterEach(() => {
@@ -48,5 +49,55 @@ describe('dated Providence outline reference endpoint', () => {
     expect(response.status).toBe(status);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     if (status === 410) expect(await response.json()).not.toHaveProperty('buildings');
+  });
+});
+
+describe('client historical outline contract', () => {
+  it('accepts the original six geometries, but never extends the dated reference window', async () => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const body = await GET().json();
+    const reference = parseProvidenceHistoricalReference(body, now);
+    expect(reference?.buildings).toEqual(body.buildings);
+    expect(reference?.expiresAt).toBe(Date.parse('2026-12-08T00:00:00Z'));
+    expect(parseProvidenceHistoricalReference(body, Date.parse('2026-12-01T00:00:00Z') - 1)).toBeNull();
+    expect(parseProvidenceHistoricalReference(body, Date.parse('2026-12-08T00:00:00Z') - 1)).not.toBeNull();
+    expect(parseProvidenceHistoricalReference(body, Date.parse('2026-12-08T00:00:00Z'))).toBeNull();
+    expect(parseProvidenceHistoricalReference(body, NaN)).toBeNull();
+    expect(parseProvidenceFootprintSnapshot(body, now)).toBeNull();
+  });
+
+  it.each([
+    { schoolId: 'other' },
+    { kind: 'live' },
+    { observedDate: '2026-12-02' },
+    { expiresAt: '2026-12-09T00:00:00.000Z' },
+    { atomicSnapshot: true },
+    { fieldVerified: true },
+    { attribution: '' },
+    { attributionUrl: 'https://example.com/' },
+    { license: 'https://example.com/' },
+    { fetchedAt: '2026-12-02T00:00:00.000Z' },
+    { osmBaseAt: null },
+    { stale: true },
+  ])('rejects mismatched or mixed metadata %j', async (patch) => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const body = await GET().json();
+    expect(parseProvidenceHistoricalReference({ ...body, ...patch }, now)).toBeNull();
+  });
+
+  it('rejects partial, duplicate, modified height and future-revision records', async () => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const body = await GET().json();
+    const [first, ...rest] = body.buildings;
+    for (const buildings of [
+      rest, [rest[0], ...rest],
+      [{ ...first, heightBasis: 'osm-tag', heightMeters: 20 }, ...rest],
+      [{ ...first, osmEditedAt: '2026-12-02T00:00:00Z' }, ...rest],
+    ]) {
+      expect(parseProvidenceHistoricalReference({ ...body, buildings }, now)).toBeNull();
+    }
   });
 });
