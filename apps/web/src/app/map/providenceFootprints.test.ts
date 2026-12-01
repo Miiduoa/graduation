@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseProvidenceOsmFootprints,
+  parseProvidenceOsmFullWayExport,
   parseProvidenceFootprintResponse,
   parseProvidenceFootprintSnapshot,
   canReplaceProvidenceSnapshot,
@@ -1065,5 +1066,49 @@ describe('Providence snapshot refresh source ordering', () => {
     expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, newer)).toBe(true);
     expect(canReplaceProvidenceSnapshot({ ...dated, osmBaseAt: null }, { ...newer, osmBaseAt: null })).toBe(true);
     expect(canReplaceProvidenceSnapshot(dated, { ...newer, osmBaseAt: dated.osmBaseAt })).toBe(true);
+  });
+});
+
+describe('offline OSM full-way export audit', () => {
+  // Synthetic geometry only, not a real downloaded campus building.
+  const nodes = library.slice(0, -1).map((coordinate, index) => ({
+    type: 'node', id: index + 1, ...coordinate,
+  }));
+  const fullWay = {
+    type: 'way', id: 255784049, nodes: [1, 2, 3, 4, 1],
+    tags: { building: 'yes', height: '18 m' },
+  };
+
+  it('resolves exact node references independent of element order and reuses Overpass validation', () => {
+    const expected = parseProvidenceOsmFootprints({
+      elements: [way(255784049, library, fullWay.tags)],
+    });
+    expect(expected).toHaveLength(1);
+    expect(parseProvidenceOsmFullWayExport({
+      elements: [fullWay, ...nodes.slice().reverse()],
+    })).toEqual(expected);
+  });
+
+  it('rejects missing, duplicate or invisible nodes and unaudited ways', () => {
+    for (const elements of [
+      [fullWay, ...nodes.slice(1)],
+      [fullWay, ...nodes, nodes[0]],
+      [fullWay, ...nodes.map((node) => ({ ...node, visible: false }))],
+      [{ ...fullWay, id: 9999999 }, ...nodes],
+      [{ ...fullWay, nodes: [1, 2, 3, 4, 2] }, ...nodes],
+      [{ ...fullWay, geometry: library }, ...nodes],
+      [fullWay, fullWay, ...nodes],
+    ]) {
+      expect(parseProvidenceOsmFullWayExport({ elements })).toEqual([]);
+    }
+  });
+
+  it('retains existing identity and illustrative-height rules', () => {
+    expect(parseProvidenceOsmFullWayExport({
+      elements: [{ ...fullWay, tags: { building: 'yes' } }, ...nodes],
+    })).toMatchObject([{ poiId: 'pu-library', heightBasis: 'illustrative' }]);
+    expect(parseProvidenceOsmFullWayExport({
+      elements: [{ ...fullWay, tags: { building: 'yes', name: '主顧樓' } }, ...nodes],
+    })).toEqual([]);
   });
 });
