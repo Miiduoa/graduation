@@ -1313,11 +1313,11 @@ function PersonalCalendarWorkspace({
           {paused || ledger.loading ? (
             <p role="status">正在讀取行程…</p>
           ) : ledger.error ? null : !events.length ? (
-            !selectedDate && (
-              <p className={styles.empty}>
-                這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
-              </p>
-            )
+            <p className={styles.empty}>
+              {selectedDate ? '按「新增行程」即可安排這一天。' : (
+                <>這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。</>
+              )}
+            </p>
           ) : calendarView === 'list' || selectedDate ? (
             <ul
               ref={attachMonthList}
