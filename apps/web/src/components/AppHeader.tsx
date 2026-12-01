@@ -421,7 +421,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </LoginLink>
           ) : null}
         </div>
-        <div className={headerStyles.navigationRail} data-campus-navigation-rail>
+        <div className={headerStyles.navigationRail}>
           <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
             {PRIMARY_DESTINATIONS.map((destination) => (
               <Link
@@ -442,11 +442,23 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
+            {!workspace && (
+              <Link
+                href={href('/ai-assistant')}
+                aria-current={pathname === '/ai-assistant' ? 'page' : undefined}
+              >
+                <CampusIcon name="social" size={18} />
+                <span>助理工作區</span>
+              </Link>
+            )}
             <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
               <CampusIcon name="map" size={18} />
               <span>校園生活</span>
             </Link>
-            <Link href={href('/support')} aria-current={pathname === '/support' ? 'page' : undefined}>
+            <Link
+              href={href('/support')}
+              aria-current={pathname === '/support' ? 'page' : undefined}
+            >
               <CampusIcon name="support" size={18} />
               <span>支援與回饋</span>
             </Link>
@@ -482,9 +494,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </button>
           </div>
           <p className={headerStyles.voiceContext}>
-            <Link href={href('/ai-assistant')}>助理工作區</Link>
-            {' · '}
-            <Link href={href('/explore')}>探索更多用法</Link>
+            在這裡接著處理眼前的事，也可以<Link href={href('/explore')}>探索更多用法</Link>。
           </p>
           <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
             <CampusAssistantEntry

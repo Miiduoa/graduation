@@ -11,8 +11,14 @@
 }
 
 .intro {
+  position: relative;
   min-width: 0;
   padding-block: 4px;
+}
+
+.setup,
+.setup + .shortcuts {
+  grid-column: 1 / -1;
 }
 
 .eyebrow {
@@ -117,20 +123,13 @@
   line-height: 1.6;
 }
 
-.shortcutGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 20px;
-  min-width: 0;
-}
-
 .serviceSearch {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
   gap: 8px;
   max-width: 32rem;
-  margin-block: 12px;
+  margin-block: 0 16px;
 }
 
 .searchField {
@@ -141,7 +140,7 @@
   gap: 8px;
   padding-inline: 12px;
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
 }
@@ -154,33 +153,44 @@
   flex: 1;
   min-width: 0;
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: max(1rem, var(--font-body-sm-size));
+  font-size: max(16px, var(--font-body-sm-size));
+  line-height: 1.5;
 }
 
 .searchField:focus-within,
 .serviceSearch button:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 .serviceSearch button {
-  min-height: 44px;
-  padding: 4px 14px;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 8px 14px;
   border: 1px solid var(--control-border);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
   color: var(--brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
+  line-height: 1.5;
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.shortcutGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  min-width: 0;
 }
 
 .shortcut {
@@ -276,12 +286,13 @@
   padding-top: 12px;
 }
 
+.setup + .shortcuts .shortcutGrid,
 .standalone .shortcutGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0 28px;
 }
 
-.welcome a,
+.welcome :is(a, input, button),
 .shortcuts :is(a, input, button) {
   scroll-margin: 12px;
 }
@@ -298,14 +309,27 @@
   border-radius: 5px;
 }
 
-@container today-welcome (min-width: 42rem) {
-  .setup::before {
+/* The photograph supports the selected-campus setup only when its text has
+   room. Inline campus selection and enlarged text keep the full reading width. */
+@container today-welcome (min-width: 48rem) {
+  .setup {
+    min-height: 15rem;
+    padding: 28px;
+    padding-inline-end: calc(40% + 28px);
+    border-radius: var(--radius-sm);
+    background: var(--bg-soft);
+  }
+
+  .setup::after {
     content: '';
-    display: block;
-    height: clamp(7rem, 14cqi, 12rem);
-    margin-bottom: 20px;
-    border-radius: var(--radius);
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 40%;
+    border-start-end-radius: inherit;
+    border-end-end-radius: inherit;
     background: url('./timetable-notebook.webp') center / cover no-repeat;
+    pointer-events: none;
   }
 }
 
@@ -317,6 +341,7 @@
 }
 
 @container welcome-shortcuts (max-width: 40rem) {
+  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 20px;
@@ -325,6 +350,7 @@
 
 @container welcome-shortcuts (max-width: 16rem) {
   .shortcutGrid,
+  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -358,10 +384,17 @@
   .shortcut:hover {
     background: var(--bg-soft);
   }
+  .serviceSearch button:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .primary:active {
   background: var(--brand2);
+}
+
+.serviceSearch button:active {
+  background: var(--panel2);
 }
 
 @media (prefers-contrast: more) {
@@ -370,13 +403,12 @@
   .accountCopy {
     color: var(--text);
   }
+  .shortcut {
+    border-color: var(--border-strong);
+  }
 }
 
 @media (forced-colors: active) {
-  .setup::before {
-    display: none;
-  }
-
   .primary {
     border-color: ButtonText;
   }
@@ -385,16 +417,31 @@
   .accountStep {
     border-color: CanvasText;
   }
+  .setup::after {
+    display: none;
+  }
+  .setup {
+    min-height: 0;
+    padding: 0;
+  }
+  .searchField,
+  .serviceSearch button {
+    border-color: ButtonText;
+  }
+  .searchField:focus-within,
+  .serviceSearch button:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 :global([data-reduced-motion='true']) .welcome a,
-:global([data-reduced-motion='true']) .shortcuts a {
+:global([data-reduced-motion='true']) .shortcuts :is(a, button) {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
-  .shortcuts a {
+  .shortcuts :is(a, button) {
     transition: none;
   }
 }

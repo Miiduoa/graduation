@@ -54,7 +54,11 @@ export function TodayWelcome({
 
   return (
     <section className={styles.welcome} aria-labelledby="today-welcome-title">
-      <div className={[styles.intro, !hasTimetable && styles.setup].filter(Boolean).join(' ')}>
+      <div
+        className={[styles.intro, !hasTimetable && !needsSchool && styles.setup]
+          .filter(Boolean)
+          .join(' ')}
+      >
         <p className={styles.eyebrow}>{hasTimetable ? '接著安排這一週' : '從自己的課表開始'}</p>
         <h2 id="today-welcome-title">{title}</h2>
         {showPicker ? (
