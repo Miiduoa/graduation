@@ -1,7 +1,7 @@
 .directory {
   container: service-directory / inline-size;
   display: grid;
-  gap: 20px;
+  gap: 24px;
   min-width: 0;
   font-size: var(--font-body-size);
 }
@@ -18,6 +18,26 @@
   gap: 8px;
   min-width: 0;
   font-size: var(--font-body-size);
+}
+.finderHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  min-width: 0;
+}
+.finderHeading p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  font-weight: 500;
+  line-height: 1.6;
+}
+.finderHeading > span {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }
 /* The label stays the field's accessible name; the icon and placeholder
    carry the visible cue so the first service starts higher on phones. */
@@ -120,7 +140,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 20px;
+  gap: 4px 20px;
   min-width: 0;
 }
 /* Categories read as one tab rail: a single 44px line that scrolls sideways
@@ -142,6 +162,9 @@
 }
 .categories button {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
   min-height: 44px;
   padding: 0 12px;
@@ -157,6 +180,14 @@
   transition:
     background-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
+}
+.categoryCount {
+  min-width: 1.5em;
+  color: var(--muted);
+  font-size: var(--font-label-sm-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: center;
 }
 /* Selection indicator: grows from the centre only when the choice changes. */
 .categories button::after {
@@ -218,14 +249,14 @@
 }
 .groups {
   display: grid;
-  gap: 32px;
+  gap: 28px;
 }
 .group {
   display: grid;
-  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
-  column-gap: 32px;
+  grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
+  column-gap: 28px;
   align-items: start;
-  padding-top: 12px;
+  padding-top: 18px;
   border-top: 1px solid var(--border-strong);
 }
 .group > .sectionHeading {
@@ -264,7 +295,7 @@
 .resultsHeading {
   align-items: center;
   margin-top: 4px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 /* A service index: one ruled row per entry with name, summary and access
    state held in fixed columns so the list scans like a printed table. */
@@ -274,7 +305,7 @@
   list-style: none;
   padding: 0;
   margin: 0;
-  border-top: 1px solid var(--border-strong);
+  border-top: 0;
 }
 .serviceRow {
   min-width: 0;
@@ -282,19 +313,28 @@
 }
 .service {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) minmax(5.5rem, 9.5rem) 1.125rem;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(5.5rem, 8rem) 1.125rem;
   grid-template-areas: 'icon body access go';
-  align-items: start;
-  column-gap: 16px;
-  min-height: 72px;
-  padding: 14px 8px;
-  border-radius: 0;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 86px;
+  padding: 18px 10px;
+  border-radius: 10px;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
-.service > .icon { grid-area: icon; }
-.service > .serviceBody { grid-area: body; }
-.service > .access { grid-area: access; }
-.service > svg { grid-area: go; margin-top: 3px; }
+.service > .icon {
+  grid-area: icon;
+}
+.service > .serviceBody {
+  grid-area: body;
+}
+.service > .access {
+  grid-area: access;
+}
+.service > svg {
+  grid-area: go;
+  margin-top: 3px;
+}
 .service > svg {
   color: var(--muted);
   flex-shrink: 0;
@@ -302,10 +342,13 @@
 .icon {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  width: 2rem;
-  height: 1.5em;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   color: var(--brand);
+  background: var(--surface);
 }
 /* The suggested starting point carries a rule beside its row as well as text. */
 .serviceRow[data-recommended] {
@@ -331,18 +374,28 @@
   font-weight: 650;
 }
 .serviceBody p {
-  margin: 1px 0 0;
+  margin: 5px 0 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
-  line-height: 1.5;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .access {
   min-width: 0;
+  justify-self: start;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
   color: var(--muted);
   font-size: var(--font-label-size);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+.access[data-direct-access] {
+  color: var(--brand);
+  background: var(--accent-soft);
+  border-color: transparent;
 }
 .recommended {
   color: var(--brand);
@@ -351,7 +404,7 @@
   line-height: 1.5;
 }
 .related {
-  margin: -6px 8px 0 calc(2rem + 16px + 8px);
+  margin: -6px 10px 0 calc(40px + 14px + 10px);
 }
 .related summary {
   min-height: 44px;
@@ -420,10 +473,12 @@
   touch-action: manipulation;
 }
 .emptyResults {
-  padding: 24px 4px;
+  padding: 32px 20px;
   color: var(--muted);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+  border-radius: 12px;
 }
 .emptyResults h3 {
   margin: 12px 0 8px;
@@ -435,6 +490,24 @@
   margin: 0;
   font-size: var(--font-body-sm-size);
   line-height: 1.75;
+}
+.recoveryAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+.recoveryAction > svg {
+  flex-shrink: 0;
 }
 @media (hover: hover) and (pointer: fine) {
   .searchSubmit:hover {
@@ -472,7 +545,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .group > .sectionHeading {
-    margin-bottom: 4px;
+    margin-bottom: 10px;
+  }
+  .groupHeading > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 16px;
   }
 }
 /* Match the service columns to available content and text size, including
@@ -488,6 +567,18 @@
   }
   .icon {
     width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    background: transparent;
+  }
+  .access {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .access[data-direct-access] {
+    background: transparent;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 8px);
@@ -509,13 +600,25 @@
     grid-template-areas:
       'icon body go'
       '. access .';
-    min-height: 64px;
+    min-height: 78px;
     column-gap: 12px;
     row-gap: 2px;
-    padding: 10px 4px;
+    padding: 14px 4px;
   }
   .icon {
     width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    background: transparent;
+  }
+  .access {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .access[data-direct-access] {
+    background: transparent;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 4px);
@@ -526,25 +629,29 @@
   }
   .group {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: 8px;
+    padding-top: 14px;
   }
   /* Keep the category heading compact so the first service remains visible. */
   .groupHeading {
     margin-bottom: 0;
   }
   .groupHeading h3 {
-    color: var(--muted);
-    font-size: var(--font-label-size);
-    font-weight: 600;
+    color: var(--text);
+    font-size: var(--font-body-size);
+    font-weight: 650;
     line-height: 1.5;
-    padding-bottom: 4px;
+    padding-bottom: 0;
   }
 }
 @media (max-width: 380px) {
-  .directory { gap: 12px; }
-  .resultsHeading { margin-block: 0; }
+  .directory {
+    gap: 14px;
+  }
+  .resultsHeading {
+    margin-block: 0;
+  }
   .service {
-    min-height: 60px;
+    min-height: 72px;
     column-gap: 10px;
     padding-inline: 2px;
   }
@@ -574,15 +681,27 @@
     min-width: 48px;
     padding: 0 10px;
   }
-  .searchSubmit > svg { display: block; }
+  .searchSubmit > svg {
+    display: block;
+  }
   .searchSubmit > span,
-  .searchField > svg { display: none; }
-  .searchField { padding-left: 12px; }
+  .searchField > svg {
+    display: none;
+  }
+  .searchField {
+    padding-left: 12px;
+  }
 }
 @container service-directory-finder (max-width: 14em) {
-  .searchRow { grid-template-columns: minmax(0, 1fr); }
-  .searchSubmit > svg { display: none; }
-  .searchSubmit > span { display: inline; }
+  .searchRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .searchSubmit > svg {
+    display: none;
+  }
+  .searchSubmit > span {
+    display: inline;
+  }
 }
 /* Selection stays distinguishable without colour in Windows high contrast. */
 @media (forced-colors: active) {

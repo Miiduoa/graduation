@@ -275,6 +275,47 @@ it('rejects unknown school selections and does not infer an authorized school fr
   expect(navigation.replace).not.toHaveBeenCalled();
 });
 
+it.each([
+  '?campus=removed&schoolId=removed&school=REMOVED&q=topic',
+  '?school=NOT-A-REAL-CODE&q=topic',
+])('allows an explicit all-campus choice to recover an unavailable campus at %s', (search) => {
+  navigation.search = search;
+  window.history.replaceState({}, '', '/community#thread');
+  const otherOwnerKey = schoolPreferenceKey('platform:bob|firebase:two');
+  localStorage.setItem(otherOwnerKey, JSON.stringify({ schoolId: 'school-b' }));
+  const { rerender } = render(<View />);
+  const field = screen.getByRole('combobox', { name: '瀏覽校園' });
+  expect((field as HTMLSelectElement).value).toBe('__unavailable');
+  expect(capturedSelection.requestedUnavailable).toBe(true);
+  expect(navigation.replace).not.toHaveBeenCalled();
+
+  fireEvent.change(field, { target: { value: '' } });
+  expect(navigation.replace).toHaveBeenCalledOnce();
+  const [href, options] = navigation.replace.mock.calls[0];
+  const destination = new URL(href, 'https://campus.test');
+  expect(destination.pathname).toBe('/community');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ q: 'topic', campus: 'all' });
+  expect(destination.hash).toBe('#thread');
+  expect(options).toEqual({ scroll: false });
+  rerender(<View />);
+  expect(capturedSelection.requestedUnavailable).toBe(false);
+  expect(capturedSelection.selectedSchoolId).toBeNull();
+  expect((screen.getByRole('combobox', { name: '瀏覽校園' }) as HTMLSelectElement).value).toBe('');
+  expect(JSON.parse(localStorage.getItem(schoolPreferenceKey(defaults.ownerKey))!)).toEqual({ schoolId: null });
+  expect(JSON.parse(localStorage.getItem(otherOwnerKey)!)).toEqual({ schoolId: 'school-b' });
+});
+
+it('can clear an unavailable campus while searching without choosing a matching school', () => {
+  navigation.search = '?campus=removed';
+  render(<View />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '乙' } });
+  expect(screen.getByText('目前瀏覽：重新選擇校園')).toBeTruthy();
+  expect(capturedSelection.requestedUnavailable).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '不限校園' }));
+  expect(navigation.replace).toHaveBeenCalledWith('/community?campus=all', { scroll: false });
+  expect(capturedSelection.selectedSchoolId).toBeNull();
+});
+
 it('keeps URL selection usable when browser storage is blocked', () => {
   vi.stubGlobal('localStorage', {
     getItem: () => {

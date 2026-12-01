@@ -97,6 +97,7 @@ export function CampusServiceMenu() {
   const results = useRef<HTMLDivElement>(null);
   const directoryLink = useRef<HTMLAnchorElement>(null);
   const skipToggleSideEffects = useRef(false);
+  const focusSearchOnOpen = useRef(false);
   const composing = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
@@ -105,6 +106,7 @@ export function CampusServiceMenu() {
   function assignMenuOpen(open: boolean) {
     const element = menu.current;
     if (!element || element.open === open) return;
+    focusSearchOnOpen.current = false;
     skipToggleSideEffects.current = true;
     element.open = open;
     if (open) {
@@ -262,9 +264,15 @@ export function CampusServiceMenu() {
         if (event.target !== event.currentTarget) return;
         if (skipToggleSideEffects.current) return;
         if (!event.currentTarget.open) {
+          focusSearchOnOpen.current = false;
           setQuery('');
           setCategory('all');
           setRestoredExpanded([]);
+        } else if (focusSearchOnOpen.current) {
+          focusSearchOnOpen.current = false;
+          // Focus only an explicit opening. A delayed native toggle from history
+          // restoration must not take focus away from the page's return target.
+          search.current?.focus({ preventScroll: true });
         }
       }}
       onKeyDown={(event) => {
@@ -291,18 +299,22 @@ export function CampusServiceMenu() {
       }}
     >
       <summary
-        aria-label="所有服務"
+        aria-label="搜尋與所有服務"
         aria-controls={`${id}-services`}
         aria-keyshortcuts="Control+k Meta+k"
         aria-current={primaryNavigationSection(pathname) === 'more' ? 'page' : undefined}
         onClick={() => {
+          focusSearchOnOpen.current = !menu.current?.open;
           if (menu.current?.open) forgetDirectorySearch('menu');
         }}
       >
-        <CampusIcon name="services" size={17} />
+        <CampusIcon name="search" size={18} />
         <span className={styles.desktopLabel} aria-hidden="true">
-          所有服務
+          搜尋與所有服務
         </span>
+        <kbd className={styles.triggerShortcut} aria-hidden="true">
+          ⌘ / Ctrl K
+        </kbd>
       </summary>
       <div className={styles.menuPanel} id={`${id}-services`}>
         <div className={styles.menuHead}>
@@ -435,6 +447,41 @@ export function CampusServiceMenu() {
           ref={results}
           className={`${styles.menuContents}${filtering ? ` ${styles.filteredContents}` : ''}`}
           id={`${id}-results`}
+          onKeyDown={(event) => {
+            if (
+              event.defaultPrevented ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229 ||
+              !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) ||
+              !(event.target instanceof HTMLAnchorElement) ||
+              !event.target.hasAttribute('data-service-link')
+            )
+              return;
+            // Collapsed related services must never receive invisible focus.
+            const links = Array.from(
+              event.currentTarget.querySelectorAll<HTMLAnchorElement>('[data-service-link]'),
+            ).filter((link) => !link.closest('details:not([open]), [hidden], [inert]'));
+            const index = links.indexOf(event.target);
+            if (index < 0) return;
+            const destination =
+              event.key === 'Home'
+                ? links[0]
+                : event.key === 'End'
+                  ? links.at(-1)
+                  : event.key === 'ArrowUp'
+                    ? index === 0
+                      ? search.current
+                      : links[index - 1]
+                    : links[index + 1];
+            if (destination) {
+              event.preventDefault();
+              destination.focus();
+            }
+          }}
         >
           <Link
             ref={directoryLink}
