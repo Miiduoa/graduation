@@ -684,7 +684,7 @@ async def open_login_role_links(page):
 
 
 async def check_unsigned_login_entry(page):
-    """The main login progressively reveals school and work-specific methods."""
+    """Choose the school's course platform before revealing credential methods."""
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_enabled()
@@ -693,26 +693,83 @@ async def check_unsigned_login_entry(page):
     assert parse_qs(action.query) == {'returnUrl': ['/']}
     await check_primary_navigation(page, None)
 
+    async def keyboard_focus(target):
+        await expect(target).to_be_focused()
+        await expect(target).to_be_in_viewport(ratio=1)
+        assert await target.evaluate('''node => {
+            const style = getComputedStyle(node);
+            const rect = node.getBoundingClientRect();
+            const visible = document.elementFromPoint(
+                rect.left + rect.width / 2, rect.top + rect.height / 2
+            );
+            return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
+                && (visible === node || node.contains(visible));
+        }'''), 'Keyboard focus must be visible and uncovered'
+
     courses = page.get_by_role('region', name='我的學校課程', exact=True)
     picker = courses.get_by_role('combobox', name='選擇學校', exact=True)
+    await expect(courses).to_be_visible()
     await expect(picker).to_be_visible()
+    await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
     await expect(picker).to_have_value('pu')
-    await expect(courses.get_by_role('link', name=re.compile('玩課雲'))).to_have_attribute(
-        'href', 'https://tronclass.pu.edu.tw/'
-    )
+    await expect(picker).to_be_enabled()
+
+    async def official_course_link(label, destination):
+        link = courses.get_by_role('link', name=label, exact=True)
+        await expect(link).to_be_visible()
+        await expect(link).to_have_attribute('href', destination)
+        await expect(link).to_have_attribute('target', '_blank')
+        await expect(link).to_have_attribute('referrerpolicy', 'no-referrer')
+        assert {'noopener', 'noreferrer'} <= set((await link.get_attribute('rel')).split())
+        await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
+        return link
+
+    portal = await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await expect(courses).to_contain_text('此入口不會將資料同步到 nuni。')
+    # This fixture never enables in-app LMS access. A public official link must
+    # not manufacture an authenticated workspace or a school credential form.
+    await expect(courses.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
+    await picker.focus()
+    await page.keyboard.press('Tab')
+    await keyboard_focus(portal)
+    await page.keyboard.press('Tab')
+    await keyboard_focus(google)
+
+    # Exercise the real select with native keys. Switching campus must replace
+    # the previous university's LMS and keep all surrounding destinations scoped.
+    await picker.focus()
+    await picker.press('End')
+    await expect(picker).to_have_value('nthu')
+    await keyboard_focus(picker)
+    await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
+    await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
+    await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
+    await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
+    await check_primary_navigation(page, None, campus='nthu')
+    await picker.press('ArrowUp')
+    await expect(picker).to_have_value('pu')
+    await keyboard_focus(picker)
+    await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
+    await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
+    await check_primary_navigation(page, None)
 
     school = page.locator('details[aria-label="學校帳號登入"]')
     school_summary = school.locator(':scope > summary')
     await expect(school).to_have_js_property('open', False)
+    await expect(school.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(0)
     await school_summary.focus()
     await school_summary.press('Enter')
     await expect(school).to_have_js_property('open', True)
+    await keyboard_focus(school_summary)
     await expect(page.get_by_role('combobox', name='選擇學校', exact=True)).to_have_count(1)
+    await expect(picker).to_have_value('pu')
     await expect(school.get_by_role('status')).to_contain_text('此校園尚未開放學號直接登入。')
     # The fixture does not enable school authentication. Opening help must not
     # manufacture a usable credential form or suggest Google grants school access.
     await expect(school.get_by_role('button', name='連線學校帳號', exact=True)).to_have_count(0)
     await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
+    await expect(school.get_by_label('密碼', exact=True)).to_have_count(0)
     import_destination = urlparse(await school.get_by_role(
         'link', name='前往資料匯入'
     ).get_attribute('href'))
@@ -722,7 +779,7 @@ async def check_unsigned_login_entry(page):
     }
     await school_summary.press('Space')
     await expect(school).to_have_js_property('open', False)
-    await expect(school_summary).to_be_focused()
+    await keyboard_focus(school_summary)
 
     roles, summary = await open_login_role_links(page)
     for label, href in [
@@ -2006,7 +2063,7 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google primary and reveals school and work entries by keyboard at {width}px')
+                results.append(f'login selects the official campus course entry, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})

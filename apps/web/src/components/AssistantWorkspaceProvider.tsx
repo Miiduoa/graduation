@@ -73,6 +73,13 @@ function isAssistantAnchor(hash: string): boolean {
   return hash === '#campus-assistant-entry' || hash === '#today-voice-entry';
 }
 
+function taskRouteWithoutCampus(route: string): string {
+  const url = new URL(route, 'https://campus.local');
+  for (const key of ['campus', 'schoolId', 'school']) url.searchParams.delete(key);
+  url.searchParams.sort();
+  return url.pathname + url.search;
+}
+
 function clearAssistantAnchor() {
   if (!isAssistantAnchor(window.location.hash)) return;
   try {
@@ -140,15 +147,26 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       ? saved.schoolName
       : campus.schoolName;
   const ownerKey = JSON.stringify([identityKey, schoolId, failureKey]);
+  const unselectedOwnerKey = JSON.stringify([identityKey, null, failureKey]);
   // Reset before committing children. An effect-only reset could briefly show
   // another account's draft or allow an old async callback to restore it.
+  let state = saved;
   if (saved.ownerKey !== ownerKey) {
-    setSaved(emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1));
+    state = emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1);
+    if (!failed && schoolId !== null && saved.schoolId === null && saved.ownerKey === unselectedOwnerKey) {
+      // A question typed before choosing any campus has no prior school owner.
+      // Bind only that same identity's unsent text and presentation state. The
+      // new generation still replaces the engine and invalidates old callbacks.
+      state = {
+        ...state,
+        draft: saved.draft,
+        open: saved.open,
+        hasStarted: saved.hasStarted,
+        workContext: saved.workContext,
+      };
+    }
+    setSaved(state);
   }
-  const state =
-    saved.ownerKey === ownerKey
-      ? saved
-      : emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1);
   const generation = state.generation;
   // The epoch prevents Alice → Bob → Alice from reviving a callback belonging
   // to the first Alice session, even if all supplied identity strings repeat.
@@ -304,7 +322,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const focusedRequest = useRef('');
   useLayoutEffect(() => {
     const request = `${scopeKey}:${state.focusRequest}`;
-    if (!state.open || paused || focusedRequest.current === request) return;
+    if (!state.open || !state.focusRequest || paused || focusedRequest.current === request) return;
     focusedRequest.current = request;
     panel.current?.focus({ preventScroll: true });
   }, [scopeKey, state.open, state.focusRequest, paused]);
@@ -313,14 +331,19 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const workspaceRoute = pathname === '/ai-assistant' && campus.status === 'ready' && acceptsAssistantWorkspaceRoute(params);
   const routeReady = pathname !== '/ai-assistant' || campus.status === 'ready';
   const scopedAssistantRoute = pathname === '/ai-assistant' && !acceptsAssistantWorkspaceRoute(params);
-  const lastLocation = useRef<{ routeKey: string; hash: string; scopeKey: string } | null>(null);
+  const lastLocation = useRef<{ routeKey: string; hash: string; scopeKey: string; ownerKey: string } | null>(null);
   useEffect(() => {
     // App Router may commit pushState after this render's hash snapshot. Read
     // the committed destination before deciding to collapse, or a login-return
     // anchor can be mistaken for a normal route change and cleared by minimize.
     const committedHash = window.location.hash;
     const previous = lastLocation.current;
-    lastLocation.current = { routeKey, hash: committedHash, scopeKey };
+    lastLocation.current = { routeKey, hash: committedHash, scopeKey, ownerKey };
+    // Preference hydration and the router's campus aliases can commit on
+    // separate renders. Neither changes the task within this exact owner.
+    const campusAliasRewrite = previous && !failed && schoolId !== null &&
+      (previous.ownerKey === unselectedOwnerKey || previous.ownerKey === ownerKey) &&
+      taskRouteWithoutCampus(previous.routeKey) === taskRouteWithoutCampus(routeKey);
     const changed =
       !previous ||
       previous.routeKey !== routeKey ||
@@ -329,10 +352,10 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     if (routeReady && !scopedAssistantRoute && (isAssistantAnchor(committedHash) || workspaceRoute)) {
       // Returning from login only opens the composer. It never submits a draft.
       if (!paused && (changed || !state.hasStarted)) openWorkspace();
-    } else if (changed && previous && previous.routeKey !== routeKey) {
+    } else if (changed && previous && previous.routeKey !== routeKey && !campusAliasRewrite) {
       minimize(false);
     }
-  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, paused, state.hasStarted, openWorkspace, minimize]);
+  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, ownerKey, unselectedOwnerKey, failed, schoolId, paused, state.hasStarted, openWorkspace, minimize]);
 
   const value = useMemo<AssistantWorkspace>(
     () => ({

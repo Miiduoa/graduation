@@ -28,6 +28,7 @@ SCENARIOS = [
      'theme': 'dark', 'text': '200', 'font': 'large', 'motion': 'reduce'},
     {'name': 'workspace-short-large', 'width': 1440, 'height': 480,
      'theme': 'dark', 'text': '200', 'font': 'large', 'motion': 'reduce'},
+    {'name': 'workspace-guest', 'width': 390, 'height': 844, 'theme': 'light', 'role': 'guest'},
 ]
 
 
@@ -47,14 +48,26 @@ async def check_workspace_navigation(page, config, report, capture):
     await expect(trigger).to_be_visible()
     await expect(assistant).to_be_visible()
     await expect(header.get_by_role('link', name='搜尋服務與語音輸入', exact=True)).to_have_count(0)
-    # This fixture mounts the standalone header without a persistent assistant
-    # provider. Its scoped full-page fallback must remain available; the real
-    # provider's no-duplicate behavior is covered by the integration suite.
-    fallback = header.locator('nav[aria-label="工作工具"] > a[href^="/ai-assistant"]')
-    await expect(fallback).to_have_count(1)
-    fallback_scope = parse_qs(urlsplit(await fallback.get_attribute('href')).query)
-    assert fallback_scope.get('campus') == ['pu'], fallback_scope
-    report['checks'].append('One shared services search and one assistant opener remain; a standalone header retains its campus-scoped full-page fallback')
+    # The standalone header keeps one assistant opener. Its scoped full-page
+    # fallback belongs inside that disclosure, so it does not duplicate the
+    # persistent workspace or compete with the main navigation.
+    await expect(header.locator('nav[aria-label="工作工具"] > a[href^="/ai-assistant"]')).to_have_count(0)
+    report['checks'].append('One services search and one assistant opener remain, without a duplicate sidebar destination')
+    if config.get('role') == 'guest':
+        # Exercise the public disclosure without asking the layout fixture to
+        # impersonate authenticated assistant data. That engine has its own
+        # integration suite with explicit request/response boundaries.
+        await assistant.click()
+        panel = page.get_by_role('dialog', name='校園助理', exact=True)
+        await expect(panel).to_be_visible()
+        fallback = panel.get_by_role('link', name='助理工作區', exact=True)
+        await expect(fallback).to_have_count(1)
+        fallback_scope = parse_qs(urlsplit(await fallback.get_attribute('href')).query)
+        assert fallback_scope.get('campus') == ['pu'], fallback_scope
+        await panel.get_by_role('button', name='關閉校園助理', exact=True).click()
+        await expect(panel).not_to_be_visible()
+        await expect(assistant).to_be_focused()
+        report['checks'].append('The standalone disclosure retains its campus-scoped full-page fallback and restores focus')
 
     geometry = await shell.evaluate('''shell => {
       const rect = node => {
@@ -254,7 +267,7 @@ async def run_workspace_scenarios(browser, origin, reports):
             await page.route('**/*', route)
             query = {key: value for key, value in config.items()
                      if key in ('theme', 'text', 'font', 'motion')}
-            query['role'] = 'student'
+            query['role'] = config.get('role', 'student')
             await page.goto(origin + '/?' + urlencode(query))
             await expect(page.get_by_role('heading', name='今天', exact=True)).to_be_visible()
             await check_workspace_navigation(page, config, report, capture)

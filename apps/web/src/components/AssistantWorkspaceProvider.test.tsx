@@ -282,6 +282,160 @@ it('loads one nonmodal workspace on demand and shares the entry draft without su
   );
 });
 
+it.each([
+  { audience: 'signed-in', opened: true },
+  { audience: 'signed-in', opened: false },
+  { audience: 'guest', opened: true },
+  { audience: 'guest', opened: false },
+])('keeps an unsent $audience draft through the first campus selection, opened=$opened', async ({ audience, opened }) => {
+  if (audience === 'guest') {
+    state.uid = null;
+    state.context = null;
+  }
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  window.history.replaceState({}, '', '/?campus=all');
+  const view = render(tree());
+  fireEvent.change(screen.getByRole('textbox', { name: '入口草稿' }), {
+    target: { value: '請幫我找今天開放的圖書館' },
+  });
+  if (opened) await openWorkspace();
+  const oldDraftSetter = state.workspace!.setDraft;
+  const oldScope = state.workspace!.scopeKey;
+  const selectionControl = screen.getByRole('textbox', { name: '頁面編輯' });
+  selectionControl.focus();
+  state.campusStatus = 'loading';
+  view.rerender(tree());
+  expect(state.workspace!.paused).toBe(true);
+  state.campusStatus = 'ready';
+  state.schoolId = 'pu';
+  state.search = 'schoolId=pu&campus=pu';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+  expect(state.workspace!.scopeKey).not.toBe(oldScope);
+  expect(state.workspace!.open).toBe(opened);
+  expect(state.workspace!.hasStarted).toBe(opened);
+  expect(document.activeElement).toBe(selectionControl);
+  act(() => oldDraftSetter('前一個未選校工作區的遲來修改'));
+  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+  expect(state.resolveReplies).toHaveLength(0);
+  expect(state.mounts).toBe(opened ? 2 : 0);
+  expect(state.unmounts).toBe(opened ? 1 : 0);
+  if (opened) {
+    expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe(
+      '請幫我找今天開放的圖書館',
+    );
+  }
+});
+
+it('replaces the unselected engine and rejects its late reply when the first campus is chosen', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '選校後再查詢的問題' } });
+  fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  state.search = 'campus=pu';
+  view.rerender(tree());
+  await act(async () => state.resolveReplies[0]('尚未選校時的遲來結果'));
+  expect(state.workspace!.draft).toBe('選校後再查詢的問題');
+  expect(screen.queryByText('尚未選校時的遲來結果')).toBeNull();
+  expect(state.mounts).toBe(2);
+  expect(state.unmounts).toBe(1);
+  expect(state.resolveReplies).toHaveLength(1);
+});
+
+it('keeps the selected draft open when the router commits the campus aliases after the preference', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = '';
+  window.history.replaceState({}, '', '/');
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '選校後繼續的問題' } });
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  view.rerender(tree());
+  expect(state.workspace!.open).toBe(true);
+  state.search = 'schoolId=pu&campus=pu&school=PU';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(tree());
+  expect(state.workspace!.open).toBe(true);
+  expect(state.workspace!.draft).toBe('選校後繼續的問題');
+  expect(state.resolveReplies).toHaveLength(0);
+});
+
+it('still collapses the retained first-campus draft when selection also navigates to another task', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '稍後繼續的問題' } });
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  state.pathname = '/map';
+  state.search = 'campus=pu';
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('稍後繼續的問題');
+  expect(state.workspace!.open).toBe(false);
+  expect(state.workspace!.hasStarted).toBe(true);
+});
+
+it.each(['account', 'error', 'logout'])(
+  'does not carry a first-campus draft across an intervening %s boundary',
+  async (boundary) => {
+    state.schoolId = null;
+    state.campusStatus = 'unselected';
+    state.search = 'campus=all';
+    const view = render(tree());
+    const field = await openWorkspace();
+    fireEvent.change(field, { target: { value: '上一個身分尚未送出的問題' } });
+    const oldDraftSetter = state.workspace!.setDraft;
+    if (boundary === 'account') state.accountId = 'another-account';
+    if (boundary === 'error') state.nuniError = true;
+    if (boundary === 'logout') state.pendingLogout = true;
+    view.rerender(tree());
+    state.nuniError = false;
+    state.pendingLogout = false;
+    state.schoolId = 'pu';
+    state.campusStatus = 'ready';
+    state.search = 'campus=pu';
+    view.rerender(tree());
+    act(() => oldDraftSetter('失效身分的遲來修改'));
+    expect(state.workspace!.draft).toBe('');
+    expect(state.workspace!.open).toBe(false);
+    expect(state.workspace!.hasStarted).toBe(false);
+  },
+);
+
+it('does not revive a scoped draft when switching campuses through the unselected state', async () => {
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '原校園的私人課務草稿' } });
+  const oldDraftSetter = state.workspace!.setDraft;
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('');
+  act(() => oldDraftSetter('原校園的遲來內容'));
+  state.schoolId = 'another-campus';
+  state.campusStatus = 'ready';
+  state.search = 'campus=another-campus';
+  view.rerender(tree());
+  act(() => oldDraftSetter('再次回寫原校園內容'));
+  expect(state.workspace!.draft).toBe('');
+  expect(state.workspace!.open).toBe(false);
+  expect(state.workspace!.hasStarted).toBe(false);
+  expect(state.resolveReplies).toHaveLength(0);
+});
+
 it('keeps the running conversation and draft across route and filter changes', async () => {
   const view = render(tree());
   const field = await openWorkspace();

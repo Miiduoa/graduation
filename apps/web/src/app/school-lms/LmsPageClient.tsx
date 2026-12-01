@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
@@ -24,13 +24,19 @@ import {
 } from '@/lib/lmsConnectingRetry';
 import { homeworkSubmissionLabel } from '@campus/shared/src/puLmsReadonly';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
+import { schoolLoginHref } from '@/lib/navigation';
+import {
+  readSchoolLmsNavigation,
+  schoolLmsHref,
+  SCHOOL_LMS_VIEWS,
+  type SchoolLmsNavigation,
+  type SchoolLmsView,
+} from './schoolLmsNavigation';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
-type View = 'axis' | 'homework' | 'announcements' | 'materials';
-const VIEW_LABELS: Record<View, string> = {
+const VIEW_LABELS: Record<SchoolLmsView, string> = {
   axis: '今天／七天內', homework: '全部作業', announcements: '公告', materials: '教材',
 };
-const VIEWS: View[] = ['axis', 'homework', 'announcements', 'materials'];
 
 type ReadState = {
   scope: string;
@@ -44,7 +50,9 @@ function areaLabel(area: string) {
   return area === 'homework' ? '作業' : area === 'announcements' ? '公告' : '教材';
 }
 
-function HomeworkCard({ item, schoolId }: { item: LmsHomeworkItem; schoolId: string }) {
+function HomeworkCard({ item, schoolId, navigation }: {
+  item: LmsHomeworkItem; schoolId: string; navigation: SchoolLmsNavigation;
+}) {
   const statusStyle = item.submitted === null ? '' : item.submitted ? lmsStyles.done : lmsStyles.todo;
   return (
     <li>
@@ -56,30 +64,34 @@ function HomeworkCard({ item, schoolId }: { item: LmsHomeworkItem; schoolId: str
       </div>
       <p className={lmsStyles.meta}>{item.courseName} · {item.deadlineLabel || '截止時間未提供'}</p>
       <div className={lmsStyles.actions}>
-        <Link href={`/school-lms/homework/${item.courseId}/${item.id}?campus=${schoolId}`}>查看說明</Link>
+        <Link href={schoolLmsHref(`/school-lms/homework/${item.courseId}/${item.id}`, `?campus=${schoolId}`, navigation)}>查看說明</Link>
         <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
       </div>
     </li>
   );
 }
 
-function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; returnUrl: string }) {
+function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
+  uid: string; schoolId: 'pu'; schoolSearch: string; returnUrl: string;
+}) {
   const options = useSignInOptions(undefined, true, 'school');
   const params = useSearchParams();
-  const [view, setView] = useState<View>('axis');
-  const courseFilter = params.get('course');
+  const router = useRouter();
+  const { view, courseId: requestedCourseId } = readSchoolLmsNavigation(params);
+  // Keep the memo key primitive when the route state is also passed to link builders.
+  const courseId = requestedCourseId === null ? null : Number(requestedCourseId);
   const [reload, setReload] = useState(0);
   const [refresh, setRefresh] = useState(false);
   const [autoTries, setAutoTries] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [state, setState] = useState<ReadState | null>(null);
-  const courseId = courseFilter && /^[1-9]\d*$/.test(courseFilter) ? Number(courseFilter) : null;
   const scope = JSON.stringify([uid, schoolId, reload, refresh, courseId]);
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     void loadTronClassLms(uid, {
-      refresh, expectedSchool: schoolId, ...(courseId ? { courseId } : {}),
+      refresh, expectedSchool: schoolId, signal: controller.signal, ...(courseId ? { courseId } : {}),
     }).then((snapshot) => {
       if (!active) return;
       if (snapshot.ownerUid !== uid || snapshot.schoolId !== schoolId) {
@@ -90,7 +102,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
     }).catch((error: unknown) => {
       if (active) setState({ scope, status: 'error', error });
     });
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [uid, schoolId, scope, refresh, courseId]);
 
   const visible = state?.scope === scope ? state : null;
@@ -110,6 +122,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
   const contentsReady = Boolean(snapshot && (
     courseId ? snapshot.contentsLoadedFor.includes(courseId) : snapshot.contentsLoadedFor.length > 0 || announcements.length > 0 || materials.length > 0
   ));
+  const navigation = { view, courseId };
 
   useEffect(() => {
     if (!connecting || autoTries >= LMS_CONNECTING_RETRY_LIMIT) return;
@@ -135,10 +148,10 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
     <>
       <div className={lmsStyles.toolbar}>
         <div className={styles.segment} role="tablist" aria-label="玩課雲資料">
-          {VIEWS.map((value) => (
+          {SCHOOL_LMS_VIEWS.map((value) => (
             <button key={value} id={`lms-tab-${value}`} type="button" role="tab"
               aria-selected={view === value} aria-controls="school-lms-results"
-              onClick={() => setView(value)}>{VIEW_LABELS[value]}</button>
+              onClick={() => router.replace(schoolLmsHref('/school-lms', schoolSearch, { view: value, courseId }), { scroll: false })}>{VIEW_LABELS[value]}</button>
           ))}
         </div>
       </div>
@@ -167,7 +180,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 : `${loadFailureCopy(error, { online: navigator.onLine })}。成績與學分可從 e 校園資料頁分別查看。`}</p>
               <div className={styles.actions}>
                 {needsLogin && options.studentId ? (
-                  <Link className="btn primary" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線學校帳號</Link>
+                  <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>}
                 <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲 ↗</a>
               </div>
@@ -212,7 +225,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                   {axis.overdue.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.overdue.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>目前沒有已確認逾期未交的作業。</p>}
@@ -222,7 +235,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                   {axis.today.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.today.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>目前沒有已確認未交且今天即將截止的作業。</p>}
@@ -232,7 +245,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                   {axis.next7Days.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.next7Days.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>七天內沒有其他已確認未交的作業。</p>}
@@ -243,7 +256,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
               homework.length ? (
                 <ul className={lmsStyles.list}>
                   {homework.map((item) => (
-                    <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} />
+                    <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
                   ))}
                 </ul>
               ) : <div className={styles.status} role="status"><h2>目前沒有作業資料</h2><p>若上方有讀取錯誤，請改到玩課雲核對，不要把這當成「沒有作業」。</p></div>
@@ -259,7 +272,7 @@ function LmsBody({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                         <li key={course.id}>
                           <h3>{course.name}</h3>
                           <div className={lmsStyles.actions}>
-                            <Link href={`/school-lms?course=${course.id}&campus=${schoolId}`}>{view === 'announcements' ? '讀取此課公告' : '讀取此課教材'}</Link>
+                            <Link href={schoolLmsHref('/school-lms', schoolSearch, { view, courseId: course.id })}>{view === 'announcements' ? '讀取此課公告' : '讀取此課教材'}</Link>
                           </div>
                         </li>
                       ))}
@@ -322,7 +335,7 @@ export default function SchoolLmsPage() {
     schoolId: params.get('schoolId') ?? undefined,
     campus: params.get('campus') ?? undefined,
   });
-  const returnUrl = `${path}${browse.schoolSearch}`;
+  const returnUrl = schoolLmsHref(path, browse.schoolSearch, readSchoolLmsNavigation(params));
   return (
     <SiteShell title="校方作業與教材" subtitle="依所選校園查看課程、作業與教材。">
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
@@ -338,7 +351,7 @@ export default function SchoolLmsPage() {
           <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} />
           <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至玩課雲查看作業。" />
         </>
-      ) : <LmsBody key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} returnUrl={returnUrl} />}
+      ) : <LmsBody key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} schoolSearch={browse.schoolSearch} returnUrl={returnUrl} />}
     </SiteShell>
   );
 }
