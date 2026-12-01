@@ -66,7 +66,7 @@ const catalog = [
   { id: 'ncku', name: '合成校園 NCKU' },
 ];
 
-function Bound() {
+function Bound({ at = now }: { at?: Date }) {
   const session = useNuniSession();
   const school = useSelectedSchool();
   const scope = usePersonalImportScope();
@@ -77,7 +77,7 @@ function Bound() {
       </output>
       <output data-testid="catalog">{school.catalogStatus}</output>
       <StudentTodayPage
-        now={now}
+        now={at}
         updatedAt={null}
         signedIn={!!session.session}
         unsigned={!session.session}
@@ -90,10 +90,10 @@ function Bound() {
     </>
   );
 }
-function App() {
+function App({ at }: { at?: Date }) {
   return (
     <CampusProviders>
-      <Bound />
+      <Bound at={at} />
     </CampusProviders>
   );
 }
@@ -148,7 +148,7 @@ function prepare(identity: 'guest' | 'platform') {
   );
   return owner;
 }
-async function seedManual(owner: string, title = TITLE) {
+async function seedManual(owner: string, title = TITLE, day = 1) {
   return savePersonalTimetable(
     null,
     {
@@ -160,7 +160,7 @@ async function seedManual(owner: string, title = TITLE) {
         cleanCourse({
           id: 'synthetic-ncku',
           name: title,
-          day: 1,
+          day,
           start: 3,
           end: 4,
           room: '合成教室 301',
@@ -369,4 +369,75 @@ it.each(['guest', 'platform'] as const)('scopes the first overlap and its event 
   view.rerender(<App />);
   await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(owner + '|ncku'));
   expect(screen.queryByTestId('today-conflict')).toBeNull();
+});
+
+it.each(['guest', 'platform'] as const)('opens the first class after an off day and drops its room on campus switch for %s', async (identity) => {
+  const owner = prepare(identity);
+  await seedImport(owner, 'cs-db');
+  const sunday = new Date('2026-11-01T23:59:00+08:00');
+  const view = render(<App at={sunday} />);
+  const preview = within(await screen.findByRole('region', { name: '明天（週一）的第一堂課' }));
+  expect(preview.getByText('09:00')).toBeTruthy();
+  expect(preview.getByText('至 10:00')).toBeTruthy();
+  expect(preview.getByRole('link', { name: new RegExp(TITLE) }).getAttribute('href')).toBe('/course/cs-db#week');
+  const week = preview.getByRole('link', { name: '看完整課表' });
+  expect(week.getAttribute('href')).toBe('/timetable?campus=ntu&term=115%7C1');
+  const classroom = preview.getByRole('link', { name: '找教室：合成教室 301' });
+  const destination = new URL(classroom.getAttribute('href')!, 'https://fixture.invalid');
+  expect(destination.pathname).toBe('/map');
+  expect(destination.searchParams.get('schoolId')).toBe('ntu');
+  expect(destination.searchParams.get('query')).toBe('合成教室 301');
+  expect(screen.queryByRole('heading', { name: '本週課表' })).toBeNull();
+
+  view.rerender(<App at={now} />);
+  expect(screen.queryByRole('region', { name: /第一堂課/ })).toBeNull();
+  await classHref(owner);
+
+  view.rerender(<App at={new Date('2026-11-02T10:00:00+08:00')} />);
+  expect(await screen.findByRole('region', { name: '11/9（週一）的第一堂課' })).toBeTruthy();
+
+  state.search = 'campus=ncku';
+  view.rerender(<App at={sunday} />);
+  await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(owner + '|ncku'));
+  expect(screen.queryByRole('region', { name: /第一堂課/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /合成教室 301/ })).toBeNull();
+});
+
+it('opens the manual timetable term for a guest preparing the next teaching day', async () => {
+  const owner = prepare('guest');
+  state.search = 'campus=ncku';
+  await seedManual(owner);
+  render(<App at={new Date('2026-11-01T21:00:00+08:00')} />);
+  const preview = within(await screen.findByRole('region', { name: '明天（週一）的第一堂課' }));
+  expect(preview.getByRole('link', { name: new RegExp(TITLE) }).getAttribute('href')).toBe('/timetable?campus=ncku&term=manual');
+});
+
+it('shows both rooms for simultaneous first classes without listing later periods', async () => {
+  const owner = prepare('guest');
+  await seedImport(owner);
+  await savePersonalImportBatch({ owner, schoolId: 'ntu' }, [
+    { id: 'second', title: '同時上課', location: '教室 201', startTime: '09:00', endTime: '10:30' },
+    { id: 'later', title: '下午課程', location: '教室 102', startTime: '13:00', endTime: '14:30' },
+  ].map((meeting, i) => ({
+    ...meeting, kind: 'timetable', schoolId: 'ntu', academicYear: '115', semester: '1', dayOfWeek: 1,
+    source: { type: 'paste', line: i + 1, rawText: 'synthetic meeting' },
+  })));
+  render(<App at={new Date('2026-11-01T21:00:00+08:00')} />);
+  const preview = within(await screen.findByRole('region', { name: '明天（週一）的第一堂課' }));
+  expect(preview.getByRole('link', { name: '找教室：合成教室 301' })).toBeTruthy();
+  expect(preview.getByRole('link', { name: '找教室：教室 201' })).toBeTruthy();
+  expect(preview.getAllByText('時段重疊')).toHaveLength(2);
+  expect(preview.queryByText('下午課程')).toBeNull();
+});
+
+it('opens the scoped manual timetable to confirm a course without a weekday', async () => {
+  const owner = prepare('platform');
+  state.search = 'campus=ncku';
+  await seedManual(owner, '待排課程', 0);
+  render(<App />);
+  expect(await screen.findByText('有 1 門課的上課時間待確認，可在完整課表核對。')).toBeTruthy();
+  expect(screen.queryByText('今天沒有排課。')).toBeNull();
+  expect(screen.queryByRole('region', { name: /第一堂課/ })).toBeNull();
+  expect(screen.getByRole('link', { name: TODAY_COPY.viewFullTimetable }).getAttribute('href'))
+    .toBe('/timetable?campus=ncku&term=manual');
 });

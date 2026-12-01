@@ -9,6 +9,8 @@ import { safeNavigate } from '../utils/safeNavigate';
 let mockSchool: { id: string; name?: string } = { id: 'school-a' };
 let mockUser: { uid: string } | null = { uid: 'user-a' };
 let mockParams: Record<string, unknown> = {};
+let mockScope: { owner: string; schoolId: string } | null = null;
+jest.mock('../state/personalImportScope', () => ({ usePersonalImportScope: () => mockScope }));
 const mockInject = jest.fn();
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: mockSchool }) }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
@@ -62,6 +64,7 @@ beforeEach(() => {
   mockSchool = { id: 'school-a' };
   mockUser = { uid: 'user-a' };
   mockParams = {};
+  mockScope = null;
   jest.mocked(loadCampusMapPlaces).mockResolvedValue([place]);
   jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   jest
@@ -622,4 +625,57 @@ test('a room link for another school cannot set the current map search', async (
   mockParams = { query: '別校教室', schoolId: 'school-b' };
   const view = await openMap();
   expect(view.getByLabelText('搜尋校園地點').props.value).toBe('');
+});
+
+test('a scoped room query shows matching buildings before the map and waits for the student to choose one', async () => {
+  mockScope = { owner: 'firebase:user-a', schoolId: 'school-a' };
+  mockParams = { schoolId: 'school-a', query: '文學館 303', classroomOwner: mockScope.owner, classroomVisit: 1 };
+  const hall = { ...place, name: '文學館', category: '教學大樓' };
+  jest.mocked(loadCampusMapPlaces).mockResolvedValue([
+    { ...hall, id: 'east' }, { ...hall, id: 'west' }, { ...hall, id: 'stop', name: '文學館站', category: '公車站' },
+  ]);
+  const view = await openMap();
+  const candidates = view.getAllByRole('button', { name: /文學館/ });
+  expect(candidates).toHaveLength(2);
+  expect(view.queryByText('文學館站')).toBeNull();
+  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(Linking.openURL).not.toHaveBeenCalled();
+  fireEvent.press(candidates[0]);
+  expect(view.getByText('查看步行路線')).toBeTruthy();
+
+  // A reused national/school map tab must not carry another owner's classroom search.
+  mockScope = { ...mockScope, owner: 'firebase:user-b' };
+  view.rerender(<GoogleMapsLikeScreen />);
+  expect((await view.findByLabelText('搜尋校園地點')).props.value).toBe('');
+  expect(view.queryByText('課表教室對應的校園地點')).toBeNull();
+  expect(view.queryByText('查看步行路線')).toBeNull();
+});
+
+test('an unknown classroom leaves the map editable without choosing an unrelated point', async () => {
+  mockScope = { owner: 'firebase:user-a', schoolId: 'school-a' };
+  mockParams = { schoolId: 'school-a', query: 'XYZ404', classroomOwner: mockScope.owner, classroomVisit: 1 };
+  const view = await openMap();
+  expect(view.getByText(/目前的校園地點找不到這間教室/)).toBeTruthy();
+  expect(view.queryByText(place.name)).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋校園地點'), '圖書館');
+  expect(view.getByText(place.name)).toBeTruthy();
+  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(Linking.openURL).not.toHaveBeenCalled();
+});
+
+test('a Providence room code opens the published hall and loses its route when a source update invalidates it', async () => {
+  mockSchool = { id: 'tw-pu' };
+  mockScope = { owner: 'nuni:learner', schoolId: 'tw-pu' };
+  mockParams = { schoolId: 'tw-pu', query: 'ＰＨ３０３', classroomOwner: mockScope.owner, classroomVisit: 2 };
+  const pending = deferred<CampusMapPlace[]>();
+  jest.mocked(loadCampusMapPlaces).mockReturnValueOnce(pending.promise);
+  const view = await openMap();
+  expect(loadCampusMapPlaces).toHaveBeenCalledWith('tw-pu');
+  expect(view.queryByText('靜宜大學主顧樓')).toBeNull();
+  fireEvent.press(view.getByText('主顧樓'));
+  expect(view.getByText('查看步行路線')).toBeVisible();
+  await act(async () => pending.resolve([{ ...place, id: 'pu-zhugu', name: '其他設施' }]));
+  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.getByText(/目前的校園地點找不到這間教室/)).toBeVisible();
+  expect(Linking.openURL).not.toHaveBeenCalled();
 });
