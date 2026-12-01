@@ -737,6 +737,22 @@ async def unknown_case(page):
     return {'mode': 'controlled cancellation response loss + failed readback; explicit reconcile then resume'}
 
 
+async def submit_role_example(page, profile, question):
+    await page.get_by_label('目前要處理', exact=True).select_option(profile)
+    await page.get_by_role('button', name=question, exact=True).click()
+    await expect(page.get_by_role('textbox', name='問題', exact=True)).to_have_value(question)
+    assert actions(await snapshot(page)) == []
+    await page.get_by_role('checkbox', name=re.compile('同意在本次對話')).check()
+    await page.get_by_role('button', name='送出', exact=True).click()
+    await expect(card_list(page).first).to_be_visible()
+    ledger = await snapshot(page)
+    assert actions(ledger) == ['ask'], ledger
+    request = next(row['body'] for row in ledger['requests'] if row['action'] == 'ask')
+    assert (request['taskProfile'], request['question'], request['consent']) == (profile, question, True)
+    await no_writes(page)
+    return {'result': 'passed', 'profile': profile, 'question': question}
+
+
 async def role_context_case(page, unknown=False):
     await start_plan(page)
     if unknown:
@@ -1880,6 +1896,10 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
             try:
                 cases = [('native-1440', 1440, lambda p: native_case(p, 1440)),
                          ('native-320', 320, lambda p: native_case(p, 320)),
+                         ('teacher-grading-390', 390, lambda p: submit_role_example(
+                             p, 'teacher', '查我的待批改作業，安排明天下午一小時批改作業')),
+                         ('club-preparation-1440', 1440, lambda p: submit_role_example(
+                             p, 'club', '查我管理的社團動態，安排明天下午一小時社團籌備')),
                          ('role-pending-390', 390, role_context_case),
                          ('role-unknown-390', 390, lambda p: role_context_case(p, unknown=True)),
                          ('controlled-ask-error', 1440, lambda p: ask_error_case(p, 'error')),

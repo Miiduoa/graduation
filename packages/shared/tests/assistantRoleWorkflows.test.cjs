@@ -14,6 +14,7 @@ const { ASSISTANT_ROLE_WORKFLOWS, assistantWorkContextFromQuestion, getAssistant
 
 test('prefilled teacher and merchant tasks choose examples without interpreting a role claim as authority', () => {
   assert.equal(assistantWorkContextFromQuestion('查我的授課概況，查近期活動'), 'teacher');
+  assert.equal(assistantWorkContextFromQuestion(getAssistantRoleWorkflow('club').suggestions[0]), 'club');
   assert.equal(assistantWorkContextFromQuestion('查我的門市營運概況，查學校電話'), 'merchant');
   for (const question of ['我是管理員', '我的角色是教師', '我是店家', '查我的授課概況，查我的門市營運概況',
     '不要查我的授課概況', '翻譯「查我的門市營運概況」', '如果查我的授課概況會怎樣', '',
