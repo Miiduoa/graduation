@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,18 @@ import { createRequire } from 'node:module';
 const mobileRequire = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
 const { getAssetData, getAssetSize } = mobileRequire('@expo/metro/metro/Assets');
 const signing = mobileRequire('@expo/code-signing-certificates');
+
+test('React declarations match the versions resolved by each app', async () => {
+  for (const app of ['web', 'mobile']) {
+    const manifestUrl = new URL(`../apps/${app}/package.json`, import.meta.url);
+    const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
+    const appRequire = createRequire(manifestUrl);
+    for (const dependency of ['react', 'react-dom']) {
+      const installed = appRequire(`${dependency}/package.json`).version;
+      assert.equal(manifest.dependencies[dependency], installed, `${app}: ${dependency} declaration differs from installed version`);
+    }
+  }
+});
 
 test('Metro parses image buffers and scaled files after removing image-size', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'metro-security-assets-'));
