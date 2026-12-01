@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -22,6 +22,14 @@ import { TodayClassCalendarOverlap } from './TodayClassCalendarOverlap';
 import { subscribeTodayTimetableSources } from '../hooks/subscribeTodayTimetableSources';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
+export type LandingClassCue = {
+  accountId: string;
+  schoolId: string;
+  summary: string;
+  actionLabel: string;
+  open(): void;
+};
+
 type Props = {
   onOpenImport(): void;
   onOpenTimetable(termKey?: string): void;
@@ -38,6 +46,7 @@ type Props = {
   onAskCoursework?(prompt: string): void;
   /** The verified platform account that `onAskCoursework` will open the assistant for. */
   assistantAccountId?: string;
+  onLandingCue?(cue: LandingClassCue | null): void;
 };
 type Snapshot = {
   scope: string;
@@ -112,6 +121,7 @@ export function TodayTimetablePanel({
   refreshKey = 0,
   onAskCoursework,
   assistantAccountId,
+  onLandingCue,
 }: Props) {
   const s = useThemeStyleSheet(createStyles);
   const scope = usePersonalImportScope();
@@ -198,7 +208,7 @@ export function TodayTimetablePanel({
     () => (askAllowed && assistantRecords ? courseworkAsks(plan.today, assistantRecords, schoolId, now) : []),
     [askAllowed, assistantRecords, schoolId, plan, now],
   );
-  const askCoursework = (ask: CourseworkAsk) => {
+  const askCoursework = useCallback((ask: CourseworkAsk) => {
     if (!askAllowed || !onAskCoursework || !assistantRecords || currentScope.current !== scopeKey) return;
     // The minute may have turned since this card was rendered; decide on the real clock.
     const at = new Date(Date.now());
@@ -210,7 +220,28 @@ export function TodayTimetablePanel({
     }
     setAskNotice('');
     onAskCoursework(COURSEWORK_PROMPT[ask.kind]);
-  };
+  }, [askAllowed, onAskCoursework, assistantRecords, scopeKey, planAt, schoolId]);
+
+  const promotedAsk = onLandingCue ? asks[0] : undefined;
+  useLayoutEffect(() => {
+    if (!onLandingCue || !assistantAccountId || !promotedAsk) return;
+    const entry = plan.today.find(item => askKey(promotedAsk.kind, item) === promotedAsk.key);
+    if (!entry) return;
+    let current = true;
+    const place = entry.row.location?.trim();
+    const request = generation.current;
+    const when = promotedAsk.kind === 'current' ? '現在是上課時段' : '30 分鐘內開始上課';
+    onLandingCue({
+      accountId: assistantAccountId, schoolId,
+      summary: `「${entry.row.title}」${when}。${entry.startTime}–${entry.endTime}${place ? '，' + place : ''}。`,
+      actionLabel: COURSEWORK_LABEL[promotedAsk.kind],
+      open: () => { if (current && generation.current === request) askCoursework(promotedAsk); },
+    });
+    return () => {
+      current = false;
+      onLandingCue(null);
+    };
+  }, [onLandingCue, assistantAccountId, schoolId, promotedAsk, plan, askCoursework]);
   const openButton = (label: string, onPress: () => void, primary = false) => (
     <Pressable
       accessibilityRole="button"
@@ -262,7 +293,7 @@ export function TodayTimetablePanel({
       {item.conflict ? <Text style={s.warning}>上課時間重疊，請核對課表。</Text> : null}
       {item.status !== 'ended'
         ? asks
-            .filter((ask) => ask.key === askKey(ask.kind, item))
+            .filter((ask) => ask !== promotedAsk && ask.key === askKey(ask.kind, item))
             .map((ask) => (
               <Pressable
                 key={ask.kind}

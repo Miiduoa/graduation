@@ -225,17 +225,22 @@ export default function StudentTodayScreen() {
 
   const classRows = sortTodayClasses(classes, now);
   const pulling = refreshState?.scope === scope && refreshState.request === refreshGeneration.current;
-  const priority = !auth.loading && uid && schoolId && data?.tasksComplete && !timetableRefreshing && !pulling &&
-    timetableStatus === 'ready' && isCurrentPriorityTerm(termKey, now) &&
-    timetableScope?.owner === `firebase:${uid}` && timetableScope.schoolId === schoolId
-    ? pickTodayPriority(classes, todos, now) : null;
-  const reminder = priority?.kind === 'deadline-during-class'
-    ? todos.find(row => row.id === priority.todo.id && row.courseId === priority.todo.courseId) : undefined;
-  const activeReminder = useRef(reminder);
-  activeReminder.current = reminder;
   const workAction = pickNextAction([], todos, now);
   const nextTodo = 'todo' in workAction ? workAction.todo : null;
-  const firstTodo = todos.find(item => item.id === nextTodo?.id);
+  const firstTodo = todos.find(item => item.id === nextTodo?.id && item.courseId === nextTodo.courseId);
+  const verifiedCoursework = uid && schoolId && profile?.role === 'student' &&
+    !auth.loading && !auth.profileLoading && !auth.tokenExpired && !auth.tokenError && !auth.error &&
+    timetableScope?.owner === `firebase:${uid}` &&
+    toPublicSchoolId(timetableScope.schoolId) === toPublicSchoolId(schoolId) &&
+    data?.tasksComplete && !pulling;
+  const reminder = verifiedCoursework && workAction.type === 'assignment' && firstTodo?.title.trim() &&
+    firstTodo.task?.assignmentId?.trim() && firstTodo.task.groupId.trim() ? firstTodo : undefined;
+  const priority = reminder && !timetableRefreshing && timetableStatus === 'ready' &&
+    isCurrentPriorityTerm(termKey, now) ? pickTodayPriority(classes, [reminder], now) : null;
+  const conflict = priority?.kind === 'deadline-during-class' ? priority : null;
+  const reminderGeneration = generation.current;
+  const activeReminder = useRef({ row: reminder, hasConflict: !!conflict });
+  activeReminder.current = { row: reminder, hasConflict: !!conflict };
   const todoRows = firstTodo ? [firstTodo, ...todos.filter(item => item.id !== firstTodo.id)] : todos;
   const todosExpanded = expandedTodoScope === scope;
   const firstLoad = unsigned
@@ -353,6 +358,33 @@ export default function StudentTodayScreen() {
             </Pressable>
           )}
         </View>
+        {reminder?.task && updatedAt ? (
+          <View style={s.reminder}>
+            <Text accessibilityRole="header" style={s.reminderTitle}>
+              {conflict ? 'nuni 提醒' : 'nuni 提醒 · 最近到期'}
+            </Text>
+            <Text style={s.reminderHeading}>{conflict ? reminder.title : `先看「${reminder.title}」`}</Text>
+            <Text style={s.reminderReason}>
+              {conflict?.reason ?? [reminder.courseName, formatUpcomingDueLine(reminder)].filter(Boolean).join('｜')}
+            </Text>
+            <Text style={s.reminderReason}>
+              依據{conflict ? '你的課表與' : ''}課程待辦 · {formatUpdatedAt(updatedAt)}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`查看提醒的${reminder.task.kind === 'quiz' ? '測驗' : '作業'}，${reminder.title}`}
+              onPress={() => {
+                if (generation.current === reminderGeneration && activeReminder.current.row === reminder &&
+                  activeReminder.current.hasConflict === !!conflict && isDueWithinHours(reminder, new Date(), 24)) {
+                  openTodo(reminder, true);
+                }
+              }}
+              style={({ pressed }) => [s.reminderAction, pressed && s.reminderActionPressed]}
+            >
+              <Text style={s.reminderActionText}>{reminder.task.kind === 'quiz' ? '查看測驗' : '查看作業'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <QuickCampusEntry
           key={scope}
           uid={uid}
@@ -380,23 +412,6 @@ export default function StudentTodayScreen() {
           <TodaySkeleton styles={s} />
         ) : (
           <>
-            {priority && reminder?.task?.assignmentId?.trim() && reminder.task.groupId.trim() ? (
-              <View style={s.reminder}>
-                <Text accessibilityRole="header" style={s.reminderTitle}>nuni 提醒</Text>
-                <Text style={s.reminderHeading}>{priority.title}</Text>
-                <Text style={s.reminderReason}>{priority.reason}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`查看提醒的${reminder.task.kind === 'quiz' ? '測驗' : '作業'}，${reminder.title}`}
-                  onPress={() => { if (activeReminder.current === reminder) openTodo(reminder, true); }}
-                  style={({ pressed }) => [s.reminderAction, pressed && s.reminderActionPressed]}
-                >
-                  <Text style={s.reminderActionText}>
-                    {reminder.task.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
             {urgentWorkFirst && todoSection}
             {scheduleSection}
             {!urgentWorkFirst && todoSection}

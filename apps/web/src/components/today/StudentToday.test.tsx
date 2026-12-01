@@ -146,14 +146,16 @@ it('keeps the first-screen workspace draft mounted while the day finishes loadin
   expect((draft as HTMLInputElement).value).toBe('下一堂課在哪裡？');
 });
 
-it('keeps the actual day before the task agent and preserves the agent while home data refreshes', () => {
+it('shows the task agent before chat and the day without remounting it on refresh', () => {
   const agent = <button type="button">首頁代辦測試</button>;
-  const result = view({ skeleton: true, agent });
+  const assistant = <textarea aria-label="聊天" />;
+  const result = view({ skeleton: true, agent, assistant });
   const button = screen.getByRole('button', { name: '首頁代辦測試' });
-  result.rerender(todayElement({ classes: [klass()], agent }));
+  result.rerender(todayElement({ classes: [klass()], agent, assistant }));
   expect(screen.getByRole('button', { name: '首頁代辦測試' })).toBe(button);
   const planner = screen.getByTestId('today-unified-flow');
-  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(button.compareDocumentPosition(screen.getByRole('textbox', { name: '聊天' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('keeps the workspace before the day and planning before optional suggestions without resetting drafts', () => {

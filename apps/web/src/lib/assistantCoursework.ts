@@ -1,3 +1,6 @@
+import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
+import { courseWorkHrefFromData } from './courseWorkLanding';
+
 /** A selection hint, never proof of current course access or permission to write. */
 export type AssistantCourseworkTarget = {
   workspaceId: string;
@@ -7,6 +10,23 @@ export type AssistantCourseworkTarget = {
   courseTitle: string;
   dueAt: string;
 };
+
+export type AssistantCourseworkSource = Omit<AssistantCourseworkTarget, 'dueAt'>;
+
+export function assistantCourseworkSource(task: NuniStudyTask): AssistantCourseworkSource {
+  return { workspaceId: task.courseId, taskId: task.id, title: task.title, courseTitle: task.courseTitle, kind: task.kind };
+}
+
+/** Navigation accepts only the platform course namespace, including tasks without a due date. */
+export function assistantCourseworkSourcePath(source?: AssistantCourseworkSource): string | null {
+  if (!source || !plainLabel(source.title) || !plainLabel(source.courseTitle) ||
+    (source.kind !== 'assignment' && source.kind !== 'quiz')) return null;
+  const path = courseWorkHrefFromData({
+    workspaceId: source.workspaceId, kind: source.kind,
+    [source.kind === 'quiz' ? 'quizId' : 'assignmentId']: source.taskId,
+  });
+  return path?.startsWith('/classroom/course/') ? path : null;
+}
 
 export type AssistantCourseworkSelection = {
   target: AssistantCourseworkTarget;
@@ -59,6 +79,17 @@ export function parseAssistantCourseworkTargets(value: unknown): AssistantCourse
     });
   }
   return result;
+}
+
+// A question about where to go only offers the original course page.
+export function courseworkLocationQuestion(question: string): AssistantCourseworkTarget['kind'] | null {
+  if (question.length > 100 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return null;
+  const text = question.normalize('NFKC').trim().replace(/[?。!]$/, '');
+  const request = text.replace(/^(?:請問)?(?:那)?(?:剛才|剛剛)?(?:這份|那份)/u, '');
+  if (request === text) return null;
+  if (/^(?:作業)?(?:要|可以)?(?:在|去|到)?哪(?:裡|邊)?(?:繳交|繳|交)(?:呢)?$/u.test(request)) return 'assignment';
+  if (/^(?:測驗)?(?:要|可以)?(?:在|去|到)?哪(?:裡|邊)?(?:作答|考)(?:呢)?$/u.test(request)) return 'quiz';
+  return null;
 }
 
 /** Understand a narrow follow-up without exporting private reader output to a model. */
