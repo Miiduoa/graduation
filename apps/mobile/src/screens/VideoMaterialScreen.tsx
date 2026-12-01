@@ -77,11 +77,12 @@ function VideoMaterialSession(props: RouteProps) {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [playbackFailed, setPlaybackFailed] = useState(false);
   const [completedReported, setCompletedReported] = useState(false);
 
   // 觀看進度 ≥ 90% 視為完成
   useEffect(() => {
-    if (completedReported) return;
+    if (completedReported || playbackFailed) return;
     if (playbackProgressPercent(position, duration) >= 90) {
       setCompletedReported(true);
       // 紀錄 companion signal
@@ -100,7 +101,7 @@ function VideoMaterialSession(props: RouteProps) {
         }
       })();
     }
-  }, [position, duration, completedReported, materialId]);
+  }, [position, duration, completedReported, materialId, playbackFailed]);
 
   if (!url) {
     return (
@@ -142,7 +143,7 @@ function VideoMaterialSession(props: RouteProps) {
     );
   }
 
-  if (!Video) {
+  if (!Video || playbackFailed) {
     return (
       <View
         style={{
@@ -155,10 +156,10 @@ function VideoMaterialSession(props: RouteProps) {
       >
         <Ionicons name="videocam-off-outline" size={48} color={theme.colors.muted} />
         <Text style={{ marginTop: 12, color: theme.colors.text, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>
-          本機尚未安裝 expo-av。
+          {playbackFailed ? '影片無法播放' : '本機播放器目前無法使用'}
         </Text>
         <Text style={{ marginTop: 8, color: theme.colors.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>
-          開發者：請 `npx expo install expo-av` 後重新打包。
+          請使用一般檢視器開啟教材，或返回課程後再試一次。
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -201,6 +202,7 @@ function VideoMaterialSession(props: RouteProps) {
           useNativeControls
           resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
           shouldPlay
+          onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
             setDuration(playbackSeconds(s.durationMillis) ?? playbackSeconds(expectedDuration * 1000) ?? 0);
             setLoaded(true);
