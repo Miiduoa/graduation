@@ -371,6 +371,20 @@ test('an unavailable linked term cannot select the same course id in another ter
   expect(view.getAllByText('成大課程')).toHaveLength(1);
 });
 
+test('a pu session still lists imported rows stored under the tw-pu alias', async () => {
+  mockSchool = { id: 'pu', name: '靜宜大學' };
+  mockScope = { owner: 'nuni:account-a', schoolId: 'pu' };
+  jest.mocked(loadPersonalImports).mockResolvedValue({
+    version: 1, records: [record({ schoolId: 'tw-pu', title: '靜宜課程' })], batches: [],
+  });
+  const base = await jest.mocked(loadPersonalTimetable)(null, 'pu', 'nuni:account-a');
+  jest.mocked(loadPersonalTimetable).mockResolvedValue({ ...base, schoolId: 'tw-pu' });
+  const view = render(<PersonalTimetableScreen />);
+  await view.findByText('靜宜課程');
+  expect(loadPersonalImports).toHaveBeenCalledWith(mockScope);
+  expect(loadPersonalTimetable).toHaveBeenCalledWith(null, 'pu', 'nuni:account-a');
+});
+
 test('a Providence alias keeps the account scope while locating its canonical manual course', async () => {
   mockUser = { uid: 'student' };
   mockSchool = { id: 'tw-pu', name: '靜宜大學' };
@@ -388,6 +402,50 @@ test('a Providence alias keeps the account scope while locating its canonical ma
   const view = render(<PersonalTimetableScreen />);
   await view.findByText('2026-11-02 · 08:10–09:00 · 主顧 101');
   expect(loadPersonalImports).toHaveBeenCalledWith(mockScope);
+});
+
+test('an imported room moved under pu is found on its new date when opened in tw-pu', async () => {
+  mockSchool = { id: 'tw-pu', name: '靜宜大學' };
+  mockScope = { owner: 'nuni:account-a', schoolId: 'tw-pu' };
+  const original = record({ schoolId: 'pu' });
+  const imported = { ...original, schoolId: 'tw-pu' };
+  jest.mocked(loadPersonalImports).mockResolvedValue({ version: 1, records: [imported], batches: [] });
+  const base = await jest.mocked(loadPersonalTimetable)(null, 'tw-pu', 'nuni:account-a');
+  jest.mocked(loadPersonalTimetable).mockResolvedValue({ ...base, schoolId: 'pu', classExceptions: [{
+    id: 'moved', courseKey: classMeetingKey(original), originalDate: '2026-11-02', kind: 'move',
+    date: '2026-11-03', startTime: '15:00', endTime: '16:00', location: '主顧 301', createdAt: '', original,
+  }] });
+  mockRoute = { params: {
+    term: '115|1', courseId: imported.id, schoolId: 'tw-pu', date: '2026-11-03', originalDate: '2026-11-02',
+    startAt: Date.parse('2026-11-03T15:00:00+08:00'), reminderScope: JSON.stringify(mockScope),
+  } };
+  const view = render(<PersonalTimetableScreen />);
+  await view.findByText('2026-11-03 · 15:00–16:00 · 主顧 301');
+  expect(loadPersonalImports).toHaveBeenCalledWith(mockScope);
+  expect(savePersonalTimetable).not.toHaveBeenCalled();
+});
+
+test('two makeups with the same start use their original meeting date to open the selected room', async () => {
+  const original = record();
+  const base = await jest.mocked(loadPersonalTimetable)(null, 'ncku', 'nuni:account-a');
+  const dates = ['2026-11-02', '2026-11-09'];
+  jest.mocked(loadPersonalTimetable).mockResolvedValue({ ...base, classExceptions: dates.map((originalDate, index) => ({
+    id: `move-${index}`, courseKey: classMeetingKey(original), originalDate, kind: 'move' as const,
+    date: '2026-11-03', startTime: '08:00', endTime: '09:00', location: `補課教室 ${index + 1}`, createdAt: '', original,
+  })) });
+  const target = {
+    term: '115|1', schoolId: 'ncku', date: '2026-11-03', courseId: original.id,
+    startAt: Date.parse('2026-11-03T08:00:00+08:00'), reminderScope: JSON.stringify(mockScope),
+  };
+  mockRoute = { params: { ...target, originalDate: dates[0] } };
+  const view = render(<PersonalTimetableScreen />);
+  await view.findByText('2026-11-03 · 08:00–09:00 · 補課教室 1');
+  mockRoute = { params: { ...target, originalDate: dates[1] } };
+  view.rerender(<PersonalTimetableScreen />);
+  await view.findByText('2026-11-03 · 08:00–09:00 · 補課教室 2');
+  mockRoute = { params: { ...target, originalDate: '2026-11-16' } };
+  view.rerender(<PersonalTimetableScreen />);
+  await view.findByText('這個時段目前沒有排這堂課，請查看調整紀錄。');
 });
 
 test('two occurrences of the same row starting together cannot select a room', async () => {

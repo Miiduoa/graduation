@@ -729,3 +729,32 @@ it('keeps a guest timetable error recoverable without suggesting it has never be
   expect(retry).toHaveBeenCalledOnce();
   expect(screen.getAllByRole('link', { name: '登入查看作業與通知' })).toHaveLength(1);
 });
+
+
+it('shows the actual start day of a makeup class still running after midnight', () => {
+  view({
+    now: new Date('2026-10-26T00:30:00+08:00'),
+    classes: [
+      klass({
+        startAt: Date.parse('2026-10-25T23:00:00+08:00'),
+        endAt: Date.parse('2026-10-26T01:00:00+08:00'),
+      }),
+    ],
+  });
+  const row = within(screen.getByTestId('next-action'));
+  expect(row.getByText('上課中')).toBeTruthy();
+  expect(row.getByText('昨天 23:00')).toBeTruthy();
+  expect(row.getByText('至 今天 01:00')).toBeTruthy();
+});
+
+it('withholds free-day and all-done summaries while the weekly timetable has unplaced courses', () => {
+  const result = view({ unplacedCount: 1 });
+  expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+  result.rerender(todayElement({
+    unplacedCount: 1,
+    classes: [klass({ startAt: now.getTime() - 3_600_000, endAt: now.getTime() })],
+  }));
+  expect(screen.queryByText(TODAY_COPY.allClassesDone)).toBeNull();
+  expect(screen.getByText('已結束')).toBeTruthy();
+  expect(screen.getByText(/1 門課的上課時間待確認/)).toBeTruthy();
+});
