@@ -204,7 +204,12 @@ function VideoMaterialSession(props: RouteProps) {
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
-            setDuration(playbackSeconds(s.durationMillis) ?? playbackSeconds(expectedDuration * 1000) ?? 0);
+            setDuration((current) => {
+              const nativeDuration = playbackSeconds(s.durationMillis);
+              if (nativeDuration !== undefined && nativeDuration > 0) return nativeDuration;
+              // A partial or late load event must not erase valid status timing.
+              return current > 0 ? current : playbackSeconds(expectedDuration * 1000) ?? 0;
+            });
             setLoaded(true);
           }}
           onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
