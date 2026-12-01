@@ -351,11 +351,13 @@ it('retains confirmed siblings when a course and one submission are temporarily 
   expect(home.tasksError).toBeTruthy();
 });
 
-it.each([false, true])('propagates revoked submission access (calendar: %s)', async (forCalendar) => {
+it.each([false, true])('discards sibling tasks when a submission permission is revoked (forCalendar: %s)', async (forCalendar) => {
   vi.mocked(getDocs)
     .mockResolvedValueOnce({ metadata: confirmed, docs: [entry('c1', { type: 'course', status: 'active' })] } as never)
-    .mockResolvedValueOnce({ metadata: confirmed, docs: [entry('hw', {})] } as never);
+    .mockResolvedValueOnce({ metadata: confirmed, docs: [entry('known', {}), entry('hw', {})] } as never);
   const revoked = Object.assign(new Error('revoked'), { code: 'permission-denied' });
-  vi.mocked(getDoc).mockRejectedValueOnce(revoked);
+  vi.mocked(getDoc)
+    .mockResolvedValueOnce({ metadata: confirmed, exists: () => false } as never)
+    .mockRejectedValueOnce(revoked);
   await expect(loadHomeData('alice', { forCalendar })).rejects.toBe(revoked);
 });

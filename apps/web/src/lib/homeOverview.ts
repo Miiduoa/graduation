@@ -87,10 +87,10 @@ export interface HomeData {
 
 const FEEDBACK_LIMIT = 8;
 
-export function isRetryableSchoolRead(error: unknown): boolean {
-  if (!error || typeof error !== 'object' || !('code' in error)) return false;
-  return ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown']
-    .includes(String(error.code));
+export function isRetryableSchoolReadCode(code: unknown): boolean {
+  return typeof code === 'string' && [
+    'unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown',
+  ].includes(code);
 }
 
 function serverConfirmed({ metadata }: { metadata: SnapshotMetadata }): boolean {
@@ -143,8 +143,14 @@ export async function loadHomeData(
   let missingTaskRead = false;
   let checkedAnyWork = false;
   function onTaskReadFailure(error: unknown): null {
-    const uncodedCalendarFailure = forCalendar && error instanceof Error && !('code' in error);
-    if (!isRetryableSchoolRead(error) && !uncodedCalendarFailure) throw error;
+    const code = (error as { code?: unknown } | null)?.code;
+    if (
+      code === 'unauthenticated' ||
+      code === 'permission-denied' ||
+      (!forCalendar && !isRetryableSchoolReadCode(code))
+    ) {
+      throw error;
+    }
     missingTaskRead = true;
     return null;
   }
@@ -249,7 +255,7 @@ export async function loadHomeData(
     courses,
     tasks,
     ...(forCalendar && (tasksUnconfirmed || missingTaskRead) ? { tasksUnconfirmed: true } : {}),
-    ...(missingTaskRead ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
+    ...(!forCalendar && missingTaskRead ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
     recentFeedback: sortFeedback(recentFeedback),
     unreadCount: courses.reduce((sum, course) => sum + course.unreadCount, 0),
   };
