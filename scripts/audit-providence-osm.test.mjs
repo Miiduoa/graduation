@@ -43,6 +43,22 @@ test('rejects oversized files before parsing', async () => {
   });
 });
 
+test('rejects a FIFO without waiting for a writer', { skip: process.platform === 'win32' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pu-osm-fifo-'));
+  try {
+    const filename = join(dir, 'input.fifo');
+    execFileSync('mkfifo', [filename]);
+    const cli = fileURLToPath(new URL('./audit-providence-osm.mjs', import.meta.url));
+    // Run in a child so a regression cannot hang the test runner indefinitely.
+    assert.throws(() => execFileSync(process.execPath, [cli, filename], {
+      encoding: 'utf8', timeout: 3000, stdio: 'pipe',
+    }), (error) => error.status === 1 && error.stdout === '' &&
+      /Expected a regular JSON file/.test(error.stderr));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('reports missing candidates without asserting provenance or freshness', () => {
   const payload = { elements: [] };
   const footprint = { sourceUrl: 'https://www.openstreetmap.org/way/1', heightBasis: 'illustrative' };
