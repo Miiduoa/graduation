@@ -29,7 +29,7 @@ export function mobileWorkspaceExperience(experience: AssistantExperience, platf
   if (experience.id === 'next-class') return { ...experience, prompt: '下一堂課在哪裡' };
   if (experience.id === 'coursework-week') return { ...experience, prompt: '這禮拜有哪些待交作業' };
   if (experience.id === 'study-evening') return {
-    ...experience, title: '把這週的課業排進生活', prompt: '幫我安排未來七天的課表與作業',
+    ...experience, title: '安排本週課表與作業', prompt: '幫我安排未來七天的課表與作業',
     description: '依已儲存的課表與可讀取的作業，準備未來七天的安排。',
   };
   if (experience.id === 'library') return {

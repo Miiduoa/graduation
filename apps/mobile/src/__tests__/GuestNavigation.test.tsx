@@ -778,7 +778,7 @@ test('a guest opens exploration before selecting a school and can return to the 
   fireEvent.press(await view.findByLabelText('探索更多 nuni 用法'));
   await view.findByTestId('explore-screen');
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
-  expect(view.getByText('從想完成的事，找到 nuni 的用法。')).toBeTruthy();
+  expect(view.getByRole('header', { name: '探索' })).toBeTruthy();
   expect(onUnhandledAction).not.toHaveBeenCalled();
   await act(async () => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('LoginLanding');

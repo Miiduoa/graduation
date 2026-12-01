@@ -430,8 +430,11 @@ export default function LoginLandingScreen() {
           onPress={() => void openTronClassDirectory()}
           style={({ pressed }) => [s.directoryRow, pressed && s.rowPressed]}
         >
-          <Text style={s.rowTitle}>{TRONCLASS_LOGIN_DIRECTORY.label} ↗</Text>
-          <Text style={s.note}>{TRONCLASS_LOGIN_DIRECTORY.description}</Text>
+          <View style={s.rowCopy}>
+            <Text style={s.rowTitle}>{TRONCLASS_LOGIN_DIRECTORY.label}</Text>
+            <Text style={s.rowDetail}>{TRONCLASS_LOGIN_DIRECTORY.description}</Text>
+          </View>
+          <Ionicons name="open-outline" size={17} color={theme.colors.muted} />
         </Pressable>
         {platformReady && hasSchool ? (
           <View style={s.sectionBlock}>

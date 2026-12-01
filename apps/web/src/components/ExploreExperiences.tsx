@@ -226,7 +226,7 @@ export function ExploreExperiences() {
           ))}
         </div>
         <div className={styles.resultsSummary}>
-          <p role="status">{experiences.length} 個可以開始的起點</p>
+          <p role="status">{experiences.length} 項用法</p>
           <Link className={styles.serviceLink} href={campusServiceHref('/search', campusSearch)}>
             查看所有服務
           </Link>
@@ -261,10 +261,10 @@ export function ExploreExperiences() {
               aria-labelledby={`${id}-${category.id}`}
             >
               <div className={styles.categoryHeading}>
+                <CampusIcon name={categoryIcons[category.id]} size={24} />
                 <h2 id={`${id}-${category.id}`}>{category.label}</h2>
-                <p>{category.description}</p>
               </div>
-              <div className={styles.grid}>
+              <div className={styles.entries}>
                 {items.map((experience) => {
                   const service = getAssistantService(experience.serviceId);
                   const availableService = service
@@ -273,36 +273,33 @@ export function ExploreExperiences() {
                   return (
                     <article
                       key={experience.id}
-                      className={styles.card}
+                      className={styles.entry}
                       aria-labelledby={`${id}-${experience.id}`}
                     >
-                      <div className={styles.cardMeta}>
-                        <span className={styles.icon}>
-                          <CampusIcon name={categoryIcons[category.id]} size={23} />
-                        </span>
-                        <span>
-                          {experience.workContext === 'all'
-                            ? '校園日常'
-                            : getAssistantRoleWorkflow(experience.workContext).label}
-                        </span>
+                      <div className={styles.subject}>
+                        {filters.workContext === 'all' && experience.workContext !== 'all' && (
+                          <span className={styles.context}>{getAssistantRoleWorkflow(experience.workContext).label}</span>
+                        )}
+                        <h3>
+                          <Link
+                            className={styles.tryLink}
+                            href={experienceHref(experience, campusSearch, filters.workContext)}
+                            aria-label={`試著問 nuni：${experience.title}`}
+                            onClick={(event) => {
+                              if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
+                              if (workspace.requestEntry({ prompt: experience.prompt,
+                                workContext: experienceWorkContext(experience, filters.workContext), schoolId: campus.schoolId }))
+                                event.preventDefault();
+                            }}
+                          >
+                            <span id={`${id}-${experience.id}`}>{experience.title}</span>
+                            <CampusIcon name="arrow" size={16} />
+                          </Link>
+                        </h3>
+                        <p className={styles.description}>{experience.description}</p>
                       </div>
-                      <h3 id={`${id}-${experience.id}`}>{experience.title}</h3>
-                      <p className={styles.description}>{experience.description}</p>
-                      <div className={styles.cardActions}>
-                        <Link
-                          className={styles.tryLink}
-                          href={experienceHref(experience, campusSearch, filters.workContext)}
-                          aria-label={`試著問 nuni：${experience.title}`}
-                          onClick={(event) => {
-                            if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
-                            if (workspace.requestEntry({ prompt: experience.prompt,
-                              workContext: experienceWorkContext(experience, filters.workContext), schoolId: campus.schoolId }))
-                              event.preventDefault();
-                          }}
-                        >
-                          試著問 nuni
-                        </Link>
-                        {availableService && (
+                      {availableService && (
+                        <div className={styles.destination}>
                           <Link
                             className={styles.directLink}
                             href={campusServiceHref(availableService.href, campusSearch)}
@@ -320,12 +317,10 @@ export function ExploreExperiences() {
                                 returnHref: `/explore${back.size ? `?${back}` : ''}` });
                             }}
                           >
-                            開啟相關服務
+                            {availableService.name}
                           </Link>
-                        )}
-                      </div>
-                      {availableService && (
-                        <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                          <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                        </div>
                       )}
                     </article>
                   );
@@ -335,9 +330,6 @@ export function ExploreExperiences() {
           );
         })
       )}
-      <p className={styles.footnote}>
-        範例會先放進問題欄，送出前可以修改。需要的資料與權限，會在接續操作時確認。
-      </p>
     </div>
   );
 }

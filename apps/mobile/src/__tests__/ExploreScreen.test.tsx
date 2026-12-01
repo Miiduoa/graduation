@@ -38,7 +38,7 @@ test('campus users can still reach the full existing services directory', () => 
 test('a guest can explore with no school selected and prefill a question without signing in', () => {
   mockSchoolId = '';
   const view = render(<ExploreScreen navigation={navigation} />);
-  fireEvent.press(view.getByLabelText('試著問 nuni：下一堂課，從容出發'));
+  fireEvent.press(view.getByLabelText('試著問 nuni：下一堂課的教室與時間'));
   expect(navigation.navigate).toHaveBeenCalledWith('AIChat', expect.objectContaining({ prompt: '下一堂課在哪裡', taskProfile: 'student' }));
 });
 
@@ -46,9 +46,9 @@ test('platform teaching starts a supported native work plan instead of claiming 
   mockAccount = { platformAccountId: 'account-a', context: 'platform-context' };
   const view = render(<ExploreScreen navigation={navigation} route={{ params: { workContext: 'teacher' } }} />);
   expect(view.getByText('依自己的課表與個人行程找備課時段，核對後再建立行程。')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('試著問 nuni：替備課留一段時間'));
+  fireEvent.press(view.getByLabelText('試著問 nuni：安排備課時段'));
   expect(navigation.navigate).toHaveBeenCalledWith('NuniTimetableAssistant', expect.objectContaining({ prompt: '安排明天下午一小時備課', taskProfile: 'teacher' }));
-  expect(view.queryByText('先整理自己的授課概況，再回到課程處理作業與測驗。')).toBeNull();
+  expect(view.queryByText('從授課概況回到課程，處理作業與測驗。')).toBeNull();
 });
 
 test('filters recover from an empty result and clear when the campus changes', () => {
@@ -56,9 +56,9 @@ test('filters recover from an empty result and clear when the campus changes', (
   fireEvent.changeText(view.getByLabelText('搜尋 nuni 用法'), '沒有這個情境');
   expect(view.getByText('還沒有符合的用法')).toBeTruthy();
   fireEvent.press(view.getByText('顯示全部用法'));
-  expect(view.getByText('掌握今天的門市')).toBeTruthy();
+  expect(view.getByText('查看門市營運')).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('搜尋 nuni 用法'), 'bus');
-  expect(view.queryByText('掌握今天的門市')).toBeNull();
+  expect(view.queryByText('查看門市營運')).toBeNull();
   mockSchoolId = 'nthu';
   view.rerender(<ExploreScreen navigation={navigation} />);
   expect(view.getByLabelText('搜尋 nuni 用法').props.value).toBe('');
@@ -67,9 +67,9 @@ test('filters recover from an empty result and clear when the campus changes', (
 test('direct native services keep the current app campus and web fallbacks explicitly carry the chosen campus', () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const view = render(<ExploreScreen navigation={navigation} />);
-  fireEvent.press(view.getByLabelText('開啟圖書館，找一本書，找一個新想法'));
+  fireEvent.press(view.getByLabelText('開啟圖書館，查圖書館館藏'));
   expect(navigation.navigate).toHaveBeenCalledWith('Library', undefined);
-  fireEvent.press(view.getByLabelText('開啟校園活動網頁，找一場想參加的活動'));
+  fireEvent.press(view.getByLabelText('開啟校園活動網頁，查近期活動'));
   expect(open).toHaveBeenCalledWith('https://nuni.tw/events?schoolId=pu');
   open.mockRestore();
 });

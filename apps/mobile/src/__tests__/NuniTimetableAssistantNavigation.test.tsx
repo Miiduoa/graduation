@@ -209,7 +209,7 @@ test('platform service discovery reaches the real calendar and course workspace 
   );
   await screen.findByRole('button', { name: '開啟課表助理' });
   act(() => navigation.navigate('Explore'));
-  fireEvent.press(await screen.findByRole('button', { name: '試著問 nuni：下一堂課，從容出發' }));
+  fireEvent.press(await screen.findByRole('button', { name: '試著問 nuni：下一堂課的教室與時間' }));
   const input = await screen.findByLabelText('詢問校園助理');
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['sessions/current']);

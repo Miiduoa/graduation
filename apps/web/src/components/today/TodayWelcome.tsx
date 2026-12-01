@@ -40,11 +40,11 @@ export function TodayWelcome({
 
   return (
     <section className={styles.welcome} aria-labelledby="today-welcome-title">
-      <div className={styles.intro}>
+      <div className={[styles.intro, !hasTimetable && styles.setup].filter(Boolean).join(' ')}>
         <h2 id="today-welcome-title">{title}</h2>
         <p className={styles.description}>
           {needsSchool
-            ? '選擇學校後就能建立課表。校園服務也開放訪客使用。'
+            ? '先選學校，再匯入或手動建立課表。'
             : hasTimetable
               ? '查看本週的上課時間與教室。'
               : TODAY_TIMETABLE_SETUP_DETAIL}
@@ -76,7 +76,7 @@ export function TodayWelcome({
           </p>
         ) : needsCourse ? (
           <div className={styles.courseEntry}>
-            <p>有 nuni 課程嗎？加入後，作業期限也會出現在首頁與行事曆。</p>
+            <p>加入 nuni 課程後，可在首頁與行事曆查看作業期限。</p>
             <div className={styles.courseActions}>
               <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
               <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
