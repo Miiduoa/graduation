@@ -30,6 +30,12 @@ SCENARIOS = [
      'libraryTask': '教室怎麼走？我要續借', 'libraryTaskId': 'renew', 'libraryTarget': '/map'},
     {'name': 'small-large-text-library-return', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200',
      'libraryTask': '我要還書；教室在哪裡？', 'libraryTaskId': 'return', 'libraryTarget': '/library'},
+    {'name': 'phone-english-library-borrow', 'width': 390, 'height': 844, 'theme': 'light',
+     'libraryTask': 'Borrow a book; where are the classrooms?', 'libraryTaskId': 'english-borrow', 'libraryTarget': '/library'},
+    {'name': 'small-dark-english-library-renew', 'width': 320, 'height': 740, 'theme': 'dark',
+     'libraryTask': 'Where are the classrooms? Renew my books', 'libraryTaskId': 'english-renew', 'libraryTarget': '/map'},
+    {'name': 'small-large-text-english-library-return', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200',
+     'libraryTask': 'Return the book; where are the classrooms?', 'libraryTaskId': 'english-return', 'libraryTarget': '/library'},
     {'name': 'coursework-desktop', 'width': 1440, 'height': 1000, 'theme': 'light', 'coursework': 'normal'},
     {'name': 'coursework-phone-read-retry', 'width': 390, 'height': 844, 'theme': 'dark', 'coursework': 'read-failure'},
 ]

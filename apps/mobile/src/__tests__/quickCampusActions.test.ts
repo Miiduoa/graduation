@@ -265,6 +265,14 @@ test.each([
   ["Return books; where are the classrooms?",["/map","/library"]],
   ["我要還書",["/library"]],
   ["return books",["/library"]],
+  ["Borrow a book",["/library"]],
+  ["Renew my books",["/library"]],
+  ["Return the book",["/library"]],
+  ["Borrow a book; where are the classrooms?",["/map","/library"]],
+  ["Where are the classrooms? Renew my books",["/map","/library"]],
+  ["Return the book; where are the classrooms?",["/map","/library"]],
+  ["Where is the library to borrow a book?",["/map"]],
+  ["return a bookshelf",[]],
 ])('preserves borrowing and returns alongside independent wayfinding: %s', (phrase, expected) => {
   const actions = getMobileQuickActions(phrase);
   expect(actions.map(action => action.destination)).toEqual(expected);
