@@ -102,7 +102,7 @@ export default function LoginLandingScreen() {
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   const workspaceFirst = guest && hasWorkspace;
   const portalFirst = guest && !hasWorkspace && !!tronClassEntry;
-  const schoolFirst = guest && schoolEntry && !workspaceFirst && !portalFirst;
+  const schoolFirst = guest && schoolEntry;
   const tronClassOpenId = useRef(0);
   const [tronClassOpenFailed, setTronClassOpenFailed] = useState(false);
   useLayoutEffect(() => {
