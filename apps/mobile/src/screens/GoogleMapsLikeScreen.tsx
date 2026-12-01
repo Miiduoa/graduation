@@ -16,6 +16,9 @@ import { centerOfCoordinates, distanceMeters, formatDistance } from '@campus/sha
 import { PuWebView } from '../ui/PuWebView';
 import { AIDetailScreen, AIButton } from '../ui/aiFirst';
 import { useTheme } from '../state/theme';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { normalizeCampusClassroomQuery, resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
+import { usePersonalImportScope } from '../state/personalImportScope';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -65,6 +68,8 @@ type MapParams = {
   toPoiId?: string;
   fromPoiId?: string;
   autoStart?: boolean;
+  classroomOwner?: string;
+  classroomVisit?: number;
 };
 
 export function GoogleMapsLikeScreen() {
@@ -72,18 +77,22 @@ export function GoogleMapsLikeScreen() {
   const route = useRoute();
   const { school } = useSchool();
   const { user } = useAuth();
+  const scope = usePersonalImportScope();
   const params = (route.params ?? {}) as MapParams;
-  const signature = JSON.stringify([params.poiId, params.focusPoiId, params.toPoiId, params.fromPoiId, params.query, params.schoolId]);
+  const signature = JSON.stringify([params.poiId, params.focusPoiId, params.toPoiId, params.fromPoiId, params.query, params.schoolId, params.classroomOwner, params.classroomVisit]);
   const linkedSchool = useRef({ id: school.id, signature, invalidated: false });
   if (linkedSchool.current.signature !== signature) {
     linkedSchool.current = { id: school.id, signature, invalidated: false };
   } else if (linkedSchool.current.id !== school.id) {
     linkedSchool.current.invalidated = true;
   }
-  const schoolScopedParams = linkedSchool.current.invalidated || (params.schoolId && params.schoolId !== school.id) ? {} : params;
+  const wrongClassroomOwner = params.classroomOwner !== undefined &&
+    (scope?.owner !== params.classroomOwner || scope?.schoolId !== params.schoolId);
+  const schoolScopedParams: MapParams = linkedSchool.current.invalidated || wrongClassroomOwner ||
+    (params.schoolId && params.schoolId !== school.id) ? {} : params;
   return (
     <CampusMapContent
-      key={JSON.stringify([user?.uid, school.id, school.name])}
+      key={JSON.stringify([user?.uid, school.id, school.name, schoolScopedParams.classroomOwner, schoolScopedParams.classroomVisit])}
       schoolId={school.id}
       schoolName={school.name}
       navigation={navigation}
@@ -104,21 +113,23 @@ function CampusMapContent({
   params: MapParams;
 }) {
   const theme = useTheme();
+  const publicSchoolId = toPublicSchoolId(schoolId) ?? schoolId;
   const mapSearchUrl = buildCampusMapSearchUrl(schoolName);
-  const officialMapUrl = getOfficialCampusMapUrl(schoolId);
-  const bundled = hasBundledCampusPlaces(schoolId);
+  const officialMapUrl = getOfficialCampusMapUrl(publicSchoolId);
+  const bundled = hasBundledCampusPlaces(publicSchoolId);
   const webRef = useRef<WebView>(null);
   const scrollRef = useRef<ScrollView>(null);
   const mounted = useRef(true);
   const locationLock = useRef(false);
   const schoolIdRef = useRef(schoolId);
   schoolIdRef.current = schoolId;
-  const [query, setQuery] = useState('');
-  useEffect(() => { setQuery(params.query?.slice(0, 120) || ''); }, [params.query]);
+  const linkedQuery = normalizeCampusClassroomQuery(params.query);
+  const [query, setQuery] = useState(linkedQuery);
+  useEffect(() => { setQuery(linkedQuery); }, [linkedQuery]);
   const [placeState, setPlaceState] = useState<PlaceState>(() => ({
     status: bundled ? 'ready' : 'loading',
     source: 'loading',
-    locations: bundled ? toCampusMapPlaces(withProvidenceCampusPlaces(schoolId, [])) : [],
+    locations: bundled ? toCampusMapPlaces(withProvidenceCampusPlaces(publicSchoolId, [])) : [],
   }));
   const [placeAttempt, setPlaceAttempt] = useState(0);
   const generation = useRef(0);
@@ -163,7 +174,7 @@ function CampusMapContent({
         setPlaceState({
           status: 'ready',
           source: 'ready',
-          locations: mergeCampusMapPlaces(schoolId, loaded),
+          locations: mergeCampusMapPlaces(publicSchoolId, loaded),
         });
       },
       () => {
@@ -175,21 +186,25 @@ function CampusMapContent({
                 source: 'error',
                 locations: previous.locations.length
                   ? previous.locations
-                  : toCampusMapPlaces(withProvidenceCampusPlaces(schoolId, [])),
+                  : toCampusMapPlaces(withProvidenceCampusPlaces(publicSchoolId, [])),
               }
             : { status: 'error', source: 'error', locations: [] },
         );
       },
     );
-  }, [schoolId, placeAttempt, bundled]);
+  }, [schoolId, publicSchoolId, placeAttempt, bundled]);
 
   const catalog = placeState.locations;
   const loading = placeState.status === 'loading';
   const loadError = placeState.status === 'error';
   const sourcePending = placeState.source === 'loading';
   const sourceFailed = placeState.source === 'error';
-  const selected = catalog.find((place) => place.id === selectedId);
-  const selectedSourceUrl = selected ? providencePlaceSourceUrl(schoolId, selected) : null;
+  const classroom = useMemo(() => params.classroomOwner && linkedQuery && query === linkedQuery
+    ? resolveCampusClassroom({ schoolId, query, locations: catalog })
+    : null, [params.classroomOwner, linkedQuery, query, schoolId, catalog]);
+  const candidates = classroom?.matches ?? catalog;
+  const selected = candidates.find((place) => place.id === selectedId);
+  const selectedSourceUrl = selected ? providencePlaceSourceUrl(publicSchoolId, selected) : null;
   const origin = catalog.find((place) => place.id === (originId === undefined ? params.fromPoiId : originId));
   const missingDeepLink =
     !sourcePending &&
@@ -201,7 +216,7 @@ function CampusMapContent({
     [catalog],
   );
   const places = useMemo(() => {
-    const matches = catalog.filter(
+    const matches = classroom ? [...classroom.matches] : catalog.filter(
       (place) =>
         (category === 'all' || place.category === category) &&
         locationMatchesSearch(place, query) &&
@@ -209,7 +224,7 @@ function CampusMapContent({
     );
     if (location) matches.sort((a, b) => distanceMeters(location, a) - distanceMeters(location, b));
     return matches;
-  }, [query, category, catalog, location, nearbyOnly]);
+  }, [query, category, catalog, location, nearbyOnly, classroom]);
   const visiblePlaces = useMemo(() => {
     const visible = new Map(places.map((place) => [place.id, place]));
     if (origin) visible.set(origin.id, origin);
@@ -369,6 +384,34 @@ function CampusMapContent({
     setSourceLinkError('');
   };
 
+  const placeList = (
+    <MapBlock
+      title={classroom ? '課表教室對應的校園地點' : '地點清單'}
+      subtitle={classroom && places.length ? '選擇建築查看位置，教室以現場標示為準。' :
+        location ? `${places.length} 個地點，依直線距離排序` : `${places.length} 個地點`}
+      list
+    >
+      {places.map((place) => (
+        <PlaceRow
+          key={place.id}
+          title={place.name}
+          selected={place.id === selectedId}
+          subtitle={[
+            place.category,
+            place.building,
+            isProvidencePendingVerification(publicSchoolId, place) ? '待確認' : null,
+            location ? `直線距離 ${formatDistance(distanceMeters(location, place))}` : null,
+          ].filter(Boolean).join(' · ')}
+          onPress={() => {
+            setSelectedId(place.id);
+            setDirectionsError('');
+            setSourceLinkError('');
+          }}
+        />
+      ))}
+    </MapBlock>
+  );
+
   return (
     <AIDetailScreen
       scrollRef={scrollRef}
@@ -446,7 +489,10 @@ function CampusMapContent({
               placeholder="大樓、系所或設施名稱"
               placeholderTextColor={theme.colors.muted}
               value={query}
-              onChangeText={setQuery}
+              onChangeText={(text) => {
+                if (params.classroomOwner) clearSelection();
+                setQuery(text);
+              }}
               maxLength={120}
               returnKeyType="search"
               style={{
@@ -459,7 +505,7 @@ function CampusMapContent({
                 borderRadius: theme.radius.md,
               }}
             />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs }}>
+            {!classroom && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.xs }}>
               <MapChip label="全部" active={category === 'all'} onPress={() => setCategory('all')} />
               {categories.map((value) => (
                 <MapChip
@@ -476,8 +522,17 @@ function CampusMapContent({
                   onPress={() => setNearbyOnly((value) => !value)}
                 />
               ) : null}
-            </View>
+            </View>}
           </MapBlock>
+          {classroom && (
+            places.length ? placeList : (
+              <MapBlock>
+                <Text accessibilityLiveRegion="polite" style={textStyle}>
+                  {sourcePending ? '正在核對校園建築…' : '目前的校園地點找不到這間教室。可在上方改用大樓名稱搜尋。'}
+                </Text>
+              </MapBlock>
+            )
+          )}
           <MapBlock title="校區位置">
             <View
               style={{
@@ -614,7 +669,7 @@ function CampusMapContent({
                     {walkingEstimateLabel(distanceMeters(origin, selected))}
                   </Text>
                 ) : null}
-                {isProvidencePendingVerification(schoolId, selected) ? (
+                {isProvidencePendingVerification(publicSchoolId, selected) ? (
                   <Text style={textStyle}>
                     這個地點目前只有單一資料來源，位置待再次確認，先不要把它當成已核對的導航點。
                   </Text>
@@ -670,31 +725,8 @@ function CampusMapContent({
               </MapBlock>
             </View>
           ) : null}
-          <MapBlock
-            title="地點清單"
-            subtitle={location ? `${places.length} 個地點，依直線距離排序` : `${places.length} 個地點`}
-            list
-          >
-            {places.map((place) => (
-              <PlaceRow
-                key={place.id}
-                title={place.name}
-                selected={place.id === selectedId}
-                subtitle={[
-                  place.category,
-                  place.building,
-                  isProvidencePendingVerification(schoolId, place) ? '待確認' : null,
-                  location ? `直線距離 ${formatDistance(distanceMeters(location, place))}` : null,
-                ].filter(Boolean).join(' · ')}
-                onPress={() => {
-                  setSelectedId(place.id);
-                  setDirectionsError('');
-                  setSourceLinkError('');
-                }}
-              />
-            ))}
-          </MapBlock>
-          {places.length === 0 ? (
+          {!classroom && placeList}
+          {!classroom && places.length === 0 ? (
             <MapBlock>
               <Text accessibilityRole="header" style={{ ...theme.typography.h3, color: theme.colors.text }}>
                 找不到符合的地點
@@ -710,7 +742,7 @@ function CampusMapContent({
               />
             </MapBlock>
           ) : null}
-          {schoolId === 'pu' ? (
+          {bundled ? (
             <MapBlock title="靜宜地圖資料來源與步行分鐘算法">
               <Text style={textStyle}>
                 預載目錄中的建築與設施位置取自 OpenStreetMap 貢獻者資料（查詢日期{' '}
