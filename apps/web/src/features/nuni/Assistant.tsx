@@ -45,7 +45,10 @@ import { needsCourseworkTracking, retainAssistantCourseworkTracking } from '@/li
 import { accountDemoAssistantIntent, prepareAccountDemoAssistant } from '@/lib/accountDemoAssistant';
 import { answerAssistantLocally } from '@/lib/assistantLocalActions';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
-import { courseworkStudyFollowup, courseworkStudyTarget, parseAssistantCourseworkTargets, type AssistantCourseworkSelection } from '@/lib/assistantCoursework';
+import {
+  assistantCourseworkSourcePath, courseworkLocationQuestion, courseworkStudyFollowup,
+  courseworkStudyTarget, parseAssistantCourseworkTargets, type AssistantCourseworkSelection,
+} from '@/lib/assistantCoursework';
 import { campusEventIdentity, campusEventPreviewIssue, campusEventTargetKey, parseAssistantCampusEventTargets,
   parseCampusEventCommand, selectCampusEventTarget,
   type AssistantCampusEventTarget } from '@/lib/assistantCampusEvent';
@@ -734,6 +737,26 @@ function V2Conversation({
       ? `幫「${selection.target.title}」${selection.date ? '在 ' + selection.date + ' ' : ''}找 30 分鐘準備時間`
       : question.trim());
     if (!current || busy.current || ((selection || tronClassSelection) && taskProfile !== 'student')) return;
+    const sourceKind = taskProfile === 'student' && !selection && !tronClassSelection && courseworkLocationQuestion(current);
+    if (sourceKind) {
+      // Only the immediately preceding local read in this conversation can resolve "this one".
+      const previous = turns.at(-1)?.reply.local;
+      const candidate = previous?.kind === 'personal' ? previous.sourceCoursework : undefined;
+      const source = candidate?.kind === sourceKind && assistantCourseworkSourcePath(candidate) ? candidate : undefined;
+      const courseworkTargets = source ? parseAssistantCourseworkTargets(previous?.courseworkTargets).filter(task =>
+        task.workspaceId === source.workspaceId && task.taskId === source.taskId &&
+        task.kind === source.kind && Date.parse(task.dueAt) > Date.now()) : [];
+      const content = source
+        ? `打開「${source.courseTitle}」的「${source.title}」，就能查看${sourceKind === 'quiz' ? '作答方式與紀錄' : '繳交方式與紀錄'}。`
+        : '我還不能確定是哪一份。你可以先問「今天先做什麼？」，或從「課程與作業」選擇。';
+      setTurns(previousTurns => [...previousTurns, { question: current,
+        reply: { answer: content, steps: [], cards: [], courseworkTargets, local: {
+          kind: 'personal', content, serviceIds: source ? [] : ['classroom'], sourceCoursework: source, courseworkTargets,
+        } } }]);
+      setQuestion('');
+      setError('');
+      return;
+    }
     const compoundQuestion = tronClassSelection?.compoundQuestion;
     const navigationQuestion = !selection && !tronClassSelection ? tronClassExplicitNavigationQuestion(current) : null;
     const tronClass = taskProfile === 'student' && !selection && !navigationQuestion && (!!tronClassSelection || canAnswerTronClassQuestion(current));
