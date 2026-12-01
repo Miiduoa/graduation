@@ -415,7 +415,10 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         )}
         {connection && editing && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
-            <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼，讓 nuni 讀取你的課程、作業、公告與教材。你可以隨時解除連接。</p>
+            <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼連接。nuni 會先讀取課程清單，再依你的選擇讀取作業、公告與教材。你可以隨時解除連接。</p>
+            <p className={styles.muted}>{identity.kind === 'platform'
+              ? '這筆連接會儲存在目前的 nuni 平台帳號。下次請用同一個平台帳號登入。'
+              : '這筆連接會儲存在目前登入網頁的帳號。下次請用同一個帳號和登入方式。'}</p>
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">
@@ -563,8 +566,8 @@ function ConnectedWorkspace({
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(null);
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
   const [indexError, setIndexError] = useState('');
-  const [indexLoading, setIndexLoading] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [indexLoading, setIndexLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [course, setCourse] = useState('all');
   const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
@@ -654,9 +657,8 @@ function ConnectedWorkspace({
 
   useEffect(() => {
     alive.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new account/binding starts independent external reads
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a verified binding starts a course directory read
     void loadCourseIndex();
-    void sync('all');
     return () => {
       alive.current = false;
       syncController.current?.abort();
@@ -686,6 +688,24 @@ function ConnectedWorkspace({
       : tab === 'announcements'
         ? announcements.length
         : materials.length;
+  function selectCourse(value: string) {
+    if (submissionBusy) return;
+    setSelected(null);
+    setSelectedDraft(undefined);
+    setCourse(value);
+    if (value !== 'all') {
+      void sync(value, true);
+      return;
+    }
+    // Returning to the directory must also retire a pending single-course read.
+    ++generation.current;
+    syncController.current?.abort();
+    setSnapshot(null);
+    setLoading(false);
+    setError('');
+    setTab('homework');
+  }
+
   function openHomework(item: TronClassHomeworkItem) {
     if (submissionBusy) return;
     const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
@@ -707,11 +727,14 @@ function ConnectedWorkspace({
             <p className={styles.muted}>
               {courseIndex || snapshot
                 ? `${courses.length} 門課程 · 清單更新於 ${tronClassTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}`
-                : '載入學校目前提供的課程與學習資料。'}
+                : indexLoading ? '正在讀取課程清單…' : '尚未取得課程清單。'}
             </p>
           </div>
-          <button className="btn" disabled={loading || submissionBusy} onClick={() => void sync()}>
-            {loading ? '同步中…' : '同步最新資料'}
+          <button className="btn" disabled={indexLoading || submissionBusy} onClick={() => {
+            selectCourse('all');
+            void loadCourseIndex();
+          }}>
+            重新讀取課程清單
           </button>
         </div>
         {error && (
@@ -721,18 +744,18 @@ function ConnectedWorkspace({
         )}
         {indexError && <div className={styles.notice}>
           <p role="alert">課程清單：{indexError}</p>
-          <button className="btn" disabled={indexLoading || submissionBusy} onClick={() => void loadCourseIndex()}>
-            重新讀取課程清單
-          </button>
         </div>}
         {courseIndex?.partial && <p className={styles.notice} role="status">
-          部分課程清單尚未取得，可先選擇已顯示的課程。
+          課程清單不完整，可重新讀取課程清單。
         </p>}
         {loading && <p role="status" className={styles.muted}>
-          正在同步課程、作業、公告與教材…{courses.length > 0 ? '可以先選一門課查看，不必等候全部同步。' : ''}
+          {course === 'all' ? '正在讀取跨課程作業…' : '正在讀取這門課的作業、公告與教材…'}
         </p>}
-        {!snapshot && !loading && courses.length > 0 && <p className={styles.notice}>
-          課程清單已載入。請選一門課讀取作業、公告與教材，或重新同步。
+        {!indexLoading && courseIndex && !courseIndex.partial && !courses.length && (
+          <p className={styles.empty}>玩課雲目前沒有提供課程。</p>
+        )}
+        {!snapshot && !loading && course === 'all' && courses.length > 0 && <p className={styles.muted}>
+          選一門課查看作業、公告與教材，或讀取跨課程作業總覽。
         </p>}
         {snapshot?.partial && (
           <div className={styles.notice} role="status">
@@ -748,12 +771,15 @@ function ConnectedWorkspace({
           <h3>本頁保留的作業草稿</h3>
           <p>文字與附件會保留到離開或重新整理本頁；繳交結果請開啟作業查證。最多保留 {MAX_LOCAL_DRAFTS} 份。</p>
           {recoveryDrafts.map((draft) => {
-            const recoveryHomework = snapshot?.revision === revision
+            const recoveryHomework = snapshot?.revision === revision && (course === 'all' || course === String(draft.courseId))
               ? snapshot.homework.find((item) => sameTronClassDraftScope(draft, item.courseId, item.id)) : undefined;
+            const draftCourse = courses.find((item) => item.id === draft.courseId);
             return <div key={`${draft.courseId}:${draft.homeworkId}`}>
               <p>{recoveryHomework
                 ? `「${recoveryHomework.title}」的文字與附件已保留。`
-                : '正在等候重新取得原作業；取得後才能恢復草稿。可同步最新資料或清除草稿。'}</p>
+                : snapshot && course === String(draft.courseId) ? '這次未取得原作業。你可以重新讀取這門課。'
+                  : draftCourse ? `請選擇「${draftCourse.name}」並讀取原作業，才能恢復草稿。`
+                  : '請重新讀取課程清單，取得原課程與作業後即可恢復草稿。'}</p>
               <div className={styles.actions}>
                 <button className="btn" disabled={loading || !recoveryHomework}
                   onClick={() => { if (recoveryHomework) openHomework(recoveryHomework); }}>
@@ -766,7 +792,7 @@ function ConnectedWorkspace({
             </div>;
           })}
         </div>}
-        {(courseIndex || snapshot) && (
+        {courses.length > 0 && (
           <>
             <div className={styles.filters}>
               <label htmlFor="tronclass-course">
@@ -775,11 +801,7 @@ function ConnectedWorkspace({
                   id="tronclass-course"
                   value={course}
                   disabled={submissionBusy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setCourse(value);
-                    void sync(value, true);
-                  }}
+                  onChange={(event) => selectCourse(event.target.value)}
                 >
                   <option value="all">所有課程</option>
                   {courses.map((item) => (
@@ -789,7 +811,13 @@ function ConnectedWorkspace({
                   ))}
                 </select>
               </label>
-              <label htmlFor="tronclass-search">
+              <button className="btn" disabled={loading || submissionBusy} onClick={() => {
+                if (course === 'all') setTab('homework');
+                void sync();
+              }}>
+                {course === 'all' ? '讀取跨課程作業' : '重新讀取這門課'}
+              </button>
+              {snapshot && <label htmlFor="tronclass-search">
                 搜尋
                 <input
                   id="tronclass-search"
@@ -798,9 +826,9 @@ function ConnectedWorkspace({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-              </label>
+              </label>}
             </div>
-            <div className={styles.tabs} role="group" aria-label="課程資料類型">
+            {(course !== 'all' || snapshot) && <div className={styles.tabs} role="group" aria-label="課程資料類型">
               {(['homework', 'announcements', 'materials'] as const).map((value) => (
                 <button
                   key={value}
@@ -811,7 +839,7 @@ function ConnectedWorkspace({
                   {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
                 </button>
               ))}
-            </div>
+            </div>}
           </>
         )}
         {snapshot && (
@@ -880,7 +908,7 @@ function ConnectedWorkspace({
                 ))}
               </ul>
             )}
-            {tab === 'announcements' && (
+            {course !== 'all' && tab === 'announcements' && (
               <ul className={styles.list}>
                 {announcements.map((item) => (
                   <li key={`${item.courseId}:${item.id}`}>
@@ -897,7 +925,7 @@ function ConnectedWorkspace({
                 ))}
               </ul>
             )}
-            {tab === 'materials' && (
+            {course !== 'all' && tab === 'materials' && (
               <ul className={styles.list}>
                 {materials.map((item) => (
                   <li key={`${item.courseId}:${item.id}`}>

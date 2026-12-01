@@ -32,6 +32,7 @@ let mockPlatformAuth = {
   pendingLogout: false,
 };
 let mockSchool = { id: 'pu', name: '靜宜大學', shortName: '靜宜' };
+let mockSchoolReady = true;
 let mockFocus: (() => void) | undefined;
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
@@ -55,7 +56,7 @@ jest.mock('../state/auth', () => ({
 }));
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockPlatformAuth }));
 jest.mock('../state/school', () => ({
-  useSchool: () => ({ school: mockSchool }),
+  useSchool: () => ({ school: mockSchool, selectionReady: mockSchoolReady }),
 }));
 jest.mock('../services/tronClassWebUiGate', () => ({
   ...jest.requireActual('../services/tronClassWebUiGate'),
@@ -76,6 +77,7 @@ beforeEach(() => {
   Object.assign(Constants.expoConfig!, { extra: { appEnv: 'development' } });
   setSchoolLoginProviderKinds(['school-issued']);
   mockSchool = { id: 'pu', name: '靜宜大學', shortName: '靜宜' };
+  mockSchoolReady = true;
   mockAuthUser = null;
   mockAuthProfile = null;
   mockPlatformAuth = { session: null, loading: false, error: '', pendingLogout: false };
@@ -625,15 +627,18 @@ describe('official school TronClass action on the guest landing', () => {
     Object.assign(Constants.expoConfig!, { extra: { appEnv: 'development', tronClassDataEnabled: true } });
   }
 
-  test('FJU opens the catalog address as an external site without signing in or syncing', async () => {
+  test.each([
+    ['fju', '輔仁大學', 'https://elearn2.fju.edu.tw/'],
+    ['ttu', '大同大學', 'https://ilearn.ttu.edu.tw/'],
+  ])('%s opens the catalog address as an external site without signing in or syncing', async (id, name, url) => {
     enablePuTronClass();
-    mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
+    mockSchool = { id, name, shortName: name };
     const view = render(<LoginLandingScreen />);
     expect(view.queryByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
     expect(view.getByText(/在校方網站登入即可查看自己的課程/)).toBeTruthy();
     await act(async () => fireEvent.press(view.getByTestId('school-tronclass-open')));
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledTimes(1);
-    expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://elearn2.fju.edu.tw/');
+    expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith(url);
     expect(signInWithStudentId).not.toHaveBeenCalled();
     expect(signInWithCredential).not.toHaveBeenCalled();
     expect(mockRefreshProfile).not.toHaveBeenCalled();
@@ -655,6 +660,41 @@ describe('official school TronClass action on the guest landing', () => {
     await act(async () => fireEvent.press(view.getByTestId('school-tronclass-open')));
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/');
     expect(signInWithStudentId).not.toHaveBeenCalled();
+  });
+
+  test('settled guests see their school course destination before the assistant and public services', () => {
+    enablePuTronClass();
+    const view = render(<LoginLandingScreen />);
+    const entries = () => view.getAllByText(/^(在 nuni 連接靜宜玩課雲|開啟學校官方 .+ →|今天想完成什麼？)$/);
+    expect(entries()).toEqual([
+      view.getByText('在 nuni 連接靜宜玩課雲'),
+      view.getByText('今天想完成什麼？'),
+      view.getByText('開啟學校官方 玩課雲 WOW Class →'),
+    ]);
+    mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
+    view.rerender(<LoginLandingScreen />);
+    expect(entries()).toEqual([view.getByText('開啟學校官方 輔大 TronClass →'), view.getByText('今天想完成什麼？')]);
+    expect(view.getByTestId('public-Map')).toBeTruthy();
+    expect(view.getByTestId('login-start')).toBeTruthy();
+    mockSchoolReady = false;
+    view.rerender(<LoginLandingScreen />);
+    expect(view.queryByTestId('school-tronclass-open')).toBeNull();
+  });
+
+  test.each([
+    { session: { platformAccountId: 'pa-restored' } },
+    { pendingLogout: true },
+    { error: '無法確認登入狀態' },
+    { loading: true },
+  ])('keeps the platform account ahead of school setup when its state is %j', (state) => {
+    enablePuTronClass();
+    Object.assign(mockPlatformAuth, state);
+    const view = render(<LoginLandingScreen />);
+    const actions = view.getAllByRole('button');
+    const platform = actions.indexOf(view.getByTestId('login-start'));
+    const workspace = actions.indexOf(view.getByRole('button', { name: '在 nuni 連接靜宜玩課雲' }));
+    expect(platform).toBeGreaterThanOrEqual(0);
+    expect(workspace).toBeGreaterThan(platform);
   });
 
   test('switching schools replaces or removes the action', () => {

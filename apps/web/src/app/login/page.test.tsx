@@ -89,6 +89,7 @@ const { schools } = vi.hoisted(() => ({
     { id: 'pu', name: '靜宜大學' },
     { id: 'ntu', name: '國立臺灣大學' },
     { id: 'fju', name: '輔仁大學' },
+    { id: 'ttu', name: '大同大學' },
   ],
 }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
@@ -1322,6 +1323,27 @@ it('offers platform login when the requested destination is the TronClass worksp
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/tronclass');
 });
 
+it('moves the public school picker and the chosen official portal ahead of Google on general entry', () => {
+  state.params = new URLSearchParams();
+  state.user = null;
+  const view = render(<LoginPage />);
+  const picker = screen.getByRole('combobox', { name: '選擇學校' });
+  const google = screen.getByTestId('platform-sign-in');
+  expect(picker.closest('details')).toBeNull();
+  expect(picker.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.change(picker, { target: { value: 'ttu' } });
+  expect(state.selectSchool).toHaveBeenCalledWith('ttu');
+  state.selectedSchoolId = 'ttu';
+  view.rerender(<LoginPage />);
+  const portal = screen.getByRole('link', { name: /大同大學 TronClass/ });
+  expect(portal.getAttribute('href')).toBe('https://ilearn.ttu.edu.tw/');
+  expect(portal.closest('details')).toBeNull();
+  expect(portal.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(view.container.querySelectorAll('a[href="https://ilearn.ttu.edu.tw/"]')).toHaveLength(1);
+  expect(view.container.querySelector('a[href="/tronclass"]')).toBeNull();
+  expect(signIn).not.toHaveBeenCalled();
+});
+
 it('offers the selected school’s official LMS even when in-app school login is closed', () => {
   state.params = new URLSearchParams();
   state.selectedSchoolId = 'fju';
@@ -1336,7 +1358,10 @@ it('offers the selected school’s official LMS even when in-app school login is
   state.selectedSchoolId = 'ntu';
   view.rerender(<LoginPage />);
   expect(screen.queryByRole('link', { name: /輔大 TronClass/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '在 TronClass 官網選校' }).closest('details')).toBeNull();
+  const ntuPortal = screen.getByRole('link', { name: /前往 NTU COOL/ });
+  expect(ntuPortal.getAttribute('href')).toBe('https://cool.ntu.edu.tw/');
+  expect(ntuPortal.closest('details')).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
 
