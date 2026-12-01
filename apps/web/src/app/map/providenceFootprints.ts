@@ -555,6 +555,53 @@ export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprin
   return withoutDuplicateOutlines(buildings).sort((a, b) => (order.get(a.poiId) ?? 999) - (order.get(b.poiId) ?? 999));
 }
 
+/**
+ * Manual, offline audit of a saved OSM API /way/{id}/full.json export.
+ * Unlike Overpass "out geom", the OSM API returns separate node elements.
+ * Reconstruct only exact referenced coordinates, then reuse all existing
+ * campus identity, polygon and height checks. This is not a runtime fallback:
+ * never contact the editing API automatically or bypass Overpass Retry-After.
+ * A successful parse does not establish the export's age or authenticity.
+ */
+export function parseProvidenceOsmFullWayExport(value: unknown): ProvidenceFootprint[] {
+  const data = object(value);
+  if (!Array.isArray(data?.elements) || data.elements.length > 4096) return [];
+  const nodes = new Map<number, [number, number]>();
+  const ways: Record<string, unknown>[] = [];
+  const seenWays = new Set<number>();
+  for (const candidate of data.elements) {
+    const element = object(candidate);
+    if (!element || typeof element.id !== 'number' ||
+        !Number.isSafeInteger(element.id) || element.id <= 0) return [];
+    if (element.type === 'node') {
+      const coordinate = osmNodeCoordinate(element);
+      if (!coordinate || nodes.has(element.id) ||
+          (element.visible !== undefined && element.visible !== true)) return [];
+      nodes.set(element.id, coordinate);
+    } else if (element.type === 'way') {
+      if (!knownWays.has(element.id) || seenWays.has(element.id) ||
+          element.geometry !== undefined || !Array.isArray(element.nodes) ||
+          element.nodes.length < 4 || element.nodes.length > MAX_VERTICES + 1) return [];
+      seenWays.add(element.id);
+      ways.push(element);
+    } else {
+      return [];
+    }
+  }
+  const elements: Record<string, unknown>[] = [];
+  for (const way of ways) {
+    const geometry: Array<{ lon: number; lat: number }> = [];
+    for (const id of way.nodes as unknown[]) {
+      if (typeof id !== 'number' || !Number.isSafeInteger(id)) return [];
+      const coordinate = nodes.get(id);
+      if (!coordinate) return [];
+      geometry.push({ lon: coordinate[0], lat: coordinate[1] });
+    }
+    elements.push({ ...way, geometry });
+  }
+  return parseProvidenceOsmFootprints({ elements });
+}
+
 /** 將已篩過的資料再於使用端核對，不信任外來 JSON 的名稱與 URL。 */
 export function parseProvidenceFootprintResponse(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
