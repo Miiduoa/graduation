@@ -4897,7 +4897,20 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter'] as const)('offers dated
       await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
       expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
       expect(within(dialog).getByText('目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeTruthy();
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      // Changing the map filter revokes the previous destination. Do not
+      // implicitly navigate to the newly inherited marker.
+      const picker = within(dialog).getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+      expect(picker.value).toBe('');
+      expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+      expect(within(dialog).getByText(/已停用導航。請重新選擇地點/)).toBeTruthy();
+      fireEvent.change(picker, { target: { value: uncovered.id } });
+      expect(picker.value).toBe(uncovered.id);
+      const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+      expect(google.searchParams.get('destination')).toBe(`${uncovered.lat},${uncovered.lng}`);
+      const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+      expect(apple.searchParams.get('daddr')).toBe(`${uncovered.lat},${uncovered.lng}`);
+      expect(onSelect).not.toHaveBeenCalled();
     } else {
       fireEvent(window, new Event('pagehide'));
     }
