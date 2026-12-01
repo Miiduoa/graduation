@@ -41,7 +41,6 @@ import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { toPublicSchoolId } from '../data/schoolIds';
 import { usePersonalImportScope } from '../state/personalImportScope';
 import { findSavedClassOccurrences } from '../services/nextSavedClasses';
 import type { PreAuthStackParamList } from './preAuthTypes';
@@ -61,6 +60,7 @@ import {
   loadPersonalTimetableDraft,
   restorePersonalTimetableDraft,
   personalTimetableRecords,
+  scopedPersonalTimetableRecords,
   type StoredTimetable,
 } from '../services/personalTimetable';
 import { listAcceptedFriends, opponentUidFromFriendship } from '../services/friends';
@@ -92,16 +92,17 @@ export default function PersonalTimetableScreen({ stackTitled = false, publicEnt
   const courseId = sameSchool ? params.courseId : undefined;
   const date = sameSchool && params.date && validClassDate(params.date) ? params.date : undefined;
   const startAt = date ? params?.startAt : undefined;
+  const originalDate = date ? params?.originalDate : undefined;
   return <PersonalTimetableWorkspace
-    key={JSON.stringify([auth.user?.uid, schoolId, scope?.owner, term, courseId, date, startAt])}
+    key={JSON.stringify([auth.user?.uid, schoolId, scope?.owner, term, courseId, date, originalDate, startAt])}
     title={stackTitled ? undefined : '我的課表'}
     courseworkAvailable={!publicEntry}
-    initialDate={date} initialCourseId={courseId} initialTerm={term} initialStartAt={startAt}
+    initialDate={date} initialOriginalDate={originalDate} initialCourseId={courseId} initialTerm={term} initialStartAt={startAt}
   />;
 }
 
-function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, initialCourseId, initialDate, initialStartAt }: {
-  title?: string; courseworkAvailable: boolean; initialTerm?: string; initialCourseId?: string; initialDate?: string; initialStartAt?: number;
+function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, initialCourseId, initialDate, initialOriginalDate, initialStartAt }: {
+  title?: string; courseworkAvailable: boolean; initialTerm?: string; initialCourseId?: string; initialDate?: string; initialOriginalDate?: string; initialStartAt?: number;
 }) {
   useThemeVersion();
   const bottomPadding = useTabBarContentBottomPadding();
@@ -149,11 +150,10 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
   const [importStatus, setImportStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [importTerm, setImportTerm] = useState(initialTerm || '');
   const importedRecords = useMemo(() => importState?.scope === importScopeKey ? importState.records : [], [importState, importScopeKey]);
-  const records = useMemo(() => {
-    const rows = timetable ? personalTimetableRecords(timetable, importedRecords) : importedRecords;
-    return rows.map((row) => row.schoolId !== schoolId && toPublicSchoolId(row.schoolId) === toPublicSchoolId(schoolId)
-      ? { ...row, schoolId } : row);
-  }, [timetable, importedRecords, schoolId]);
+  const records = useMemo(
+    () => scopedPersonalTimetableRecords(timetable, importedRecords, schoolId),
+    [timetable, importedRecords, schoolId],
+  );
   const allTerms = personalTimetableTerms(records, schoolId);
   const importTerms = allTerms.map((term) => term.key);
   const selectedTerm = allTerms.find((term) => term.key === importTerm) ?? allTerms[0];
@@ -167,9 +167,9 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
   const occurrences = useMemo(() => {
     if (!initialDate || !initialCourseId || !timetable || !matchesTerm || loadError || importStatus !== 'ready') return [];
     return findSavedClassOccurrences(records, {
-      schoolId, term: viewTerm, courseId: initialCourseId, date: initialDate, startAt: initialStartAt,
+      schoolId, term: viewTerm, courseId: initialCourseId, date: initialDate, originalDate: initialOriginalDate, startAt: initialStartAt,
     });
-  }, [initialDate, initialCourseId, timetable, matchesTerm, records, viewTerm, schoolId, initialStartAt, loadError, importStatus]);
+  }, [initialDate, initialOriginalDate, initialCourseId, timetable, matchesTerm, records, viewTerm, schoolId, initialStartAt, loadError, importStatus]);
   const datedCourse = occurrences.length === 1 ? occurrences[0] : undefined;
   const selectedCourse = matchesTerm && (!initialDate || datedCourse) ? displayCourses.find((course) =>
     course.id === initialCourseId || `manual:${course.id}` === initialCourseId || course.id === `import:${initialCourseId}`) : undefined;

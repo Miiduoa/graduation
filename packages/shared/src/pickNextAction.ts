@@ -91,29 +91,6 @@ export function taipeiCalendarDayDiff(from: number, to: number): number | null {
   return Math.round((endUtc - startUtc) / DAY_MS);
 }
 
-function classOnToday(item: TodayClass, nowMs: number): boolean {
-  return isSameTaipeiDay(item.startAt, nowMs);
-}
-
-function upcomingClasses(classes: readonly TodayClass[], nowMs: number): TodayClass[] {
-  return classes
-    .filter((item) => classOnToday(item, nowMs) && item.endAt > nowMs)
-    .sort((a, b) => a.startAt - b.startAt || a.endAt - b.endAt || a.id.localeCompare(b.id));
-}
-
-function laterClassesToday(classes: readonly TodayClass[], nowMs: number): TodayClass[] {
-  return upcomingClasses(classes, nowMs).filter((item) => item.startAt > nowMs);
-}
-
-/** 30 分鐘內有課：正在上的課（已開始、尚未結束）也算。 */
-function classStartingSoon(classes: readonly TodayClass[], nowMs: number): TodayClass | null {
-  return (
-    upcomingClasses(classes, nowMs).find(
-      (item) => item.startAt <= nowMs || item.startAt - nowMs <= THIRTY_MIN_MS,
-    ) ?? null
-  );
-}
-
 function hasDeadline(todo: TodayTodo): todo is TodayTodo & { dueAt: number } {
   return todo.dueAt !== null && Number.isFinite(todo.dueAt);
 }
@@ -158,20 +135,19 @@ export function pickNextAction(
   const nowMs = now.getTime();
   if (!Number.isFinite(nowMs)) return { type: 'empty' };
 
-  const soon = classStartingSoon(classes, nowMs);
-  if (soon) return { type: 'class', class: soon };
+  const todayClasses = sortTodayClasses(classes, now);
+  const next = todayClasses.find((item) => item.endAt > nowMs);
+  if (next && next.startAt <= nowMs + THIRTY_MIN_MS) return { type: 'class', class: next };
 
   const dueSoon = dueWithin24h(todos, nowMs);
   if (dueSoon) return { type: 'assignment', todo: dueSoon };
 
-  const later = laterClassesToday(classes, nowMs)[0];
-  if (later) return { type: 'class', class: later };
+  if (next) return { type: 'class', class: next };
 
   const overdue = earliestOverdue(todos, nowMs);
   if (overdue) return { type: 'overdue', todo: overdue };
 
-  const todayClasses = classes.filter((item) => classOnToday(item, nowMs));
-  if (todayClasses.length > 0 && todayClasses.every((item) => item.endAt <= nowMs)) {
+  if (todayClasses.length > 0) {
     return { type: 'allDone', todo: nearestTodo(todos, nowMs) };
   }
 
@@ -181,14 +157,19 @@ export function pickNextAction(
   return { type: 'empty' };
 }
 
-export function sortTodayClasses(classes: readonly TodayClass[], now: Date): TodayClass[] {
+export function sortTodayClasses<T extends TodayClass>(classes: readonly T[], now: Date): T[] {
   const nowMs = now.getTime();
-  return [...classes]
-    .filter((item) => classOnToday(item, nowMs))
+  const midnight = taipeiInstantOnClock(now, '00:00');
+  if (midnight === null) return [];
+  // A makeup meeting can start the previous night and still occupy time today.
+  return classes
+    .filter((item) => Number.isFinite(item.startAt) && Number.isFinite(item.endAt) &&
+      item.startAt < item.endAt && item.endAt > midnight && item.startAt < midnight + DAY_MS)
     .sort((a, b) => {
       const aEnded = a.endAt <= nowMs;
       const bEnded = b.endAt <= nowMs;
       if (aEnded !== bEnded) return aEnded ? 1 : -1;
+      if (aEnded && a.endAt !== b.endAt) return b.endAt - a.endAt;
       return a.startAt - b.startAt || a.endAt - b.endAt || a.id.localeCompare(b.id);
     });
 }

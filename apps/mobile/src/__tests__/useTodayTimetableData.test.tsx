@@ -166,3 +166,21 @@ test('school Today projects canonical manual records alongside calendar records 
     ['manual:manual-pu', 'tw-pu'], ['event', 'tw-pu'],
   ]);
 });
+
+test('after the final class, the next teaching day disappears immediately during refresh or an account switch', async () => {
+  const evening = new Date('2026-10-19T19:00:00+08:00');
+  jest.mocked(loadPersonalImports).mockResolvedValue(ledger([
+    record, { ...record, id: 'tomorrow', dayOfWeek: 2, title: '明日統計學' },
+  ]));
+  const view = renderHook(() => useTodayTimetableData(evening));
+  await waitFor(() => expect(view.result.current.nextDay?.entries[0].row.title).toBe('明日統計學'));
+  const refresh = deferred<ReturnType<typeof ledger>>();
+  jest.mocked(loadPersonalImports).mockReturnValueOnce(refresh.promise);
+  act(() => { void view.result.current.retry(); });
+  expect(view.result.current.nextDay).toBeNull();
+  jest.mocked(loadPersonalImports).mockResolvedValue(ledger([]));
+  mockScope = { owner: 'nuni:other', schoolId: 'pu' };
+  view.rerender(undefined);
+  await act(async () => refresh.resolve(ledger([record])));
+  expect(view.result.current.nextDay).toBeNull();
+});

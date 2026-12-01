@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
 import { QuickCampusEntry } from '../components/QuickCampusEntry';
 import { TodayClassCalendarOverlap } from '../components/TodayClassCalendarOverlap';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
@@ -127,6 +129,8 @@ export default function StudentTodayScreen() {
     refreshing: timetableRefreshing,
     scope: timetableScope,
     classes,
+    nextDay,
+    unplacedCount,
     termKey,
     personalSchedule,
     retry: retryTimetable,
@@ -288,7 +292,11 @@ export default function StudentTodayScreen() {
   const urgentWorkFirst = todos.some(todo => isDueWithinHours(todo, now, 24) || isTodoOverdue(todo, now));
   const scheduleSection = (
     <TodayClassList
+      key={JSON.stringify([timetableScope?.owner, timetableScope?.schoolId, termKey, formatTodayHeaderDate(now)])}
       classes={classRows}
+      nextDay={nextDay}
+      unplacedCount={unplacedCount}
+      timetableScope={timetableRefreshing ? null : timetableScope}
       status={timetableStatus}
       now={now}
       styles={s}
@@ -445,6 +453,9 @@ function TodaySkeleton({ styles: s }: { styles: ReturnType<typeof createStyles> 
 
 function TodayClassList({
   classes,
+  nextDay,
+  unplacedCount,
+  timetableScope,
   status,
   now,
   styles: s,
@@ -453,6 +464,9 @@ function TodayClassList({
   onImport,
   onOpenTimetable,
 }: {
+  nextDay: ReturnType<typeof useTodayTimetableData>['nextDay'];
+  unplacedCount: number;
+  timetableScope: ReturnType<typeof useTodayTimetableData>['scope'];
   classes: Array<TodayClass & { courseWorkNav?: TimetableClassroomDestination; courseCode?: string }>;
   status: string;
   now: Date;
@@ -462,7 +476,9 @@ function TodayClassList({
   onImport: () => void;
   onOpenTimetable: () => void;
 }) {
-  const visible = classes.slice(0, 4);
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? classes : classes.slice(0, 4);
+  const nextStart = classes.find(item => item.startAt > now.getTime())?.startAt;
   return (
     <View style={s.section}>
       <View style={s.sectionHeader}>
@@ -494,7 +510,9 @@ function TodayClassList({
           </Pressable>
         </>
       ) : visible.length === 0 ? (
-        <Text style={s.empty}>今天沒有排課。</Text>
+        <Text style={s.empty}>
+          {unplacedCount ? '部分課程還沒有上課時間，可到完整課表核對。' : '今天沒有排課。'}
+        </Text>
       ) : (
         <View style={s.list}>
           {visible.map((item, index) => {
@@ -504,52 +522,57 @@ function TodayClassList({
               ? '上課中'
               : ended
                 ? '已結束'
-                : index === 0
+                : item.startAt === nextStart
                   ? TODAY_COPY.nextClass
                   : '';
             return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={[
-                  label,
-                  item.title,
-                  formatClock(item.startAt) + ' 至 ' + formatClock(item.endAt),
-                  item.location || '教室未填',
-                ].filter(Boolean).join('，')}
-                accessibilityHint={item.courseId ? TODAY_COPY.viewCourse : TODAY_COPY.findCourse}
-                onPress={() => onOpenClass(item)}
-                style={({ pressed }) => [
-                  s.row,
-                  index > 0 && s.rowBorder,
-                  pressed && s.pressed,
-                ]}
-              >
-                <View style={s.timeColumn}>
-                  <Text style={[s.time, ended && s.endedTitle]}>{formatClock(item.startAt)}</Text>
-                  <Text style={s.rowMeta}>{formatClock(item.endAt)}</Text>
-                </View>
-                <View
-                  style={[
-                    s.timeRail,
-                    ongoing ? s.timeRailOngoing : ended ? s.timeRailEnded : undefined,
+              <View key={JSON.stringify([item.id, item.startAt, item.endAt])} style={[s.classActions, index > 0 && s.rowBorder]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    label,
+                    item.title,
+                    formatClock(item.startAt) + ' 至 ' + formatClock(item.endAt),
+                    item.location || '教室未填',
+                  ].filter(Boolean).join('，')}
+                  accessibilityHint={item.courseId ? TODAY_COPY.viewCourse : TODAY_COPY.findCourse}
+                  onPress={() => onOpenClass(item)}
+                  style={({ pressed }) => [
+                    s.row, s.courseAction,
+                    pressed && s.pressed,
                   ]}
-                  accessibilityElementsHidden
-                />
-                <View style={s.rowBody}>
-                  {!!label && <Text style={[s.classStatus, ongoing && s.ongoing]}>{label}</Text>}
-                  <Text style={[s.rowTitle, ended && s.endedTitle]}>{item.title}</Text>
-                  <Text style={s.rowMeta}>{item.location || '教室未填'}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={s.rowMeta.color} />
-              </Pressable>
+                >
+                  <View style={s.timeColumn}>
+                    <Text style={[s.time, ended && s.endedTitle]}>{formatClock(item.startAt)}</Text>
+                    <Text style={s.rowMeta}>{formatClock(item.endAt)}</Text>
+                  </View>
+                  <View
+                    style={[
+                      s.timeRail,
+                      ongoing ? s.timeRailOngoing : ended ? s.timeRailEnded : undefined,
+                    ]}
+                    accessibilityElementsHidden
+                  />
+                  <View style={s.rowBody}>
+                    {!!label && <Text style={[s.classStatus, ongoing && s.ongoing]}>{label}</Text>}
+                    <Text style={[s.rowTitle, ended && s.endedTitle]}>{item.title}</Text>
+                    <Text style={s.rowMeta}>{item.location || '教室未填'}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={s.rowMeta.color} />
+                </Pressable>
+                {!ended && <ClassroomMapButton location={item.location} scope={timetableScope} />}
+              </View>
             );
           })}
-          {classes.length > visible.length && (
-            <Text style={s.overflowNote}>還有 {classes.length - visible.length} 堂課，可在完整課表查看。</Text>
+          {classes.length > 4 && (
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+              onPress={() => setExpanded(!expanded)} style={s.textButton}>
+              <Text style={s.link}>{expanded ? '收合課程' : `再看 ${classes.length - visible.length} 堂課`}</Text>
+            </Pressable>
           )}
         </View>
       )}
+      {status === 'ready' && <NextTimetableDayPreview day={nextDay} scope={timetableScope} />}
     </View>
   );
 }
@@ -817,6 +840,8 @@ const createStyles = () =>
       alignItems: 'center',
       gap: 12,
     },
+    classActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8 },
+    courseAction: { flexGrow: 1, flexShrink: 1, flexBasis: 210 },
     rowBorder: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.border,
@@ -909,14 +934,6 @@ const createStyles = () =>
       fontSize: 13,
       lineHeight: 19,
       fontVariant: ['tabular-nums'],
-    },
-    overflowNote: {
-      color: theme.colors.muted,
-      fontSize: 13,
-      lineHeight: 19,
-      paddingVertical: 10,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
     },
     dueSoon: { color: theme.colors.accent, fontWeight: '600' },
     overdue: { color: theme.colors.danger, fontWeight: '600' },

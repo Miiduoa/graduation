@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { buildPersonalToday, type PersonalImportRecord } from '@campus/shared';
 import { currentTimetableTermKey } from '@campus/shared/src/todayPriority';
+import { nextTimetableDay } from '@campus/shared/src/nextTimetableDay';
 import { type TodayClass } from '@campus/shared/src/pickNextAction';
 import { subscribeTodayTimetableSources } from './subscribeTodayTimetableSources';
 import { usePersonalImportScope } from '../state/personalImportScope';
@@ -83,6 +84,12 @@ export function useTodayTimetableData(now: Date) {
     const schoolId = scope?.schoolId || '';
     return buildPersonalToday(records, { schoolId, now, termKey: currentTimetableTermKey(records, schoolId, now) });
   }, [visible, scope?.schoolId, now]);
+  const nextDay = useMemo(
+    () => visible?.status === 'ready' && !visible.refreshing && scope
+      ? nextTimetableDay(visible.records, { schoolId: scope.schoolId, now }, plan)
+      : null,
+    [visible, scope, now, plan],
+  );
   const classes: TodayTimetableClass[] = useMemo(
     () =>
       plan.today.flatMap((entry) => {
@@ -118,5 +125,5 @@ export function useTodayTimetableData(now: Date) {
   const personalSchedule = scope && visible?.status === 'ready' && !visible.refreshing
     ? { scope, records: visible.records }
     : null;
-  return { status, refreshing: visible?.refreshing === true, classes, scope, termKey: plan.termKey, retry: load, personalSchedule };
+  return { status, refreshing: visible?.refreshing === true, classes, nextDay, unplacedCount: plan.unplacedCount, scope, termKey: plan.termKey, retry: load, personalSchedule };
 }

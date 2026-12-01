@@ -46,6 +46,16 @@ const resolve = (changes: ClassException[], date = '2026-11-02', records = [row]
   });
 
 describe('dated class exceptions', () => {
+  it('keeps a makeup and the regular meeting individually addressable on the same day', () => {
+    const change = exception({
+      kind: 'move', date: '2026-11-09', startTime: '15:00', endTime: '16:00',
+    });
+    const meetings = resolve([change], '2026-11-09').today;
+    expect(meetings.map(entry => entry.row.id)).toEqual([row.id, row.id]);
+    const visible = todayClassesFromSchedule(meetings, new Date('2026-11-09T09:00:00+08:00'));
+    expect(new Set(visible.map(item => item.id)).size).toBe(2);
+  });
+
   it('cancels one date without changing the weekly source or next week', () => {
     expect(resolve([exception()]).today).toHaveLength(0);
     expect(resolve([exception()], '2026-11-09').today).toHaveLength(1);

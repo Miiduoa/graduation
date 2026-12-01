@@ -27,6 +27,7 @@ const mockTimetable = {
   status: 'ready' as 'loading' | 'ready' | 'error' | 'empty',
   scope: { owner: 'firebase:student-a', schoolId: 'school-a' } as { owner: string; schoolId: string } | null,
   classes: [] as TodayClass[],
+  unplacedCount: 0,
   refreshing: false,
   termKey: '115|1',
   personalSchedule: null as { scope: { owner: string; schoolId: string }; records: PersonalImportRecord[] } | null,
@@ -113,6 +114,7 @@ beforeEach(() => {
   mockTimetable.status = 'ready';
   mockTimetable.scope = { owner: 'firebase:student-a', schoolId: 'school-a' };
   mockTimetable.classes = [];
+  mockTimetable.unplacedCount = 0;
   mockTimetable.refreshing = false;
   mockTimetable.termKey = '115|1';
   mockTimetable.personalSchedule = null;
@@ -984,27 +986,60 @@ test('school Today offers the exact event only while the student, school and per
   ];
   mockTimetable.personalSchedule = { scope, records };
   let resume: ((state: 'active' | 'background') => void) | undefined;
-  const appState = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+  const original = AppState.addEventListener;
+  AppState.addEventListener = (_event, listener) => {
     resume = listener;
     return { remove: jest.fn() };
-  });
-  const screen = render(<StudentTodayScreen />);
-  const action = '查看個人行程「面談」';
-  fireEvent.press(await screen.findByRole('button', { name: action }));
-  expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
-    eventId: 'meeting', eventScope: JSON.stringify(scope),
-  });
-  for (const stale of [{ ...scope, owner: 'nuni:student-a' }, { ...scope, schoolId: 'different-school' }]) {
-    mockTimetable.personalSchedule = { scope: stale, records };
+  };
+  try {
+    const screen = render(<StudentTodayScreen />);
+    const action = '查看個人行程「面談」';
+    fireEvent.press(await screen.findByRole('button', { name: action }));
+    expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
+      eventId: 'meeting', eventScope: JSON.stringify(scope),
+    });
+    for (const stale of [{ ...scope, owner: 'nuni:student-a' }, { ...scope, schoolId: 'different-school' }]) {
+      mockTimetable.personalSchedule = { scope: stale, records };
+      screen.rerender(<StudentTodayScreen />);
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+    }
+    mockTimetable.personalSchedule = { scope, records };
     screen.rerender(<StudentTodayScreen />);
+    expect(screen.getByRole('button', { name: action })).toBeTruthy();
+    act(() => resume?.('background'));
+    jest.setSystemTime(new Date('2026-11-04T08:00:00+08:00'));
+    act(() => resume?.('active'));
     expect(screen.queryByRole('button', { name: action })).toBeNull();
-  }
-  mockTimetable.personalSchedule = { scope, records };
-  screen.rerender(<StudentTodayScreen />);
-  expect(screen.getByRole('button', { name: action })).toBeTruthy();
-  act(() => resume?.('background'));
-  jest.setSystemTime(new Date('2026-11-04T08:00:00+08:00'));
-  act(() => resume?.('active'));
-  expect(screen.queryByRole('button', { name: action })).toBeNull();
-  appState.mockRestore();
+  } finally { AppState.addEventListener = original; }
+});
+
+test('keeps the next class and its room action reachable after a busy morning, with inline expansion', async () => {
+  mockTimetable.classes = [
+    ...[0, 1, 2, 3, 4].map(index => todayClass({
+      id: `ended-${index}`, title: `早課 ${index}`, location: '舊教室',
+      startAt: Date.now() - (6 - index) * 3_600_000,
+    })),
+    todayClass({ location: '  主顧 303  ' }),
+  ];
+  const view = render(<StudentTodayScreen />);
+  const room = await view.findByRole('button', { name: '找教室：主顧 303' });
+  expect(view.queryByRole('button', { name: '找教室：舊教室' })).toBeNull();
+  fireEvent.press(room);
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2', initial: false, params: {
+      query: '主顧 303', schoolId: 'school-a', classroomOwner: 'firebase:student-a', classroomVisit: expect.any(Number),
+    },
+  });
+  expect(view.queryByText('早課 0')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
+  expect(view.getByText('早課 0')).toBeVisible();
+  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
+  expect(view.queryByText('早課 0')).toBeNull();
+});
+
+test('an unplaced course does not turn the timetable into a confirmed free day', async () => {
+  mockTimetable.unplacedCount = 1;
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByText('部分課程還沒有上課時間，可到完整課表核對。')).toBeVisible();
+  expect(view.queryByText('今天沒有排課。')).toBeNull();
 });

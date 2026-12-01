@@ -8,6 +8,8 @@ import {
   type TimetableClassroomDestination,
 } from '../hooks/timetableClassroomNav';
 import { useTodayTimetableData, type TodayTimetableClass } from '../hooks/useTodayTimetableData';
+import { ClassroomMapButton } from './ClassroomMapButton';
+import { NextTimetableDayPreview } from './NextTimetableDayPreview';
 import { safeNavigate } from '../utils/safeNavigate';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 
@@ -35,7 +37,7 @@ type Props = {
 export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Props) {
   const navigation = useNavigation();
   const [now, setNow] = useState(() => new Date());
-  const { status, classes, retry } = useTodayTimetableData(now);
+  const { status, classes, retry, scope, refreshing, nextDay } = useTodayTimetableData(now);
   useFocusEffect(
     useCallback(() => {
       setNow(new Date());
@@ -83,6 +85,7 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
               {' · '}
               依你自行編輯或匯入的課表顯示
             </Text>
+            {!refreshing && <ClassroomMapButton location={next.location} scope={scope} />}
             <AIButton label={courseWorkLabel} onPress={openCourseWork} />
             <AIButton label="開啟我的課表" variant="ghost" onPress={onOpenTimetable} />
           </>
@@ -91,6 +94,7 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
             <Text style={body}>
               {classes.length ? '今天的上課時段已結束。' : '這份個人課表今天沒有可確認時間的課程。'}
             </Text>
+            <NextTimetableDayPreview day={nextDay} scope={scope} />
             <AIButton label="查看整週課表" variant="ghost" onPress={onOpenTimetable} />
           </>
         )}
