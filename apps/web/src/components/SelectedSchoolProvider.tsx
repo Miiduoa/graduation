@@ -285,7 +285,9 @@ export function SelectedSchoolProvider({
   }
 
   function selectSchool(id: string | null) {
-    if (!canCommitSchool(id) || id === (selectedSchool?.id ?? null)) return;
+    // An unresolved URL/preference also has selectedSchool=null, but it is not an
+    // intentional all-campus selection. Let an explicit choice clear that request.
+    if (!canCommitSchool(id) || (id === (selectedSchool?.id ?? null) && !unavailable)) return;
     if (hasCampusDraftActivity()) {
       setPendingSchoolId(id);
       return;

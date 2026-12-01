@@ -22,6 +22,18 @@ import {
 import styles from './ServiceDirectory.module.css';
 
 const DIRECTORY_RETURN_STATE = '__campusServiceDirectoryReturn';
+const GROUP_DESCRIPTIONS: Record<ServiceJourney, Record<string, string>> = {
+  life: {
+    travel: '找教室、確認路線與公車。',
+    daily: '找餐廳，接續用餐與住宿的事。',
+    resources: '查館藏、活動與校園資訊。',
+  },
+  connect: {
+    topics: '看看校園近況，接續感興趣的話題。',
+    people: '找朋友，開啟自己的對話。',
+    updates: '追蹤學校公告與自己的通知。',
+  },
+};
 type DirectoryReturn = {
   token: string;
   journey: ServiceJourney;
@@ -90,8 +102,9 @@ const getPendingDirectoryReturn = () => pendingReturn;
 const getServerDirectoryReturn = () => null;
 
 function focusServiceRow(directory: HTMLElement | null, serviceHref: string) {
-  const target = Array.from(directory?.querySelectorAll<HTMLAnchorElement>('a[data-service-href]') ?? [])
-    .find((link) => link.dataset.serviceHref === serviceHref);
+  const target = Array.from(
+    directory?.querySelectorAll<HTMLAnchorElement>('a[data-service-href]') ?? [],
+  ).find((link) => link.dataset.serviceHref === serviceHref);
   if (!target) return;
   const parent = target.closest('details');
   if (parent) parent.open = true;
@@ -146,7 +159,11 @@ function ServiceRow({
           </div>
           <p id={`${id}-description`}>{service.text}</p>
         </div>
-        <span id={`${id}-access`} className={styles.access}>
+        <span
+          id={`${id}-access`}
+          className={styles.access}
+          data-direct-access={isDirectlyAvailable(service) || undefined}
+        >
           {SERVICE_ACCESS[service.access]}
         </span>
         <CampusIcon name="arrow" size={18} />
@@ -241,6 +258,7 @@ export function ServiceDirectory({
   }, [journey]);
   const groups = SERVICE_JOURNEY_GROUPS[journey];
   const matches = journeyServices(journey, filters, schoolLmsEnabled);
+  const allGroupMatches = journeyServices(journey, { ...filters, group: 'all' }, schoolLmsEnabled);
   const filtering = Boolean(filters.query.trim() || filters.group !== 'all' || filters.publicOnly);
   const searching = Boolean(filters.query.trim());
   const resultsId = `${journey}-service-results`;
@@ -287,7 +305,11 @@ export function ServiceDirectory({
       // router mounts it. Respect any new user input during that frame.
       const frame = window.requestAnimationFrame(() => {
         if (getPendingDirectoryReturn() !== historyReturn) return;
-        if (document.activeElement === document.body && target.isConnected && currentDirectoryUrl() === current.url) {
+        if (
+          document.activeElement === document.body &&
+          target.isConnected &&
+          currentDirectoryUrl() === current.url
+        ) {
           focusServiceRow(directory.current, current.serviceHref);
         }
         publishDirectoryReturn(null);
@@ -315,7 +337,10 @@ export function ServiceDirectory({
       journey,
       serviceHref,
       destination: campusServiceHref(serviceHref, scope).split('#', 1)[0]!,
-      returnHref: campusServiceHref(journey === 'life' ? '/life' : '/connect', returnParams.toString()),
+      returnHref: campusServiceHref(
+        journey === 'life' ? '/life' : '/connect',
+        returnParams.toString(),
+      ),
     });
     try {
       window.history.replaceState(
@@ -374,6 +399,13 @@ export function ServiceDirectory({
     search.current?.focus();
   }
 
+  function broadenResults() {
+    updateFilters(
+      filters.group !== 'all' ? { ...filters, group: 'all' } : { ...filters, query: '' },
+    );
+    search.current?.focus();
+  }
+
   const renderServices = (services: readonly CampusService[], grouped = false) => (
     <ul className={styles.serviceList}>
       {services.map((service) => (
@@ -396,6 +428,10 @@ export function ServiceDirectory({
     <div ref={directory} className={styles.directory}>
       {introduction && <p className={styles.introduction}>{introduction}</p>}
       <div className={styles.finder}>
+        <div className={styles.finderHeading}>
+          <p>{journey === 'life' ? '今天在校園，想先做什麼？' : '找到你關心的人與消息。'}</p>
+          <span>選個分類，或直接搜尋。</span>
+        </div>
         <form
           role="search"
           aria-label={journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
@@ -457,8 +493,14 @@ export function ServiceDirectory({
                 </button>
               )}
             </div>
-            <button type="submit" className={styles.searchSubmit} aria-controls={resultsId} aria-label="查看結果">
-              <CampusIcon name="search" size={19} /><span>查看結果</span>
+            <button
+              type="submit"
+              className={styles.searchSubmit}
+              aria-controls={resultsId}
+              aria-label="查看結果"
+            >
+              <CampusIcon name="search" size={19} />
+              <span>查看結果</span>
             </button>
           </div>
         </form>
@@ -469,10 +511,18 @@ export function ServiceDirectory({
                 key={group.id}
                 type="button"
                 aria-pressed={filters.group === group.id}
+                aria-label={group.label}
                 aria-controls={resultsId}
                 onClick={() => updateFilters({ ...filters, group: group.id })}
               >
-                {group.label}
+                <span>{group.label}</span>
+                <span className={styles.categoryCount} aria-hidden="true">
+                  {group.id === 'all'
+                    ? allGroupMatches.length
+                    : allGroupMatches.filter(
+                        (service) => serviceJourneyGroup(journey, service) === group.id,
+                      ).length}
+                </span>
               </button>
             ))}
           </div>
@@ -524,7 +574,23 @@ export function ServiceDirectory({
               <div className={styles.emptyResults}>
                 <CampusIcon name="search" size={26} />
                 <h3>沒有找到符合的服務</h3>
-                <p>換個關鍵字，或顯示全部服務再找一次。</p>
+                <p>
+                  {filters.group !== 'all'
+                    ? searching
+                      ? '這個分類沒有符合的項目，可以保留關鍵字搜尋其他分類。'
+                      : '這個分類沒有符合的項目，可以看看其他分類。'
+                    : filters.publicOnly
+                      ? '目前只顯示免登入服務。可以換個關鍵字，或調整上方的篩選。'
+                      : journey === 'life'
+                        ? '試試「公車」「借書」或「活動」，也可以先清除關鍵字。'
+                        : '試試「好友」「公告」或「訊息」，也可以先清除關鍵字。'}
+                </p>
+                {(filters.group !== 'all' || searching) && (
+                  <button type="button" className={styles.recoveryAction} onClick={broadenResults}>
+                    {filters.group !== 'all' ? '搜尋所有分類' : '清除關鍵字'}
+                    <CampusIcon name="arrow" size={16} />
+                  </button>
+                )}
               </div>
             )}
           </>
@@ -536,10 +602,15 @@ export function ServiceDirectory({
               );
               if (services.length === 0) return null;
               return (
-                <section key={group.id} className={styles.group} aria-labelledby={`${id}-${group.id}`}>
+                <section
+                  key={group.id}
+                  className={styles.group}
+                  aria-labelledby={`${id}-${group.id}`}
+                >
                   <div className={`${styles.sectionHeading} ${styles.groupHeading}`}>
                     <div>
                       <h3 id={`${id}-${group.id}`}>{group.label}</h3>
+                      <p>{GROUP_DESCRIPTIONS[journey][group.id]}</p>
                     </div>
                   </div>
                   {renderServices(services, true)}

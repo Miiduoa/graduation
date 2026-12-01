@@ -1,119 +1,127 @@
 .welcome {
+  container: today-welcome / inline-size;
   display: grid;
-  gap: clamp(24px, 4vw, 48px);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px 36px;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
 }
 
 .intro {
-  position: relative;
   min-width: 0;
+  padding-block: 4px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--brand);
+  font-size: var(--font-label-size);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .intro h2 {
-  margin: 0 0 8px;
+  margin: 0 0 14px;
   color: var(--text);
-  font: 650 calc(var(--font-h2-size) + 0.375rem) / 1.35 var(--font-heading);
+  font-size: calc(var(--font-h2-size, 1.25rem) + 0.5rem);
+  font-weight: 650;
+  line-height: 1.35;
   letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
-.description,
-.courseEntry p {
+.description {
+  max-width: 30em;
   margin: 0;
   color: var(--muted);
   font-size: var(--font-body-size);
-  line-height: 1.65;
-}
-
-.actions,
-.courseActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+  line-height: 1.8;
 }
 
 .actions {
-  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 24px;
 }
 
 .primary,
-.secondary,
-.signIn a,
-.courseActions a {
+.secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  gap: 9px;
+  min-height: 48px;
   max-width: 100%;
-  color: var(--brand);
   font-size: var(--font-body-sm-size);
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1.5;
+  text-decoration: none;
   overflow-wrap: anywhere;
-  text-underline-offset: 4px;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
 }
 
-.welcome .primary {
-  gap: 8px;
-  padding: 8px 16px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+.primary {
+  padding: 12px 20px;
+  border: 1px solid var(--brand);
+  border-radius: 12px;
   background: var(--brand);
   color: var(--on-brand);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.welcome .primary:active {
-  background: var(--brand2);
 }
 
 .primary svg {
-  flex: none;
+  flex-shrink: 0;
 }
 
-.secondary,
-.courseActions a {
-  text-decoration: underline;
-}
-
-.signIn {
-  margin: 6px 0 0;
-}
-
-.signIn a {
+.secondary {
+  padding-block: 8px;
   color: var(--muted);
-  font-weight: 400;
   text-decoration: underline;
-}
-
-.courseEntry {
-  max-width: 32em;
-  margin-top: 22px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.courseEntry p {
-  font-size: var(--font-body-sm-size);
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 5px;
 }
 
 .shortcuts {
+  container: welcome-shortcuts / inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.shortcutHeading h2,
-.shortcutHeading h3 {
-  margin: 0 0 10px;
+.shortcutHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-block: 4px 14px;
+}
+
+.shortcutHeading :is(h2, h3) {
+  margin: 0;
   color: var(--text);
-  font: 600 var(--font-h2-size) / 1.35 var(--font-heading);
-  letter-spacing: -0.02em;
+  font-size: var(--font-body-size);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.shortcutHeading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }
 
 .shortcutGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr));
-  column-gap: clamp(18px, 3vw, 36px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  min-width: 0;
 }
 
 .serviceSearch {
@@ -176,57 +184,101 @@
 }
 
 .shortcut {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   min-width: 0;
-  min-height: 64px;
-  padding: 10px 2px;
+  min-height: 78px;
+  padding: 16px 2px;
   border-top: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .shortcut > svg {
-  flex: none;
+  margin-top: 2px;
   color: var(--brand);
 }
 
-.shortcut > span {
-  min-width: 0;
-}
-
-.shortcut strong,
-.shortcut small {
+.shortcut :is(strong, small) {
   display: block;
   overflow-wrap: anywhere;
 }
 
 .shortcut strong {
-  font-size: var(--font-body-size);
+  font-size: var(--font-body-sm-size);
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.6;
 }
 
 .shortcut small {
+  margin-top: 3px;
   color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.5;
+  font-size: var(--font-label-sm-size);
+  line-height: 1.6;
 }
 
-.shortcut::after {
-  content: '';
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  margin-inline: auto 3px;
-  border: solid var(--muted);
-  border-width: 1px 1px 0 0;
-  transform: rotate(45deg);
+.accountStep {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.accountCopy {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.accountCopy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.accountCopy p {
+  margin: 0;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
+}
+
+.accountStep a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 8px;
+  color: var(--brand);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.courseActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
 }
 
 .standalone {
-  padding-block: 8px;
+  padding-top: 12px;
+}
+
+.standalone .shortcutGrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 28px;
 }
 
 .welcome a,
@@ -234,85 +286,115 @@
   scroll-margin: 12px;
 }
 
-.shortcuts a:focus-visible,
 .welcome a:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline-offset: 4px;
+  border-radius: 5px;
 }
 
-@media (min-width: 48rem) {
-  .setup {
-    padding: clamp(24px, 3vw, 40px);
-    padding-inline-end: calc(43% + 28px);
-    border-radius: var(--radius);
-    background: var(--bg-soft);
-  }
+.standalone a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 5px;
+}
 
-  .setup::after {
+@container today-welcome (min-width: 42rem) {
+  .setup::before {
     content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    width: 43%;
-    border-start-end-radius: inherit;
-    border-end-end-radius: inherit;
+    display: block;
+    height: clamp(7rem, 14cqi, 12rem);
+    margin-bottom: 20px;
+    border-radius: var(--radius);
     background: url('./timetable-notebook.webp') center / cover no-repeat;
   }
+}
 
-  .intro h2 {
-    font-size: calc(var(--font-h2-size) + 0.75rem);
+@container today-welcome (max-width: 42rem) {
+  .intro,
+  .welcome > .shortcuts {
+    grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 32rem) {
-  .shortcutGrid {
+@container welcome-shortcuts (max-width: 40rem) {
+  .standalone .shortcutGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+}
+
+@container welcome-shortcuts (max-width: 16rem) {
+  .shortcutGrid,
+  .standalone .shortcutGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .shortcut > span {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0 10px;
+@media (max-width: 700px) {
+  .welcome {
+    gap: 22px;
+    padding: 20px;
+    border-radius: 16px;
+  }
+  .intro h2 {
+    font-size: calc(var(--font-h2-size, 1.25rem) + 0.25rem);
+  }
+  .actions {
+    margin-top: 18px;
+  }
+  .shortcut {
+    padding-block: 12px;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .welcome .primary:hover {
+  .primary:hover {
     background: var(--brand2);
   }
-
-  .shortcut:hover strong,
   .secondary:hover,
-  .signIn a:hover,
-  .courseActions a:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 4px;
+  .shortcut:hover {
+    color: var(--brand);
   }
+  .shortcut:hover {
+    background: var(--bg-soft);
+  }
+}
+
+.primary:active {
+  background: var(--brand2);
 }
 
 @media (prefers-contrast: more) {
   .description,
-  .shortcut small {
+  .shortcut small,
+  .accountCopy {
     color: var(--text);
-  }
-
-  .shortcut {
-    border-color: var(--border-strong);
   }
 }
 
 @media (forced-colors: active) {
-  .welcome .primary {
-    border-color: ButtonText;
-  }
-
-  .setup::after {
+  .setup::before {
     display: none;
   }
 
-  .setup {
-    padding-inline-end: 0;
+  .primary {
+    border-color: ButtonText;
+  }
+  .welcome,
+  .shortcut,
+  .accountStep {
+    border-color: CanvasText;
+  }
+}
+
+:global([data-reduced-motion='true']) .welcome a,
+:global([data-reduced-motion='true']) .shortcuts a {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome a,
+  .shortcuts a {
+    transition: none;
   }
 }
