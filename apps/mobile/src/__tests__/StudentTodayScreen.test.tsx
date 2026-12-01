@@ -1,5 +1,6 @@
 import React from 'react';
-import type { PersonalImportRecord } from '@campus/shared';
+import { buildPersonalToday, type PersonalImportRecord } from '@campus/shared';
+import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AppState, RefreshControl } from 'react-native';
 import { askCampusAssistant } from '../features/campusAssistant';
@@ -15,6 +16,7 @@ import { rootNavigateNested } from '../app/rootNavigation';
 import { hasTCSession } from '../services/tronClassClient';
 import { SENSE_EMPTY_TEXT, SENSE_SECTION_TITLE } from '@campus/shared/src/todaySense';
 import { applyTheme, clearSchoolTheme, createDarkTheme } from '../ui/theme';
+import { todayClassRowKey } from '../utils/scheduleDisplayDays';
 
 let mockAuth = {
   user: { uid: 'student-a' } as { uid: string } | null,
@@ -27,6 +29,8 @@ const mockTimetable = {
   status: 'ready' as 'loading' | 'ready' | 'error' | 'empty',
   scope: { owner: 'firebase:student-a', schoolId: 'school-a' } as { owner: string; schoolId: string } | null,
   classes: [] as TodayClass[],
+  nextDay: null as NextTimetableDay | null,
+  unplacedCount: 0,
   refreshing: false,
   termKey: '115|1',
   personalSchedule: null as { scope: { owner: string; schoolId: string }; records: PersonalImportRecord[] } | null,
@@ -113,6 +117,8 @@ beforeEach(() => {
   mockTimetable.status = 'ready';
   mockTimetable.scope = { owner: 'firebase:student-a', schoolId: 'school-a' };
   mockTimetable.classes = [];
+  mockTimetable.nextDay = null;
+  mockTimetable.unplacedCount = 0;
   mockTimetable.refreshing = false;
   mockTimetable.termKey = '115|1';
   mockTimetable.personalSchedule = null;
@@ -570,6 +576,7 @@ function todayClass(
     location?: string;
     startAt?: number;
     endAt?: number;
+    originalDate?: string;
     courseId?: string;
     courseCode?: string;
     courseWorkNav?: import('../hooks/timetableClassroomNav').TimetableClassroomDestination | false;
@@ -603,11 +610,33 @@ function todayClass(
     location: overrides.location ?? '主顧 303',
     startAt,
     endAt,
+    originalDate: overrides.originalDate,
     courseId,
     courseCode,
     ...(courseWorkNav ? { courseWorkNav } : {}),
   };
 }
+
+test('two makeup classes at the same time keep distinct list keys by original date', async () => {
+  jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
+  const startAt = Date.parse('2026-11-03T08:00:00+08:00');
+  const endAt = Date.parse('2026-11-03T09:00:00+08:00');
+  const first = todayClass({
+    id: 'course-a', originalDate: '2026-11-02', startAt, endAt, location: '補課教室 1',
+  });
+  const second = todayClass({
+    id: 'course-a', originalDate: '2026-11-09', startAt, endAt, location: '補課教室 2',
+  });
+  expect(todayClassRowKey(first)).toBe(
+    JSON.stringify(['course-a', '2026-11-02', startAt, endAt]),
+  );
+  expect(todayClassRowKey(second)).not.toBe(todayClassRowKey(first));
+  expect(todayClassRowKey(first)).not.toBe(JSON.stringify(['course-a', startAt, endAt]));
+  mockTimetable.classes = [first, second];
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByText('補課教室 1')).toBeTruthy();
+  expect(view.getByText('補課教室 2')).toBeTruthy();
+});
 
 test('today class without linkedCourseId opens Classroom with timetable search params', async () => {
   jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
@@ -984,27 +1013,105 @@ test('school Today offers the exact event only while the student, school and per
   ];
   mockTimetable.personalSchedule = { scope, records };
   let resume: ((state: 'active' | 'background') => void) | undefined;
-  const appState = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+  const original = AppState.addEventListener;
+  AppState.addEventListener = (_event, listener) => {
     resume = listener;
     return { remove: jest.fn() };
-  });
-  const screen = render(<StudentTodayScreen />);
-  const action = '查看個人行程「面談」';
-  fireEvent.press(await screen.findByRole('button', { name: action }));
-  expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
-    eventId: 'meeting', eventScope: JSON.stringify(scope),
-  });
-  for (const stale of [{ ...scope, owner: 'nuni:student-a' }, { ...scope, schoolId: 'different-school' }]) {
-    mockTimetable.personalSchedule = { scope: stale, records };
+  };
+  try {
+    const screen = render(<StudentTodayScreen />);
+    const action = '查看個人行程「面談」';
+    fireEvent.press(await screen.findByRole('button', { name: action }));
+    expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
+      eventId: 'meeting', eventScope: JSON.stringify(scope),
+    });
+    for (const stale of [{ ...scope, owner: 'nuni:student-a' }, { ...scope, schoolId: 'different-school' }]) {
+      mockTimetable.personalSchedule = { scope: stale, records };
+      screen.rerender(<StudentTodayScreen />);
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+    }
+    mockTimetable.personalSchedule = { scope, records };
     screen.rerender(<StudentTodayScreen />);
+    expect(screen.getByRole('button', { name: action })).toBeTruthy();
+    act(() => resume?.('background'));
+    jest.setSystemTime(new Date('2026-11-04T08:00:00+08:00'));
+    act(() => resume?.('active'));
     expect(screen.queryByRole('button', { name: action })).toBeNull();
+  } finally { AppState.addEventListener = original; }
+});
+
+test('keeps the next class and its room action reachable after a busy morning, with inline expansion', async () => {
+  mockTimetable.classes = [
+    ...[0, 1, 2, 3, 4].map(index => todayClass({
+      id: `ended-${index}`, title: `早課 ${index}`, location: '舊教室',
+      startAt: Date.now() - (6 - index) * 3_600_000,
+    })),
+    todayClass({ location: '  主顧 303  ' }),
+  ];
+  const view = render(<StudentTodayScreen />);
+  const room = await view.findByRole('button', { name: '找教室：主顧 303' });
+  expect(view.queryByRole('button', { name: '找教室：舊教室' })).toBeNull();
+  fireEvent.press(room);
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2', initial: false, params: {
+      query: '主顧 303', schoolId: 'school-a', classroomOwner: 'firebase:student-a', classroomVisit: expect.any(Number),
+    },
+  });
+  expect(view.queryByText('早課 0')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
+  expect(view.getByText('早課 0')).toBeVisible();
+  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
+  expect(view.queryByText('早課 0')).toBeNull();
+});
+
+test('an unplaced course does not turn the timetable into a confirmed free day', async () => {
+  mockTimetable.unplacedCount = 1;
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByText('部分課程還沒有上課時間，可到完整課表核對。')).toBeVisible();
+  expect(view.queryByText('今天沒有排課。')).toBeNull();
+});
+
+test('the next teaching day stays ahead of ended history when the student expands or collapses it', async () => {
+  mockTimetable.classes = Array.from({ length: 6 }, (_, index) => todayClass({
+    id: String(index), title: `早課 ${index}`, startAt: Date.now() - (7 - index) * 3_600_000,
+  }));
+  const rows: PersonalImportRecord[] = [{
+    id: 'first', kind: 'timetable', title: '隔天早課', schoolId: 'school-a', academicYear: '115', semester: '1',
+    dayOfWeek: 3, startTime: '09:00', endTime: '10:00', batchId: 'import', importedAt: '',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  const options = { schoolId: 'school-a', now: new Date() };
+  mockTimetable.nextDay = nextTimetableDay(rows, options, buildPersonalToday(rows, options));
+  const view = render(<StudentTodayScreen />);
+  await view.findByText('隔天早課');
+  function expectPreviewFirst() {
+    const buttons = view.getAllByRole('button');
+    const preview = view.getByRole('button', { name: /隔天早課/ });
+    const history = view.getAllByRole('button', { name: /^已結束，早課/ });
+    expect(history.length).toBeGreaterThan(0);
+    expect(buttons.indexOf(preview)).toBeLessThan(buttons.indexOf(history[0]));
+    expect(view.getAllByText('隔天早課')).toHaveLength(1);
   }
-  mockTimetable.personalSchedule = { scope, records };
-  screen.rerender(<StudentTodayScreen />);
-  expect(screen.getByRole('button', { name: action })).toBeTruthy();
-  act(() => resume?.('background'));
-  jest.setSystemTime(new Date('2026-11-04T08:00:00+08:00'));
-  act(() => resume?.('active'));
-  expect(screen.queryByRole('button', { name: action })).toBeNull();
-  appState.mockRestore();
+  expectPreviewFirst();
+  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
+  expect(view.getByText('早課 0')).toBeVisible();
+  expectPreviewFirst();
+  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
+  expectPreviewFirst();
+});
+
+test('marks the prior day on a current overnight class and still warns of unplaced courses after it ends', async () => {
+  mockTimetable.classes = [todayClass({
+    startAt: Date.parse('2026-11-02T23:30:00+08:00'), endAt: Date.parse('2026-11-03T08:30:00+08:00'),
+  })];
+  mockTimetable.unplacedCount = 1;
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByRole('button', { name: '上課中，資料結構，昨天 23:30 至 今天 08:30，主顧 303' })).toBeVisible();
+  expect(view.getByText('昨天 23:30')).toBeVisible();
+  expect(view.getByText('今天 08:30')).toBeVisible();
+  mockTimetable.classes = [todayClass({ startAt: Date.now() - 3 * 3_600_000 })];
+  view.rerender(<StudentTodayScreen />);
+  expect(view.getAllByText('部分課程還沒有上課時間，可到完整課表核對。')).toHaveLength(1);
+  expect(view.getByText('已結束')).toBeVisible();
+  expect(view.queryByText('今天沒有排課。')).toBeNull();
 });

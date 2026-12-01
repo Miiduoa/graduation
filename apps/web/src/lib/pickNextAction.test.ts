@@ -185,4 +185,30 @@ describe('today screen copy and ordering', () => {
       'ended',
     ]);
   });
+
+  it('keeps both occurrences when a makeup class crosses midnight and the course meets again today', () => {
+    const at = (wall: string) => Date.parse(wall + '+08:00');
+    const night = klass({ startAt: at('2026-10-24T23:20'), endAt: at('2026-10-25T00:30') });
+    const day = klass({ startAt: at('2026-10-25T08:00'), endAt: at('2026-10-25T09:00') });
+    const priorDay = { ...night, endAt: at('2026-10-25T00:00') };
+    const nextDay = klass({ startAt: at('2026-10-26T00:00'), endAt: at('2026-10-26T01:00') });
+    const rows = [day, priorDay, nextDay, night];
+    const duringNight = new Date(at('2026-10-25T00:15'));
+    expect(sortTodayClasses(rows, duringNight)).toEqual([night, day]);
+    expect(pickNextAction(rows, [], duringNight)).toEqual({ type: 'class', class: night });
+    expect(sortTodayClasses(rows, new Date(night.endAt))).toEqual([day, night]);
+    expect(pickNextAction([night], [], new Date(night.endAt))).toEqual({ type: 'allDone', todo: null });
+  });
+
+  it('shows recent finishes after remaining classes, including nested meetings and exact end times', () => {
+    const at = (hour: number) => Date.UTC(2026, 9, 25, hour - 8);
+    const long = klass({ startAt: at(8), endAt: at(12) });
+    const earlierFinish = klass({ startAt: at(10), endAt: at(11) });
+    const next = klass({ startAt: at(14), endAt: at(15) });
+    const invalid = klass({ startAt: at(10), endAt: at(9) });
+    const rows = [earlierFinish, invalid, next, long, { ...long, endAt: Infinity }];
+    expect(sortTodayClasses(rows, new Date(at(12)))).toEqual([next, long, earlierFinish]);
+    expect(sortTodayClasses(rows, new Date(at(15)))).toEqual([next, long, earlierFinish]);
+    expect(pickNextAction([invalid], [], new Date(at(12)))).toEqual({ type: 'empty' });
+  });
 });

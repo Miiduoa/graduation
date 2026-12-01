@@ -67,6 +67,7 @@
       "@fastify/busboy@^3.0.0": "3.2.1",
       "source-map-js": "1.2.2",
       "compression": "1.8.2",
+      "cross-spawn": "7.1.2",
       "firebase-admin@13.10.0>@fastify/busboy": "3.2.2",
       "firebase-admin@14.5.1>@fastify/busboy": "3.2.2",
       "firebase-functions@6.6.0>protobufjs": "7.6.6",

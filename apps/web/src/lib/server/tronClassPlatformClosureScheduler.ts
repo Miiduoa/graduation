@@ -1,16 +1,21 @@
 import 'server-only';
 import { readTronClassPlatformClosureConfig, runDefaultTronClassPlatformClosureBatch } from './tronClassPlatformClosure';
 
-export const TRONCLASS_CLOSURE_INTERVAL_MS = 60_000;
+export const TRONCLASS_CLOSURE_INTERVAL_MS = 60 * 60_000;
+export const TRONCLASS_CLOSURE_INTERVAL_MIN_MS = 60_000;
+export const TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS = 10 * 60_000;
+export const TRONCLASS_CLOSURE_CATCH_UP_STALE_MS = 10 * 60_000;
+export const TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS = 15_000;
 const JITTER_MS = 5_000;
-// A batch verifies the outbox, privileges and triggers before claiming work.
-// New platform bindings require such a verified batch within this window.
-const MAX_BATCH_AGE_MS = 10 * 60_000;
 const FIRST_BATCH_WAIT_MS = 3_000;
 
 type SchedulerState = {
   lastSuccessfulBatchAt?: number;
   firstBatch?: Promise<void>;
+  inFlight?: Promise<boolean>;
+  run?: () => Promise<unknown>;
+  intervalMs?: number;
+  started?: boolean;
 };
 
 // Next.js instrumentation and route handlers can load separate module instances.
@@ -18,11 +23,31 @@ const processState = globalThis as typeof globalThis & {
   __tronClassPlatformClosureScheduler?: SchedulerState;
 };
 
+export function readTronClassClosureIntervalMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.TRONCLASS_CLOSURE_INTERVAL_MS?.trim();
+  if (!raw) return TRONCLASS_CLOSURE_INTERVAL_MS;
+  if (!/^[1-9]\d{0,11}$/.test(raw)) return TRONCLASS_CLOSURE_INTERVAL_MS;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed)) return TRONCLASS_CLOSURE_INTERVAL_MS;
+  return Math.max(TRONCLASS_CLOSURE_INTERVAL_MIN_MS, parsed);
+}
+
+export function tronClassClosureFreshnessWindowMs(
+  intervalMs: number = TRONCLASS_CLOSURE_INTERVAL_MS,
+): number {
+  const interval = Number.isSafeInteger(intervalMs) && intervalMs >= TRONCLASS_CLOSURE_INTERVAL_MIN_MS
+    ? intervalMs : TRONCLASS_CLOSURE_INTERVAL_MS;
+  return interval + TRONCLASS_CLOSURE_FRESHNESS_MARGIN_MS;
+}
+
 export function isTronClassPlatformClosureSchedulerReady(): boolean {
-  const last = processState.__tronClassPlatformClosureScheduler?.lastSuccessfulBatchAt;
-  if (last === undefined) return false;
+  const state = processState.__tronClassPlatformClosureScheduler;
+  const last = state?.lastSuccessfulBatchAt;
+  if (!state || last === undefined) return false;
   const age = Date.now() - last;
-  return age >= 0 && age <= MAX_BATCH_AGE_MS;
+  return age >= 0 && age <= tronClassClosureFreshnessWindowMs(state.intervalMs);
 }
 
 export async function waitForTronClassPlatformClosureFirstBatch(): Promise<void> {
@@ -46,42 +71,92 @@ function hasFailedEvents(result: unknown): boolean {
   return pending(failed) || ('retrying' in result && pending(retrying));
 }
 
+function schedulerState(): SchedulerState {
+  return processState.__tronClassPlatformClosureScheduler
+    ?? (processState.__tronClassPlatformClosureScheduler = {});
+}
+
+function enqueueBatch(state: SchedulerState): Promise<boolean> {
+  if (state.inFlight) return state.inFlight;
+  const run = state.run ?? (() => runDefaultTronClassPlatformClosureBatch());
+  const work = (async () => {
+    try {
+      // A batch that left any closure event for retry is not a success: new
+      // platform bindings stay closed until cleanup actually completes again.
+      // The default batch already logs the generalized failure.
+      if (hasFailedEvents(await run())) return false;
+      state.lastSuccessfulBatchAt = Date.now();
+      return true;
+    } catch {
+      console.warn('TronClass platform account cleanup failed');
+      return false;
+    }
+  })();
+  state.inFlight = work;
+  void work.finally(() => { if (state.inFlight === work) delete state.inFlight; });
+  return work;
+}
+
+export async function ensureTronClassPlatformClosureCatchUp(
+  env: Record<string, string | undefined> = process.env,
+  run?: () => Promise<unknown>,
+): Promise<boolean> {
+  if (!readTronClassPlatformClosureConfig(env)) return false;
+  const state = schedulerState();
+  if (!state.run) state.run = run ?? (() => runDefaultTronClassPlatformClosureBatch(env));
+  if (state.intervalMs === undefined) state.intervalMs = readTronClassClosureIntervalMs(env);
+  const last = state.lastSuccessfulBatchAt;
+  if (last !== undefined) {
+    const age = Date.now() - last;
+    if (age >= 0 && age <= TRONCLASS_CLOSURE_CATCH_UP_STALE_MS) return true;
+  }
+  const work = enqueueBatch(state);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timedOut = await Promise.race([
+      work.then(() => false as const),
+      new Promise<true>(resolve => {
+        timer = setTimeout(() => resolve(true), TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS);
+        timer.unref();
+      }),
+    ]);
+    if (timedOut) return false;
+    return await work;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export function startTronClassPlatformClosureScheduler(
   env: Record<string, string | undefined> = process.env,
   run: () => Promise<unknown> = () => runDefaultTronClassPlatformClosureBatch(env),
 ) {
-  if (processState.__tronClassPlatformClosureScheduler || env.NEXT_RUNTIME !== 'nodejs') return false;
+  const existing = processState.__tronClassPlatformClosureScheduler;
+  if (existing?.started || env.NEXT_RUNTIME !== 'nodejs') return false;
   if (!readTronClassPlatformClosureConfig(env)) {
     if (env.TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED === 'true') {
       console.warn('TronClass platform account cleanup configuration is invalid');
     }
     return false;
   }
-  const state: SchedulerState = {};
+  const state = existing ?? {};
+  const intervalMs = readTronClassClosureIntervalMs(env);
+  state.started = true;
+  state.run = run;
+  state.intervalMs = intervalMs;
   processState.__tronClassPlatformClosureScheduler = state;
   let firstBatchDone!: () => void;
   state.firstBatch = new Promise<void>(resolve => { firstBatchDone = resolve; })
     .finally(() => { delete state.firstBatch; });
-  const batch = async () => {
-    try {
-      // A batch that left any closure event for retry is not a success: new
-      // platform bindings stay closed until cleanup actually completes again.
-      // The default batch already logs the generalized failure.
-      if (hasFailedEvents(await run())) return;
-      state.lastSuccessfulBatchAt = Date.now();
-    } catch {
-      console.warn('TronClass platform account cleanup failed');
-    }
-  };
   const schedule = (first = false) => {
     const timer = setTimeout(async () => {
-      try { await batch(); } finally {
+      try { await enqueueBatch(state); } finally {
         if (first) firstBatchDone();
         schedule();
       }
       // The first batch runs at once so a cold start can open bindings within
       // the short first-batch wait; later batches are spread by jitter.
-    }, first ? 0 : TRONCLASS_CLOSURE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS));
+    }, first ? 0 : intervalMs + Math.floor(Math.random() * JITTER_MS));
     timer.unref();
   };
   schedule(true);
