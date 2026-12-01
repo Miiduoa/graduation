@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -28,13 +28,27 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 export default function OralExamDemoScreen() {
   const s = useThemeStyleSheet(createStyles);
   const [role, setRole] = useState<OralExamRole>('student');
-  const [play, setPlay] = useState<OralExamPlayState>(emptyOralExamPlayState);
+  const [state, setState] = useState(() => ({
+    play: emptyOralExamPlayState(),
+    pending: {} as Partial<OralExamPlayState>,
+    hydrated: false,
+    dirty: false,
+  }));
+  const { play, hydrated, dirty } = state;
+  const writeQueue = useRef<Promise<void>>(Promise.resolve());
   const account = getOralExamAccount(role);
 
   useEffect(() => {
     let active = true;
     void readOralExamPlayState().then((value) => {
-      if (active) setPlay(value);
+      if (active) {
+        setState((current) => ({
+          ...current,
+          play: { ...value, ...current.pending },
+          pending: {},
+          hydrated: true,
+        }));
+      }
     });
     return () => {
       active = false;
@@ -42,12 +56,22 @@ export default function OralExamDemoScreen() {
   }, []);
 
   const update = useCallback((patch: Partial<OralExamPlayState>) => {
-    setPlay((current) => {
-      const next = { ...current, ...patch };
-      void writeOralExamPlayState(next);
-      return next;
-    });
+    setState((current) => ({
+      ...current,
+      play: { ...current.play, ...patch },
+      pending: current.hydrated ? current.pending : { ...current.pending, ...patch },
+      dirty: true,
+    }));
   }, []);
+
+  useEffect(() => {
+    if (!hydrated || !dirty) return;
+    // Persist committed snapshots in order, never inside a React state updater.
+    // A rejected write must not prevent a later snapshot from being saved.
+    writeQueue.current = writeQueue.current
+      .then(() => writeOralExamPlayState(play))
+      .catch(() => {});
+  }, [play, hydrated, dirty]);
 
   const assistant = useMemo(() => {
     const extras = [
@@ -118,9 +142,7 @@ export default function OralExamDemoScreen() {
             testID="oral-exam-reset"
             accessibilityRole="button"
             onPress={() => {
-              const next = emptyOralExamPlayState();
-              setPlay(next);
-              void writeOralExamPlayState(next);
+              update(emptyOralExamPlayState());
             }}
             style={s.button}
           >
