@@ -427,7 +427,7 @@ Binary 證據只採用先前 metadata 中完全相同的同來源 `upload_url`�
 | `BFF_SESSION_SECRET` | Platform session 加密及頁面身分核對所需，至少 32 字元；也可作為未另設 TronClass secret 時的加密來源。 |
 | `TRONCLASS_INTEGRATION_ENABLED=true` | 整合路由預設停用，只有明確設為 `true` 才開放。正式開放綁定前須先接通關帳清理 worker |
 | `TRONCLASS_RETENTION_ENABLED=true` | 綁定與重新連線須明確啟用到期清理，才可保存加密的校方 session |
-| `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫，最低 60000。就緒視窗隨間隔放大。 |
+| `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫。最低須大於 5 分鐘（300001ms），讓 Neon Free 的 5 分鐘自動休眠有機會完成。就緒視窗為目前間隔的兩倍。 |
 | `TRONCLASS_SESSION_SECRET` | 至少 32 字元，用來衍生 session 加密密鑰；未設時沿用 `BFF_SESSION_SECRET` |
 | `TRONCLASS_HOMEWORK_WRITE_ENABLED=true` | 只有來源契約也已驗證時才可能允許寫入；本分支 adapter 仍固定拒絕 |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | 放在 **Web runtime** 的既有 `campus-one-tw` 服務帳戶原始 JSON。`getFirebaseAdmin()` 不讀 `FIREBASE_SERVICE_ACCOUNT_BASE64`；缺少此設定時綁定狀態、登入限流與 session 保存皆不可用。 |
@@ -455,7 +455,7 @@ Firebase 既有 `accountDeletion` 在標記關帳後，會呼叫 server-only 的
 
 **平台帳號（Google／nuni）關帳接線：**本分支新增 PostgreSQL 的帳號狀態／刪除 trigger，與真實 `platform_accounts` 關帳交易一同寫入 durable outbox。背景 worker 以 lease token 領取並呼叫同一 `closeTronClassOwner()`，成功才刪除事件及其 platform ID；失敗固定錯誤碼、退避重試，程序中斷後可重新領取。worker 只讀明確關帳事件，不掃不存在的帳號猜測關帳，也沒有讓客戶端任意傳 owner 的 HTTP 端點。專用資料庫設定、官方 284 migration 與啟用順序見 [平台關帳部署說明](../../deploy/nuni-api/tronclass-account-closure/README.md)。本輪未套用正式 PostgreSQL migration，因此不能宣稱 production 平台關帳已啟用自動清理。
 
-Node.js Web 程序在 worker 設定齊全時，啟動立即跑第一批，之後預設每 60 分鐘再跑一批，並加上未滿 5 秒的隨機延遲。可用 `TRONCLASS_CLOSURE_INTERVAL_MS` 覆寫間隔，低於 60 秒會提到 60 秒。就緒視窗為「目前間隔 + 10 分鐘」，失敗或仍在重試的事件不算成功。平台帳號連接時，若距上次成功批次已超過 10 分鐘，會在決定能否綁定前同步補跑一批（同一程序併發請求共用一次，並有逾時上限）；補跑成功且沒有失敗／重試中的事件才繼續，否則仍回 HTTP 503（`TRONCLASS_RETENTION_REQUIRED`）。Firebase owner 不走這段補跑。此節奏讓空佇列時不必每分鐘打 Neon，compute 才有機會依免費方案自動休眠。
+Node.js Web 程序在 worker 設定齊全時，啟動立即跑第一批，之後預設每 60 分鐘再跑一批，並加上未滿 5 秒的隨機延遲。可用 `TRONCLASS_CLOSURE_INTERVAL_MS` 覆寫間隔；低於或等於 5 分鐘會提到 300001ms，避免把 Neon Free 的 5 分鐘自動休眠打醒到無法暫停。就緒視窗為「目前間隔的兩倍」（預設 120 分鐘），讓每小時一批仍能使應用保持就緒；**刪除殘留仍以一個間隔為上限（預設約 60 分鐘）**，就緒視窗加長並不放寬這項保證。失敗、仍在重試，或因另一台機器已持有批次鎖而略過的結果，都不算成功。兩台 Web 機器與連線時的補跑共用 PostgreSQL session advisory lock（`pg_try_advisory_lock(284, 1)`），同一時間只跑一批。平台帳號連接時，若距上次成功批次已超過 10 分鐘，會在決定能否綁定前同步補跑一批（同一程序併發請求共用一次；補跑會等待鎖最多 15 秒）。補跑成功且沒有失敗／重試中的事件才繼續，否則仍回 HTTP 503（`TRONCLASS_RETENTION_REQUIRED`）。Firebase owner 不走這段補跑。空佇列時每小時最多喚醒 Neon 一次（加上連線補跑），compute 才能依免費方案自動休眠。
 
 **到期清理：**`TRONCLASS_RETENTION_ENABLED=true` 會在 Node.js Web 程序啟用背景 worker，啟動時立即非同步執行第一輪，每輪結束後等待 4 分鐘加未滿 60 秒的隨機延遲。三個固定集合各自最多掃描 200 筆，每輪合計最多 600 筆。掃描失敗後仍會排定下一輪。新綁定要求目前程序在最近 30 分鐘內至少完整清理成功一輪。若啟動的第一輪仍在進行，新綁定最多等 3 秒再檢查。未曾成功或距上次成功超過 30 分鐘時，綁定會回傳 HTTP 503（`TRONCLASS_RETENTION_REQUIRED`）。失敗或略過的批次不會更新成功時間，重新成功後即恢復接受綁定。同一程序不重疊，跨程序由 Firestore transaction 重讀目前期限及狀態後決定是否刪除。換綁、配額續期或 draft 轉成 unknown 時不會被舊查詢結果刪除。游標與輪換順序避免不應刪除的紀錄堵住其他已到期資料。這個方式保留 Spark 部署相容性，不依賴付費 TTL；仍受實際服務運作與 Firestore 配額影響，不承諾到期瞬間刪除。
 

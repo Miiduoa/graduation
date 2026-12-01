@@ -311,6 +311,30 @@ describe.skipIf(!port)('real PostgreSQL platform closure outbox', () => {
     } finally { await control.query('ALTER TABLE temporarily_missing_closure_outbox RENAME TO tronclass_account_closure_outbox'); }
   });
 
+  it('allows only one exclusive closure batch while the advisory lock is held', async () => {
+    const databaseUrl = `postgresql://box:attachment_test_only@127.0.0.1:${port}/postgres?sslmode=disable`;
+    const firstDb = createTronClassPlatformClosureDatabase(databaseUrl);
+    const secondDb = createTronClassPlatformClosureDatabase(databaseUrl);
+    try {
+      let resume!: (value: string) => void;
+      let holding = false;
+      const first = firstDb.runExclusive(async () => {
+        holding = true;
+        return new Promise<string>(resolve => { resume = resolve; });
+      });
+      for (let attempt = 0; attempt < 200 && !holding; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(holding).toBe(true);
+      expect(await secondDb.runExclusive(async () => 'overlap')).toEqual({ status: 'busy' });
+      resume('held');
+      expect(await first).toEqual({ status: 'ran', value: 'held' });
+      expect(await secondDb.runExclusive(async () => 'after')).toEqual({ status: 'ran', value: 'after' });
+    } finally {
+      await Promise.all([firstDb.close(), secondDb.close()]);
+    }
+  }, 20_000);
+
   it('enforces real server query deadlines and recovers the dedicated pool after a timeout', async () => {
     const database = createTronClassPlatformClosureDatabase(`postgresql://box:attachment_test_only@127.0.0.1:${port}/postgres?sslmode=disable`);
     try {
