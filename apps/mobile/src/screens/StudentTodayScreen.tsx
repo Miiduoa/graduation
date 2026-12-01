@@ -22,6 +22,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
+import { todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
 import { rootNavigateNested } from '../app/rootNavigation';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
@@ -39,7 +40,6 @@ import {
 import { useTodayTimetableData } from '../hooks/useTodayTimetableData';
 import { isCurrentPriorityTerm, pickTodayPriority } from '@campus/shared/src/todayPriority';
 import {
-  formatClock,
   formatTodayHeaderDate,
   formatTodoDueLine,
   formatUpcomingDueLine,
@@ -509,13 +509,17 @@ function TodayClassList({
             <Text style={s.link}>{TODAY_COPY.importTimetable}</Text>
           </Pressable>
         </>
-      ) : visible.length === 0 ? (
-        <Text style={s.empty}>
-          {unplacedCount ? '部分課程還沒有上課時間，可到完整課表核對。' : '今天沒有排課。'}
-        </Text>
-      ) : (
+      ) : visible.length === 0 && !unplacedCount ? (
+        <Text style={s.empty}>今天沒有排課。</Text>
+      ) : null}
+      {status === 'ready' && unplacedCount > 0 && (
+        <Text style={s.empty}>部分課程還沒有上課時間，可到完整課表核對。</Text>
+      )}
+      {status === 'ready' && <NextTimetableDayPreview day={nextDay} scope={timetableScope} />}
+      {status === 'ready' && visible.length > 0 && (
         <View style={s.list}>
           {visible.map((item, index) => {
+            const time = todayClassTimeLabels(item, now);
             const ended = item.endAt <= now.getTime();
             const ongoing = !ended && item.startAt <= now.getTime();
             const label = ongoing
@@ -532,7 +536,7 @@ function TodayClassList({
                   accessibilityLabel={[
                     label,
                     item.title,
-                    formatClock(item.startAt) + ' 至 ' + formatClock(item.endAt),
+                    time.start + ' 至 ' + time.end,
                     item.location || '教室未填',
                   ].filter(Boolean).join('，')}
                   accessibilityHint={item.courseId ? TODAY_COPY.viewCourse : TODAY_COPY.findCourse}
@@ -543,8 +547,8 @@ function TodayClassList({
                   ]}
                 >
                   <View style={s.timeColumn}>
-                    <Text style={[s.time, ended && s.endedTitle]}>{formatClock(item.startAt)}</Text>
-                    <Text style={s.rowMeta}>{formatClock(item.endAt)}</Text>
+                    <Text style={[s.time, ended && s.endedTitle]}>{time.start}</Text>
+                    <Text style={s.rowMeta}>{time.end}</Text>
                   </View>
                   <View
                     style={[
@@ -572,7 +576,6 @@ function TodayClassList({
           )}
         </View>
       )}
-      {status === 'ready' && <NextTimetableDayPreview day={nextDay} scope={timetableScope} />}
     </View>
   );
 }

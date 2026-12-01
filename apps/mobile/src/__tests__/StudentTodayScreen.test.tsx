@@ -1,5 +1,6 @@
 import React from 'react';
-import type { PersonalImportRecord } from '@campus/shared';
+import { buildPersonalToday, type PersonalImportRecord } from '@campus/shared';
+import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AppState, RefreshControl } from 'react-native';
 import { askCampusAssistant } from '../features/campusAssistant';
@@ -27,6 +28,7 @@ const mockTimetable = {
   status: 'ready' as 'loading' | 'ready' | 'error' | 'empty',
   scope: { owner: 'firebase:student-a', schoolId: 'school-a' } as { owner: string; schoolId: string } | null,
   classes: [] as TodayClass[],
+  nextDay: null as NextTimetableDay | null,
   unplacedCount: 0,
   refreshing: false,
   termKey: '115|1',
@@ -114,6 +116,7 @@ beforeEach(() => {
   mockTimetable.status = 'ready';
   mockTimetable.scope = { owner: 'firebase:student-a', schoolId: 'school-a' };
   mockTimetable.classes = [];
+  mockTimetable.nextDay = null;
   mockTimetable.unplacedCount = 0;
   mockTimetable.refreshing = false;
   mockTimetable.termKey = '115|1';
@@ -1041,5 +1044,50 @@ test('an unplaced course does not turn the timetable into a confirmed free day',
   mockTimetable.unplacedCount = 1;
   const view = render(<StudentTodayScreen />);
   expect(await view.findByText('部分課程還沒有上課時間，可到完整課表核對。')).toBeVisible();
+  expect(view.queryByText('今天沒有排課。')).toBeNull();
+});
+
+test('the next teaching day stays ahead of ended history when the student expands or collapses it', async () => {
+  mockTimetable.classes = Array.from({ length: 6 }, (_, index) => todayClass({
+    id: String(index), title: `早課 ${index}`, startAt: Date.now() - (7 - index) * 3_600_000,
+  }));
+  const rows: PersonalImportRecord[] = [{
+    id: 'first', kind: 'timetable', title: '隔天早課', schoolId: 'school-a', academicYear: '115', semester: '1',
+    dayOfWeek: 3, startTime: '09:00', endTime: '10:00', batchId: 'import', importedAt: '',
+    source: { type: 'paste', line: 1, rawText: '' },
+  }];
+  const options = { schoolId: 'school-a', now: new Date() };
+  mockTimetable.nextDay = nextTimetableDay(rows, options, buildPersonalToday(rows, options));
+  const view = render(<StudentTodayScreen />);
+  await view.findByText('隔天早課');
+  function expectPreviewFirst() {
+    const buttons = view.getAllByRole('button');
+    const preview = view.getByRole('button', { name: /隔天早課/ });
+    const history = view.getAllByRole('button', { name: /^已結束，早課/ });
+    expect(history.length).toBeGreaterThan(0);
+    expect(buttons.indexOf(preview)).toBeLessThan(buttons.indexOf(history[0]));
+    expect(view.getAllByText('隔天早課')).toHaveLength(1);
+  }
+  expectPreviewFirst();
+  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
+  expect(view.getByText('早課 0')).toBeVisible();
+  expectPreviewFirst();
+  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
+  expectPreviewFirst();
+});
+
+test('marks the prior day on a current overnight class and still warns of unplaced courses after it ends', async () => {
+  mockTimetable.classes = [todayClass({
+    startAt: Date.parse('2026-11-02T23:30:00+08:00'), endAt: Date.parse('2026-11-03T08:30:00+08:00'),
+  })];
+  mockTimetable.unplacedCount = 1;
+  const view = render(<StudentTodayScreen />);
+  expect(await view.findByRole('button', { name: '上課中，資料結構，昨天 23:30 至 今天 08:30，主顧 303' })).toBeVisible();
+  expect(view.getByText('昨天 23:30')).toBeVisible();
+  expect(view.getByText('今天 08:30')).toBeVisible();
+  mockTimetable.classes = [todayClass({ startAt: Date.now() - 3 * 3_600_000 })];
+  view.rerender(<StudentTodayScreen />);
+  expect(view.getAllByText('部分課程還沒有上課時間，可到完整課表核對。')).toHaveLength(1);
+  expect(view.getByText('已結束')).toBeVisible();
   expect(view.queryByText('今天沒有排課。')).toBeNull();
 });

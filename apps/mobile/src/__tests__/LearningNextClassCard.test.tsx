@@ -214,3 +214,32 @@ test('ties on the next teaching day open their own dated class or classroom with
     schoolId: 'school-a', query: '乙棟 201', classroomOwner: scope.owner, classroomVisit: expect.any(Number),
   });
 });
+
+test('after a known class ends, an unplaced course keeps the remaining day uncertain', () => {
+  jest.mocked(useTodayTimetableData).mockReturnValue({
+    status: 'ready', classes: [upcoming('ended', -120)], unplacedCount: 1, termKey: '115|1', retry,
+  });
+  const view = renderCard();
+  expect(view.getAllByText('部分課程還沒有上課時間，可到完整課表核對。')).toHaveLength(1);
+  expect(view.queryByText('今天的上課時段已結束。')).toBeNull();
+  fireEvent.press(view.getByText('查看整週課表'));
+  expect(openTimetable).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['2026-11-02T23:45:00+08:00', '23:30–明天 01:00'],
+  ['2026-11-03T00:15:00+08:00', '昨天 23:30–今天 01:00'],
+])('qualifies the day boundary on the active meeting at %s', (at, range) => {
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date(at));
+    const start = Date.parse('2026-11-02T23:30:00+08:00');
+    const end = Date.parse('2026-11-03T01:00:00+08:00');
+    jest.mocked(useTodayTimetableData).mockReturnValue({
+      status: 'ready', classes: [upcoming('night', 0, '實驗室', start, { endAt: end })], termKey: '115|1', retry,
+    });
+    const view = renderCard();
+    expect(view.getByText(`${range} · 實驗室`)).toBeTruthy();
+    view.unmount();
+  } finally { jest.useRealTimers(); }
+});

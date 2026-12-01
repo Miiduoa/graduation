@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { formatClock, TODAY_COPY, type TodayClass } from '@campus/shared/src/pickNextAction';
+import { TODAY_COPY, type TodayClass } from '@campus/shared/src/pickNextAction';
 import {
   courseWorkNavForClass,
   todayCourseWorkNavigateTarget,
@@ -10,6 +10,7 @@ import {
 import { useTodayTimetableData, type TodayTimetableClass } from '../hooks/useTodayTimetableData';
 import { ClassroomMapButton } from './ClassroomMapButton';
 import { NextTimetableDayPreview } from './NextTimetableDayPreview';
+import { todayClassTimeLabels } from '../utils/scheduleDisplayDays';
 import { safeNavigate } from '../utils/safeNavigate';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 
@@ -37,7 +38,7 @@ type Props = {
 export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Props) {
   const navigation = useNavigation();
   const [now, setNow] = useState(() => new Date());
-  const { status, classes, retry, scope, refreshing, nextDay } = useTodayTimetableData(now);
+  const { status, classes, retry, scope, refreshing, nextDay, unplacedCount } = useTodayTimetableData(now);
   useFocusEffect(
     useCallback(() => {
       setNow(new Date());
@@ -46,6 +47,7 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
     }, []),
   );
   const next = status === 'ready' ? nextLearningClass(classes as TodayTimetableClass[], now) : null;
+  const time = next && todayClassTimeLabels(next, now);
   const current = next && next.startAt <= now.getTime();
   const courseWorkLabel = next?.courseId ? '作業與教材' : TODAY_COPY.findCourse;
   const body = { color: aiTokens.textSecondary, fontSize: 13, lineHeight: 20 } as const;
@@ -59,6 +61,9 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
   return (
     <AICard title="今天的課表" badge="個人課表" badgeTone="muted">
       <View style={{ gap: 10 }}>
+        {status === 'ready' && unplacedCount > 0 && (
+          <Text style={body}>部分課程還沒有上課時間，可到完整課表核對。</Text>
+        )}
         {status === 'loading' ? (
           <Text style={body} accessibilityLiveRegion="polite">正在讀取課表…</Text>
         ) : status === 'error' ? (
@@ -71,13 +76,13 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
             <Text style={body}>尚未建立個人課表，匯入後就能快速查看下一堂課。</Text>
             <AIButton label="匯入課表" onPress={onImportTimetable} />
           </>
-        ) : next ? (
+        ) : next && time ? (
           <>
             <Text style={{ color: aiTokens.text, fontWeight: '700', fontSize: 18, lineHeight: 26 }}>
               {next.title}
             </Text>
             <Text style={body}>
-              {formatClock(next.startAt)}–{formatClock(next.endAt)}
+              {time.start}–{time.end}
               {next.location.trim() ? ' · ' + next.location.trim() : ' · 教室未填'}
             </Text>
             <Text style={muted}>
@@ -91,9 +96,11 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
           </>
         ) : (
           <>
-            <Text style={body}>
-              {classes.length ? '今天的上課時段已結束。' : '這份個人課表今天沒有可確認時間的課程。'}
-            </Text>
+            {!unplacedCount && (
+              <Text style={body}>
+                {classes.length ? '今天的上課時段已結束。' : '這份個人課表今天沒有可確認時間的課程。'}
+              </Text>
+            )}
             <NextTimetableDayPreview day={nextDay} scope={scope} />
             <AIButton label="查看整週課表" variant="ghost" onPress={onOpenTimetable} />
           </>
