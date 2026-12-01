@@ -51,6 +51,7 @@ type Props = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
+  schoolCoursework?: ReactNode;
   personalization?: ReactNode;
   /** Only passed once the signed-in account's current campus data is fully confirmed. */
   conflict?: TodayClassCalendarConflictItem | null;
@@ -87,6 +88,7 @@ type BoundProps = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date | null;
   updatedAt: Date | null;
   signedIn: boolean;
@@ -189,6 +191,7 @@ export function StudentToday(props: Props) {
       now={now}
       onRetry={props.onRetryTodos}
       campusSearch={returnSearch}
+      separateSchoolCoursework={!!props.schoolCoursework}
     />
   );
 
@@ -230,7 +233,7 @@ export function StudentToday(props: Props) {
             hasTimetable={props.timetableStatus === 'ready'}
             needsSchool={props.timetableStatus === 'unsigned-scope'}
             unsigned={props.unsigned}
-            needsCourse={props.lmsUnconnected}
+            needsCourse={props.lmsUnconnected && !props.schoolCoursework}
             campusSearch={returnSearch}
           />
         </div>
@@ -247,6 +250,7 @@ export function StudentToday(props: Props) {
               todosError={props.todosError}
               timetableStatus={props.timetableStatus}
               lmsUnconnected={props.lmsUnconnected}
+              separateSchoolCoursework={!!props.schoolCoursework}
               weekHref={props.weekHref}
               classroomHref={campusServiceHref('/classroom', returnSearch)}
             />
@@ -276,6 +280,7 @@ export function StudentToday(props: Props) {
           {!props.unsigned && <TodayUnreadNotifications unsigned={false} />}
         </div>
       ) : null}
+      {props.schoolCoursework}
       {!props.skeleton && props.unsigned && !showWelcome ? (
         <p className={styles.guestAccess}>
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>
@@ -314,6 +319,7 @@ function TodayStatus({
   todosError,
   timetableStatus,
   lmsUnconnected,
+  separateSchoolCoursework,
   weekHref,
   classroomHref,
 }: {
@@ -321,6 +327,7 @@ function TodayStatus({
   todosError: string;
   timetableStatus: TimetableStatus;
   lmsUnconnected: boolean;
+  separateSchoolCoursework: boolean;
   weekHref: string;
   classroomHref: string;
 }) {
@@ -338,11 +345,12 @@ function TodayStatus({
     return <p>先加入你的課表，就能查看每天的安排。</p>;
   }
   if (lmsUnconnected) {
+    if (separateSchoolCoursework) return <p>校方作業請見下方玩課雲待辦。</p>;
     return <Link href={classroomHref}>查看我的課程</Link>;
   }
   return (
     <>
-      <p>{TODAY_COPY.emptyDay}</p>
+      <p>{separateSchoolCoursework ? '目前 nuni 課程沒有今日待辦；校方作業請見下方玩課雲區塊。' : '目前已讀取的課表與課程中，沒有今天的排課或待交作業。'}</p>
       <Link href={weekHref}>{TODAY_COPY.viewWeek}</Link>
     </>
   );
@@ -445,6 +453,7 @@ function TodoList({
   now,
   onRetry,
   campusSearch,
+  separateSchoolCoursework,
 }: {
   todos: TodayTodo[];
   primaryId?: string;
@@ -457,6 +466,7 @@ function TodoList({
   now: Date;
   onRetry: () => void;
   campusSearch: string;
+  separateSchoolCoursework: boolean;
 }) {
   const leaving = useMemo(() => new Set(leavingTodoIds ?? []), [leavingTodoIds]);
   const [expanded, setExpanded] = useState(false);
@@ -466,7 +476,7 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {TODAY_FLOW_WORK_TITLE}
+          {separateSchoolCoursework ? 'nuni 課程待辦' : TODAY_FLOW_WORK_TITLE}
         </h2>
         {!unsigned && (
           <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
@@ -494,11 +504,13 @@ function TodoList({
       ) : !unsigned && !error && lmsUnconnected && todos.length === 0 ? (
         <p className={styles.empty}>
           還沒有 nuni 課程資料。
-          <Link href={campusServiceHref('/classroom', campusSearch)}>加入課程</Link>
-          ，加入後作業期限會出現在這裡與行事曆。
+          {separateSchoolCoursework ? '校方作業可在下方玩課雲區塊讀取。' : <>
+            <Link href={campusServiceHref('/classroom', campusSearch)}>加入課程</Link>
+            ，加入後作業期限會出現在這裡與行事曆。
+          </>}
         </p>
       ) : !unsigned && !error && !lmsUnconnected && todos.length === 0 ? (
-        <p className={styles.empty}>目前沒有今日或即將到期的作業。</p>
+        <p className={styles.empty}>{separateSchoolCoursework ? '目前 nuni 課程沒有今日或即將到期的作業。' : '目前已讀取的課程中，沒有今日或即將到期的作業。'}</p>
       ) : unsigned || todos.length === 0 ? null : (
         <ul id="today-work-items" className={styles.list} data-testid="today-work-list">
           {visible.map((item) => {
@@ -620,6 +632,7 @@ export function StudentTodayPage(props: BoundProps) {
       assistant={props.assistant}
       workspaces={props.workspaces}
       agent={props.agent}
+      schoolCoursework={props.schoolCoursework}
       personalization={
         !scope.loading && props.now ? (
           <CampusPersonalizationSection
