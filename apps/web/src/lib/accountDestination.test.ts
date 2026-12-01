@@ -73,6 +73,7 @@ it.each([
   '/student-card/verify',
   '/student-card-extra',
   '/ai-assistant/private',
+  '/tronclass/private',
   '/assistant',
   '/admin/ops/private',
   '/admin/school-review/private',

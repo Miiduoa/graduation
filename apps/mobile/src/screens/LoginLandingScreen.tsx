@@ -23,6 +23,8 @@ import {
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import {
   webBrowserOpenWithPuTronClassGate,
   webViewShouldAllowRequestUrl,
@@ -156,6 +158,18 @@ export default function LoginLandingScreen() {
         </Pressable>
       ) : null}
       {schoolEntry && !schoolFirst ? schoolSignIn : null}
+      {catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled() ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
+            onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+          >
+            <Text style={s.secondaryActionText}>在 nuni 連接靜宜玩課雲</Text>
+          </Pressable>
+          <Text style={s.note}>驗證你的靜宜帳號後，可在 App 查看自己的課程、作業、公告與教材。</Text>
+        </>
+      ) : null}
       {tronClassEntry ? (
         <>
           <Pressable

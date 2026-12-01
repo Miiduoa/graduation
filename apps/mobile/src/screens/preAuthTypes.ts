@@ -33,6 +33,7 @@ export type PreAuthStackParamList = {
   PersonalCalendar: { eventId?: string; eventScope?: string } | undefined;
   OralExamDemo: undefined;
   NuniWorkspace: {
+    returnTo?: 'TronClassWorkspace';
     tab?: 'courses' | 'food' | 'merchant' | 'account';
     assistantAccountId?: string;
     workspaceId?: string;

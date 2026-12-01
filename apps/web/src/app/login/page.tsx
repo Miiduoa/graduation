@@ -11,6 +11,7 @@ import {
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import { isPuTeacherAccount } from '@/lib/server/puIdentity';
 import { useAuth } from '@/components/AuthGuard';
@@ -137,6 +138,12 @@ function LoginForm({
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
   else if (schoolFirst) schoolHeading = '使用學校帳號開始';
   else if (officialLms) schoolHeading = '前往學校課程平台';
+  const showTronClassEntry = !schoolTask && taskPath === '/' &&
+    !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) && options.tronClassWorkspace;
+  const continueSchoolSession = schoolRequired || (
+    taskPath === '/tronclass' && !platformAuth.session && !platformAuth.loading &&
+    !platformAuth.pendingLogout && !platformAuth.error
+  );
   const publicDestination = isPublicCampusPath(taskPath);
   const merchantTask =
     !reconnect && ['/merchant', '/merchant/apply', '/merchant/workspace'].includes(taskPath);
@@ -178,13 +185,13 @@ function LoginForm({
       !busyRef.current &&
       !returning.current &&
       hasSchoolIdentity &&
-      schoolRequired &&
+      continueSchoolSession &&
       !reconnect
     ) {
       returning.current = true;
       goAfterLogin(destination);
     }
-  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, schoolRequired]);
+  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession]);
   async function login(event: FormEvent) {
     event.preventDefault();
     if (!acceptsAccount) return;
@@ -475,6 +482,13 @@ function LoginForm({
         </section>}
         {!schoolTask && destination !== '/' && (
           <p className={loginStyles.continuation}>登入後會返回原本的頁面。</p>
+        )}
+        {showTronClassEntry && (
+          <section className={styles.stateCard} aria-label="靜宜玩課雲">
+            <h2>靜宜大學的 TronClass 課程</h2>
+            <p>登入 nuni 後，連接自己的靜宜帳號，即可查看課程、作業、公告與教材。</p>
+            <Link className="btn primary" href="/tronclass">在 nuni 連接靜宜玩課雲</Link>
+          </section>
         )}
         <div className={`${styles.loginLayout} ${loginStyles.methods}`}>
           {schoolFirst ? [schoolSignIn, platformSignIn] : [platformSignIn, schoolSignIn]}

@@ -903,6 +903,16 @@ it('masks school data and drops the draft immediately on a nuni owner switch', a
   expect(view.queryByText(homework.title)).toBeNull();
   expect(mockBffRequest.mock.calls.at(-1)?.[1]).toBe('context-b');
 });
+it('asks a guest to sign in with a return to the workspace before requesting any school data', () => {
+  mockAuth.session = null;
+  const navigation = { getState: () => ({ routeNames: ['NuniWorkspace'] }), navigate: jest.fn() };
+  const view = render(
+    <NavigationContext.Provider value={navigation as never}><TronClassWorkspaceScreen /></NavigationContext.Provider>,
+  );
+  fireEvent.press(view.getByRole('button', { name: '前往 nuni 登入' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('NuniWorkspace', { returnTo: 'TronClassWorkspace' });
+  expect(mockBffRequest).not.toHaveBeenCalled();
+});
 it('does not fall back to stale Firebase when the platform session is unresolved', async () => {
   mockAuth = { session: null, loading: false, error: 'unverified', pendingLogout: false };
   mockSchool = { user: { uid: 'firebase-old-owner' }, loading: false, tokenExpired: false };

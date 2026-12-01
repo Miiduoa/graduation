@@ -63,7 +63,7 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
     /^[a-f0-9]{64}$/.test(connection.studentKey) ? connection.studentKey : null;
 }
 
-export function TronClassWorkspace() {
+export function TronClassWorkspace({ googleManagementEnabled = false }: { googleManagementEnabled?: boolean }) {
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
@@ -108,9 +108,16 @@ export function TronClassWorkspace() {
       schoolName="靜宜大學"
     >
       <div className={styles.workspace}>
-        <Link className={styles.back} href="/classroom">
-          返回課程空間
-        </Link>
+        <nav className={styles.workspaceLinks} aria-label="課程與帳號">
+          <Link className={styles.back} href="/classroom">
+            返回課程空間
+          </Link>
+          {ready && platformSession && googleManagementEnabled && (
+            <a className={styles.back} href="/auth/platform/link/google" target="_blank" rel="noopener noreferrer">
+              管理 nuni 的 Google 登入方式（另開分頁）
+            </a>
+          )}
+        </nav>
         {!ready && (
           <section className={styles.panel}>
             {loading ? (
@@ -121,7 +128,7 @@ export function TronClassWorkspace() {
                 <p>
                   {platform?.pendingLogout
                     ? '請先完成登出，再登入要連接課程的帳號。'
-                    : platform?.error || '登入 nuni 後，使用學校帳號連接 TronClass。'}
+                    : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
                 </p>
                 <div className={styles.actions}>
                   <Link className="btn primary" href="/classroom/login?returnUrl=%2Ftronclass">
@@ -408,7 +415,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         )}
         {connection && editing && (
           <form onSubmit={(event) => void connect(event)} className={styles.form}>
-            <p className={styles.muted}>使用 E 校園服務網的帳號與密碼，連接後載入你的課程。</p>
+            <p className={styles.muted}>使用靜宜 E 校園服務網的帳號與密碼，讓 nuni 讀取你的課程、作業、公告與教材。你可以隨時解除連接。</p>
             <fieldset disabled={busy || submissionBusy}>
               <div className={styles.credentials}>
                 <label htmlFor="tronclass-account">

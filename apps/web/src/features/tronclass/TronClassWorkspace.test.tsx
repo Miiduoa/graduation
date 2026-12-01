@@ -210,6 +210,23 @@ afterEach(() => {
 });
 
 describe('TronClass account isolation and course reads', () => {
+  it('opens Google login management separately from coursework only when enabled for a verified platform session', async () => {
+    const linkName = '管理 nuni 的 Google 登入方式（另開分頁）';
+    const view = render(<TronClassWorkspace />);
+    await screen.findByRole('heading', { name: '期中報告' });
+    expect(screen.queryByRole('link', { name: linkName })).toBeNull();
+
+    view.rerender(<TronClassWorkspace googleManagementEnabled />);
+    const link = screen.getByRole('link', { name: linkName });
+    expect(link.getAttribute('href')).toBe('/auth/platform/link/google');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+
+    state.platform.pendingLogout = true;
+    view.rerender(<TronClassWorkspace googleManagementEnabled />);
+    expect(screen.queryByRole('link', { name: linkName })).toBeNull();
+  });
+
   it('prefers the platform account even while Firebase is loading, without requesting its token', async () => {
     const token = vi.fn(async () => 'firebase-token');
     state.firebase.user = { uid: 'old-school-user', getIdToken: token };
@@ -238,8 +255,9 @@ describe('TronClass account isolation and course reads', () => {
   it('uses a current Firebase token only when the platform has no session', async () => {
     state.platform.session = null;
     state.firebase.user = { uid: 'school-user', getIdToken: vi.fn(async () => 'firebase-token') };
-    render(<TronClassWorkspace />);
+    render(<TronClassWorkspace googleManagementEnabled />);
     await screen.findByRole('heading', { name: '期中報告' });
+    expect(screen.queryByRole('link', { name: /Google 登入方式/ })).toBeNull();
     expect(
       fetchMock.mock.calls.every(
         ([, init]) =>
