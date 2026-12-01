@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isPlatformAssistantAccountId } from '@campus/shared/src/platformAssistantPermissions';
 import type { SqlQuery } from '../nuni/assignmentFileStore';
-import { isTronClassPlatformClosureDatabaseUrl, tronClassPlatformClosureRunExclusive } from './tronClassPlatformClosureDatabase';
+import {
+  isTronClassPlatformClosureDatabaseUrl, tronClassPlatformClosureQuery, tronClassPlatformClosureRunExclusive,
+  TRONCLASS_CLOSURE_BATCH_LOCK_KEYS, TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL,
+} from './tronClassPlatformClosureDatabase';
 
 const LEASE_SECONDS = 300;
 const MAX_BATCH_SIZE = 20;
@@ -151,6 +154,16 @@ export function readTronClassPlatformClosureConfig(env: Record<string, string | 
   return { databaseUrl };
 }
 
+/** True only when a peer finished cleanup: batch lock free and no pending outbox work. */
+export async function adoptPeerTronClassPlatformClosureSuccess(query: SqlQuery): Promise<boolean> {
+  await verifyTronClassPlatformClosureReady(query);
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await query(TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle, [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS]);
+  } catch { return false; }
+  return rows.length === 1 && rows[0].idle === true;
+}
+
 /** No HTTP entry point. Only explicit worker configuration can reach either store. */
 export async function runDefaultTronClassPlatformClosureBatch(
   env: Record<string, string | undefined> = process.env,
@@ -177,7 +190,11 @@ export async function runDefaultTronClassPlatformClosureBatch(
   }, { waitMs: options?.lockWaitMs });
   switch (exclusive.status) {
     case 'ran': return exclusive.value;
-    case 'busy': return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true };
+    case 'busy': {
+      const adopted = await adoptPeerTronClassPlatformClosureSuccess(tronClassPlatformClosureQuery(config.databaseUrl));
+      if (adopted) return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 };
+      return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true };
+    }
     default: {
       const exhausted: never = exclusive;
       return exhausted;

@@ -1,4 +1,5 @@
 import 'server-only';
+import { isTronClassPlatformClosurePoolerDatabaseUrl } from './tronClassPlatformClosureDatabase';
 import { readTronClassPlatformClosureConfig, runDefaultTronClassPlatformClosureBatch } from './tronClassPlatformClosure';
 
 export const TRONCLASS_CLOSURE_INTERVAL_MS = 60 * 60_000;
@@ -6,6 +7,8 @@ export const TRONCLASS_CLOSURE_INTERVAL_MS = 60 * 60_000;
 export const TRONCLASS_CLOSURE_INTERVAL_MIN_MS = 5 * 60_000 + 1;
 export const TRONCLASS_CLOSURE_CATCH_UP_STALE_MS = 10 * 60_000;
 export const TRONCLASS_CLOSURE_CATCH_UP_TIMEOUT_MS = 15_000;
+/** Scheduled ticks wait this long for the other machine's session lock. */
+export const TRONCLASS_CLOSURE_PEER_LOCK_WAIT_MS = 10_000;
 const JITTER_MS = 5_000;
 const FIRST_BATCH_WAIT_MS = 3_000;
 
@@ -151,7 +154,10 @@ export function startTronClassPlatformClosureScheduler(
   if (existing?.started || env.NEXT_RUNTIME !== 'nodejs') return false;
   if (!readTronClassPlatformClosureConfig(env)) {
     if (env.TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED === 'true') {
-      console.warn('TronClass platform account cleanup configuration is invalid');
+      const databaseUrl = env.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL?.trim();
+      console.warn(databaseUrl && isTronClassPlatformClosurePoolerDatabaseUrl(databaseUrl)
+        ? 'TronClass platform account cleanup requires a direct database host'
+        : 'TronClass platform account cleanup configuration is invalid');
     }
     return false;
   }
@@ -166,7 +172,7 @@ export function startTronClassPlatformClosureScheduler(
     .finally(() => { delete state.firstBatch; });
   const schedule = (first = false) => {
     const timer = setTimeout(async () => {
-      try { await enqueueBatch(state); } finally {
+      try { await enqueueBatch(state, TRONCLASS_CLOSURE_PEER_LOCK_WAIT_MS); } finally {
         if (first) firstBatchDone();
         schedule();
       }

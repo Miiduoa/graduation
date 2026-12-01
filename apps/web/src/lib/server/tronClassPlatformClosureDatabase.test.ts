@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   createTronClassPlatformClosureDatabase, isTronClassPlatformClosureDatabaseUrl,
-  TRONCLASS_CLOSURE_BATCH_LOCK_KEYS, TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL,
+  isTronClassPlatformClosurePoolerDatabaseUrl, TRONCLASS_CLOSURE_BATCH_LOCK_KEYS,
+  TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS, TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL,
 } from './tronClassPlatformClosureDatabase';
 
 const url = 'postgresql://synthetic:synthetic@127.0.0.1:5432/synthetic';
@@ -25,8 +26,9 @@ describe('bounded dedicated closure database pool', () => {
     const factory = vi.fn(() => pool);
     const database = createTronClassPlatformClosureDatabase(url, factory);
     expect(factory).toHaveBeenCalledExactlyOnceWith({ connectionString: url, max: 2,
-      connectionTimeoutMillis: 5_000, query_timeout: 10_000, statement_timeout: 10_000,
+      connectionTimeoutMillis: TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS, query_timeout: 10_000, statement_timeout: 10_000,
       options: '-c search_path=pg_catalog,public,pg_temp' });
+    expect(TRONCLASS_CLOSURE_CONNECTION_TIMEOUT_MS).toBe(10_000);
     expect(await database.query('SELECT $1 AS id', ['1'])).toEqual([{ id: '1' }]);
     expect(pool.query).toHaveBeenCalledExactlyOnceWith('SELECT $1 AS id', ['1']);
     await database.close();
@@ -48,6 +50,23 @@ describe('bounded dedicated closure database pool', () => {
 
   it('keeps TLS configuration usable while fixing operational bounds', () => {
     expect(isTronClassPlatformClosureDatabaseUrl(`${url}?sslmode=verify-full`)).toBe(true);
+  });
+
+  it.each([
+    'postgresql://synthetic:synthetic@ep-cool-123-pooler.ap-southeast-1.aws.neon.tech/neondb',
+    'postgresql://synthetic:synthetic@ep-cool-pooler.neon.tech/neondb',
+    'postgresql://synthetic:synthetic@pooler.ap-southeast-1.aws.neon.tech/neondb',
+    'postgresql://synthetic:synthetic@db.pooler.neon.tech/neondb',
+  ])('rejects a Neon transaction pooler host so session locks stay on a direct connection: %s', value => {
+    expect(isTronClassPlatformClosurePoolerDatabaseUrl(value)).toBe(true);
+    expect(isTronClassPlatformClosureDatabaseUrl(value)).toBe(false);
+    expect(() => createTronClassPlatformClosureDatabase(value, vi.fn())).toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
+  });
+
+  it('accepts a direct Neon compute host', () => {
+    const direct = 'postgresql://synthetic:synthetic@ep-cool-123.ap-southeast-1.aws.neon.tech/neondb';
+    expect(isTronClassPlatformClosurePoolerDatabaseUrl(direct)).toBe(false);
+    expect(isTronClassPlatformClosureDatabaseUrl(direct)).toBe(true);
   });
 
   it('sanitizes construction, query, idle connection and closing errors', async () => {
@@ -123,14 +142,26 @@ describe('exclusive closure batch lock', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('fails closed when lock acquisition evidence is malformed', async () => {
+  it('destroys the client when lock acquisition evidence is not a strict boolean', async () => {
     const client = {
       query: vi.fn(async () => ({ rows: [{ locked: 'yes' }] })),
       release: vi.fn(),
     };
     const database = createTronClassPlatformClosureDatabase(url, () => poolStub({ connect: async () => client }));
     await expect(database.runExclusive(async () => 'nope')).rejects.toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
-    expect(client.release).toHaveBeenCalledTimes(1);
+    expect(client.query).toHaveBeenCalledWith(TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.unlock,
+      [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS]);
+    expect(client.release).toHaveBeenCalledWith(true);
+  });
+
+  it('destroys the client if lock acquisition itself fails', async () => {
+    const client = {
+      query: vi.fn(async () => { throw new Error('private-url'); }),
+      release: vi.fn(),
+    };
+    const database = createTronClassPlatformClosureDatabase(url, () => poolStub({ connect: async () => client }));
+    await expect(database.runExclusive(async () => 'nope')).rejects.toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
+    expect(client.release).toHaveBeenCalledWith(true);
   });
 
   it('destroys the client if unlocking fails so the session lock cannot leak into the pool', async () => {
