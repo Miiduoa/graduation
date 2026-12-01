@@ -90,6 +90,35 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('replaces a failed native player with the existing viewer fallback without exposing error details', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    fireEvent(view.getByTestId('mock-video'), 'error', 'private native error details');
+    expect(view.queryByTestId('mock-video')).toBeNull();
+    expect(view.getByText('影片無法播放')).toBeTruthy();
+    expect(view.getByLabelText('用一般檢視器開啟')).toBeTruthy();
+    expect(view.queryByText('private native error details')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('isolates native playback failures and delayed error callbacks by material session', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const staleError = view.getByTestId('mock-video').props.onError;
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 25000, durationMillis: 100000,
+    });
+    fireEvent(view.getByTestId('mock-video'), 'error', 'network error');
+    expect(view.queryByTestId('mock-video')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByText('進度 0%')).toBeTruthy();
+    act(() => staleError('delayed error'));
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.queryByText('影片無法播放')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
   it('ignores invalid or missing timing after valid playback progress', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
