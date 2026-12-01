@@ -15,7 +15,7 @@ import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
-import { loadHomeData, type HomeCourse, type HomeData } from '@/lib/homeOverview';
+import { isRetryableSchoolRead, loadHomeData, type HomeCourse, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
@@ -166,14 +166,7 @@ export default function HomePage() {
             : schoolCode === 'permission-denied' || schoolCode === 'unauthenticated';
         const recoverable =
           source === 'school'
-            ? [
-                'unavailable',
-                'deadline-exceeded',
-                'aborted',
-                'resource-exhausted',
-                'internal',
-                'unknown',
-              ].includes(String(schoolCode))
+            ? isRetryableSchoolRead(failure)
             : failure instanceof NuniError &&
               (failure.status >= 500 || failure.code === 'NETWORK_ERROR');
         update({

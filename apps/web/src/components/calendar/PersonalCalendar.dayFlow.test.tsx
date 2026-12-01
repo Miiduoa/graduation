@@ -238,6 +238,29 @@ it.each([true, false])('按 Enter 開啟整月列表後交接焦點（有行程�
   expect(document.activeElement).toBe(destination);
 });
 
+it('keeps an incomplete day distinct from a day with no deadlines until retry succeeds', async () => {
+  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValueOnce({
+    items: [{
+      id: 'known', title: '已讀到的作業', dueDate: '2026-11-15',
+      courseId: 'course', courseName: '合成課程',
+      href: '/classroom/course/course#assignment-known', kind: 'assignment', source: 'nuni', sourceLabel: 'nuni 課程',
+    }],
+    status: 'partial',
+  });
+  render(<PersonalCalendar />);
+  await ready();
+  expect(await screen.findByRole('heading', { name: '已讀到的作業' })).toBeTruthy();
+  expect(screen.getByText('nuni 課程的期限尚未全部載入。')).toBeTruthy();
+
+  activate(screen.getByRole('button', { name: '2026-11-14' }));
+  expect(screen.getByText('尚無個人行程')).toBeTruthy();
+  expect(screen.getByText('按「新增行程」即可安排這一天。')).toBeTruthy();
+  expect(screen.queryByText(/沒有.*作業或測驗截止/)).toBeNull();
+  activate(screen.getByRole('button', { name: '重新讀取期限' }));
+  expect(await screen.findByText(/這天沒有作業或測驗截止/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重新讀取期限' })).toBeNull();
+});
+
 it.each(['列表', '查看整月列表'])(
   'clears the day filter for personal events and deadlines when opening the month list via %s',
   async (entry) => {

@@ -427,7 +427,7 @@ function PersonalCalendarWorkspace({
       const statuses: CalendarDeadlineRead['status'][] = [];
       const unavailable: string[] = [];
       if (uid) {
-        const status = !lms ? 'error' : lms.tasksUnconfirmed ? 'partial' : 'ready';
+        const status = !lms ? 'error' : lms.tasksUnconfirmed || lms.tasksError ? 'partial' : 'ready';
         statuses.push(status);
         if (status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_LMS);
       }
@@ -1339,10 +1339,9 @@ function PersonalCalendarWorkspace({
             <p role="status">正在讀取行程…</p>
           ) : ledger.error ? null : !events.length ? (
             <p className={styles.empty}>
-              {selectedDate ? '這天沒有個人行程。' : '這個月還沒有行程。'}
-              {!selectedDate && (
+              {selectedDate ? '按「新增行程」即可安排這一天。' : (
                 <>
-                  按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
+                  這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
                 </>
               )}
             </p>
