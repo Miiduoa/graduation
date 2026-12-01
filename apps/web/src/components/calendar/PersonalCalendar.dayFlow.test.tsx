@@ -253,7 +253,8 @@ it('keeps an incomplete day distinct from a day with no deadlines until retry su
   expect(screen.getByText('nuni 課程的期限尚未全部載入。')).toBeTruthy();
 
   activate(screen.getByRole('button', { name: '2026-11-14' }));
-  expect(screen.getByText('這天沒有個人行程。')).toBeTruthy();
+  expect(screen.getByText('尚無個人行程')).toBeTruthy();
+  expect(screen.getByText('按「新增行程」即可安排這一天。')).toBeTruthy();
   expect(screen.queryByText(/沒有.*作業或測驗截止/)).toBeNull();
   activate(screen.getByRole('button', { name: '重新讀取期限' }));
   expect(await screen.findByText(/這天沒有作業或測驗截止/)).toBeTruthy();
