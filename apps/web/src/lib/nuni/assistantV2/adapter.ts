@@ -301,6 +301,10 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       if (verifiedPrincipal?.platformAccountId !== expectedAccount) throw new V2Error(401, 'SESSION_CHANGED');
       return result;
     },
+    assignmentReviewQueue: async workspaceId => {
+      if (!verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+      return createCourseAccess(request).assignmentReviewQueue(workspaceId, schoolId);
+    },
     teachingOverview: async (args) => {
       const expectedAccount = verifiedPrincipal?.platformAccountId;
       const check = () => {
@@ -460,27 +464,41 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       };
     },
     clubs: async (tenantId, membership, cursor) => {
+      const account = verifiedPrincipal?.platformAccountId;
+      if (membership === 'moderated' && !account) throw new V2Error(401, 'UNAUTHENTICATED');
       const raw = await request(`realms/${id(tenantId)}/social/communities`, undefined, {
         kind: 'club',
         membership,
         limit: '5',
         ...(cursor ? { cursor } : {}),
       });
+      if (verifiedPrincipal?.platformAccountId !== account) throw new V2Error(401, 'SESSION_CHANGED');
+      const communities = rows(raw, 'communities', 6);
+      if (communities.length > 5) throw new V2Error(502, 'INVALID_RESPONSE');
+      const nextCursor = object(raw).nextCursor;
+      if (nextCursor != null && (typeof nextCursor !== 'string' || !/^[A-Za-z0-9_-]{1,500}$/.test(nextCursor)))
+        throw new V2Error(502, 'INVALID_RESPONSE');
+      const allowedStates = membership === 'moderated' ? ['moderator', 'owner'] : ['member', 'moderator', 'owner'];
+      if (membership !== 'all' && communities.some(row => row.kind !== 'club' ||
+        typeof row.membershipState !== 'string' || !allowedStates.includes(row.membershipState)))
+        throw new V2Error(403, 'FORBIDDEN_SCOPE');
       return {
-        communities: rows(raw, 'communities').map((r) => ({
+        communities: communities.map((r) => ({
           id: id(r.id),
           title: value(r.title || r.name),
         })),
-        nextCursor: value(object(raw).nextCursor, 100) || undefined,
+        nextCursor: nextCursor ?? undefined,
       };
     },
     feed: async (tenantId, communityId, cursor) => {
+      const account = verifiedPrincipal?.platformAccountId;
       const raw = await request(`realms/${id(tenantId)}/social/feed`, undefined, {
         mode: 'community',
         communityId,
         limit: '5',
         ...(cursor ? { cursor } : {}),
       });
+      if (verifiedPrincipal?.platformAccountId !== account) throw new V2Error(401, 'SESSION_CHANGED');
       return {
         posts: rows(raw, 'items').map((r) => {
           const post = object(r.post || r);

@@ -1,4 +1,4 @@
-import { connectedServiceClauses, parseTeachingRead, parseMerchantRead } from './assistantRoleReadIntent';
+import { connectedServiceClauses, parseClubMembershipRead, parseTeachingRead, parseMerchantRead } from './assistantRoleReadIntent';
 import { parseCampusMapClause, parseCampusMapCommand } from './assistantCampusMapIntent';
 import { parseAssistantCalendarIntent } from './assistantCalendarIntent';
 import { parseAssistantWorkSessionIntent } from './assistantWorkSessionIntent';
@@ -108,8 +108,11 @@ export function assistantRoleTaskGuide(
     return profile.id === 'teacher' ? parseTeachingRead(value) !== null
       : profile.id === 'merchant' ? parseMerchantRead(value) !== null : false;
   };
+  const missingClubReader = profile.id === 'club' && !workspaceReaderConnected &&
+    clauses.some(clause => parseClubMembershipRead(clause)?.membership === 'moderated');
   const supportedRead = (clause: string) => {
     const value = taskClause(clause);
+    if (profile.id === 'club' && parseClubMembershipRead(value)) return !missingClubReader;
     const read = parsePublicCampusRead(value) ?? parsePublicSocialRead(value) ?? parseSchoolInfoRead(value) ?? parseLibraryCatalogRead(value);
     const map = parseCampusMapClause(value);
     return read ? assistantRoleToolAllowed(profile.id, read.tool)
@@ -128,7 +131,7 @@ export function assistantRoleTaskGuide(
     parseAssistantWorkSessionIntent(clause, now)?.profileId === profile.id ||
     !professionalWrite.test(clause) &&
     !/作業|要交|待繳|測驗|教材|成績|學分|下一堂課|訂單|取餐|再點|跟上次一樣/.test(clause) && !workPattern.test(clause))) return null;
-  if (!mismatchedWorkSession && !orientation && !workPattern.test(normalized) && !professionalWrite.test(normalized) &&
+  if (!mismatchedWorkSession && !missingClubReader && !orientation && !workPattern.test(normalized) && !professionalWrite.test(normalized) &&
       !incompatibleStudentRead && !incompatibleBuyerRead) return null;
   return {
     profileId: profile.id,
