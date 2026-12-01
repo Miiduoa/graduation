@@ -1,5 +1,6 @@
 import { getStateFromPath, type LinkingOptions } from '@react-navigation/native';
 import * as Linking from 'expo-linking';
+import type { useGuestCampusHandoff } from './guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { rewriteLegacyShopsPath } from './legacyShopsPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
@@ -7,6 +8,11 @@ import { parseStudentCardDeepLink } from './studentCardDeepLink';
 
 function ignorePublicNavigationUrl(url: string | null | undefined): boolean {
   return Boolean(parseStudentCardDeepLink(url) || isReservedMaestroHarnessUrl(url));
+}
+
+async function initialPublicURL() {
+  const url = await Linking.getInitialURL();
+  return ignorePublicNavigationUrl(url) ? null : url;
 }
 
 /** Platform accounts have their own entry before a school account is connected. */
@@ -44,10 +50,7 @@ export const preAuthLinking: LinkingOptions<PreAuthStackParamList> = {
     },
   },
   getStateFromPath: (path, options) => getStateFromPath(rewriteLegacyShopsPath(path), options),
-  getInitialURL: async () => {
-    const url = await Linking.getInitialURL();
-    return ignorePublicNavigationUrl(url) ? null : url;
-  },
+  getInitialURL: initialPublicURL,
   subscribe: (listener) => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
       if (!ignorePublicNavigationUrl(url)) listener(url);
@@ -55,3 +58,11 @@ export const preAuthLinking: LinkingOptions<PreAuthStackParamList> = {
     return () => subscription.remove();
   },
 };
+
+export function publicLinkingForHandoff(handoff: ReturnType<typeof useGuestCampusHandoff>) {
+  if (!handoff) return preAuthLinking;
+  return {
+    ...preAuthLinking,
+    getInitialURL: async () => handoff.initialURL(await initialPublicURL()),
+  };
+}

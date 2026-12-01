@@ -6,7 +6,7 @@ import { useOfflineSyncToasts } from './src/app/useOfflineSyncToasts';
 import { useSubmittedAssignmentReminders } from './src/app/useSubmittedAssignmentReminders';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AppActionIcon } from './src/ui/AppActionIcon';
 import {
@@ -70,11 +70,10 @@ import { LearnStack } from './src/screens/LearnStack';
 import { MapStack } from './src/screens/MapStack';
 import { MessagesStack } from './src/screens/MessagesStack';
 import { MeStack } from './src/screens/MeStack';
-import { OnboardingScreen, hasSeenOnboarding } from './src/screens/OnboardingScreen';
 import { PreAuthStack } from './src/screens/PreAuthStack';
 import { hasReadySchoolSession, publishSchoolSessionReady } from './src/app/SchoolSessionBoundary';
 import { AssistantContinuationHost } from './src/components/AssistantContinuationHost';
-import { preAuthLinking } from './src/app/preAuthLinking';
+import { publicLinkingForHandoff } from './src/app/preAuthLinking';
 import { StudentCardLinkHandler } from './src/app/StudentCardLinkHandler';
 import { parseStudentCardDeepLink } from './src/app/studentCardDeepLink';
 import { DormNotificationHandoff } from './src/app/DormNotificationHandoff';
@@ -378,7 +377,9 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
     };
   }, []);
   const platform = useNuniSession();
-  const guestIdentity = JSON.stringify([auth.user?.uid ?? null, platform.session?.platformAccountId ?? null]);
+  const guestIdentity = JSON.stringify([
+    auth.user?.uid, platform.session?.platformAccountId, platform.session?.context, platform.pendingLogout,
+  ]);
   const userId = schoolSessionReady ? auth.user!.uid : null;
   const appState = useRef(AppState.currentState);
 
@@ -616,6 +617,7 @@ function useCampusNavigationTheme() {
 
 function PublicNavigation() {
   const handoff = useGuestCampusHandoff();
+  const linking = useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
   const { schoolId } = useSchool();
   const navTheme = useCampusNavigationTheme();
   useEffect(() => {
@@ -627,11 +629,11 @@ function PublicNavigation() {
     <NavigationContainer
       ref={publicNavigationRef}
       theme={navTheme}
-      linking={preAuthLinking}
+      linking={linking}
       onReady={() => {
         markPublicNavigationReady();
         const destination = handoff?.consume(schoolId, publicNavigationRef.getCurrentRoute()?.name);
-        if (destination) publicNavigationRef.navigate(destination);
+        if (destination) publicNavigationRef.dispatch(CommonActions.navigate(destination));
       }}
     >
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -875,8 +877,6 @@ function SchoolNavigation() {
 
 function AppInner() {
   useThemeMode();
-  const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
-  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     const networkCleanup = initNetworkMonitoring();
@@ -905,31 +905,10 @@ function AppInner() {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const hasSeen = await hasSeenOnboarding();
-        setShowOnboarding(!hasSeen);
-      } catch {
-        setShowOnboarding(false);
-      } finally {
-        setIsCheckingOnboarding(false);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
     if (!USING_FIREBASE) return;
     AsyncStorage.setItem('campus.demoMode.v1', 'normal').catch(() => void 0);
   }, []);
 
-
-  if (isCheckingOnboarding) {
-    return <FullScreenLoader message="準備你的校園體驗…" />;
-  }
-
-  if (showOnboarding) {
-    return <OnboardingScreen onComplete={() => setShowOnboarding(false)} />;
-  }
 
   return (
     <SchoolProvider>

@@ -59,9 +59,11 @@ function SchoolResultList({
 export function SchoolSelector({
   compact = false,
   variant = 'browse',
+  onChoose,
 }: {
   compact?: boolean;
-  variant?: 'browse' | 'name';
+  variant?: 'browse' | 'name' | 'timetable';
+  onChoose?: (schoolId: string | null) => void;
 }) {
   const selection = useSelectedSchool();
   const [query, setQuery] = useState('');
@@ -95,6 +97,7 @@ export function SchoolSelector({
   const hasMatches = Boolean(needle && results.length);
 
   function chooseSchool(schoolId: string | null) {
+    onChoose?.(schoolId);
     selection.selectSchool(schoolId);
     closeMenu();
   }
@@ -109,7 +112,9 @@ export function SchoolSelector({
   const content = (
     <div className={styles.content}>
       <p id={`${id}-description`} className={styles.description}>
-        選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。
+        {variant === 'timetable'
+          ? '選擇上課的學校，就能匯入課表或手動排課。'
+          : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。'}
       </p>
       {selection.loading || selection.catalogStatus === 'loading' ? (
         <p role="status" className={styles.state}>
@@ -260,6 +265,8 @@ export function SchoolSelector({
       )}
     </div>
   );
+
+  if (variant === 'timetable') return content;
 
   return compact ? (
     <details
