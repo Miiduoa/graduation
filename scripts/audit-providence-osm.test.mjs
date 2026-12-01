@@ -60,6 +60,26 @@ test('reports missing candidates without asserting provenance or freshness', () 
   assert.equal('buildings' in report, false);
 });
 
+test('separates absent ways from present but unaccepted candidates', () => {
+  const payload = { elements: [
+    { type: 'way', id: 1 }, { type: 'node', id: 2 },
+    { type: 'way', id: 3 }, { type: 'way', id: 999 },
+    null, { type: 'way', id: '4' },
+  ] };
+  const input = { payload, sha256: 'synthetic' };
+  const report = buildAuditReport(input, () => [
+    { sourceUrl: 'https://www.openstreetmap.org/way/1' },
+  ], [1, 2, 3, 4]);
+  assert.deepEqual(report.missingWayIds, [2, 3, 4]);
+  assert.deepEqual(report.absentWayIds, [2, 4]);
+  assert.deepEqual(report.presentUnacceptedWayIds, [3]);
+  const rejected = buildAuditReport(input, () => [], [1, 2, 3, 4]);
+  assert.deepEqual(rejected.presentUnacceptedWayIds, [1, 3]);
+  assert.deepEqual(buildAuditReport({ payload: null }, () => [], [1]).absentWayIds, [1]);
+  assert.equal(report.sourceAuthenticated, false);
+  assert.equal(report.freshnessVerified, false);
+});
+
 test('formats a bounded, unique way whitelist for osmium getid', () => {
   assert.equal(formatOsmiumWayIds([255784049, 255784268]), 'w255784049\nw255784268\n');
   for (const invalid of [[], [1, 1], [0], [-1], [1.5], ['1'], [NaN],
@@ -91,6 +111,8 @@ test('CLI integration uses the real application validator on synthetic geometry'
     assert.equal(report.sourceAuthenticated, false);
     assert.equal(report.freshnessVerified, false);
     assert.equal(report.missingWayIds.includes(255784049), false);
+    assert.deepEqual(report.absentWayIds, report.missingWayIds);
+    assert.deepEqual(report.presentUnacceptedWayIds, []);
   });
   await withFile('{"elements":[]}', async (filename) => {
     assert.throws(() => execFileSync(process.execPath, [cli, filename], { encoding: 'utf8' }),
