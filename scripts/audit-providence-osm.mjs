@@ -42,6 +42,17 @@ export function buildAuditReport(input, parser, candidateWayIds) {
   const missingWayIds = candidateWayIds.filter(
     (id) => !accepted.has(`https://www.openstreetmap.org/way/${id}`),
   );
+  // Separate absent candidates from present but unaccepted candidates.
+  // Presence does not establish that an object is valid or independently rejected:
+  // a malformed snapshot can cause the shared validator to reject every way.
+  const observed = new Set();
+  if (Array.isArray(input.payload?.elements)) {
+    for (const item of input.payload.elements) {
+      if (item?.type === 'way' && Number.isSafeInteger(item.id)) observed.add(item.id);
+    }
+  }
+  const absentWayIds = missingWayIds.filter((id) => !observed.has(id));
+  const presentUnacceptedWayIds = missingWayIds.filter((id) => observed.has(id));
   return {
     schoolId: 'pu',
     purpose: 'offline-candidate-audit',
@@ -53,10 +64,13 @@ export function buildAuditReport(input, parser, candidateWayIds) {
     candidateWayCount: candidateWayIds.length,
     acceptedCount: footprints.length,
     missingWayIds,
+    absentWayIds,
+    presentUnacceptedWayIds,
     footprints,
     limitations: [
       'Local file provenance and freshness require independent verification.',
       'Missing candidates do not imply missing buildings.',
+      'Present unaccepted candidates may reflect a snapshot-wide rejection; no individual rejection reason is inferred.',
       'OSM-tag heights are not site measurements; illustrative heights are not real.',
       'Outlines do not verify entrances, indoor floors or walking access.',
     ],
