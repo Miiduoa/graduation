@@ -101,6 +101,68 @@ it.each(['standalone', 'inline'])('answers the today priority suggestion in %s w
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it.each(['assignment', 'quiz'] as const)('opens the original %s from a daily briefing even after its deadline', async kind => {
+  const workspaceId = 'cw_11111111-1111-4111-8111-111111111111';
+  const taskId = kind === 'quiz' ? 'quiz-one' : 'assignment-one';
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({
+    kind: 'personal', content: '這項待辦今天已截止，可查看繳交狀態。', serviceIds: ['classroom'],
+    sourceCoursework: { ...target, workspaceId, taskId, kind },
+    courseworkTargets: [],
+  });
+  render(<InlineAssistant />);
+  fireEvent.change(await screen.findByLabelText('問題'), { target: { value: '我今天有什麼要注意的？' } });
+  fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  const link = await screen.findByRole('link', { name: /前往這份/ });
+  expect(link.getAttribute('href')).toBe(`/classroom/course/${workspaceId}?schoolId=pu#${kind}-${taskId}`);
+  expect(screen.queryByRole('button', { name: /安排30分鐘/ })).toBeNull();
+  const followup = kind === 'quiz' ? '這份測驗哪裡作答？' : '那這份要去哪裡交？';
+  fireEvent.change(screen.getByLabelText('問題'), { target: { value: followup } });
+  fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  const reply = await screen.findByText(/的「期末資料模型」，就能查看/);
+  expect(within(reply.closest('article')!).getByRole('link').getAttribute('href')).toBe(link.getAttribute('href'));
+  expect(answerAssistantPersonalQuestion).toHaveBeenCalledTimes(1);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps the same future task when a student asks where to submit and then asks for a study slot', async () => {
+  const source = { ...target, workspaceId: 'cw_11111111-1111-4111-8111-111111111111' };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({
+    kind: 'personal', content: '明天截止。', serviceIds: ['classroom'], sourceCoursework: source,
+    courseworkTargets: [source],
+  });
+  render(<Assistant />);
+  const field = await readTasks();
+  const send = (value: string) => {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  };
+  send('那這份哪裡交？');
+  await screen.findByText(/的「期末資料模型」，就能查看/);
+  send('幫這份作業找 30 分鐘');
+  await screen.findByText('已核對作業與課間空堂，請確認準備時間。');
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ consent: false, history: [], studyTarget: {
+    workspaceId: source.workspaceId, taskId: source.taskId, kind: 'assignment',
+  } });
+});
+
+it('does not pick one of several work items from the previous answer for a location follow-up', async () => {
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValueOnce({
+    kind: 'personal', content: '這門課有兩份同名作業。', serviceIds: ['classroom'],
+    courseworkTargets: [target],
+  });
+  render(<InlineAssistant />);
+  const field = await screen.findByLabelText('問題');
+  fireEvent.change(field, { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  await screen.findByText('這門課有兩份同名作業。');
+  fireEvent.change(field, { target: { value: '這份作業在哪裡繳？' } });
+  fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
+  const reply = await screen.findByText(/我還不能確定是哪一份/);
+  expect(within(reply.closest('article')!).queryByRole('link', { name: /前往這份/ })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('continues a verified task without a provider, model consent, or erasing the current draft', async () => {
   render(<Assistant />);
   const question = await readTasks();

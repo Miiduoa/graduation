@@ -879,10 +879,11 @@ test('a quiz in an unreviewed binding spanning two terms has no exact live navig
 });
 
 test.each(['幫我安排未來七天的課表與作業', '本週學習計畫', '明天作業優先順序', '下週讀書計畫',
-  '幫我安排測驗複習', '今天小考優先順序', '規劃待作答測驗'])('recognizes a read-only study plan: %s', (text) => {
+  '現在有沒有急事？', '今天有哪些事需要先處理？', '幫我安排測驗複習', '今天小考優先順序', '規劃待作答測驗'])('recognizes a read-only study plan: %s', (text) => {
   expect(isNuniCampusPlanningQuestion(text)).toBe(true);
 });
 test.each(['幫我安排今天作業並直接提交', '幫我安排測驗並直接交卷', '規劃今天並幫我作答',
+  '今天有什麼要注意的？順便幫我送出作業', '下週有什麼要注意的？',
   '下一堂課在哪裡', '幫我發訊息給老師', '有什麼作業'])('does not reinterpret a mutation or a course lookup as a plan: %s', (text) => {
   expect(isNuniCampusPlanningQuestion(text)).toBe(false);
 });
