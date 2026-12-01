@@ -20,6 +20,7 @@ import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shar
 import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
+import { isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import styles from './CampusSpatialExplorer.module.css';
@@ -1278,6 +1279,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const [buildingPlanChoice, setBuildingPlanChoice] = useState<{ id: string; identity: string } | 'revoked' | null>(null);
   const [footprints, setFootprints] = useState<ProvidenceFootprint[]>([]);
   const [footprintAttempt, setFootprintAttempt] = useState(0);
+  const [referenceAttempt, setReferenceAttempt] = useState(0);
+  const [referenceState, setReferenceState] = useState<ProvidenceHistoricalReference | 'loading' | 'failed' | null>(null);
   const [footprintStatus, setFootprintStatus] = useState<'loading' | 'ready' | 'unavailable' | 'deferred'>(
     school === 'pu' ? 'loading' : 'unavailable',
   );
@@ -1405,8 +1408,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const source = place ? providencePlaceSourceUrl(school, place) : null;
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
+  const referenceEligible = school === 'pu' && !model.unavailableReason && hasOutlineCandidate &&
+    !deferOutlinesForSaveData && footprintStatus === 'unavailable' && isProvidenceReferenceAvailable();
+  const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' &&
+    Date.now() < referenceState.expiresAt ? referenceState : null;
   const visibleFootprints = useMemo(() => {
-    if (school !== 'pu' || footprintStatus !== 'ready' || model.unavailableReason) {
+    if (school !== 'pu' || (footprintStatus !== 'ready' && !historicalReference) || model.unavailableReason) {
       return NO_VISIBLE_FOOTPRINTS;
     }
     // A source-checked OSM outline belongs to the bundled, audited POI
@@ -1416,9 +1423,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     const verifiedPointIds = new Set(model.points
       .filter((point) => providencePlaceSourceUrl(school, point.location) !== null)
       .map((point) => point.id));
-    const matching = footprints.filter((footprint) => verifiedPointIds.has(footprint.poiId));
+    const matching = (historicalReference?.buildings ?? footprints).filter((footprint) => verifiedPointIds.has(footprint.poiId));
     return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
-  }, [school, footprintStatus, model.unavailableReason, model.points, footprints]);
+  }, [school, footprintStatus, model.unavailableReason, model.points, footprints, historicalReference]);
   const visibleFootprintIds = new Set(visibleFootprints.map((footprint) => footprint.poiId));
   const missingOutlineCandidates = auditedWayCandidates.filter((point) => !visibleFootprintIds.has(point.id));
   const sourcedHeightCount = visibleFootprints.filter((footprint) => footprint.heightBasis === 'osm-tag').length;
@@ -1915,6 +1922,71 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     };
   }, [school, model.unavailableReason, hasOutlineCandidate, footprintAttempt, deferOutlinesForSaveData]);
 
+  // Historical data is explicitly requested, never written to the live cache,
+  // and never used to reset the Overpass cooldown or claim a fresh snapshot.
+  useEffect(() => {
+    if (!referenceEligible) {
+      setReferenceAttempt(0);
+      setReferenceState(null);
+      return;
+    }
+    if (!referenceAttempt) return;
+    if (document.hidden || pageSuspendedRef.current) {
+      setReferenceAttempt(0);
+      setReferenceState(null);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    let expiry: number | undefined;
+    const discard = () => {
+      active = false;
+      controller.abort();
+      setReferenceAttempt(0);
+      setReferenceState(null);
+    };
+    const visibility = () => { if (document.hidden) discard(); };
+    const timeout = window.setTimeout(() => {
+      if (!active) return;
+      active = false;
+      controller.abort();
+      setReferenceState('failed');
+    }, 15_000);
+    window.addEventListener('pagehide', discard);
+    document.addEventListener('visibilitychange', visibility);
+    setReferenceState('loading');
+    void fetch('/api/public/providence-footprint-reference', {
+      signal: controller.signal, redirect: 'error', cache: 'no-store',
+    }).then(async (response) => {
+      const length = response.headers.get('content-length');
+      if (!active || controller.signal.aborted || response.status !== 200 || response.redirected ||
+          response.headers.has('content-range') ||
+          (length !== null && (response.headers.has('transfer-encoding') ||
+            !/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)) ||
+            Number(length) <= 0 || Number(length) > MAX_DECLARED_FOOTPRINT_BYTES)) ||
+          !isSupportedUtf8JsonMediaType(response.headers.get('content-type'))) {
+        cancelUnreadFootprintBody(response);
+        throw new Error('Historical outline response unavailable');
+      }
+      const payload = await readBoundedFootprintJson(response, controller.signal);
+      const reference = parseProvidenceHistoricalReference(payload);
+      if (!active || controller.signal.aborted) return;
+      if (!reference) throw new Error('Historical outline reference invalid');
+      setReferenceState(reference);
+      expiry = window.setTimeout(discard, Math.max(0, reference.expiresAt - Date.now()));
+    }).catch(() => {
+      if (active && !controller.signal.aborted) setReferenceState('failed');
+    }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timeout);
+      if (expiry !== undefined) window.clearTimeout(expiry);
+      window.removeEventListener('pagehide', discard);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [referenceEligible, referenceAttempt]);
+
   // Replace the spatial modal so there is only one focus trap and graphics context.
   // The key prevents a late local-file read from crossing a school/building boundary.
   if (buildingPlanPlace) {
@@ -1985,7 +2057,19 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源，不下載整座校園的建築資料；地點標記與步行導航仍可使用。
                 </span>}
                 {hasOutlineCandidate && footprintStatus === 'unavailable' && <>
-                  <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>
+                  {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
+                  {referenceEligible && !historicalReference && <>
+                    <button className={styles.retryFootprints} type="button" disabled={referenceState === 'loading'}
+                      onClick={() => setReferenceAttempt((value) => value + 1)}>查看有日期的建築外框參考</button>
+                    {referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
+                    {referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
+                  </>}
+                  {historicalReference && <>
+                    <strong role="status">{visibleFootprints.length} 棟歷史建築外框參考</strong>
+                    <small>資料日期：{historicalReference.observedDate}（非即時、非現地查證）；外框涵蓋 {visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍候選，非全校建築總數。</small>
+                    <span>獨立 OSM 圖徵匯出，非同一時間快照；所有量體高度皆為示意，並非實際樓高、外觀、入口或室內樓層。</span>
+                    <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權</a>
+                  </>}
                   {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
                     為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                   </span>}
@@ -2152,10 +2236,10 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 )}
                 {(place.building || place.floor) && <p>{[place.building, place.floor && `樓層：${place.floor}`].filter(Boolean).join(' · ')}</p>}
                 {Boolean(place.facilities?.length) && <p>設施：{place.facilities!.join('、')}</p>}
-                {school === 'pu' && footprintStatus === 'ready' && (
+                {school === 'pu' && (footprintStatus === 'ready' || historicalReference) && (
                   <p className={styles.note}>
                     {sourceFootprint ? <>
-                      建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。
+                      {historicalReference ? '建築外框：有日期的歷史參考（非即時）。' : '建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。'}
                       {' '}
                       {sourceFootprint.heightBasis === 'osm-tag'
                         ? `高度：${Number(sourceFootprint.heightMeters.toFixed(2))} 公尺（OSM 使用者標註，非校方實測）。`
