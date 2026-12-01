@@ -653,21 +653,23 @@ it.each(['nuni', 'lms'])('單一 %s 來源未連線時可重試，避免誤報�
   expect(dues.queryByRole('alert')).toBeNull();
 });
 
-it('LMS 只回傳空的離線快取時，提醒重試以確認期限', async () => {
-  context.user = { uid: 'alice' };
-  context.loadHomeData.mockResolvedValueOnce({
-    courses: [],
-    tasks: [],
-    tasksUnconfirmed: true,
-    unreadCount: 0,
-  });
-  renderCalendar();
-  const dues = within(screen.getByTestId('calendar-due'));
-  expect((await dues.findByRole('alert')).textContent).toContain('校園 LMS／匯入');
-  expect(dues.queryByText(/沒有.*截止/)).toBeNull();
-  fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
-  await dues.findByText(/這段期間沒有.*截止/);
-});
+it.each([{ tasksUnconfirmed: true }, { tasksError: '部分課業紀錄暫時讀不到' }])(
+  'LMS 回報快取或部分讀取時，提醒重試以確認期限 (%o)', async (incomplete) => {
+    context.user = { uid: 'alice' };
+    context.loadHomeData.mockResolvedValueOnce({
+      courses: [],
+      tasks: [],
+      ...incomplete,
+      unreadCount: 0,
+    });
+    renderCalendar();
+    const dues = within(screen.getByTestId('calendar-due'));
+    expect((await dues.findByRole('alert')).textContent).toContain('校園 LMS／匯入');
+    expect(dues.queryByText(/沒有.*截止/)).toBeNull();
+    fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
+    await dues.findByText(/這段期間沒有.*截止/);
+  },
+);
 
 it('保留部分載入的期限直到重試完成，並補上恢復連線的測驗', async () => {
   context.nuni = { session: { context: 'ctx', platformAccountId: 'pa_1' }, loading: false };

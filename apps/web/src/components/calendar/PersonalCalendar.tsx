@@ -427,7 +427,7 @@ function PersonalCalendarWorkspace({
       const statuses: CalendarDeadlineRead['status'][] = [];
       const unavailable: string[] = [];
       if (uid) {
-        const status = !lms ? 'error' : lms.tasksUnconfirmed ? 'partial' : 'ready';
+        const status = !lms ? 'error' : lms.tasksUnconfirmed || lms.tasksError ? 'partial' : 'ready';
         statuses.push(status);
         if (status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_LMS);
       }

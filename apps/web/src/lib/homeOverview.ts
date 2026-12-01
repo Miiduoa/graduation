@@ -87,6 +87,12 @@ export interface HomeData {
 
 const FEEDBACK_LIMIT = 8;
 
+export function isRetryableSchoolRead(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  return ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown']
+    .includes(String(error.code));
+}
+
 function serverConfirmed({ metadata }: { metadata: SnapshotMetadata }): boolean {
   return metadata?.fromCache === false && metadata.hasPendingWrites === false;
 }
@@ -137,9 +143,8 @@ export async function loadHomeData(
   let missingTaskRead = false;
   let checkedAnyWork = false;
   function onTaskReadFailure(error: unknown): null {
-    if (!forCalendar || (error as { code?: string } | null)?.code === 'unauthenticated') {
-      throw error;
-    }
+    const uncodedCalendarFailure = forCalendar && error instanceof Error && !('code' in error);
+    if (!isRetryableSchoolRead(error) && !uncodedCalendarFailure) throw error;
     missingTaskRead = true;
     return null;
   }
@@ -235,7 +240,7 @@ export async function loadHomeData(
       );
     }),
   );
-  if (missingTaskRead && !checkedAnyWork) throw new Error('目前無法確認課程期限。');
+  if (forCalendar && missingTaskRead && !checkedAnyWork) throw new Error('目前無法確認課程期限。');
   tasks.sort(
     (a, b) =>
       (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity),
@@ -243,7 +248,8 @@ export async function loadHomeData(
   return {
     courses,
     tasks,
-    ...(tasksUnconfirmed || missingTaskRead ? { tasksUnconfirmed: true } : {}),
+    ...(forCalendar && (tasksUnconfirmed || missingTaskRead) ? { tasksUnconfirmed: true } : {}),
+    ...(missingTaskRead ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
     recentFeedback: sortFeedback(recentFeedback),
     unreadCount: courses.reduce((sum, course) => sum + course.unreadCount, 0),
   };
