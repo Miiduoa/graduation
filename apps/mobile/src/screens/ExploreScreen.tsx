@@ -82,7 +82,7 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
             <Text accessibilityRole="header" style={s.title}>探索</Text>
-            <Text style={s.lead}>找校園服務，也可以問 nuni。</Text>
+            <Text style={s.lead}>點選主題可將問題帶進 nuni，也可以直接開啟校園服務。</Text>
           </View>
           <HeaderAvatarButton />
         </View>
@@ -150,9 +150,6 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
           </Pressable>
         ))}
       </View>
-      {results.length > 0 && (
-        <Text style={s.note}>先帶入問題，再由你送出。服務會依帳號與學校提供可使用的內容。</Text>
-      )}
       {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
       {!results.length && services.length > 0 ? (
         <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
@@ -167,27 +164,24 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
       ) : groups.map((group) => (
         <View key={group.id} style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>{group.label}</Text>
-          <Text style={s.description}>{group.description}</Text>
           {group.items.map((experience) => {
             const service = getAssistantService(experience.serviceId);
             const destination = mobileAssistantServiceDestination(experience.serviceId, audience, navigation, undefined, school.id);
             return (
               <View key={experience.id} style={s.experience}>
-                <Text accessibilityRole="header" style={s.experienceTitle}>{experience.title}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
+                  onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
+                  <Text style={s.experienceTitle}>{experience.title}</Text>
+                  <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
+                </Pressable>
                 <Text style={s.description}>{experience.description}</Text>
-                <View style={s.actions}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
-                    onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
-                    <Text style={s.startActionText}>試著問 nuni</Text>
+                {service && destination ? (
+                  <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}
+                    accessibilityLabel={`開啟${service.label}${destination.kind === 'web' ? '網頁' : ''}，${experience.title}`}
+                    onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.pressed]}>
+                    <Text style={s.serviceLink}>{service.label}{destination.kind === 'web' ? '（網頁）' : ''}</Text>
                   </Pressable>
-                  {service && destination ? (
-                    <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}
-                      accessibilityLabel={`開啟${service.label}${destination.kind === 'web' ? '網頁' : ''}，${experience.title}`}
-                      onPress={() => void openService(experience)} style={({ pressed }) => [s.serviceAction, pressed && s.pressed]}>
-                      <Text style={s.serviceLink}>{service.label}{destination.kind === 'web' ? '（網頁）' : ''}</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                ) : null}
               </View>
             );
           })}
@@ -225,17 +219,14 @@ const createStyles = () => StyleSheet.create({
   activeCategory: { borderBottomColor: theme.colors.accent },
   categoryText: { color: theme.colors.textSecondary, fontSize: 15 },
   activeCategoryText: { color: theme.colors.text, fontWeight: '600' },
-  note: { color: theme.colors.muted, fontSize: 14, lineHeight: 22 },
   directory: { maxWidth: '100%', minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' },
   section: { gap: 7, paddingTop: 12 },
   sectionTitle: { color: theme.colors.text, fontSize: 23, fontWeight: '600', lineHeight: 31 },
   description: { color: theme.colors.textSecondary, fontSize: 15, lineHeight: 23 },
-  experience: { paddingTop: 22, paddingBottom: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border, gap: 8 },
-  experienceTitle: { color: theme.colors.text, fontSize: 19, lineHeight: 28, fontWeight: '600' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 5, alignItems: 'center' },
-  startAction: { minHeight: 44, justifyContent: 'center', backgroundColor: theme.colors.surfaceInteractive, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22 },
-  startActionText: { color: theme.colors.text, fontSize: 15, fontWeight: '600' },
-  serviceAction: { minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 4, flexShrink: 1 },
+  experience: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
+  experienceTitle: { flexShrink: 1, color: theme.colors.text, fontSize: 19, lineHeight: 28, fontWeight: '600' },
+  startAction: { minHeight: 44, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  serviceAction: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingVertical: 8 },
   serviceLink: { flexShrink: 1, color: theme.colors.accent, fontSize: 15, lineHeight: 23 },
   pressed: { opacity: 0.7 },
   error: { color: theme.colors.danger, fontSize: 15, lineHeight: 23 },

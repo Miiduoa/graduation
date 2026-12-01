@@ -779,6 +779,7 @@ test('a guest opens exploration before selecting a school and can return to the 
   await view.findByTestId('explore-screen');
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
   expect(view.getByRole('button', { name: '開啟圖書館' })).toBeTruthy();
+  expect(view.getByRole('header', { name: '探索' })).toBeTruthy();
   expect(onUnhandledAction).not.toHaveBeenCalled();
   await act(async () => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('LoginLanding');
