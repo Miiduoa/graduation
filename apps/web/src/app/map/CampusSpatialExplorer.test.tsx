@@ -4,6 +4,7 @@ import CampusSpatialExplorer from './CampusSpatialExplorer';
 import type { MapLocation } from './mapService';
 import { PROVIDENCE_BUS_STOPS, PROVIDENCE_CAMPUS_PLACES } from './providenceCampus';
 import { MAX_VERTICES, parseProvidenceFootprintSnapshot, parseProvidenceOsmFootprints } from './providenceFootprints';
+import { hasProvidenceHistoricalOutline } from './providenceHistoricalReference';
 import { DEFAULT_SPATIAL_BEARING, MAX_SPATIAL_ZOOM, MIN_SPATIAL_ZOOM } from './campusSpatialCamera';
 
 const scene = vi.hoisted(() => ({
@@ -4844,7 +4845,7 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it.each(['pagehide', 'expiry-focus'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
+it.each(['pagehide', 'expiry-focus', 'uncovered-filter'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -4865,7 +4866,8 @@ it.each(['pagehide', 'expiry-focus'] as const)('offers dated outlines only on ex
   vi.stubGlobal('fetch', fetchMock);
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
   try {
-    render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
+    const onSelect = vi.fn();
+    const { rerender } = render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={onSelect} />);
     const dialog = await open();
     const referenceButton = await within(dialog).findByRole('button', { name: '查看有日期的建築外框參考' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -4886,6 +4888,16 @@ it.each(['pagehide', 'expiry-focus'] as const)('offers dated outlines only on ex
       dateSpy.mockReturnValue(Date.parse('2026-12-08T00:00:00Z'));
       fireEvent(window, new Event('focus'));
       expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    } else if (reason === 'uncovered-filter') {
+      const uncovered = PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
+        /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
+        !hasProvidenceHistoricalOutline(place.id))!;
+      expect(uncovered).toBeTruthy();
+      rerender(<CampusSpatialExplorer school="pu" locations={[uncovered]} selected={uncovered} onSelect={onSelect} />);
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+      expect(within(dialog).getByText('目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
     } else {
       fireEvent(window, new Event('pagehide'));
     }

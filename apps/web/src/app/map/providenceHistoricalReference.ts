@@ -16,6 +16,12 @@ const EXPECTED_REVISIONS = new Map<string, readonly [number, string, string]>([
   ['pu-siyuan', [3, '2018-04-02T09:27:17Z', '[[120.5818698,24.2269579],[120.582035,24.226969],[120.5820245,24.2270977],[120.582473,24.2271154],[120.5824888,24.2270084],[120.5828037,24.2270297],[120.5828216,24.2268103],[120.5818869,24.226747]]']],
 ]);
 
+// Share the same audited manifest with the UI so an uncovered filter never
+// offers a download that cannot display any historical outline.
+export function hasProvidenceHistoricalOutline(poiId: string): boolean {
+  return EXPECTED_REVISIONS.has(poiId);
+}
+
 export type ProvidenceHistoricalReference = {
   observedDate: string;
   expiresAt: number;

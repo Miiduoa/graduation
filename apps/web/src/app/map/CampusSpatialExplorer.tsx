@@ -20,7 +20,7 @@ import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shar
 import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
-import { isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, subscribeProvidenceReferenceAvailability, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
+import { hasProvidenceHistoricalOutline, isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, subscribeProvidenceReferenceAvailability, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import styles from './CampusSpatialExplorer.module.css';
@@ -1409,7 +1409,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
   const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
-  const referenceEligible = school === 'pu' && !model.unavailableReason && hasOutlineCandidate &&
+  const hasHistoricalOutlineCandidate = auditedWayCandidates.some((point) => hasProvidenceHistoricalOutline(point.id));
+  const referenceEligible = school === 'pu' && !model.unavailableReason && hasHistoricalOutlineCandidate &&
     !deferOutlinesForSaveData && footprintStatus === 'unavailable' && referenceWindowOpen;
   const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
   const visibleFootprints = useMemo(() => {
@@ -2058,6 +2059,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 </span>}
                 {hasOutlineCandidate && footprintStatus === 'unavailable' && <>
                   {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
+                  {referenceWindowOpen && !hasHistoricalOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
                   {referenceEligible && !historicalReference && <>
                     <button className={styles.retryFootprints} type="button" disabled={referenceState === 'loading'}
                       onClick={() => {
