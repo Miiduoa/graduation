@@ -42,11 +42,61 @@ function expandedLinks() {
 }
 
 function expandAllServices() {
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   for (const detail of menu.querySelectorAll('details')) {
     if (!detail.open) fireEvent.click(detail.querySelector('summary')!);
   }
 }
+
+it('provides one search entry and one assistant entry in the shared header', () => {
+  const { container } = render(<AppHeader />);
+  expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(screen.queryByRole('link', { name: '助理工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
+  expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
+});
+
+it('moves through visible results with arrows and returns from the first result to search', () => {
+  render(<CampusServiceMenu />);
+  const menu = screen.getByLabelText('搜尋與所有服務').closest('details')!;
+  fireEvent.click(screen.getByLabelText('搜尋與所有服務'));
+  fireEvent(menu, new Event('toggle'));
+  const field = screen.getByRole('searchbox', { name: '搜尋服務' });
+  expect(document.activeElement).toBe(field);
+  const links = expandedLinks().filter((link) => link.hasAttribute('data-service-link'));
+  fireEvent.keyDown(field, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(links[0]);
+  for (const [index, link] of links.entries()) {
+    expect(document.activeElement).toBe(link);
+    if (index < links.length - 1) fireEvent.keyDown(link, { key: 'ArrowDown' });
+  }
+  fireEvent.keyDown(links.at(-1)!, { key: 'Home' });
+  expect(document.activeElement).toBe(links[0]);
+  fireEvent.keyDown(links[0], { key: 'End' });
+  expect(document.activeElement).toBe(links.at(-1));
+  fireEvent.keyDown(links.at(-1)!, { key: 'Home' });
+  fireEvent.keyDown(links[0], { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(field);
+});
+
+it('does not consume modified or composing result-navigation keys', () => {
+  render(<CampusServiceMenu />);
+  screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
+  const link = screen.getByRole('link', { name: '課表' });
+  link.focus();
+  for (const options of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(fireEvent.keyDown(link, { key: 'ArrowDown', ...options })).toBe(true);
+    expect(document.activeElement).toBe(link);
+  }
+});
 
 const originalServices = [
   ['/announcements', '公告'],
@@ -87,7 +137,7 @@ beforeEach(() => {
 
 it('retains all existing services and search while adding a separate classroom entry', () => {
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
   for (const [href, label] of originalServices) {
     expect(
@@ -120,7 +170,7 @@ it('preserves school context without copying unrelated session or return paramet
   navigation.search =
     'school=pu&schoolId=tw-pu&campus=other-campus&returnUrl=%2Fsettings&session=other';
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
   for (const link of screen.getAllByRole('link')) {
     const target = new URL(link.getAttribute('href')!, 'https://campus.example');
@@ -173,9 +223,11 @@ it('routes the Nuni account to its courses and hides operator links during reval
 it('marks classroom children as part of the added service without selecting existing groups', () => {
   navigation.pathname = '/classroom/course/cw_11111111-1111-4111-8111-111111111111';
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.getByRole('link', { name: '課程與作業' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '課程與作業' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
   expect(screen.getByRole('link', { name: '課程與群組' }).getAttribute('aria-current')).toBeNull();
 });
 
@@ -183,7 +235,7 @@ it('marks the feedback tab instead of the general grade service and keeps campus
   navigation.pathname = '/grades';
   navigation.search = 'tab=feedback&campus=nthu';
   const view = render(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   const feedback = screen.getByRole('link', { name: '成績回饋' });
   expect(feedback.getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: /^成績$/ }).getAttribute('aria-current')).toBeNull();
@@ -209,7 +261,7 @@ it('marks the feedback tab instead of the general grade service and keeps campus
 it('keeps the nuni header and original school login around the complete shared menu', () => {
   navigation.search = 'schoolId=tw-pu';
   render(<AppHeader />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
   for (const [, label] of originalServices)
     expect(screen.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
@@ -277,7 +329,7 @@ it('does not stack the school course hash when the header 登入 link is used', 
 
 it('closes on Escape and returns keyboard focus to the service control', () => {
   render(<CampusServiceMenu />);
-  const summary = screen.getByText('所有服務').closest('summary')!;
+  const summary = screen.getByText('搜尋與所有服務').closest('summary')!;
   const menu = summary.closest('details')!;
   menu.open = true;
   const link = screen.getByRole('link', { name: '課表' });
@@ -289,7 +341,7 @@ it('closes on Escape and returns keyboard focus to the service control', () => {
 
 it('closes on outside interaction without dismissing interactions within the menu', () => {
   render(<CampusServiceMenu />);
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   menu.open = true;
   fireEvent.pointerDown(screen.getByRole('heading', { name: '學習與課務' }));
   expect(menu.open).toBe(true);
@@ -304,7 +356,7 @@ it('closes after choosing the current service and when keyboard focus leaves', (
       <button type="button">下一個控制項</button>
     </>,
   );
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   menu.open = true;
   fireEvent.click(screen.getByRole('link', { name: '校園地圖' }));
   expect(menu.open).toBe(false);
@@ -316,11 +368,11 @@ it('closes after choosing the current service and when keyboard focus leaves', (
 it('identifies a nested service without selecting a route with only a matching prefix', () => {
   navigation.pathname = '/announcements/a1';
   const { rerender } = render(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   expect(screen.getByRole('link', { name: '公告' }).getAttribute('aria-current')).toBe('page');
   navigation.pathname = '/announcements-old';
   rerender(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   expect(screen.getByRole('link', { name: '公告' }).getAttribute('aria-current')).toBeNull();
 });
 
@@ -328,7 +380,7 @@ it('marks 探索 active for campus event list and detail without replacing 社�
   navigation.pathname = '/events';
   const { rerender } = render(<AppHeader />);
   expect(screen.getByRole('link', { name: '探索' }).getAttribute('aria-current')).toBe('page');
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: '社團活動' }).getAttribute('href')).toBe('/clubs');
   navigation.pathname = '/events/talk-1';
@@ -340,12 +392,12 @@ it('marks 探索 active for campus event list and detail without replacing 社�
 it('selects only the specific account service and closes its overview link on the current page', () => {
   navigation.pathname = '/classroom/account';
   const view = render(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: '課程與作業' }).getAttribute('aria-current')).toBeNull();
   navigation.pathname = '/search';
   view.rerender(<CampusServiceMenu />);
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   menu.open = true;
   fireEvent.click(screen.getByRole('link', { name: /尋找校園服務/ }));
   expect(menu.open).toBe(false);
@@ -353,10 +405,10 @@ it('selects only the specific account service and closes its overview link on th
 
 it('closes from the touch control and restores focus to the service disclosure', () => {
   render(<CampusServiceMenu />);
-  const summary = screen.getByText('所有服務').closest('summary')!;
+  const summary = screen.getByText('搜尋與所有服務').closest('summary')!;
   const menu = summary.closest('details')!;
   menu.open = true;
-  expect(summary.getAttribute('aria-label')).toBe('所有服務');
+  expect(summary.getAttribute('aria-label')).toBe('搜尋與所有服務');
   fireEvent.click(screen.getByRole('button', { name: '關閉所有服務' }));
   expect(menu.open).toBe(false);
   expect(document.activeElement).toBe(summary);
@@ -365,7 +417,7 @@ it('closes from the touch control and restores focus to the service disclosure',
 it('finds a service in place, keeps its school context, and resets an empty filtered result', () => {
   navigation.search = 'schoolId=nthu&campus=nthu&returnUrl=%2Fsettings';
   render(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   const search = screen.getByRole('searchbox', { name: '搜尋服務' });
   fireEvent.change(search, { target: { value: '借書' } });
   expect(screen.getByRole('link', { name: '圖書館' }).getAttribute('href')).toBe(
@@ -396,7 +448,7 @@ it('opens service search with the keyboard shortcut without taking over text edi
       </dialog>
     </>,
   );
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
   expect(menu.open).toBe(false);
   screen.getByRole('dialog').removeAttribute('open');
@@ -433,7 +485,7 @@ it.each([
 it('marks the service directory as 更多 without assigning it to another section', () => {
   navigation.pathname = '/search';
   render(<AppHeader />);
-  expect(screen.getByText('所有服務').closest('summary')!.getAttribute('aria-current')).toBe(
+  expect(screen.getByText('搜尋與所有服務').closest('summary')!.getAttribute('aria-current')).toBe(
     'page',
   );
   expect(
@@ -445,7 +497,7 @@ it('marks the service directory as 更多 without assigning it to another sectio
 
 it('clears a completed search immediately before a route change can remove the disclosure', () => {
   const view = render(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
   });
@@ -453,14 +505,14 @@ it('clears a completed search immediately before a route change can remove the d
   navigation.pathname = '/library';
   window.history.replaceState({}, '', '/library');
   view.rerender(<CampusServiceMenu />);
-  screen.getByText('所有服務').closest('details')!.open = true;
+  screen.getByText('搜尋與所有服務').closest('details')!.open = true;
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe('');
   expect(screen.getByRole('link', { name: '課表' })).toBeTruthy();
 });
 
 it('reopens the directory with the same query and category after returning from a service', () => {
   const view = render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByRole('button', { name: '篩選校園生活' }));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
@@ -469,11 +521,11 @@ it('reopens the directory with the same query and category after returning from 
   navigation.pathname = '/library';
   window.history.replaceState({}, '', '/library');
   view.rerender(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
   navigation.pathname = '/map';
   window.history.replaceState({}, '', '/map');
   view.rerender(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
     '借書',
   );
@@ -497,8 +549,8 @@ it('does not reopen the directory from an off-site stored destination', () => {
     }),
   );
   render(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
-  fireEvent.click(screen.getByText('所有服務'));
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe('');
 });
 
@@ -510,7 +562,7 @@ async function dispatchToggleAfterTask(menu: HTMLDetailsElement) {
 }
 
 function restoreOpenDirectory(view: ReturnType<typeof render>) {
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
   });
@@ -525,31 +577,31 @@ function restoreOpenDirectory(view: ReturnType<typeof render>) {
 
 function expectDirectoryNotRestored() {
   const next = render(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
-  fireEvent.click(screen.getByText('所有服務'));
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe('');
   next.unmount();
 }
 
 it('keeps the snapshot when a delayed close toggle arrives after opening a service', async () => {
   const view = render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByRole('button', { name: '篩選校園生活' }));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
   });
   fireEvent.click(screen.getByRole('link', { name: '圖書館' }));
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   expect(menu.open).toBe(false);
   await dispatchToggleAfterTask(menu);
   navigation.pathname = '/library';
   window.history.replaceState({}, '', '/library');
   view.rerender(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
   navigation.pathname = '/map';
   window.history.replaceState({}, '', '/map');
   view.rerender(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
     '借書',
   );
@@ -562,7 +614,7 @@ it('keeps the snapshot when a delayed close toggle arrives after opening a servi
 it('does not forget the snapshot when a delayed toggle arrives after restoring open', async () => {
   const view = render(<CampusServiceMenu />);
   restoreOpenDirectory(view);
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   expect(menu.open).toBe(true);
   await dispatchToggleAfterTask(menu);
   expect(menu.open).toBe(true);
@@ -571,7 +623,7 @@ it('does not forget the snapshot when a delayed toggle arrives after restoring o
   );
   view.unmount();
   render(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
     '借書',
   );
@@ -584,7 +636,7 @@ it('does not close or forget when restoring open moves focus back to the page', 
       <CampusServiceMenu />
     </>,
   );
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
   });
@@ -607,7 +659,7 @@ it('does not close or forget when restoring open moves focus back to the page', 
       <CampusServiceMenu />
     </>,
   );
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   expect(menu.open).toBe(true);
   fireEvent.blur(menu, { relatedTarget: page });
   expect(menu.open).toBe(true);
@@ -616,7 +668,7 @@ it('does not close or forget when restoring open moves focus back to the page', 
   );
   view.unmount();
   render(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
     '借書',
   );
@@ -638,9 +690,9 @@ it('does not restore after clearing filters, viewing all services, or collapsing
 
   const collapsed = render(<CampusServiceMenu />);
   restoreOpenDirectory(collapsed);
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   expect(menu.open).toBe(true);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(menu.open).toBe(false);
   collapsed.unmount();
   expectDirectoryNotRestored();
@@ -658,13 +710,13 @@ it('keeps the directory usable when sessionStorage throws', () => {
   });
   try {
     render(<CampusServiceMenu />);
-    fireEvent.click(screen.getByText('所有服務'));
+    fireEvent.click(screen.getByText('搜尋與所有服務'));
     fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
       target: { value: '借書' },
     });
     expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: '圖書館' }));
-    expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
+    expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
   } finally {
     vi.restoreAllMocks();
   }
@@ -677,7 +729,7 @@ it('does not steal focus when restoring an open directory', () => {
       <CampusServiceMenu />
     </>,
   );
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
     target: { value: '借書' },
   });
@@ -701,7 +753,7 @@ it('does not steal focus when restoring an open directory', () => {
       <CampusServiceMenu />
     </>,
   );
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
     '借書',
   );
@@ -728,8 +780,9 @@ it('opens a keyboard-dismissible assistant on the current service with a login r
   const dialog = view.getByRole('dialog', { name: '校園助理' });
   expect(dialog).toBeTruthy();
   const login = await view.findByRole('link', { name: '登入後，接著詢問校園助理' });
-  expect(new URL(login.getAttribute('href')!, window.location.origin).searchParams.get('returnUrl'))
-    .toBe('/map#campus-assistant-entry');
+  expect(
+    new URL(login.getAttribute('href')!, window.location.origin).searchParams.get('returnUrl'),
+  ).toBe('/map#campus-assistant-entry');
   fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(view.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(trigger);
@@ -737,14 +790,14 @@ it('opens a keyboard-dismissible assistant on the current service with a login r
 
 it('hides readonly homework by default and restores it when enabled', () => {
   const view = render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(screen.queryByRole('link', { name: /^校方作業與教材$/ })).toBeNull();
   view.rerender(
     <SchoolLmsReadonlyProvider enabled={true}>
       <CampusServiceMenu />
     </SchoolLmsReadonlyProvider>,
   );
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(screen.getByRole('link', { name: /^校方作業與教材$/ }).getAttribute('href')).toContain(
     '/school-lms',
   );
@@ -753,7 +806,7 @@ it('hides readonly homework by default and restores it when enabled', () => {
 it('continues a filtered menu search in the directory while keeping only the campus context', () => {
   navigation.search = 'schoolId=nthu&session=old&q=old&category=account';
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByRole('button', { name: '篩選校園生活' }));
   const links = screen.getAllByRole('link').length - 1;
   expect(screen.getByRole('status').textContent).toBe(`找到 ${links} 項服務`);
@@ -777,24 +830,27 @@ it('keeps exactly five primary destinations and moves service search out of the 
   const links = Array.from(nav.querySelectorAll('a'));
   expect(links.map((link) => link.textContent)).toEqual(['今天', '探索', '課務', '交流', '我的']);
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
-    '/', '/explore', '/timetable', '/connect', '/profile',
+    '/',
+    '/explore',
+    '/timetable',
+    '/connect',
+    '/profile',
   ]);
   for (const link of links) {
     const destination = new URL(link.href);
     expect(destination.searchParams.get('schoolId')).toBe('nthu');
     expect(destination.searchParams.has('session')).toBe(false);
   }
-  const menu = screen.getByText('所有服務').closest('details')!;
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   expect(nav.contains(menu)).toBe(false);
   fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
   expect(menu.open).toBe(true);
   expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: '搜尋服務' }));
 });
 
-
 it('starts with a small set of everyday entries and exposes secondary services on request', () => {
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(expandedLinks()).toHaveLength(17);
   expect(screen.getByRole('link', { name: '刪除帳號' }).closest('details')!.open).toBe(false);
   expect(screen.getByRole('link', { name: '教材收藏' }).closest('details')!.open).toBe(false);
@@ -806,26 +862,30 @@ it('starts with a small set of everyday entries and exposes secondary services o
 
 it('does not reset a category when a nested disclosure toggles', async () => {
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByRole('button', { name: '篩選學習與課務' }));
   const summary = screen.getByLabelText('課程與作業的相關服務');
   fireEvent.click(summary);
   fireEvent.click(summary);
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  expect(screen.getByRole('button', { name: '篩選學習與課務' }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(screen.getByRole('button', { name: '篩選學習與課務' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
 });
 
 it('restores the expanded service family when returning to the menu origin', () => {
   const view = render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByLabelText('課程與作業的相關服務'));
   fireEvent.click(screen.getByRole('link', { name: '教材收藏' }));
   navigation.pathname = '/classroom/material-bookmarks';
   view.rerender(<CampusServiceMenu />);
   navigation.pathname = '/map';
   view.rerender(<CampusServiceMenu />);
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect(screen.getByRole('link', { name: '教材收藏' }).closest('details')!.open).toBe(true);
   expect(screen.getByRole('link', { name: '校園地圖' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: '教材收藏' }).getAttribute('aria-current')).toBeNull();
@@ -834,12 +894,13 @@ it('restores the expanded service family when returning to the menu origin', () 
 describe.each(directoryStorageFailures)('menu navigation with storage %s', (failure) => {
   it.each(['service link', 'directory link', 'submit'] as const)('follows the %s', (entry) => {
     render(<CampusServiceMenu />);
-    const menu = screen.getByText('所有服務').closest('details')!;
-    fireEvent.click(screen.getByText('所有服務'));
+    const menu = screen.getByText('搜尋與所有服務').closest('details')!;
+    fireEvent.click(screen.getByText('搜尋與所有服務'));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
-    const link = entry === 'service link'
-      ? screen.getByRole('link', { name: '圖書館' })
-      : screen.getByRole('link', { name: /尋找校園服務/ });
+    const link =
+      entry === 'service link'
+        ? screen.getByRole('link', { name: '圖書館' })
+        : screen.getByRole('link', { name: /尋找校園服務/ });
     const expectedPath = entry === 'service link' ? '/library' : '/search';
     const click = vi.fn();
     document.addEventListener('click', click);
@@ -867,12 +928,12 @@ it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: tru
   'keeps the open search and current history intact for modified service clicks %j',
   (modifiers) => {
     render(<CampusServiceMenu />);
-    fireEvent.click(screen.getByText('所有服務'));
+    fireEvent.click(screen.getByText('搜尋與所有服務'));
     fireEvent.click(screen.getByRole('button', { name: '篩選校園生活' }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
     const original = window.history.state;
     fireEvent.click(screen.getByRole('link', { name: '圖書館' }), modifiers);
-    expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+    expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('借書');
     expect(screen.getByRole('button', { name: '篩選校園生活' }).getAttribute('aria-pressed')).toBe(
       'true',
@@ -886,7 +947,7 @@ it.each(['cancelled', 'new-tab', 'download'])(
   'does not discard the search for a %s service link',
   (kind) => {
     render(<CampusServiceMenu />);
-    fireEvent.click(screen.getByText('所有服務'));
+    fireEvent.click(screen.getByText('搜尋與所有服務'));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
     const link = screen.getByRole('link', { name: '圖書館' });
     if (kind === 'cancelled')
@@ -894,7 +955,7 @@ it.each(['cancelled', 'new-tab', 'download'])(
     if (kind === 'new-tab') link.setAttribute('target', '_blank');
     if (kind === 'download') link.setAttribute('download', 'service.txt');
     fireEvent.click(link);
-    expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+    expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('借書');
     expect(sessionStorage.getItem('campus.directory.search.v1')).toBeNull();
   },
@@ -902,10 +963,10 @@ it.each(['cancelled', 'new-tab', 'download'])(
 
 it('keeps the search open when the full directory is opened in another tab', () => {
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
   fireEvent.click(screen.getByRole('link', { name: /尋找校園服務/ }), { metaKey: true });
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('借書');
   expect(sessionStorage.getItem('campus.directory.search.v1')).toBeNull();
 });
@@ -914,7 +975,7 @@ it('submits the explicit search with the same filters and campus, without forwar
   navigation.search = 'schoolId=pu&campus=pu&session=private&q=old';
   window.history.replaceState({}, '', `/map?${navigation.search}`);
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   fireEvent.click(screen.getByRole('button', { name: '篩選校園生活' }));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書 & 續借' } });
   const directory = screen.getByRole('link', { name: /尋找校園服務/ });
@@ -930,12 +991,12 @@ it('submits the explicit search with the same filters and campus, without forwar
     q: '借書 & 續借',
     category: 'campus',
   });
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
 });
 
 it('lets Enter choose Chinese characters before allowing an explicit full-search submission', () => {
   render(<CampusServiceMenu />);
-  fireEvent.click(screen.getByText('所有服務'));
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
   const input = screen.getByRole('searchbox');
   const form = screen.getByRole('search', { name: '搜尋校園服務' });
   const directory = screen.getByRole('link', { name: /尋找校園服務/ });
@@ -947,11 +1008,11 @@ it('lets Enter choose Chinese characters before allowing an explicit full-search
   fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: false });
   expect(document.activeElement).toBe(input);
   fireEvent.keyDown(input, { key: 'Escape', isComposing: false });
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(false);
   fireEvent.submit(form);
   expect(follow).not.toHaveBeenCalled();
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(true);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(true);
   fireEvent.compositionEnd(input);
   expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(false);
   expect(follow).not.toHaveBeenCalled();
@@ -960,5 +1021,47 @@ it('lets Enter choose Chinese characters before allowing an explicit full-search
   fireEvent.submit(form);
   expect(follow).toHaveBeenCalledTimes(1);
   expect(follow.mock.results[0].value).toBe('/search?q=%E5%9C%96%E6%9B%B8%E9%A4%A8');
-  expect(screen.getByText('所有服務').closest('details')!.open).toBe(false);
+  expect(screen.getByText('搜尋與所有服務').closest('details')!.open).toBe(false);
+});
+
+it('retains page focus when a delayed open toggle arrives after restoring the directory', async () => {
+  const view = render(
+    <>
+      <button type="button">頁面內容</button>
+      <CampusServiceMenu />
+    </>,
+  );
+  fireEvent.click(screen.getByText('搜尋與所有服務'));
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋服務' }), {
+    target: { value: '借書' },
+  });
+  fireEvent.click(screen.getByRole('link', { name: '圖書館' }));
+  navigation.pathname = '/library';
+  window.history.replaceState({}, '', '/library');
+  view.rerender(
+    <>
+      <button type="button">頁面內容</button>
+      <CampusServiceMenu />
+    </>,
+  );
+  const page = screen.getByRole('button', { name: '頁面內容' });
+  page.focus();
+  navigation.pathname = '/map';
+  window.history.replaceState({}, '', '/map');
+  view.rerender(
+    <>
+      <button type="button">頁面內容</button>
+      <CampusServiceMenu />
+    </>,
+  );
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
+  expect(document.activeElement).toBe(page);
+
+  await dispatchToggleAfterTask(menu);
+
+  expect(menu.open).toBe(true);
+  expect((screen.getByRole('searchbox', { name: '搜尋服務' }) as HTMLInputElement).value).toBe(
+    '借書',
+  );
+  expect(document.activeElement).toBe(page);
 });

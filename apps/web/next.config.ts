@@ -64,6 +64,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // CI already runs the complete tsconfig.json before Build Web. Keep the
+  // production compiler focused on app inputs without weakening those checks.
+  typescript: {
+    tsconfigPath: process.env.NODE_ENV === 'production' ? 'tsconfig.build.json' : 'tsconfig.json',
+  },
   poweredByHeader: false,
   agentRules: false,
   // 4B 只在瀏覽器以 Transformers.js 下載並推論。Next 已預設把

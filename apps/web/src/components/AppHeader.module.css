@@ -3,9 +3,9 @@
   position: relative;
   z-index: 30;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(120px, 200px) auto;
+  grid-template-columns: auto minmax(100px, 180px) minmax(180px, 1fr) auto;
   grid-template-areas:
-    'brand . campus account'
+    'brand campus search account'
     'navigation navigation navigation navigation';
   align-items: center;
   column-gap: 20px;
@@ -150,6 +150,14 @@
   max-width: 200px;
 }
 
+.serviceSearch {
+  grid-area: search;
+  min-width: 0;
+  width: 100%;
+  max-width: 420px;
+  justify-self: center;
+}
+
 .account {
   grid-area: account;
   display: flex;
@@ -219,6 +227,10 @@
 }
 
 .account > [role='status'] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 64px;
   max-width: 82px;
   margin-inline-start: 4px;
   color: var(--muted);
@@ -483,15 +495,14 @@
     gap: 24px;
   }
 
-  .voiceTrigger > span,
-  .quickSearch > span {
+  .voiceTrigger > span {
     display: none;
   }
 }
 
 @media (max-width: 940px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) minmax(100px, 200px) auto;
+    grid-template-columns: auto minmax(100px, 1fr) minmax(140px, 1fr) auto;
     padding-inline: 24px;
     column-gap: 14px;
   }
@@ -503,8 +514,8 @@
 
 @media (max-width: 760px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand campus account';
+    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-areas: 'brand campus search account';
     column-gap: 8px;
     row-gap: 0;
     min-height: calc(64px + env(safe-area-inset-top, 0px));
@@ -519,6 +530,10 @@
   .campus {
     justify-self: start;
     width: 100%;
+  }
+
+  .serviceSearch {
+    width: 44px;
   }
 
   .campus > details > div {
@@ -637,15 +652,16 @@
 
 @media (max-width: 360px) {
   .header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'brand campus campus'
-      'account account account';
+      'search account account';
     row-gap: 6px;
   }
 
   .header:has(.campus:empty) {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: 'brand account';
+    grid-template-columns: auto 44px minmax(0, 1fr);
+    grid-template-areas: 'brand search account';
   }
 
   .campus:empty {
@@ -669,10 +685,10 @@
 
 @media screen and (min-width: 1140px) {
   :global([data-workspace-shell='true']) > .header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'campus account';
-    min-height: 84px;
-    padding-block: 18px;
+    grid-template-columns: minmax(120px, 180px) minmax(180px, 1fr) auto;
+    grid-template-areas: 'campus search account';
+    min-height: 80px;
+    padding-block: 16px;
     row-gap: 0;
   }
 
@@ -689,12 +705,12 @@
 
   :global([data-workspace-shell='true']) > .header .nav {
     position: fixed;
-    inset: 96px auto 208px 0;
+    inset: 104px auto 156px 0;
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 6px;
+    gap: 8px;
     width: var(--workspace-navigation-width);
     padding: 0 16px 16px;
     overflow-y: auto;
@@ -717,14 +733,16 @@
     flex-shrink: 0;
     justify-content: flex-start;
     gap: 12px;
-    min-height: 48px;
+    min-height: 50px;
     padding: 12px;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 10px;
     font-size: var(--font-body-size);
     white-space: normal;
     overflow-wrap: anywhere;
-    transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+    transition:
+      color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out);
   }
 
   :global([data-workspace-shell='true']) > .header .nav > a > svg {
@@ -742,9 +760,9 @@
   }
 
   :global([data-workspace-shell='true']) > .header .nav > a[aria-current='page'] {
-    color: var(--text);
-    background: var(--surface);
-    border-color: var(--border);
+    color: var(--brand);
+    background: var(--accent-soft);
+    border-color: transparent;
     font-weight: 650;
   }
 
@@ -784,10 +802,10 @@
   }
 
   :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
-    margin-inline-end: 8px;
+    margin-inline-end: 4px;
     padding-inline: 14px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     color: var(--text);
     background: var(--surface);
   }
