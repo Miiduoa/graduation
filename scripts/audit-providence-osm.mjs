@@ -1,5 +1,6 @@
 // Offline only. Run from any directory after pnpm install:
 // node scripts/audit-providence-osm.mjs /path/to/saved-full.json > audit.json
+// node scripts/audit-providence-osm.mjs --way-ids > providence-way-ids.txt
 // The report is NOT a production snapshot or evidence of source authenticity.
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
@@ -62,9 +63,16 @@ export function buildAuditReport(input, parser, candidateWayIds) {
   };
 }
 
-async function main(args) {
-  if (args.length !== 1) throw new Error('Usage: node scripts/audit-providence-osm.mjs <saved-full.json>');
-  const input = await readSavedExport(args[0]);
+export function formatOsmiumWayIds(ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 128 ||
+      ids.some((id) => !Number.isSafeInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
+    throw new Error('Invalid Providence OSM way whitelist.');
+  }
+  return ids.map((id) => `w${id}\n`).join('');
+}
+
+async function loadValidator() {
+
   // Reuse the actual application validator, not a second geometry implementation.
   // esbuild is already a root devDependency; this bundles locally without network access.
   const { build } = await import('esbuild');
@@ -78,7 +86,18 @@ async function main(args) {
     write: false,
   });
   const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64');
-  const { parseProvidenceOsmFullWayExport, PROVIDENCE_OSM_BUILDING_WAY_IDS } = await import(moduleUrl);
+  return import(moduleUrl);
+}
+
+async function main(args) {
+  if (args.length !== 1) throw new Error('Usage: node scripts/audit-providence-osm.mjs <saved-full.json | --way-ids>');
+  if (args[0] === '--way-ids') {
+    const { PROVIDENCE_OSM_BUILDING_WAY_IDS } = await loadValidator();
+    process.stdout.write(formatOsmiumWayIds(PROVIDENCE_OSM_BUILDING_WAY_IDS));
+    return;
+  }
+  const input = await readSavedExport(args[0]);
+  const { parseProvidenceOsmFullWayExport, PROVIDENCE_OSM_BUILDING_WAY_IDS } = await loadValidator();
   const report = buildAuditReport(input, parseProvidenceOsmFullWayExport, PROVIDENCE_OSM_BUILDING_WAY_IDS);
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   if (!report.acceptedCount) process.exitCode = 2;
