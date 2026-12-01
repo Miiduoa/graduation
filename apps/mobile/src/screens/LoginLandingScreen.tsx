@@ -74,8 +74,6 @@ export default function LoginLandingScreen() {
         : auth.error
           ? '查看登入問題'
           : '登入或建立帳號';
-  // Do not displace an existing session or a pending platform recovery with school setup.
-  const schoolFirst = schoolEntry && !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   const schoolSignIn = (
     <Pressable
       testID="school-login-start"
@@ -89,6 +87,12 @@ export default function LoginLandingScreen() {
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
+  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  // Keep the active account or its recovery first until the platform confirms a guest.
+  const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
+  const workspaceFirst = guest && hasWorkspace;
+  const portalFirst = guest && !hasWorkspace && !!tronClassEntry;
+  const schoolFirst = guest && schoolEntry && !workspaceFirst && !portalFirst;
   const tronClassOpenId = useRef(0);
   const [tronClassOpenFailed, setTronClassOpenFailed] = useState(false);
   useLayoutEffect(() => {
@@ -133,6 +137,46 @@ export default function LoginLandingScreen() {
     ] as const
   ).filter(([route]) => platformReady || !guestCampusServices.some((service) => service.route === route));
 
+  const workspaceAction = hasWorkspace && (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => workspaceFirst
+          ? [s.primaryButton, pressed && s.primaryButtonPressed]
+          : [s.secondaryAction, pressed && s.rowPressed]}
+        onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+      >
+        <Text style={workspaceFirst ? s.primaryButtonText : s.secondaryActionText}>在 nuni 連接靜宜玩課雲</Text>
+      </Pressable>
+      <Text style={s.note}>
+        {workspaceFirst
+          ? '先登入 nuni，再連接自己的靜宜帳號，即可查看課程、作業、公告與教材。'
+          : '連接自己的靜宜帳號，即可在 App 查看課程、作業、公告與教材。'}
+      </Text>
+    </>
+  );
+  const portalAction = tronClassEntry && (
+    <>
+      <Pressable
+        testID="school-tronclass-open"
+        accessibilityRole="link"
+        accessibilityLabel={`開啟學校官方 ${tronClassEntry.label}`}
+        style={({ pressed }) => portalFirst
+          ? [s.primaryButton, pressed && s.primaryButtonPressed]
+          : [s.secondaryAction, pressed && s.rowPressed]}
+        onPress={() => void openTronClass()}
+      >
+        <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
+      </Pressable>
+      <Text style={s.note}>在校方網站登入即可查看自己的課程。這個入口不會同步資料到 nuni，也不會綁定 Google 帳號。</Text>
+      {tronClassOpenFailed && (
+        <Text accessibilityRole="alert" style={s.note} testID="school-tronclass-open-failed">
+          無法開啟學校網站，請稍後再試。
+        </Text>
+      )}
+    </>
+  );
+  const primaryTronClassAction = workspaceFirst ? workspaceAction : portalFirst && portalAction;
   const schoolPanel = hasSchool ? (
     <View style={s.flatSection}>
       <Text accessibilityRole="header" style={s.sectionTitle}>
@@ -158,39 +202,8 @@ export default function LoginLandingScreen() {
         </Pressable>
       ) : null}
       {schoolEntry && !schoolFirst ? schoolSignIn : null}
-      {catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled() ? (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-            onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
-          >
-            <Text style={s.secondaryActionText}>在 nuni 連接靜宜玩課雲</Text>
-          </Pressable>
-          <Text style={s.note}>驗證你的靜宜帳號後，可在 App 查看自己的課程、作業、公告與教材。</Text>
-        </>
-      ) : null}
-      {tronClassEntry ? (
-        <>
-          <Pressable
-            testID="school-tronclass-open"
-            accessibilityRole="link"
-            accessibilityLabel={`開啟學校官方 ${tronClassEntry.label}`}
-            style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
-            onPress={() => void openTronClass()}
-          >
-            <Text style={s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
-          </Pressable>
-          <Text style={s.note}>
-            在校方網站登入即可查看自己的課程。這個入口不會同步資料到 nuni，也不會綁定 Google 帳號。
-          </Text>
-          {tronClassOpenFailed ? (
-            <Text accessibilityRole="alert" style={s.note} testID="school-tronclass-open-failed">
-              無法開啟學校網站，請稍後再試。
-            </Text>
-          ) : null}
-        </>
-      ) : null}
+      {!workspaceFirst && workspaceAction}
+      {!portalFirst && portalAction}
       <SchoolPortalImportEntry
         onOpenRecords={(kind) => safeNavigate(navigation, 'PersonalImport', { kind })}
       />
@@ -285,15 +298,17 @@ export default function LoginLandingScreen() {
           <Text accessibilityRole="header" style={s.heading}>
             {platformReady ? '我的校園' : '校園服務'}
           </Text>
-          <Text style={s.lead}>
-            {platformReady
-              ? '查看課表、處理作業或追蹤訂單。'
-              : schoolFirst
-                ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
-                : hasSchool
-                ? '校園公開資訊免登入。'
-                : '免登入。先選服務，再選擇要瀏覽的學校。'}
-          </Text>
+          {primaryTronClassAction || (
+            <Text style={s.lead}>
+              {platformReady
+                ? '查看課表、處理作業或追蹤訂單。'
+                : schoolFirst
+                  ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
+                  : hasSchool
+                    ? '校園公開資訊免登入。'
+                    : '免登入。先選服務，再選擇要瀏覽的學校。'}
+            </Text>
+          )}
           <WorkspaceStart navigation={navigation}
             scope={JSON.stringify([auth.session?.platformAccountId, auth.session?.context, auth.pendingLogout, auth.error, school.id, selectionReady])}
             assistantRoute={platformReady ? 'NuniTimetableAssistant' : 'AIChat'} />
