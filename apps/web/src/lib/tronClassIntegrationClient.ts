@@ -249,6 +249,9 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
     )
       return invalidResponse();
     const snapshot = value as TronClassSnapshot;
+    if (input.revision !== undefined && snapshot.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409);
+    }
     const courses = new Set(snapshot.courses.map((course) => course.id));
     const homework = new Set(snapshot.homework.map((row) => `${row.courseId}:${row.id}`));
     // Match native: partial sync may report missing courses as errors, but

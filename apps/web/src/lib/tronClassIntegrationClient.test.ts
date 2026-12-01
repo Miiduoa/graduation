@@ -100,6 +100,34 @@ describe('TronClass client response boundary', () => {
     partial: false,
   };
 
+  it.each([undefined, 101])('rejects an HTTP success from another binding for sync course %s', async (courseId) => {
+    const returned = { ...snapshot, revision: 'b'.repeat(32) };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.sync(courseId, undefined, snapshot.revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      action: 'sync', ...(courseId === undefined ? {} : { courseId }), revision: snapshot.revision,
+    });
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('X-Campus-Session')).toBe('context-a');
+  });
+
+  it.each([undefined, 101])('accepts the exact requested binding for sync course %s', async (courseId) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(snapshot)));
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync(courseId, undefined, snapshot.revision)).resolves.toEqual(snapshot);
+  });
+
+  it('preserves the existing sync contract when the caller does not provide a binding revision', async () => {
+    const returned = { ...snapshot, revision: 'b'.repeat(32) };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' }).sync()).resolves.toEqual(returned);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'sync' });
+  });
+
   it.each([
     { courses: [...snapshot.courses, ...snapshot.courses] },
     { homework: [...snapshot.homework, ...snapshot.homework] },
