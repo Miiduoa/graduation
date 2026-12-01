@@ -1,10 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator } from 'react-native';
+import type { RouteProp } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { useGuestCampusHandoff } from '../app/guestCampusHandoff';
-import { guestCampusServices } from './guestCampusServices';
+import { schoolRouteTitle } from './guestCampusServices';
 import LoginLandingScreen from './LoginLandingScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
@@ -32,7 +32,6 @@ import { useNuniSession } from '../state/nuniSession';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSchool } from '../state/school';
-import { theme } from '../ui/theme';
 import { useThemeMode } from '../state/theme';
 
 const Stack = createNativeStackNavigator<PreAuthStackParamList, undefined>();
@@ -42,38 +41,25 @@ function PublicCareerScreen(props: ServiceScreenProps) {
   return <CareerScreen navigation={props.navigation} />;
 }
 
-function PublicSchoolRoute({ children, route, onCancel, onHome }: {
+function PublicSchoolRoute({ children, route, onCancel }: {
   children: React.ReactNode;
-  route: keyof PreAuthStackParamList;
+  route: RouteProp<PreAuthStackParamList>;
   onCancel: () => void;
-  onHome: () => void;
 }) {
   const { school, selectionReady } = useSchool();
   const handoff = useGuestCampusHandoff();
-  const service = guestCampusServices.find((item) => item.route === route);
   // When the canonical scope did not remount navigation, this route already resumed in place.
-  React.useEffect(() => { if (school.id && service) handoff?.clear(); }, [school.id, service, handoff]);
+  React.useEffect(() => { if (school.id) handoff?.clear(); }, [school.id, handoff]);
   if (selectionReady === false) return <ActivityIndicator accessibilityLabel="正在讀取選校設定" />;
   if (school.id) return <>{children}</>;
-  if (service) {
-    return <SchoolBrowsingControl destination={{
-      title: service.title,
-      onChoose: (schoolId) => handoff?.remember({ route: service.route, schoolId }),
-      onCancel: () => { handoff?.clear(); onCancel(); },
-    }} />;
-  }
-  return (
-    <SafeAreaView style={{ flex: 1, padding: 20, backgroundColor: theme.colors.bg }}>
-      <View style={{ gap: 14 }}>
-        <Text accessibilityRole="header" style={{ color: theme.colors.text, fontSize: 22, fontWeight: '700' }}>
-          先選擇要瀏覽的學校
-        </Text>
-        <Text style={{ color: theme.colors.muted }}>選校後會開啟你剛才要看的頁面。</Text>
-        <SchoolBrowsingControl />
-        <AIButton label="返回首頁" variant="ghost" onPress={onHome} />
-      </View>
-    </SafeAreaView>
-  );
+  return <SchoolBrowsingControl destination={{
+    title: schoolRouteTitle(route.name),
+    onChoose: (schoolId) => handoff?.remember({
+      route: { name: route.name, params: route.params },
+      schoolId,
+    }),
+    onCancel: () => { handoff?.clear(); onCancel(); },
+  }} />;
 }
 
 /**
@@ -91,9 +77,8 @@ export function PreAuthStack() {
       screenLayout={({ children, route, navigation }) =>
         route.name === 'LoginLanding' || route.name === 'Explore' || route.name === 'AIChat' || route.name === 'NuniWorkspace' || route.name === 'TronClassWorkspace' || route.name === 'OralExamDemo' ? <>{children}</> : (
           <PublicSchoolRoute
-            route={route.name}
+            route={route}
             onCancel={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('LoginLanding')}
-            onHome={() => navigation.navigate('LoginLanding')}
           >{children}</PublicSchoolRoute>
         )
       }

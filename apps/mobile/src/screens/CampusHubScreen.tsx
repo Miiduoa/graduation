@@ -221,16 +221,21 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
 ];
 
 type Navigation = Parameters<typeof safeNavigate>[0];
-export function CampusHubScreen({ navigation }: { navigation?: Navigation }) {
+type DirectoryProps = { navigation?: Navigation; route?: { params?: { query?: string; schoolId?: string } } };
+
+export function CampusHubScreen({ navigation, route }: DirectoryProps) {
   const { school } = useSchool();
-  return <CampusDirectory key={school.id} schoolId={school.id} navigation={navigation} />;
+  const params = route?.params;
+  const initialQuery = params?.schoolId === school.id && typeof params.query === 'string'
+    ? params.query.slice(0, 120) : '';
+  return <CampusDirectory key={JSON.stringify([school.id, initialQuery])} schoolId={school.id} initialQuery={initialQuery} navigation={navigation} />;
 }
 
-function CampusDirectory({ schoolId, navigation }: { schoolId: string; navigation?: Navigation }) {
+function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: string; initialQuery: string; navigation?: Navigation }) {
   const s = useThemeStyleSheet(createStyles);
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale >= 1.2 || width < 320;
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [searchFocused, setSearchFocused] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const keyword = query.normalize('NFKC').trim().toLowerCase();

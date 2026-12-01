@@ -6,13 +6,25 @@ import React, {
   useRef,
   type ReactNode,
 } from 'react';
-import type { GuestCampusService } from '../screens/guestCampusServices';
+import type { RouteProp } from '@react-navigation/native';
+import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 
-type Destination = { route: GuestCampusService; schoolId: string };
+type Destination = { route: Pick<RouteProp<PreAuthStackParamList>, 'name' | 'params'>; schoolId: string };
 
-function createHandoff(isCurrent: () => boolean) {
+function createHandoff(isCurrent: () => boolean, lastInitialURL: { current: string | null }) {
   let pending: Destination | null = null;
   return {
+    initialURL(url: string | null) {
+      if (!isCurrent()) return url;
+      // The OS may keep reporting the original launch URL across navigator remounts.
+      // A different incoming link still takes priority over the campus selection.
+      if (pending && url) {
+        if (url === lastInitialURL.current) return null;
+        pending = null;
+      }
+      lastInitialURL.current = url;
+      return url;
+    },
     remember(destination: Destination) {
       if (isCurrent()) pending = destination;
     },
@@ -46,8 +58,9 @@ export function GuestCampusHandoffProvider({
 }) {
   const generation = useMemo(() => ({ identity, enabled }), [identity, enabled]);
   const active = useRef<typeof generation | null>(null);
+  const lastInitialURL = useRef<string | null>(null);
   const handoff = useMemo(
-    () => (generation.enabled ? createHandoff(() => active.current === generation) : null),
+    () => (generation.enabled ? createHandoff(() => active.current === generation, lastInitialURL) : null),
     [generation],
   );
   useLayoutEffect(() => {
