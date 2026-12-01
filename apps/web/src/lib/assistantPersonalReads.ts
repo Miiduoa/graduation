@@ -11,12 +11,13 @@ import { courseScope } from '@campus/shared/src/courseAccess';
 import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
 import { loadNuniStudyAgenda, sortStudyTasks, studyTaskStatus } from '@campus/shared/src/nuniStudyAgenda';
+import { isTodayPriorityQuestion } from '@campus/shared/src/todayPriorityQuestion';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { browserRequest } from '@/features/nuni/Session';
 import { readPersonalImports, type PersonalImportScope } from './personalImports';
 import { readPersonalTimetableOnDevice } from './timetable/store';
 import type { LocalAssistantResult } from './assistantLocalActions';
-import { parseAssistantCourseworkTargets } from './assistantCoursework';
+import { assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
 import { assistantTodayPriority } from './assistantTodayPriority';
 
 type ReadIntent = {
@@ -37,7 +38,7 @@ const clean = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, 
 export function personalAssistantReadIntent(question: string, now = new Date()): ReadIntent | null {
   if (question.length > 500 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question) || !Number.isFinite(now.getTime())) return null;
   const text = question.normalize('NFKC').trim();
-  if (/^(?:請問)?我?(?:今天|今日|現在)我?(?:應該|該|要)?(?:優先|先)?(?:做|處理)(?:什麼|哪件事)[?。!]?$/u.test(text)) {
+  if (isTodayPriorityQuestion(question)) {
     const today = classDate(now);
     return { kind: 'today-priority', from: today, to: today, next: false, current: false, submitted: false };
   }
@@ -197,7 +198,8 @@ export async function answerAssistantPersonalQuestion(
           task.dueAt && Date.parse(task.dueAt) > now.getTime())
         .map((task) => ({ workspaceId: task.courseId, taskId: task.id, kind: task.kind,
           title: clean(task.title), courseTitle: clean(task.courseTitle), dueAt: task.dueAt })));
-      return { ...result(lines.join('\n'), ['classroom']), courseworkTargets };
+      return { ...result(lines.join('\n'), ['classroom']), courseworkTargets,
+        sourceCoursework: tasks.length === 1 ? assistantCourseworkSource(tasks[0]) : undefined };
     } catch (error) {
       assertActive();
       if (sessionFailure(error)) throw new Error('登入狀態已變更，請重新登入後再查詢。');

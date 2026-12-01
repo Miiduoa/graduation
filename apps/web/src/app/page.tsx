@@ -309,7 +309,8 @@ export default function HomePage() {
         tasks={rows.nuni?.data?.tasks ?? []}
         now={now}
         loading={!rows.nuni || rows.nuni.loading}
-        error={rows.nuni?.error || rows.nuni?.data?.tasksError || ''}
+        error={rows.nuni?.error}
+        partialError={rows.nuni?.data?.tasksError || undefined}
         onRetry={() => void readSource('nuni', generation.current)}
       />
     ) : null;
