@@ -4,6 +4,7 @@
 // The report is NOT a production snapshot or evidence of source authenticity.
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -11,7 +12,10 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 export async function readSavedExport(filename) {
-  const file = await open(filename, 'r');
+  // Opening a FIFO for reading can block before fstat gets a chance to reject it.
+  // On platforms with O_NONBLOCK, open without waiting for a writer, then verify
+  // the actual descriptor (not a racy path-level stat). Regular files are unchanged.
+  const file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > MAX_BYTES) {
