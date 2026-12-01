@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { PreAuthStack } from '../screens/PreAuthStack';
 import { Text } from 'react-native';
@@ -776,7 +776,8 @@ test('a guest opens exploration before selecting a school and can return to the 
     </NavigationContainer>,
   );
   fireEvent.press(await view.findByLabelText('探索更多 nuni 用法'));
-  await view.findByTestId('explore-screen');
+  const explore = await view.findByTestId('explore-screen');
+  expect(within(explore).queryByRole('header', { name: '探索' })).toBeNull();
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
   expect(view.getByRole('button', { name: '開啟圖書館' })).toBeTruthy();
   expect(view.getByRole('header', { name: '探索' })).toBeTruthy();

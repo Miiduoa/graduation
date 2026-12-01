@@ -90,7 +90,9 @@ export function PreAuthStack() {
         component={LoginLandingScreen}
         options={{ headerShown: false }}
       />
-      <Stack.Screen name="Explore" component={ExploreScreen} options={{ title: '探索' }} />
+      <Stack.Screen name="Explore" options={{ title: '探索' }}>
+        {(props) => <ExploreScreen {...props} nativeHeaderShown />}
+      </Stack.Screen>
       <Stack.Screen name="AIChat" getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
         options={{ title: '校園助理', headerShown: false }} />
       <Stack.Screen name="Map" component={GoogleMapsLikeScreen} options={{ headerShown: false }} />
