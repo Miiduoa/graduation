@@ -73,6 +73,8 @@ def convert(raw):
                     raise ValueError('Unexpected way child')
             if not 4 <= len(refs) <= 161:
                 raise ValueError('Unsupported way vertex count')
+            if refs[0] != refs[-1] or len(set(refs[:-1])) != len(refs) - 1:
+                raise ValueError('Expected a closed way with distinct vertex IDs')
             references.update(refs)
             obj.update(nodes=refs, tags=tags)
             if item.get('version') is not None:
