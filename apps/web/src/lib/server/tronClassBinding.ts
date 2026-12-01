@@ -280,10 +280,14 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       !platformClosure.isTronClassPlatformClosureSchedulerReady()) {
       await wait(platformClosure.waitForTronClassPlatformClosureFirstBatch);
     }
+    const closureCaughtUp = platformClosure &&
+      platformClosure.readTronClassPlatformClosureConfig(process.env) !== null
+      ? await wait(platformClosure.ensureTronClassPlatformClosureCatchUp)
+      : true;
     check();
     const closureReady = () => platformClosure === null ||
       (platformClosure.readTronClassPlatformClosureConfig(process.env) !== null &&
-        platformClosure.isTronClassPlatformClosureSchedulerReady());
+        platformClosure.isTronClassPlatformClosureSchedulerReady() && closureCaughtUp);
     assertRetentionEnabled(isTronClassRetentionSchedulerReady(), closureReady());
     const encryptionKey = key();
     const db = await wait(getStore);

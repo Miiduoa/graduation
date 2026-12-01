@@ -12,26 +12,25 @@ import { sanitizeInternalPath } from './navigation';
 export const TIMETABLE_COURSE_WORK_LABEL = '作業與教材';
 export const TIMETABLE_COURSE_WORK_FALLBACK = '/classroom';
 
+export function todayClassFromMeeting(entry: PersonalTodayEntry): TodayClass {
+  return {
+    // A moved meeting and a regular meeting can share a course row and a day.
+    id: JSON.stringify([entry.row.id, entry.originalDate, entry.startAt, entry.endAt]),
+    title: entry.row.title,
+    location: entry.row.location?.trim() || '',
+    startAt: entry.startAt,
+    endAt: entry.endAt,
+    // Only trust explicit linkedCourseId; never guess by course title.
+    courseId: entry.row.linkedCourseId?.trim() || undefined,
+  };
+}
+
 export function todayClassesFromSchedule(
   entries: readonly PersonalTodayEntry[],
   now: Date,
 ): TodayClass[] {
   void now;
-  return entries.flatMap((entry) => {
-    const { startAt, endAt } = entry;
-    const linked = entry.row.linkedCourseId?.trim();
-    return [
-      {
-        id: entry.row.id,
-        title: entry.row.title,
-        location: entry.row.location?.trim() || '',
-        startAt,
-        endAt,
-        // Only trust explicit linkedCourseId; never guess by course title.
-        courseId: linked || undefined,
-      },
-    ];
-  });
+  return entries.map(todayClassFromMeeting);
 }
 
 export function todayTodosFromHomeTasks(tasks: readonly HomeTask[]): TodayTodo[] {
