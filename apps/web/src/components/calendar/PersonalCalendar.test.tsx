@@ -653,7 +653,7 @@ it.each(['nuni', 'lms'])('單一 %s 來源未連線時可重試，避免誤報�
   expect(dues.queryByRole('alert')).toBeNull();
 });
 
-it.each([{ tasksUnconfirmed: true }, { tasksError: '部分課業紀錄暫時讀不到' }])(
+it.each([{ tasksUnconfirmed: true as const }, { tasksError: '部分課業紀錄暫時讀不到' }])(
   'LMS 回報快取或部分讀取時，提醒重試以確認期限 (%o)', async (incomplete) => {
     context.user = { uid: 'alice' };
     context.loadHomeData.mockResolvedValueOnce({
