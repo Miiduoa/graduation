@@ -14,6 +14,7 @@ import Constants from 'expo-constants';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { getAuthInstance } from '../src/firebase';
 import { waitForSchoolSessionReady } from '../src/app/SchoolSessionBoundary';
+import { createMaestroLoginAttempt, maestroLoginErrorMessage } from './loginAttempt';
 import {
   assertMaestroEmulatorConfig,
   MAESTRO_STUDENT_EMAIL,
@@ -59,6 +60,7 @@ function MaestroHarness() {
   const [passwordGeneration, setPasswordGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const attempt = useRef(createMaestroLoginAttempt()).current;
   // This component is registered only by index.maestro.ts. Keep the control
   // off the navigation header so iOS BackButton stays tappable. Production
   // index.ts never imports this file, and campus://maestro/sign-in cannot open it.
@@ -81,42 +83,44 @@ function MaestroHarness() {
   };
 
   const login = async () => {
-    Keyboard.dismiss();
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      // iOS XCTest typeText can fill a secure field without onChangeText.
-      // Read the native event value so login does not submit an empty password.
-      if (emailValue.current !== MAESTRO_STUDENT_EMAIL) throw new Error('Not the seeded fixture');
-      const auth = getAuthInstance();
-      if (auth.app.options.projectId !== 'demo-campus-one' ||
-          auth.emulatorConfig?.host !== '127.0.0.1' || auth.emulatorConfig.port !== 19291) {
-        throw new Error('Auth is not connected to the configured local emulator');
-      }
-      const result = await signInWithEmailAndPassword(auth, emailValue.current, passwordValue.current);
-      if (result.user.uid !== MAESTRO_STUDENT_UID) {
-        await signOut(auth);
-        throw new Error('Unexpected fixture identity');
-      }
-      await result.user.getIdToken(true);
-      // Closing the overlay before the school session is mounted leaves the
-      // guest landing on screen. Maestro then waits for tab-Today on the
-      // public shell even though Firebase Auth already succeeded.
-      if (!(await waitForSchoolSessionReady(SCHOOL_SESSION_READY_TIMEOUT_MS))) {
-        throw new Error('School session did not become ready');
-      }
-      setPasswordField('');
-      setVisible(false);
-    } catch {
-      // Do not include credentials, tokens, or backend responses in screenshots.
-      // Remount an empty field so a retry cannot submit leftover native text.
-      // iOS places the caret on a hyphen boundary, so backspace-only erase
-      // left "-password" after the next typed fixture.
-      setPasswordField('');
-      setPasswordGeneration((generation) => generation + 1);
-      setError('模擬器登入失敗，請確認測試帳號與密碼');
-    } finally { setBusy(false); }
+    await attempt({
+      onStart: () => {
+        Keyboard.dismiss();
+        setBusy(true);
+        setError('');
+      },
+      authenticate: async () => {
+        // iOS XCTest typeText can fill a field without onChangeText.
+        // Read the native event value so login does not submit an empty password.
+        if (emailValue.current !== MAESTRO_STUDENT_EMAIL) throw new Error('Not the seeded fixture');
+        const auth = getAuthInstance();
+        if (auth.app.options.projectId !== 'demo-campus-one' ||
+            auth.emulatorConfig?.host !== '127.0.0.1' || auth.emulatorConfig.port !== 19291) {
+          throw new Error('Auth is not connected to the configured local emulator');
+        }
+        const result = await signInWithEmailAndPassword(auth, emailValue.current, passwordValue.current);
+        if (result.user.uid !== MAESTRO_STUDENT_UID) {
+          await signOut(auth);
+          throw new Error('Unexpected fixture identity');
+        }
+        return result.user;
+      },
+      refreshToken: (user) => user.getIdToken(true),
+      // Keep the overlay until the real authenticated school shell is ready.
+      waitForSchoolSession: () => waitForSchoolSessionReady(SCHOOL_SESSION_READY_TIMEOUT_MS),
+      onResult: (result) => {
+        setPasswordField('');
+        if (result.status === 'ready') {
+          setVisible(false);
+        } else {
+          // Remount an empty native field so retry cannot submit leftover text.
+          // Only fixed stage labels are visible; never log credentials or tokens.
+          setPasswordGeneration((generation) => generation + 1);
+          setError(maestroLoginErrorMessage(result.stage));
+        }
+      },
+      onFinish: () => setBusy(false),
+    });
   };
 
   return <>
