@@ -571,13 +571,16 @@ it('finds compact Chinese building and floor queries without inferring classroom
     ['甲棟3F', 'third'], ['甲棟１３樓', 'thirteenth'], ['乙棟地下1樓', 'basement'],
     ['乙棟Ｂ１Ｆ', 'basement'], ['A304F', 'room'],
     ['甲棟3 F', 'third'], ['乙棟地下 1 樓', 'basement'], ['乙棟 B 1 F', 'basement'],
+    ['甲棟，3F', 'third'], ['甲棟、１３ 樓', 'thirteenth'],
+    ['乙棟，地下 1 樓', 'basement'], ['乙棟、B 1 F', 'basement'],
   ]) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
     expect(picker.value).toBe('');
     expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
   }
-  for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F']) {
+  for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F',
+    '丙棟，3F', '甲棟，3F101', '甲棟，1 3 F', '甲棟，3F 13F', 'A,304F']) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
   }
