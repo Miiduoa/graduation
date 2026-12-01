@@ -693,14 +693,21 @@ async def check_unsigned_login_entry(page):
     assert parse_qs(action.query) == {'returnUrl': ['/']}
     await check_primary_navigation(page, None)
 
+    courses = page.get_by_role('region', name='我的學校課程', exact=True)
+    picker = courses.get_by_role('combobox', name='選擇學校', exact=True)
+    await expect(picker).to_be_visible()
+    await expect(picker).to_have_value('pu')
+    await expect(courses.get_by_role('link', name=re.compile('玩課雲'))).to_have_attribute(
+        'href', 'https://tronclass.pu.edu.tw/'
+    )
+
     school = page.locator('details[aria-label="學校帳號登入"]')
     school_summary = school.locator(':scope > summary')
     await expect(school).to_have_js_property('open', False)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).not_to_be_visible()
     await school_summary.focus()
     await school_summary.press('Enter')
     await expect(school).to_have_js_property('open', True)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).to_have_value('pu')
+    await expect(page.get_by_role('combobox', name='選擇學校', exact=True)).to_have_count(1)
     await expect(school.get_by_role('status')).to_contain_text('此校園尚未開放學號直接登入。')
     # The fixture does not enable school authentication. Opening help must not
     # manufacture a usable credential form or suggest Google grants school access.
