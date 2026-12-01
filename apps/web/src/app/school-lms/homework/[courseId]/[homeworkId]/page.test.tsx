@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HomeworkDetailPage from './LmsPageClient';
 import { AcademicConnectionError } from '@/lib/academicClient';
@@ -25,7 +25,7 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/school-lms/homework/10001/20001',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({ courseId: '10001', homeworkId: '20001' }),
 }));
 vi.mock('@/lib/tronClassLms', () => ({
@@ -55,6 +55,7 @@ function snapshot(): LmsReadonlySnapshot {
 
 beforeEach(() => {
   context.uid = 'one'; context.schoolId = 'pu'; context.authLoading = false;
+  window.history.replaceState(null, '', '/school-lms/homework/10001/20001?campus=pu');
   vi.mocked(loadTronClassLms).mockReset().mockResolvedValue(snapshot());
 });
 afterEach(() => {
@@ -127,4 +128,64 @@ it('removes private homework immediately on an account change and a round trip b
   view.rerender(<HomeworkDetailPage />);
   expect(screen.queryByText('請上傳提案 PDF')).toBeNull();
   expect(screen.getByText('正在讀取作業說明…')).toBeTruthy();
+});
+
+it('returns to the original filtered homework tab from a copied detail link', async () => {
+  window.history.replaceState(null, '', '/school-lms/homework/10001/20001?campus=pu&course=10001&view=homework&token=private');
+  render(<HomeworkDetailPage />);
+  await screen.findByRole('heading', { name: '期末專題提案' });
+  const destination = new URL(screen.getByRole('link', { name: '回到作業清單' }).getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/school-lms');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ campus: 'pu', course: '10001', view: 'homework' });
+});
+
+it('reconnects to the same homework and keeps its list origin without copying unrelated URL values', async () => {
+  window.history.replaceState(null, '', '/school-lms/homework/10001/20001?campus=pu&course=10001&view=homework&action=submit&token=private');
+  vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
+  render(<HomeworkDetailPage />);
+  const login = new URL((await screen.findByRole('link', { name: '重新連線學校帳號' })).getAttribute('href')!, window.location.origin);
+  expect(login.searchParams.get('campus')).toBe('pu');
+  const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
+  expect(destination.pathname).toBe('/school-lms/homework/10001/20001');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ campus: 'pu', course: '10001', view: 'homework' });
+});
+
+it('retries a transient failure in place and bypasses cache only after the user asks', async () => {
+  vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('unavailable'));
+  render(<HomeworkDetailPage />);
+  await screen.findByRole('heading', { name: '暫時無法讀取作業說明' });
+  expect(loadTronClassLms).toHaveBeenCalledTimes(1);
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.not.objectContaining({ refresh: true }));
+  expect(screen.getByRole('link', { name: '玩課雲同一筆 ↗' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/10001/content#/activity/20001');
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByRole('heading', { name: '期末專題提案' })).toBeTruthy();
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ refresh: true }));
+  expect(loadTronClassLms).toHaveBeenCalledTimes(2);
+});
+
+it('lets the user retry a missing homework snapshot without declaring that the homework is gone', async () => {
+  vi.mocked(loadTronClassLms).mockResolvedValueOnce({ ...snapshot(), homework: [] });
+  render(<HomeworkDetailPage />);
+  await screen.findByRole('heading', { name: '這次讀取裡沒有這份作業' });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByRole('heading', { name: '期末專題提案' })).toBeTruthy();
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ refresh: true }));
+});
+
+it('cancels the old detail read on an account switch and ignores its delayed completion', async () => {
+  let finishOld!: (data: LmsReadonlySnapshot) => void;
+  vi.mocked(loadTronClassLms).mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+  const view = render(<HomeworkDetailPage />);
+  const oldSignal = vi.mocked(loadTronClassLms).mock.calls[0][1]?.signal;
+  expect(oldSignal?.aborted).toBe(false);
+  vi.mocked(loadTronClassLms).mockImplementation(() => new Promise(() => {}));
+  context.uid = 'two';
+  view.rerender(<HomeworkDetailPage />);
+  expect(oldSignal?.aborted).toBe(true);
+  await act(async () => finishOld(snapshot()));
+  expect(screen.queryByText('請上傳提案 PDF')).toBeNull();
+  expect(screen.getByText('正在讀取作業說明…')).toBeTruthy();
+  const newSignal = vi.mocked(loadTronClassLms).mock.calls[1][1]?.signal;
+  view.unmount();
+  expect(newSignal?.aborted).toBe(true);
 });

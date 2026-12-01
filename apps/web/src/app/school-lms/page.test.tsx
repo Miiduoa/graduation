@@ -9,6 +9,7 @@ const context = vi.hoisted(() => ({
   schoolId: 'pu',
   loading: false,
   studentId: true,
+  replace: vi.fn(),
 }));
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: context.uid ? { uid: context.uid } : null, loading: context.loading, error: null }),
@@ -31,8 +32,19 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
     selectedSchool: { id: context.schoolId }, loading: false, catalogStatus: 'ready',
   }),
 }));
-vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: () => <p>需要學校帳號</p> }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/school-lms', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>需要學校帳號</a> }));
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await vi.importActual<typeof import('react')>('react');
+  const subscribe = (listener: () => void) => {
+    window.addEventListener('popstate', listener);
+    return () => window.removeEventListener('popstate', listener);
+  };
+  return {
+    usePathname: () => '/school-lms',
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+    useRouter: () => ({ replace: context.replace }),
+  };
+});
 vi.mock('@/lib/tronClassLms', async () => {
   const actual = await vi.importActual<typeof import('@/lib/tronClassLms')>('@/lib/tronClassLms');
   return { ...actual, loadTronClassLms: vi.fn() };
@@ -73,6 +85,11 @@ function snapshot(): LmsReadonlySnapshot {
 
 beforeEach(() => {
   context.uid = 'one'; context.schoolId = 'pu'; context.loading = false; context.studentId = true;
+  window.history.replaceState(null, '', '/school-lms?campus=pu');
+  context.replace.mockReset().mockImplementation((href: string) => {
+    window.history.replaceState(null, '', href);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
   vi.useFakeTimers({ now: new Date('2026-05-29T04:00:00Z'), toFake: ['Date'] });
   vi.mocked(loadTronClassLms).mockReset().mockResolvedValue(snapshot());
 });
@@ -130,7 +147,9 @@ it('does not load course materials until the user opens a course', async () => {
   await screen.findByRole('heading', { name: '期末專題提案' });
   fireEvent.click(screen.getByRole('tab', { name: '教材' }));
   expect(screen.getByRole('heading', { name: '進入課程後才讀取教材' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '讀取此課教材' }).getAttribute('href')).toBe('/school-lms?course=10001&campus=pu');
+  const destination = new URL(screen.getByRole('link', { name: '讀取此課教材' }).getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/school-lms');
+  expect(Object.fromEntries(destination.searchParams)).toMatchObject({ course: '10001', campus: 'pu', view: 'materials' });
 });
 
 it('does not offer a download for files the school locked', async () => {
@@ -221,8 +240,91 @@ it('keeps partial school errors visible instead of an empty success list', async
 it('refreshes from the school instead of silently keeping stale rows', async () => {
   render(<SchoolLmsPage />);
   await screen.findByRole('heading', { name: '期末專題提案' });
-  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
-  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', { refresh: true, expectedSchool: 'pu' });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '重新整理' })));
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ refresh: true, expectedSchool: 'pu' }));
+});
+
+it('opens a shared course-material link on the selected tab and returns there after reloading', async () => {
+  window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials');
+  const view = render(<SchoolLmsPage />);
+  expect(await screen.findByRole('heading', { name: '簡樸生活講義' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: '教材' }).getAttribute('aria-selected')).toBe('true');
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ courseId: 10001 }));
+  view.unmount();
+  render(<SchoolLmsPage />);
+  expect(await screen.findByRole('heading', { name: '簡樸生活講義' })).toBeTruthy();
+});
+
+it('keeps tab selection in the URL and restores a history arrival without fetching the same course again', async () => {
+  render(<SchoolLmsPage />);
+  await screen.findByRole('heading', { name: '期末專題提案' });
+  fireEvent.click(screen.getByRole('tab', { name: '教材' }));
+  expect(new URLSearchParams(window.location.search).get('view')).toBe('materials');
+  expect(screen.getByRole('heading', { name: '簡樸生活講義' })).toBeTruthy();
+  act(() => {
+    window.history.replaceState(null, '', '/school-lms?campus=pu&view=homework');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(screen.getByRole('heading', { name: '週次練習' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: '全部作業' }).getAttribute('aria-selected')).toBe('true');
+  expect(loadTronClassLms).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the course and tab through school sign-in without forwarding unrelated query parameters', () => {
+  context.uid = null;
+  window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials&token=secret&returnUrl=https%3A%2F%2Foutside.example');
+  render(<SchoolLmsPage />);
+  const destination = new URL(screen.getByRole('link', { name: '需要學校帳號' }).getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/school-lms');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ schoolId: 'pu', campus: 'pu', course: '10001', view: 'materials' });
+});
+
+it('preserves the exact filtered list when opening a homework detail', async () => {
+  window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=homework');
+  render(<SchoolLmsPage />);
+  const row = (await screen.findByRole('heading', { name: '期末專題提案' })).closest('li')!;
+  const destination = new URL(within(row).getByRole('link', { name: '查看說明' }).getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/school-lms/homework/10001/20001');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ campus: 'pu', course: '10001', view: 'homework' });
+});
+
+it('reconnects to the same filtered course after the school session expires', async () => {
+  window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials&action=submit');
+  vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
+  render(<SchoolLmsPage />);
+  const login = new URL((await screen.findByRole('link', { name: '重新連線學校帳號' })).getAttribute('href')!, window.location.origin);
+  expect(login.searchParams.get('campus')).toBe('pu');
+  const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
+  expect(Object.fromEntries(destination.searchParams)).toEqual({ schoolId: 'pu', campus: 'pu', course: '10001', view: 'materials' });
+});
+
+it('aborts a previous course read and never restores it after navigating to another course', async () => {
+  let finishOld!: (data: LmsReadonlySnapshot) => void;
+  vi.mocked(loadTronClassLms).mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+  window.history.replaceState(null, '', '/school-lms?campus=pu&course=10001&view=materials');
+  const view = render(<SchoolLmsPage />);
+  const oldSignal = vi.mocked(loadTronClassLms).mock.calls[0][1]?.signal;
+  expect(oldSignal?.aborted).toBe(false);
+  vi.mocked(loadTronClassLms).mockImplementation(() => new Promise(() => {}));
+  act(() => {
+    window.history.replaceState(null, '', '/school-lms?campus=pu&course=10002&view=materials');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(oldSignal?.aborted).toBe(true);
+  await act(async () => finishOld(snapshot()));
+  expect(screen.queryByRole('heading', { name: '簡樸生活講義' })).toBeNull();
+  expect(screen.getByText('正在讀取玩課雲作業與教材…')).toBeTruthy();
+  expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ courseId: 10002 }));
+  view.unmount();
+  expect(vi.mocked(loadTronClassLms).mock.calls[1][1]?.signal?.aborted).toBe(true);
+});
+
+it.each(['-1', '1.5', '9007199254740993', '1e4'])('rejects an invalid course filter %s and an unknown tab', async (course) => {
+  window.history.replaceState(null, '', `/school-lms?campus=pu&course=${course}&view=unknown`);
+  render(<SchoolLmsPage />);
+  await screen.findByRole('heading', { name: '期末專題提案' });
+  expect(screen.getByRole('tab', { name: '今天／七天內' }).getAttribute('aria-selected')).toBe('true');
+  expect(loadTronClassLms).toHaveBeenCalledWith('one', expect.not.objectContaining({ courseId: expect.any(Number) }));
 });
 
 it('opens the selected school’s public LMS even while account state is pending', () => {

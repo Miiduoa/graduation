@@ -121,10 +121,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps the campus-scoped sidebar route only when the toolbar has no shared workspace', () => {
+it('keeps the campus-scoped full-page route inside the standalone assistant', () => {
   const view = render(<AppHeader />);
   const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
-  const link = sidebar().getByRole('link', { name: '助理工作區' });
+  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  const link = within(screen.getByRole('dialog', { name: '校園助理' })).getByRole('link', { name: '助理工作區' });
   const destination = new URL(link.getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/ai-assistant');
   expect(destination.searchParams.get('campus')).toBe('pu');
@@ -237,6 +239,40 @@ it('clears drafts when the campus changes and shares a guest request with local 
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('公車');
   expect(askRequests()).toHaveLength(0);
+});
+
+it.each(['signed-in', 'guest'])('keeps the $audience home question when choosing the first school without submitting it', async (audience) => {
+  if (audience === 'guest') state.context = null;
+  state.school = '';
+  state.search = 'campus=all';
+  window.history.replaceState({}, '', '/?campus=all');
+  const view = render(<Fixture />);
+  fireEvent.change(screen.getByLabelText('想完成的事'), {
+    target: { value: '今天想找地方讀書，接著查公車' },
+  });
+  fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
+  const beforeSelection = await screen.findByRole('region', { name: '校園助理' });
+  expect(await within(beforeSelection).findByRole('searchbox', { name: '想做什麼？' })).toHaveProperty(
+    'value', '今天想找地方讀書，接著查公車',
+  );
+  const selectionControl = screen.getByLabelText('頁面筆記');
+  selectionControl.focus();
+  state.campusLoading = true;
+  view.rerender(<Fixture />);
+  state.campusLoading = false;
+  state.school = 'pu';
+  state.search = 'schoolId=pu&campus=pu';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(<Fixture />);
+  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const input = audience === 'guest'
+    ? await within(panel).findByRole('searchbox', { name: '想做什麼？' })
+    : await within(panel).findByRole('textbox', { name: '問題' });
+  expect(input).toHaveProperty('value', '今天想找地方讀書，接著查公車');
+  expect(screen.getByLabelText('想完成的事')).toHaveProperty('value', '今天想找地方讀書，接著查公車');
+  expect(document.activeElement).toBe(selectionControl);
+  expect(askRequests()).toHaveLength(0);
+  if (audience === 'signed-in') expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', false);
 });
 
 it.each([
