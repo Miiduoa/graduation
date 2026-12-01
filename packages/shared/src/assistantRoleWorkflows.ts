@@ -14,6 +14,9 @@ export type AssistantRoleWorkflow = {
   readonly services: readonly { readonly id: AssistantServiceId; readonly label: string }[];
 };
 
+export const TEACHING_REVIEW_PLAN_PROMPT = '查我的待批改作業，安排明天下午一小時批改作業';
+export const CLUB_PREPARATION_PLAN_PROMPT = '查我管理的社團動態，安排明天下午一小時社團籌備';
+
 const workflows: readonly AssistantRoleWorkflow[] = [
   {
     id: 'student', label: '學生與個人',
@@ -24,12 +27,13 @@ const workflows: readonly AssistantRoleWorkflow[] = [
   },
   {
     id: 'teacher', label: '教師',
-    purpose: '整理授課課程的作業、測驗與截止時間，也可接著安排備課行程。',
+    purpose: '查自己負責課程的作業、測驗與待批份數，並安排個人備課或批改時間。',
     placeholder: '例如：查我的授課概況，查近期活動',
     suggestions: [
       '查我的授課概況',
-      '查我的授課概況，查近期活動',
+      TEACHING_REVIEW_PLAN_PROMPT,
       '查我的授課概況，安排明天下午一小時備課',
+      '查我的授課概況，查近期活動',
     ],
     services: [{ id: 'classroom', label: '開啟授課課程' }],
   },
@@ -49,7 +53,7 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     id: 'club', label: '社團幹部',
     purpose: '查詢社團與校園活動；成員管理與活動發布請到社團工作區處理。',
     placeholder: '例如：查我的社團，查近期活動',
-    suggestions: ['查我的社團，查近期活動', '查近期活動，查學校電話', '安排明天下午一小時社團籌備'],
+    suggestions: [CLUB_PREPARATION_PLAN_PROMPT, '查我的社團，查近期活動', '查近期活動，查學校電話', '安排明天下午一小時社團籌備'],
     services: [{ id: 'clubs', label: '開啟社團工作區' }],
   },
   {
@@ -84,7 +88,8 @@ export function getAssistantRoleWorkflow(context: unknown): AssistantRoleWorkflo
 export function assistantWorkContextFromQuestion(question: string): AssistantWorkContext {
   if (!question.trim() || question.length > 1000 ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|不要|不用|不必|無須|不需要|先別|別幫|不是要|翻譯|假設|如果|例如|範例|[「」『』“”"'`]/u.test(question)) return 'student';
-  const teacher = /查(?:詢)?(?:我的)?授課概況/.test(question);
+  if (question.trim() === CLUB_PREPARATION_PLAN_PROMPT) return 'club';
+  const teacher = /查(?:詢)?(?:我的)?(?:授課概況|待批改作業)/.test(question);
   const merchant = /查(?:詢)?(?:我的)?門市營運概況/.test(question);
   return teacher === merchant ? 'student' : teacher ? 'teacher' : 'merchant';
 }

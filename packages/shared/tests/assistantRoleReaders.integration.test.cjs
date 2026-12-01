@@ -8,6 +8,7 @@ const original = require.extensions['.ts'];
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, filename);
+const { parseTeachingRead } = require('../src/assistantRoleReadIntent.ts');
 const { assistantRoleTaskGuide } = require('../src/assistantRoleTasks.ts');
 const { assistantRoleToolAllowed } = require('../src/assistantRoleProfiles.ts');
 const { assistantTaskProfileForWorkContext, assistantWorkContextForTaskProfile } = require('../src/assistantRoleWorkflows.ts');
@@ -48,4 +49,15 @@ test('negated, quoted, filtered and write requests keep professional service gui
   ]) {
     for (const question of questions) assert.equal(assistantRoleTaskGuide(profile, question, now)?.profileId, profile, question);
   }
+});
+
+test('only a whole grading queue request selects the aggregate reader', () => {
+  for (const question of ['查我的待批改作業', '查看我授課的待批閱作業', '待批改的作業有哪些？']) {
+    assert.deepEqual(parseTeachingRead(question), { tool: 'get_teaching_overview', args: { reviewQueue: true } });
+  }
+  for (const question of ['查小明的待批改作業', '查明天的待批改作業', '幫我批改作業',
+    '不要查我的待批改作業', '查我的待批改作業並發布成績', '翻譯「查我的待批改作業」']) {
+    assert.equal(parseTeachingRead(question), null, question);
+  }
+  assert.deepEqual(parseTeachingRead('查我的授課概況')?.args, {});
 });
