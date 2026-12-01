@@ -15,6 +15,33 @@ export function isProvidenceReferenceAvailable(now = Date.now()): boolean {
   return Number.isFinite(now) && now >= START && now < EXPIRES;
 }
 
+// React reads the primitive snapshot via useSyncExternalStore rather than
+// consulting wall-clock time during render. Wake only at a window boundary
+// (at most daily before it), and reconcile after suspended tabs return.
+export function subscribeProvidenceReferenceAvailability(notify: () => void): () => void {
+  let timer: number | undefined;
+  const synchronize = () => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
+    const now = Date.now();
+    const boundary = now < START ? START : now < EXPIRES ? EXPIRES : null;
+    if (boundary !== null) {
+      timer = window.setTimeout(synchronize, Math.min(24 * 60 * 60 * 1000, Math.max(1, boundary - now)));
+    }
+    notify();
+  };
+  window.addEventListener('pageshow', synchronize);
+  window.addEventListener('focus', synchronize);
+  document.addEventListener('visibilitychange', synchronize);
+  synchronize();
+  return () => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    window.removeEventListener('pageshow', synchronize);
+    window.removeEventListener('focus', synchronize);
+    document.removeEventListener('visibilitychange', synchronize);
+  };
+}
+
 // The bundled, non-atomic reference is not an accepted live snapshot. Validate
 // the original retention window independently of server or browser caching.
 export function parseProvidenceHistoricalReference(
