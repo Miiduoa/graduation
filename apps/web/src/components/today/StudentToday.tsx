@@ -233,7 +233,7 @@ export function StudentToday(props: Props) {
             hasTimetable={props.timetableStatus === 'ready'}
             needsSchool={props.timetableStatus === 'unsigned-scope'}
             unsigned={props.unsigned}
-            needsCourse={props.lmsUnconnected && !props.schoolCoursework}
+            needsCourse={props.lmsUnconnected}
             campusSearch={returnSearch}
           />
         </div>

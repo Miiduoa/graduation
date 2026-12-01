@@ -79,14 +79,22 @@ it('keeps school coursework visible while the nuni planner loads and qualifies i
   expect(screen.getByRole('region', { name: '校方待辦測試' })).toBe(school);
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
   expect(screen.getByRole('heading', { name: 'nuni 課程待辦' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe('/calendar?campus=pu');
   expect(screen.getByText('目前 nuni 課程沒有今日或即將到期的作業。')).toBeTruthy();
   expect(screen.getByText(/校方作業請見下方玩課雲區塊/)).toBeTruthy();
 });
 
 it('offers the school source alongside timetable setup without requiring a nuni course first', () => {
-  view({ timetableStatus: 'empty', lmsUnconnected: true,
-    schoolCoursework: <button>讀取校方待辦</button> });
+  view({
+    timetableStatus: 'empty',
+    lmsUnconnected: true,
+    timetableHref: '/timetable?campus=pu&token=private&q=old-search#old-position',
+    schoolCoursework: <button>讀取校方待辦</button>,
+  });
   expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe('/calendar?campus=pu');
+  expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe('/classroom?campus=pu');
   expect(screen.queryByRole('link', { name: '加入課程' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
 });
