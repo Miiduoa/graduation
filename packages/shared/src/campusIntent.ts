@@ -109,7 +109,8 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
   const cancelled = (clause: string) => /^(?:not really|never mind|nevermind|forget it|cancel that|算了|不用了|取消|不要了)$/.test(clause);
   // Preserve conjunction versus contrast boundaries: a bare coordinated action
   // inherits an explicit negative request, but a new affirmative request does not.
-  const joinedParts = normalized.split(/([，。！？、；,.!?;]|以及|並且|而且|但是|不過|\b(?:and(?: also)?|as well as|but|however)\b)/);
+  const joinedBoundary = /([，。！？、；,.!?;]|以及|並且|而且|但是|不過|\b(?:and(?: also)?|as well as|but|however)\b)/;
+  const joinedParts = normalized.split(joinedBoundary);
   const joinedLibraryClauses: string[] = [];
   const inheritedNegation: boolean[] = [];
   let previousNegative = false;
@@ -134,6 +135,9 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
       (hasEnglishLocation(clause) && /\b(?:classrooms?|campus buildings?|cafeterias?|dormitory|dormitories|dorms?)\b/.test(clause));
   }) && joinedLibraryClauses.some((clause, index, clauses) => standaloneLibraryAction(clause) && positiveClause(clause, index, clauses) && !inheritedNegation[index]);
   const independentLibraryService = locationQuestion && normalized.split(clauseBoundary).map(clause => clause.trim()).filter(Boolean).some((clause, index, clauses) =>
+    // A cancellation joined inside this punctuation clause must not bypass
+    // the finer-grained cancellation check above.
+    !cancelled(clause.split(joinedBoundary).pop()?.trim() || '') &&
     positiveClause(clause, index, clauses) &&
     ((!chineseLocation.test(clause.replace(/\s+/g, '')) && chineseLibraryAction.test(clause.replace(/\s+/g, ''))) ||
       (!hasEnglishLocation(clause) && englishLibraryService.test(clause)))

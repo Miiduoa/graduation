@@ -376,6 +376,20 @@ test.each([
   ["Where are the classrooms and don't borrow a book but renew my books",["/map","/library"]],
   ["教室在哪裡以及不要借書但是我要還書",["/map","/library"]],
   ["I need my timetable and my calendar",["/timetable","/calendar"]],
+  ["Where are the classrooms, borrow a book and never mind",["/map"]],
+  ["教室在哪裡，借書以及算了",["/map"]],
+  ["Where are the classrooms, borrow a book and renew my books",["/map","/library"]],
+  ["Where are the classrooms, don't borrow a book but renew my books",["/map","/library"]],
+  ["Where are the classrooms, don't borrow a book or renew my books",["/map"]],
+  ["教室在哪裡，不要借書或還書",["/map"]],
+  ["Where are the classrooms, please do not borrow a book",["/map"]],
+  ["Where are the classrooms, borrow a book and never mind, show my calendar",["/map","/calendar"]],
+  ["教室在哪裡，借書以及算了，課表",["/map","/timetable"]],
+  ["Where are the classrooms, borrow a book and never mind, renew my books",["/map","/library"]],
+  ["教室在哪裡，借書以及算了，請幫我還書",["/map","/library"]],
+  ["Where are the classrooms, borrow a book and never mind; return my books",["/map","/library"]],
+  ["Where are the classrooms, borrow a book but never mind",["/map"]],
+  ["教室在哪裡，借書但是算了",["/map"]],
 ])('respects library negation, correction and independent service requests: %s', (phrase, expected) => {
   expect(getMobileQuickActions(phrase).map(action => action.destination)).toEqual(expected);
 });
