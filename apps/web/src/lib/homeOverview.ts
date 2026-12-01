@@ -1,5 +1,5 @@
 import { collection, doc, getDoc, getDocs, type SnapshotMetadata } from 'firebase/firestore';
-import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { parseTaipeiInstant, taipeiDayKey } from '@campus/shared/src/taipeiTime';
 import { getDb, isFirebaseConfigured } from './firebase';
 import type { MaterialSearchSeed } from './courseMaterials';
 
@@ -70,6 +70,8 @@ export function feedbackPredatesSubmission(
 }
 export interface HomeData {
   tasksError?: string | null;
+  /** The calendar could not confirm every deadline against current server data. */
+  tasksUnconfirmed?: true;
   courses: HomeCourse[];
   tasks: HomeTask[];
   /** Newest published teacher feedback across enrolled courses (student view). */
@@ -85,10 +87,10 @@ export interface HomeData {
 
 const FEEDBACK_LIMIT = 8;
 
-export function isRetryableSchoolRead(failure: unknown): boolean {
-  if (!failure || typeof failure !== 'object' || !('code' in failure)) return false;
-  return ['unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown']
-    .includes(String(failure.code));
+export function isRetryableSchoolReadCode(code: unknown): boolean {
+  return typeof code === 'string' && [
+    'unavailable', 'deadline-exceeded', 'aborted', 'resource-exhausted', 'internal', 'unknown',
+  ].includes(code);
 }
 
 function serverConfirmed({ metadata }: { metadata: SnapshotMetadata }): boolean {
@@ -101,6 +103,15 @@ function dateString(value: unknown): string | null {
   const date =
     typeof timestamp.toDate === 'function' ? timestamp.toDate() : new Date(String(value));
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function assignmentDeadline(value: unknown): string | null {
+  if (typeof value !== 'string') return dateString(value);
+  const raw = value.trim();
+  const instant = parseTaipeiInstant(raw);
+  if (instant === null) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return taipeiDayKey(instant) === raw ? raw : null;
+  return new Date(instant).toISOString();
 }
 
 function coursePath(courseId: string): string {
@@ -122,11 +133,34 @@ function sortFeedback(rows: HomeFeedback[]): HomeFeedback[] {
     .slice(0, FEEDBACK_LIMIT);
 }
 
-export async function loadHomeData(uid: string): Promise<HomeData> {
+export async function loadHomeData(
+  uid: string,
+  { forCalendar = false } = {},
+): Promise<HomeData> {
   if (!uid || !isFirebaseConfigured()) throw new Error('校園服務尚未連線，請稍後再試。');
   const db = getDb();
+  let tasksUnconfirmed = false;
+  let missingTaskRead = false;
+  let checkedAnyWork = false;
+  function onTaskReadFailure(error: unknown): null {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (
+      code === 'unauthenticated' ||
+      code === 'permission-denied' ||
+      (!forCalendar && !isRetryableSchoolReadCode(code))
+    ) {
+      throw error;
+    }
+    missingTaskRead = true;
+    return null;
+  }
+  function observeTaskRead(snapshot: { metadata: SnapshotMetadata }) {
+    if (forCalendar && !serverConfirmed(snapshot)) tasksUnconfirmed = true;
+  }
   const memberships = await getDocs(collection(db, 'users', uid, 'groups'));
+  observeTaskRead(memberships);
   const courses = memberships.docs.flatMap((entry): HomeCourse[] => {
+    observeTaskRead(entry);
     const row = entry.data();
     if (row.type !== 'course' || row.status !== 'active') return [];
     const id = String(row.groupId ?? entry.id);
@@ -144,31 +178,35 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
   });
   const tasks: HomeTask[] = [];
   const recentFeedback: HomeFeedback[] = [];
-  let incomplete = false;
-  function skipUnavailableRead(error: unknown) {
-    if (!isRetryableSchoolRead(error)) throw error;
-    incomplete = true;
-    return null;
-  }
   await Promise.all(
     courses.map(async (course) => {
       if (['owner', 'instructor', 'moderator'].includes(course.role)) return;
-      const assignments = await getDocs(collection(db, 'groups', course.id, 'assignments'))
-        .catch(skipUnavailableRead);
+      const assignments = await getDocs(collection(db, 'groups', course.id, 'assignments')).catch(
+        onTaskReadFailure,
+      );
       if (!assignments) return;
+      observeTaskRead(assignments);
+      if (!assignments.docs.length) checkedAnyWork = true;
       await Promise.all(
         assignments.docs.map(async (entry) => {
+          observeTaskRead(entry);
           const assignment = entry.data();
-          if (assignment.published === false || assignment.status === 'draft') return;
+          if (assignment.published === false || assignment.status === 'draft') {
+            checkedAnyWork = true;
+            return;
+          }
+          // Closed work has no pending deadline, even if its feedback cannot be read.
+          if (assignment.status === 'closed') checkedAnyWork = true;
           const quizLike = ['quiz', 'exam'].includes(String(assignment.type ?? ''));
           const kind: HomeTask['kind'] = quizLike ? 'quiz' : 'assignment';
           const href = assignmentHref(course.id, entry.id, quizLike);
           const title = String(assignment.title ?? '未命名作業');
           const submission = await getDoc(
             doc(db, 'groups', course.id, 'assignments', entry.id, 'submissions', uid),
-          ).catch(skipUnavailableRead);
-          // An unread submission could already have been handed in.
+          ).catch(onTaskReadFailure);
           if (!submission) return;
+          checkedAnyWork = true;
+          observeTaskRead(submission);
           if (submission.exists()) {
             const row = submission.data();
             const submittedAt = dateString(row.submittedAt);
@@ -200,7 +238,7 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
             courseId: course.id,
             courseName: course.name,
             title,
-            dueAt: dateString(assignment.dueAt),
+            dueAt: forCalendar ? assignmentDeadline(assignment.dueAt) : dateString(assignment.dueAt),
             href,
             acceptsLate: assignment.allowLateSubmission === true,
           });
@@ -208,6 +246,7 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
       );
     }),
   );
+  if (forCalendar && missingTaskRead && !checkedAnyWork) throw new Error('目前無法確認課程期限。');
   tasks.sort(
     (a, b) =>
       (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity),
@@ -215,7 +254,8 @@ export async function loadHomeData(uid: string): Promise<HomeData> {
   return {
     courses,
     tasks,
-    ...(incomplete ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
+    ...(forCalendar && (tasksUnconfirmed || missingTaskRead) ? { tasksUnconfirmed: true } : {}),
+    ...(!forCalendar && missingTaskRead ? { tasksError: '部分課業紀錄暫時讀不到，請重試以確認完整的待辦。' } : {}),
     recentFeedback: sortFeedback(recentFeedback),
     unreadCount: courses.reduce((sum, course) => sum + course.unreadCount, 0),
   };

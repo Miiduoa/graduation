@@ -71,6 +71,7 @@ function deadline(
 ): CalendarCourseDeadline {
   return {
     title: '作業',
+    kind: 'assignment',
     courseName: '課程',
     courseId: 'cw_1',
     dueDate: '2026-10-22',
@@ -168,6 +169,31 @@ it('merges nuni over LMS duplicates by id or soft key, then sorts', () => {
   ]);
 });
 
+it('sorts the earliest Taiwan deadline first and keeps distinct work with the same title', () => {
+  const lms = calendarDeadlinesFromLmsTasks([
+    task({ id: 'afternoon', dueAt: '2026-10-22T15:00:00' }),
+    task({ id: 'quiz', kind: 'quiz', dueAt: '2026-10-21T16:00:00Z' }),
+    task({ id: 'unknown-time', dueAt: '2026-10-22' }),
+    task({ id: 'different-assignment', dueAt: '2026-10-22T15:00:00' }),
+  ]);
+  const nuni = deadline({
+    id: 'nuni:work',
+    source: 'nuni',
+    courseName: '資料庫',
+    title: '期末報告',
+    dueTime: '00:00',
+  });
+  const rows = mergeCalendarCourseDeadlines([nuni], lms);
+  expect(rows.map(({ kind, dueTime }) => [kind, dueTime])).toEqual([
+    ['quiz', '00:00'],
+    ['assignment', '00:00'],
+    ['assignment', '15:00'],
+    ['assignment', '15:00'],
+    ['assignment', undefined],
+  ]);
+  expect(rows.every((row) => row.dueDate === '2026-10-22')).toBe(true);
+});
+
 it('filters deadlines by day and month', () => {
   const rows = [
     deadline({ id: 'a', source: 'nuni', dueDate: '2026-10-22' }),
@@ -233,7 +259,7 @@ it('loads dated nuni assignments for studying and teaching courses, skips undate
   const result = await loadNuniCalendarDeadlines(transport, accountId);
   expect(result).not.toBe('cancelled');
   if (result === 'cancelled') return;
-  expect(result.incomplete).toBe(false);
+  expect(result.status).toBe('ready');
   expect(result.items.map((row) => row.title)).toEqual(['老師發的', '先交', '小考', '後交']);
   expect(result.items[0]).toMatchObject({
     source: 'nuni',
@@ -257,34 +283,9 @@ it('loads dated nuni assignments for studying and teaching courses, skips undate
 
 it('returns empty list when there are no active courses', async () => {
   transport.mockResolvedValueOnce({ workspaces: [] });
-  expect(await loadNuniCalendarDeadlines(transport, accountId)).toEqual({ items: [], incomplete: false });
-});
-
-it.each(['assignments', 'quizzes'])('keeps confirmed deadlines when %s times out', async (failed) => {
-  transport.mockImplementation(async (path: string) => {
-    if (path === 'class-workspaces') return {
-      workspaces: [{ id: studentCourse, title: '修習課', state: 'active', memberRole: 'student' }],
-    };
-    if (path.endsWith('/' + failed)) throw new NuniError(504, 'NETWORK_ERROR');
-    const work = { title: '已讀到的期限', dueAt: '2026-11-14T12:00:00Z' };
-    return path.endsWith('/quizzes')
-      ? { quizzes: [quiz('1', work)] }
-      : { assignments: [assignment('1', work)] };
-  });
-  expect(await loadNuniCalendarDeadlines(transport, accountId)).toMatchObject({
-    items: [{ title: '已讀到的期限' }],
-    incomplete: true,
-  });
-});
-
-it('rejects the entire platform result when the session changes during a course read', async () => {
-  transport.mockResolvedValueOnce({
-    workspaces: [{ id: studentCourse, title: '修習課', state: 'active', memberRole: 'student' }],
-  }).mockResolvedValueOnce({
-    assignments: [assignment('1', { dueAt: '2026-11-14T12:00:00Z' })],
-  }).mockRejectedValueOnce(new NuniError(409, 'SESSION_CHANGED'));
-  await expect(loadNuniCalendarDeadlines(transport, accountId)).rejects.toMatchObject({
-    code: 'SESSION_CHANGED',
+  expect(await loadNuniCalendarDeadlines(transport, accountId)).toEqual({
+    items: [],
+    status: 'ready',
   });
 });
 
@@ -325,16 +326,50 @@ it('stops when cancelled before or during load', async () => {
 it('propagates session failures and treats missing courses as empty', async () => {
   transport
     .mockResolvedValueOnce({
-      workspaces: [
-        { id: studentCourse, title: '修習課', state: 'active', memberRole: 'student' },
-      ],
+      workspaces: [{ id: studentCourse, title: '修習課', state: 'active', memberRole: 'student' }],
     })
     .mockRejectedValueOnce(new NuniError(403, 'FORBIDDEN'))
     .mockRejectedValueOnce(new NuniError(404, 'NOT_FOUND'));
-  expect(await loadNuniCalendarDeadlines(transport, accountId)).toEqual({ items: [], incomplete: false });
+  expect(await loadNuniCalendarDeadlines(transport, accountId)).toEqual({
+    items: [],
+    status: 'ready',
+  });
 
   transport.mockReset().mockRejectedValueOnce(new NuniError(401, 'SESSION_CHANGED'));
   await expect(loadNuniCalendarDeadlines(transport, accountId)).rejects.toMatchObject({
     status: 401,
+  });
+});
+
+const activeCourse = { id: studentCourse, title: '修習課', state: 'active', memberRole: 'student' };
+
+it('retains available assignments when the same course’s quizzes time out', async () => {
+  transport
+    .mockResolvedValueOnce({ workspaces: [activeCourse] })
+    .mockResolvedValueOnce({ assignments: [assignment('1', { dueAt: '2026-10-21T15:00:00Z' })] })
+    .mockRejectedValueOnce(new NuniError(503, 'UNAVAILABLE'));
+  await expect(loadNuniCalendarDeadlines(transport, accountId)).resolves.toMatchObject({
+    status: 'partial',
+    items: [{ title: '作業 1' }],
+  });
+});
+
+it('reports a failure when neither assignments nor quizzes can be read', async () => {
+  transport
+    .mockResolvedValueOnce({ workspaces: [activeCourse] })
+    .mockRejectedValue(new TypeError('offline'));
+  await expect(loadNuniCalendarDeadlines(transport, accountId)).resolves.toEqual({
+    items: [],
+    status: 'error',
+  });
+});
+
+it('discards successfully loaded deadlines if a sibling request detects a session change', async () => {
+  transport
+    .mockResolvedValueOnce({ workspaces: [activeCourse] })
+    .mockResolvedValueOnce({ assignments: [assignment('1', { dueAt: '2026-10-21T15:00:00Z' })] })
+    .mockRejectedValueOnce(new NuniError(409, 'SESSION_CHANGED'));
+  await expect(loadNuniCalendarDeadlines(transport, accountId)).rejects.toMatchObject({
+    code: 'SESSION_CHANGED',
   });
 });
