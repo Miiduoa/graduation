@@ -1185,7 +1185,14 @@ function spatialSearchTerms(value: string): string[] {
   // Copied timetables and accessibility text may put whitespace inside an
   // explicit floor label. Join only complete labels at token/Han boundaries,
   // never digits across whitespace or an alphanumeric classroom code.
-  const joined = normalizeSpatialSearch(value).replace(
+  // A pasted building/floor pair may contain a comma or enumeration comma.
+  // Split only after a Han character and before a complete explicit floor;
+  // keep punctuation in room codes and incomplete labels untouched.
+  const separated = normalizeSpatialSearch(value).replace(
+    /([\u3400-\u9fff\uf900-\ufaff])\s*[,、]\s*(?=(?:地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?:\s|$))/gu,
+    '$1 ',
+  );
+  const joined = separated.replace(
     /(^|[\s\u3400-\u9fff\uf900-\ufaff])(地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?=\s|$)/gu,
     (_match, prefix: string, label: string) => prefix + label.replace(/\s+/g, ''),
   );
