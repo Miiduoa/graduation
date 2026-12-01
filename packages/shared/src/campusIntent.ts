@@ -119,7 +119,7 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
     const separator = joinedParts[index - 1] || '';
     const conjunction = /^(?:以及|並且|而且|and(?: also)?|as well as)$/.test(separator);
     const bareAction = /^(?:借書|續借|還書)(?:嗎|呢|吧|謝謝)?$/.test(clause.replace(/\s+/g, '')) || /^(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?(?: (?:please|today|tomorrow))?$/.test(clause);
-    const inherited = previousNegative && conjunction && bareAction;
+    const inherited: boolean = previousNegative && conjunction && bareAction;
     joinedLibraryClauses.push(clause);
     inheritedNegation.push(inherited);
     previousNegative = explicitlyNegative(clause) || inherited;

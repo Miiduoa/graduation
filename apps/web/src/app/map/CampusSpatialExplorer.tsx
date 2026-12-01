@@ -1253,11 +1253,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // ID at different coordinates, under a new name or with a new category.
   // Skip the whole-campus download unless a *visible* marker still matches
   // the bundled OSM provenance identity used by visibleFootprints below.
-  const auditedWayCandidateCount = school === 'pu'
+  const auditedWayCandidates = school === 'pu'
     ? model.points.filter((point) => POTENTIAL_OUTLINE_POI_IDS.has(point.id) &&
-      providencePlaceSourceUrl(school, point.location) !== null).length
-    : 0;
-  const hasOutlineCandidate = auditedWayCandidateCount > 0;
+      providencePlaceSourceUrl(school, point.location) !== null)
+    : [];
+  const hasOutlineCandidate = auditedWayCandidates.length > 0;
   // A student's explicit 3D start also authorizes its optional OSM transfer.
   // Save-Data must defer BOTH WebGL and the parent dialog's network request.
   const deferOutlinesForSaveData = manualStart === 0 && requestsReducedData();
@@ -1411,6 +1411,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     const matching = footprints.filter((footprint) => verifiedPointIds.has(footprint.poiId));
     return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
   }, [school, footprintStatus, model.unavailableReason, model.points, footprints]);
+  const visibleFootprintIds = new Set(visibleFootprints.map((footprint) => footprint.poiId));
+  const missingOutlineCandidates = auditedWayCandidates.filter((point) => !visibleFootprintIds.has(point.id));
+  const sourcedHeightCount = visibleFootprints.filter((footprint) => footprint.heightBasis === 'osm-tag').length;
   const sourceFootprint = place
     ? visibleFootprints.find((footprint) => footprint.poiId === place.id) : null;
 
@@ -1988,9 +1991,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {hasOutlineCandidate && footprintStatus === 'ready' && (
                   <>
                     <strong role="status">{visibleFootprints.length} 棟公開建築輪廓</strong>
-                    {auditedWayCandidateCount > visibleFootprints.length && <span>
-                      目前範圍另有 {auditedWayCandidateCount - visibleFootprints.length} 筆清單中的 OSM 建築 way 未取得可顯示的有效外框；不代表建築不存在，也不代表已驗證入口。
+                    <small>外框涵蓋：{visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍內已核對的 OSM 建築 way 候選（非全校建築總數）。</small>
+                    {missingOutlineCandidates.length > 0 && <span>
+                      目前範圍另有 {missingOutlineCandidates.length} 筆清單中的 OSM 建築 way 未取得可顯示的有效外框；不代表建築不存在，也不代表已驗證入口。
+                      {' '}待核對地點：{missingOutlineCandidates.map((point) => point.name).join('、')}。
                     </span>}
+                    {visibleFootprints.length > 0 && <small>
+                      高度來源：OSM 標註 {sourcedHeightCount} 棟；示意高度 {visibleFootprints.length - sourcedHeightCount} 棟。
+                    </small>}
                     <span>依 OpenStreetMap 建築外框立體化：實色量體的高度來自 OSM 使用者標註；半透明量體的高度採 12 公尺示意值。兩者均未經校方測量，不代表建築真實外觀、室內樓層或無障礙路線。</span>
                     {footprintDate && <small>資料讀取：{footprintDate}{footprintStale ? '（暫用舊快照）' : ''}</small>}
                     {footprintBaseDate && <small>OSM 資料庫同步：{footprintBaseDate}（非現地查證）</small>}
@@ -2078,7 +2086,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
                     <button ref={confirmSearchRef} className="btn" type="button"
-                      onClick={() => selectPlace(matchingPoints[0].id)}>
+                      onClick={(event) => {
+                        // Touch activation (notably Safari) need not focus a button.
+                        // Move focus out of the search field just as Enter does.
+                        event.currentTarget.focus();
+                        selectPlace(matchingPoints[0].id);
+                      }}>
                       選擇：{optionLabels.get(matchingPoints[0].id) ?? matchingPoints[0].name}
                     </button>
                   )}
