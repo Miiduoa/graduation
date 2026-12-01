@@ -226,11 +226,11 @@ function EnabledTronClassWorkspace() {
   if (!access)
     return (
       <AIScreen>
-        <AIHero title="連接 TronClass" subtitle="先登入 nuni，再獨立驗證你的校方帳號。" />
+        <AIHero title="連接靜宜玩課雲" subtitle="先登入 nuni，再用靜宜帳號連接自己的課程、作業、公告與教材。" />
         <AICard>
           <AIButton
             label="前往 nuni 登入"
-            onPress={() => safeNavigate(navigation, 'NuniWorkspace')}
+            onPress={() => safeNavigate(navigation, 'NuniWorkspace', { returnTo: 'TronClassWorkspace' })}
           />
         </AICard>
       </AIScreen>

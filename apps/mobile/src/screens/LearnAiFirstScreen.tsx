@@ -8,6 +8,7 @@ import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
 import { safeNavigate } from '../utils/safeNavigate';
 import { navigateFromInboxTask } from '../services/inboxActions';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { SchoolLearningLinks } from '../components/SchoolLearningLinks';
@@ -434,12 +435,14 @@ export default function LearnAiFirstScreen() {
         <Text accessibilityRole="header" style={s.sectionTitle}>
           其他入口
         </Text>
-        <LearnRow
-          title="TronClass 課程與作業"
-          subtitle="獨立連接校方帳號，查看課務、準備與核對作業"
-          onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
-          styles={s}
-        />
+        {isTronClassDataFetchEnabled() && (
+          <LearnRow
+            title="靜宜玩課雲課程與作業"
+            subtitle="連接你的靜宜帳號，查看課程與核對作業"
+            onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
+            styles={s}
+          />
+        )}
         <LearnRow
           title="匯入我的資料"
           subtitle="截圖、文字、檔案；課表、成績與行事曆"

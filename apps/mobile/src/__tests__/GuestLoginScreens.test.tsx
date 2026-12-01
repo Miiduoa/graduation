@@ -611,10 +611,10 @@ test('the official TronClass directory opens without a nuni campus or account', 
   expect(view.queryByTestId('school-tronclass-open')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
   expect(view.getByText(/在 TronClass 官網搜尋學校或機構/)).toBeTruthy();
-  const directory = view.getByRole('link', { name: '前往 TronClass 登入' });
+  const directory = view.getByRole('link', { name: '在 TronClass 官網選校' });
   await act(async () => fireEvent.press(directory));
   expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledTimes(1);
-  expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://www.tronclass.com/login');
+  expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://az.tronclass.com/login#/');
   expect(signInWithStudentId).not.toHaveBeenCalled();
   expect(signInWithCredential).not.toHaveBeenCalled();
   expect(safeNavigate).not.toHaveBeenCalled();
@@ -626,8 +626,10 @@ describe('official school TronClass action on the guest landing', () => {
   }
 
   test('FJU opens the catalog address as an external site without signing in or syncing', async () => {
+    enablePuTronClass();
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     const view = render(<LoginLandingScreen />);
+    expect(view.queryByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
     expect(view.getByText(/在校方網站登入即可查看自己的課程/)).toBeTruthy();
     await act(async () => fireEvent.press(view.getByTestId('school-tronclass-open')));
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledTimes(1);
@@ -643,9 +645,13 @@ describe('official school TronClass action on the guest landing', () => {
     const view = render(<LoginLandingScreen />);
     expect(view.getByTestId('school-login-start')).toBeTruthy();
     expect(view.queryByTestId('school-tronclass-open')).toBeNull();
-    expect(view.getByRole('link', { name: '前往 TronClass 登入' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+    expect(view.getByRole('link', { name: '在 TronClass 官網選校' })).toBeTruthy();
     enablePuTronClass();
     view.rerender(<LoginLandingScreen />);
+    await act(async () => fireEvent.press(view.getByRole('button', { name: '在 nuni 連接靜宜玩課雲' })));
+    expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'TronClassWorkspace');
+    expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(view.getByTestId('school-tronclass-open')));
     expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/');
     expect(signInWithStudentId).not.toHaveBeenCalled();
@@ -661,6 +667,16 @@ describe('official school TronClass action on the guest landing', () => {
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     view.rerender(<LoginLandingScreen />);
     expect(view.getByTestId('school-tronclass-open')).toBeTruthy();
+  });
+
+  test('the native connector follows the confirmed Providence school identity', () => {
+    enablePuTronClass();
+    mockSchool = { id: 'tw-pu', name: '靜宜大學', shortName: '靜宜' };
+    const view = render(<LoginLandingScreen />);
+    expect(view.getByText('在 nuni 連接靜宜玩課雲')).toBeTruthy();
+    mockSchool = { id: 'pu', name: '輔仁大學', shortName: '輔大' };
+    view.rerender(<LoginLandingScreen />);
+    expect(view.queryByText('在 nuni 連接靜宜玩課雲')).toBeNull();
   });
 
   test('a failed opening is reported, and a late failure cannot affect the next school', async () => {
