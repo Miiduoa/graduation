@@ -504,7 +504,10 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Rows without a schoolId still count: legacy data may be unscoped, and
     // duplicate IDs within the selected campus must continue to fail closed.
     if (!isCandidateInSchoolScope(location, school)) continue;
-    counts.set(location.id, (counts.get(location.id) ?? 0) + 1);
+    // Reserve the trimmed ID without changing the original destination object.
+    // A padded duplicate from an import must not evade identity checks.
+    const id = location.id.trim();
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   // Single-candidate classification must also reject duplicate IDs in the
   // full school batch; otherwise filtering first can hide an ambiguous marker.
@@ -512,10 +515,11 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     const publicCounts = new Map<string, number>();
     for (const location of publicNameLocations) {
       if (!location || typeof location !== 'object' ||
-          typeof location.id !== 'string' || !counts.has(location.id) ||
+          typeof location.id !== 'string' || !counts.has(location.id.trim()) ||
           !isCandidateInSchoolScope(location, school)) continue;
-      publicCounts.set(location.id, (publicCounts.get(location.id) ?? 0) + 1);
-      if (publicCounts.get(location.id)! > 1) counts.set(location.id, 2);
+      const id = location.id.trim();
+      publicCounts.set(id, (publicCounts.get(id) ?? 0) + 1);
+      if (publicCounts.get(id)! > 1) counts.set(id, 2);
     }
   }
   const primaryMatches: T[] = [];
@@ -527,7 +531,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // than let a broken import impersonate a published building ID.
     if (!location || typeof location !== 'object' ||
         typeof location.id !== 'string' || !location.id.trim() ||
-        counts.get(location.id) !== 1) continue;
+        counts.get(location.id.trim()) !== 1) continue;
     if (
       !Number.isFinite(location.lat) ||
       !Number.isFinite(location.lng) ||
