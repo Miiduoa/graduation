@@ -368,6 +368,43 @@ describe('performance collection privacy', () => {
   );
 
   it.each(['performance', 'data'] as const)(
+    'skips trace allocation and attribute reads when %s collection is disabled',
+    async (setting) => {
+      const createTrace = jest.spyOn(performance, 'newTrace');
+      const attributeRead = jest.fn(() => 'private');
+      const attributes = { get detail() { return attributeRead(); } };
+      const value = {};
+      const error = new Error('original failure');
+      try {
+        if (setting === 'performance') performance.setPerformanceCollectionEnabled(false);
+        else performance.setDataCollectionEnabled(false);
+
+        const syncWork = jest.fn(() => value);
+        const asyncWork = jest.fn(async () => value);
+        expect(performance.measure('disabled-sync', syncWork, attributes)).toBe(value);
+        await expect(performance.measureAsync('disabled-async', asyncWork, attributes)).resolves.toBe(value);
+        expect(syncWork).toHaveBeenCalledTimes(1);
+        expect(asyncWork).toHaveBeenCalledTimes(1);
+        const failingWork = () => { throw error; };
+        expect(() => performance.measure('disabled-error', failingWork, attributes)).toThrow(error);
+        await expect(performance.measureAsync('disabled-error', failingWork, attributes)).rejects.toBe(error);
+        await expect(performance.measureAsync('disabled-rejection', () => Promise.reject(error), attributes)).rejects.toBe(error);
+        expect(createTrace).not.toHaveBeenCalled();
+        expect(attributeRead).not.toHaveBeenCalled();
+        expect(performance.getDataStore().getTraces()).toHaveLength(0);
+
+        performance.setPerformanceCollectionEnabled(true);
+        performance.setDataCollectionEnabled(true);
+        expect(performance.measure('enabled-sync', syncWork, attributes)).toBe(value);
+        expect(createTrace).toHaveBeenCalledTimes(1);
+        expect(attributeRead).toHaveBeenCalledTimes(1);
+      } finally {
+        createTrace.mockRestore();
+      }
+    },
+  );
+
+  it.each(['performance', 'data'] as const)(
     'discards cached telemetry when %s collection is disabled',
     async (setting) => {
       performance.measure('previous-trace', () => 42);

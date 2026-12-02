@@ -413,6 +413,8 @@ class PerformanceService {
     fn: () => Promise<T>,
     attributes?: Record<string, string>,
   ): Promise<T> {
+    // Avoid allocating traces or reading attributes after collection opt-out.
+    if (!this.isCollectionAllowed()) return fn();
     const trace = this.startTrace(traceName);
 
     if (attributes) {
@@ -438,6 +440,8 @@ class PerformanceService {
    * Measure sync function execution time
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
+    // Avoid allocating traces or reading attributes after collection opt-out.
+    if (!this.isCollectionAllowed()) return fn();
     const trace = this.startTrace(traceName);
 
     if (attributes) {
