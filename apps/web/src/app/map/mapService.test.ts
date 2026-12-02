@@ -136,6 +136,47 @@ it('uses school-filtered legacy data only after a confirmed empty canonical sour
   ]);
 });
 
+// These official alternate names identify existing outdoor markers only.
+// Room numbers below are synthetic input, not a room directory.
+it.each([
+  ['pu-gelun', '格倫大樓'],
+  ['pu-gelun', '格倫大樓303'],
+  ['pu-gelun', '格倫大樓３Ｆ３０３'],
+  ['pu-boduo', 'St Peter Hall'],
+  ['pu-boduo', 'St Peter Hall 303'],
+  ['pu-boduo', 'ST PETER HALL 3F303'],
+])('resolves the registrar spelling %s / %s to the existing marker only', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matches).toEqual([hall]);
+  expect(result.matches[0]).toBe(hall);
+  expect(result.matchKind).toBe('alias');
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it.each([
+  ['pu-gelun', '格倫大樓3F'],
+  ['pu-boduo', 'St Peter Hall 3F'],
+])('does not treat a floor-only alternate spelling as a classroom (%s / %s)', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it('does not let an official alternate name override an exact public POI or changed marker identity', () => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const query = '格倫大樓303';
+  const conflicting = { ...hall, id: 'synthetic-public-name', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [hall], publicNameLocations: [hall, conflicting],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [{ ...hall, lat: hall.lat + 1 }],
+  }).status).toBe('unmatched');
+});
+
 const providenceHall = PROVIDENCE_CAMPUS_PLACES.find(({ id }) => id === 'pu-zhugu')!;
 const resolvePH303 = (locations: readonly MapLocation[]) =>
   resolveCampusClassroom({ schoolId: 'pu', query: 'PH303', locations });
