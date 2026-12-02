@@ -188,6 +188,12 @@
   min-width: 0;
 }
 
+.support {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
 .assistance {
   display: grid;
   gap: 16px;

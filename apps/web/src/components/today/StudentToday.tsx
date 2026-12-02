@@ -208,16 +208,9 @@ export function StudentToday(props: Props) {
         </h1>
         <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
       </header>
-      <div className={styles.assistance} data-testid="today-assistance">
-        {props.agent}
-      </div>
-      <div className={styles.assistance} data-testid="today-workspace-entry">
-        {props.assistant}
-      </div>
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
         <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} />
       ) : null}
-      {props.workspaces}
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>
           <TodayWelcome
@@ -277,10 +270,21 @@ export function StudentToday(props: Props) {
           {showSignedInSetup
             ? props.lmsUnconnected ? null : work
             : props.unsigned ? schedule : primaryTodo ? [work, schedule] : [schedule, work]}
-          {!props.unsigned && <TodayUnreadNotifications unsigned={false} />}
         </div>
       ) : null}
       {props.schoolCoursework}
+      {!props.skeleton && showPlanner && !props.unsigned && <TodayUnreadNotifications unsigned={false} />}
+      {(props.agent || props.assistant || props.workspaces) && (
+        <section className={styles.support} aria-label="助理與工作區">
+          <div className={styles.assistance} data-testid="today-assistance">
+            {props.agent}
+          </div>
+          <div className={styles.assistance} data-testid="today-workspace-entry">
+            {props.assistant}
+          </div>
+          {props.workspaces}
+        </section>
+      )}
       {!props.skeleton && props.unsigned && !showWelcome ? (
         <p className={styles.guestAccess}>
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>

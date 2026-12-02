@@ -156,7 +156,7 @@ it('shows the next class once in the timetable with a keyboard-accessible destin
   expect(screen.queryByText(/為你推薦|智慧|AI 幫你/)).toBeNull();
 });
 
-it('keeps the first-screen workspace draft mounted while the day finishes loading', () => {
+it('keeps the assistant draft mounted after the day while the planner finishes loading', () => {
   const assistant = <input aria-label="助理草稿測試" defaultValue="" />;
   const result = view({ skeleton: true, assistant });
   const draft = screen.getByRole('textbox');
@@ -164,17 +164,17 @@ it('keeps the first-screen workspace draft mounted while the day finishes loadin
   result.rerender(todayElement({ classes: [klass()], assistant }));
   expect(screen.getByRole('textbox')).toBe(draft);
   expect(
-    draft.compareDocumentPosition(screen.getByTestId('next-action')) &
+    screen.getByTestId('next-action').compareDocumentPosition(draft) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(
-    draft.compareDocumentPosition(screen.getByTestId('today-classes')) &
+    screen.getByTestId('today-classes').compareDocumentPosition(draft) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect((draft as HTMLInputElement).value).toBe('下一堂課在哪裡？');
 });
 
-it('shows the task agent before chat and the day without remounting it on refresh', () => {
+it('shows the day before the task agent and chat without remounting either on refresh', () => {
   const agent = <button type="button">首頁代辦測試</button>;
   const assistant = <textarea aria-label="聊天" />;
   const result = view({ skeleton: true, agent, assistant });
@@ -183,10 +183,10 @@ it('shows the task agent before chat and the day without remounting it on refres
   expect(screen.getByRole('button', { name: '首頁代辦測試' })).toBe(button);
   const planner = screen.getByTestId('today-unified-flow');
   expect(button.compareDocumentPosition(screen.getByRole('textbox', { name: '聊天' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(planner.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('keeps the workspace before the day and planning before optional suggestions without resetting drafts', () => {
+it('keeps the day before assistance and assistance before optional suggestions without resetting drafts', () => {
   const agent = <input aria-label="代辦測試" defaultValue="保留原本的安排" />;
   const assistant = <input aria-label="助理草稿測試" defaultValue="接著幫我找教室" />;
   const personalization = <section aria-label="個人化安排">生活與年級偏好</section>;
@@ -196,7 +196,7 @@ it('keeps the workspace before the day and planning before optional suggestions 
   const assistance = screen.getByTestId('today-assistance');
   expect(assistance.contains(planning)).toBe(true);
   expect(screen.getByTestId('today-workspace-entry').contains(conversation)).toBe(true);
-  expect(conversation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
+  expect(screen.getByTestId('today-unified-flow').compareDocumentPosition(conversation) &
     Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(assistance.compareDocumentPosition(screen.getByRole('region', { name: '個人化安排' })) &
     Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -204,6 +204,34 @@ it('keeps the workspace before the day and planning before optional suggestions 
   expect(screen.getByRole('textbox', { name: '代辦測試' })).toBe(planning);
   expect(screen.getByRole('textbox', { name: '助理草稿測試' })).toBe(conversation);
   expect((conversation as HTMLInputElement).value).toBe('接著幫我找教室');
+});
+
+it('keeps class and school deadlines ahead of notifications and optional tools in reading order', () => {
+  view({
+    classes: [klass()],
+    todos: [todo()],
+    schoolCoursework: <section aria-label="校方作業"><button>查看玩課雲作業</button></section>,
+    agent: <button type="button">找作業準備時間</button>,
+    assistant: <textarea aria-label="詢問助理" />,
+    workspaces: <nav aria-label="我的工作區"><a href="/classroom">課程空間</a></nav>,
+  });
+  const readingOrder = [
+    screen.getByTestId('today-unified-flow'),
+    screen.getByRole('region', { name: '校方作業' }),
+    screen.getByTestId('today-notifications'),
+    screen.getByRole('button', { name: '找作業準備時間' }),
+    screen.getByRole('textbox', { name: '詢問助理' }),
+    screen.getByRole('navigation', { name: '我的工作區' }),
+    screen.getByRole('navigation', { name: '常用校園服務' }),
+  ];
+  for (let index = 1; index < readingOrder.length; index += 1) {
+    expect(readingOrder[index - 1].compareDocumentPosition(readingOrder[index]) &
+      Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  // The optional tools remain directly operable instead of becoming a second setup step.
+  screen.getByRole('textbox', { name: '詢問助理' }).focus();
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '詢問助理' }));
+  expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
 });
 
 it('keeps immediate coursework before personalized suggestions and preserves the assistant draft', () => {
@@ -271,7 +299,8 @@ it('orders the unified flow as classes, due work, then unread notifications', ()
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
   expect(sections.slice(0, 2)).toEqual([TODAY_FLOW_CLASS_TITLE, TODAY_FLOW_WORK_TITLE]);
-  expect(within(flow).getByTestId('today-notifications')).toBeTruthy();
+  expect(flow.compareDocumentPosition(screen.getByTestId('today-notifications')) &
+    Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(flow).getByTestId('next-action').querySelector('a')?.getAttribute('href')).toBe(
     '/course/cs-db#week',
   );

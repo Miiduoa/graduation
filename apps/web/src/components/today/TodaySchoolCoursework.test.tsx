@@ -4,6 +4,7 @@ import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
+import { clearTronClassSnapshotContinuity, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 
 const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
@@ -40,6 +41,7 @@ async function read() {
   return screen.findByRole('link', { name: '查看原作業：待交報告' });
 }
 beforeEach(() => {
+  clearTronClassSnapshotContinuity();
   vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockReset().mockImplementation(() => Promise.resolve(connection()));
   api.sync.mockReset().mockImplementation(() => Promise.resolve(snapshot()));
@@ -66,6 +68,46 @@ it('checks only the platform binding before an explicit read, then keeps submiss
   expect(screen.getByText(/來源：靜宜大學玩課雲/)).toBeTruthy();
   expect(screen.getByText(/19:00/)).toBeTruthy();
   expect(persist).not.toHaveBeenCalled();
+});
+
+it('restores the same dated overview after focus verification without another school sync', async () => {
+  render(element());
+  await read();
+  fireEvent.focus(window);
+  expect(screen.queryByText('待交報告')).toBeNull();
+  await screen.findByRole('link', { name: '查看原作業：待交報告' });
+  expect(api.status).toHaveBeenCalledTimes(3);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
+});
+
+it('keeps a dated overview on transient sync failure and retires it when access is denied', async () => {
+  render(element());
+  await read();
+  api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時忙碌。', 503));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
+  await screen.findByText('校方暫時忙碌。 目前顯示上次讀取的課務，請依下方時間核對。');
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(api.sync).toHaveBeenCalledTimes(2);
+  api.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '目前無權限讀取課務。', 403));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('待交報告')).toBeNull();
+  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
+});
+
+it('does not roll a confirmed submitted state back when a later read carries an older snapshot', async () => {
+  const data = snapshot();
+  api.sync.mockResolvedValueOnce(snapshot({ homework: [{ ...data.homework[0], submitted: true }] }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByText('另有 1 份已繳交，未列入待辦。');
+  api.sync.mockResolvedValueOnce(snapshot({ fetchedAt: '2026-12-01T10:59:00Z' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
+  await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByText('正在讀取校方作業，其他內容可以先看。')).toBeNull());
+  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.getByText('另有 1 份已繳交，未列入待辦。')).toBeTruthy();
 });
 
 it('keeps upcoming work visible before five past deadlines and preserves unknown and submitted states', async () => {
@@ -293,15 +335,16 @@ it('shows one row for duplicated homework and rejects conflicting or foreign cou
   expect(screen.queryByText('待交報告')).toBeNull();
 });
 
-it('clears an already displayed snapshot before an unsuccessful refresh', async () => {
+it('hides an existing snapshot during binding verification and restores it with a warning after a transient refresh failure', async () => {
   render(element());
   await read();
   api.sync.mockRejectedValue(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時無法回應', 503));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   expect(screen.queryByText('待交報告')).toBeNull();
-  await screen.findByText('校方暫時無法回應');
-  expect(screen.queryByText('待交報告')).toBeNull();
-  expect(within(screen.getByRole('region', { name: '靜宜玩課雲待辦' })).getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  await screen.findByText('校方暫時無法回應 目前顯示上次讀取的課務，請依下方時間核對。');
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByText(/擷取於.*19:00/)).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: '靜宜玩課雲待辦' })).getByRole('button', { name: '重新讀取校方待辦' })).toBeTruthy();
 });
 
 it('rejects duplicated homework with contradictory submission states', async () => {

@@ -395,6 +395,58 @@ async def check_journey(page, config, report):
     assert state['navigations'][-1] == href, state
     assert not state['requests'], state
     report['checks'].append('Keyboard activation follows the rendered campus-scoped href without external data requests')
+    await check_coursework_hierarchy(page, home_url, config, report)
+
+
+async def check_coursework_hierarchy(page, home_url, config, report):
+    # Use the real StudentToday layout in both priority states. The assistant
+    # remains the explicitly synthetic slot used only for child continuity.
+    await page.goto(home_url, wait_until='networkidle')
+    draft = page.get_by_label('合成助理草稿（僅驗證同範圍更新）', exact=True)
+    await draft.fill('確認首頁順序後繼續這份草稿')
+    original_draft = await draft.element_handle()
+    try:
+        for selected, title in (
+            ('class', 'alpha 的 ntu 合成課程'),
+            ('coursework', 'alpha 的 ntu 合成作業'),
+        ):
+            await page.evaluate('(selected) => window.__firstValueQA.selectScenario(selected)', selected)
+            await expect(page.get_by_test_id('next-action')).to_contain_text(title)
+            await expect(draft).to_have_value('確認首頁順序後繼續這份草稿')
+            assert await original_draft.evaluate(
+                'node => node.isConnected && node === document.querySelector("#fixture-assistant-draft")'
+            ), 'Changing the day content replaced the assistant draft node'
+            measurements = await page.locator('[data-product="first-value"]').evaluate("""root => {
+              const planner=root.querySelector('[data-testid="today-unified-flow"]');
+              const next=root.querySelector('[data-testid="next-action"]');
+              const assistant=root.querySelector('[data-testid="today-workspace-entry"]');
+              const notices=root.querySelector('[data-testid="today-notifications"]');
+              const rect=node => {const r=node.getBoundingClientRect();
+                return {top:r.top+scrollY,bottom:r.bottom+scrollY,left:r.left,right:r.right};};
+              return {planner:rect(planner),nextAction:rect(next),assistant:rect(assistant),
+                follows:!!(planner.compareDocumentPosition(assistant)&Node.DOCUMENT_POSITION_FOLLOWING),
+                noticesFollowPlanner:!!(planner.compareDocumentPosition(notices)&Node.DOCUMENT_POSITION_FOLLOWING)};
+            }""")
+            assert measurements['follows'] and measurements['noticesFollowPlanner'], measurements
+            assert measurements['nextAction']['bottom'] <= measurements['assistant']['top'], measurements
+            report.setdefault('hierarchy', []).append({'scenario': selected, **measurements})
+            await geometry(page, report, 'hierarchy-' + selected)
+            # Keep screenshots at the top, independently of the earlier input
+            # focus and native scrolling exercised in the journey above.
+            await page.get_by_role('heading', name='今天', exact=True).focus()
+            for suffix, full_page in (('', True), ('-viewport', False)):
+                await page.evaluate('window.scrollTo({top:0,behavior:"instant"})')
+                await capture(page, str(OUTPUT / f"{config['name']}-hierarchy-{selected}{suffix}.png"), full_page=full_page)
+    finally:
+        await original_draft.dispose()
+
+    submit = page.get_by_test_id('next-action').get_by_role('link', name='去繳交', exact=True)
+    await submit.focus()
+    await page.keyboard.press('Enter')
+    await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')
+    state = await page.evaluate('window.__firstValueQA.snapshot()')
+    assert state['navigations'][-1] == '/classroom/course/qa-alpha-ntu#assignment-qa-work', state
+    report['checks'].append('Class/work reading and visual order precede assistance; the synthetic draft keeps its DOM node and keyboard submission still follows the rendered destination')
 
 
 async def capture_failure(page, config, report, error):

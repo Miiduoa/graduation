@@ -6,6 +6,12 @@ import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import {
+  invalidateTronClassSnapshot,
+  publishTronClassSnapshot,
+  readTronClassSnapshot,
+  type TronClassSnapshotScope,
+} from '@/lib/tronClassSnapshotContinuity';
 import styles from './TodaySchoolCoursework.module.css';
 
 type Props = {
@@ -55,11 +61,15 @@ function checkedSnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
 export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
 }
 
-function ScopedCoursework({ context, onSessionInvalidated }: { context: string; onSessionInvalidated?: () => void }) {
+function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
+  accountId: string; context: string; onSessionInvalidated?: () => void;
+}) {
   const client = useMemo(() => createTronClassClient({ kind: 'platform', context }), [context]);
+  const snapshotScope = useMemo<TronClassSnapshotScope>(() =>
+    ({ kind: 'platform', accountId, context, schoolId: 'pu' }), [accountId, context]);
   const [view, setView] = useState<View>(initialView);
   const currentView = useRef(view);
   const mounted = useRef(false);
@@ -92,25 +102,31 @@ function ScopedCoursework({ context, onSessionInvalidated }: { context: string; 
     request.current = controller;
     const active = () => mounted.current && request.current === controller && !controller.signal.aborted;
     let connection = read ? previous.connection : null;
+    let verifiedSnapshot: TronClassSnapshot | null = null;
     publish({ ...initialView, phase: read ? 'reading' : 'checking', connection });
     try {
       connection = await client.status(controller.signal);
       if (!active()) return;
       if (!connection.connected || !connection.revision || expired(connection) ||
         connection.revision === rejectedRevision.current) {
+        invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'disconnected', reconnect: !!knownRevision.current,
           message: knownRevision.current ? '校方連接已失效，重新連接後就能讀取待辦。' : '連接學校帳號後，可在這裡查看校方作業。' });
         return;
       }
       const changed = !!knownRevision.current && knownRevision.current !== connection.revision;
+      if (changed) invalidateTronClassSnapshot(snapshotScope);
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
+      const remembered = readTronClassSnapshot(snapshotScope, connection);
+      verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
       if (!read || changed || expectedRevision !== connection.revision) {
-        publish({ ...initialView, phase: 'ready', connection,
-          message: changed ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。' : '' });
+        publish({ ...initialView, phase: 'ready', connection, snapshot: verifiedSnapshot,
+          message: changed ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。'
+            : verifiedSnapshot ? '顯示上次讀取的課務，可重新讀取以更新。' : '' });
         return;
       }
-      publish({ ...initialView, phase: 'reading', connection });
+      publish({ ...initialView, phase: 'reading', connection, snapshot: verifiedSnapshot });
       const snapshot = await client.sync(undefined, controller.signal, expectedRevision);
       if (!active()) return;
       if (snapshot.revision !== expectedRevision) {
@@ -119,26 +135,38 @@ function ScopedCoursework({ context, onSessionInvalidated }: { context: string; 
       if (expired(connection)) {
         throw new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方連接已失效，請重新連接。');
       }
-      publish({ ...initialView, phase: 'ready', connection, snapshot: checkedSnapshot(snapshot) });
+      let checked = checkedSnapshot(snapshot);
+      const latest = readTronClassSnapshot(snapshotScope, connection);
+      if (latest && Date.parse(latest.fetchedAt) >= Date.parse(checked.fetchedAt)) checked = checkedSnapshot(latest);
+      else publishTronClassSnapshot(snapshotScope, expectedRevision, checked, 'all');
+      publish({ ...initialView, phase: 'ready', connection, snapshot: checked });
     } catch (error) {
       if (!active()) return;
       const code = error instanceof TronClassRequestError ? error.code : '';
       if (code === 'TRONCLASS_RECONNECT_REQUIRED') {
+        invalidateTronClassSnapshot(snapshotScope);
         rejectedRevision.current = connection?.revision ?? knownRevision.current;
         publish({ ...initialView, phase: 'disconnected', reconnect: true, message: '校方登入已失效，請重新連接玩課雲。' });
       } else if (code === 'TRONCLASS_BINDING_CHANGED') {
+        invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '連接已變更，請重新確認後再讀取。' });
       } else if (code === 'SIGN_IN_REQUIRED' || code === 'SESSION_CHANGED') {
+        invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '登入狀態已變更，請重新確認帳號。' });
         invalidated.current?.();
+      } else if (code === 'TRONCLASS_SOURCE_MISMATCH' ||
+        (error instanceof TronClassRequestError && (error.status === 401 || error.status === 403))) {
+        invalidateTronClassSnapshot(snapshotScope);
+        publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
       } else {
         publish({ ...initialView, phase: read && connection?.connected ? 'ready' : 'error',
-          connection: read ? connection : null, message: tronClassErrorMessage(error) });
+          connection: read ? connection : null, snapshot: read ? verifiedSnapshot : null,
+          message: `${tronClassErrorMessage(error)}${read && verifiedSnapshot ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }
     } finally {
       if (request.current === controller) request.current = null;
     }
-  }, [client, publish]);
+  }, [client, publish, snapshotScope]);
 
   useEffect(() => {
     void load(false);
@@ -165,13 +193,14 @@ function ScopedCoursework({ context, onSessionInvalidated }: { context: string; 
     const remaining = Date.parse(expiresAt) - Date.now();
     if (!Number.isFinite(remaining)) return;
     const timer = window.setTimeout(() => {
+      invalidateTronClassSnapshot(snapshotScope);
       request.current?.abort();
       request.current = null;
       publish({ ...initialView, phase: 'disconnected', reconnect: true,
         message: '校方連接已到期，請重新連接玩課雲。' });
     }, Math.max(0, remaining));
     return () => window.clearTimeout(timer);
-  }, [expiresAt, publish]);
+  }, [expiresAt, publish, snapshotScope]);
 
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (

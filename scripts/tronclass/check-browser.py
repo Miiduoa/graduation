@@ -284,11 +284,14 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     assert not any(item['action'] == 'sync' for item in fixture.actions), fixture.actions
     await capture(page, prefix+'-directory', report, theme)
 
-    await page.locator('#tronclass-semester').select_option('114-2')
+    # The wrapping label also contains option text. Match the browser's
+    # accessible combobox name rather than the label element's full text.
+    semester_filter = page.get_by_role('combobox', name='學期', exact=True)
+    await semester_filter.select_option('114-2')
     await expect(directory.get_by_role('button')).to_have_count(1)
     await expect(earlier).to_be_visible()
     await expect(current).to_have_count(0)
-    await page.locator('#tronclass-semester').select_option('all')
+    await semester_filter.select_option('all')
     await page.get_by_label('尋找課程', exact=True).fill('DB201')
     await expect(directory.get_by_role('button')).to_have_count(1)
     await earlier.click()

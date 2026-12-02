@@ -6,6 +6,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthGuard, AuthProvider, GuestAuthProvider, useAuth } from './AuthGuard';
 import { getAuth } from '@/features/auth/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
+import {
+  clearTronClassSnapshotContinuity,
+  publishTronClassSnapshot,
+  readTronClassSnapshot,
+} from '@/lib/tronClassSnapshotContinuity';
+import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
 const teachingSignOut = vi.hoisted(() => vi.fn());
 const clearOwnedPuCampusSessions = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@/lib/supabaseClient', () => ({
@@ -19,11 +25,23 @@ vi.mock('@/lib/clearOwnedPuCampusSessions', () => ({
 vi.mock('@/lib/campusStoryBinding', () => ({
   ensureCampusStoryBinding: vi.fn(async () => undefined),
 }));
+const snapshotScope = { kind: 'platform' as const, accountId: 'platform-a', context: 'context-a', schoolId: 'pu' as const };
+const schoolConnection: TronClassConnection = {
+  schoolId: 'pu', connected: true, revision: 'a'.repeat(32),
+  account: 'student-a', userName: '同學', expiresAt: null,
+};
+function rememberSchoolWork() {
+  expect(publishTronClassSnapshot(snapshotScope, schoolConnection.revision!, {
+    revision: schoolConnection.revision!, fetchedAt: new Date().toISOString(),
+    courses: [], homework: [], announcements: [], materials: [], errors: [], partial: false,
+  }, 'all')).toBe(true);
+}
 function Status() {
   const { user, loading } = useAuth();
   return <div>{loading ? 'Checking account' : user ? `Account ${user.uid}` : 'Signed out'}</div>;
 }
 beforeEach(() => {
+  clearTronClassSnapshotContinuity();
   vi.clearAllMocks();
   teachingSignOut.mockResolvedValue({ error: null });
   vi.mocked(signOut).mockResolvedValue();
@@ -173,6 +191,7 @@ it('shared logout closes both sessions and hides readers before either network r
     </AuthProvider>,
   );
   await act(async () => changed({ uid: 'alice' }));
+  rememberSchoolWork();
   vi.mocked(signOut).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -180,6 +199,7 @@ it('shared logout closes both sessions and hides readers before either network r
       }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
   expect(screen.getByText('Signed out')).toBeTruthy();
   expect(teachingSignOut).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(typeof finish).toBe('function'));
@@ -216,4 +236,52 @@ it('deletes campus sessions on the server before Firebase sign-out', async () =>
   });
   expect(clearOwnedPuCampusSessions).toHaveBeenCalledWith(user);
   expect(order).toEqual(['clear', 'signOut']);
+});
+
+it('preserves verified platform snapshots on initial Firebase restoration and clears them on a real identity change', async () => {
+  let changed!: (user: unknown) => void;
+  vi.mocked(getAuth).mockReturnValue({} as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, callback) => {
+    changed = callback as (user: unknown) => void;
+    return () => {};
+  });
+  rememberSchoolWork();
+  render(<AuthProvider><Status /></AuthProvider>);
+  await act(async () => changed({ uid: 'alice' }));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  await act(async () => changed({ uid: 'alice' }));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  await act(async () => changed({ uid: 'bob' }));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
+  rememberSchoolWork();
+  await act(async () => changed(null));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
+});
+
+it('clears private snapshots when Firebase rejects authentication', async () => {
+  let rejected!: (error: Error) => void;
+  vi.mocked(getAuth).mockReturnValue({} as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, _callback, error) => {
+    rejected = error as (error: Error) => void;
+    return () => {};
+  });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    render(<AuthProvider><Status /></AuthProvider>);
+    rememberSchoolWork();
+    await act(async () => rejected(new Error('Authentication revoked')));
+    expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
+    expect(screen.getByText('Signed out')).toBeTruthy();
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it.each([true, false])('clears snapshots when removing the auth provider (service available: %s)', available => {
+  vi.mocked(getAuth).mockReturnValue(available ? {} as never : null);
+  vi.mocked(onAuthStateChanged).mockImplementation(() => () => {});
+  const view = render(<AuthProvider><Status /></AuthProvider>);
+  rememberSchoolWork();
+  view.unmount();
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });
