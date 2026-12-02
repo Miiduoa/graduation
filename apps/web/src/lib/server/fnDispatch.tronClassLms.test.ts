@@ -456,14 +456,16 @@ it('retries incomplete course content after one minute even when an old cache ha
   const partialTtl = Date.parse(partial.expiresAt) - Date.parse(partial.fetchedAt);
   expect(partialTtl).toBeGreaterThan(58_000);
   expect(partialTtl).toBeLessThanOrEqual(60_000);
-  expect(Date.parse(first.result.cache.expiresAt) - Date.parse(partial.fetchedAt))
-    .toBeGreaterThan(60_000);
+  expect(first.result.cache.expiresAt).toBe(partial.expiresAt);
+  expect(Date.parse((store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).cache.expiresAt) -
+    Date.parse(partial.fetchedAt)).toBeGreaterThan(60_000);
 
   vi.mocked(source.fetchActivities).mockClear().mockResolvedValue({
     ok: true, value: [LMS_FIXTURE_MATERIAL],
   });
   const cached = await (await request({ courseId: 10001 })).json();
   expect(cached.result.cache.hit).toBe(true);
+  expect(cached.result.cache.expiresAt).toBe(partial.expiresAt);
   expect(source.fetchActivities).not.toHaveBeenCalled();
 
   // Simulate a legacy partial document that kept the full TTL. Even if its
@@ -478,6 +480,27 @@ it('retries incomplete course content after one minute even when an old cache ha
   const fresh = (store.docs.get(CACHE)!.extras as Record<string, CachedExtra>)['10001'];
   expect(fresh.errors).toEqual([]);
   expect(Date.parse(fresh.expiresAt) - Date.parse(fresh.fetchedAt)).toBeGreaterThan(580_000);
+});
+
+it('advertises the earliest returned course expiry without shortening the stored homework cache', async () => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const stored = store.docs.get(CACHE)!;
+  const baseExpiry = (stored.snapshot as LmsReadonlySnapshot).cache.expiresAt;
+  const extras = stored.extras as Record<string, { expiresAt: string }>;
+  const earlierExpiry = new Date(Date.now() + 30_000).toISOString();
+  extras['10001'].expiresAt = earlierExpiry;
+  vi.mocked(source.fetchCourses).mockClear();
+  vi.mocked(source.fetchActivities).mockClear();
+
+  const overview = await (await request()).json();
+  expect(overview.result.cache).toEqual({ hit: true, expiresAt: earlierExpiry });
+  expect(overview.result.contentsLoadedFor).toEqual([10001]);
+  const course = await (await request({ courseId: 10001 })).json();
+  expect(course.result.cache).toEqual({ hit: true, expiresAt: earlierExpiry });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  expect(source.fetchActivities).not.toHaveBeenCalled();
+  expect((store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).cache.expiresAt).toBe(baseExpiry);
 });
 
 it.each([

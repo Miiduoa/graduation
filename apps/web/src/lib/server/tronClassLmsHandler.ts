@@ -567,8 +567,14 @@ function mergeExtras(
 ): LmsReadonlySnapshot {
   const homeworkErrors = snapshot.courseErrors.filter((item) => item.area === 'homework');
   const loaded = Object.keys(extras).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
+  // The response contains both base and course feeds. Advertise the earliest
+  // expiry so clients never treat incomplete or older extras as fresh for the
+  // full homework TTL. Keep the stored homework-only snapshot independent.
+  const expiresAt = new Date(Math.min(Date.parse(snapshot.cache.expiresAt),
+    ...loaded.map(id => Date.parse(extras[String(id)].expiresAt)))).toISOString();
   return {
     ...snapshot,
+    cache: { ...snapshot.cache, expiresAt },
     announcements: loaded.flatMap((id) => extras[String(id)]?.announcements ?? []),
     materials: loaded.flatMap((id) => extras[String(id)]?.materials ?? []),
     courseErrors: [...homeworkErrors, ...loaded.flatMap((id) => extras[String(id)]?.errors ?? [])],
@@ -757,9 +763,10 @@ export function createTronClassLmsHandler({
           await saveCache(cachedHomework);
           await verifyLinkedSession();
         }
+        const merged = mergeExtras(cachedHomework, extras);
         return encodeLmsSnapshot({
-          ...mergeExtras(cachedHomework, extras),
-          cache: { hit: true, expiresAt: cachedHomework.cache.expiresAt },
+          ...merged,
+          cache: { ...merged.cache, hit: true },
         });
       }
 
@@ -840,7 +847,7 @@ export function createTronClassLmsHandler({
 
       const homework = homeworkOnlySnapshot(snapshot);
       const merged = mergeExtras(homework, extras);
-      merged.cache = { hit: !fetchedFromSchool && !refresh, expiresAt: snapshot.cache.expiresAt };
+      merged.cache = { ...merged.cache, hit: !fetchedFromSchool && !refresh };
       // Versionless legacy documents never qualify as a hit; only fresh data
       // fetched for the verified session may replace them.
       if (fetchedFromSchool || refresh || shouldPruneExtras) {
