@@ -22,13 +22,13 @@ const PORTAL = '_puSessions/current';
 const CACHE = `${LMS_CACHE_COLLECTION}/${UID}`;
 const RETRY = `${LMS_CACHE_COLLECTION}/${UID}__retry`;
 
-function setup() {
-  const expiresAt = new Date(Date.now() + 60_000);
+function setup(uid = UID) {
+  const expiresAt = new Date(Date.now() + 30 * 60_000);
   const store = createMemoryGroupStore([
-    [`users/${UID}`, { schoolId: 'pu' }],
-    [`schools/pu/members/${UID}`, { status: 'active' }],
-    [PORTAL, { ownerUid: UID, cookies: { portal: 'secret' }, expiresAt, tronClassSessionId: LMS_ID }],
-    [LMS, { ownerUid: UID, cookies: { session: 'lms-secret' }, userId: 10, expiresAt }],
+    [`users/${uid}`, { schoolId: 'pu' }],
+    [`schools/pu/members/${uid}`, { status: 'active' }],
+    [PORTAL, { ownerUid: uid, cookies: { portal: 'secret' }, expiresAt, tronClassSessionId: LMS_ID }],
+    [LMS, { ownerUid: uid, cookies: { session: 'lms-secret' }, userId: 10, expiresAt }],
   ]);
   const source: LmsReadonlySource = {
     fetchCourses: vi.fn().mockResolvedValue([LMS_FIXTURE_COURSE]),
@@ -44,7 +44,7 @@ function setup() {
     fetchCourseAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [LMS_FIXTURE_ANNOUNCEMENT] }),
     fetchSiteAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [] }),
   };
-  const verifyIdToken = vi.fn().mockResolvedValue({ uid: UID, schoolId: 'pu' });
+  const verifyIdToken = vi.fn().mockResolvedValue({ uid: uid, schoolId: 'pu' });
   const runtime: FnRuntime = {
     db: store.db as unknown as FnRuntime['db'], verifyIdToken, lmsReadonlySource: source,
   };
@@ -217,6 +217,32 @@ it.each(['empty', 'error', 'repeated', 'recovered'] as const)(
   },
 );
 
+it.each([true, false])('suppresses homework hidden on either page (hidden first=%s)', async hiddenFirst => {
+  const { request, source, store } = setup();
+  const duplicate = { ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21000, title: 'hidden duplicate fixture' };
+  const rows = Array.from({ length: 50 }, (_, index) => ({
+    ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21000 + index,
+    ...(index === 0 ? { ...duplicate, hidden: hiddenFirst } : {}),
+  }));
+  vi.mocked(source.fetchHomeworkPage)
+    .mockResolvedValueOnce({ ok: true, value: { homework_activities: rows, total: 51 } })
+    .mockResolvedValueOnce({ ok: true, value: {
+      homework_activities: [
+        { ...duplicate, hidden: !hiddenFirst },
+        { ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21050 },
+      ], total: 51,
+    } });
+  const first = await (await request()).json();
+  expect(first.result.homework).toHaveLength(50);
+  expect(first.result.homework).not.toContainEqual(expect.objectContaining({ id: 21000 }));
+  expect(first.result.courseErrors).toEqual([]);
+  expect(JSON.stringify(store.docs.get(CACHE))).not.toContain('hidden duplicate fixture');
+  const cached = await (await request()).json();
+  expect(cached.result.cache.hit).toBe(true);
+  expect(cached.result.homework).toEqual(first.result.homework);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+});
+
 it('counts source IDs even when a homework row has no displayable title', async () => {
   const { request, source } = setup();
   vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({
@@ -261,6 +287,52 @@ it('retries incomplete homework after a short TTL, including legacy cache entrie
   const renewed = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
   expect(Date.parse(renewed.cache.expiresAt) - Date.parse(renewed.fetchedAt))
     .toBeGreaterThan(580_000);
+});
+
+it('returns the clamped partial cache expiry to clients on a legacy cache hit', async () => {
+  const { request, source, store } = setup();
+  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  expect((await request()).status).toBe(200);
+  const cached = store.docs.get(CACHE)! as { snapshot: LmsReadonlySnapshot; expiresAt: Date };
+  cached.snapshot.cache.expiresAt = new Date(Date.now() + LMS_SNAPSHOT_TTL_MS).toISOString();
+  cached.expiresAt = new Date(Date.now() + LMS_SNAPSHOT_TTL_MS);
+
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(true);
+  expect(Date.parse(body.result.cache.expiresAt)).toBe(Date.parse(cached.snapshot.fetchedAt) + 60_000);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+});
+
+it('refetches homework when a same-session snapshot claims a future fetch time', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const cached = store.docs.get(CACHE)! as { snapshot: LmsReadonlySnapshot };
+  cached.snapshot.fetchedAt = new Date(Date.now() + 60_000).toISOString();
+  cached.snapshot.homework[0].title = 'future cached homework';
+  vi.mocked(source.fetchCourses).mockClear();
+
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(body)).not.toContain('future cached homework');
+});
+
+it('refetches future-dated course extras without refetching valid homework', async () => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const extras = store.docs.get(CACHE)!.extras as Record<string, {
+    fetchedAt: string; announcements: LmsReadonlySnapshot['announcements'];
+  }>;
+  extras['10001'].fetchedAt = new Date(Date.now() + 60_000).toISOString();
+  extras['10001'].announcements[0].title = 'future cached notice';
+  vi.mocked(source.fetchCourses).mockClear();
+  vi.mocked(source.fetchActivities).mockClear();
+
+  const body = await (await request({ courseId: 10001 })).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  expect(source.fetchActivities).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(body)).not.toContain('future cached notice');
 });
 
 it('retries an incomplete upcoming-course list without discarding current homework', async () => {
@@ -410,14 +482,16 @@ it('retries incomplete course content after one minute even when an old cache ha
   const partialTtl = Date.parse(partial.expiresAt) - Date.parse(partial.fetchedAt);
   expect(partialTtl).toBeGreaterThan(58_000);
   expect(partialTtl).toBeLessThanOrEqual(60_000);
-  expect(Date.parse(first.result.cache.expiresAt) - Date.parse(partial.fetchedAt))
-    .toBeGreaterThan(60_000);
+  expect(first.result.cache.expiresAt).toBe(partial.expiresAt);
+  expect(Date.parse((store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).cache.expiresAt) -
+    Date.parse(partial.fetchedAt)).toBeGreaterThan(60_000);
 
   vi.mocked(source.fetchActivities).mockClear().mockResolvedValue({
     ok: true, value: [LMS_FIXTURE_MATERIAL],
   });
   const cached = await (await request({ courseId: 10001 })).json();
   expect(cached.result.cache.hit).toBe(true);
+  expect(cached.result.cache.expiresAt).toBe(partial.expiresAt);
   expect(source.fetchActivities).not.toHaveBeenCalled();
 
   // Simulate a legacy partial document that kept the full TTL. Even if its
@@ -432,6 +506,27 @@ it('retries incomplete course content after one minute even when an old cache ha
   const fresh = (store.docs.get(CACHE)!.extras as Record<string, CachedExtra>)['10001'];
   expect(fresh.errors).toEqual([]);
   expect(Date.parse(fresh.expiresAt) - Date.parse(fresh.fetchedAt)).toBeGreaterThan(580_000);
+});
+
+it('advertises the earliest returned course expiry without shortening the stored homework cache', async () => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const stored = store.docs.get(CACHE)!;
+  const baseExpiry = (stored.snapshot as LmsReadonlySnapshot).cache.expiresAt;
+  const extras = stored.extras as Record<string, { expiresAt: string }>;
+  const earlierExpiry = new Date(Date.now() + 30_000).toISOString();
+  extras['10001'].expiresAt = earlierExpiry;
+  vi.mocked(source.fetchCourses).mockClear();
+  vi.mocked(source.fetchActivities).mockClear();
+
+  const overview = await (await request()).json();
+  expect(overview.result.cache).toEqual({ hit: true, expiresAt: earlierExpiry });
+  expect(overview.result.contentsLoadedFor).toEqual([10001]);
+  const course = await (await request({ courseId: 10001 })).json();
+  expect(course.result.cache).toEqual({ hit: true, expiresAt: earlierExpiry });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  expect(source.fetchActivities).not.toHaveBeenCalled();
+  expect((store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).cache.expiresAt).toBe(baseExpiry);
 });
 
 it.each([
@@ -496,6 +591,7 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       errors: [{ courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'materials', status: 401 }],
     });
+    (store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).homework[0].title = '不可沿用的課程快取作業';
     const cacheBefore = structuredClone(store.docs.get(CACHE));
     for (const method of Object.values(source)) vi.mocked(method).mockClear();
     vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => {
@@ -508,8 +604,10 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
     const response = await request({ courseId: 10001 });
     const body = await response.json();
     expect(source.fetchActivities).toHaveBeenCalledTimes(2);
-    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
-    expect(source.fetchCourses).not.toHaveBeenCalled();
+    // A cached 401 invalidates the whole linked session's data, not only the courseware feed.
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(body)).not.toContain('不可沿用的課程快取作業');
     expect(JSON.stringify(body)).not.toMatch(/lms-secret|cookies/);
     if (outcome !== 'recovered') {
       expect(body.error.status).toBe('FAILED_PRECONDITION');
@@ -525,11 +623,15 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
     expect((store.docs.get(CACHE)!.extras as typeof extras)['10001'].errors).toEqual([]);
 
     vi.mocked(source.fetchActivities).mockClear();
+    vi.mocked(source.fetchHomeworkPage).mockClear();
+    vi.mocked(source.fetchCourses).mockClear();
     const next = await (await request({ courseId: 10001 })).json();
     expect(next.result.cache.hit).toBe(true);
     expect(next.result.materials).toEqual(body.result.materials);
     expect(next.result.courseErrors).toEqual([]);
     expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
   },
 );
 
@@ -553,6 +655,147 @@ it.each(['homework', 'activities', 'announcements'] as const)(
     expect(JSON.stringify(body)).not.toMatch(/lms-secret|cookies/);
   },
 );
+
+it.each(['returned', 'thrown'] as const)(
+  'blocks an otherwise fresh overview after another course read rejects the same session (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const originalPortal = structuredClone(store.docs.get(PORTAL));
+    const cached = structuredClone(store.docs.get(CACHE));
+    if (mode === 'returned') {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    } else {
+      vi.mocked(source.fetchActivities).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+    }
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(store.docs.get(PORTAL)).toEqual(originalPortal);
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+    expect(JSON.stringify(overview)).not.toMatch(/lms-secret|cookies/);
+  },
+);
+
+it.each(['returned', 'thrown'] as const)(
+  'does not let a parallel transport failure mask a course session rejection (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const cached = structuredClone(store.docs.get(CACHE));
+    vi.mocked(source.fetchActivities).mockRejectedValueOnce(new Error('upstream unavailable'));
+    vi.mocked(source.fetchCourseAnnouncements).mockImplementationOnce(async () => {
+      if (mode === 'thrown') throw Object.assign(new Error('HTTP 401'), { status: 401 });
+      return { ok: false, status: 401 };
+    });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  },
+);
+
+it.each([14, 'unavailable', 10, 4])(
+  'retries transient invalidation failure (%s) and blocks a fresh overview',
+  async (code) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const transaction = vi.spyOn(store.db, 'runTransaction')
+      .mockRejectedValueOnce(Object.assign(new Error('transient storage failure'), { code }));
+    vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  },
+);
+
+it.each([{ code: 14, attempts: 2 }, { code: 7, attempts: 1 }])(
+  'bounds failed invalidation attempts ($code) and never returns rejected course data',
+  async ({ code, attempts }) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const original = structuredClone(store.docs.get(LMS));
+    const transaction = vi.spyOn(store.db, 'runTransaction')
+      .mockRejectedValue(Object.assign(new Error('storage failure'), { code }));
+    vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect(transaction).toHaveBeenCalledTimes(attempts);
+    expect(store.docs.get(LMS)).toEqual(original);
+    transaction.mockRestore();
+  },
+);
+
+it('revalidates identity before retrying invalidation after a concurrent relink', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const replacement = {
+    ownerUid: UID, userId: 11, cookies: { session: 'replacement-fixture' },
+    expiresAt: new Date(Date.now() + 120_000),
+  };
+  const transaction = vi.spyOn(store.db, 'runTransaction').mockImplementationOnce(async () => {
+    await store.db.doc(LMS).set(replacement);
+    throw Object.assign(new Error('transient storage failure'), { code: 14 });
+  });
+  vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+  const rejected = await (await request({ courseId: 10001 })).json();
+  expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+  expect(rejected.result).toBeUndefined();
+  expect(transaction).toHaveBeenCalledTimes(2);
+  expect(store.docs.get(LMS)).toEqual(replacement);
+  const recovered = await (await request()).json();
+  expect(recovered.result.cache.hit).toBe(false);
+});
+
+it('does not expire a rotated session after a delayed rejection of its predecessor', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const replacement = {
+    ownerUid: UID, userId: 11, cookies: { session: 'replacement-fixture' },
+    expiresAt: new Date(Date.now() + 120_000),
+  };
+  vi.mocked(source.fetchCourseAnnouncements).mockImplementationOnce(async () => {
+    await store.db.doc(LMS).set(replacement);
+    return { ok: false, status: 401 };
+  });
+  const rejected = await (await request({ courseId: 10001 })).json();
+  expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+  expect(store.docs.get(LMS)).toEqual(replacement);
+  vi.mocked(source.fetchCourses).mockClear();
+  const recovered = await (await request()).json();
+  expect(recovered.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).toHaveBeenCalledWith(replacement.cookies, { userId: 11, status: 'ongoing' });
+});
+
+it('does not expire the linked LMS session during a temporary course feed outage', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const session = structuredClone(store.docs.get(LMS));
+  vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+  const partial = await (await request({ courseId: 10001 })).json();
+  expect(partial.result.courseErrors).toContainEqual(expect.objectContaining({ status: 503 }));
+  expect(store.docs.get(LMS)).toEqual(session);
+  expect((await request()).status).toBe(200);
+});
 
 it('requires reconnect when the upcoming course source rejects the session with HTTP 401', async () => {
   const { request, source, store } = setup();
@@ -636,6 +879,59 @@ it.each(['returned', 'thrown'] as const)(
       .toEqual([10001, 10002, 10003]);
     expect(store.docs.has(CACHE)).toBe(false);
     expect(JSON.stringify(body)).not.toMatch(/lms-secret|cookies/);
+  },
+);
+
+it.each(['returned', 'thrown', 'none'] as const)(
+  'drains in-flight homework workers after a transport error and prioritizes session rejection (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const cached = structuredClone(store.docs.get(CACHE));
+    const originalSession = structuredClone(store.docs.get(LMS));
+    const courses = Array.from({ length: 5 }, (_, index) => ({
+      id: 10001 + index, name: `Course ${index + 1}`,
+    }));
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      options.status === 'ongoing' ? courses : []);
+    vi.mocked(source.fetchHomeworkPage).mockClear();
+    let releasePeers!: () => void;
+    const peerGate = new Promise<void>((resolve) => { releasePeers = resolve; });
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, courseId) => {
+      if (courseId === 10001) throw new Error('upstream unavailable');
+      await peerGate;
+      if (courseId === 10002 && mode === 'returned') return { ok: false, status: 401 };
+      if (courseId === 10002 && mode === 'thrown') {
+        throw Object.assign(new Error('HTTP 401'), { status: 401 });
+      }
+      return { ok: true, value: { homework_activities: [], total: 0 } };
+    });
+
+    const pending = request({ refresh: true });
+    try {
+      await vi.waitFor(() => expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3));
+      // Allow the first worker to record its transport error before peers finish.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    } finally {
+      releasePeers();
+    }
+    const body = await (await pending).json();
+    expect(body.error.status).toBe(mode === 'none' ? 'UNAVAILABLE' : 'FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map((args) => args[1]))
+      .toEqual([10001, 10002, 10003]);
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    if (mode === 'none') {
+      expect(store.docs.get(LMS)).toEqual(originalSession);
+      expect(overview.result.cache.hit).toBe(true);
+    } else {
+      expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(overview.error.status).toBe('FAILED_PRECONDITION');
+      expect(overview.result).toBeUndefined();
+    }
+    expect(source.fetchCourses).not.toHaveBeenCalled();
   },
 );
 
@@ -789,6 +1085,43 @@ it('serves a fresh cache within TTL and bypasses it on refresh', async () => {
   expect(source.fetchHomeworkPage).toHaveBeenCalled();
 });
 
+it.each([PORTAL, LMS])('limits client cache freshness to the verified session at %s', async (path) => {
+  const { request, source, store } = setup();
+  const sessionExpiry = new Date(Date.now() + 30_000);
+  await store.db.doc(path).set({ expiresAt: sessionExpiry }, { merge: true });
+  const first = await (await request({ courseId: 10001 })).json();
+  expect(first.result.cache).toEqual({ hit: false, expiresAt: sessionExpiry.toISOString() });
+  const stored = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  expect(Date.parse(stored.cache.expiresAt)).toBeGreaterThan(sessionExpiry.getTime());
+  vi.mocked(source.fetchCourses).mockClear();
+  const cached = await (await request()).json();
+  expect(cached.result.cache).toEqual({ hit: true, expiresAt: sessionExpiry.toISOString() });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sessionExpiry.getTime());
+  try {
+    const expired = await request();
+    expect((await expired.json()).error.status).toBe('FAILED_PRECONDITION');
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('uses the current portal expiry on a cache hit without discarding the source snapshot', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const stored = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  const shorterExpiry = new Date(Date.now() + 30_000);
+  await store.db.doc(PORTAL).set({ expiresAt: shorterExpiry }, { merge: true });
+  vi.mocked(source.fetchCourses).mockClear();
+  const shortened = await (await request()).json();
+  expect(shortened.result.cache).toEqual({ hit: true, expiresAt: shorterExpiry.toISOString() });
+  await store.db.doc(PORTAL).set({ expiresAt: new Date(Date.now() + 30 * 60_000) }, { merge: true });
+  const extended = await (await request()).json();
+  expect(extended.result.cache).toEqual({ hit: true, expiresAt: stored.cache.expiresAt });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+});
+
 it('refetches unversioned flags and provides boolean rows and a partial warning to legacy readers, including on rollback', async () => {
   const { request, source, store } = setup();
   expect((await request()).status).toBe(200);
@@ -899,7 +1232,7 @@ it('refetches a versionless legacy cache instead of presenting it as a session-b
   expect(store.docs.get(CACHE)?.sessionVersion).toBeDefined();
 });
 
-it.each([undefined, 0, 1, 3, '2'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
+it.each([undefined, 0, 1, 2, 4, '3'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
   const { request, source, store } = setup();
   expect((await request({ courseId: 10001 })).status).toBe(200);
   const cached = store.docs.get(CACHE)!;
@@ -917,7 +1250,7 @@ it.each([undefined, 0, 1, 3, '2'])('refetches old or unknown projections so prev
   expect(body.result.homework).toEqual([]);
   expect(body.result.materials).toEqual([]);
   expect(body.result.announcements).toEqual([]);
-  expect(store.docs.get(CACHE)?.projectionVersion).toBe(2);
+  expect(store.docs.get(CACHE)?.projectionVersion).toBe(3);
 });
 
 it.each([false, true])('corrupt course-error cache is a miss and cannot block manual refresh=%s', async refresh => {
@@ -1206,6 +1539,89 @@ it.each(['homework', 'upcoming', 'materials'] as const)(
   },
 );
 
+it.each(['homework', 'upcoming'] as const)(
+  'retries an expired partial refresh instead of reviving a still-fresh complete base (%s)',
+  async (area) => {
+    const { request, source, store } = setup();
+    await request();
+    const before = structuredClone(store.docs.get(CACHE));
+    if (area === 'homework') {
+      vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+    } else {
+      vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
+        .mockRejectedValueOnce(new Error('upcoming unavailable'));
+    }
+    const partial = await (await request({ refresh: true })).json();
+    if (area === 'homework') expect(partial.result.courseErrors).toHaveLength(1);
+    else expect(partial.result.upcomingCoursesError).not.toBeNull();
+    expect(store.docs.get(CACHE)).toEqual(before);
+    const immediate = await (await request()).json();
+    expect(immediate.result.cache.hit).toBe(true);
+    store.docs.get(RETRY)!.expiresAt = new Date(0);
+    expect((store.docs.get(CACHE)!.expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+    const calls = vi.mocked(source.fetchCourses).mock.calls.length;
+
+    const recovered = await (await request()).json();
+    expect(recovered.result.cache.hit).toBe(false);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(calls + 2);
+    expect(recovered.result.homework).toHaveLength(2);
+    expect(recovered.result.courseErrors).toEqual([]);
+    expect(recovered.result.upcomingCoursesError).toBeNull();
+    expect((await (await request()).json()).result.cache.hit).toBe(true);
+  },
+);
+
+it.each(['materials', 'announcements'] as const)(
+  'does not revive old base or course content after a partial refresh expires (%s)',
+  async (area) => {
+    const { request, source, store } = setup();
+    expect((await request({ courseId: 10001 })).status).toBe(200);
+    const cached = store.docs.get(CACHE)!;
+    const snapshot = cached.snapshot as LmsReadonlySnapshot;
+    snapshot.homework[0].title = '舊快取作業';
+    const extras = cached.extras as Record<string, {
+      materials: { title: string }[]; announcements: { title: string }[];
+    }>;
+    extras['10001'].materials[0].title = '舊快取教材';
+    extras['10001'].announcements[0].title = '舊快取公告';
+    const before = structuredClone(cached);
+    if (area === 'materials') {
+      vi.mocked(source.fetchActivities).mockResolvedValueOnce({ ok: false, status: 503 });
+    } else {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+    }
+
+    const partial = await (await request({ courseId: 10001, refresh: true })).json();
+    expect(partial.result.courseErrors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ area, status: 503 }),
+    ]));
+    expect(store.docs.get(CACHE)).toEqual(before);
+    store.docs.get(RETRY)!.expiresAt = new Date(0);
+    expect((store.docs.get(CACHE)!.expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+    const baseCalls = vi.mocked(source.fetchHomeworkPage).mock.calls.length;
+    const activityCalls = vi.mocked(source.fetchActivities).mock.calls.length;
+
+    // The list may reuse the newer base, but it must not claim the failed course
+    // contents are loaded or revive the older homework from the primary cache.
+    const list = await (await request()).json();
+    expect(list.result.homework).toHaveLength(2);
+    expect(list.result.contentsLoadedFor).toEqual([]);
+    expect(JSON.stringify(list.result)).not.toContain('舊快取');
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(baseCalls);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(activityCalls);
+
+    const recovered = await (await request({ courseId: 10001 })).json();
+    expect(recovered.result.cache.hit).toBe(false);
+    expect(recovered.result.contentsLoadedFor).toEqual([10001]);
+    expect(recovered.result.courseErrors).toEqual([]);
+    expect(recovered.result.materials).toHaveLength(1);
+    expect(recovered.result.announcements).toHaveLength(1);
+    expect(JSON.stringify(recovered.result)).not.toContain('舊快取');
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(baseCalls);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(activityCalls + 2);
+  },
+);
+
 it('does not overwrite a concurrent successful refresh with a retry result', async () => {
   const { request, source, store } = setup();
   await request();
@@ -1228,7 +1644,7 @@ it('does not overwrite a concurrent successful refresh with a retry result', asy
   expect(next.result.courseErrors).toEqual([]);
 });
 
-it.each([undefined, 1])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
+it.each([undefined, 1, 2])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
   const { request, source, store } = setup();
   await request({ courseId: 10001 });
   vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
@@ -1263,6 +1679,39 @@ it('preserves both cache documents if saving a retry fails', async () => {
   const next = await (await request()).json();
   expect(next.result.cache.hit).toBe(false);
   expect(next.result.courseErrors).toEqual([]);
+});
+
+it.each([false, true])('preserves another account retry occupying a primary cache path (partial=%s)', async partial => {
+  const { request, source, store } = setup(`${UID}__retry`);
+  const otherRetry = { ownerUid: UID, snapshot: { homework: ['other-account-only'] } };
+  await store.db.doc(RETRY).set(otherRetry);
+  if (partial) vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.ownerUid).toBe(`${UID}__retry`);
+  expect(body.result.cache.hit).toBe(false);
+  expect(body.result.courseErrors).toHaveLength(partial ? 1 : 0);
+  expect(JSON.stringify(body)).not.toContain('other-account-only');
+  expect(store.docs.get(RETRY)).toEqual(otherRetry);
+  expect(store.docs.has(`${RETRY}__retry`)).toBe(false);
+
+  const next = await (await request()).json();
+  expect(next.result.cache.hit).toBe(false);
+  expect(next.result.homework).toHaveLength(2);
+  expect(store.docs.get(RETRY)).toEqual(otherRetry);
+});
+
+it('does not replace a primary cache document whose ownership cannot be established', async () => {
+  const { request, source, store } = setup();
+  const unknown = { snapshot: { homework: ['unverified-owner'] } };
+  await store.db.doc(CACHE).set(unknown);
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchHomeworkPage).toHaveBeenCalled();
+  expect(JSON.stringify(body)).not.toContain('unverified-owner');
+  expect(store.docs.get(CACHE)).toEqual(unknown);
 });
 
 it('preserves another owner document occupying the retry path', async () => {
@@ -1453,24 +1902,37 @@ it('rejects an in-flight course read when its linked session changes before comp
   expect(store.docs.get(CACHE)?.extras).toEqual({});
 });
 
-it('rejects an in-flight read when a newer portal takes precedence over the still-valid original', async () => {
+it.each([
+  { scenario: 'takes precedence', expiryOffset: 60_000, rejected: true },
+  { scenario: 'expires before the original', expiryOffset: -60_000, rejected: false },
+])('revalidates an in-flight read when a second portal $scenario', async ({ expiryOffset, rejected }) => {
   const { request, source, store } = setup();
   const originalPortal = structuredClone(store.docs.get(PORTAL));
   const newId = 'c'.repeat(32);
-  const laterExpiry = new Date(Date.now() + 120_000);
+  // Selection is ordered by expiresAt, not document insertion order.
+  // Anchor both cases to the original fixture's expiry (30 minutes ahead).
+  const secondExpiry = new Date((originalPortal!.expiresAt as Date).getTime() + expiryOffset);
+  expect(secondExpiry.getTime()).toBeGreaterThan(Date.now());
   vi.mocked(source.fetchCourses).mockImplementationOnce(async () => {
     await store.db.doc(`_puTronClassSessions/${newId}`).set({
-      ownerUid: UID, userId: 11, cookies: { session: 'new-cookie' }, expiresAt: laterExpiry,
+      ownerUid: UID, userId: 11, cookies: { session: 'new-cookie' }, expiresAt: secondExpiry,
     });
     await store.db.doc('_puSessions/new-login').set({
-      ownerUid: UID, tronClassSessionId: newId, expiresAt: laterExpiry,
+      ownerUid: UID, tronClassSessionId: newId, expiresAt: secondExpiry,
     });
     return [LMS_FIXTURE_COURSE];
   });
 
   const response = await request();
-  expect((await response.json()).error.status).toBe('FAILED_PRECONDITION');
-  expect(store.docs.has(CACHE)).toBe(false);
+  const body = await response.json();
+  if (rejected) {
+    expect(body.error?.status).toBe('FAILED_PRECONDITION');
+    expect(store.docs.has(CACHE)).toBe(false);
+  } else {
+    expect(response.status).toBe(200);
+    expect(body.result.homework).toHaveLength(2);
+    expect(store.docs.get(CACHE)?.sessionId).toBe(LMS_ID);
+  }
   expect(store.docs.get(PORTAL)).toEqual(originalPortal);
 });
 
@@ -2000,6 +2462,61 @@ it('refetches same-session cached courseware with a legacy 401 error rather than
   expect(source.fetchActivities).toHaveBeenCalledTimes(2);
   expect((store.docs.get(CACHE)!.extras as typeof extras)['10001'].errors).toEqual([]);
 });
+it.each(['primary', 'retry'] as const)(
+  'revalidates the whole session on overview when %s course extras record HTTP 401',
+  async kind => {
+    const { request, source, store } = setup();
+    expect((await request({ courseId: 10001 })).status).toBe(200);
+    const primary = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    primary.homework[0].title = '不可沿用的主要作業';
+    if (kind === 'retry') {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+      expect((await request({ courseId: 10001, refresh: true })).status).toBe(200);
+      store.docs.get(RETRY)!.expiresAt = new Date(0);
+    }
+    const cache = store.docs.get(kind === 'retry' ? RETRY : CACHE)!;
+    const snapshot = cache.snapshot as LmsReadonlySnapshot;
+    snapshot.homework[0].title = '不可沿用的快取作業';
+    const extras = cache.extras as Record<string, {
+      errors: LmsReadonlySnapshot['courseErrors']; expiresAt: string;
+    }>;
+    extras['10001'].errors = [{
+      courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'announcements', status: 401,
+    }];
+    extras['10001'].expiresAt = new Date(0).toISOString();
+    vi.mocked(source.fetchCourses).mockClear();
+    vi.mocked(source.fetchCourses).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+
+    const body = await (await request()).json();
+    expect(body.error.status).toBe('FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(JSON.stringify(body)).not.toMatch(/不可沿用的主要作業|不可沿用的快取作業/);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([false, true])('refreshes homework on overview after a cached materials HTTP 401 and a recovered session (malformed neighbor: %s)', async (malformedNeighbor) => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const cache = store.docs.get(CACHE)!;
+  (cache.snapshot as LmsReadonlySnapshot).homework[0].title = '不可沿用的快取作業';
+  const extras = cache.extras as Record<string, { errors: LmsReadonlySnapshot['courseErrors'] }>;
+  extras['10001'].errors = [{
+    courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'materials', status: 401,
+  }];
+  if (malformedNeighbor) {
+    extras['10001'].errors.push({ area: 'invalid' } as unknown as LmsReadonlySnapshot['courseErrors'][number]);
+  }
+  vi.mocked(source.fetchCourses).mockClear();
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(JSON.stringify(body)).not.toContain('不可沿用的快取作業');
+  expect(body.result.contentsLoadedFor).toEqual([]);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+});
+
 it.each(['deleted', 'disabled', 'suspended', 'inactive'])(
   'rejects account status %s before any LMS source or cache write',
   async (status) => {
@@ -2041,6 +2558,66 @@ it.each(['homework', 'materials', 'announcements'] as const)(
     expect((store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).courseErrors).toEqual([]);
   },
 );
+
+it.each(['upcomingCoursesError', 'siteAnnouncementError'] as const)(
+  'refetches a base cache with legacy %s HTTP 401 instead of returning old homework',
+  async field => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const snapshot = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    snapshot[field] = { status: 401 };
+    snapshot.homework[0].title = '不可沿用的舊快取作業';
+    vi.mocked(source.fetchCourses).mockClear();
+
+    const response = await request();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.result.cache.hit).toBe(false);
+    expect(body.result[field]).toBeNull();
+    expect(JSON.stringify(body)).not.toContain('不可沿用的舊快取作業');
+    expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(['upcomingCoursesError', 'siteAnnouncementError'] as const)(
+  'never serves cached homework with legacy %s HTTP 401 when the live session is rejected',
+  async field => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const snapshot = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    snapshot[field] = { status: 401 };
+    snapshot.homework[0].title = '不應回傳的快取作業';
+    vi.mocked(source.fetchCourses).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+
+    const response = await request();
+    const body = await response.json();
+    expect(body.error.status).toBe('FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain('不應回傳的快取作業');
+  },
+);
+
+it('refetches a newer retry snapshot carrying a legacy upcoming-course HTTP 401 without reviving the base', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const base = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  base.homework[0].title = '不可復活的主要快取';
+  vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
+    .mockRejectedValueOnce(new Error('upcoming unavailable'));
+  expect((await request({ refresh: true })).status).toBe(200);
+  const retry = store.docs.get(RETRY)!.snapshot as LmsReadonlySnapshot;
+  retry.upcomingCoursesError = { status: 401 };
+  retry.homework[0].title = '不可沿用的重試快取';
+  vi.mocked(source.fetchCourses).mockClear();
+
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(body.result.upcomingCoursesError).toBeNull();
+  expect(JSON.stringify(body)).not.toMatch(/不可復活的主要快取|不可沿用的重試快取/);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+});
 
 it('does not disclose cached homework when a legacy HTTP 401 is followed by a fresh 401', async () => {
   const { request, source, store } = setup();
