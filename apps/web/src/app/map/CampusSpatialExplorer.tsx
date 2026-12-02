@@ -2315,6 +2315,24 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-boduo' && (
+                  <div className={styles.officialFloors}>
+                    <strong>伯鐸樓 · 校方公開門牌參考</strong>
+                    <p>205 室：外語學院辦公室。</p>
+                    <a href="https://foreign.pu.edu.tw/p/412-1016-1153.php" target="_blank" rel="noopener noreferrer">
+                      查看外語學院辦公室位置
+                    </a>
+                    <p>中文系公布的空間：</p>
+                    <p>1 樓：127 辦公室、121 階梯教室、122 書法教室、132 多功能教室。</p>
+                    <p>2 樓：227 多功能專業教室。</p>
+                    <p>3 樓：331 錄音教室。</p>
+                    <p>4 樓：433 研究生教室與研討室。</p>
+                    <a href="https://c088.pu.edu.tw/p/412-1158-699.php" target="_blank" rel="noopener noreferrer">
+                      查看中文系公布的教室位置
+                    </a>
+                    <small>門牌及樓層依校方公開資料整理，非完整教室清單；請核對最新公告。未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-wenxing' && (
                   <div className={styles.officialFloors}>
                     <strong>文興樓 · 校方公開樓層資訊</strong>
