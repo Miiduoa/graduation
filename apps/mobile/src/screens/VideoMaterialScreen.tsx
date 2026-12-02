@@ -214,6 +214,8 @@ function VideoMaterialSession(props: RouteProps) {
           }}
           onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
             if (s.isLoaded) {
+              // A loaded native status is sufficient even if onLoad is delayed or omitted.
+              setLoaded(true);
               const nextPosition = playbackSeconds(s.positionMillis);
               const nextDuration = playbackSeconds(s.durationMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
@@ -235,7 +237,7 @@ function VideoMaterialSession(props: RouteProps) {
               justifyContent: 'center',
             }}
           >
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator testID="video-loading-indicator" accessibilityLabel="影片載入中" color="#FFFFFF" />
           </View>
         )}
       </View>

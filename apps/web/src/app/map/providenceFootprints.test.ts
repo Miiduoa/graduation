@@ -33,6 +33,14 @@ describe('Providence OSM building outlines', () => {
     expect(PROVIDENCE_OSM_BUILDING_WAY_IDS).toContain(255784049);
   });
 
+  it('rejects partial-result remarks even with an otherwise valid audited building', () => {
+    const elements = [way(255784049)];
+    expect(parseProvidenceOsmFootprints({ elements })).toHaveLength(1);
+    for (const remark of ['runtime error: Query timed out', '', null, false]) {
+      expect(parseProvidenceOsmFootprints({ elements, remark })).toEqual([]);
+    }
+  });
+
   it('does not render deleted or ambiguously visible OSM ways', () => {
     // Synthetic metadata drift: a retained ID and valid polygon do not
     // establish a standing building if the source marks the way invisible.
@@ -1087,6 +1095,14 @@ describe('offline OSM full-way export audit', () => {
     expect(parseProvidenceOsmFullWayExport({
       elements: [fullWay, ...nodes.slice().reverse()],
     })).toEqual(expected);
+  });
+
+  it('does not discard partial-result remarks during offline node reconstruction', () => {
+    const elements = [fullWay, ...nodes];
+    expect(parseProvidenceOsmFullWayExport({ elements })).toHaveLength(1);
+    for (const remark of ['runtime error: Query timed out', '', null, false]) {
+      expect(parseProvidenceOsmFullWayExport({ elements, remark })).toEqual([]);
+    }
   });
 
   it('rejects missing, duplicate or invisible nodes and unaudited ways', () => {
