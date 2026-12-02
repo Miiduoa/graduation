@@ -502,6 +502,18 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     if (!isCandidateInSchoolScope(location, school)) continue;
     counts.set(location.id, (counts.get(location.id) ?? 0) + 1);
   }
+  // Single-candidate classification must also reject duplicate IDs in the
+  // full school batch; otherwise filtering first can hide an ambiguous marker.
+  if (Array.isArray(publicNameLocations) && publicNameLocations !== locations) {
+    const publicCounts = new Map<string, number>();
+    for (const location of publicNameLocations) {
+      if (!location || typeof location !== 'object' ||
+          typeof location.id !== 'string' || !counts.has(location.id) ||
+          !isCandidateInSchoolScope(location, school)) continue;
+      publicCounts.set(location.id, (publicCounts.get(location.id) ?? 0) + 1);
+      if (publicCounts.get(location.id)! > 1) counts.set(location.id, 2);
+    }
+  }
   const primaryMatches: T[] = [];
   const catalogMatches: T[] = [];
   const aliasMatches: T[] = [];

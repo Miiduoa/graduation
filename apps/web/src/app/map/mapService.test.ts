@@ -211,6 +211,18 @@ it.each([
   }).status).toBe('unmatched');
 });
 
+it.each(['國際會議廳', '任垣樓303', 'AK303'])(
+  'rejects duplicate destination IDs in the full school batch for %s', (query) => {
+    const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+    const resolve = (publicNameLocations: readonly (typeof hall)[]) =>
+      resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall], publicNameLocations });
+    expect(resolve([hall]).matches).toEqual([hall]);
+    expect(resolve([hall, { ...hall, lat: hall.lat + 1 }]).status).toBe('unmatched');
+    expect(resolve([hall, { ...hall, schoolId: ' pu ' }]).status).toBe('unmatched');
+    expect(resolve([hall, { ...hall, schoolId: 'other-campus' }]).matches).toEqual([hall]);
+  },
+);
+
 const providenceHall = PROVIDENCE_CAMPUS_PLACES.find(({ id }) => id === 'pu-zhugu')!;
 const resolvePH303 = (locations: readonly MapLocation[]) =>
   resolveCampusClassroom({ schoolId: 'pu', query: 'PH303', locations });
