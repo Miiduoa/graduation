@@ -128,3 +128,18 @@ it('removes private homework immediately on an account change and a round trip b
   expect(screen.queryByText('請上傳提案 PDF')).toBeNull();
   expect(screen.getByText('正在讀取作業說明…')).toBeTruthy();
 });
+
+it('offers the nuni workspace only for the enabled Providence integration, without asserting a legacy login is shared', async () => {
+  context.uid = null;
+  const view = render(<HomeworkDetailPage integrationEnabled />);
+  const entry = screen.getByRole('link', { name: '開啟 TronClass 工作區' });
+  expect(entry.getAttribute('href')).toBe('/tronclass');
+  expect(screen.getByText(/不代表 nuni 工作區的連接已失效/)).toBeTruthy();
+  expect(loadTronClassLms).not.toHaveBeenCalled();
+  context.schoolId = 'nthu';
+  view.rerender(<HomeworkDetailPage integrationEnabled />);
+  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  context.schoolId = 'pu';
+  view.rerender(<HomeworkDetailPage />);
+  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+});
