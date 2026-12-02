@@ -2116,6 +2116,58 @@ it('refetches same-session cached courseware with a legacy 401 error rather than
   expect(source.fetchActivities).toHaveBeenCalledTimes(2);
   expect((store.docs.get(CACHE)!.extras as typeof extras)['10001'].errors).toEqual([]);
 });
+it.each(['primary', 'retry'] as const)(
+  'revalidates the whole session on overview when %s course extras record HTTP 401',
+  async kind => {
+    const { request, source, store } = setup();
+    expect((await request({ courseId: 10001 })).status).toBe(200);
+    const primary = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    primary.homework[0].title = '不可沿用的主要作業';
+    if (kind === 'retry') {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+      expect((await request({ courseId: 10001, refresh: true })).status).toBe(200);
+      store.docs.get(RETRY)!.expiresAt = new Date(0);
+    }
+    const cache = store.docs.get(kind === 'retry' ? RETRY : CACHE)!;
+    const snapshot = cache.snapshot as LmsReadonlySnapshot;
+    snapshot.homework[0].title = '不可沿用的快取作業';
+    const extras = cache.extras as Record<string, {
+      errors: LmsReadonlySnapshot['courseErrors']; expiresAt: string;
+    }>;
+    extras['10001'].errors = [{
+      courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'announcements', status: 401,
+    }];
+    extras['10001'].expiresAt = new Date(0).toISOString();
+    vi.mocked(source.fetchCourses).mockClear();
+    vi.mocked(source.fetchCourses).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+
+    const body = await (await request()).json();
+    expect(body.error.status).toBe('FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(JSON.stringify(body)).not.toMatch(/不可沿用的主要作業|不可沿用的快取作業/);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('refreshes homework on overview after a cached materials HTTP 401 and a recovered session', async () => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const cache = store.docs.get(CACHE)!;
+  (cache.snapshot as LmsReadonlySnapshot).homework[0].title = '不可沿用的快取作業';
+  const extras = cache.extras as Record<string, { errors: LmsReadonlySnapshot['courseErrors'] }>;
+  extras['10001'].errors = [{
+    courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'materials', status: 401,
+  }];
+  vi.mocked(source.fetchCourses).mockClear();
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(JSON.stringify(body)).not.toContain('不可沿用的快取作業');
+  expect(body.result.contentsLoadedFor).toEqual([]);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+});
+
 it.each(['deleted', 'disabled', 'suspended', 'inactive'])(
   'rejects account status %s before any LMS source or cache write',
   async (status) => {

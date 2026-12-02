@@ -430,15 +430,24 @@ function readCachedExtras(
 ): {
   extras: Record<string, CachedCourseContents>;
   pruned: boolean;
+  authRejected: boolean;
 } {
   const extras: Record<string, CachedCourseContents> = {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { extras, pruned: Boolean(value) };
+    return { extras, pruned: Boolean(value), authRejected: false };
   }
   let pruned = false;
+  let authRejected = false;
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
     const courseId = positiveId(key);
     const row = record(item);
+    // An auth rejection in a verified course's cached feed is evidence about
+    // the whole linked session, not just that feed. Check even expired extras
+    // before pruning them so the overview cannot keep serving old homework.
+    if (courseId && allowedCourseIds.has(courseId) && validCourseErrors(row.errors) &&
+      row.errors.some(error => error.courseId === courseId && error.status === 401)) {
+      authRejected = true;
+    }
     const fetchedAtMs = typeof row.fetchedAt === 'string' ? Date.parse(row.fetchedAt) : Number.NaN;
     const expiresAtMs = typeof row.expiresAt === 'string' ? Date.parse(row.expiresAt) : Number.NaN;
     // Clamp older cached partial results too, so a previously stored 503 does
@@ -469,7 +478,7 @@ function readCachedExtras(
       errors: row.errors as LmsCourseError[],
     };
   }
-  return { extras, pruned };
+  return { extras, pruned, authRejected };
 }
 
 function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonlySnapshot | null {
@@ -733,8 +742,8 @@ export function createTronClassLmsHandler({
         // the cache key alone is not evidence that the owner is enrolled.
         const allowedCourseIds = new Set(verifiedCache.courses.map(course => course.id));
         const pruned = readCachedExtras(cacheData.extras, cacheReadTime, allowedCourseIds, Boolean(reuseRetryBase));
-        extras = refresh ? {} : pruned.extras;
-        cachedHomework = refresh ? null : homeworkOnlySnapshot(verifiedCache);
+        extras = refresh || pruned.authRejected ? {} : pruned.extras;
+        cachedHomework = refresh || pruned.authRejected ? null : homeworkOnlySnapshot(verifiedCache);
         shouldPruneExtras = !refresh && pruned.pruned;
       }
 
