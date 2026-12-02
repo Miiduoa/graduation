@@ -8008,6 +8008,37 @@ it.each([
   expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Gelun room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const gelun = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...gelun, name: '格倫樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...gelun, lat: gelun.lat + 0.004 } : gelun;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('格倫樓 · 校方公開門牌參考'))).toBe(visible);
+  expect(Boolean(dialog.queryByText('1 樓 102 室：食品營養學系。'))).toBe(visible);
+  expect(Boolean(dialog.queryByText('603 室：觀光事業學系辦公室。'))).toBe(visible);
+  const food = dialog.queryByRole('link', { name: '查看食品營養學系公布地址' });
+  const tourism = dialog.queryByRole('link', { name: '查看觀光事業學系公布地址' });
+  expect(Boolean(food)).toBe(visible);
+  expect(Boolean(tourism)).toBe(visible);
+  if (visible) {
+    expect(food?.getAttribute('href')).toBe('https://fn.pu.edu.tw/');
+    expect(tourism?.getAttribute('href')).toBe('https://tourism.pu.edu.tw/');
+    expect(food?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(tourism?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/603 室樓層未核實/)).toBeTruthy();
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('withdraws filtered-out Providence volumes and counts only buildings in the current map', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
