@@ -856,6 +856,59 @@ it.each(['returned', 'thrown'] as const)(
   },
 );
 
+it.each(['returned', 'thrown', 'none'] as const)(
+  'drains in-flight homework workers after a transport error and prioritizes session rejection (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const cached = structuredClone(store.docs.get(CACHE));
+    const originalSession = structuredClone(store.docs.get(LMS));
+    const courses = Array.from({ length: 5 }, (_, index) => ({
+      id: 10001 + index, name: `Course ${index + 1}`,
+    }));
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      options.status === 'ongoing' ? courses : []);
+    vi.mocked(source.fetchHomeworkPage).mockClear();
+    let releasePeers!: () => void;
+    const peerGate = new Promise<void>((resolve) => { releasePeers = resolve; });
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, courseId) => {
+      if (courseId === 10001) throw new Error('upstream unavailable');
+      await peerGate;
+      if (courseId === 10002 && mode === 'returned') return { ok: false, status: 401 };
+      if (courseId === 10002 && mode === 'thrown') {
+        throw Object.assign(new Error('HTTP 401'), { status: 401 });
+      }
+      return { ok: true, value: { homework_activities: [], total: 0 } };
+    });
+
+    const pending = request({ refresh: true });
+    try {
+      await vi.waitFor(() => expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3));
+      // Allow the first worker to record its transport error before peers finish.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    } finally {
+      releasePeers();
+    }
+    const body = await (await pending).json();
+    expect(body.error.status).toBe(mode === 'none' ? 'UNAVAILABLE' : 'FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map((args) => args[1]))
+      .toEqual([10001, 10002, 10003]);
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    if (mode === 'none') {
+      expect(store.docs.get(LMS)).toEqual(originalSession);
+      expect(overview.result.cache.hit).toBe(true);
+    } else {
+      expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(overview.error.status).toBe('FAILED_PRECONDITION');
+      expect(overview.result).toBeUndefined();
+    }
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  },
+);
+
 it('does not retain a partial homework page when page two rejects with HTTP 401', async () => {
   const { request, source, store } = setup();
   vi.mocked(source.fetchHomeworkPage)
