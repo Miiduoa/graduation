@@ -1,0 +1,567 @@
+{
+  "copyright": "© OpenStreetMap contributors",
+  "attribution": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "observedDate": "2026-12-01",
+  "scope": "Four separately retrieved OSM API full-way responses, selected fields only. Not an atomic database snapshot, runtime fallback, or field survey. Editor and changeset identifiers omitted. No height or entrance inference.",
+  "sources": [
+    {
+      "wayId": 255783833,
+      "poiId": "pu-renyuan",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255783833/full.json",
+      "version": 4,
+      "editedAt": "2018-04-02T09:27:17Z",
+      "vertexCount": 24
+    },
+    {
+      "wayId": 255783866,
+      "poiId": "pu-boduo",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255783866/full.json",
+      "version": 5,
+      "editedAt": "2018-04-02T09:27:17Z",
+      "vertexCount": 14
+    },
+    {
+      "wayId": 255783884,
+      "poiId": "pu-wenxing",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255783884/full.json",
+      "version": 3,
+      "editedAt": "2018-04-02T09:27:17Z",
+      "vertexCount": 6
+    },
+    {
+      "wayId": 295684731,
+      "poiId": "pu-siyuan",
+      "url": "https://api.openstreetmap.org/api/0.6/way/295684731/full.json",
+      "version": 3,
+      "editedAt": "2018-04-02T09:27:17Z",
+      "vertexCount": 8
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 2614696836,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2268661,
+      "lon": 120.5793656
+    },
+    {
+      "type": "node",
+      "id": 2614696837,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2269569,
+      "lon": 120.5807706
+    },
+    {
+      "type": "node",
+      "id": 2614696838,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.226835,
+      "lon": 120.5807801
+    },
+    {
+      "type": "node",
+      "id": 2614696839,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267895,
+      "lon": 120.5800765
+    },
+    {
+      "type": "node",
+      "id": 2614696840,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2263938,
+      "lon": 120.5801185
+    },
+    {
+      "type": "node",
+      "id": 2614696841,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264088,
+      "lon": 120.5803484
+    },
+    {
+      "type": "node",
+      "id": 2614696842,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2262751,
+      "lon": 120.5803589
+    },
+    {
+      "type": "node",
+      "id": 2614696843,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2262381,
+      "lon": 120.5793627
+    },
+    {
+      "type": "node",
+      "id": 2614696844,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2263431,
+      "lon": 120.5793544
+    },
+    {
+      "type": "node",
+      "id": 2614696845,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2263834,
+      "lon": 120.579973
+    },
+    {
+      "type": "node",
+      "id": 2614696846,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267894,
+      "lon": 120.5799448
+    },
+    {
+      "type": "node",
+      "id": 2614696847,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267525,
+      "lon": 120.5793744
+    },
+    {
+      "type": "node",
+      "id": 2994328083,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2258722,
+      "lon": 120.5799454
+    },
+    {
+      "type": "node",
+      "id": 2994328084,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2262623,
+      "lon": 120.5801625
+    },
+    {
+      "type": "node",
+      "id": 2994328085,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2258883,
+      "lon": 120.5801919
+    },
+    {
+      "type": "node",
+      "id": 2994328086,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2262741,
+      "lon": 120.5799139
+    },
+    {
+      "type": "node",
+      "id": 4081257771,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267329,
+      "lon": 120.5800809
+    },
+    {
+      "type": "node",
+      "id": 4081257772,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267585,
+      "lon": 120.5804758
+    },
+    {
+      "type": "node",
+      "id": 4081257773,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2265004,
+      "lon": 120.580496
+    },
+    {
+      "type": "node",
+      "id": 4081257774,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264754,
+      "lon": 120.5801121
+    },
+    {
+      "type": "node",
+      "id": 4081257775,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.226724,
+      "lon": 120.5799499
+    },
+    {
+      "type": "node",
+      "id": 4081257776,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2267025,
+      "lon": 120.5796181
+    },
+    {
+      "type": "node",
+      "id": 4081257777,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264581,
+      "lon": 120.5799671
+    },
+    {
+      "type": "node",
+      "id": 4081257778,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264368,
+      "lon": 120.5796388
+    },
+    {
+      "type": "way",
+      "id": 255783833,
+      "version": 4,
+      "timestamp": "2018-04-02T09:27:17Z",
+      "nodes": [
+        2614696836,
+        2614696837,
+        2614696838,
+        2614696839,
+        4081257771,
+        4081257772,
+        4081257773,
+        4081257774,
+        2614696840,
+        2614696841,
+        2614696842,
+        2994328084,
+        2994328085,
+        2994328083,
+        2994328086,
+        2614696843,
+        2614696844,
+        2614696845,
+        4081257777,
+        4081257778,
+        4081257776,
+        4081257775,
+        2614696846,
+        2614696847,
+        2614696836
+      ],
+      "tags": {
+        "addr:housename": "任垣樓",
+        "building": "university",
+        "building:levels": "5",
+        "name": "任垣樓"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614697211,
+      "version": 2,
+      "timestamp": "2016-03-27T13:07:34Z",
+      "lat": 24.2261581,
+      "lon": 120.5803001
+    },
+    {
+      "type": "node",
+      "id": 2614697213,
+      "version": 5,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2258283,
+      "lon": 120.5803071
+    },
+    {
+      "type": "node",
+      "id": 2614697215,
+      "version": 5,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2258322,
+      "lon": 120.5805279
+    },
+    {
+      "type": "node",
+      "id": 2614697217,
+      "version": 5,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2256856,
+      "lon": 120.580531
+    },
+    {
+      "type": "node",
+      "id": 2614697223,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2259976,
+      "lon": 120.5809981
+    },
+    {
+      "type": "node",
+      "id": 2614697227,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264335,
+      "lon": 120.5808642
+    },
+    {
+      "type": "node",
+      "id": 2614697229,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2264296,
+      "lon": 120.5806453
+    },
+    {
+      "type": "node",
+      "id": 2614697231,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2263273,
+      "lon": 120.5806475
+    },
+    {
+      "type": "node",
+      "id": 2614697233,
+      "version": 4,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2263252,
+      "lon": 120.5805318
+    },
+    {
+      "type": "node",
+      "id": 2614697235,
+      "version": 1,
+      "timestamp": "2014-01-08T13:00:44Z",
+      "lat": 24.2262221,
+      "lon": 120.580534
+    },
+    {
+      "type": "node",
+      "id": 4081204264,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2256924,
+      "lon": 120.5809176
+    },
+    {
+      "type": "node",
+      "id": 4081257915,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2261432,
+      "lon": 120.5808704
+    },
+    {
+      "type": "node",
+      "id": 4081257916,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2261454,
+      "lon": 120.580995
+    },
+    {
+      "type": "node",
+      "id": 4081257917,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2259961,
+      "lon": 120.5809111
+    },
+    {
+      "type": "way",
+      "id": 255783866,
+      "version": 5,
+      "timestamp": "2018-04-02T09:27:17Z",
+      "nodes": [
+        2614697211,
+        2614697213,
+        2614697215,
+        2614697217,
+        4081204264,
+        4081257917,
+        2614697223,
+        4081257916,
+        4081257915,
+        2614697227,
+        2614697229,
+        2614697231,
+        2614697233,
+        2614697235,
+        2614697211
+      ],
+      "tags": {
+        "building": "university",
+        "building:levels": "4",
+        "name": "伯鐸樓"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614697426,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.2270432,
+      "lon": 120.5807783
+    },
+    {
+      "type": "node",
+      "id": 2614697427,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.2270993,
+      "lon": 120.5815791
+    },
+    {
+      "type": "node",
+      "id": 2614697428,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.2268607,
+      "lon": 120.5815992
+    },
+    {
+      "type": "node",
+      "id": 2614697429,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.2269218,
+      "lon": 120.5807885
+    },
+    {
+      "type": "node",
+      "id": 4081257780,
+      "version": 1,
+      "timestamp": "2016-03-27T14:15:52Z",
+      "lat": 24.2269244,
+      "lon": 120.5808255
+    },
+    {
+      "type": "node",
+      "id": 4081257781,
+      "version": 1,
+      "timestamp": "2016-03-27T14:15:52Z",
+      "lat": 24.2268072,
+      "lon": 120.5808354
+    },
+    {
+      "type": "way",
+      "id": 255783884,
+      "version": 3,
+      "timestamp": "2018-04-02T09:27:17Z",
+      "nodes": [
+        2614697426,
+        2614697427,
+        2614697428,
+        4081257781,
+        4081257780,
+        2614697429,
+        2614697426
+      ],
+      "tags": {
+        "building": "university",
+        "building:levels": "4",
+        "name": "文興樓"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2994317393,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:55Z",
+      "lat": 24.2269579,
+      "lon": 120.5818698
+    },
+    {
+      "type": "node",
+      "id": 2994317394,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.226969,
+      "lon": 120.582035
+    },
+    {
+      "type": "node",
+      "id": 2994317396,
+      "version": 3,
+      "timestamp": "2016-03-27T14:15:55Z",
+      "lat": 24.226747,
+      "lon": 120.5818869
+    },
+    {
+      "type": "node",
+      "id": 2994317397,
+      "version": 3,
+      "timestamp": "2016-03-27T14:15:55Z",
+      "lat": 24.2268103,
+      "lon": 120.5828216
+    },
+    {
+      "type": "node",
+      "id": 2994317398,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:55Z",
+      "lat": 24.2270084,
+      "lon": 120.5824888
+    },
+    {
+      "type": "node",
+      "id": 2994317399,
+      "version": 2,
+      "timestamp": "2016-03-27T14:15:54Z",
+      "lat": 24.2270977,
+      "lon": 120.5820245
+    },
+    {
+      "type": "node",
+      "id": 2994317400,
+      "version": 3,
+      "timestamp": "2016-03-27T14:15:55Z",
+      "lat": 24.2270297,
+      "lon": 120.5828037
+    },
+    {
+      "type": "node",
+      "id": 4081257783,
+      "version": 1,
+      "timestamp": "2016-03-27T14:15:53Z",
+      "lat": 24.2271154,
+      "lon": 120.582473
+    },
+    {
+      "type": "way",
+      "id": 295684731,
+      "version": 3,
+      "timestamp": "2018-04-02T09:27:17Z",
+      "nodes": [
+        2994317393,
+        2994317394,
+        2994317399,
+        4081257783,
+        2994317398,
+        2994317400,
+        2994317397,
+        2994317396,
+        2994317393
+      ],
+      "tags": {
+        "building": "university",
+        "name": "思源樓"
+      }
+    }
+  ]
+}
