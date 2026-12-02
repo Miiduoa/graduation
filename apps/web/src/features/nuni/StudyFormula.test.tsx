@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { StudyFormula } from './StudyFormula';
+import { StudyFormula } from './StudyFormulaView';
 import { parseStudyFormula } from './studyFormula';
 
 const MATH_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
