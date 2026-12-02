@@ -186,8 +186,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   const lock = useRef(false);
   const connectionRequest = useRef(0);
   const connectController = useRef<AbortController | null>(null);
-  // A rejected transport response does not establish whether the server committed
-  // a replacement. Keep only non-secret form context until status is verified.
+  // A canceled request or rejected transport response does not establish whether
+  // the server committed a replacement. Keep only non-secret form context.
   const connectRecovery = useRef<{ account: string; revision: string | null; message: string } | null>(null);
   const acceptConnection = useCallback((value: TronClassConnection) => {
     const studentKey = verifiedStudentKey(value);
@@ -203,12 +203,15 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     alive.current = true;
     return () => {
       alive.current = false;
+      // A session refresh can unmount this view before recovery status arrives.
+      // Remember the unresolved replacement in the page-lifetime consent gate.
+      if (connectRecovery.current) bindingConsent.changed(owner, connectRecovery.current.revision);
       connectController.current?.abort();
       connectController.current = null;
       lock.current = false;
       draftScope.current = null;
     };
-  }, [client]);
+  }, [client, bindingConsent, owner]);
   useEffect(() => {
     let current = true;
     const request = ++connectionRequest.current;
@@ -217,12 +220,18 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       (value) => {
         if (!current || request !== connectionRequest.current) return;
         setBusy(false);
+        const recovery = connectRecovery.current;
+        // On a first connection there may be no previously accepted revision.
+        // A status read must not silently authorize a different school account.
+        if (recovery && value.connected &&
+          value.account?.trim().toLowerCase() !== recovery.account.toLowerCase()) {
+          bindingConsent.changed(owner, recovery.revision);
+        }
         const pause = value.connected && !bindingConsent.permits(owner, value.revision);
         if (pause) {
           setAwaitingBindingConsent(true);
           setConnection(value);
         } else acceptConnection(value);
-        const recovery = connectRecovery.current;
         connectRecovery.current = null;
         setEditing(!value.connected);
         setAccount(value.account ?? recovery?.account ?? '');
@@ -306,6 +315,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     connectController.current = controller;
     const expectedRevision = connection.revision;
     const suppliedAccount = account.trim();
+    connectRecovery.current = { account: suppliedAccount, revision: expectedRevision,
+      message: '連接尚未完成。請核對學校帳號後再試一次。' };
     setBusy(true);
     setError('');
     const suppliedPassword = password;
@@ -316,6 +327,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     try {
       const value = await client.connect(suppliedAccount, suppliedPassword, expectedRevision, controller.signal);
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current) return;
+      connectRecovery.current = null;
       acceptConnection(value);
       setAccount(value.account ?? '');
       setEditing(!value.connected);
@@ -325,8 +337,9 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED') {
         reloadStatus(expectedRevision, reason);
       } else if (reason instanceof TronClassRequestError &&
-        ['TRONCLASS_INVALID_CREDENTIALS', 'TRONCLASS_LOGIN_FAILED', 'TRONCLASS_INVALID_INPUT'].includes(reason.code)) {
+        ['TRONCLASS_INVALID_CREDENTIALS', 'TRONCLASS_INVALID_INPUT'].includes(reason.code)) {
         // Explicit pre-commit rejection: retain the existing reconnect form.
+        connectRecovery.current = null;
         setError(tronClassErrorMessage(reason));
       } else {
         // Timeout, network failure, malformed success and generic server errors
@@ -582,7 +595,8 @@ function ConnectedWorkspace({
   const [indexError, setIndexError] = useState('');
   const [indexLoading, setIndexLoading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [draftError, setDraftError] = useState('');
   const [course, setCourse] = useState('all');
   const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
   const [query, setQuery] = useState('');
@@ -609,7 +623,7 @@ function ConnectedWorkspace({
     const controller = new AbortController();
     syncController.current = controller;
     setLoading(true);
-    setError('');
+    setSyncError('');
     if (replace) setSnapshot(null);
     try {
       const value = await client.sync(scope === 'all' ? undefined : Number(scope), controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision);
@@ -636,7 +650,7 @@ function ConnectedWorkspace({
         ++generation.current;
         setSnapshot(null);
         currentConnectionChanged.current(reason);
-      } else setError(tronClassErrorMessage(reason));
+      } else setSyncError(tronClassErrorMessage(reason));
     } finally {
       if (alive.current && request === generation.current) setLoading(false);
     }
@@ -707,10 +721,10 @@ function ConnectedWorkspace({
     if (submissionBusy) return;
     const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
     if (!draft && recoveryDrafts.length >= MAX_LOCAL_DRAFTS) {
-      setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
+      setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
       return;
     }
-    setError('');
+    setDraftError('');
     setSelectedDraft(draft);
     setSelected(item);
   }
@@ -731,9 +745,14 @@ function ConnectedWorkspace({
             {loading ? '同步中…' : '同步最新資料'}
           </button>
         </div>
-        {error && (
+        {syncError && (
           <p className={styles.error} role="alert">
-            {error}
+            {syncError}
+          </p>
+        )}
+        {draftError && (
+          <p className={styles.error} role="alert">
+            {draftError}
           </p>
         )}
         {indexError && <div className={styles.notice}>
@@ -753,7 +772,7 @@ function ConnectedWorkspace({
         </p>}
         {snapshot && <p className={styles.muted}>
           課務資料更新於 {tronClassTime(snapshot.fetchedAt)} · {snapshot.partial ? '部分讀取' : '本次範圍已讀取'}
-          {error ? '（重新同步失敗，顯示上次取得的資料）' : ''}
+          {syncError ? '（重新同步失敗，顯示上次取得的資料）' : ''}
         </p>}
         {snapshot?.partial && (
           <div className={styles.notice} role="status">

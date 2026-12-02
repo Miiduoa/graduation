@@ -105,8 +105,11 @@ describe('TronClass client response boundary', () => {
     ['sync', snapshot],
   ] as const)('rejects %s when a successful response belongs to a different binding revision', (action, value) => {
     const expected = 'b'.repeat(32);
-    expect(() => parseTronClassResult(action, value, { revision: expected }))
-      .toThrow(new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409, expected));
+    let failure: unknown;
+    try { parseTronClassResult(action, value, { revision: expected }); }
+    catch (reason) { failure = reason; }
+    expect(failure).toBeInstanceOf(TronClassRequestError);
+    expect(failure).toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED', status: 409, sourceRevision: expected });
     expect(parseTronClassResult(action, value, { revision: value.revision })).toEqual(value);
     expect(parseTronClassResult(action, value, {})).toEqual(value);
   });
