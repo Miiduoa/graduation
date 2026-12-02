@@ -678,7 +678,19 @@ export function createTronClassLmsHandler({
           !latestCookies || latestSession.data()?.userId !== session.userId ||
           Object.keys(latestCookies).length !== Object.keys(cookies).length ||
           Object.entries(cookies).some(([name, value]) => latestCookies[name] !== value)) reconnect();
+        return Math.min(schoolSessionExpiry(latestPortal.data()?.expiresAt),
+          schoolSessionExpiry(latestSession.data()?.expiresAt));
       };
+
+      // Client freshness cannot outlive either of the verified school sessions.
+      // Keep the stored source TTL independent so a portal extension can reuse it.
+      const encodeSessionBoundSnapshot = (snapshot: LmsReadonlySnapshot, sessionExpiresAt: number) =>
+        encodeLmsSnapshot({
+          ...snapshot,
+          cache: { ...snapshot.cache, expiresAt: new Date(Math.min(
+            Date.parse(snapshot.cache.expiresAt), sessionExpiresAt,
+          )).toISOString() },
+        });
 
       // A successful cached overview must not survive an explicit rejection
       // of the same school session on a different page or device.
@@ -724,7 +736,7 @@ export function createTronClassLmsHandler({
       const retryRef = db.doc(`${LMS_CACHE_COLLECTION}/${uid}__retry`);
       const [cached, retry] = await Promise.all([cacheRef.get(), retryRef.get()]);
       // A relink can leave the original portal document intact.
-      await verifyLinkedSession();
+      let sessionExpiresAt = await verifyLinkedSession();
       const retryData = retry.data();
       const cacheVersion = documentVersion(cached);
       const retryMatches = cached.exists && cached.data()?.ownerUid === uid && cacheVersion &&
@@ -805,13 +817,13 @@ export function createTronClassLmsHandler({
       if (cachedHomework && !refresh && (!courseId || extras[String(courseId)])) {
         if (shouldPruneExtras) {
           await saveCache(cachedHomework);
-          await verifyLinkedSession();
+          sessionExpiresAt = await verifyLinkedSession();
         }
         const merged = mergeExtras(cachedHomework, extras);
-        return encodeLmsSnapshot({
+        return encodeSessionBoundSnapshot({
           ...merged,
           cache: { ...merged.cache, hit: true },
-        });
+        }, sessionExpiresAt);
       }
 
       let snapshot = cachedHomework;
@@ -899,8 +911,8 @@ export function createTronClassLmsHandler({
         await saveCache(homework);
       }
       // Do not return the old session's data if the user relinked during the write.
-      await verifyLinkedSession();
-      return encodeLmsSnapshot(merged);
+      sessionExpiresAt = await verifyLinkedSession();
+      return encodeSessionBoundSnapshot(merged, sessionExpiresAt);
     } catch (error) {
       if (error instanceof HttpsError) throw error;
       // Some adapters throw raw HTTP errors instead of returning { ok: false }.
