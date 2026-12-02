@@ -692,15 +692,24 @@ export function createTronClassLmsHandler({
             throw error;
           }
           if (sessionVersion && db.runTransaction) {
-            try {
-              await db.runTransaction(async (tx) => {
-                // Never expire a replacement session, even if its ID was reused.
-                await verifyLinkedSession(tx);
-                tx.set(sessionRef, { expiresAt: new Date(now()) }, { merge: true });
-              });
-            } catch {
-              // Do not overwrite a relink or turn a rejected read into success.
-              // Without a committed transaction, cross-request invalidation is unconfirmed.
+            // A transient storage failure must not unnecessarily leave a
+            // rejected session eligible for cache hits on another device.
+            // Retry at most once; every attempt repeats the identity/version check.
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              try {
+                await db.runTransaction(async (tx) => {
+                  // Never expire a replacement session, even if its ID was reused.
+                  await verifyLinkedSession(tx);
+                  tx.set(sessionRef, { expiresAt: new Date(now()) }, { merge: true });
+                });
+                break;
+              } catch (transactionError) {
+                const code = record(transactionError).code;
+                if (transactionError instanceof HttpsError ||
+                  ![4, 10, 14, 'deadline-exceeded', 'aborted', 'unavailable'].includes(code as string | number)) break;
+                // If both attempts fail, cross-request invalidation remains
+                // unconfirmed; the rejected read itself must still fail closed.
+              }
             }
           }
           throw new RejectedTronClassSession();
