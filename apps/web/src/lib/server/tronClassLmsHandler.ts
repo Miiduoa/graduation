@@ -224,29 +224,33 @@ async function mapPool<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
-  let sessionError: unknown;
+  let failure: { error: unknown } | undefined;
+  let sessionError: { error: unknown } | undefined;
   async function run() {
     while (next < items.length) {
-      if (sessionError) return;
+      if (failure || sessionError) return;
       const index = next;
       next += 1;
       try {
         results[index] = await worker(items[index]);
       } catch (error) {
-        // Stop dispatching queued courses after an authentication failure.
-        // Already in-flight reads may finish, but their data must not be returned.
-        if ((error instanceof HttpsError && error.code === 'failed-precondition') ||
-          classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
-          sessionError = error;
-          return;
+        // Stop dispatching queued courses on any fatal read error. Wait for
+        // already in-flight workers so a transport error cannot hide a 401.
+        if (error instanceof RejectedTronClassSession ||
+          (!(error instanceof HttpsError) &&
+            (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401))) {
+          sessionError ??= { error };
+        } else {
+          failure ??= { error };
         }
-        throw error;
+        return;
       }
     }
   }
   const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length || 1) }, () => run());
   await Promise.all(workers);
-  if (sessionError) throw sessionError;
+  if (sessionError) throw sessionError.error;
+  if (failure) throw failure.error;
   return results;
 }
 
