@@ -18,7 +18,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
-from playwright.async_api import async_playwright, expect
+from playwright.async_api import Error as PlaywrightError, async_playwright, expect
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -926,6 +926,10 @@ async def dated_reference_opt_in(page, _requests, _resources):
     await page.clock.set_fixed_time(datetime(2026, 12, 2, tzinfo=timezone.utc))
     fixture = dated_reference_fixture()
     seen = {"live": 0, "reference": 0}
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    first_settled = asyncio.Event()
+    cancelled = False
 
     async def unavailable(route):
         seen["live"] += 1
@@ -934,6 +938,21 @@ async def dated_reference_opt_in(page, _requests, _resources):
 
     async def reference(route):
         seen["reference"] += 1
+        if seen["reference"] == 1:
+            first_started.set()
+            try:
+                await asyncio.wait_for(release_first.wait(), timeout=10)
+                # Attempt to deliver the original response after cancellation.
+                # Chromium may have already retired the intercepted request.
+                try:
+                    await route.fulfill(status=200, content_type="application/json",
+                                        body=json.dumps(fixture, ensure_ascii=False))
+                except PlaywrightError:
+                    if not cancelled:
+                        raise
+            finally:
+                first_settled.set()
+            return
         await route.fulfill(status=200, content_type="application/json",
                             body=json.dumps(fixture, ensure_ascii=False))
 
@@ -952,6 +971,40 @@ async def dated_reference_opt_in(page, _requests, _resources):
     before = await canvas_fingerprint(page)
     assert seen == {"live": 1, "reference": 0}, seen
     navigation = await assert_navigation(page)
+    # Observe the real fetch's AbortSignal without mocking its implementation.
+    await page.evaluate("""() => {
+      const original = window.fetch;
+      window.__datedReferenceSignals = [];
+      window.fetch = function (...args) {
+        if (String(args[0]).endsWith('/api/public/providence-footprint-reference')) {
+          window.__datedReferenceSignals.push(args[1]?.signal);
+        }
+        return Reflect.apply(original, this, args);
+      };
+    }""")
+    await opt_in.focus()
+    try:
+        await page.keyboard.press("Enter")
+        cancel = dialog.get_by_role("button", name="取消讀取歷史外框參考", exact=True)
+        await expect(cancel).to_be_focused()
+        await expect(cancel).to_have_attribute("aria-expanded", "false")
+        await asyncio.wait_for(first_started.wait(), timeout=5)
+        await page.keyboard.press("Enter")
+        await expect(opt_in).to_be_focused()
+        await page.wait_for_function("window.__datedReferenceSignals[0]?.aborted === true")
+        cancelled = True
+        await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
+        await expect(dialog.get_by_role("button", name="重新讀取建築輪廓", exact=True)).to_be_disabled()
+        assert await assert_navigation(page) == navigation
+    finally:
+        release_first.set()
+    await asyncio.wait_for(first_settled.wait(), timeout=5)
+    await expect(opt_in).to_be_focused()
+    await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    assert seen == {"live": 1, "reference": 1}, seen
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    await page.screenshot(path=str(OUT / "dated-reference-cancelled.png"))
     await opt_in.focus()
     await page.keyboard.press("Enter")
     hide = dialog.get_by_role("button", name="隱藏歷史建築外框參考", exact=True)
@@ -979,11 +1032,12 @@ async def dated_reference_opt_in(page, _requests, _resources):
     await assert_idle_renderer(page)
     hidden = await canvas_fingerprint(page)
     assert hidden != loaded, "Hiding the reference did not change actual WebGL pixels"
-    assert seen == {"live": 1, "reference": 1}, seen
+    assert seen == {"live": 1, "reference": 2}, seen
     await page.screenshot(path=str(OUT / "dated-reference-hidden.png"))
     return {"requests": seen, "source": "six checked-in dated OSM ways, 64 vertices",
             "illustrativeHeights": True, "navigationUnchanged": True,
-            "keyboardFocusPreserved": True, "canvasChangedOnOptInAndHide": True,
+            "keyboardFocusPreserved": True, "cancelledRequestSignalAborted": True,
+            "explicitRetryAfterCancel": True, "canvasChangedOnOptInAndHide": True,
             "webgl": await assert_webgl(page)}
 
 
