@@ -2063,14 +2063,23 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
                   {referenceWindowOpen && !hasHistoricalOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
                   {!referenceWindowOpen && hasHistoricalOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
-                  {referenceEligible && !historicalReference && <>
+                  {referenceEligible && <>
                     <small id={historicalCoverageNoteId}>
                       歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
                     </small>
-                    <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId} disabled={referenceState === 'loading'}
+                    {/* Keep the focused control mounted when the download completes.
+                        aria-disabled prevents repeated requests without dropping keyboard focus. */}
+                    <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId}
+                      aria-disabled={referenceState === 'loading'} aria-expanded={Boolean(historicalReference)}
                       onClick={() => {
+                        if (referenceState === 'loading') return;
+                        if (historicalReference) {
+                          setReferenceAttempt(0);
+                          setReferenceState(null);
+                          return;
+                        }
                         if (isProvidenceReferenceAvailable()) setReferenceAttempt((value) => value + 1);
-                      }}>查看有日期的建築外框參考</button>
+                      }}>{historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
                     {referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
                     {referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
                   </>}
