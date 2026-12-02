@@ -4911,6 +4911,46 @@ it('offers an opt-in dated outline for an empty filtered view of a partial publi
   }
 });
 
+it('does not claim stale outlines are visible when the current filter has none, including during and after a failed refresh', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const libraryOnly = parseProvidenceOsmFullWayExport(first).filter((building) => building.poiId === 'pu-library');
+  expect(libraryOnly).toHaveLength(1);
+  const target = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  let rejectRefresh!: (reason: Error) => void;
+  const stalled = new Promise<Response>((_, reject) => { rejectRefresh = reject; });
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
+    fetchedAt: new Date(now - 25 * 60 * 60 * 1000).toISOString(), stale: true,
+  }))).mockReturnValueOnce(stalled);
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[target]} selected={target} onSelect={vi.fn()} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getByText(/暫存的舊快照沒有目前篩選範圍的有效外框/)).toBeTruthy();
+    expect(within(dialog).queryByText(/目前使用有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const status = within(dialog).getByText('正在檢查更新，目前範圍仍無可顯示的公開輪廓。');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(retry.getAttribute('aria-describedby')).toBe(status.id);
+    expect(within(dialog).queryByText(/暫時保留舊輪廓/)).toBeNull();
+    await act(async () => { rejectRefresh(new Error('offline during refresh')); });
+    expect(await within(dialog).findByText(/更新未成功，目前範圍仍無可顯示的公開輪廓/)).toBeTruthy();
+    expect(within(dialog).queryByText(/仍顯示先前有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
 it.each(['expired', 'uncovered'] as const)('explains an empty public view when dated outlines are %s without another request', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
