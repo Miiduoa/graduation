@@ -9,8 +9,9 @@ const fetcher = vi.fn();
 const session = { sessionHandle: `ps_${'a'.repeat(43)}`, expiresAt: Date.now() + 3600_000 };
 const course = { id: directoryId, workspaceId, version: 1, verification: 'administrator-reviewed', schoolId: 'pu', academicYear: '115', semester: '1', title: '資料庫', courseCode: 'CS301', teacher: '經核對老師', className: '三甲' };
 const receipt = { status: 'reviewed', workspaceId, memberRole: 'student', membershipActive: true, course };
-function invoke(options: { origin?: string; cookie?: boolean; context?: string; pendingLogout?: boolean } = {}) {
-  return handleNuni(new NextRequest('https://nuni.tw/api/nuni/course-access/workspace-course', {
+function invoke(options: { origin?: string; cookie?: boolean; context?: string; pendingLogout?: boolean; action?: string } = {}) {
+  const action = options.action ?? 'workspace-course';
+  return handleNuni(new NextRequest(`https://nuni.tw/api/nuni/course-access/${action}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -24,7 +25,7 @@ function invoke(options: { origin?: string; cookie?: boolean; context?: string; 
       }),
     },
     body: JSON.stringify({ workspaceId, schoolId: 'pu' }),
-  }), ['course-access', 'workspace-course']);
+  }), ['course-access', action]);
 }
 function reply(value: unknown) { fetcher.mockImplementation(async (url: string) => Response.json(url.endsWith('/sessions/current')
   ? { authenticated: true, platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', isPlatformOperator: false } : value)); }
@@ -74,4 +75,18 @@ it.each([401, 403, 404])('preserves the upstream course membership denial %i', a
       body: JSON.stringify({ workspaceId, schoolId: 'pu' }),
     }),
   );
+});
+
+it('binds the aggregate grading receipt to the requested course and excludes additional upstream data', async () => {
+  const queue = { workspaceId, schoolId: 'pu', courseId: directoryId, courseVersion: 1,
+    firstReviewCount: 5, resubmissionCount: 1 };
+  const options = { action: 'assignment-review-queue' };
+  reply({ ...queue, studentAnswers: ['private content'] });
+  const result = await invoke(options);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual(queue);
+  reply({ ...queue, schoolId: 'foreign' });
+  expect((await invoke(options)).status).toBe(502);
+  reply(queue);
+  expect((await invoke({ ...options, cookie: false })).status).toBe(401);
 });

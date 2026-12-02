@@ -77,7 +77,7 @@ fly machine wait "$MIGRATION_ID" -a nuni-api --state stopped --wait-timeout 300s
 
 ## 本輪明確不做
 
-- 不設 `TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED`、不設專用 DB URL
+- 不設 `TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED`、不設專用 DB URL（日後若設，必須是 Neon 直連 host，不可用 `-pooler`）
 - 不 `CREATE ROLE tronclass_closure_worker`
 - 不 GRANT outbox 給任何 API／BFF／worker 角色
 - 不啟用 Web worker

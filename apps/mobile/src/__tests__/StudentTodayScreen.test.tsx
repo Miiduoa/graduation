@@ -850,6 +850,55 @@ test('the header opens the student card before the timetable finishes loading', 
   expect(rootNavigateNested).toHaveBeenCalledWith('我的', 'StudentCard');
 });
 
+test.each(['assignment', 'quiz'] as const)('surfaces the nearest verified %s before chat without a timetable', async kind => {
+  mockTimetable.status = 'empty';
+  const data = result();
+  const dueAt = new Date('2026-11-04T07:00:00+08:00');
+  data.tasks.push({ ...data.tasks[0], kind, title: '實作練習', id: 'next', assignmentId: 'work-next', dueAt });
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(<StudentTodayScreen />);
+  const cue = await view.findByText('nuni 提醒 · 最近到期');
+  const order = view.root.findAll(() => true);
+  expect(order.indexOf(cue)).toBeLessThan(order.indexOf(view.getByTestId('today-task-workspace')));
+  expect(view.getByText('先看「實作練習」')).toBeVisible();
+  expect(view.getByText(/資料結構.*11\/4.*07:00 截止/)).toBeVisible();
+  expect(view.getByText('依據課程待辦 · 08:00 更新')).toBeVisible();
+  fireEvent.press(view.getByLabelText(`查看提醒的${kind === 'quiz' ? '測驗' : '作業'}，實作練習`));
+  expect(mockNavigate).toHaveBeenCalledWith('學習', { initial: false,
+    screen: kind === 'quiz' ? 'QuizTaking' : 'HomeworkSubmit',
+    params: expect.objectContaining(kind === 'quiz' ? { quizId: 'work-next' } : { hwId: 'work-next' }),
+  });
+  expect(askCampusAssistant).not.toHaveBeenCalled();
+});
+
+test.each(['incomplete', 'teacher', 'scope', 'expired session', 'missing target', 'outside 24 hours'] as const)(
+  'withholds the standalone deadline cue with %s', async condition => {
+    mockTimetable.status = 'empty';
+    const data = result();
+    data.tasks[0].dueAt = new Date(Date.now() + (condition === 'outside 24 hours' ? 25 : 2) * 3_600_000);
+    if (condition === 'teacher') mockAuth.profile!.role = 'teacher';
+    if (condition === 'scope') mockTimetable.scope = { owner: 'firebase:student-a', schoolId: 'school-b' };
+    if (condition === 'expired session') Object.assign(mockAuth, { tokenExpired: true });
+    if (condition === 'missing target') data.tasks[0].assignmentId = '';
+    jest.mocked(loadStudentHome).mockResolvedValue({ ...data, tasksComplete: condition !== 'incomplete' });
+    const view = render(<StudentTodayScreen />);
+    await view.findAllByText('繳交期末報告');
+    expect(view.queryByText('nuni 提醒 · 最近到期')).toBeNull();
+  },
+);
+
+test('a deadline that passes between renders cannot open the old action', async () => {
+  mockTimetable.status = 'empty';
+  const data = result();
+  data.tasks[0].dueAt = new Date(Date.now() + 500);
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(<StudentTodayScreen />);
+  const button = await view.findByLabelText('查看提醒的作業，繳交期末報告');
+  jest.setSystemTime(new Date(Date.now() + 1_000));
+  fireEvent.press(button);
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
 test.each(['assignment', 'quiz'] as const)('shows the class deadline before the list and opens the exact %s', async kind => {
   const dueAt = new Date('2026-11-03T09:20:00+08:00');
   const data = result();

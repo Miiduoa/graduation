@@ -144,6 +144,28 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('dismisses the initial loading indicator on a loaded status without waiting for onLoad', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', value);
+
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+    status({ isLoaded: false });
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 100000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    status({ isLoaded: false });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+  });
+
   it('ignores invalid or missing timing after valid playback progress', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
