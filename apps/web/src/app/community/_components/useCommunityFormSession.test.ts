@@ -41,6 +41,21 @@ it('guards a queued write until it fails and permits retry while the form stays 
   }
 });
 
+it('holds the completion request until the target is connected', () => {
+  const target = { current: null as HTMLButtonElement | null };
+  const { result, rerender, unmount } = renderHook(() => useCommunityCompletionFocus(target));
+  result.current();
+  rerender();
+  expect(document.activeElement).toBe(document.body);
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  target.current = opener;
+  rerender();
+  expect(document.activeElement).toBe(opener);
+  unmount();
+  opener.remove();
+});
+
 it.each(['null', 'inert', 'hidden document'])('checks %s focus after the completion render', (position) => {
   const opener = document.createElement('button');
   const elsewhere = document.createElement('button');

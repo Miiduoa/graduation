@@ -1,3 +1,4 @@
+import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -217,4 +218,25 @@ it('answers the signed-in platform account timetable and calendar conflict from 
   for (const hidden of ['晚間聚餐', '另一個帳號', '其他學校', '不得外送的匯入原文'])
     expect(text).not.toContain(hidden);
   noRemoteRead();
+});
+
+it.each([
+  ['teacher', TEACHING_REVIEW_PLAN_PROMPT, '本次已核對待批作業份數'],
+  ['club', '查我管理的社團動態，安排明天下午一小時社團籌備', '本次已核對社團動態'],
+] as const)('submits the %s suggestion to the scoped reader without opening student coursework', async (profile, question, answer) => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/capability')) return json({ enabled: true, ready: true, version: 2 });
+    expect(url).toBe('/api/nuni/assistant/ask');
+    expect(JSON.parse(String(init?.body))).toMatchObject({ question, taskProfile: profile, consent: true });
+    return json({ version: 2, answer, steps: [], cards: [], modelCalls: 0 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await open(profile);
+  fireEvent.click(screen.getByRole('button', { name: question }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  await screen.findByText(answer);
+  expect(browserRequest).not.toHaveBeenCalled();
+  expect(answerAssistantPersonalQuestion).not.toHaveBeenCalled();
 });

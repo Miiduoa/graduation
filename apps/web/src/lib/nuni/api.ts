@@ -1,7 +1,7 @@
 import { handleAssistant } from './assistant';
 import { handlePlatformAssistantPermissions } from './platformAssistantPermissions';
 import { CourseAccessError, courseMetadata, courseRecord, parseCourseCandidate, sameCourseScope } from '@campus/shared/src/courseAccess';
-import { parseCourseRequest, parseCourseRequests, parseCourseWorkspace, isCourseAccessPath } from '@campus/shared/src/courseAccessClient';
+import { parseCourseRequest, parseCourseRequests, parseCourseWorkspace, parseAssignmentReviewQueue, isCourseAccessPath } from '@campus/shared/src/courseAccessClient';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleFood, isFoodResource } from './food';
 import { handlePersonalImportSync } from './personalImportSync';
@@ -343,10 +343,11 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       const session = requireSession(request);
       const input = courseRecord(await boundedJson(request, 8192));
       const result = await platformRequest(path, session, input);
-      if (path === 'course-access/workspace-course') {
+      if (path === 'course-access/workspace-course' || path === 'course-access/assignment-review-queue') {
         if (typeof input.workspaceId !== 'string' || typeof input.schoolId !== 'string')
           throw new NuniError(422, 'INVALID_INPUT');
-        return jsonResponse(parseCourseWorkspace(result, input.workspaceId, input.schoolId));
+        const parse = path.endsWith('/assignment-review-queue') ? parseAssignmentReviewQueue : parseCourseWorkspace;
+        return jsonResponse(parse(result, input.workspaceId, input.schoolId));
       }
       if (path === 'course-access/match') {
         const scope = courseMetadata(input), response = courseRecord(result);

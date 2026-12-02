@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { classMeetingKey, type PersonalImportRecord } from '@campus/shared';
-import { TodayTimetablePanel } from '../components/TodayTimetablePanel';
+import { TodayTimetablePanel, type LandingClassCue } from '../components/TodayTimetablePanel';
 import { classCourseworkQuestion } from '../features/nuniCourseworkFollowUp';
 import { loadPersonalImports, subscribePersonalImports, type PersonalImportScope } from '../services/personalImports';
 import { loadPersonalTimetable } from '../services/personalTimetable';
@@ -444,6 +444,24 @@ describe('coursework handoff to the platform assistant', () => {
     fireEvent.press(view.getByRole('button', { name: '查看已結束的 1 堂課' }));
     expect(ask(view, CURRENT)).toBeNull();
     expect(ask(view, NEXT)).toBeNull();
+  });
+
+  test('withdraws the promoted class action when the school changes, without a second timetable read', async () => {
+    nowMs = at('09:10:00');
+    const publish = jest.fn<void, [LandingClassCue | null]>();
+    const panel = () => <TodayTimetablePanel onOpenImport={onOpenImport} onOpenTimetable={onOpenTimetable}
+      onAskCoursework={onAskCoursework} assistantAccountId="account-a" onLandingCue={publish} />;
+    const view = render(panel());
+    await view.findByText('09:00–10:00 · 上課時段');
+    const cue = publish.mock.lastCall?.[0];
+    expect(cue).toMatchObject({ schoolId: 'pu', accountId: 'account-a', actionLabel: CURRENT });
+    expect(loadPersonalTimetable).toHaveBeenCalledTimes(1);
+    expect(ask(view, CURRENT)).toBeNull();
+    mockScope = { owner: 'nuni:account-a', schoolId: 'other' };
+    view.rerender(panel());
+    expect(publish).toHaveBeenLastCalledWith(null);
+    act(() => cue!.open());
+    expect(onAskCoursework).not.toHaveBeenCalled();
   });
 
   test('a changed account scope removes the action immediately and ignores the old card', async () => {

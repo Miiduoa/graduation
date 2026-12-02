@@ -9,10 +9,24 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, filename);
 const { assistantRoleTaskGuide } = require('../src/assistantRoleTasks.ts');
+const { parseClubMembershipRead } = require('../src/assistantRoleReadIntent.ts');
 const { ASSISTANT_ROLE_PROFILES } = require('../src/assistantRoleProfiles.ts');
 const { getAssistantService, resolveAssistantServiceIntent } = require('../src/assistantServices.ts');
 require.extensions['.ts'] = original;
 const now = Date.parse('2026-11-18T10:00:00+08:00');
+
+test('recognizes complete club membership scopes without losing a different club, member, action or time filter', () => {
+  assert.deepEqual(parseClubMembershipRead('查我加入的社團'), { membership: 'joined', feed: false });
+  assert.deepEqual(parseClubMembershipRead('幫我查看我管理的社團動態'), { membership: 'moderated', feed: true });
+  for (const question of ['查別人管理的社團', '查我管理的社團成員', '查我管理的社團上週動態',
+    '不要查我管理的社團', '發布我管理的社團動態', '查我管理的攝影社動態', '查我管理的社團，通知社員']) {
+    assert.equal(parseClubMembershipRead(question), null, question);
+  }
+  assert.equal(assistantRoleTaskGuide('club', '查我管理的社團，安排明天下午一小時社團籌備', now), null);
+  for (const question of ['查我管理的社團動態', '查我管理的社團動態，安排明天下午一小時社團籌備'])
+    assert.equal(assistantRoleTaskGuide('club', question, now, false)?.profileId, 'club', question);
+  assert.equal(assistantRoleTaskGuide('club', '查我管理的社團，通知社員', now)?.profileId, 'club');
+});
 
 test('professional questions point at existing workspaces without repeating private query text or claiming execution', () => {
   const cases = [

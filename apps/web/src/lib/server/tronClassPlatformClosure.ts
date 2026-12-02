@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isPlatformAssistantAccountId } from '@campus/shared/src/platformAssistantPermissions';
 import type { SqlQuery } from '../nuni/assignmentFileStore';
-import { isTronClassPlatformClosureDatabaseUrl, tronClassPlatformClosureQuery } from './tronClassPlatformClosureDatabase';
+import {
+  isTronClassPlatformClosureDatabaseUrl, tronClassPlatformClosureQuery, tronClassPlatformClosureRunExclusive,
+  TRONCLASS_CLOSURE_BATCH_LOCK_KEYS, TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL,
+} from './tronClassPlatformClosureDatabase';
 
 const LEASE_SECONDS = 300;
 const MAX_BATCH_SIZE = 20;
@@ -23,6 +26,7 @@ export type TronClassPlatformClosureStore = {
   retrying(): Promise<number>;
 };
 export type TronClassPlatformClosureBatch = { claimed: number; completed: number; failed: number; stale: number };
+export type TronClassPlatformClosureBatchResult = TronClassPlatformClosureBatch & { retrying: number; skipped?: boolean };
 
 export const TRONCLASS_PLATFORM_CLOSURE_SQL = {
   claim: `WITH ready AS MATERIALIZED (
@@ -150,10 +154,21 @@ export function readTronClassPlatformClosureConfig(env: Record<string, string | 
   return { databaseUrl };
 }
 
+/** True only when a peer finished cleanup: batch lock free and no pending outbox work. */
+export async function adoptPeerTronClassPlatformClosureSuccess(query: SqlQuery): Promise<boolean> {
+  await verifyTronClassPlatformClosureReady(query);
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await query(TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle, [...TRONCLASS_CLOSURE_BATCH_LOCK_KEYS]);
+  } catch { return false; }
+  return rows.length === 1 && rows[0].idle === true;
+}
+
 /** No HTTP entry point. Only explicit worker configuration can reach either store. */
 export async function runDefaultTronClassPlatformClosureBatch(
   env: Record<string, string | undefined> = process.env,
-): Promise<TronClassPlatformClosureBatch & { retrying: number }> {
+  options?: { lockWaitMs?: number },
+): Promise<TronClassPlatformClosureBatchResult> {
   const config = readTronClassPlatformClosureConfig(env);
   if (!config) return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 };
   const [{ getFirebaseAdmin }, { closeTronClassOwner }] = await Promise.all([
@@ -161,15 +176,28 @@ export async function runDefaultTronClassPlatformClosureBatch(
   ]);
   const admin = await getFirebaseAdmin();
   if (!admin?.db) return unavailable();
-  const query = tronClassPlatformClosureQuery(config.databaseUrl);
-  await verifyTronClassPlatformClosureReady(query);
-  const store = createSqlTronClassPlatformClosureStore(query);
-  const result = await createTronClassPlatformClosureWorker({ store,
-    closeOwner: ownerKey => closeTronClassOwner({ db: admin.db, ownerKey }),
-  })();
-  // Events that failed earlier and are still backing off are not visible to this
-  // batch (it only claims due events), yet their cleanup has not completed.
-  const retrying = await store.retrying();
-  if (result.failed > 0 || retrying > 0) console.warn('TronClass platform account cleanup failed');
-  return { ...result, retrying };
+  const exclusive = await tronClassPlatformClosureRunExclusive(config.databaseUrl, async query => {
+    await verifyTronClassPlatformClosureReady(query);
+    const store = createSqlTronClassPlatformClosureStore(query);
+    const result = await createTronClassPlatformClosureWorker({ store,
+      closeOwner: ownerKey => closeTronClassOwner({ db: admin.db, ownerKey }),
+    })();
+    // Events that failed earlier and are still backing off are not visible to this
+    // batch (it only claims due events), yet their cleanup has not completed.
+    const retrying = await store.retrying();
+    if (result.failed > 0 || retrying > 0) console.warn('TronClass platform account cleanup failed');
+    return { ...result, retrying };
+  }, { waitMs: options?.lockWaitMs });
+  switch (exclusive.status) {
+    case 'ran': return exclusive.value;
+    case 'busy': {
+      const adopted = await adoptPeerTronClassPlatformClosureSuccess(tronClassPlatformClosureQuery(config.databaseUrl));
+      if (adopted) return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 };
+      return { claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true };
+    }
+    default: {
+      const exhausted: never = exclusive;
+      return exhausted;
+    }
+  }
 }

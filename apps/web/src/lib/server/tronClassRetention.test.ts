@@ -10,16 +10,23 @@ afterEach(() => { vi.clearAllMocks(); });
 it.each([
   {}, { NEXT_RUNTIME: 'nodejs' }, { NEXT_RUNTIME: 'nodejs', TRONCLASS_RETENTION_ENABLED: 'false' },
   { NEXT_RUNTIME: 'nodejs', TRONCLASS_RETENTION_ENABLED: 'TRUE' },
-  { NEXT_RUNTIME: 'edge', TRONCLASS_RETENTION_ENABLED: 'true' },
+  { NEXT_RUNTIME: 'edge', TRONCLASS_RETENTION_ENABLED: 'false' },
 ])('never initializes Firebase without explicit server-side opt-in: %j', async env => {
   expect(await runDefaultTronClassRetentionBatch({ NODE_ENV: process.env.NODE_ENV, ...env }))
     .toEqual({ scanned: 0, deleted: 0, skipped: true });
   expect(getFirebaseAdmin).not.toHaveBeenCalled();
 });
 
+it('runs the default batch when retention is enabled even if NEXT_RUNTIME is unset', async () => {
+  vi.mocked(getFirebaseAdmin).mockRejectedValueOnce(new Error('synthetic-private-key owner=firebase:private'));
+  await expect(runDefaultTronClassRetentionBatch({ NODE_ENV: process.env.NODE_ENV, TRONCLASS_RETENTION_ENABLED: 'true' }))
+    .rejects.toThrow(/^TronClass retention unavailable$/);
+  expect(getFirebaseAdmin).toHaveBeenCalledTimes(1);
+});
+
 it('generalizes configuration/provider errors without exposing credentials', async () => {
   vi.mocked(getFirebaseAdmin).mockRejectedValueOnce(new Error('synthetic-private-key owner=firebase:private'));
-  await expect(runDefaultTronClassRetentionBatch({ NODE_ENV: process.env.NODE_ENV, NEXT_RUNTIME: 'nodejs', TRONCLASS_RETENTION_ENABLED: 'true' }))
+  await expect(runDefaultTronClassRetentionBatch({ NODE_ENV: process.env.NODE_ENV, TRONCLASS_RETENTION_ENABLED: 'true' }))
     .rejects.toThrow(/^TronClass retention unavailable$/);
 });
 
