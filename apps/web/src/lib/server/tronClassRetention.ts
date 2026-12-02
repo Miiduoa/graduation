@@ -125,7 +125,7 @@ let defaultWorker: ReturnType<typeof createTronClassRetentionWorker> | null = nu
 export async function runDefaultTronClassRetentionBatch(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<TronClassRetentionResult> {
-  if (env.TRONCLASS_RETENTION_ENABLED !== 'true' || env.NEXT_RUNTIME !== 'nodejs') {
+  if (env.TRONCLASS_RETENTION_ENABLED !== 'true') {
     return { scanned: 0, deleted: 0, skipped: true };
   }
   try {
