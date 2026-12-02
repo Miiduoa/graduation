@@ -8,8 +8,12 @@ const dir = mkdtempSync(join(tmpdir(), 'course-access-test-'));
 let status = 1;
 try {
   mkdirSync(join(dir, 'src'));
-  for (const path of ['packages/shared/src/courseAccess.ts', 'packages/shared/src/courseAccessClient.ts', 'deploy/nuni-api/course-access/service.ts'])
+  for (const path of ['packages/shared/src/courseAccess.ts', 'packages/shared/src/courseAccessClient.ts', 'deploy/nuni-api/course-access/service.ts', 'deploy/nuni-api/course-access/routes.ts'])
     cpSync(join(root, path), join(dir, 'src', path.split('/').pop()));
+  const patch = join(root, 'deploy/nuni-api/teacher-review-queue/assignment-review-queue.patch');
+  const patched = spawnSync('git', ['apply', '-p5', patch], { cwd: join(dir, 'src'), stdio: 'inherit' });
+  if (patched.error) throw patched.error;
+  if (patched.status !== 0) throw new Error('Could not apply the grading queue candidate');
   const typeRoots = process.env.COURSE_TEST_TYPE_ROOTS;
   const args = [join(dir, 'src/courseAccess.ts'), join(dir, 'src/courseAccessClient.ts'), join(dir, 'src/service.ts'),
     '--strict', '--target', 'ES2022', '--module', 'commonjs', '--skipLibCheck', '--outDir', join(dir, 'out'),

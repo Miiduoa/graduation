@@ -18,7 +18,7 @@ import {
   type StudyPassageMemory,
 } from './courseStudySession';
 import { StudyReadAloud } from '../../StudyReadAloud';
-import { StudySourceTables } from './StudySourceTables';
+import { StudySourceTables } from './StudySourceTablesView';
 import { CourseStudySteps } from '../../CourseStudySteps';
 import { locateStudyEvidence } from './studyEvidence';
 import styles from './CourseStudyPanel.module.css';

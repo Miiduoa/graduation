@@ -24,11 +24,17 @@ if (!process.env.COURSE_TEST_DATABASE_URL) {
       CREATE TABLE platform_account_credentials (id text PRIMARY KEY, platform_account_id text REFERENCES platform_accounts(id), state text NOT NULL);
       CREATE TABLE platform_operator_assignments (platform_account_id text REFERENCES platform_accounts(id), role_key text, state text, PRIMARY KEY(platform_account_id,role_key));
       CREATE TABLE tenants (id text PRIMARY KEY, state text NOT NULL);
-      CREATE TABLE class_workspaces (id text PRIMARY KEY, owner_platform_account_id text REFERENCES platform_accounts(id), title text, state text NOT NULL);
+      CREATE TABLE class_workspaces (id text PRIMARY KEY, owner_platform_account_id text REFERENCES platform_accounts(id), title text, state text NOT NULL,
+        archived_at timestamptz, updated_at timestamptz DEFAULT now());
+      CREATE TABLE class_workspace_assignments (id text PRIMARY KEY, workspace_id text REFERENCES class_workspaces(id));
+      CREATE TABLE class_workspace_assignment_submissions (assignment_id text REFERENCES class_workspace_assignments(id),
+        platform_account_id text REFERENCES platform_accounts(id), submitted_at timestamptz NOT NULL, reviewed_at timestamptz,
+        PRIMARY KEY(assignment_id,platform_account_id));
       CREATE TABLE class_workspace_members (workspace_id text REFERENCES class_workspaces(id), platform_account_id text REFERENCES platform_accounts(id),
         role text NOT NULL, state text NOT NULL, joined_at timestamptz DEFAULT now(), removed_at timestamptz, updated_at timestamptz DEFAULT now(), PRIMARY KEY(workspace_id,platform_account_id));
       CREATE TABLE class_workspace_affiliations (workspace_id text PRIMARY KEY REFERENCES class_workspaces(id), tenant_id text REFERENCES tenants(id), section_id text, state text NOT NULL);`);
     await pool.query(readFileSync(resolve('deploy/nuni-api/course-access/278_course_access_review.sql'), 'utf8'));
+    await pool.query(readFileSync(resolve('deploy/nuni-api/assignment-files/281_assignment_submission_withdrawals.sql'), 'utf8'));
   });
   after(async () => { await pool.end(); await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await control.end(); });
   async function actor(operator = false) {
@@ -132,6 +138,24 @@ if (!process.env.COURSE_TEST_DATABASE_URL) {
     await pool.query("UPDATE class_workspace_members SET state='removed' WHERE workspace_id=$1 AND platform_account_id=$2", [f.workspaceId, f.student.platformAccountId]);
     assert.equal((await service.list(f.student, {})).requests[0].state, 'revoked');
     await assert.rejects(legacyJoin(f), { code: '42501' });
+  });
+  test('grading queue scopes first reviews and resubmissions to the reviewed teacher and excludes withdrawals', async () => {
+    const f = await fixture(), other = await fixture();
+    const input = { workspaceId: f.workspaceId, schoolId: 'pu' };
+    const assignmentId = `cwa_${randomUUID()}`, foreignAssignment = `cwa_${randomUUID()}`;
+    await pool.query('INSERT INTO class_workspace_assignments VALUES ($1,$2),($3,$4)', [assignmentId, f.workspaceId, foreignAssignment, other.workspaceId]);
+    await pool.query(`INSERT INTO class_workspace_assignment_submissions VALUES
+      ($1,$2,now(),NULL),($3,$2,now(),NULL),($1,$4,now(),now()-interval '1 day')`, [assignmentId, f.student.platformAccountId, foreignAssignment, other.student.platformAccountId]);
+    const expected = { ...input, courseId: f.request.courseId, courseVersion: 1, firstReviewCount: 1, resubmissionCount: 1 };
+    assert.deepEqual(await service.assignmentReviewQueue(f.teacher, input), expected);
+    await assert.rejects(service.assignmentReviewQueue(f.teacher, { ...input, schoolId: 'other' }), { statusCode: 404 });
+    await assert.rejects(service.assignmentReviewQueue(other.teacher, input), { statusCode: 404 });
+    await pool.query(`INSERT INTO class_assignment_submission_withdrawals (assignment_id, platform_account_id, submitted_at)
+      SELECT assignment_id,platform_account_id,date_trunc('milliseconds',submitted_at)
+      FROM class_workspace_assignment_submissions WHERE assignment_id=$1 AND platform_account_id=$2`, [assignmentId, f.student.platformAccountId]);
+    assert.deepEqual(await service.assignmentReviewQueue(f.teacher, input), { ...expected, firstReviewCount: 0 });
+    await pool.query("UPDATE platform_account_credentials SET state='revoked' WHERE id=$1", [f.teacher.credentialId]);
+    await assert.rejects(service.assignmentReviewQueue(f.teacher, input), { statusCode: 401 });
   });
   test('teacher revocation archives workspace and prevents reactivation', async () => {
     const f = await fixture(); await service.decide(f.operator, f.request.id, decision(f.request, { decision: 'revoke' }));
