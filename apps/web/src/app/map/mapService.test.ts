@@ -231,6 +231,22 @@ it.each(['國際會議廳', '任垣樓303', 'AK303'])(
   },
 );
 
+
+it.each([' ', '\t', '\u3000'])('rejects a solitary padded published ID (%j) rather than bypassing its sourced identity', (padding) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const resolve = (candidate: typeof hall) => resolveCampusClassroom({
+    schoolId: 'pu', query: '任垣樓303', locations: [candidate],
+  });
+  expect(resolve(hall).matches).toEqual([hall]);
+  for (const id of [padding + hall.id, hall.id + padding]) {
+    // A malformed import must not escape the published hall's coordinate
+    // and category checks simply because its ID no longer matches the catalog.
+    expect(resolve({ ...hall, id, lat: hall.lat + 1 }).status).toBe('unmatched');
+    expect(resolve({ ...hall, id }).status).toBe('unmatched');
+  }
+  expect(resolve({ ...hall, lat: hall.lat + 1 }).status).toBe('unmatched');
+});
+
 // Synthetic room strings exercise copied timetable punctuation, not room locations.
 it.each([
   ['pu-renyuan', 'AK／３０３'],

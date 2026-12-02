@@ -531,7 +531,10 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // than let a broken import impersonate a published building ID.
     if (!location || typeof location !== 'object' ||
         typeof location.id !== 'string' || !location.id.trim() ||
-        counts.get(location.id.trim()) !== 1) continue;
+        // Padded IDs still reserve their canonical ID above, but must never
+        // become destinations: exact catalog/stop identity checks use raw IDs.
+        location.id !== location.id.trim() ||
+        counts.get(location.id) !== 1) continue;
     if (
       !Number.isFinite(location.lat) ||
       !Number.isFinite(location.lng) ||
