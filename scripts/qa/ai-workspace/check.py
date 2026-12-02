@@ -438,12 +438,29 @@ async def run_scenario(browser, origin, config):
                 assert box and box['height'] >= 44, box
                 assert box['y'] >= 0 and box['y'] + box['height'] <= config['height'], box
                 assert box['x'] >= 0 and box['x'] + box['width'] <= config['width'], box
-                # Bounding boxes alone can pass even when an overlay intercepts taps.
-                assert await control.evaluate('''node => {
+                # A viewport-sized box can still be partly covered by the fixed
+                # primary navigation or another overlay. Check the entire nav
+                # intersection and sample the control's interior in five places.
+                visibility = await control.evaluate('''node => {
                     const rect = node.getBoundingClientRect();
-                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-                    return hit !== null && node.contains(hit);
-                }'''), box
+                    const nav = document.querySelector('nav[aria-label="主要導覽"]');
+                    const navRect = nav?.getBoundingClientRect();
+                    const navOverlap = Boolean(navRect && getComputedStyle(nav).position === 'fixed'
+                        && rect.left < navRect.right && rect.right > navRect.left
+                        && rect.top < navRect.bottom && rect.bottom > navRect.top);
+                    const x = rect.left + rect.width / 2;
+                    const y = rect.top + rect.height / 2;
+                    const dx = Math.min(4, rect.width / 4);
+                    const dy = Math.min(4, rect.height / 4);
+                    const points = [[x, y], [x, rect.top + dy], [x, rect.bottom - dy],
+                        [rect.left + dx, y], [rect.right - dx, y]];
+                    const hits = points.map(([px, py]) => {
+                        const hit = document.elementFromPoint(px, py);
+                        return hit !== null && node.contains(hit);
+                    });
+                    return {navOverlap, hits, navTop: navRect?.top ?? null};
+                }''')
+                assert not visibility['navOverlap'] and all(visibility['hits']), (box, visibility)
         report['checks'].append('Actual home composer is available before opening the assistant')
         await inspect_layout(page, report, 'home')
 
