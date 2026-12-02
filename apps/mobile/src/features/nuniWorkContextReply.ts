@@ -1,3 +1,5 @@
+import { connectedServiceClauses, parseTeachingRead } from '@campus/shared/src/assistantRoleReadIntent';
+import { parseAssistantWorkSessionIntent, type AssistantWorkSessionIntent } from '@campus/shared/src/assistantWorkSessionIntent';
 import { parseAssistantCalendarIntent } from '@campus/shared/src/assistantCalendarIntent';
 import { parseSchoolInfoRead } from '@campus/shared/src/assistantPublicReadIntent';
 import type { AssistantRoleProfile } from '@campus/shared/src/assistantRoleProfiles';
@@ -10,6 +12,18 @@ type DeviceServiceReply = {
   source: 'device'; tool: 'open-service' | 'school-directory'; content: string;
   hasActions: false; serviceSelection?: AssistantServiceSelection;
 };
+
+export type TeacherReviewRequest = { session?: AssistantWorkSessionIntent };
+
+export function teacherReviewRequest(question: string): TeacherReviewRequest | null {
+  const clauses = connectedServiceClauses(question);
+  const lookup = clauses[0]?.replace(/^先(?=查|看|幫我)/u, '');
+  if (!lookup || !parseTeachingRead(lookup)?.args.reviewQueue) return null;
+  if (clauses.length === 1) return {};
+  if (clauses.length !== 2) return null;
+  const session = parseAssistantWorkSessionIntent(clauses[1].replace(/^(?:再|並)(?=安排|規劃|找|幫我)/u, ''));
+  return session?.profileId === 'teacher' && ['批改', '批改作業'].includes(session.title) ? { session } : null;
+}
 
 export function serviceDirectoryReply(intent: AssistantServiceIntent, workContext = false): DeviceServiceReply {
   if (intent.kind === 'open') return {

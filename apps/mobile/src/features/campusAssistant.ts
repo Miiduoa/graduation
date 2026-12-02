@@ -7,7 +7,7 @@ import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCou
 import { answerPublicCourseQuestion, type PublicCourseAssistantRead } from '@campus/shared/src/publicCourseAssistantClient';
 import { httpsCallable } from 'firebase/functions';
 import { resolveAssistantServiceIntent } from '@campus/shared/src/assistantServices';
-import { serviceDirectoryReply, workContextReply } from './nuniWorkContextReply';
+import { serviceDirectoryReply, teacherReviewRequest, workContextReply } from './nuniWorkContextReply';
 import { parseImportedAcademicIntent, summarizeImportedAcademics,
   formatImportedAcademicSummary } from '@campus/shared/src/importedAcademicSummary';
 import { getAuthInstance, getFunctionsInstance, isFirebaseMockMode } from '../firebase';
@@ -50,7 +50,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -194,7 +194,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar'].includes(item.tool ?? ''));
+        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -219,6 +219,17 @@ export async function askCampusAssistant(input: {
         : '目前的校園名錄還沒有這所學校的官方館藏入口。',
       ...(library && { libraryDirectory: { schoolId: input.scope.schoolId } }),
     };
+  }
+  const review = platform && teacherReviewRequest(original);
+  if (platform && review) {
+    if (profile?.id !== 'teacher') return { source: 'device', tool: 'platform-data', hasActions: false,
+      content: '查詢待批改作業前，請先切換到「教師與助教」工作情境。' };
+    const { answerTeacherReviewQueue } = require('./nuniTeacherReviewQueue') as typeof import('./nuniTeacherReviewQueue');
+    const result = await answerTeacherReviewQueue(review, { ...input.scope, platformTimetable: platform,
+      isCurrent: () => input.isCurrent() && !input.signal?.aborted }, input.courseworkRequests, input.signal);
+    scopeCheck(input, false);
+    assertNotCancelled();
+    return { ...result, source: 'device', tool: 'teaching-review-queue', hasActions: false };
   }
   const workSession = platform && parseAssistantWorkSessionIntent(original);
   if (platform && profile && workSession) {
