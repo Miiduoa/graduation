@@ -2158,6 +2158,66 @@ it.each(['homework', 'materials', 'announcements'] as const)(
   },
 );
 
+it.each(['upcomingCoursesError', 'siteAnnouncementError'] as const)(
+  'refetches a base cache with legacy %s HTTP 401 instead of returning old homework',
+  async field => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const snapshot = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    snapshot[field] = { status: 401 };
+    snapshot.homework[0].title = '不可沿用的舊快取作業';
+    vi.mocked(source.fetchCourses).mockClear();
+
+    const response = await request();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.result.cache.hit).toBe(false);
+    expect(body.result[field]).toBeNull();
+    expect(JSON.stringify(body)).not.toContain('不可沿用的舊快取作業');
+    expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(['upcomingCoursesError', 'siteAnnouncementError'] as const)(
+  'never serves cached homework with legacy %s HTTP 401 when the live session is rejected',
+  async field => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const snapshot = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+    snapshot[field] = { status: 401 };
+    snapshot.homework[0].title = '不應回傳的快取作業';
+    vi.mocked(source.fetchCourses).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+
+    const response = await request();
+    const body = await response.json();
+    expect(body.error.status).toBe('FAILED_PRECONDITION');
+    expect(body.result).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain('不應回傳的快取作業');
+  },
+);
+
+it('refetches a newer retry snapshot carrying a legacy upcoming-course HTTP 401 without reviving the base', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const base = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  base.homework[0].title = '不可復活的主要快取';
+  vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
+    .mockRejectedValueOnce(new Error('upcoming unavailable'));
+  expect((await request({ refresh: true })).status).toBe(200);
+  const retry = store.docs.get(RETRY)!.snapshot as LmsReadonlySnapshot;
+  retry.upcomingCoursesError = { status: 401 };
+  retry.homework[0].title = '不可沿用的重試快取';
+  vi.mocked(source.fetchCourses).mockClear();
+
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(body.result.upcomingCoursesError).toBeNull();
+  expect(JSON.stringify(body)).not.toMatch(/不可復活的主要快取|不可沿用的重試快取/);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+});
+
 it('does not disclose cached homework when a legacy HTTP 401 is followed by a fresh 401', async () => {
   const { request, source, store } = setup();
   expect((await request()).status).toBe(200);
