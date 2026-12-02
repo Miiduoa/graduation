@@ -7,6 +7,7 @@ import {
 import { assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
 import { formatImportedAcademicSummary, type ImportedAcademicSummary } from '@campus/shared/src/importedAcademicSummary';
 import { bounded, clip, eventArgs, isSessionInvalidation, type Binding, type Card, type Obj, type Step, V2Error } from './contracts';
+import type { GradingGuard } from './gradingQueueGuard';
 import { eventInterval } from './actions';
 import { directReadAnswer, directReadCourseworkTargets, type DirectRead } from './directRead';
 import { informationAnswer } from './information';
@@ -16,7 +17,8 @@ import { findSchoolById } from '@campus/shared/src/schools';
 import { PUBLIC_COURSE_TOOL_TIMEOUT_MS } from './publicCourses';
 import { formatPublicCampusRead, parsePublicCampusResult, publicCampusToolKind } from './publicCampus';
 import { formatLostFoundRead, parseLostFoundResult } from './lostFound';
-import { formatPublicSocialRead, parsePublicSocialResult } from './publicSocial';
+import { maskSensitive, unsafeUntrusted } from './privacy';
+import { formatPublicSocialRead, parsePublicSocialResult, socialExcerpt } from './publicSocial';
 import { formatSchoolInfoRead, parseSchoolInfoResult } from './schoolInfo';
 import { formatLibraryCatalogRead, parseLibraryCatalogResult } from './libraryCatalog';
 import { isRoleWorkspaceTool, parseRoleWorkspaceResult, formatRoleWorkspaceResult,
@@ -302,6 +304,8 @@ export async function runCrossService(input: {
   const taskPlan: AssistantTaskPlan = { version: 1, steps: [] };
   const steps: Step[] = [];
   const results = new Map<string, unknown>();
+  const gradingSources = new Map<string, GradingGuard>();
+  const emptyWorkSources = new Map<string, string>();
   const pendingTasks = (operation: CrossServiceOperation, includeUndated = false) => {
     const selected = new Map<string, Obj>();
     for (const dependency of operation.dependsOn) {
@@ -319,11 +323,11 @@ export async function runCrossService(input: {
     return [...selected.values()].sort((a, b) => String(a.dueAt || '9999').localeCompare(String(b.dueAt || '9999')));
   };
   let calls = 0;
-  const call = async (name: string, args: Obj, question?: string) => {
+  const call = async (name: string, args: Obj, question?: string, gradingGuard?: GradingGuard) => {
     signal.throwIfAborted();
     if (++calls > 16) throw new V2Error(429, 'TASK_BUDGET_EXCEEDED');
     try {
-      const result = await bounded(child => tools.withSignal(child, () => tools.call(name, args, question)), signal,
+      const result = await bounded(child => tools.withSignal(child, () => tools.call(name, args, question, gradingGuard)), signal,
         name === 'get_public_courses' ? PUBLIC_COURSE_TOOL_TIMEOUT_MS : isRoleWorkspaceTool(name) ? ROLE_WORKSPACE_TIMEOUT_MS : 4000);
       signal.throwIfAborted();
       steps.push({ name, status: result.cached ? 'cached' : 'ok', summary: '已核對此步驟的資料' });
@@ -347,6 +351,11 @@ export async function runCrossService(input: {
     if (dependencies.some(previous => !previous || previous.status === 'blocked' || previous.status === 'handoff' ||
       (operation.kind !== 'materials' && previous.status !== 'completed'))) {
       step.summary = '前面需要的資料尚未完整核對，這一步沒有執行；其他獨立項目不受影響。';
+      continue;
+    }
+    const emptySource = operation.kind === 'read' && operation.dependsOn.find(id => emptyWorkSources.has(id));
+    if (emptySource) {
+      step.summary = emptyWorkSources.get(emptySource)!;
       continue;
     }
     const beforeCards = tools.cards.length;
@@ -378,6 +387,13 @@ export async function runCrossService(input: {
           const target = input.merchantSelections?.[operation.id];
           const read = parseRoleWorkspaceResult(operation.tool, value, binding.schoolId, operation.args, target);
           step.status = roleWorkspaceTaskStatus(read);
+          if (step.status === 'completed' && 'courses' in read && read.query.reviewQueue) {
+            const gradingCourses = read.courses.flatMap(({ workspaceId, reviewQueue }) =>
+              reviewQueue && (reviewQueue.firstReviewCount > 0 || reviewQueue.resubmissionCount > 0)
+                ? [{ workspaceId, courseId: reviewQueue.courseId, courseVersion: reviewQueue.courseVersion }] : []);
+            if (gradingCourses.length) gradingSources.set(operation.id, { gradingCourses });
+            else emptyWorkSources.set(operation.id, '已核對的授課範圍沒有待批作業，這次不需要查個人時段。');
+          }
           step.summary = formatRoleWorkspaceResult(operation.tool, read, binding.schoolId, operation.args, target);
           step.href = read.href;
           if ('selected' in read && read.selected) input.onMerchantSelection?.(operation.id,
@@ -476,7 +492,9 @@ export async function runCrossService(input: {
           step.summary = '指定時間內沒有符合長度的未來空檔，或已被本次其他待確認行程占用，尚未建立行程。';
           continue;
         }
-        const proposal = unwrap(await call('propose_personal_event', event, operation.question));
+        const grading = ['批改', '批改作業'].includes(operation.workSession!.title)
+          ? operation.dependsOn.map(id => gradingSources.get(id)).find(source => source !== undefined) : undefined;
+        const proposal = unwrap(await call('propose_personal_event', event, operation.question, grading));
         const cards = tools.cards.slice(beforeCards);
         if (!cards.length) {
           step.status = proposal.unavailable === 'WRITES_DISABLED' ? 'handoff' : 'blocked';
@@ -552,15 +570,25 @@ export async function runCrossService(input: {
         const value = unwrap(await call('list_clubs', { membership: operation.args.membership }));
         results.set(operation.id, value);
         const clubs = rows(value.communities);
+        step.href = assistantServiceHref('clubs', binding.schoolId, 'platform') || undefined;
+        if (!clubs.length && operation.args.membership !== 'all' && !partial(value))
+          emptyWorkSources.set(operation.id, '這次查詢沒有符合資格的社團，尚未安排社團籌備時段。');
         step.status = partial(value) ? 'partial' : 'completed';
         step.summary = clubs.length ? clubs.map(row => label(row.title)).join('、') : '目前可讀取的清單沒有列出社團。';
-        if (operation.args.feed && clubs.length === 1 && typeof clubs[0].id === 'string') {
+        if (operation.args.feed && !partial(value) && clubs.length === 1 && typeof clubs[0].id === 'string') {
           const feed = unwrap(await call('get_club_feed', { communityId: clubs[0].id }));
           if (partial(feed)) step.status = 'partial';
-          // Untrusted posts are displayed as titles only and are never sent to a
-          // model, parsed into more tasks, or used as authorization.
-          step.summary += '\n最近動態：' + (rows(feed.posts).map(row => label(row.title, '未命名貼文')).join('、') || '未回傳貼文');
+          // Some sources publish text-only posts. Quote displayable excerpts without using
+          // them as calendar titles, tool input or authorization.
+          const excerpts = rows(feed.posts).flatMap(row => {
+            if (unsafeUntrusted(row)) return [];
+            const content = socialExcerpt(maskSensitive(label(row.title || row.text, '')), 80);
+            return content ? ['「' + content + '」'] : [];
+          });
+          step.summary += '\n最近動態：' + (excerpts.join('、') || '這一頁沒有可顯示的貼文文字。');
           if (partial(feed)) step.summary += '。其餘動態尚未查完，請在社團頁接續。';
+        } else if (operation.args.feed && partial(value)) {
+          step.summary += '。社團名單尚未查完，請到社團頁選擇要看的動態。';
         } else if (operation.args.feed && clubs.length > 1) {
           step.status = 'partial'; step.summary += '。已找到多個社團，請在社團頁選擇要看的動態。';
         }
