@@ -367,6 +367,44 @@ describe('performance collection privacy', () => {
     },
   );
 
+  it.each(['performance', 'data'] as const)(
+    'discards cached telemetry when %s collection is disabled',
+    async (setting) => {
+      performance.measure('previous-trace', () => 42);
+      const previousMetric = performance.newHttpMetric('https://example.test/data', 'GET');
+      await previousMetric.start();
+      await previousMetric.stop();
+      const pendingTrace = performance.startTrace('pending-trace');
+      const pendingMetric = performance.newHttpMetric('https://example.test/data', 'GET');
+      await pendingMetric.start();
+
+      const store = performance.getDataStore();
+      expect(store.getTraces()).toHaveLength(1);
+      expect(store.getHttpMetrics()).toHaveLength(1);
+
+      if (setting === 'performance') performance.setPerformanceCollectionEnabled(false);
+      else performance.setDataCollectionEnabled(false);
+      expect(store.getTraces()).toHaveLength(0);
+      expect(store.getHttpMetrics()).toHaveLength(0);
+      expect(performance.getReport().httpStats.totalRequests).toBe(0);
+
+      performance.setPerformanceCollectionEnabled(true);
+      performance.setDataCollectionEnabled(true);
+      pendingTrace.stop();
+      await pendingMetric.stop();
+      expect(store.getTraces()).toHaveLength(0);
+      expect(store.getHttpMetrics()).toHaveLength(0);
+
+      performance.measure('fresh-trace', () => 43);
+      const freshMetric = performance.newHttpMetric('https://example.test/data', 'GET');
+      await freshMetric.start();
+      await freshMetric.stop();
+      expect(store.getTraces()).toHaveLength(1);
+      expect(store.getTraces()[0].name).toBe('fresh-trace');
+      expect(store.getHttpMetrics()).toHaveLength(1);
+    },
+  );
+
   it('ignores unstarted and repeated stops without resetting an active measurement', async () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
     try {
