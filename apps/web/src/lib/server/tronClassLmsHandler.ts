@@ -444,8 +444,9 @@ function readCachedExtras(
     // An auth rejection in a verified course's cached feed is evidence about
     // the whole linked session, not just that feed. Check even expired extras
     // before pruning them so the overview cannot keep serving old homework.
-    if (courseId && allowedCourseIds.has(courseId) && validCourseErrors(row.errors) &&
-      row.errors.some(error => error.courseId === courseId && error.status === 401)) {
+    if (courseId && allowedCourseIds.has(courseId) && Array.isArray(row.errors) &&
+      row.errors.some(error => validCourseErrors([error]) &&
+        record(error).courseId === courseId && record(error).status === 401)) {
       authRejected = true;
     }
     const fetchedAtMs = typeof row.fetchedAt === 'string' ? Date.parse(row.fetchedAt) : Number.NaN;
