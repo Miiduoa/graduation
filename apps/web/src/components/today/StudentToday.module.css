@@ -592,17 +592,18 @@
 @media (max-width: 360px) {
   .screen,
   .flow {
-    gap: 12px;
+    gap: 8px;
   }
   .header {
     padding-block-end: 8px;
   }
   .section {
-    padding-block: 4px 8px;
+    gap: 4px;
+    padding-block: 4px;
   }
   .row {
     gap: 12px;
-    padding-block: 10px;
+    padding-block: 6px;
   }
   .time {
     flex-basis: 3.8rem;
