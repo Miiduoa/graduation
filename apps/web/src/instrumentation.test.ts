@@ -4,7 +4,7 @@ const starts = vi.hoisted(() => ({ files: vi.fn(), closure: vi.fn(), retention: 
 vi.mock('./lib/server/privateFileCleanupScheduler', () => ({ startPrivateFileCleanupScheduler: starts.files }));
 vi.mock('./lib/server/tronClassPlatformClosureScheduler', () => ({ startTronClassPlatformClosureScheduler: starts.closure }));
 vi.mock('./lib/server/tronClassRetentionScheduler', () => ({ startTronClassRetentionScheduler: starts.retention }));
-import { register } from './instrumentation';
+import { register, startNodeSchedulers } from './instrumentation';
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
@@ -24,6 +24,15 @@ describe('independent server cleanup initialization', () => {
     expect(starts.files).not.toHaveBeenCalled();
     expect(starts.closure).not.toHaveBeenCalled();
     expect(starts.retention).not.toHaveBeenCalled();
+  });
+
+  it('starts schedulers from the Node instrumentation path when NEXT_RUNTIME is unset at runtime', async () => {
+    vi.stubEnv('NEXT_RUNTIME', undefined);
+    expect(process.env.NEXT_RUNTIME).toBeUndefined();
+    await startNodeSchedulers();
+    expect(starts.files).toHaveBeenCalledTimes(1);
+    expect(starts.closure).toHaveBeenCalledTimes(1);
+    expect(starts.retention).toHaveBeenCalledTimes(1);
   });
 
   it.each(['files', 'closure', 'retention'] as const)('does not let %s initialization block the other cleanup services', async failing => {
