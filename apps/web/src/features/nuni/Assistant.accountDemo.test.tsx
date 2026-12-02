@@ -70,7 +70,10 @@ it('uses the existing conversation to confirm and verify a demonstration order w
   expect(screen.getByText(/香煎雞腿飯 × 1 · NT\$95/)).toBeTruthy();
   expect(calls.filter((call) => call.input)).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '確認展示操作' }));
-  await screen.findByLabelText('展示執行回執', {}, { timeout: 5_000 });
+  await waitFor(() => {
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('展示執行回執')).toBeTruthy();
+  }, { timeout: 10_000 });
   expect(calls.filter((call) => call.input)).toEqual([
     { url: '/api/nuni/account-demo', input: { expectedRevision: 0, action: 'createOrder' } },
   ]);

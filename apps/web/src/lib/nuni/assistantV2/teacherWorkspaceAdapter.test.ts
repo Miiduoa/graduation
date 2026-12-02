@@ -166,3 +166,36 @@ describe('verified teacher course overview', () => {
     expect(f.request).not.toHaveBeenCalled();
   });
 });
+
+describe('assignment review queue', () => {
+  const queue = { workspaceId: key('cw'), schoolId, courseId: key('ccd'), courseVersion: 1,
+    firstReviewCount: 2, resubmissionCount: 1 };
+  it('uses only the reviewed course and its aggregate source, regardless of the number of submissions', async () => {
+    const f = harness({ override: path => path === 'course-access/assignment-review-queue' ? queue : undefined });
+    const result = await f.read({ reviewQueue: true });
+    expect(result).toMatchObject({ status: 'ready', partial: false,
+      courses: [{ assignments: [], quizzes: [], reviewQueue: { firstReviewCount: 2, resubmissionCount: 1 } }] });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['class-workspaces', 'course-access/workspace-course',
+      'course-access/assignment-review-queue']);
+    expect(f.request.mock.calls[2][1]).toEqual({ workspaceId: key('cw'), schoolId });
+  });
+  it.each([{ courseVersion: 2 }, { courseId: key('ccd', 9) }, { workspaceId: key('cw', 9) },
+    { schoolId: 'other' }, { firstReviewCount: null }, { resubmissionCount: -1 }])('rejects mismatched or incomplete receipts %j', async change => {
+    const f = harness({ override: path => path === 'course-access/assignment-review-queue' ? { ...queue, ...change } : undefined });
+    await expect(f.read({ reviewQueue: true })).rejects.toBeDefined();
+  });
+  it('keeps an unavailable queue distinct from zero and does not fall back to individual submissions', async () => {
+    const f = harness({ override: path => {
+      if (path === 'course-access/assignment-review-queue') throw new V2Error(404, 'NOT_FOUND');
+    } });
+    await expect(f.read({ reviewQueue: true })).resolves.toMatchObject({ courses: [], partial: true,
+      unreadCourseCount: 1, status: 'unavailable', partialReasons: ['source-unavailable'] });
+    expect(f.calls()).toBe(3);
+  });
+  it('avoids private activity reads for student, co-teacher and unreviewed accounts', async () => {
+    const f = harness({ workspaces: [workspace(1), workspace(2, 'student'), workspace(3, 'co-teacher')],
+      override: path => path === 'course-access/workspace-course' ? { ...receipt(), status: 'unreviewed', course: null } : undefined });
+    await expect(f.read({ reviewQueue: true })).resolves.toMatchObject({ status: 'unavailable', courses: [] });
+    expect(f.request.mock.calls.map(([path]) => path)).toEqual(['class-workspaces', 'course-access/workspace-course']);
+  });
+});

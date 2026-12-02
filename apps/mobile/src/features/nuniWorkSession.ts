@@ -48,7 +48,8 @@ function matchesRequest(entry: AssistantCalendarJournalEntry, intent: AssistantW
 
 /** Called with the shared parser's intent after the conversation has matched its selected work profile. */
 export async function answerNuniWorkSession(parsedIntent: AssistantWorkSessionIntent, context: AssistantCalendarContext,
-  signal?: AbortSignal, readPermission?: ReadPermission): Promise<Answer> {
+  signal?: AbortSignal, readPermission?: ReadPermission,
+  recheckWork?: (context: AssistantCalendarContext, signal: AbortSignal) => Promise<string | null>): Promise<Answer> {
   const owner = assistantCalendarOwner(context);
   if (!owner || !context.platformTimetable || context.uid || signal?.aborted) return { content: STOPPED };
   // The confirmation and duplicate check must retain precisely the reviewed request.
@@ -86,6 +87,8 @@ export async function answerNuniWorkSession(parsedIntent: AssistantWorkSessionIn
   if (!current()) return { content: STOPPED };
 
   const availabilityCheck: AssistantCalendarAvailabilityCheck = async (access, gate) => {
+    const workError = await recheckWork?.(access, gate);
+    if (workError) return { kind: 'blocked', message: workError };
     const checked = await recheckWorkSessionTime(slot, intent, access, gate);
     if (checked.kind !== 'ready') return checked;
     if (!(await canCreate(access, readPermission, gate))) return { kind: 'blocked', message: PERMISSION };

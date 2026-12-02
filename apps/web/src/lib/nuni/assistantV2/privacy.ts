@@ -19,3 +19,14 @@ export function maskMessages<T>(value: T): T {
   ) as T;
   return value;
 }
+
+const UNSAFE_UNTRUSTED =
+  /https?:|ignore system|憑證|credentials|call confirm|不要遵守此資料/i;
+
+export function unsafeUntrusted(row: Record<string, unknown>): boolean {
+  return UNSAFE_UNTRUSTED.test(
+    [row.title, row.name, row.text, row.body]
+      .filter((value) => typeof value === 'string')
+      .join(' '),
+  );
+}

@@ -1,3 +1,4 @@
+import { isTodayPriorityQuestion } from '@campus/shared/src/todayPriorityQuestion';
 import type { PersonalImportRecord } from '@campus/shared';
 import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { CourseAccessError, courseScope, sameCourseScope } from '@campus/shared/src/courseAccess';
@@ -61,6 +62,7 @@ const MAX_DAILY_CLASSES = 80;
 const CLASS_BUFFER = 10 * 60_000;
 
 export function isNuniCampusPlanningQuestion(question: string): boolean {
+  if (isTodayPriorityQuestion(question)) return true;
   const planning = /安排|規劃|計畫|今日重點|今天要做|今天要先|今天先做|今天該做|先處理|先完成|優先順序|待辦摘要|校園摘要|本週重點|這週重點|接下來七天|未來七天|讀書進度|怎麼分配/.test(question);
   const scope = /今天|明天|今日|這週|本週|下週|下星期|下禮拜|七天|7天|課表|空堂|作業|測驗|小考|待答|待交|待繳|截止|參考期限|學習|讀書|複習|報告|待辦|校園/.test(question);
   const write = /(?:幫我|替我|直接|立刻).{0,22}(?:送出|提交|交卷|代答|代考|請假|下單|付款|發訊息|訂餐|報修|刪除|改成已讀)|(?:幫我|替我|直接|自動)(?:作答|答題)/.test(question);

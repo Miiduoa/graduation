@@ -1,6 +1,7 @@
 import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food';
 import { operationSignal, withOperationSignal } from './operation';
 import { informationKinds } from './information';
+import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
 import { getAssistantServiceCapability } from '@campus/shared/src/assistantTaskPlan';
@@ -19,6 +20,7 @@ import { isRoleWorkspaceTool, parseRoleWorkspaceResult } from './roleWorkspaceRe
 import { parseTeachingArguments } from './teacherWorkspace';
 import { summarizeImportedAcademics } from '@campus/shared/src/importedAcademicSummary';
 import { parseAssistantCalendarIntent } from '@campus/shared/src/assistantCalendarIntent';
+import { parseClubMembershipRead } from '@campus/shared/src/assistantRoleReadIntent';
 import { assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import {
   getOfficialCampusMapUrl,
@@ -64,7 +66,7 @@ const s = { type: 'string', maxLength: 100 };
 const d = { type: 'string', format: 'date' };
 const t = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' };
 const definitions: Record<string, [Obj, string[]]> = {
-  get_teaching_overview: [{ limit: { type: 'integer', minimum: 1, maximum: 3 } }, []],
+  get_teaching_overview: [{ limit: { type: 'integer', minimum: 1, maximum: 3 }, reviewQueue: { enum: [true] } }, []],
   get_merchant_overview: [{}, []],
   get_public_social: [{ limit: { type: 'integer', minimum: 1, maximum: 5 } }, []],
   get_school_info: [{ field: { enum: ['overview', 'address', 'phone', 'website'] } }, []],
@@ -166,7 +168,7 @@ const definitions: Record<string, [Obj, string[]]> = {
   list_clubs: [
     {
       tenantId: s,
-      membership: { enum: ['joined', 'all'] },
+      membership: { enum: ['joined', 'moderated', 'all'] },
       cursor: { type: 'string', maxLength: 500 },
     },
     [],
@@ -1014,7 +1016,7 @@ export function createTools(
       source: 'class-workspaces',
     };
   }
-  async function propose(raw: Obj, studyTask?: Task, requestQuestion = executionQuestion) {
+  async function propose(raw: Obj, studyTask?: Task, requestQuestion = executionQuestion, gradingGuard?: GradingGuard) {
     if (!studyTask && requiresEventSelection()) return fail('CAMPUS_EVENT_SELECTION_REQUIRED', 409);
     if (!writes)
       return {
@@ -1041,12 +1043,12 @@ export function createTools(
       now,
       sequence(),
       priorEvents.at(-1),
-      studyTask ? studyGuardForTask(studyTask, 'study') : undefined,
+      studyTask ? studyGuardForTask(studyTask, 'study') : undefined, gradingGuard,
     );
     cards.push(card);
     return { proposed: true, ...raw, requiresConfirmation: true };
   }
-  async function dispatch(name: string, raw: unknown, requestQuestion = executionQuestion): Promise<unknown> {
+  async function dispatch(name: string, raw: unknown, requestQuestion = executionQuestion, gradingGuard?: GradingGuard): Promise<unknown> {
     const a = validateTool(name, raw);
     switch (name) {
       case 'get_teaching_overview':
@@ -1355,6 +1357,11 @@ export function createTools(
         return order;
       }
       case 'list_clubs': {
+        if (a.membership === 'moderated') {
+          if (taskProfile !== 'club') return fail('TASK_CONTEXT_MISMATCH', 409);
+          if (!connectedServiceClauses(readRequestQuestion).some(clause => parseClubMembershipRead(clause)?.membership === 'moderated'))
+            return fail('ROLE_READ_QUERY_MISMATCH');
+        }
         await tenant(a);
         const value = await adapter.clubs(
           String(a.tenantId),
@@ -1404,7 +1411,7 @@ export function createTools(
       case 'find_free_time':
         return freeTime(await getLedger(), a, a.date === taipeiDate(now) ? now : undefined);
       case 'propose_personal_event':
-        return propose(a, undefined, requestQuestion);
+        return propose(a, undefined, requestQuestion, gradingGuard);
       case 'propose_open_page': {
         if (a.entityId) {
           // A page proposal must not indirectly read student courses or buyer
@@ -1612,7 +1619,7 @@ export function createTools(
       };
     },
     withSignal: withOperationSignal,
-    async call(name: string, raw: unknown, requestQuestion = executionQuestion) {
+    async call(name: string, raw: unknown, requestQuestion = executionQuestion, gradingGuard?: GradingGuard) {
       // Context selection can narrow tool use, never authorize a new resource.
       // Check before argument repair, pre-reads, permissions or cache access.
       if (taskProfile && !assistantRoleToolAllowed(taskProfile, name))
@@ -1756,9 +1763,9 @@ export function createTools(
           cleaned.locationId = (matched[0] || visible[0]).slice(String(cleaned.tenantId).length + 1);
       }
       const a = validateTool(name, cleaned),
-        key = name + canonical(a),
+        key = name + canonical(a) + (gradingGuard ? canonical(gradingGuard) : ''),
         cached = cache.has(key);
-      if (!cached) cache.set(key, dispatch(name, a, requestQuestion));
+      if (!cached) cache.set(key, dispatch(name, a, requestQuestion, gradingGuard));
       let value: unknown;
       try {
         value = await cache.get(key);
