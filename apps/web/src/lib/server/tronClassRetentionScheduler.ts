@@ -40,7 +40,14 @@ export function startTronClassRetentionScheduler(
   env: NodeJS.ProcessEnv = process.env,
   run: () => Promise<TronClassRetentionResult> = () => runDefaultTronClassRetentionBatch(env),
 ): boolean {
-  if (processState.__tronClassRetentionScheduler || env.NEXT_RUNTIME !== 'nodejs' || env.TRONCLASS_RETENTION_ENABLED !== 'true') return false;
+  if (processState.__tronClassRetentionScheduler) {
+    console.info('TronClass retention scheduler skipped: already started');
+    return false;
+  }
+  if (env.TRONCLASS_RETENTION_ENABLED !== 'true') {
+    console.info('TronClass retention scheduler skipped: retention is not enabled');
+    return false;
+  }
   const state: SchedulerState = {};
   processState.__tronClassRetentionScheduler = state;
 
@@ -61,6 +68,9 @@ export function startTronClassRetentionScheduler(
     }
   };
 
+  // Connect requires a successful sweep in this process; run the first batch
+  // immediately so enabling retention does not 503 until the next interval.
   state.firstSweep = Promise.resolve().then(sweep).finally(() => { delete state.firstSweep; });
+  console.info('TronClass retention scheduler started');
   return true;
 }

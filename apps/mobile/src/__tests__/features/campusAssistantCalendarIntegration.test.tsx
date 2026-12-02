@@ -1,4 +1,5 @@
 import React from 'react';
+import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { askCampusAssistant, type CampusAssistantMessage } from '../../features/campusAssistant';
@@ -132,6 +133,23 @@ test('a later campus request excludes the local calendar question and receipt fr
   expect(mockCallable).toHaveBeenCalledWith(expect.objectContaining({ messages: question('這週有哪些校園活動？') }));
 });
 
+test('teaching totals and the preceding queue request stay out of subsequent cloud model history', async () => {
+  const workspaceId = 'cw_00000000-0000-4000-8000-000000000001';
+  const lookup = '查我的待批改作業';
+  const first = await askCampusAssistant({ ...platform(lookup), taskProfile: 'teacher',
+    courseworkRequests: { request: jest.fn().mockResolvedValueOnce({ workspaces: [{
+      id: workspaceId, title: '課程', state: 'active', memberRole: 'owner-teacher',
+    }] }).mockResolvedValueOnce({ workspaceId, schoolId: 'pu', courseId: 'ccd_00000000-0000-4000-8000-000000000002',
+      courseVersion: 1, firstReviewCount: 1, resubmissionCount: 2 }), bffRequest: jest.fn() } });
+  expect(first.tool).toBe('teaching-review-queue');
+  expect(first.content).toContain('2 份重繳待複核');
+  const next = question('這週有哪些校園活動？');
+  await askCampusAssistant({ ...input(), mode: 'campus', messages: [
+    ...question(lookup), { role: 'assistant', ...first }, ...next,
+  ] });
+  expect(mockCallable).toHaveBeenCalledWith(expect.objectContaining({ messages: next }));
+});
+
 test.each(['deleted', 'edited'] as const)('asking again after the actual calendar row is %s checks the old ID and never recreates it', async (change) => {
   const first = await askCampusAssistant(input());
   const context = { ...input().scope, isCurrent: () => true };
@@ -237,7 +255,8 @@ test('an unresolved school selection cannot create a proposal against its tempor
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
 });
 
-test('a teacher selects a real saved class gap and confirms one scoped personal event from the native screen', async () => {
+test.each(['preparation', 'queue', 'queue-cleared', 'queue-offline', 'queue-moved'] as const)(
+  'the native teacher %s flow checks a saved class gap and confirms against fresh evidence', async flow => {
   const accountId = 'pa_00000000-0000-4000-8000-000000000069';
   const sessionContext = 'a'.repeat(43);
   const scope = { owner: 'nuni:' + accountId, schoolId: 'pu' };
@@ -246,6 +265,26 @@ test('a teacher selects a real saved class gap and confirms one scoped personal 
   mockPlatform = { session: { platformAccountId: accountId, context: sessionContext },
     isSessionCurrent: (id, context) => id === accountId && context === sessionContext,
     request: jest.fn(), bffRequest: permission };
+  const workspaceId = 'cw_00000000-0000-4000-8000-000000000001';
+  const second = workspaceId.replace(/1$/, '3');
+  const owners = (flow === 'queue-moved' ? [workspaceId, second] : [workspaceId]).map(id => ({
+    id, title: '授課課程', state: 'active', memberRole: 'owner-teacher',
+  }));
+  let queueReads = 0;
+  mockPlatform.request.mockImplementation(async (path, context, body) => {
+    expect(context).toBe(sessionContext);
+    if (path === 'class-workspaces') return { workspaces: owners };
+    expect(path).toBe('course-access/assignment-review-queue');
+    const id = body.workspaceId;
+    expect(owners.some(course => course.id === id)).toBe(true);
+    expect(body.schoolId).toBe('pu');
+    const confirming = ++queueReads > owners.length;
+    if (flow === 'queue-offline' && confirming) throw new Error('offline');
+    const hasWork = flow === 'queue-moved' && confirming ? id === second
+      : id === workspaceId && !(flow === 'queue-cleared' && confirming);
+    return { workspaceId: id, schoolId: 'pu', courseId: id.replace('cw_', 'ccd_'),
+      courseVersion: 1, firstReviewCount: hasWork ? 1 : 0, resubmissionCount: hasWork ? 2 : 0 };
+  });
   const importedAt = '2026-09-01T05:00:00.000Z';
   const records = [[1, 2], [5, 6]].map(([startPeriod, endPeriod]) => ({
     id: 'class-' + startPeriod, kind: 'timetable', schoolId: 'pu', title: '課程' + startPeriod,
@@ -260,14 +299,29 @@ test('a teacher selects a real saved class gap and confirms one scoped personal 
     await waitFor(() => expect(view.getByRole('button', { name: '切換工作情境' })).not.toBeDisabled());
     fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
     fireEvent.press(view.getByRole('radio', { name: '教師與助教' }));
-    await send(view, '安排今天10:00到13:00一小時備課');
+    const title = flow === 'preparation' ? '備課' : '批改作業';
+    if (flow !== 'preparation') {
+      const prompt = TEACHING_REVIEW_PLAN_PROMPT;
+      fireEvent.press(await view.findByRole('button', { name: prompt }));
+      expect(view.getByLabelText('詢問校園助理').props.value).toBe(prompt);
+      expect(mockPlatform.request).not.toHaveBeenCalled();
+    }
+    await send(view, (flow === 'preparation' ? '' : '查我的待批改作業，') + '安排今天10:00到13:00一小時' + title);
+    if (flow !== 'preparation') expect(view.getByText(/1 份作業待首次批改，2 份重繳待複核/)).toBeTruthy();
     expect(view.getByText(/確認時會重新核對權限/)).toBeTruthy();
     expect(ledgerWrites()).toHaveLength(0);
     expect(permission).toHaveBeenCalledWith('assistant-permissions', sessionContext);
     await act(async () => fireEvent.press(view.getByRole('button', { name: '確認加入個人行事曆' })));
+    if (flow === 'queue-cleared' || flow === 'queue-offline' || flow === 'queue-moved') {
+      expect(queueReads).toBe(owners.length * 2);
+      expect(view.getByText(flow === 'queue-offline' ? /無法重新核對授課作業/ : /待批作業或授課範圍已變更/)).toBeTruthy();
+      expect(ledgerWrites()).toHaveLength(0);
+      return;
+    }
+    expect(queueReads).toBe(flow === 'queue' ? 2 : 0);
     expect(view.getByText('已在這台手機保存並核對行程。')).toBeTruthy();
     const calendar = (await loadPersonalImports(scope)).records.filter(row => row.kind === 'events');
-    expect(calendar).toMatchObject([{ title: '備課', date: '2026-11-09', startTime: '10:10', endTime: '11:10' }]);
+    expect(calendar).toMatchObject([{ title, date: '2026-11-09', startTime: '10:10', endTime: '11:10' }]);
     expect(ledgerWrites()).toHaveLength(1);
     expect(permission).toHaveBeenCalledTimes(2);
     expect(mockCallable).not.toHaveBeenCalled();

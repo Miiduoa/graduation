@@ -303,6 +303,7 @@ it('hands only a generic prompt to the existing assistant route for the verified
     platformAccountId: 'pa_student', context: 'account-a', isPlatformOperator: false,
     expiresAt: Date.now() + 60_000,
   };
+  jest.mocked(mockAuth.isSessionCurrent).mockReturnValue(true);
   const view = await landing();
   expect(mockPanelProps).toMatchObject({ assistantAccountId: 'pa_student' });
   const ask = mockPanelProps!.onAskCoursework as (prompt: string) => void;

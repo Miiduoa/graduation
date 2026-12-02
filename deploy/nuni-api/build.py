@@ -24,6 +24,7 @@ def parse_args(argv=None):
     extensions.add_argument('--public-cafeterias-candidate', action='store_true', help='Build the public read-only cafeteria catalog; never deploy or migrate')
     extensions.add_argument('--food-ordering-candidate', action='store_true', help='Build the six-patch ordering candidate; never deploy, migrate or combine other candidates')
     extensions.add_argument('--assistant-candidate', action='store_true', help='Build the pinned public assistant candidate; never deploy or migrate')
+    extensions.add_argument('--teacher-review-queue-candidate', action='store_true', help='Build the grading queue on the pinned assistant-permissions candidate for integration testing')
     extensions.add_argument('--assistant-permissions-candidate', action='store_true', help='Add the account action-permission migration to the pinned lost-found API; never deploy or migrate')
     extensions.add_argument('--lost-found-candidate', action='store_true', help='Build the opt-in platform lost-found overlay on the exact composed API; never deploy or migrate')
     extensions.add_argument('--lost-found-compatible-rollback', action='store_true', help='Build the parent composed API with the same lost-found migration manifest; never roll back data')
@@ -41,16 +42,16 @@ def parse_args(argv=None):
         parser.error('--prepare-only and --output-dir must be used together')
     if args.assistant_source and not args.assistant_candidate:
         parser.error('--assistant-source requires --assistant-candidate')
-    if args.assistant_permissions_source and not args.assistant_permissions_candidate:
-        parser.error('--assistant-permissions-source requires --assistant-permissions-candidate')
+    if args.assistant_permissions_source and not (args.assistant_permissions_candidate or args.teacher_review_queue_candidate):
+        parser.error('--assistant-permissions-source requires an assistant-permissions or teacher-review-queue candidate')
     if args.lost_found_source and not (args.lost_found_candidate or args.lost_found_compatible_rollback):
         parser.error('--lost-found-source requires a lost-found candidate or compatible rollback')
     if args.tronclass_account_closure_source and not args.tronclass_account_closure_candidate:
         parser.error('--tronclass-account-closure-source requires --tronclass-account-closure-candidate')
     if args.tronclass_account_closure_candidate and not args.tronclass_account_closure_source:
         parser.error('--tronclass-account-closure-candidate requires --tronclass-account-closure-source')
-    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback):
-        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, lost-found or TronClass closure candidate, or compatible rollback')
+    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback):
+        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found or TronClass closure candidate, or compatible rollback')
     return args
 
 
@@ -112,7 +113,7 @@ def build(args):
                         '--label', 'org.opencontainers.image.base.digest=sha256:' + digest,
                         '-t', 'nuni-api:tronclass-account-closure-compatible-rollback', str(project)], check=True)
         return
-    if args.assistant_permissions_candidate:
+    if args.assistant_permissions_candidate or args.teacher_review_queue_candidate:
         spec = importlib.util.spec_from_file_location('assistant_permissions_prepare', root / 'assistant-permissions/prepare.py')
         extension = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extension)
@@ -120,12 +121,24 @@ def build(args):
         with context as scratch:
             checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
             tree = extension.prepare(checkout, args.assistant_permissions_source)
+            image = 'nuni-api:assistant-permissions-candidate'
+            if args.teacher_review_queue_candidate:
+                directory = root / 'teacher-review-queue'
+                manifest = json.loads((directory / 'source.json').read_text())
+                patch = directory / manifest['patch']
+                if tree != manifest['inputTree'] or hashlib.sha256(patch.read_bytes()).hexdigest() != manifest['sha256']:
+                    raise ValueError('Teacher review queue input or patch mismatch')
+                subprocess.run(['git', 'apply', '--index', str(patch)], cwd=checkout, check=True)
+                tree = subprocess.check_output(['git', 'write-tree'], cwd=checkout, text=True).strip()
+                if tree != manifest['candidateTree']:
+                    raise ValueError('Teacher review queue candidate tree mismatch')
+                image = 'nuni-api:teacher-review-queue-candidate'
             print(json.dumps({'candidateTree': tree, 'buildsImage': not args.prepare_only,
                               'deploys': False, 'runsMigrations': False}))
             if not args.prepare_only:
                 subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
                                 '--label', 'org.opencontainers.image.revision=' + tree,
-                                '-t', 'nuni-api:assistant-permissions-candidate', '.'], cwd=checkout, check=True)
+                                '-t', image, '.'], cwd=checkout, check=True)
         return
     if args.lost_found_candidate or args.lost_found_compatible_rollback:
         spec = importlib.util.spec_from_file_location('lost_found_prepare', root / 'lost-found/prepare.py')

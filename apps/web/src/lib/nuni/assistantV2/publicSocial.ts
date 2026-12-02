@@ -163,7 +163,7 @@ export function parsePublicSocialResult(raw: unknown, schoolId: string, args: un
   } catch { throw new V2Error(502, 'INVALID_PUBLIC_SOCIAL_RESULT'); }
 }
 
-function excerpt(value: string, max: number): string {
+export function socialExcerpt(value: string, max: number): string {
   const plain = value.replace(/<[^>]*>/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/\s+/g, ' ').trim().replace(/[\\`*_{}[\]()#+!>|]/g, '');
   return plain.length > max ? plain.slice(0, max - 1) + '…' : plain;
@@ -187,8 +187,8 @@ export function formatPublicSocialRead(read: PublicSocialRead): string {
   lines.push('本次讀取的公開貼文摘要（使用者發表內容）：');
   let shown = 0;
   for (const item of read.items) {
-    const entry = `・${excerpt(item.communityName, 35)}｜${excerpt(item.author.displayName, 30)}${item.author.isSelf ? '（你）' : ''}｜${taiwanTime(item.publishedAt)}\n` +
-      `貼文摘錄：「${excerpt(item.text, 170)}」`;
+    const entry = `・${socialExcerpt(item.communityName, 35)}｜${socialExcerpt(item.author.displayName, 30)}${item.author.isSelf ? '（你）' : ''}｜${taiwanTime(item.publishedAt)}\n` +
+      `貼文摘錄：「${socialExcerpt(item.text, 170)}」`;
     if (lines.join('\n').length + entry.length > 1080) break;
     lines.push(entry);
     shown++;

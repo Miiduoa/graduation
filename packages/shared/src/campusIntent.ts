@@ -104,8 +104,8 @@ export function suggestCampusDestinations(input: string): CampusQuickDestination
   const englishLibraryService = /\b(?:borrow|renew|return) (?:(?:a|the|my|our|some) )?books?\b/;
   const chineseLibraryAction = /借書|續借|還書/;
   const explicitlyNegative = (clause: string) =>
-    /(?:不要|不想|不用|不需要|不必|別|取消)(?:再|幫我|去|辦理){0,3}(?:借書|續借|還書)/.test(clause.replace(/\s+/g, '')) ||
-    /\b(?:don't|do not|won't|will not|never|no need to|not (?:wanting|going) to|(?:don't|do not) (?:want|need) to|cancel)\s+(?:borrow|renew|return)\b/.test(clause);
+    /(?:不要|不想要|不想|不打算|不用|不需要|不必|別|取消)(?:再|幫我|去|辦理){0,3}(?:借書|續借|還書)/.test(clause.replace(/\s+/g, '')) ||
+    /\b(?:don't|do not|won't|will not|never|no need to|not (?:wanting|going) to|(?:don't|do not) (?:want|need|plan|have) to|cancel)\s+(?:borrow|renew|return)\b/.test(clause);
   const cancelled = (clause: string) => /^(?:not really|never mind|nevermind|forget it|cancel that|算了|不用了|取消|不要了)$/.test(clause);
   // Preserve conjunction versus contrast boundaries: a bare coordinated action
   // inherits an explicit negative request, but a new affirmative request does not.
