@@ -19,7 +19,7 @@
       "serialize-javascript": "7.0.5",
       "semver": "7.7.3",
       "svgo": "2.8.2",
-      "tar": "7.5.22",
+      "tar": "7.5.21",
       "undici": "7.30.1",
       "protobufjs": "7.6.6",
       "path-to-regexp@0.1.12": "0.1.13",
