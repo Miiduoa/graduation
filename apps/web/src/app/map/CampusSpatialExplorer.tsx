@@ -2066,9 +2066,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {!hasOutlineCandidate && <span role="status">
                   目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源，不下載整座校園的建築資料；地點標記與步行導航仍可使用。
                 </span>}
-                {hasOutlineCandidate && (footprintStatus === 'unavailable' || (referenceEligible && noLiveForVisibleFilter)) && <>
+                {hasOutlineCandidate && (footprintStatus === 'unavailable' || noLiveForVisibleFilter) && <>
                   {!historicalReference && footprintStatus === 'unavailable' && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
-                  {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓；可選擇有日期的歷史外框參考，不混合兩種來源。</span>}
+                  {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓。{referenceEligible && !historicalReference && '可選擇有日期的歷史外框參考，不混合兩種來源。'}</span>}
                   {referenceWindowOpen && !hasHistoricalOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
                   {!referenceWindowOpen && hasHistoricalOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
                   {referenceEligible && <>
