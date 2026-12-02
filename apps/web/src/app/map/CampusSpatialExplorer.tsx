@@ -2274,9 +2274,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {sourceFootprint && (
                   <p className={styles.note}>
                     <a href={sourceFootprint.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      查看此棟建築的 OpenStreetMap 原始輪廓
+                      {historicalReference ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}
                     </a>
-                    {' '}（OSM 圖徵來源，非現地測繪；不代表已驗證入口）
+                    {' '}{historicalReference
+                      ? `（畫面使用 ${historicalReference.observedDate} 的歷史外框；連結指向目前圖徵，可能已變更，並非該日期的原始資料或已驗證入口）`
+                      : '（OSM 圖徵來源，非現地測繪；不代表已驗證入口）'}
                   </p>
                 )}
                 {sourceFootprint?.osmVersion && sourceFootprint.osmEditedAt && (
