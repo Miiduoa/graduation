@@ -368,6 +368,24 @@ const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
   ['pu-monastery', ['Our Lady of Providence Convent']],
 ]);
 
+// Public venue names are exact lookup-only hints, not alternative building
+// identities or room coordinates. Source: official campus directory
+// https://c067.pu.edu.tw/p/412-1121-4218.php (checked 2026-12-02).
+// Keep them separate from building aliases so arbitrary appended room/floor
+// strings and Firestore identity overrides cannot be authorized by a venue.
+const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
+  ['pu-renyuan', ['國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳']],
+  ['pu-boduo', ['小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場']],
+  ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
+  ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
+]);
+
+function matchesSourcedProvidenceVenue(query: string, published: CampusMapPlaceLike): boolean {
+  return PROVIDENCE_OFFICIAL_VENUE_NAMES.get(published.id)?.some(
+    (name) => comparisonText(name) === query,
+  ) ?? false;
+}
+
 function catalogBuildingNames(published: CampusMapPlaceLike): string[] {
   const names = [published.name];
   const catalogEnglish = PUBLISHED_PROVIDENCE_ENGLISH_NAMES.get(published.id);
@@ -554,7 +572,8 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     } else if (
       published &&
       (aliases?.some((name) => nameMatchesRoom(comparable, name)) ||
-        matchesSourcedProvidenceCode(comparable, published))
+        matchesSourcedProvidenceCode(comparable, published) ||
+        matchesSourcedProvidenceVenue(comparable, published))
     ) {
       aliasMatches.push(location);
     }
