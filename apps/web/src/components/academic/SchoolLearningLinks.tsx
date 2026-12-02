@@ -35,3 +35,18 @@ export function SchoolLearningLinks({ schoolId, schoolName, courseSearch }: {
     </section>
   );
 }
+
+/** The integrated and legacy school-login sessions are independent. Never
+ * suggest that a legacy read failure invalidates an existing nuni binding. */
+export function TronClassWorkspaceEntry() {
+  return (
+    <section className={styles.status} aria-label="nuni 玩課雲工作區">
+      <h2>在 nuni 查看玩課雲</h2>
+      <p>已經在 nuni 連接過學校帳號？直接開啟工作區，系統會先確認現有連接，不必先重新綁定。</p>
+      <div className={styles.actions}>
+        <Link className="btn primary" href="/tronclass">開啟 TronClass 工作區</Link>
+      </div>
+      <p className={styles.note}>下方是獨立的校方唯讀入口。它的登入或讀取失敗，不代表 nuni 工作區的連接已失效。</p>
+    </section>
+  );
+}

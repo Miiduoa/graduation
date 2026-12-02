@@ -143,7 +143,7 @@ function body(options?: RequestInit) {
     : {};
 }
 function calls(action: string) {
-  return fetchMock.mock.calls.filter(([, init]) => body(init).action === action);
+  return fetchMock.mock.calls.filter(([url, init]) => String(url) === '/api/tronclass' && body(init).action === action);
 }
 async function defaultResponse(
   url: Parameters<typeof fetch>[0],
@@ -307,7 +307,7 @@ describe('TronClass account isolation and course reads', () => {
   it('clears the password when a connection starts and does not store credentials', async () => {
     const pending = deferred<Response>();
     fetchMock.mockImplementation((url, init) =>
-      body(init).action === 'status'
+      String(url) === '/api/tronclass' && body(init).action === 'status'
         ? Promise.resolve(json(unconnected))
         : body(init).action === 'connect'
           ? pending.promise
@@ -331,6 +331,153 @@ describe('TronClass account isolation and course reads', () => {
     expect(calls('sync')).toHaveLength(0);
   });
 
+  it.each(['network', 'server', 'malformed'] as const)(
+    'checks status instead of asking for the password again after an uncertain %s connect reply', async (failure) => {
+      let attempted = false;
+      fetchMock.mockImplementation((url, init) => {
+        if (String(url) === '/api/tronclass' && body(init).action === 'status') return Promise.resolve(json(attempted ? connection : unconnected));
+        if (body(init).action === 'connect') {
+          attempted = true;
+          if (failure === 'network') return Promise.reject(new TypeError('synthetic network failure'));
+          return Promise.resolve(failure === 'server' ? json({ error: 'TRONCLASS_UNAVAILABLE' }, 503) : json({}));
+        }
+        return defaultResponse(url, init);
+      });
+      render(<TronClassWorkspace />);
+      fireEvent.change(await screen.findByLabelText('學校帳號'), {
+        target: { value: failure === 'network' ? ' STUDENT-A ' : connection.account },
+      });
+      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+      fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+      await screen.findByText('已連接');
+      await screen.findByLabelText('課程');
+      expect(calls('courses')).toHaveLength(1);
+      expect(calls('sync')).toHaveLength(0);
+      await readOverview();
+      await screen.findByRole('heading', { name: homework.title });
+      expect(calls('sync')).toHaveLength(1);
+      expect(calls('connect')).toHaveLength(1);
+      expect(calls('status')).toHaveLength(2);
+      expect(screen.queryByLabelText('學校密碼')).toBeNull();
+      expect(calls('sync').every(([, init]) => body(init).revision === revision)).toBe(true);
+    },
+  );
+
+  it.each([
+    ['first connection', 'network', unconnected],
+    ['first connection', 'cancel', unconnected],
+    ['expired connection', 'network', { ...unconnected, revision, account: connection.account }],
+    ['expired connection', 'cancel', { ...unconnected, revision, account: connection.account }],
+  ] as const)('requires consent for a different account after %s is interrupted by %s', async (_state, interruption, initial) => {
+    const pending = deferred<Response>();
+    const otherAccount = { ...connection, account: 'student-b', userName: '同學乙' };
+    let statusCount = 0;
+    fetchMock.mockImplementation((url, init) => {
+      const action = body(init).action;
+      if (String(url) === '/api/tronclass' && action === 'status') return Promise.resolve(json(++statusCount === 1 ? initial : otherAccount));
+      if (action === 'connect') return interruption === 'cancel' ? pending.promise
+        : Promise.reject(new TypeError('synthetic network failure'));
+      return defaultResponse(url, init);
+    });
+    const view = render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('學校帳號'), { target: { value: connection.account } });
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    if (interruption === 'cancel') {
+      await waitFor(() => expect(calls('connect')).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: '取消連接' }));
+    }
+    await screen.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(screen.getByText(/同學乙/)).toBeTruthy();
+    expect(calls('courses')).toHaveLength(0);
+    expect(calls('sync')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/tronclass/agent-permissions')).toBe(false);
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+
+    // Refreshing the platform context must not bypass the unresolved consent.
+    state.platform.session = { platformAccountId: 'account-a', context: 'context-b' };
+    view.rerender(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await screen.findByLabelText('課程');
+    expect(calls('courses')).toHaveLength(1);
+    expect(calls('sync')).toHaveLength(0);
+    await readOverview();
+    await screen.findByRole('heading', { name: homework.title });
+    expect(calls('connect')).toHaveLength(1);
+    expect(calls('status')).toHaveLength(3);
+    expect(calls('sync')).toHaveLength(1);
+    if (interruption === 'cancel') {
+      await act(async () => pending.resolve(json(connection)));
+      expect(screen.getByText(/同學乙/)).toBeTruthy();
+    }
+  });
+
+  it.each(['login', 'recovery'] as const)('retains the consent boundary when a session refresh interrupts %s', async (stage) => {
+    const pending = deferred<Response>();
+    const otherAccount = { ...connection, account: 'student-b', userName: '同學乙' };
+    let statusCount = 0;
+    fetchMock.mockImplementation((url, init) => {
+      const action = body(init).action;
+      if (String(url) === '/api/tronclass' && action === 'status') {
+        statusCount++;
+        if (statusCount === 1) return Promise.resolve(json(unconnected));
+        if (stage === 'recovery' && statusCount === 2) return pending.promise;
+        return Promise.resolve(json(otherAccount));
+      }
+      if (action === 'connect') return stage === 'login' ? pending.promise
+        : Promise.reject(new TypeError('synthetic network failure'));
+      return defaultResponse(url, init);
+    });
+    const view = render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('學校帳號'), { target: { value: connection.account } });
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await waitFor(() => expect(calls(stage === 'login' ? 'connect' : 'status')).toHaveLength(stage === 'login' ? 1 : 2));
+    state.platform.loading = true;
+    view.rerender(<TronClassWorkspace />);
+    state.platform.loading = false;
+    view.rerender(<TronClassWorkspace />);
+    await screen.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    await act(async () => pending.resolve(json(connection)));
+    expect(screen.getByText(/同學乙/)).toBeTruthy();
+    expect(calls('connect')).toHaveLength(1);
+    expect(calls('courses')).toHaveLength(0);
+    expect(calls('sync')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/tronclass/agent-permissions')).toBe(false);
+  });
+
+  it.each(['network', 401, 403] as const)('does not allow a second login after a %s recovery status failure until the server confirms the binding revision', async (failure) => {
+    let statusCount = 0;
+    const currentBinding = { ...unconnected, revision: 'c'.repeat(32) };
+    fetchMock.mockImplementation((url, init) => {
+      if (String(url) === '/api/tronclass' && body(init).action === 'status') {
+        statusCount++;
+        if (statusCount === 2) return failure === 'network'
+          ? Promise.reject(new TypeError('synthetic network failure'))
+          : Promise.resolve(json({ error: failure === 401 ? 'SIGN_IN_REQUIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED' }, failure));
+        return Promise.resolve(json(statusCount === 1 ? unconnected : currentBinding));
+      }
+      if (body(init).action === 'connect' && calls('connect').length === 1) {
+        return Promise.reject(new TypeError('synthetic network failure'));
+      }
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('學校帳號'), { target: { value: connection.account } });
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '重新確認連接' }));
+    const password = await screen.findByLabelText('學校密碼');
+    expect((screen.getByLabelText('學校帳號') as HTMLInputElement).value).toBe(connection.account);
+    fireEvent.change(password, { target: { value: 'another-synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await screen.findByText('已連接');
+    expect(body(calls('connect')[1][1]).expectedRevision).toBe(currentBinding.revision);
+  });
+
   it('ignores a previous owner’s late response and destroys their in-memory draft on owner change', async () => {
     const view = render(<TronClassWorkspace />);
     await openAssignment();
@@ -340,7 +487,7 @@ describe('TronClass account isolation and course reads', () => {
       body(init).action === 'sync' &&
       (init?.headers as Record<string, string>)['X-Campus-Session'] === 'context-a'
         ? late.promise
-        : body(init).action === 'status'
+        : String(url) === '/api/tronclass' && body(init).action === 'status'
           ? Promise.resolve(json(unconnected))
           : defaultResponse(url, init),
     );
@@ -364,7 +511,7 @@ describe('TronClass account isolation and course reads', () => {
     let connectCount = 0;
     fetchMock.mockImplementation((url, init) => {
       const action = body(init).action;
-      if (action === 'status') return ++statusCount === 1 ? Promise.resolve(json(unconnected)) : status.promise;
+      if (String(url) === '/api/tronclass' && action === 'status') return ++statusCount === 1 ? Promise.resolve(json(unconnected)) : status.promise;
       if (action === 'connect') return ++connectCount === 1 ? first.promise : second.promise;
       return defaultResponse(url, init);
     });
@@ -398,7 +545,7 @@ describe('TronClass account isolation and course reads', () => {
     const pending = deferred<Response>();
     let statusCount = 0;
     fetchMock.mockImplementation((url, init) => {
-      if (body(init).action === 'status') return Promise.resolve(json(++statusCount === 1 ? unconnected : connection));
+      if (String(url) === '/api/tronclass' && body(init).action === 'status') return Promise.resolve(json(++statusCount === 1 ? unconnected : connection));
       if (body(init).action === 'connect') return pending.promise;
       return defaultResponse(url, init);
     });
@@ -417,7 +564,7 @@ describe('TronClass account isolation and course reads', () => {
   it.each(['equivalent-platform-session', 'irrelevant-firebase-user'] as const)(
     'keeps an active login when %s changes without changing the active owner or context', async change => {
       const pending = deferred<Response>();
-      fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      fetchMock.mockImplementation((url, init) => String(url) === '/api/tronclass' && body(init).action === 'status'
         ? Promise.resolve(json(unconnected)) : body(init).action === 'connect'
           ? pending.promise : defaultResponse(url, init));
       const view = render(<TronClassWorkspace />);
@@ -443,7 +590,7 @@ describe('TronClass account isolation and course reads', () => {
     state.platform.session = null;
     const firstToken = vi.fn(async () => 'first-synthetic-token');
     state.firebase.user = { uid: 'student-owner', getIdToken: firstToken };
-    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+    fetchMock.mockImplementation((url, init) => String(url) === '/api/tronclass' && body(init).action === 'status'
       ? Promise.resolve(json(unconnected)) : defaultResponse(url, init));
     const view = render(<TronClassWorkspace />);
     await screen.findByLabelText('學校帳號');
@@ -463,7 +610,7 @@ describe('TronClass account isolation and course reads', () => {
 
   it.each(['unmount', 'owner', 'context'] as const)('aborts login on %s and never starts school reads from its late response', async change => {
     const pending = deferred<Response>();
-    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+    fetchMock.mockImplementation((url, init) => String(url) === '/api/tronclass' && body(init).action === 'status'
       ? Promise.resolve(json(unconnected)) : body(init).action === 'connect'
         ? pending.promise : defaultResponse(url, init));
     const view = render(<TronClassWorkspace />);
@@ -567,6 +714,58 @@ describe('TronClass account isolation and course reads', () => {
     expect(body(calls('connect')[0][1])).toMatchObject({ account: 'student-a', expectedRevision: revision });
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
+  });
+
+  it.each([401, 403])('keeps a replacement login locked and recoverable when an old sync returns %i', async (status) => {
+    const oldRead = deferred<Response>();
+    const replacement = deferred<Response>();
+    let reads = 0;
+    let statusReads = 0;
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (String(url) === '/api/tronclass' && input.action === 'status') return ++statusReads === 1
+        ? Promise.resolve(json(connection))
+        : Promise.reject(new TypeError('synthetic recovery status failure'));
+      if (input.action === 'sync' && ++reads === 2) return oldRead.promise;
+      if (input.action === 'connect') return replacement.promise;
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await readOverview();
+    await screen.findByRole('heading', { name: homework.title });
+    await readOverview();
+    await waitFor(() => expect(calls('sync')).toHaveLength(2));
+    const oldSignal = calls('sync')[1][1]?.signal;
+
+    fireEvent.click(screen.getByRole('button', { name: '重新連接／更換帳號' }));
+    fireEvent.change(screen.getByLabelText('學校帳號'), { target: { value: 'student-b' } });
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'replacement-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '更新連接' }));
+    await waitFor(() => expect(calls('connect')).toHaveLength(1));
+    const connectSignal = calls('connect')[0][1]?.signal;
+    expect(oldSignal?.aborted).toBe(true);
+    expect(connectSignal?.aborted).toBe(false);
+
+    await act(async () => oldRead.resolve(json({
+      error: status === 401 ? 'SIGN_IN_REQUIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED',
+    }, status)));
+    expect(screen.getByRole('button', { name: '連接中…' }).matches(':disabled')).toBe(true);
+    expect(connectSignal?.aborted).toBe(false);
+    expect(calls('connect')).toHaveLength(1);
+    expect(calls('status')).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+    expect(screen.queryByLabelText('課程')).toBeNull();
+
+    // An explicit cancel must still retain this new attempt's recovery context.
+    fireEvent.click(screen.getByRole('button', { name: '取消連接' }));
+    await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
+    expect(connectSignal?.aborted).toBe(true);
+    expect(calls('status')).toHaveLength(2);
+    expect(calls('connect')).toHaveLength(1);
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    await act(async () => replacement.resolve(json({ ...connection, account: 'student-b', revision: 'c'.repeat(32) })));
+    expect(screen.getByRole('button', { name: '重新確認連接' })).toBeTruthy();
+    expect(screen.queryByText('已連接')).toBeNull();
   });
 
   it('ignores old course and grant responses after replacing the school connection', async () => {
@@ -982,7 +1181,11 @@ describe('TronClass submission confirmation', () => {
     const nextRevision = 'c'.repeat(32);
     fetchMock.mockImplementation((url, init) => {
       const action = body(init).action;
-      if (action === 'status')
+      if (String(url) === '/api/tronclass/agent-permissions') return Promise.resolve(json({
+        revision: nextRevision, version: null,
+        permissions: { readCourseData: false, downloadMaterials: false, prepareHomework: false }, updatedAt: null,
+      }));
+      if (String(url) === '/api/tronclass' && action === 'status')
         return Promise.resolve(json({ ...connection, revision: nextRevision }));
       if (action === 'courses') return Promise.resolve(json(courseIndex({ ...snapshot, revision: nextRevision })));
       if (action === 'sync') return Promise.resolve(json({ ...snapshot, revision: nextRevision }));
@@ -1230,7 +1433,8 @@ describe('TronClass page-memory draft recovery', () => {
         revision: flags.reconnected ? nextRevision : revision, version: null,
         permissions: { readCourseData: false, downloadMaterials: false, prepareHomework: false }, updatedAt: null,
       }));
-      if (input.action === 'status') return Promise.resolve(json(flags.disconnected ? unconnected : connection));
+      if (input.action === 'status') return Promise.resolve(json(flags.disconnected ? unconnected :
+        flags.reconnected ? { ...connection, revision: nextRevision, studentKey: nextKey } : connection));
       if (input.action === 'disconnect') {
         flags.disconnected = true;
         return Promise.resolve(json({ ...unconnected, revision: 'f'.repeat(32) }));
@@ -1330,7 +1534,10 @@ describe('TronClass page-memory draft recovery', () => {
       await expire(flags);
       fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'new-password' } });
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
-      await screen.findByText('尚未收到可確認的回覆，請稍後重新查詢。');
+      await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
+      expect(calls('connect')).toHaveLength(1);
+      expect(calls('status')).toHaveLength(2);
+      expect(screen.queryByLabelText('學校密碼')).toBeNull();
       expect(screen.queryByText('已連接')).toBeNull();
       expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
       expect(screen.queryByDisplayValue(privateText)).toBeNull();
@@ -1705,9 +1912,45 @@ describe('TronClass coursework continuity', () => {
     }
     fireEvent.click(within(screen.getByRole('list', { name: '作業清單' })).getAllByRole('button')[5]);
     expect(screen.getByRole('alert').textContent).toContain('已保留 5 份草稿');
+    expect(screen.queryByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeNull();
     expect(calls('prepare')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: '繼續編輯 作業 1' }));
     await screen.findByDisplayValue('內容 1');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeNull();
+  });
+
+  it('keeps the failed sync warning when opening an assignment and clears it after a successful sync', async () => {
+    render(<TronClassWorkspace />);
+    await readOverview();
+    await screen.findByRole('heading', { name: homework.title });
+    const previousFreshness = screen.getByText(/課務資料讀取於/).textContent;
+    let failSync = true;
+    fetchMock.mockImplementation((url, init) => {
+      if (body(init).action === 'sync') return Promise.resolve(failSync
+        ? json({ error: 'TRONCLASS_SOURCE_UNAVAILABLE', message: '暫時無法取得最新課務。' }, 503)
+        : json({ ...snapshot, fetchedAt: '2026-11-14T01:00:00.000Z' }));
+      return defaultResponse(url, init);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
+    await screen.findByText('暫時無法取得最新課務。');
+    expect(screen.getByText(/課務資料讀取於/).textContent).toContain(previousFreshness);
+    expect(screen.getByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
+    await screen.findByLabelText('作業內容');
+    await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toBe('暫時無法取得最新課務。');
+    expect(screen.getByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    expect(screen.getByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeTruthy();
+
+    failSync = false;
+    fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
+    await waitFor(() => expect(screen.getByText(/課務資料讀取於/).textContent).not.toContain(previousFreshness));
+    expect(screen.queryByText('暫時無法取得最新課務。')).toBeNull();
+    expect(screen.queryByText(/這次讀取未完成，以下保留上次取得的資料/)).toBeNull();
+    expect(calls('sync')).toHaveLength(3);
   });
 
   it('opens one course from the independent directory while the full sync is still pending and ignores late results', async () => {

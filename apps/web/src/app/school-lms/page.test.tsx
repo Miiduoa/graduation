@@ -336,3 +336,18 @@ it('opens the selected school’s public LMS even while account state is pending
   expect(screen.getByRole('link', { name: '清大 eeclass ↗' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
   expect(loadTronClassLms).not.toHaveBeenCalled();
 });
+
+it('offers the nuni workspace only for the enabled Providence integration, without asserting a legacy login is shared', async () => {
+  context.uid = null;
+  const view = render(<SchoolLmsPage integrationEnabled />);
+  const entry = screen.getByRole('link', { name: '開啟 TronClass 工作區' });
+  expect(entry.getAttribute('href')).toBe('/tronclass');
+  expect(screen.getByText(/不代表 nuni 工作區的連接已失效/)).toBeTruthy();
+  expect(loadTronClassLms).not.toHaveBeenCalled();
+  context.schoolId = 'nthu';
+  view.rerender(<SchoolLmsPage integrationEnabled />);
+  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  context.schoolId = 'pu';
+  view.rerender(<SchoolLmsPage />);
+  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+});
