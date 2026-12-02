@@ -1238,6 +1238,57 @@ it.each(['homework', 'upcoming'] as const)(
   },
 );
 
+it.each(['materials', 'announcements'] as const)(
+  'does not revive old base or course content after a partial refresh expires (%s)',
+  async (area) => {
+    const { request, source, store } = setup();
+    expect((await request({ courseId: 10001 })).status).toBe(200);
+    const cached = store.docs.get(CACHE)!;
+    const snapshot = cached.snapshot as LmsReadonlySnapshot;
+    snapshot.homework[0].title = '舊快取作業';
+    const extras = cached.extras as Record<string, {
+      materials: { title: string }[]; announcements: { title: string }[];
+    }>;
+    extras['10001'].materials[0].title = '舊快取教材';
+    extras['10001'].announcements[0].title = '舊快取公告';
+    const before = structuredClone(cached);
+    if (area === 'materials') {
+      vi.mocked(source.fetchActivities).mockResolvedValueOnce({ ok: false, status: 503 });
+    } else {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+    }
+
+    const partial = await (await request({ courseId: 10001, refresh: true })).json();
+    expect(partial.result.courseErrors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ area, status: 503 }),
+    ]));
+    expect(store.docs.get(CACHE)).toEqual(before);
+    store.docs.get(RETRY)!.expiresAt = new Date(0);
+    expect((store.docs.get(CACHE)!.expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+    const baseCalls = vi.mocked(source.fetchHomeworkPage).mock.calls.length;
+    const activityCalls = vi.mocked(source.fetchActivities).mock.calls.length;
+
+    // The list may reuse the newer base, but it must not claim the failed course
+    // contents are loaded or revive the older homework from the primary cache.
+    const list = await (await request()).json();
+    expect(list.result.homework).toHaveLength(2);
+    expect(list.result.contentsLoadedFor).toEqual([]);
+    expect(JSON.stringify(list.result)).not.toContain('舊快取');
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(baseCalls);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(activityCalls);
+
+    const recovered = await (await request({ courseId: 10001 })).json();
+    expect(recovered.result.cache.hit).toBe(false);
+    expect(recovered.result.contentsLoadedFor).toEqual([10001]);
+    expect(recovered.result.courseErrors).toEqual([]);
+    expect(recovered.result.materials).toHaveLength(1);
+    expect(recovered.result.announcements).toHaveLength(1);
+    expect(JSON.stringify(recovered.result)).not.toContain('舊快取');
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(baseCalls);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(activityCalls + 2);
+  },
+);
+
 it('does not overwrite a concurrent successful refresh with a retry result', async () => {
   const { request, source, store } = setup();
   await request();

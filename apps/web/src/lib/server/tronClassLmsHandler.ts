@@ -425,7 +425,9 @@ async function loadCourseContents(
   return { announcements, materials, errors };
 }
 
-function readCachedExtras(value: unknown, nowMs: number, allowedCourseIds: Set<number>): {
+function readCachedExtras(
+  value: unknown, nowMs: number, allowedCourseIds: Set<number>, retryExpired = false,
+): {
   extras: Record<string, CachedCourseContents>;
   pruned: boolean;
 } {
@@ -447,6 +449,7 @@ function readCachedExtras(value: unknown, nowMs: number, allowedCourseIds: Set<n
     if (!courseId || !allowedCourseIds.has(courseId) ||
       !Number.isFinite(fetchedAtMs) || !Number.isFinite(effectiveExpiresAtMs) ||
       effectiveExpiresAtMs <= nowMs ||
+      (retryExpired && Array.isArray(row.errors) && row.errors.length > 0) ||
       !Array.isArray(row.announcements) || !Array.isArray(row.materials) || !validCourseErrors(row.errors) ||
       // The outer extras key does not prove the nested rows still belong to
       // this course. Reject the entire entry, then refetch the requested course.
@@ -670,7 +673,11 @@ export function createTronClassLmsHandler({
         (Array.isArray(retrySnapshot.courseErrors) &&
           retrySnapshot.courseErrors.some(error => record(error).area === 'homework'))
       );
-      const cacheData = useRetry ? retryData : retryBaseFailed ? undefined : cached.data();
+      // If only course content failed, the retry still holds the newest base
+      // snapshot. Keep that independently validated base, but discard failed
+      // extras after backoff so old successful extras cannot reappear.
+      const reuseRetryBase = !refresh && retryMatches && !useRetry && !retryBaseFailed;
+      const cacheData = useRetry || reuseRetryBase ? retryData : retryBaseFailed ? undefined : cached.data();
       const saveCache = async (snapshot: LmsReadonlySnapshot) => {
         const preserveExisting = cached.exists && (snapshot.courseErrors.length > 0 ||
           snapshot.upcomingCoursesError != null ||
@@ -714,13 +721,13 @@ export function createTronClassLmsHandler({
         cacheData.ownerUid === uid && cacheData.sessionId === linkedId &&
         cacheData.projectionVersion === LMS_CACHE_PROJECTION_VERSION &&
         cacheData.sessionVersion === sessionVersion &&
-        cacheStillFresh(cacheData.expiresAt, cacheReadTime)
+        (reuseRetryBase || cacheStillFresh(cacheData.expiresAt, cacheReadTime))
         ? publicSnapshot(cacheData.snapshot, uid, cacheReadTime) : null;
       if (verifiedCache && cacheData) {
         // Cached extras must belong to a course in this verified snapshot;
         // the cache key alone is not evidence that the owner is enrolled.
         const allowedCourseIds = new Set(verifiedCache.courses.map(course => course.id));
-        const pruned = readCachedExtras(cacheData.extras, cacheReadTime, allowedCourseIds);
+        const pruned = readCachedExtras(cacheData.extras, cacheReadTime, allowedCourseIds, Boolean(reuseRetryBase));
         extras = refresh ? {} : pruned.extras;
         cachedHomework = refresh ? null : homeworkOnlySnapshot(verifiedCache);
         shouldPruneExtras = !refresh && pruned.pruned;

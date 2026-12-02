@@ -6,7 +6,7 @@ import { buildCourseStudyNotes } from './courseStudyNotes';
 import { parseCourseStudyProgress, serializeCourseStudyProgress } from './courseStudyProgress';
 import { appendStudyLesson, canReviewStudyAnswer, emptyStudyPassage } from './courseStudySession';
 import { locateStudyEvidence } from './studyEvidence';
-import { StudySourceTables } from './StudySourceTables';
+import { StudySourceTables } from './StudySourceTablesView';
 import { extractStudySourceTables } from './studySourceTables';
 import { extractStudySourceTables as extractBaselineTables } from './__fixtures__/courseStudyMergeBase/studySourceTables';
 import { sourcePercentRows, sourceValueRows } from './__fixtures__/courseStudyMergeBase/chartRows';
@@ -14,14 +14,14 @@ import { parseTutorExplanation as parseBaselineExplanation } from './__fixtures_
 
 import { CourseStudyPanel } from './CourseStudyPanel';
 import { CourseStudyPassage } from './CourseStudyPassage';
-import { CourseStudyPractice } from './CourseStudyPractice';
+import { CourseStudyPractice } from './CourseStudyPracticeView';
 import { courseStudyBackupFilenameStem } from './courseStudyBackupFilename';
 import * as practice from './courseStudyPractice';
 import * as checkpoint from './courseStudyPracticeCheckpoint';
 import { CourseStudyPanel as BaselinePanel } from './__fixtures__/courseStudyMergeBase/CourseStudyPanel';
 import { CourseStudyPassage as BaselinePassage } from './__fixtures__/courseStudyMergeBase/CourseStudyPassage';
-import { CourseStudyPractice as BaselinePractice } from './__fixtures__/courseStudyMergeBase/CourseStudyPractice';
-import { StudySourceTables as BaselineTables } from './__fixtures__/courseStudyMergeBase/StudySourceTables';
+import { CourseStudyPractice as BaselinePractice } from './__fixtures__/courseStudyMergeBase/CourseStudyPracticeView';
+import { StudySourceTables as BaselineTables } from './__fixtures__/courseStudyMergeBase/StudySourceTablesView';
 import { buildCourseStudyNotes as baselineNotes } from './__fixtures__/courseStudyMergeBase/courseStudyNotes';
 import { courseStudyBackupFilenameStem as baselineFilename } from './__fixtures__/courseStudyMergeBase/courseStudyBackupFilename';
 import * as baselinePractice from './__fixtures__/courseStudyMergeBase/courseStudyPractice';
