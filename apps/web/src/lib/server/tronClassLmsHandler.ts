@@ -338,7 +338,7 @@ async function loadCourseContents(
   course: CourseRow,
 ): Promise<CourseContents> {
   const errors: LmsCourseError[] = [];
-  const [activitiesResult, coursewareResult, announcementResult] = await Promise.all([
+  const [activitiesRead, coursewareRead, announcementRead] = await Promise.allSettled([
     source.fetchActivities(cookies, course.id, ''),
     // TronClass can keep courseware in a separately filtered activity feed.
     // Read both rather than mistaking the unfiltered feed for a complete list.
@@ -349,11 +349,27 @@ async function loadCourseContents(
     source.fetchCourseAnnouncements(cookies, course.id),
   ]);
 
-  // A supplementary courseware feed may be absent (404), but an HTTP 401
-  // still invalidates the session. Never return or cache a partial success.
-  if (!activitiesResult.ok) requireAuthorizedSchoolRead(activitiesResult.status);
-  if (!coursewareResult.ok) requireAuthorizedSchoolRead(coursewareResult.status);
-  if (!announcementResult.ok) requireAuthorizedSchoolRead(announcementResult.status);
+  // A fast transport error must not mask a sibling feed's explicit session
+  // rejection. Inspect all settled feeds for authentication failure before
+  // propagating any non-authentication exception or accepting partial results.
+  for (const read of [activitiesRead, coursewareRead, announcementRead]) {
+    if (read.status === 'rejected') {
+      if (read.reason instanceof RejectedTronClassSession ||
+        (!(read.reason instanceof HttpsError) &&
+          (classifySchoolReadError(read.reason) === 'session' || schoolHttpStatus(read.reason) === 401))) {
+        throw new RejectedTronClassSession();
+      }
+    } else if (!read.value.ok) {
+      requireAuthorizedSchoolRead(read.value.status);
+    }
+  }
+  const unwrap = <T>(read: PromiseSettledResult<T>): T => {
+    if (read.status === 'rejected') throw read.reason;
+    return read.value;
+  };
+  const activitiesResult = unwrap(activitiesRead);
+  const coursewareResult = unwrap(coursewareRead);
+  const announcementResult = unwrap(announcementRead);
 
   const materials: LmsMaterialItem[] = [];
   const activityAnnouncements: LmsAnnouncementItem[] = [];

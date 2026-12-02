@@ -656,6 +656,30 @@ it.each(['returned', 'thrown'] as const)(
   },
 );
 
+it.each(['returned', 'thrown'] as const)(
+  'does not let a parallel transport failure mask a course session rejection (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const cached = structuredClone(store.docs.get(CACHE));
+    vi.mocked(source.fetchActivities).mockRejectedValueOnce(new Error('upstream unavailable'));
+    vi.mocked(source.fetchCourseAnnouncements).mockImplementationOnce(async () => {
+      if (mode === 'thrown') throw Object.assign(new Error('HTTP 401'), { status: 401 });
+      return { ok: false, status: 401 };
+    });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  },
+);
+
 it.each([14, 'unavailable', 10, 4])(
   'retries transient invalidation failure (%s) and blocks a fresh overview',
   async (code) => {
