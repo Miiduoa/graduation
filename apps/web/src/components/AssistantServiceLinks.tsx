@@ -5,6 +5,9 @@ import {
   getAssistantService,
   type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
+import { assistantCourseworkSourcePath } from '@/lib/assistantCoursework';
+import { campusServiceHref } from '@/lib/campusNavigationLinks';
+import { courseWorkOpenLabel } from '@/lib/courseWorkLanding';
 import type { LocalAssistantResult } from '@/lib/assistantLocalActions';
 import styles from './AssistantServiceLinks.module.css';
 
@@ -56,7 +59,15 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   audience?: 'school' | 'platform';
 }) {
   const calendarEvents = result.calendarEvents ?? [];
+  const task = audience === 'platform' && result.kind === 'personal' ? result.sourceCoursework : undefined;
+  const taskHref = assistantCourseworkSourcePath(task);
   return <>
+    {task && taskHref && (
+      <AssistantReplyLink className={styles.link} prefetch={false}
+        href={campusServiceHref(taskHref, new URLSearchParams({ schoolId }).toString())}>
+        {courseWorkOpenLabel(taskHref)} · {task.title}
+      </AssistantReplyLink>
+    )}
     {calendarEvents.length > 0 && (
       <nav className={styles.grid} aria-label="重疊的個人行程">
         {calendarEvents.map(event => (

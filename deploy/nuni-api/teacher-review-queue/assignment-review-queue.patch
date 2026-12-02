@@ -1,0 +1,102 @@
+diff --git a/apps/api/src/course-access/routes.ts b/apps/api/src/course-access/routes.ts
+index 405b0485b4913376f8005bf4dee1c73263090343..13ae533d1569c7eaf99d546bf279efa5f67ae495 100644
+--- a/apps/api/src/course-access/routes.ts
++++ b/apps/api/src/course-access/routes.ts
+@@ -8,3 +8,3 @@ import { CourseAccessError, courseAccessErrorMessage } from './courseAccess';
+ const prefix = '/v1/auth/platform/course-access';
+-const actions = ['match', 'workspace-course', 'student-requests', 'teacher-requests', 'requests', 'reviews'];
++const actions = ['match', 'workspace-course', 'assignment-review-queue', 'student-requests', 'teacher-requests', 'requests', 'reviews'];
+ const requestAction = /^\/requests\/car_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?:withdraw|decide)$/u;
+@@ -36,2 +36,3 @@ export function registerCourseAccessRoutes(app: FastifyInstance, db: CampusDatab
+   app.post(`${prefix}/workspace-course`, options, run((request, actor) => service.workspace(actor, request.body)));
++  app.post(`${prefix}/assignment-review-queue`, options, run((request, actor) => service.assignmentReviewQueue(actor, request.body)));
+   app.post(`${prefix}/student-requests`, options, run((request, actor) => service.student(actor, request.body)));
+diff --git a/apps/api/src/course-access/service.ts b/apps/api/src/course-access/service.ts
+index 15f940adcee822adbf8f3b3943a3ae1dc9aec3e7..37e7ea8c4c76ea393ee914c31002d18dd84cd7c1 100644
+--- a/apps/api/src/course-access/service.ts
++++ b/apps/api/src/course-access/service.ts
+@@ -104,3 +104,3 @@ export class CourseAccessService {
+   }
+-  async workspace(actor: CourseActor, raw: unknown): Promise<CourseWorkspace> {
++  private async resolveWorkspace(tx: CourseSql, actor: CourseActor, raw: unknown): Promise<CourseWorkspace> {
+     const input = courseRecord(raw);
+@@ -109,27 +109,50 @@ export class CourseAccessService {
+     const schoolId = courseScope({ schoolId: input.schoolId, academicYear: '115', semester: '1' }).schoolId;
++    await this.actor(tx, actor);
++    const member = (await tx.query<{ role: CourseWorkspace['memberRole'] }>(`SELECT m.role
++      FROM class_workspace_members m JOIN class_workspaces w ON w.id=m.workspace_id
++      WHERE m.workspace_id=$1 AND m.platform_account_id=$2 AND m.state='active' AND w.state='active'
++      FOR SHARE OF m,w`, [workspaceId, actor.platformAccountId])).rows[0];
++    if (!member) throw notFound();
++    const membership = { workspaceId, memberRole: member.role, membershipActive: true as const };
++    const entry = (await tx.query<{ id: string }>(`SELECT id FROM course_access_directory WHERE workspace_id=$1`, [workspaceId])).rows[0];
++    if (!entry) return { ...membership, status: 'unreviewed', course: null };
++    // An inactive/revoked directory is never downgraded into an unreviewed but usable course.
++    const directory = await this.directory(tx, entry.id);
++    if (directory.metadata.schoolId !== schoolId) throw notFound();
++    await this.school(tx, directory.metadata);
++    const proof = (await tx.query(`SELECT id FROM course_access_requests
++      WHERE workspace_id=$1 AND applicant_id=$2 AND state='approved'
++        AND school_id=$3 AND academic_year=$4 AND semester=$5
++        AND ((kind='student' AND $6='student' AND course_id=$7 AND course_version=$8)
++          OR (kind='teacher' AND $6='owner-teacher' AND id=$9 AND applicant_id=$10)) FOR SHARE`,
++    [workspaceId, actor.platformAccountId, schoolId, directory.metadata.academicYear,
++      directory.metadata.semester, member.role, directory.id, directory.version,
++      directory.teacher_request_id, directory.teacher_id])).rows[0];
++    if (!proof) throw notFound();
++    return { ...membership, status: 'reviewed', course: { ...directory.metadata,
++      id: directory.id, workspaceId, version: directory.version, verification: 'administrator-reviewed' } };
++  }
++
++  async workspace(actor: CourseActor, raw: unknown): Promise<CourseWorkspace> {
++    return this.db.transaction(tx => this.resolveWorkspace(tx, actor, raw));
++  }
++
++  async assignmentReviewQueue(actor: CourseActor, raw: unknown) {
+     return this.db.transaction(async tx => {
+-      await this.actor(tx, actor);
+-      const member = (await tx.query<{ role: CourseWorkspace['memberRole'] }>(`SELECT m.role
+-        FROM class_workspace_members m JOIN class_workspaces w ON w.id=m.workspace_id
+-        WHERE m.workspace_id=$1 AND m.platform_account_id=$2 AND m.state='active' AND w.state='active'
+-        FOR SHARE OF m,w`, [workspaceId, actor.platformAccountId])).rows[0];
+-      if (!member) throw notFound();
+-      const membership = { workspaceId, memberRole: member.role, membershipActive: true as const };
+-      const entry = (await tx.query<{ id: string }>(`SELECT id FROM course_access_directory WHERE workspace_id=$1`, [workspaceId])).rows[0];
+-      if (!entry) return { ...membership, status: 'unreviewed', course: null };
+-      // An inactive/revoked directory is never downgraded into an unreviewed but usable course.
+-      const directory = await this.directory(tx, entry.id);
+-      if (directory.metadata.schoolId !== schoolId) throw notFound();
+-      await this.school(tx, directory.metadata);
+-      const proof = (await tx.query(`SELECT id FROM course_access_requests
+-        WHERE workspace_id=$1 AND applicant_id=$2 AND state='approved'
+-          AND school_id=$3 AND academic_year=$4 AND semester=$5
+-          AND ((kind='student' AND $6='student' AND course_id=$7 AND course_version=$8)
+-            OR (kind='teacher' AND $6='owner-teacher' AND id=$9 AND applicant_id=$10)) FOR SHARE`,
+-      [workspaceId, actor.platformAccountId, schoolId, directory.metadata.academicYear,
+-        directory.metadata.semester, member.role, directory.id, directory.version,
+-        directory.teacher_request_id, directory.teacher_id])).rows[0];
+-      if (!proof) throw notFound();
+-      return { ...membership, status: 'reviewed', course: { ...directory.metadata,
+-        id: directory.id, workspaceId, version: directory.version, verification: 'administrator-reviewed' } };
++      const scope = await this.resolveWorkspace(tx, actor, raw);
++      if (scope.status !== 'reviewed' || scope.memberRole !== 'owner-teacher') throw notFound();
++      // The membership and directory locks from scope verification remain held for this read.
++      const counts = await tx.query<{ first_review: number; resubmission: number }>(`SELECT
++          count(*) FILTER (WHERE s.reviewed_at IS NULL)::int AS first_review,
++          count(*) FILTER (WHERE s.reviewed_at < s.submitted_at)::int AS resubmission
++        FROM class_workspace_assignment_submissions s
++        JOIN class_workspace_assignments a ON a.id=s.assignment_id
++        WHERE a.workspace_id=$1 AND NOT EXISTS (
++          SELECT 1 FROM class_assignment_submission_withdrawals w
++          WHERE w.assignment_id=s.assignment_id AND w.platform_account_id=s.platform_account_id
++            AND w.submitted_at=date_trunc('milliseconds',s.submitted_at))`, [scope.workspaceId]);
++      const { first_review, resubmission } = counts.rows[0]!;
++      return { workspaceId: scope.workspaceId, schoolId: scope.course.schoolId,
++        courseId: scope.course.id, courseVersion: scope.course.version,
++        firstReviewCount: first_review, resubmissionCount: resubmission };
+     });
+@@ -262,3 +285,3 @@ export class CourseAccessService {
+         await tx.query(`UPDATE course_access_directory SET state='revoked',version=version+1 WHERE workspace_id=$1`, [row.workspace_id]);
+-        await tx.query(`UPDATE class_workspaces SET state='archived' WHERE id=$1`, [row.workspace_id]);
++        await tx.query(`UPDATE class_workspaces SET state='archived',archived_at=COALESCE(archived_at,now()),updated_at=now() WHERE id=$1`, [row.workspace_id]);
+       }

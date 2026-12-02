@@ -1264,10 +1264,11 @@ it('keeps the active question on screen while a late course load resolves the te
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
 });
 
-it('gives the homepage agent only platform tasks, retaining their exact source IDs', async () => {
+it('gives the homepage agent only platform tasks with original IDs when another course read is partial', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
   const platform = data('平台課程', {
     courses: [{ id: 'platform-course', name: '平台課程', role: 'student', unreadCount: 0 }],
+    tasksError: '部分作業還沒讀到',
     tasks: [
       {
         kind: 'quiz',
@@ -1295,7 +1296,9 @@ it('gives the homepage agent only platform tasks, retaining their exact source I
     accountId: 'alice-platform',
     loading: false,
     compact: true,
+    partialError: '部分作業還沒讀到',
   });
+  expect(input.error).toBeUndefined();
   expect(input.tasks).toEqual(platform.tasks);
   expect(input.tasks.some((task) => task.courseName === '學校課程')).toBe(false);
 });
