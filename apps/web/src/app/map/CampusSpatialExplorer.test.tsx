@@ -4911,6 +4911,42 @@ it('offers an opt-in dated outline for an empty filtered view of a partial publi
   }
 });
 
+it.each(['expired', 'uncovered'] as const)('explains an empty public view when dated outlines are %s without another request', async (reason) => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const libraryOnly = parseProvidenceOsmFullWayExport(first).filter((building) => building.poiId === 'pu-library');
+  expect(libraryOnly).toHaveLength(1);
+  const target = reason === 'expired'
+    ? PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!
+    : PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
+      /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
+      !hasProvidenceHistoricalOutline(place.id))!;
+  expect(target).toBeTruthy();
+  const now = Date.parse(reason === 'expired' ? '2026-12-08T00:00:00Z' : '2026-12-02T00:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
+    fetchedAt: new Date(now).toISOString(), stale: false,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[target]} selected={target} onSelect={vi.fn()} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getByText('目前篩選範圍沒有可顯示的公開建築輪廓。')).toBeTruthy();
+    expect(within(dialog).getByText(reason === 'expired'
+      ? '歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。'
+      : '目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeTruthy();
+    expect(within(dialog).queryByText(/可選擇有日期的歷史外框參考/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
 it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending', 'manual-cancel-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
