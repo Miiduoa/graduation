@@ -349,11 +349,12 @@ const PUBLISHED_PROVIDENCE_ENGLISH_NAMES = new Map<string, readonly string[]>([
 // The registrar's 2026-05-06 bilingual building table uses these two
 // alternate spellings; reuse the existing sourced outdoor POIs only.
 const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
-  // Official admissions contact (checked 2026-11-24):
-  // https://hstopu.pu.edu.tw/p/412-1105-1496.php
+  // Registrar bilingual building table (2026-05-06):
   // https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw
   ['pu-gelun', ['格倫大樓']],
   ['pu-boduo', ['St Peter Hall']],
+  // Official admissions contact (checked 2026-11-24):
+  // https://hstopu.pu.edu.tw/p/412-1105-1496.php
   ['pu-wenxing', ['Bishop Kupfer Hall']],
   // Official bilingual facilities page (checked 2026-11-24):
   // https://dpcd.pu.edu.tw/p/412-1047-3561.php
