@@ -7,31 +7,38 @@ import {
 
 vi.mock('server-only', () => ({}));
 beforeEach(() => vi.stubGlobal('__tronClassRetentionScheduler', undefined));
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
+});
 
-const configured = { NODE_ENV: process.env.NODE_ENV, NEXT_RUNTIME: 'nodejs', TRONCLASS_RETENTION_ENABLED: 'true' };
+const configured = { NODE_ENV: process.env.NODE_ENV, TRONCLASS_RETENTION_ENABLED: 'true' };
 const successful = { scanned: 0, deleted: 0, skipped: false };
 
 it.each([
-  {}, { NEXT_RUNTIME: 'nodejs' }, { ...configured, NEXT_RUNTIME: 'edge' },
+  {}, { NEXT_RUNTIME: 'nodejs' },
   { ...configured, TRONCLASS_RETENTION_ENABLED: 'false' },
   { ...configured, TRONCLASS_RETENTION_ENABLED: 'TRUE' },
 ])('does not schedule without explicit supported configuration: %j', async env => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   const run = vi.fn().mockResolvedValue(successful);
   expect(startTronClassRetentionScheduler({ NODE_ENV: process.env.NODE_ENV, ...env }, run)).toBe(false);
   await waitForTronClassRetentionFirstSweep();
   expect(run).not.toHaveBeenCalled();
   expect(isTronClassRetentionSchedulerReady()).toBe(false);
+  expect(info).toHaveBeenCalledWith('TronClass retention scheduler skipped: retention is not enabled');
 });
 
 it('starts the first sweep asynchronously and schedules later sweeps with jitter after completion', async () => {
   vi.useFakeTimers();
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   let complete!: (result: typeof successful) => void;
   const slow = new Promise<typeof successful>(resolve => { complete = resolve; });
   const run = vi.fn().mockReturnValueOnce(slow).mockResolvedValue(successful);
   expect(startTronClassRetentionScheduler(configured, run)).toBe(true);
+  expect(info).toHaveBeenCalledWith('TronClass retention scheduler started');
   expect(startTronClassRetentionScheduler(configured, run)).toBe(false);
+  expect(info).toHaveBeenCalledWith('TronClass retention scheduler skipped: already started');
   expect(run).not.toHaveBeenCalled();
   await Promise.resolve();
   expect(run).toHaveBeenCalledTimes(1);
@@ -48,6 +55,27 @@ it('starts the first sweep asynchronously and schedules later sweeps with jitter
   expect(run).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('starts from the instrumentation path when process.env.NEXT_RUNTIME is undefined', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('NEXT_RUNTIME', undefined);
+  vi.stubEnv('TRONCLASS_RETENTION_ENABLED', 'true');
+  expect(process.env.NEXT_RUNTIME).toBeUndefined();
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const run = vi.fn().mockResolvedValue(successful);
+  expect(startTronClassRetentionScheduler(process.env, run)).toBe(true);
+  expect(info).toHaveBeenCalledWith('TronClass retention scheduler started');
+  await waitForTronClassRetentionFirstSweep();
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(isTronClassRetentionSchedulerReady()).toBe(true);
+});
+
+it('starts even if a leftover NEXT_RUNTIME=edge value is present on env', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  const run = vi.fn().mockResolvedValue(successful);
+  expect(startTronClassRetentionScheduler({ ...configured, NEXT_RUNTIME: 'edge' }, run)).toBe(true);
 });
 
 it('bounds the initial wait even when the first sweep is still running', async () => {
