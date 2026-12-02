@@ -630,6 +630,63 @@ it.each(['homework', 'activities', 'announcements'] as const)(
   },
 );
 
+it.each(['returned', 'thrown'] as const)(
+  'blocks an otherwise fresh overview after another course read rejects the same session (%s)',
+  async (mode) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const originalPortal = structuredClone(store.docs.get(PORTAL));
+    const cached = structuredClone(store.docs.get(CACHE));
+    if (mode === 'returned') {
+      vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    } else {
+      vi.mocked(source.fetchActivities).mockRejectedValueOnce(Object.assign(new Error('HTTP 401'), { status: 401 }));
+    }
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(store.docs.get(PORTAL)).toEqual(originalPortal);
+    expect(store.docs.get(CACHE)).toEqual(cached);
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+    expect(JSON.stringify(overview)).not.toMatch(/lms-secret|cookies/);
+  },
+);
+
+it('does not expire a rotated session after a delayed rejection of its predecessor', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const replacement = {
+    ownerUid: UID, userId: 11, cookies: { session: 'replacement-fixture' },
+    expiresAt: new Date(Date.now() + 120_000),
+  };
+  vi.mocked(source.fetchCourseAnnouncements).mockImplementationOnce(async () => {
+    await store.db.doc(LMS).set(replacement);
+    return { ok: false, status: 401 };
+  });
+  const rejected = await (await request({ courseId: 10001 })).json();
+  expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+  expect(store.docs.get(LMS)).toEqual(replacement);
+  vi.mocked(source.fetchCourses).mockClear();
+  const recovered = await (await request()).json();
+  expect(recovered.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).toHaveBeenCalledWith(replacement.cookies, { userId: 11, status: 'ongoing' });
+});
+
+it('does not expire the linked LMS session during a temporary course feed outage', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const session = structuredClone(store.docs.get(LMS));
+  vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 503 });
+  const partial = await (await request({ courseId: 10001 })).json();
+  expect(partial.result.courseErrors).toContainEqual(expect.objectContaining({ status: 503 }));
+  expect(store.docs.get(LMS)).toEqual(session);
+  expect((await request()).status).toBe(200);
+});
+
 it('requires reconnect when the upcoming course source rejects the session with HTTP 401', async () => {
   const { request, source, store } = setup();
   vi.mocked(source.fetchCourses)
