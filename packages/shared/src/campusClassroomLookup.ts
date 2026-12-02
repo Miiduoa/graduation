@@ -346,9 +346,14 @@ const PUBLISHED_PROVIDENCE_ENGLISH_NAMES = new Map<string, readonly string[]>([
 ]);
 
 // Additional official names serve as fallbacks when a primary match is absent.
-const PROVIDENCE_ENGLISH_ALIASES = new Map<string, readonly string[]>([
+// The registrar's 2026-05-06 bilingual building table uses these two
+// alternate spellings; reuse the existing sourced outdoor POIs only.
+const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
   // Official admissions contact (checked 2026-11-24):
   // https://hstopu.pu.edu.tw/p/412-1105-1496.php
+  // https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw
+  ['pu-gelun', ['格倫大樓']],
+  ['pu-boduo', ['St Peter Hall']],
   ['pu-wenxing', ['Bishop Kupfer Hall']],
   // Official bilingual facilities page (checked 2026-11-24):
   // https://dpcd.pu.edu.tw/p/412-1047-3561.php
@@ -504,7 +509,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Once the supplied name is verified, use the catalog name for attribution's
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
-    const aliases = published ? PROVIDENCE_ENGLISH_ALIASES.get(published.id) : undefined;
+    const aliases = published ? PROVIDENCE_OFFICIAL_ALIASES.get(published.id) : undefined;
     if (
       published &&
       // Source identity and source category are both necessary: a matching
