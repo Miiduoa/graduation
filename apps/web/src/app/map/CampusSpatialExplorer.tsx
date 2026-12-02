@@ -1397,6 +1397,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const progressId = useId();
   const directionsNoteId = useId();
   const footprintCooldownNoteId = useId();
+  const historicalCoverageNoteId = useId();
   const footprintRefreshingNoteId = useId();
   const selectPlace = useCallback((id: string) => {
     const point = model.points.find((candidate) => candidate.id === id);
@@ -1409,7 +1410,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
   const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
-  const hasHistoricalOutlineCandidate = auditedWayCandidates.some((point) => hasProvidenceHistoricalOutline(point.id));
+  const historicalOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceHistoricalOutline(point.id));
+  const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
   const referenceEligible = school === 'pu' && !model.unavailableReason && hasHistoricalOutlineCandidate &&
     !deferOutlinesForSaveData && footprintStatus === 'unavailable' && referenceWindowOpen;
   const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
@@ -2060,8 +2062,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {hasOutlineCandidate && footprintStatus === 'unavailable' && <>
                   {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
                   {referenceWindowOpen && !hasHistoricalOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
+                  {!referenceWindowOpen && hasHistoricalOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
                   {referenceEligible && !historicalReference && <>
-                    <button className={styles.retryFootprints} type="button" disabled={referenceState === 'loading'}
+                    <small id={historicalCoverageNoteId}>
+                      歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
+                    </small>
+                    <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId} disabled={referenceState === 'loading'}
                       onClick={() => {
                         if (isProvidenceReferenceAvailable()) setReferenceAttempt((value) => value + 1);
                       }}>查看有日期的建築外框參考</button>
@@ -2071,6 +2077,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {historicalReference && <>
                     <strong role="status">{visibleFootprints.length} 棟歷史建築外框參考</strong>
                     <small>資料日期：{historicalReference.observedDate}（非即時、非現地查證）；外框涵蓋 {visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍候選，非全校建築總數。</small>
+                    {missingOutlineCandidates.length > 0 && <span>
+                      此歷史參考未涵蓋：{missingOutlineCandidates.map((point) => point.name).join('、')}。仍顯示地點標記，不代表建築不存在或已核實入口。
+                    </span>}
                     <span>獨立 OSM 圖徵匯出，非同一時間快照；所有量體高度皆為示意，並非實際樓高、外觀、入口或室內樓層。</span>
                     <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權</a>
                   </>}
