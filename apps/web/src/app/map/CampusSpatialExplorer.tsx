@@ -2069,19 +2069,19 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     <small id={historicalCoverageNoteId}>
                       歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
                     </small>
-                    {/* Keep the focused control mounted when the download completes.
-                        aria-disabled prevents repeated requests without dropping keyboard focus. */}
+                    {/* Keep one focused control throughout the optional download.
+                        While loading, let the student cancel instead of waiting for the timeout. */}
                     <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId}
-                      aria-disabled={referenceState === 'loading'} aria-expanded={Boolean(historicalReference)}
+                      aria-expanded={Boolean(historicalReference)}
                       onClick={() => {
-                        if (referenceState === 'loading') return;
-                        if (historicalReference) {
+                        if (referenceState === 'loading' || historicalReference) {
                           setReferenceAttempt(0);
                           setReferenceState(null);
                           return;
                         }
                         if (isProvidenceReferenceAvailable()) setReferenceAttempt((value) => value + 1);
-                      }}>{historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
+                      }}>{referenceState === 'loading' ? '取消讀取歷史外框參考' :
+                        historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
                     {referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
                     {referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
                   </>}

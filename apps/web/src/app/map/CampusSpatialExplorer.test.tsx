@@ -4845,7 +4845,7 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
+it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending', 'manual-cancel-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -4869,8 +4869,9 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     buildings,
   }));
   let resolveReference: ((response: Response) => void) | undefined;
-  if (reason === 'building-plan-pending') {
+  if (reason === 'building-plan-pending' || reason === 'manual-cancel-pending') {
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveReference = resolve; }));
+    if (reason === 'manual-cancel-pending') fetchMock.mockResolvedValueOnce(referenceResponse.clone());
   } else {
     fetchMock.mockResolvedValueOnce(referenceResponse);
   }
@@ -4889,6 +4890,35 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     expect(retry.hasAttribute('disabled')).toBe(true);
     referenceButton.focus();
     fireEvent.click(referenceButton);
+    if (reason === 'manual-cancel-pending') {
+      const cancel = await within(dialog).findByRole('button', { name: '取消讀取歷史外框參考' });
+      expect(cancel).toBe(referenceButton);
+      expect(document.activeElement).toBe(cancel);
+      expect(cancel.getAttribute('aria-expanded')).toBe('false');
+      expect(cancel.getAttribute('aria-disabled')).not.toBe('true');
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const signal = fetchMock.mock.calls[1][1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fireEvent.click(cancel);
+      await waitFor(() => expect(signal.aborted).toBe(true));
+      const reopen = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+      expect(reopen).toBe(cancel);
+      expect(document.activeElement).toBe(reopen);
+      expect(within(dialog).queryByText(/正在讀取歷史外框參考/)).toBeNull();
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(retry.hasAttribute('disabled')).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      fireEvent.click(reopen);
+      expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+      const hide = within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' });
+      fireEvent.click(hide);
+      await act(async () => { resolveReference!(referenceResponse); });
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBe(referenceButton);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      return;
+    }
     if (reason === 'building-plan-pending') {
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
       const signal = fetchMock.mock.calls[1][1].signal as AbortSignal;
