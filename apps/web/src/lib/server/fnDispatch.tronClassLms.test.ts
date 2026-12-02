@@ -1206,6 +1206,38 @@ it.each(['homework', 'upcoming', 'materials'] as const)(
   },
 );
 
+it.each(['homework', 'upcoming'] as const)(
+  'retries an expired partial refresh instead of reviving a still-fresh complete base (%s)',
+  async (area) => {
+    const { request, source, store } = setup();
+    await request();
+    const before = structuredClone(store.docs.get(CACHE));
+    if (area === 'homework') {
+      vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+    } else {
+      vi.mocked(source.fetchCourses).mockResolvedValueOnce([LMS_FIXTURE_COURSE])
+        .mockRejectedValueOnce(new Error('upcoming unavailable'));
+    }
+    const partial = await (await request({ refresh: true })).json();
+    if (area === 'homework') expect(partial.result.courseErrors).toHaveLength(1);
+    else expect(partial.result.upcomingCoursesError).not.toBeNull();
+    expect(store.docs.get(CACHE)).toEqual(before);
+    const immediate = await (await request()).json();
+    expect(immediate.result.cache.hit).toBe(true);
+    store.docs.get(RETRY)!.expiresAt = new Date(0);
+    expect((store.docs.get(CACHE)!.expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+    const calls = vi.mocked(source.fetchCourses).mock.calls.length;
+
+    const recovered = await (await request()).json();
+    expect(recovered.result.cache.hit).toBe(false);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(calls + 2);
+    expect(recovered.result.homework).toHaveLength(2);
+    expect(recovered.result.courseErrors).toEqual([]);
+    expect(recovered.result.upcomingCoursesError).toBeNull();
+    expect((await (await request()).json()).result.cache.hit).toBe(true);
+  },
+);
+
 it('does not overwrite a concurrent successful refresh with a retry result', async () => {
   const { request, source, store } = setup();
   await request();
