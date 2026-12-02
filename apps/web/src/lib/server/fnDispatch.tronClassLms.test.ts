@@ -656,6 +656,66 @@ it.each(['returned', 'thrown'] as const)(
   },
 );
 
+it.each([14, 'unavailable', 10, 4])(
+  'retries transient invalidation failure (%s) and blocks a fresh overview',
+  async (code) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const transaction = vi.spyOn(store.db, 'runTransaction')
+      .mockRejectedValueOnce(Object.assign(new Error('transient storage failure'), { code }));
+    vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect((store.docs.get(LMS)!.expiresAt as Date).getTime()).toBeLessThanOrEqual(Date.now());
+    vi.mocked(source.fetchCourses).mockClear();
+    const overview = await (await request()).json();
+    expect(overview.error.status).toBe('FAILED_PRECONDITION');
+    expect(overview.result).toBeUndefined();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  },
+);
+
+it.each([{ code: 14, attempts: 2 }, { code: 7, attempts: 1 }])(
+  'bounds failed invalidation attempts ($code) and never returns rejected course data',
+  async ({ code, attempts }) => {
+    const { request, source, store } = setup();
+    expect((await request()).status).toBe(200);
+    const original = structuredClone(store.docs.get(LMS));
+    const transaction = vi.spyOn(store.db, 'runTransaction')
+      .mockRejectedValue(Object.assign(new Error('storage failure'), { code }));
+    vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+    const rejected = await (await request({ courseId: 10001 })).json();
+    expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+    expect(rejected.result).toBeUndefined();
+    expect(transaction).toHaveBeenCalledTimes(attempts);
+    expect(store.docs.get(LMS)).toEqual(original);
+    transaction.mockRestore();
+  },
+);
+
+it('revalidates identity before retrying invalidation after a concurrent relink', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const replacement = {
+    ownerUid: UID, userId: 11, cookies: { session: 'replacement-fixture' },
+    expiresAt: new Date(Date.now() + 120_000),
+  };
+  const transaction = vi.spyOn(store.db, 'runTransaction').mockImplementationOnce(async () => {
+    await store.db.doc(LMS).set(replacement);
+    throw Object.assign(new Error('transient storage failure'), { code: 14 });
+  });
+  vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({ ok: false, status: 401 });
+  const rejected = await (await request({ courseId: 10001 })).json();
+  expect(rejected.error.status).toBe('FAILED_PRECONDITION');
+  expect(rejected.result).toBeUndefined();
+  expect(transaction).toHaveBeenCalledTimes(2);
+  expect(store.docs.get(LMS)).toEqual(replacement);
+  const recovered = await (await request()).json();
+  expect(recovered.result.cache.hit).toBe(false);
+});
+
 it('does not expire a rotated session after a delayed rejection of its predecessor', async () => {
   const { request, source, store } = setup();
   expect((await request()).status).toBe(200);
