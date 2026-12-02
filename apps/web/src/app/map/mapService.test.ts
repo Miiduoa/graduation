@@ -214,7 +214,7 @@ it.each([
 it.each(['國際會議廳', '任垣樓303', 'AK303'])(
   'rejects duplicate destination IDs in the full school batch for %s', (query) => {
     const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
-    const resolve = (publicNameLocations: readonly (typeof hall)[]) =>
+    const resolve = (publicNameLocations: readonly (typeof hall & { schoolId?: string })[]) =>
       resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall], publicNameLocations });
     expect(resolve([hall]).matches).toEqual([hall]);
     expect(resolve([hall, { ...hall, lat: hall.lat + 1 }]).status).toBe('unmatched');
