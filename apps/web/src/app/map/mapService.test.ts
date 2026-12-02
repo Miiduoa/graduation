@@ -177,6 +177,40 @@ it('does not let an official alternate name override an exact public POI or chan
   }).status).toBe('unmatched');
 });
 
+// Official campus directory lists the venue in the containing building.
+it.each([
+  ['pu-renyuan', '國際會議廳', '任垣樓'],
+  ['pu-boduo', '小劇場', '伯鐸樓'],
+  ['pu-library', '蓋夏廳', '蓋夏圖書館'],
+  ['pu-fangji', '惠三廳', '方濟樓'],
+])('locates %s venue %s without inferring an indoor room', (id, venue, building) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  for (const query of [venue, building + venue, building + '　' + venue]) {
+    const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+    expect(result.status).toBe('matched');
+    expect(result.matches).toEqual([hall]);
+    expect(result.matches[0]).toBe(hall);
+    expect(result.matchKind).toBe('alias');
+    expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+      .toBe('unmatched');
+  }
+  for (const query of [venue + '303', venue + '3F', building + venue + '303']) {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).status)
+      .toBe('unmatched');
+  }
+  // A venue name alone must never authorize a relabelled or moved marker.
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [{ ...hall, name: venue }],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [{ ...hall, lat: hall.lat + 1 }],
+  }).status).toBe('unmatched');
+  const conflicting = { ...hall, id: 'synthetic-venue-conflict', name: venue, category: '公車站' };
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [hall], publicNameLocations: [hall, conflicting],
+  }).status).toBe('unmatched');
+});
+
 const providenceHall = PROVIDENCE_CAMPUS_PLACES.find(({ id }) => id === 'pu-zhugu')!;
 const resolvePH303 = (locations: readonly MapLocation[]) =>
   resolveCampusClassroom({ schoolId: 'pu', query: 'PH303', locations });
