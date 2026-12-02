@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
+import sourceReference from '@/app/map/fixtures/providence-osm-reference-20261201.json';
 import { parseProvidenceHistoricalReference } from '@/app/map/providenceHistoricalReference';
-import { parseProvidenceFootprintResponse, parseProvidenceFootprintSnapshot } from '@/app/map/providenceFootprints';
+import { parseProvidenceFootprintResponse, parseProvidenceFootprintSnapshot, parseProvidenceOsmFullWayExport } from '@/app/map/providenceFootprints';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -35,6 +36,26 @@ describe('dated Providence outline reference endpoint', () => {
     expect(body).not.toHaveProperty('osmBaseAt');
     expect(parseProvidenceFootprintSnapshot(body)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on a valid but altered source node even when the way revision is unchanged', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+    const node = sourceReference.elements.find((element) => element.type === 'node' && element.id === 2614700459);
+    if (!node || typeof node.lon !== 'number') throw new Error('Expected audited source node');
+    const original = node.lon;
+    try {
+      // The small coordinate change preserves the valid closed outline, and
+      // the way revision has not changed. It is not the original dated export.
+      node.lon = original + 0.0000001;
+      expect(parseProvidenceOsmFullWayExport(sourceReference)).toHaveLength(2);
+      const response = GET();
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await response.json()).not.toHaveProperty('buildings');
+    } finally {
+      node.lon = original;
+    }
+    expect(GET().status).toBe(200);
   });
 
   it.each([

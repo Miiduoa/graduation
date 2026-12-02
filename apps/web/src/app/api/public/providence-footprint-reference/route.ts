@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseProvidenceHistoricalReference } from '@/app/map/providenceHistoricalReference';
 import reference from '@/app/map/fixtures/providence-osm-reference-20261201.json';
 import teachingReference from '@/app/map/fixtures/providence-teaching-osm-reference-20261201.json';
 import {
@@ -49,7 +50,7 @@ export function GET() {
     return unavailable(503);
   }
 
-  return NextResponse.json({
+  const payload = {
     schoolId: 'pu',
     source: 'OpenStreetMap',
     kind: 'historical-reference',
@@ -61,5 +62,10 @@ export function GET() {
     attributionUrl: 'https://www.openstreetmap.org/copyright',
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
     buildings,
-  }, { headers: HEADERS });
+  };
+  // Independently valid geometry and matching way metadata do not prove the
+  // exact dated node sequence: a node edit may leave the way version intact.
+  // Enforce the same audited manifest on the server before publishing it.
+  if (!parseProvidenceHistoricalReference(payload, now)) return unavailable(503);
+  return NextResponse.json(payload, { headers: HEADERS });
 }
