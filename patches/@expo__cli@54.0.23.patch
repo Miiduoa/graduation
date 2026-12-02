@@ -1,22 +1,39 @@
 diff --git a/build/src/utils/npm.js b/build/src/utils/npm.js
-index 3b13756da35effb57a4364a176dbb59d8211ee3a..e5bb69bb235ad26ae2b0ce5e5fcdd22b0fe9a5d9 100644
+index 3b13756da35effb57a4364a176dbb59d8211ee3a..3e6b1f5b6fe0e2a0547aaae357a5675db24ab55b 100644
 --- a/build/src/utils/npm.js
 +++ b/build/src/utils/npm.js
-@@ -184,12 +184,14 @@ async function extractNpmTarballAsync(stream, props) {
+@@ -184,12 +184,31 @@ async function extractNpmTarballAsync(stream, props) {
      transformStream.on('data', (chunk)=>{
          hash.update(chunk);
      });
 -    await pipeline(stream, transformStream, (0, _tar().extract)({
-+    // tar 8 extract() is not a Node.js stream; hashed body is the input.
-+    await (0, _tar().extract)({
++    // tar 8 extract() is not a Node.js stream. pipeline keeps source-error
++    // propagation and cleanup; extract reads the hashed PassThrough.
++    const hashed = new (_stream()).PassThrough();
++    const feed = pipeline(stream, transformStream, hashed);
++    const extract = (0, _tar().extract)({
          cwd,
          filter,
          onentry: (0, _createFileTransform.createEntryResolver)(name),
 -        strip: strip ?? 1
 -    }, fileList));
 +        strip: strip ?? 1,
-+        input: stream.pipe(transformStream)
++        input: hashed
 +    }, fileList);
++    try {
++        await Promise.all([
++            feed,
++            extract
++        ]);
++    } catch (error) {
++        stream.destroy(error);
++        hashed.destroy(error);
++        await Promise.allSettled([
++            feed,
++            extract
++        ]);
++        throw error;
++    }
      return hash.digest('hex');
  }
  
