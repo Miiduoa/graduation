@@ -68,6 +68,10 @@ test('authentication retry asserts the replacement fixture before the second sub
   assert.match(flow, /eraseText: 80/);
   assert.match(flow, /id: maestro-password[\s\S]*text: '\^campus-test-1234\$'/);
   assert.match(flow, /id: tab-Today/);
+  assert.match(
+    flow,
+    /retryTapIfNoChange: true\n- extendedWaitUntil:\n    visible:\n      id: tab-Today\n    timeout: 90000/,
+  );
 });
 
 test('shared student sign-in asserts the fixture password before submit', () => {
