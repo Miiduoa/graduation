@@ -53,6 +53,75 @@ it('clears its deadline after a completed request', async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it.each(['cancel', 'timeout'] as const)(
+  'ignores a stale success delivered by the transport abort listener on %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const lifetime = new AbortController();
+    const outcome = withAssistantRequestDeadline(lifetime.signal, 15000, (signal) =>
+      new Promise<string>((resolve) => {
+        signal.addEventListener('abort', () => resolve('stale success'), { once: true });
+      }),
+    );
+    const rejected = expect(outcome).rejects.toThrow(mode === 'cancel' ? '已取消' : '連線逾時');
+    if (mode === 'cancel') lifetime.abort();
+    else await vi.advanceTimersByTimeAsync(15000);
+    await rejected;
+    expect(lifetime.signal.aborted).toBe(mode === 'cancel');
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+it('does not publish an already-settled response after the lifetime is cancelled', async () => {
+  vi.useFakeTimers();
+  const lifetime = new AbortController();
+  const outcome = withAssistantRequestDeadline(lifetime.signal, 15000, () => Promise.resolve('old account'));
+  const rejected = expect(outcome).rejects.toThrow('已取消');
+  lifetime.abort();
+  await rejected;
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('preserves the deadline reason instead of a transport abort error', async () => {
+  vi.useFakeTimers();
+  const lifetime = new AbortController();
+  const outcome = withAssistantRequestDeadline(lifetime.signal, 15000, (signal) =>
+    new Promise<string>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('transport aborted')), { once: true });
+    }),
+  );
+  const rejected = expect(outcome).rejects.toThrow('連線逾時');
+  await vi.advanceTimersByTimeAsync(15000);
+  await rejected;
+  expect(lifetime.signal.aborted).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(['resolve', 'throw'] as const)(
+  'handles a synchronous scope change followed by transport %s',
+  async (mode) => {
+    vi.useFakeTimers();
+    const lifetime = new AbortController();
+    const outcome = withAssistantRequestDeadline(lifetime.signal, 15000, () => {
+      lifetime.abort();
+      if (mode === 'throw') throw new Error('transport failed');
+      return Promise.resolve('stale success');
+    });
+    await expect(outcome).rejects.toThrow('已取消');
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+it('preserves ordinary transport failures when the lifetime remains active', async () => {
+  vi.useFakeTimers();
+  const lifetime = new AbortController();
+  const failure = new Error('ordinary transport failure');
+  await expect(withAssistantRequestDeadline(lifetime.signal, 15000, () => Promise.reject(failure)))
+    .rejects.toBe(failure);
+  expect(lifetime.signal.aborted).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 const calendarCard = (mutationId: string): V2Card => ({
   tool: 'propose_personal_event', token: 'signed-' + mutationId, mutationId, schoolId: 'pu',
   destination: '個人行事曆', coursework: true,

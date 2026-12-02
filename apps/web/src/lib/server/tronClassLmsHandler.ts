@@ -457,7 +457,7 @@ function readCachedExtras(
       ? PARTIAL_COURSE_RETRY_MS : LMS_SNAPSHOT_TTL_MS;
     const effectiveExpiresAtMs = Math.min(expiresAtMs, fetchedAtMs + retryMs);
     if (!courseId || !allowedCourseIds.has(courseId) ||
-      !Number.isFinite(fetchedAtMs) || !Number.isFinite(effectiveExpiresAtMs) ||
+      !Number.isFinite(fetchedAtMs) || fetchedAtMs > nowMs || !Number.isFinite(effectiveExpiresAtMs) ||
       effectiveExpiresAtMs <= nowMs ||
       (retryExpired && Array.isArray(row.errors) && row.errors.length > 0) ||
       !Array.isArray(row.announcements) || !Array.isArray(row.materials) || !validCourseErrors(row.errors) ||
@@ -533,11 +533,15 @@ function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonly
     (decoded.courseErrors as LmsCourseError[]).some(error => !courseIds.has(error.courseId) || error.status === 401)) return null;
   // Legacy partial snapshots can still have an outer ten-minute TTL. Clamp
   // them by fetchedAt as well, without trusting the stored expiry alone.
-  if (Date.parse(row.fetchedAt as string) + baseSnapshotRetryMs(
+  const fetchedAtMs = Date.parse(row.fetchedAt as string);
+  const effectiveExpiresAtMs = Math.min(Date.parse(cache.expiresAt), fetchedAtMs + baseSnapshotRetryMs(
     decoded.courseErrors as LmsCourseError[],
     row.upcomingCoursesError as LmsReadonlySnapshot['upcomingCoursesError'],
-  ) <= nowMs) return null;
-  return { ...row, courses, ...decoded } as LmsReadonlySnapshot;
+  ));
+  if (fetchedAtMs > nowMs || effectiveExpiresAtMs <= nowMs) return null;
+  // Return the same freshness boundary used by the server, so another client
+  // cannot mistake a legacy partial snapshot for a full-length fresh result.
+  return { ...row, courses, ...decoded, cache: { ...cache, expiresAt: new Date(effectiveExpiresAtMs).toISOString() } } as LmsReadonlySnapshot;
 }
 
 // A 401 can be returned as a per-feed failure rather than a thrown session error.

@@ -263,6 +263,52 @@ it('retries incomplete homework after a short TTL, including legacy cache entrie
     .toBeGreaterThan(580_000);
 });
 
+it('returns the clamped partial cache expiry to clients on a legacy cache hit', async () => {
+  const { request, source, store } = setup();
+  vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+  expect((await request()).status).toBe(200);
+  const cached = store.docs.get(CACHE)! as { snapshot: LmsReadonlySnapshot; expiresAt: Date };
+  cached.snapshot.cache.expiresAt = new Date(Date.now() + LMS_SNAPSHOT_TTL_MS).toISOString();
+  cached.expiresAt = new Date(Date.now() + LMS_SNAPSHOT_TTL_MS);
+
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(true);
+  expect(Date.parse(body.result.cache.expiresAt)).toBe(Date.parse(cached.snapshot.fetchedAt) + 60_000);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+});
+
+it('refetches homework when a same-session snapshot claims a future fetch time', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const cached = store.docs.get(CACHE)! as { snapshot: LmsReadonlySnapshot };
+  cached.snapshot.fetchedAt = new Date(Date.now() + 60_000).toISOString();
+  cached.snapshot.homework[0].title = 'future cached homework';
+  vi.mocked(source.fetchCourses).mockClear();
+
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(body)).not.toContain('future cached homework');
+});
+
+it('refetches future-dated course extras without refetching valid homework', async () => {
+  const { request, source, store } = setup();
+  expect((await request({ courseId: 10001 })).status).toBe(200);
+  const extras = store.docs.get(CACHE)!.extras as Record<string, {
+    fetchedAt: string; announcements: LmsReadonlySnapshot['announcements'];
+  }>;
+  extras['10001'].fetchedAt = new Date(Date.now() + 60_000).toISOString();
+  extras['10001'].announcements[0].title = 'future cached notice';
+  vi.mocked(source.fetchCourses).mockClear();
+  vi.mocked(source.fetchActivities).mockClear();
+
+  const body = await (await request({ courseId: 10001 })).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  expect(source.fetchActivities).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(body)).not.toContain('future cached notice');
+});
+
 it('retries an incomplete upcoming-course list without discarding current homework', async () => {
   const { request, source, store } = setup();
   vi.mocked(source.fetchCourses)
