@@ -655,7 +655,7 @@ export function createTronClassLmsHandler({
       await verifyLinkedSession();
       const retryData = retry.data();
       const cacheVersion = documentVersion(cached);
-      const useRetry = !refresh && cached.exists && cacheVersion &&
+      const useRetry = !refresh && cached.exists && cached.data()?.ownerUid === uid && cacheVersion &&
         retryData?.baseCacheVersion === cacheVersion &&
         retryData?.ownerUid === uid && retryData?.sessionId === linkedId &&
         retryData?.sessionVersion === sessionVersion &&
@@ -673,6 +673,10 @@ export function createTronClassLmsHandler({
             // A concurrent refresh, relink or cleanup has already replaced our input.
             if (cached.exists !== current.exists || (current.exists &&
               (!current.updateTime || documentVersion(current) !== documentVersion(cached)))) return;
+            // Primary and retry document IDs share a namespace. A UID ending in
+            // __retry can collide with another account's retry document. Treat
+            // unproven ownership as a cache miss and never overwrite that document.
+            if (current.exists && current.data()?.ownerUid !== uid) return;
             const currentRetry = await tx.get(retryRef);
             // A UID can itself end in __retry; never overwrite another owner's cache.
             if (preserveExisting && currentRetry.exists && currentRetry.data()?.ownerUid !== uid) return;
