@@ -2,12 +2,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SqlQuery } from '../nuni/assignmentFileStore';
 
-const runtime = vi.hoisted(() => ({ getFirebaseAdmin: vi.fn(), dedicatedQuery: vi.fn(), closeTronClassOwner: vi.fn() }));
+const runtime = vi.hoisted(() => ({
+  getFirebaseAdmin: vi.fn(), dedicatedQuery: vi.fn(), closeTronClassOwner: vi.fn(),
+  runExclusive: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('./firebaseAdmin', () => ({ getFirebaseAdmin: runtime.getFirebaseAdmin }));
 vi.mock('./tronClassPlatformClosureDatabase', async importOriginal => ({
   ...await importOriginal<typeof import('./tronClassPlatformClosureDatabase')>(),
   tronClassPlatformClosureQuery: runtime.dedicatedQuery,
+  tronClassPlatformClosureRunExclusive: runtime.runExclusive,
 }));
 vi.mock('../../../../../backend/functions/tronClassAccountLifecycle.js', () => ({ closeTronClassOwner: runtime.closeTronClassOwner }));
 import {
@@ -16,6 +20,7 @@ import {
   TRONCLASS_PLATFORM_CLOSURE_SQL,
   type TronClassPlatformClosureLease, type TronClassPlatformClosureStore,
 } from './tronClassPlatformClosure';
+import { TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL } from './tronClassPlatformClosureDatabase';
 
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
@@ -23,7 +28,12 @@ const lease: TronClassPlatformClosureLease = { id: '1', accountId, token, attemp
 const configured = { TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'true',
   TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:5432/synthetic' };
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  runtime.runExclusive.mockImplementation(async (_url: string, work: (query: SqlQuery) => Promise<unknown>) => (
+    { status: 'ran' as const, value: await work(runtime.dedicatedQuery()) }
+  ));
+});
 afterEach(() => vi.restoreAllMocks());
 
 function memoryStore() {
@@ -147,11 +157,14 @@ describe('explicit default worker wiring', () => {
     { TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'true', PLATFORM_ASSISTANT_DATABASE_URL: configured.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL },
     { ...configured, TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL: 'https://database.invalid/db' },
     { ...configured, TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL: 'postgresql://host/' },
+    { ...configured, TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL:
+      'postgresql://synthetic:synthetic@ep-cool-123-pooler.ap-southeast-1.aws.neon.tech/neondb' },
   ])('does not inherit general database settings or start without an exact opt-in: %j', async env => {
     expect(readTronClassPlatformClosureConfig(env)).toBeNull();
     expect(await runDefaultTronClassPlatformClosureBatch(env)).toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 });
     expect(runtime.getFirebaseAdmin).not.toHaveBeenCalled();
     expect(runtime.dedicatedQuery).not.toHaveBeenCalled();
+    expect(runtime.runExclusive).not.toHaveBeenCalled();
     expect(runtime.closeTronClassOwner).not.toHaveBeenCalled();
   });
 
@@ -170,7 +183,9 @@ describe('explicit default worker wiring', () => {
     });
     runtime.dedicatedQuery.mockReturnValue(query);
     expect(await runDefaultTronClassPlatformClosureBatch(configured)).toEqual({ claimed: 1, completed: 1, failed: 0, stale: 0, retrying: 0 });
-    expect(runtime.dedicatedQuery).toHaveBeenCalledExactlyOnceWith(configured.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL);
+    expect(runtime.runExclusive).toHaveBeenCalledExactlyOnceWith(
+      configured.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL, expect.any(Function), { waitMs: undefined });
+    expect(runtime.dedicatedQuery).toHaveBeenCalledOnce();
     expect(runtime.closeTronClassOwner).toHaveBeenCalledExactlyOnceWith({ db, ownerKey: `platform:${accountId}` });
     expect(query.mock.calls[0][0]).toBe(TRONCLASS_PLATFORM_CLOSURE_SQL.ready);
     expect(runtime.closeTronClassOwner.mock.invocationCallOrder[0]).toBeLessThan(query.mock.invocationCallOrder[2]);
@@ -180,6 +195,7 @@ describe('explicit default worker wiring', () => {
     runtime.getFirebaseAdmin.mockResolvedValue(null);
     await expect(runDefaultTronClassPlatformClosureBatch(configured)).rejects.toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
     expect(runtime.dedicatedQuery).not.toHaveBeenCalled();
+    expect(runtime.runExclusive).not.toHaveBeenCalled();
   });
 
   it('reports a retryable backend cleanup failure without exposing the owner or raw exception', async () => {
@@ -216,5 +232,80 @@ describe('explicit default worker wiring', () => {
     await expect(runDefaultTronClassPlatformClosureBatch(configured)).rejects.toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
     expect(query).toHaveBeenCalledExactlyOnceWith(TRONCLASS_PLATFORM_CLOSURE_SQL.ready, []);
     expect(runtime.closeTronClassOwner).not.toHaveBeenCalled();
+  });
+
+  it('skips the queue when another machine holds the lock and the outbox is not idle', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: true }];
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle) return [{ idle: false }];
+      throw new Error('queue must not be claimed while skipped');
+    });
+    expect(await runDefaultTronClassPlatformClosureBatch(configured))
+      .toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true });
+    expect(runtime.closeTronClassOwner).not.toHaveBeenCalled();
+  });
+
+  it('adopts a peer success when the lock is free and the outbox is idle', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: true }];
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle) return [{ idle: true }];
+      throw new Error('queue must not be claimed when adopting a peer success');
+    });
+    expect(await runDefaultTronClassPlatformClosureBatch(configured))
+      .toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0 });
+    expect(runtime.closeTronClassOwner).not.toHaveBeenCalled();
+  });
+
+  it('does not adopt a peer success when the idle query fails', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: true }];
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle) throw new Error('private-db-detail');
+      throw new Error('queue must not be claimed when idle evidence is missing');
+    });
+    expect(await runDefaultTronClassPlatformClosureBatch(configured))
+      .toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true });
+  });
+
+  it('fails closed when a lock-busy peer observation cannot prove the pipeline is ready', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: false }];
+      throw new Error('queue must not be claimed when readiness is unproven');
+    });
+    await expect(runDefaultTronClassPlatformClosureBatch(configured))
+      .rejects.toThrow('TRONCLASS_PLATFORM_CLOSURE_UNAVAILABLE');
+  });
+
+  it('does not adopt a peer success when idle evidence is not a strict boolean', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: true }];
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle) return [{ idle: 'true' }];
+      throw new Error('queue must not be claimed when idle evidence is malformed');
+    });
+    expect(await runDefaultTronClassPlatformClosureBatch(configured))
+      .toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true });
+  });
+
+  it('passes a catch-up lock wait through to the exclusive runner', async () => {
+    runtime.getFirebaseAdmin.mockResolvedValue({ db: { synthetic: true } });
+    runtime.dedicatedQuery.mockReturnValue(async (sql: string) => {
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_SQL.ready) return [{ ready: true }];
+      if (sql === TRONCLASS_PLATFORM_CLOSURE_LOCK_SQL.peerIdle) return [{ idle: false }];
+      return [{ ready: true }];
+    });
+    runtime.runExclusive.mockResolvedValue({ status: 'busy' });
+    expect(await runDefaultTronClassPlatformClosureBatch(configured, { lockWaitMs: 15_000 }))
+      .toEqual({ claimed: 0, completed: 0, failed: 0, stale: 0, retrying: 0, skipped: true });
+    expect(runtime.runExclusive).toHaveBeenCalledExactlyOnceWith(
+      configured.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL, expect.any(Function), { waitMs: 15_000 });
   });
 });

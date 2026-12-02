@@ -66,6 +66,30 @@ function read(source: ReturnType<typeof createAdapter>, role: Role, args: unknow
   return role === 'teacher' ? source.adapter.teachingOverview!(args as never)
     : source.adapter.merchantOverview!(args as never);
 }
+
+it.each(['owner', 'moderator'])('verifies the viewer is an active club %s in the requested realm', async membershipState => {
+  const path = 'realms/school-one/social/communities';
+  const { fetcher } = fixture({ [path]: { communities: [
+    { id: 'club-one', kind: 'club', name: '攝影社', membershipState, description: 'PRIVATE DESCRIPTION' },
+  ] } });
+  const { adapter, principal } = createAdapter(session, schoolId, new AbortController().signal);
+  await principal();
+  expect(await adapter.clubs('school-one', 'moderated')).toEqual({ communities: [{ id: 'club-one', title: '攝影社' }] });
+  const url = new URL(String(fetcher.mock.calls.at(-1)?.[0]));
+  expect(url.searchParams.get('membership')).toBe('moderated');
+  expect(url.searchParams.get('kind')).toBe('club');
+});
+
+it.each(['member', 'requested', 'removed', undefined, ['owner']].map(membershipState => ({ membershipState })))(
+  'rejects a moderated club result whose projected membership is $membershipState', async ({ membershipState }) => {
+    fixture({ 'realms/school-one/social/communities': { communities: [
+      { id: 'club-one', kind: 'club', name: 'other club', membershipState },
+    ] } });
+    const { adapter, principal } = createAdapter(session, schoolId, new AbortController().signal);
+    await principal();
+    await expect(adapter.clubs('school-one', 'moderated')).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+  },
+);
 function paths() {
   return vi.mocked(fetch).mock.calls.map(([input]) => String(input).slice(api.length).split('?')[0]);
 }

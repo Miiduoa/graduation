@@ -12,7 +12,7 @@ import { saveTodayAgentFollowup, type TodayAgentFollowupScope } from './todayAge
  * have no hint, so their signed proof must be classified by a read. */
 export function needsCourseworkTracking(card: V2Card, restored = false): boolean {
   return card.tool === 'propose_personal_event' &&
-    (card.coursework === true || (restored && card.coursework === undefined && card.sourceBound !== 'food-pickup'));
+    (card.coursework === true || (restored && card.coursework === undefined && card.sourceBound === undefined));
 }
 
 /** A display hint never supplies a task identity or grants a write. The server

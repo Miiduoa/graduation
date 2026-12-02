@@ -18,6 +18,7 @@ export type LocalAssistantResult = {
   content: string;
   serviceIds: AssistantServiceId[];
   calendarEvents?: Array<{ id: string; title: string }>;
+  sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
 

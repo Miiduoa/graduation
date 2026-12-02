@@ -8,7 +8,7 @@ export type V2Card = {
   schoolId: string;
   destination: string;
   /** Display policy only; the server's signed token retains source authority. */
-  sourceBound?: 'food-pickup';
+  sourceBound?: 'food-pickup' | 'grading-queue';
   /** A read hint; only the server can authenticate the original coursework. */
   coursework?: boolean;
   /** Kept with recovery cards; never derived from model-generated arguments. */

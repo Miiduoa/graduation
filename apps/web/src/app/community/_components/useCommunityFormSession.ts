@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 export const COMMUNITY_FORM_WAIT_MS = 15_000;
 export const COMMUNITY_FORM_PENDING_COPY =
@@ -23,26 +23,36 @@ export function preventCommunityFormEnter(event: KeyboardEvent) {
 export function useCommunityCompletionFocus(targetRef: RefObject<HTMLElement | null>, enabled = true) {
   const pending = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pending.current) return;
-    pending.current = false;
-    if (!enabled) return;
+    if (!enabled) {
+      pending.current = false;
+      return;
+    }
     const target = targetRef.current;
+    // The persistent opener can mount in a later pass than dialog cleanup.
     if (!target?.isConnected || target.closest('[hidden], [inert], dialog:not([open]), :disabled')) return;
 
     const doc = target.ownerDocument;
-    if (doc.visibilityState === 'hidden') return;
+    if (doc.visibilityState === 'hidden') {
+      pending.current = false;
+      return;
+    }
     const active = doc.activeElement;
     if (
-      !active?.isConnected ||
-      active === doc.body ||
-      active.closest('[hidden], [inert], dialog:not([open])')
+      active !== target &&
+      (!active?.isConnected ||
+        active === doc.body ||
+        active.closest('[hidden], [inert], dialog:not([open])'))
     ) {
       target.focus({ preventScroll: true });
     }
+    pending.current = false;
   });
 
-  return () => { pending.current = true; };
+  return useCallback(() => {
+    pending.current = true;
+  }, []);
 }
 
 export function useCommunityFormSession(onClose: () => void) {

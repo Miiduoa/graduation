@@ -98,7 +98,8 @@ export async function readTeachingOverview(input: {
   for (const candidate of candidates) {
     guard.afterRead();
     if (result.courses.length >= query.limit) { incomplete('course-limit'); break; }
-    if (remaining() < COURSE_READ_COST + FOLLOWUP_RESERVE) { incomplete('api-budget'); break; }
+    const cost = query.reviewQueue ? 2 : COURSE_READ_COST;
+    if (remaining() < cost + FOLLOWUP_RESERVE) { incomplete('api-budget'); break; }
     let receipt;
     try { receipt = await access.workspace(candidate.id, schoolId); }
     catch (error) {
@@ -108,6 +109,24 @@ export async function readTeachingOverview(input: {
       continue;
     }
     if (receipt.status !== 'reviewed' || receipt.memberRole !== 'owner-teacher') { incomplete('scope-unverified'); continue; }
+    if (query.reviewQueue) {
+      // The aggregate endpoint rechecks the owner and reviewed course inside the same transaction.
+      // Its counts cover all assignments in this course, including closed assignments.
+      try {
+        const queue = await access.assignmentReviewQueue(candidate.id, schoolId);
+        if (queue.courseId !== receipt.course.id || queue.courseVersion !== receipt.course.version)
+          throw new V2Error(403, 'FORBIDDEN_SCOPE');
+        result.courses.push({ workspaceId: candidate.id, schoolId, title: clean(receipt.course.title, 200),
+          memberRole: 'owner-teacher', assignments: [], quizzes: [], partial: false, href: `/classroom/course/${candidate.id}`,
+          reviewQueue: { courseId: queue.courseId, courseVersion: queue.courseVersion,
+            firstReviewCount: queue.firstReviewCount, resubmissionCount: queue.resubmissionCount } });
+        result.unreadCourseCount--;
+      } catch (error) {
+        if (!sourceFailure(error)) throw error;
+        incomplete('source-unavailable');
+      }
+      continue;
+    }
     const reads = await Promise.allSettled([classes.assignments(candidate.id), classes.quizzes(candidate.id)]);
     guard.afterRead();
     const failures = reads.flatMap(read => read.status === 'rejected' ? [read.reason] : []);
