@@ -10,19 +10,38 @@ export async function withAssistantRequestDeadline<T>(
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stop: () => void = () => {};
+  let failure: Error | undefined;
   const stopped = new Promise<never>((_resolve, reject) => {
-    stop = () => {
+    const fail = (message: string) => {
+      if (failure) return;
+      // Abort listeners can synchronously settle the transport promise. Record
+      // the stop first so a stale success cannot win the cancellation race.
+      failure = new Error(message);
+      reject(failure);
       controller.abort();
-      reject(new Error('已取消'));
     };
+    stop = () => fail('已取消');
     lifetime.addEventListener('abort', stop, { once: true });
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error('連線逾時，請核對原操作結果；目前不會自動重新送出。'));
-    }, milliseconds);
+    timer = setTimeout(
+      () => fail('連線逾時，請核對原操作結果；目前不會自動重新送出。'),
+      milliseconds,
+    );
   });
   try {
-    return await Promise.race([work(controller.signal), stopped]);
+    let pending: Promise<T>;
+    try {
+      pending = work(controller.signal);
+    } catch (error) {
+      // Observe both promises even if work cancels the scope and throws.
+      pending = Promise.reject(error);
+    }
+    try {
+      const result = await Promise.race([stopped, pending]);
+      if (failure) throw failure;
+      return result;
+    } catch (error) {
+      throw failure ?? error;
+    }
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     lifetime.removeEventListener('abort', stop);
