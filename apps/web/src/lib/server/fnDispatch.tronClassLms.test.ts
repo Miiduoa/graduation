@@ -496,6 +496,7 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       errors: [{ courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'materials', status: 401 }],
     });
+    (store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot).homework[0].title = '不可沿用的課程快取作業';
     const cacheBefore = structuredClone(store.docs.get(CACHE));
     for (const method of Object.values(source)) vi.mocked(method).mockClear();
     vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => {
@@ -508,8 +509,10 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
     const response = await request({ courseId: 10001 });
     const body = await response.json();
     expect(source.fetchActivities).toHaveBeenCalledTimes(2);
-    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
-    expect(source.fetchCourses).not.toHaveBeenCalled();
+    // A cached 401 invalidates the whole linked session's data, not only the courseware feed.
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(body)).not.toContain('不可沿用的課程快取作業');
     expect(JSON.stringify(body)).not.toMatch(/lms-secret|cookies/);
     if (outcome !== 'recovered') {
       expect(body.error.status).toBe('FAILED_PRECONDITION');
@@ -525,11 +528,15 @@ it.each(['returned', 'thrown', 'recovered'] as const)(
     expect((store.docs.get(CACHE)!.extras as typeof extras)['10001'].errors).toEqual([]);
 
     vi.mocked(source.fetchActivities).mockClear();
+    vi.mocked(source.fetchHomeworkPage).mockClear();
+    vi.mocked(source.fetchCourses).mockClear();
     const next = await (await request({ courseId: 10001 })).json();
     expect(next.result.cache.hit).toBe(true);
     expect(next.result.materials).toEqual(body.result.materials);
     expect(next.result.courseErrors).toEqual([]);
     expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchCourses).not.toHaveBeenCalled();
   },
 );
 
@@ -2149,7 +2156,7 @@ it.each(['primary', 'retry'] as const)(
   },
 );
 
-it('refreshes homework on overview after a cached materials HTTP 401 and a recovered session', async () => {
+it.each([false, true])('refreshes homework on overview after a cached materials HTTP 401 and a recovered session (malformed neighbor: %s)', async (malformedNeighbor) => {
   const { request, source, store } = setup();
   expect((await request({ courseId: 10001 })).status).toBe(200);
   const cache = store.docs.get(CACHE)!;
@@ -2158,6 +2165,9 @@ it('refreshes homework on overview after a cached materials HTTP 401 and a recov
   extras['10001'].errors = [{
     courseId: 10001, courseName: LMS_FIXTURE_COURSE.name, area: 'materials', status: 401,
   }];
+  if (malformedNeighbor) {
+    extras['10001'].errors.push({ area: 'invalid' } as unknown as LmsReadonlySnapshot['courseErrors'][number]);
+  }
   vi.mocked(source.fetchCourses).mockClear();
   const response = await request();
   expect(response.status).toBe(200);
