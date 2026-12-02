@@ -23,7 +23,7 @@ const CACHE = `${LMS_CACHE_COLLECTION}/${UID}`;
 const RETRY = `${LMS_CACHE_COLLECTION}/${UID}__retry`;
 
 function setup(uid = UID) {
-  const expiresAt = new Date(Date.now() + 60_000);
+  const expiresAt = new Date(Date.now() + 30 * 60_000);
   const store = createMemoryGroupStore([
     [`users/${uid}`, { schoolId: 'pu' }],
     [`schools/pu/members/${uid}`, { status: 'active' }],
@@ -980,6 +980,43 @@ it('serves a fresh cache within TTL and bypasses it on refresh', async () => {
   const refreshed = await (await request({ refresh: true })).json();
   expect(refreshed.result.cache.hit).toBe(false);
   expect(source.fetchHomeworkPage).toHaveBeenCalled();
+});
+
+it.each([PORTAL, LMS])('limits client cache freshness to the verified session at %s', async (path) => {
+  const { request, source, store } = setup();
+  const sessionExpiry = new Date(Date.now() + 30_000);
+  await store.db.doc(path).set({ expiresAt: sessionExpiry }, { merge: true });
+  const first = await (await request({ courseId: 10001 })).json();
+  expect(first.result.cache).toEqual({ hit: false, expiresAt: sessionExpiry.toISOString() });
+  const stored = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  expect(Date.parse(stored.cache.expiresAt)).toBeGreaterThan(sessionExpiry.getTime());
+  vi.mocked(source.fetchCourses).mockClear();
+  const cached = await (await request()).json();
+  expect(cached.result.cache).toEqual({ hit: true, expiresAt: sessionExpiry.toISOString() });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sessionExpiry.getTime());
+  try {
+    const expired = await request();
+    expect((await expired.json()).error.status).toBe('FAILED_PRECONDITION');
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('uses the current portal expiry on a cache hit without discarding the source snapshot', async () => {
+  const { request, source, store } = setup();
+  expect((await request()).status).toBe(200);
+  const stored = store.docs.get(CACHE)!.snapshot as LmsReadonlySnapshot;
+  const shorterExpiry = new Date(Date.now() + 30_000);
+  await store.db.doc(PORTAL).set({ expiresAt: shorterExpiry }, { merge: true });
+  vi.mocked(source.fetchCourses).mockClear();
+  const shortened = await (await request()).json();
+  expect(shortened.result.cache).toEqual({ hit: true, expiresAt: shorterExpiry.toISOString() });
+  await store.db.doc(PORTAL).set({ expiresAt: new Date(Date.now() + 30 * 60_000) }, { merge: true });
+  const extended = await (await request()).json();
+  expect(extended.result.cache).toEqual({ hit: true, expiresAt: stored.cache.expiresAt });
+  expect(source.fetchCourses).not.toHaveBeenCalled();
 });
 
 it('refetches unversioned flags and provides boolean rows and a partial warning to legacy readers, including on rollback', async () => {
