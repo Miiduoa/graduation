@@ -272,6 +272,61 @@ describe('TronClass account isolation and course reads', () => {
     expect(await screen.findByText('已連接')).toBeTruthy();
   });
 
+  it.each(['network', 'server', 'malformed'] as const)(
+    'checks status instead of asking for the password again after an uncertain %s connect reply', async (failure) => {
+      let attempted = false;
+      fetchMock.mockImplementation((url, init) => {
+        if (body(init).action === 'status') return Promise.resolve(json(attempted ? connection : unconnected));
+        if (body(init).action === 'connect') {
+          attempted = true;
+          if (failure === 'network') return Promise.reject(new TypeError('synthetic network failure'));
+          return Promise.resolve(failure === 'server' ? json({ error: 'TRONCLASS_UNAVAILABLE' }, 503) : json({}));
+        }
+        return defaultResponse(url, init);
+      });
+      render(<TronClassWorkspace />);
+      fireEvent.change(await screen.findByLabelText('學校帳號'), { target: { value: connection.account } });
+      fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+      fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+      await screen.findByText('已連接');
+      await screen.findByRole('heading', { name: homework.title });
+      expect(calls('connect')).toHaveLength(1);
+      expect(calls('status')).toHaveLength(2);
+      expect(screen.queryByLabelText('學校密碼')).toBeNull();
+      expect(calls('sync').every(([, init]) => body(init).revision === revision)).toBe(true);
+    },
+  );
+
+  it('does not allow a second login until the server confirms the current binding revision', async () => {
+    let statusCount = 0;
+    const currentBinding = { ...unconnected, revision: 'c'.repeat(32) };
+    fetchMock.mockImplementation((url, init) => {
+      if (body(init).action === 'status') {
+        statusCount++;
+        return statusCount === 2 ? Promise.reject(new TypeError('synthetic network failure'))
+          : Promise.resolve(json(statusCount === 1 ? unconnected : currentBinding));
+      }
+      if (body(init).action === 'connect' && calls('connect').length === 1) {
+        return Promise.reject(new TypeError('synthetic network failure'));
+      }
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('學校帳號'), { target: { value: connection.account } });
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await screen.findByText('尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。');
+    expect(screen.queryByLabelText('學校密碼')).toBeNull();
+    expect(calls('connect')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '重新確認連接' }));
+    const password = await screen.findByLabelText('學校密碼');
+    expect((screen.getByLabelText('學校帳號') as HTMLInputElement).value).toBe(connection.account);
+    fireEvent.change(password, { target: { value: 'another-synthetic-password' } });
+    fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
+    await screen.findByText('已連接');
+    expect(body(calls('connect')[1][1]).expectedRevision).toBe(currentBinding.revision);
+  });
+
   it('ignores a previous owner’s late response and destroys their in-memory draft on owner change', async () => {
     const view = render(<TronClassWorkspace />);
     await openAssignment();
