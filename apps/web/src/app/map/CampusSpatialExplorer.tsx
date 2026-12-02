@@ -2125,12 +2125,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     {footprintDate && <small>資料讀取：{footprintDate}{footprintStale ? '（暫用舊快照）' : ''}</small>}
                     {footprintBaseDate && <small>OSM 資料庫同步：{footprintBaseDate}（非現地查證）</small>}
                     {footprintStale && <>
-                      <span>目前使用有日期標註的舊輪廓，可手動檢查是否已有更新；原始地點與步行導航不受影響。</span>
+                      <span>{visibleFootprints.length > 0
+                        ? '目前使用有日期標註的舊輪廓，可手動檢查是否已有更新；原始地點與步行導航不受影響。'
+                        : '暫存的舊快照沒有目前篩選範圍的有效外框。可手動檢查更新；地點標記與步行導航仍可使用。'}</span>
                       {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
                         為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                       </span>}
-                      {footprintRefreshing && <span id={footprintRefreshingNoteId} role="status">正在檢查更新，暫時保留舊輪廓。</span>}
-                      {footprintRefreshFailed && !footprintRefreshing && <span role="status">更新未成功，仍顯示先前有日期標註的舊輪廓；資料日期沒有更新。</span>}
+                      {footprintRefreshing && <span id={footprintRefreshingNoteId} role="status">{visibleFootprints.length > 0 ? '正在檢查更新，暫時保留舊輪廓。' : '正在檢查更新，目前範圍仍無可顯示的公開輪廓。'}</span>}
+                      {footprintRefreshFailed && !footprintRefreshing && <span role="status">{visibleFootprints.length > 0 ? '更新未成功，仍顯示先前有日期標註的舊輪廓；資料日期沒有更新。' : '更新未成功，目前範圍仍無可顯示的公開輪廓；資料日期沒有更新。'}</span>}
                       <button className={styles.retryFootprints} type="button"
                         aria-describedby={[
                           footprintRetryAfter !== null ? footprintCooldownNoteId : '',
