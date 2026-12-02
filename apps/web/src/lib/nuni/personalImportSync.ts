@@ -25,7 +25,7 @@ export async function handlePersonalImportSync(request: NextRequest, action: 're
     const value = await fetchJson(`${apiOrigin()}/v1/auth/platform/personal-imports/${action}`, {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Platform ${session.sessionHandle}` },
       body: JSON.stringify(input),
-    }, PERSONAL_IMPORT_SYNC_BODY_LIMIT);
+    }, PERSONAL_IMPORT_SYNC_BODY_LIMIT, { retry: action === 'read' });
     return jsonResponse(parsePersonalImportSnapshot(value, input.schoolId));
   } catch (error) { return errorResponse(error); }
 }

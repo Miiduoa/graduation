@@ -11,7 +11,10 @@ import { formatEventWhen } from '@/features/nuni/assistant/copy';
 import { isAssistantCalendarActionReady } from '@/features/nuni/assistant/execution';
 import type { V2ActionStates, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import type { HomeTask } from '@/lib/homeOverview';
+import { textId } from '@/lib/courseWorkLanding';
 import styles from './TodayAgentPanel.module.css';
+
+export const COURSEWORK_PREVIEW_WINDOW_MS = 7 * 86_400_000;
 
 export type TodayAgentPanelProps = {
   /** Today already displays the task list; keep its planning picker secondary. */
@@ -163,6 +166,18 @@ function matchesTrackedCard(row: AssistantCourseworkFollowup, card: V2Card): boo
     .every((key) => row.event[key] === card.args[key]);
 }
 
+function upcomingCourseworkBrief(task: HomeTask | undefined, now: number | undefined) {
+  if (!task?.schoolId || !task.dueAt || now === undefined || !textId(task.id) || !textId(task.courseId)) return null;
+  const due = parseTaipeiInstant(task.dueAt);
+  if (due === null || due <= now || due - now > COURSEWORK_PREVIEW_WINDOW_MS) return null;
+  const kind = task.kind ?? 'assignment';
+  const search = new URLSearchParams({ schoolId: task.schoolId });
+  return {
+    task, dueAt: task.dueAt, kind: kind === 'quiz' ? '測驗' : '作業',
+    href: `/classroom/course/${encodeURIComponent(task.courseId)}?${search}#${kind}-${encodeURIComponent(task.id)}`,
+  };
+}
+
 /** This surface never dispatches an operation on mount or derives authority from a task row. */
 export function TodayAgentPanel(props: TodayAgentPanelProps) {
   const titleId = useId();
@@ -250,6 +265,16 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
   if (props.compact && !waiting && !props.error && !tasks.length && !props.reply &&
       !followups.length && !props.pending && !tracking && !unresolved) return null;
 
+  // A recovered or manually selected preview belongs only to its original task.
+  // Keep the source link independent of permission to create a calendar event.
+  const selected = props.selectedTaskId
+    ? candidates.find(task => todayAgentTaskKey(task) === props.selectedTaskId)
+    : undefined;
+  const candidate = props.reply || props.pending === 'plan' ? selected : tasks[0];
+  const brief = props.compact && !waiting && !tracking && !attentionCount
+    ? upcomingCourseworkBrief(candidate, clock)
+    : null;
+
   const taskList = <div>
     <p id={tasksId} className={styles.listHeading}>先處理近期截止的事</p>
     <ul className={styles.tasks} aria-labelledby={tasksId}>
@@ -290,16 +315,27 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
   ) : null;
 
   return (
-    <section className={styles.panel} data-compact={props.compact || undefined} aria-labelledby={titleId}>
+    <section className={styles.panel} data-compact={props.compact || undefined} data-brief={brief ? true : undefined} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div>
-          <h2 id={titleId} className={styles.title}>替待辦安排時間</h2>
+          <h2 id={titleId} className={styles.title}>{props.compact ? 'nuni 課務助理' : '替待辦安排時間'}</h2>
         </div>
         <Link className={styles.settings} href="/settings?section=assistant">代辦權限</Link>
       </header>
-      <p className={styles.description}>
+      {brief ? <div className={styles.brief} role="group" aria-label="近期截止提醒">
+        <h3>{brief.task.title}</h3>
+        <p>「{brief.task.courseName}」的{brief.kind}{brief.task.kind === 'quiz' ? '待作答' : '待繳交'}，七天內截止。</p>
+        <p><time dateTime={brief.dueAt}>{formatTaipeiDateTime(brief.dueAt, { seconds: false })}</time> 截止（台北時間）</p>
+        <div className={styles.briefActions}>
+          {!cards.length && <button type="button" className={styles.planButton} disabled={blocked}
+            onClick={() => props.onPlan(brief.task)}>找準備時段</button>}
+          <Link prefetch={false} href={brief.href}>
+            查看這份{brief.kind}
+          </Link>
+        </div>
+      </div> : <p className={styles.description}>
         依作業期限、已同步課表與個人行程找出準備時間，確認後替你加入行事曆。
-      </p>
+      </p>}
       {(!props.compact || cards.length > 0 || props.pending === 'plan') &&
         (!followups.length || cards.length > 0 || props.pending === 'plan') && <ol className={styles.progress} aria-label="代辦步驟">
         {['讀取待辦', '安排空檔', '加入行事曆'].map((label, index) => {
@@ -324,6 +360,37 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
       </div>}
 
       {waiting && <p className={styles.message} role="status">正在讀取可安排的課程待辦…</p>}
+      {showReply && props.reply && <div className={styles.result} aria-label="這次代辦結果">
+        {props.reply.answer && <div className={styles.answer}><AssistantMarkdown text={props.reply.answer} /></div>}
+        {props.reply.steps.length > 0 && <ul className={styles.checks} aria-label="本次已執行的檢查">
+          {props.reply.steps.map((item, index) => (
+            <li key={`${item.name}:${index}`} data-failed={item.status === 'error' || undefined}>
+              {item.status === 'error' ? '這一步尚未完成，請依上方說明處理。' : item.summary}
+            </li>
+          ))}
+        </ul>}
+        {calendarOnly ? <AssistantCardStack
+          cards={detailedCards}
+          states={states}
+          pending={!!props.pending}
+          onConfirm={props.onConfirm}
+          onCancel={(index) => {
+            const originalIndex = cards.indexOf(detailedCards[index]);
+            if (originalIndex >= 0) props.onCancel(originalIndex);
+          }}
+          onReconcile={props.onReconcile}
+          allowBatchConfirmation={false}
+        /> : <p role="alert">這份安排無法核對為個人行程，請重新確認資料。</p>}
+        {calendarOnly && cards.map((card, index) => {
+          const action = states[card.mutationId];
+          return action?.status === 'absent' && !action.retryable ? <div key={card.mutationId} className={styles.message}>
+            <p>這份確認已無法繼續。可以請系統核對能否停止原提議，再重新安排。</p>
+            <button type="button" className={styles.textButton} disabled={!!props.pending}
+              onClick={() => props.onCancel(index)}>停止這份未完成安排</button>
+          </div> : null;
+        })}
+      </div>}
+
       {tasks.length && (props.compact || !waiting) ? taskPicker
         : !waiting && !props.error && (!props.compact || !followups.length) ? (
           <div className={styles.empty}>
@@ -365,38 +432,8 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         已儲存並核對的 {compacted} 筆安排，最新狀態已列入追蹤。
       </p>}
 
-      {showReply && props.reply && <div className={styles.result} aria-label="這次代辦結果">
-        {props.reply.answer && <div className={styles.answer}><AssistantMarkdown text={props.reply.answer} /></div>}
-        {props.reply.steps.length > 0 && <ul className={styles.checks} aria-label="本次已執行的檢查">
-          {props.reply.steps.map((item, index) => (
-            <li key={`${item.name}:${index}`} data-failed={item.status === 'error' || undefined}>
-              {item.status === 'error' ? '這一步尚未完成，請依上方說明處理。' : item.summary}
-            </li>
-          ))}
-        </ul>}
-        {calendarOnly ? <AssistantCardStack
-          cards={detailedCards}
-          states={states}
-          pending={!!props.pending}
-          onConfirm={props.onConfirm}
-          onCancel={(index) => {
-            const originalIndex = cards.indexOf(detailedCards[index]);
-            if (originalIndex >= 0) props.onCancel(originalIndex);
-          }}
-          onReconcile={props.onReconcile}
-          allowBatchConfirmation={false}
-        /> : <p role="alert">這份安排無法核對為個人行程，請重新確認資料。</p>}
-        {calendarOnly && cards.map((card, index) => {
-          const action = states[card.mutationId];
-          return action?.status === 'absent' && !action.retryable ? <div key={card.mutationId} className={styles.message}>
-            <p>這份確認已無法繼續。可以請系統核對能否停止原提議，再重新安排。</p>
-            <button type="button" className={styles.textButton} disabled={!!props.pending}
-              onClick={() => props.onCancel(index)}>停止這份未完成安排</button>
-          </div> : null;
-        })}
-      </div>}
       <p className={styles.source}>
-        來源：目前帳號的 nuni 課程待辦。規劃時會重新核對課程、已同步課表與個人行程。
+        {brief ? '來源：目前校園已讀取並核對的學生課程待辦。' : '來源：目前帳號的 nuni 課程待辦。'}規劃時會重新核對課程、已同步課表與個人行程。
       </p>
     </section>
   );

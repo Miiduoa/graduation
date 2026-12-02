@@ -16,6 +16,20 @@ export function parseCourseWorkspace(value: unknown, workspaceId: string, school
     throw new CourseAccessError('COURSE_INVALID_RESPONSE', 502);
   return { ...membership, status: 'reviewed', course };
 }
+export type AssignmentReviewQueue = { firstReviewCount: number; resubmissionCount: number };
+export function parseAssignmentReviewQueue(value: unknown, workspaceId: string, schoolId: string) {
+  courseIdentifier(workspaceId, 'cw');
+  try {
+    const row = courseRecord(value);
+    if (row.workspaceId !== workspaceId || row.schoolId !== schoolId ||
+        !Number.isSafeInteger(row.firstReviewCount) || Number(row.firstReviewCount) < 0 ||
+        !Number.isSafeInteger(row.resubmissionCount) || Number(row.resubmissionCount) < 0)
+      throw new CourseAccessError('COURSE_INVALID_RESPONSE', 502);
+    return { workspaceId, schoolId, courseId: courseIdentifier(row.courseId, 'ccd'),
+      courseVersion: courseVersion(row.courseVersion), firstReviewCount: Number(row.firstReviewCount),
+      resubmissionCount: Number(row.resubmissionCount) };
+  } catch { throw new CourseAccessError('COURSE_INVALID_RESPONSE', 502); }
+}
 export function parseCourseRequest(value: unknown): CourseRequest {
   const row = courseRecord(value);
   if (!['student', 'teacher'].includes(String(row.kind)) || !states.includes(row.state as CourseRequestState) ||
@@ -41,6 +55,10 @@ export function createCourseAccess(transport: CourseTransport) {
     async workspace(workspaceId: string, schoolId: string) {
       courseIdentifier(workspaceId, 'cw');
       return parseCourseWorkspace(await transport('course-access/workspace-course', { workspaceId, schoolId }), workspaceId, schoolId);
+    },
+    async assignmentReviewQueue(workspaceId: string, schoolId: string) {
+      courseIdentifier(workspaceId, 'cw');
+      return parseAssignmentReviewQueue(await transport('course-access/assignment-review-queue', { workspaceId, schoolId }), workspaceId, schoolId);
     },
     async match(metadata: CourseMetadata) {
       const hints = courseMetadata(metadata);
@@ -88,6 +106,6 @@ export function createCourseAccess(transport: CourseTransport) {
 
 /** Exact allowlist shared by the browser BFF; no generic authenticated proxy. */
 export function isCourseAccessPath(path: string): boolean {
-  return ['match', 'workspace-course', 'student-requests', 'teacher-requests', 'requests', 'reviews'].some(action => path === `course-access/${action}`) ||
+  return ['match', 'workspace-course', 'assignment-review-queue', 'student-requests', 'teacher-requests', 'requests', 'reviews'].some(action => path === `course-access/${action}`) ||
     /^course-access\/requests\/car_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?:withdraw|decide)$/u.test(path);
 }

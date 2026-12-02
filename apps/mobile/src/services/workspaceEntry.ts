@@ -1,4 +1,4 @@
-import { assistantTaskProfileForWorkContext, getAssistantRoleWorkflow, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { assistantTaskProfileForWorkContext, getAssistantRoleWorkflow, TEACHING_REVIEW_PLAN_PROMPT, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import type { ResolvedDashboardRole } from './dashboardRole';
 import type { AssistantExperience } from '@campus/shared/src/assistantExperiences';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
@@ -62,5 +62,6 @@ export function mobileWorkspaceSuggestions(context: AssistantWorkContext, platfo
     club: '安排明天下午一小時社團籌備', staff: '安排明天下午一小時行政會議', operator: '安排明天下午半小時維護檢查',
   }[context] : '開啟個人行事曆';
   const service = getAssistantService(getAssistantRoleWorkflow(context).services[0]?.id);
-  return [`開啟${service?.label ?? '校園服務'}`, time, '查學校電話'];
+  return [`開啟${service?.label ?? '校園服務'}`, time,
+    ...(context === 'teacher' && platform ? [TEACHING_REVIEW_PLAN_PROMPT] : []), '查學校電話'];
 }

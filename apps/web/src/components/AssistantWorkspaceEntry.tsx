@@ -4,7 +4,7 @@ import { useEffect, useId, useImperativeHandle, useRef, type Ref } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  getAssistantRoleWorkflow,
+  getAssistantRoleWorkflow, TEACHING_REVIEW_PLAN_PROMPT,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -81,7 +81,7 @@ export function AssistantWorkspaceEntry({
           placeholder={
             personal
               ? preferredWorkContext === 'teacher'
-                ? '查我的授課概況，安排明天的備課時間'
+                ? TEACHING_REVIEW_PLAN_PROMPT
                 : '例如：這週有哪些作業？幫我安排今晚的準備時間'
               : '例如：圖書館在哪裡？'
           }
