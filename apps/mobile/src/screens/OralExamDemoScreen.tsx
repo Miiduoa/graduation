@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -35,7 +35,6 @@ export default function OralExamDemoScreen() {
     dirty: false,
   }));
   const { play, hydrated, dirty } = state;
-  const writeQueue = useRef<Promise<void>>(Promise.resolve());
   const account = getOralExamAccount(role);
 
   useEffect(() => {
@@ -66,11 +65,9 @@ export default function OralExamDemoScreen() {
 
   useEffect(() => {
     if (!hydrated || !dirty) return;
-    // Persist committed snapshots in order, never inside a React state updater.
-    // A rejected write must not prevent a later snapshot from being saved.
-    writeQueue.current = writeQueue.current
-      .then(() => writeOralExamPlayState(play))
-      .catch(() => {});
+    // The store orders reads and writes across screen instances. Enqueue immediately
+    // so a newly mounted screen cannot read before a pending snapshot is saved.
+    void writeOralExamPlayState(play).catch(() => {});
   }, [play, hydrated, dirty]);
 
   const assistant = useMemo(() => {

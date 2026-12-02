@@ -135,7 +135,7 @@ test('reset before demo hydration does not restore stale stored actions', async 
   }
 });
 
-test('demo writes are serialized and a rejected write does not block a later snapshot', async () => {
+test('demo forwards committed snapshots immediately and handles a rejected write', async () => {
   let rejectWrite!: (reason: Error) => void;
   const read = jest.spyOn(oralExamStore, 'readOralExamPlayState')
     .mockResolvedValue(emptyOralExamPlayState());
@@ -149,11 +149,8 @@ test('demo writes are serialized and a rejected write does not block a later sna
     fireEvent.press(view.getByTestId('oral-exam-submit-hw'));
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     fireEvent.press(view.getByTestId('oral-exam-check-in'));
-    await act(async () => {});
-    expect(write).toHaveBeenCalledTimes(1);
-
-    await act(async () => { rejectWrite(new Error('storage unavailable')); });
     await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    await act(async () => { rejectWrite(new Error('storage unavailable')); });
     expect(write).toHaveBeenLastCalledWith({
       ...emptyOralExamPlayState(), assignmentSubmitted: true, attendanceCheckedIn: true,
     });
