@@ -57,6 +57,14 @@ function reconnect(): never {
   throw new HttpsError('failed-precondition', 'WOW Class 尚未連線或登入已到期，請重新連線學校帳號。');
 }
 
+// Distinguish a school's explicit rejection from a local relink or membership
+// check; only the former may invalidate the exact rejected session.
+class RejectedTronClassSession extends HttpsError {
+  constructor() {
+    super('failed-precondition', 'WOW Class 尚未連線或登入已到期，請重新連線學校帳號。');
+  }
+}
+
 function connecting(): never {
   throw new HttpsError('unavailable', '正在連線玩課雲，請稍候再讀取作業。', {
     code: LMS_CONNECTING_CODE,
@@ -547,7 +555,7 @@ function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonly
 // A 401 can be returned as a per-feed failure rather than a thrown session error.
 // Never cache a partial course as successful when the school rejected authentication.
 function requireAuthorizedSchoolRead(status: number | null): void {
-  if (status === 401) reconnect();
+  if (status === 401) throw new RejectedTronClassSession();
 }
 
 function homeworkOnlySnapshot(snapshot: LmsReadonlySnapshot): LmsReadonlySnapshot {
@@ -672,6 +680,33 @@ export function createTronClassLmsHandler({
           Object.entries(cookies).some(([name, value]) => latestCookies[name] !== value)) reconnect();
       };
 
+      // A successful cached overview must not survive an explicit rejection
+      // of the same school session on a different page or device.
+      const readSchool = async <T>(operation: () => Promise<T>): Promise<T> => {
+        try {
+          return await operation();
+        } catch (error) {
+          if (!(error instanceof RejectedTronClassSession) &&
+            (error instanceof HttpsError ||
+              (classifySchoolReadError(error) !== 'session' && schoolHttpStatus(error) !== 401))) {
+            throw error;
+          }
+          if (sessionVersion && db.runTransaction) {
+            try {
+              await db.runTransaction(async (tx) => {
+                // Never expire a replacement session, even if its ID was reused.
+                await verifyLinkedSession(tx);
+                tx.set(sessionRef, { expiresAt: new Date(now()) }, { merge: true });
+              });
+            } catch {
+              // Do not overwrite a relink or turn a rejected read into success.
+              // Without a committed transaction, cross-request invalidation is unconfirmed.
+            }
+          }
+          throw new RejectedTronClassSession();
+        }
+      };
+
       const cacheRef = db.doc(`${LMS_CACHE_COLLECTION}/${uid}`);
       let extras: Record<string, CachedCourseContents> = {};
       let cachedHomework: LmsReadonlySnapshot | null = null;
@@ -776,30 +811,31 @@ export function createTronClassLmsHandler({
         let courses: CourseRow[] = [];
         let upcomingCoursesError: LmsReadonlySnapshot['upcomingCoursesError'] = null;
         try {
-          courses = publicCourses(await source.fetchCourses(cookies, {
+          courses = publicCourses(await readSchool(() => source.fetchCourses(cookies, {
             ...(typeof session.userId === 'number' ? { userId: session.userId } : {}),
             status: 'ongoing',
-          }));
+          })));
         } catch (error) {
           if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) reconnect();
           throw error;
         }
         try {
-          const upcoming = publicCourses(await source.fetchCourses(cookies, {
+          const upcoming = publicCourses(await readSchool(() => source.fetchCourses(cookies, {
             ...(typeof session.userId === 'number' ? { userId: session.userId } : {}),
             status: 'upcoming',
-          }));
+          })));
           const seen = new Set(courses.map((course) => course.id));
           for (const course of upcoming) {
             if (!seen.has(course.id)) courses.push(course);
           }
         } catch (error) {
           if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) reconnect();
+          if (error instanceof RejectedTronClassSession) throw error;
           upcomingCoursesError = { status: null };
         }
 
         const homeworkResults = courses.length
-          ? await mapPool(courses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course))
+          ? await readSchool(() => mapPool(courses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
           : [];
 
         await verifyLinkedSession();
@@ -833,7 +869,7 @@ export function createTronClassLmsHandler({
       if (courseId) {
         const course = snapshot.courses.find((item) => positiveId(record(item).id) === courseId);
         if (course && (refresh || !extras[String(courseId)])) {
-          const contents = await loadCourseContents(source, cookies, course);
+          const contents = await readSchool(() => loadCourseContents(source, cookies, course));
           fetchedFromSchool = true;
           const fetchedAtMs = now();
           extras[String(courseId)] = {
