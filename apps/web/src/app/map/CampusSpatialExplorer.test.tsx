@@ -4845,7 +4845,7 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
+it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -4858,7 +4858,8 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
   expect(uncovered).toBeTruthy();
   const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', {
     status: 503, headers: { 'Retry-After': '60' },
-  })).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+  }));
+  const referenceResponse = jsonResponse(JSON.stringify({
     schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
     observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
     atomicSnapshot: false, fieldVerified: false,
@@ -4866,13 +4867,19 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     attributionUrl: 'https://www.openstreetmap.org/copyright',
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
     buildings,
-  })));
+  }));
+  let resolveReference: ((response: Response) => void) | undefined;
+  if (reason === 'building-plan-pending') {
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveReference = resolve; }));
+  } else {
+    fetchMock.mockResolvedValueOnce(referenceResponse);
+  }
   vi.stubGlobal('fetch', fetchMock);
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
   try {
     const onSelect = vi.fn();
     const { rerender } = render(<CampusSpatialExplorer school="pu" locations={reason === 'mixed-filter' ? [library, uncovered] : [library]} selected={library} onSelect={onSelect} />);
-    const dialog = await open();
+    let dialog = await open();
     const referenceButton = await within(dialog).findByRole('button', { name: '查看有日期的建築外框參考' });
     const coverage = within(dialog).getByText(new RegExp(`歷史參考涵蓋目前範圍 1 / ${reason === 'mixed-filter' ? 2 : 1} 筆建築候選：${library.name}`));
     expect(referenceButton.getAttribute('aria-describedby')).toBe(coverage.id);
@@ -4882,6 +4889,22 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     expect(retry.hasAttribute('disabled')).toBe(true);
     referenceButton.focus();
     fireEvent.click(referenceButton);
+    if (reason === 'building-plan-pending') {
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const signal = fetchMock.mock.calls[1][1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fireEvent.click(within(dialog).getByRole('button', { name: '平面圖建模預覽' }));
+      const plan = await screen.findByRole('dialog', { name: '平面圖建模預覽' });
+      expect(signal.aborted).toBe(true);
+      await act(async () => { resolveReference!(referenceResponse); });
+      fireEvent.click(within(plan).getByRole('button', { name: '關閉視窗' }));
+      dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      return;
+    }
     expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
     const dismiss = within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' });
     expect(dismiss).toBe(referenceButton);
@@ -4926,6 +4949,15 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
       expect(apple.searchParams.get('daddr')).toBe(`${uncovered.lat},${uncovered.lng}`);
       expect(onSelect).not.toHaveBeenCalled();
+    } else if (reason === 'building-plan') {
+      fireEvent.click(within(dialog).getByRole('button', { name: '平面圖建模預覽' }));
+      const plan = await screen.findByRole('dialog', { name: '平面圖建模預覽' });
+      fireEvent.click(within(plan).getByRole('button', { name: '關閉視窗' }));
+      dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
     } else if (reason === 'manual-dismiss') {
       fireEvent.click(dismiss);
       await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
