@@ -439,8 +439,12 @@ const VERIFIED_PROVIDENCE_CODE_BY_PLACE_ID = new Map<string, string>([
 ]);
 
 function matchesVerifiedCodeRoomSuffix(suffix: string): boolean {
-  return !hasOnlyTwoFloorMarkers(suffix) && !VERIFIED_CODE_FLOOR_ONLY_SUFFIX.test(suffix) &&
-    (VERIFIED_CODE_ROOM_SUFFIX.test(suffix) || VERIFIED_CODE_FLOOR_ROOM_SUFFIX.test(suffix));
+  // Copied timetable codes can use the same separators as building names
+  // (e.g. AK／303). Strip only leading separators before applying the strict
+  // numeric-room grammar; floor-only and multiple-room inputs remain invalid.
+  const normalized = suffix.replace(/^[\s:：,，·#/–—-]+/u, '').trim();
+  return !hasOnlyTwoFloorMarkers(normalized) && !VERIFIED_CODE_FLOOR_ONLY_SUFFIX.test(normalized) &&
+    (VERIFIED_CODE_ROOM_SUFFIX.test(normalized) || VERIFIED_CODE_FLOOR_ROOM_SUFFIX.test(normalized));
 }
 
 function matchesSourcedProvidenceCode(query: string, published: CampusMapPlaceLike | undefined): boolean {
