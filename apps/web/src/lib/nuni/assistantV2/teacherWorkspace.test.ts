@@ -50,6 +50,19 @@ describe('teacher read projection', () => {
     expect(answer).toContain('尚未查核批閱狀態與全班缺交人數');
     expect(answer).not.toContain('7 份待批');
   });
+  it('formats first reviews and resubmissions only for an explicitly bound queue read', () => {
+    const query = { limit: 3, reviewQueue: true as const };
+    const course = { ...read().courses[0], assignments: [], quizzes: [], reviewQueue: { courseId: 'ccd_11111111-1111-4111-8111-111111111111', courseVersion: 1, firstReviewCount: 3, resubmissionCount: 2 } };
+    const result = { ...read(), query, courses: [course] };
+    const answer = formatTeachingRead(parseTeachingResult(result, 'pu', query));
+    expect(answer).toContain('作業首次待批 3 份，回饋後重繳待複閱 2 份');
+    expect(() => parseTeachingResult(result, 'pu')).toThrow();
+    for (const reviewQueue of [undefined, { firstReviewCount: 3 }, { ...course.reviewQueue, studentName: 'private' },
+      { ...course.reviewQueue, firstReviewCount: '3' }, { ...course.reviewQueue, resubmissionCount: -1 }])
+      expect(() => parseTeachingResult({ ...result, courses: [{ ...course, reviewQueue }] }, 'pu', query)).toThrow();
+    expect(() => parseTeachingResult({ ...result, courses: [{ ...course, assignments: read().courses[0].assignments }] }, 'pu', query)).toThrow();
+    expect(() => parseTeachingArguments({ reviewQueue: 'yes' })).toThrow();
+  });
   it.each([
     (value: TeachingRead) => ({ ...value, schoolId: 'foreign' }),
     (value: TeachingRead) => ({ ...value, query: { limit: 2 } }),

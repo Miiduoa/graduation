@@ -2051,8 +2051,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       onKeyDown={(event) => {
                         // Enter confirms a unique visible result; it never chooses
                         // between ambiguous destinations or commits an IME candidate.
-                        if (event.key !== 'Enter' || event.nativeEvent.isComposing ||
-                            event.nativeEvent.keyCode === 229 || event.repeat ||
+                        if (event.key !== 'Enter' || event.defaultPrevented ||
+                            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+                            event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat ||
                             searchTerms.length === 0 || matchingPoints.length !== 1) return;
                         event.preventDefault();
                         selectPlace(matchingPoints[0].id);

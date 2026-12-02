@@ -12,7 +12,7 @@ import {
   type StudySource,
 } from '@/lib/studyTutor';
 import { CourseStudyPassage } from './CourseStudyPassage';
-import { CourseStudyPractice } from './CourseStudyPractice';
+import { CourseStudyPractice } from './CourseStudyPracticeView';
 import { emptyStudyPassage, type StudySessionMemory } from './courseStudySession';
 import { adjacentStudyReview } from './courseStudyReview';
 import { adjacentStudyPassage } from './courseStudyNavigation';

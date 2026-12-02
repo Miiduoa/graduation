@@ -166,11 +166,17 @@ export function CourseReviewSection(props: {
     const rows = await listCourseReviews(schoolId, { lim: 80 });
     if (!isCurrent()) return;
     const firstReview = firstReviewRef.current;
-    if (rows.length > 0 && firstReview && firstReview.ownerDocument.activeElement === firstReview) {
-      writeReviewRef.current?.focus({ preventScroll: true });
+    // The empty-state opener unmounts once reviews exist. Dialog cleanup may
+    // have already consumed the completion request while that button still had
+    // focus, so re-arm before the replacement render.
+    if (rows.length > 0 && firstReview) {
+      restoreReviewFocus();
+      if (firstReview.ownerDocument.activeElement === firstReview) {
+        writeReviewRef.current?.focus({ preventScroll: true });
+      }
     }
     setReviews(rows);
-  }, [schoolId]);
+  }, [restoreReviewFocus, schoolId]);
 
   const clearDeniedData = useCallback(() => setReviews([]), []);
   const { loading, loaded, error, denied, refresh } = useCommunityLoad(

@@ -1,12 +1,14 @@
 /** Pure intent classification shared by the composer, role guidance and readers.
  * Recognizing a request never grants access to its source. */
 /** Whole, unfiltered reads only. Never discard a named course, date, write or negation. */
-export function parseTeachingRead(question: string): { tool: 'get_teaching_overview'; args: { limit?: number } } | null {
+export function parseTeachingRead(question: string): { tool: 'get_teaching_overview'; args: { limit?: number; reviewQueue?: true } } | null {
   if (typeof question !== 'string' || !question.trim() || question.length > 160 ||
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return null;
   let value = question.normalize('NFKC').trim().replace(/[。！？!?]+$/, '').replace(/\s+/g, '');
   value = value.replace(/^(?:(?:麻煩你|麻煩|請問|請|幫我|替我|我想|想|查詢|查看|查一下|看一下|看看|列出|顯示|查|看|核對|目前的|目前))*/, '');
   value = value.replace(/(?:有哪些|有什麼|如何|怎麼樣|資訊|資料)?(?:嗎|呢)?$/, '');
+  if (/^(?:我的|本人(?:的)?|我(?:負責)?授課的)?(?:待批改|待批閱)(?:的)?作業(?:概況|摘要|份數)?$/.test(value))
+    return { tool: 'get_teaching_overview', args: { reviewQueue: true } };
   if (!/^(?:(?:我的|本人|我)(?:授課|教學|負責授課)(?:的)?(?:課程|課務|作業|測驗)?(?:概況|摘要|總覽|狀況|進度)?|(?:教師|老師|授課|教學)(?:工作|課務)?(?:概況|摘要|總覽)|(?:我教|我開)的課(?:程)?(?:概況|摘要|總覽|作業|測驗)?)$/.test(value)) return null;
   return { tool: 'get_teaching_overview', args: {} };
 }
@@ -55,4 +57,12 @@ export function connectedServiceClauses(question: string): string[] {
   if (part.trim()) clauses.push(part.trim());
   if (!clauses.length || clauses.length > 12) return [];
   return clauses;
+}
+
+/** An explicitly scoped club read. The authenticated community API verifies membership. */
+export function parseClubMembershipRead(question: string): { membership: 'joined' | 'moderated'; feed: boolean } | null {
+  if (typeof question !== 'string' || question.length > 100 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return null;
+  const text = question.normalize('NFKC').trim().replace(/\s+/gu, '');
+  const match = /^(?:先)?(?:(?:請|麻煩)(?:你)?)?(?:幫我|替我)?(?:查詢|查看|查一下|看一下|看看|列出|查|看)(我(?:已)?加入的|已加入的|我的|我管理的|我負責管理的)社團((?:的)?(?:最近|近期)?動態)?(?:有哪些|有什麼|嗎|呢)?[。!?！？]*$/u.exec(text);
+  return match ? { membership: match[1].includes('管理') ? 'moderated' : 'joined', feed: Boolean(match[2]) } : null;
 }

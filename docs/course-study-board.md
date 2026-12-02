@@ -1144,10 +1144,10 @@ LaTeX、隱含乘法、多字母函數、中文、缺漏括號或其他不支援
 - `apps/web/src/features/nuni/CourseStudyPanel.tsx`：來源選擇、段落導覽、講解與試答。
 - `apps/web/src/features/nuni/CourseStudyPassage.tsx`：單段講解、追問、筆記、試答與取消。
 - `apps/web/src/features/nuni/CourseStudySteps.tsx`：逐步講解、步驟導覽與個別原文定位。
-- `apps/web/src/features/nuni/CourseStudyPractice.tsx`：逐題複習、原文提示、本人自評與有限輪次摘要。
+- `apps/web/src/features/nuni/CourseStudyPracticeView.tsx`：逐題複習、原文提示、本人自評與有限輪次摘要。
 - `apps/web/src/features/nuni/courseStudyPractice.ts`：題目快照、獨立練習狀態與本輪紀錄匯出。
 - `apps/web/src/features/nuni/courseStudyPracticeCheckpoint.ts`：獨立練習備份的格式、8 MiB 上限、來源／帳號／題目／自評核驗與還原。
-- `apps/web/src/features/nuni/StudyFormula.tsx`：基本公式呈現與完整原文回退。
+- `apps/web/src/features/nuni/StudyFormulaView.tsx`：基本公式呈現與完整原文回退。
 - `apps/web/src/features/nuni/studyFormula.ts`：受限算式語法、運算優先序與解析上限。
 - `apps/web/src/features/nuni/courseStudySession.ts`：會話記憶、各模式的保留上限及追問分支。
 - `apps/web/src/features/nuni/courseStudyReview.ts`：依教材位置循環跳轉使用者標記的待複習段落。

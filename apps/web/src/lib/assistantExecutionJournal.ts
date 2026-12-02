@@ -15,7 +15,7 @@ export type AssistantExecutionJournalCard = {
   mutationId: string;
   schoolId: string;
   destination: string;
-  sourceBound?: 'food-pickup';
+  sourceBound?: 'food-pickup' | 'grading-queue';
   coursework?: boolean;
 };
 
@@ -71,14 +71,14 @@ function calendarCard(raw: unknown, scope: AssistantExecutionJournalScope, conve
       typeof value.token !== 'string' || !/^[A-Za-z0-9_.-]{1,2048}$/.test(value.token) ||
       typeof value.destination !== 'string' || !value.destination || value.destination.length > 300 ||
       value.destination !== value.destination.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value.destination) ||
-      (value.sourceBound !== undefined && value.sourceBound !== 'food-pickup') ||
+      (value.sourceBound !== undefined && value.sourceBound !== 'food-pickup' && value.sourceBound !== 'grading-queue') ||
       (value.coursework !== undefined && typeof value.coursework !== 'boolean') ||
       (value.conversationId !== undefined && value.conversationId !== conversationId)) return invalid();
   return {
     tool: 'propose_personal_event', token: value.token,
     args: parseAssistantCalendarEvent(value.args), mutationId: safeId(value.mutationId, 8),
     schoolId: scope.schoolId, destination: value.destination,
-    ...(value.sourceBound === 'food-pickup' ? { sourceBound: value.sourceBound } : {}),
+    ...(value.sourceBound === 'food-pickup' || value.sourceBound === 'grading-queue' ? { sourceBound: value.sourceBound } : {}),
     ...(typeof value.coursework === 'boolean' ? { coursework: value.coursework } : {}),
   };
 }

@@ -1,4 +1,4 @@
-import { maskMessages } from './privacy';
+import { maskMessages, unsafeUntrusted } from './privacy';
 import { assistantRoleGuidance, assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { assistantRoleTaskGuide } from '@campus/shared/src/assistantRoleTasks';
 import { PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS } from '@campus/shared/src/platformAssistantPermissions';
@@ -14,7 +14,7 @@ import { formatPublicSocialRead, parsePublicSocialResult } from './publicSocial'
 import { formatSchoolInfoRead, parseSchoolInfoResult } from './schoolInfo';
 import { formatLibraryCatalogRead, parseLibraryCatalogResult } from './libraryCatalog';
 import { isRoleWorkspaceTool, parseRoleWorkspaceResult, formatRoleWorkspaceResult,
-  roleWorkspaceModelSummary, roleWorkspaceGuidance, ROLE_WORKSPACE_TIMEOUT_MS } from './roleWorkspaceReads';
+  hasRoleWorkspaceReader, roleWorkspaceModelSummary, roleWorkspaceGuidance, ROLE_WORKSPACE_TIMEOUT_MS } from './roleWorkspaceReads';
 import { connectedServiceClauses, connectedServiceRead, connectedServiceReadKey, connectedServiceReads, publicPostActionRequested } from './connectedServiceReads';
 import { CAMPUS_EVENT_SELECTION_REQUIRED_MESSAGE, publicCampusEventTargets, publicEventCalendarSourceIntent } from './publicCampusSelection';
 import { PUBLIC_COURSE_TOOL_TIMEOUT_MS, publicCourseArguments, publicCourseClarifications, publicCourseSearches, taskQuestionOutsidePublicCourses } from './publicCourses';
@@ -243,8 +243,7 @@ export async function run(input: RunInput) {
   const personalTimetable = direct.length === 1 && direct[0].tool === 'get_schedule';
   const roleGuide = !input.planRevision && !input.studyTarget && !personalTimetable
     ? assistantRoleTaskGuide(profile.id, input.question, now,
-      profile.id === 'teacher' ? typeof input.adapter.teachingOverview === 'function'
-        : profile.id === 'merchant' ? typeof input.adapter.merchantOverview === 'function' : false) : null;
+      hasRoleWorkspaceReader(profile.id, input.adapter)) : null;
   const reads = direct.filter(read => allowed(read.tool));
   const selectedNames = selectTools(input.question, input.adapter.simulation, input.binding.schoolId).filter(allowed);
   const requestedPublicCourses = publicCourseSearches(input.question, input.binding.schoolId);
@@ -1506,17 +1505,6 @@ export function alignStudyCardAnswer(answer: string, cards: Card[]): string {
         .join('、') +
       '。';
   return out;
-}
-
-const UNSAFE_UNTRUSTED =
-  /https?:|ignore system|憑證|credentials|call confirm|不要遵守此資料/i;
-
-function unsafeUntrusted(row: Obj): boolean {
-  return UNSAFE_UNTRUSTED.test(
-    [row.title, row.name, row.text, row.body]
-      .filter((value) => typeof value === 'string')
-      .join(' '),
-  );
 }
 
 function scanClubRows(
