@@ -1,7 +1,9 @@
+import type { AssignmentReviewQueue } from '@campus/shared/src/courseAccessClient';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { canonical, V2Error } from './contracts';
 
-export type TeachingArguments = { limit?: number };
+export type TeachingArguments = { limit?: number; reviewQueue?: true };
+type TeachingQuery = { limit: number; reviewQueue?: true };
 export type TeachingWork = {
   id: string;
   title: string;
@@ -14,6 +16,7 @@ export type TeachingCourse = {
   schoolId: string;
   title: string;
   memberRole: 'owner-teacher';
+  reviewQueue?: AssignmentReviewQueue & { courseId: string; courseVersion: number };
   assignments: TeachingWork[];
   quizzes: TeachingWork[];
   partial: boolean;
@@ -28,7 +31,7 @@ export type TeachingRead = {
   source: 'platform-teaching';
   schoolId: string;
   checkedAt: string;
-  query: { limit: number };
+  query: TeachingQuery;
   status: 'ready' | 'unavailable';
   courses: TeachingCourse[];
   partial: boolean;
@@ -67,12 +70,13 @@ function list(raw: unknown, max: number): unknown[] {
 }
 
 /** Role and school are supplied by authenticated membership, never tool arguments. */
-export function parseTeachingArguments(raw: unknown): { limit: number } {
+export function parseTeachingArguments(raw: unknown): TeachingQuery {
   try {
-    const value = record(raw, ['limit']);
+    const value = record(raw, ['limit', 'reviewQueue']);
+    if (Object.hasOwn(value, 'reviewQueue') && value.reviewQueue !== true) throw new Error('Invalid queue selection');
     const limit = Object.hasOwn(value, 'limit') ? value.limit : 3;
     if (!Number.isInteger(limit) || Number(limit) < 1 || Number(limit) > 3) throw new Error('Invalid limit');
-    return { limit: Number(limit) };
+    return value.reviewQueue === true ? { limit: Number(limit), reviewQueue: true } : { limit: Number(limit) };
   } catch { throw new V2Error(422, 'TEACHING_INVALID_INPUT'); }
 }
 
@@ -127,13 +131,25 @@ export function parseTeachingResult(raw: unknown, schoolId: string, args: unknow
           Number(value.unreadCourseCount) < 0 || Number(value.unreadCourseCount) > 5000)) ||
         (value.unreadCourseCount !== 0 && !value.partial)) throw new Error('Invalid scope');
     const courses = rawCourses.map(rawCourse => {
-      const course = record(rawCourse, ['workspaceId', 'schoolId', 'title', 'memberRole', 'assignments', 'quizzes', 'partial', 'href']);
+      const course = record(rawCourse, ['workspaceId', 'schoolId', 'title', 'memberRole', 'assignments', 'quizzes', 'partial', 'href', ...(query.reviewQueue ? ['reviewQueue'] : [])]);
       const workspaceId = identifier(course.workspaceId, 'cw');
       if (course.schoolId !== schoolId || course.memberRole !== 'owner-teacher' || typeof course.partial !== 'boolean' ||
           course.href !== `/classroom/course/${workspaceId}` || (course.partial && !partialReasons.includes('work-limit')))
         throw new Error('Invalid course scope');
-      return { workspaceId, schoolId, title: cleanText(course.title, 200), memberRole: 'owner-teacher' as const,
-        assignments: work(course.assignments, 'cwa'), quizzes: work(course.quizzes, 'cwq'),
+      const assignments = work(course.assignments, 'cwa');
+      const quizzes = work(course.quizzes, 'cwq');
+      let reviewQueue: TeachingCourse['reviewQueue'];
+      if (query.reviewQueue) {
+        const counts = record(course.reviewQueue, ['firstReviewCount', 'resubmissionCount', 'courseId', 'courseVersion']);
+        const courseId = identifier(counts.courseId, 'ccd');
+        if (!Number.isSafeInteger(counts.courseVersion) || Number(counts.courseVersion) < 1) throw new Error('Invalid course version');
+        for (const count of [counts.firstReviewCount, counts.resubmissionCount])
+          if (!Number.isSafeInteger(count) || Number(count) < 0) throw new Error('Invalid review counts');
+        if (course.partial || assignments.length || quizzes.length) throw new Error('Unexpected activity data in a queue read');
+        reviewQueue = { courseId, courseVersion: Number(counts.courseVersion), firstReviewCount: Number(counts.firstReviewCount), resubmissionCount: Number(counts.resubmissionCount) };
+      }
+      return { ...(reviewQueue ? { reviewQueue } : {}), workspaceId, schoolId, title: cleanText(course.title, 200), memberRole: 'owner-teacher' as const,
+        assignments, quizzes,
         partial: course.partial, href: course.href as string };
     });
     if (new Set(courses.map(course => course.workspaceId)).size !== courses.length ||
@@ -169,6 +185,13 @@ export function formatTeachingRead(read: TeachingRead): string {
   if (read.partial) lines.push('這是部分課務摘要；其他課程、未核對範圍或未展開的作業測驗仍需從課程頁查看。');
   if (!read.courses.length) {
     lines.push('此帳號目前沒有可供本工具讀取的有效負責授課課程。');
+    return lines.join('\n');
+  }
+  if (read.query.reviewQueue) {
+    for (const course of read.courses) {
+      const { firstReviewCount, resubmissionCount } = course.reviewQueue!;
+      lines.push(`【${excerpt(course.title, 55)}】作業首次待批 ${firstReviewCount} 份，回饋後重繳待複閱 ${resubmissionCount} 份。\n${course.href}`);
+    }
     return lines.join('\n');
   }
   lines.push('已交／已答數來自課程摘要，尚未查核批閱狀態與全班缺交人數。');

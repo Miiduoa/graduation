@@ -3,7 +3,7 @@ import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { pickTodayPriority } from '@campus/shared/src/todayPriority';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { validClassDate } from '@campus/shared/src/timetable/classExceptions';
-import { parseAssistantCourseworkTargets } from './assistantCoursework';
+import { assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
 import type { LocalAssistantResult } from './assistantLocalActions';
 
 const taskKey = (task: NuniStudyTask) => JSON.stringify([task.courseId, task.kind, task.id]);
@@ -48,9 +48,12 @@ export function assistantTodayPriority({
   // Only the exact selected, future-due source may open a preparation plan.
   const selected = priority?.todo ? open.filter(task => taskKey(task) === priority.todo?.id) : [];
   const task = selected.length === 1 ? selected[0] : null;
-  const courseworkTargets = task && priority?.todo?.dueAt && priority.todo.dueAt > now.getTime()
-    ? parseAssistantCourseworkTargets([{ workspaceId: task.courseId, taskId: task.id, kind: task.kind,
-        title: task.title, courseTitle: task.courseTitle, dueAt: task.dueAt }])
-    : [];
-  return { kind: 'personal', content: lines.join('\n'), serviceIds: scheduleStatus === 'missing' ? ['import', 'classroom'] : ['timetable', 'classroom'], courseworkTargets };
+  const sourceCoursework = task ? assistantCourseworkSource(task) : undefined;
+  return {
+    kind: 'personal', content: lines.join('\n'),
+    serviceIds: scheduleStatus === 'missing' ? ['import', 'classroom'] : ['timetable', 'classroom'],
+    sourceCoursework,
+    courseworkTargets: sourceCoursework && priority?.todo?.dueAt != null && priority.todo.dueAt > now.getTime()
+      ? parseAssistantCourseworkTargets([{ ...sourceCoursework, dueAt: task?.dueAt }]) : [],
+  };
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -11,7 +11,7 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
-import { TodayTimetablePanel } from '../components/TodayTimetablePanel';
+import { TodayTimetablePanel, type LandingClassCue } from '../components/TodayTimetablePanel';
 import { SchoolPortalImportEntry } from '../components/SchoolPortalImport';
 import { WorkspaceStart } from '../components/WorkspaceStart';
 import {
@@ -63,6 +63,16 @@ export default function LoginLandingScreen() {
   const schoolLoginState = hasSchool ? getSchoolLoginAvailabilityState(school.id) : 'unavailable';
   const checkingSchoolLogin = schoolLoginState === 'unknown' || schoolLoginState === 'loading';
   const platformReady = !!auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
+  const [classCue, setClassCue] = useState<LandingClassCue | null>(null);
+  const session = auth.session;
+  const isSessionCurrent = auth.isSessionCurrent;
+  const openCoursework = useCallback((prompt: string) => {
+    if (session && session.expiresAt > Date.now() && isSessionCurrent(session.platformAccountId, session.context)) {
+      safeNavigate(navigation, 'NuniTimetableAssistant', { prompt });
+    }
+  }, [session, isSessionCurrent, navigation]);
+  const currentClassCue = platformReady && session && session.expiresAt > Date.now() && hasSchool &&
+    classCue?.accountId === session.platformAccountId && classCue.schoolId === school.id ? classCue : null;
   const accountActionLabel = platformReady
     ? '回到我的課程'
     : auth.loading
@@ -280,6 +290,18 @@ export default function LoginLandingScreen() {
                 ? '校園公開資訊免登入。'
                 : '免登入。先選服務，再選擇要瀏覽的學校。'}
           </Text>
+          {currentClassCue ? (
+            <View style={s.classCue}>
+              <Text accessibilityRole="header" style={s.cardHeading}>nuni 課堂提醒</Text>
+              <Text style={s.body}>{currentClassCue.summary}</Text>
+              <Text style={s.note}>依據這個帳號在本機儲存的課表</Text>
+              <Pressable accessibilityRole="button" onPress={currentClassCue.open}
+                accessibilityHint="開啟 nuni 助理並填好問題，送出時會重新核對課表。"
+                style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}>
+                <Text style={s.secondaryActionText}>{currentClassCue.actionLabel}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <WorkspaceStart navigation={navigation}
             scope={JSON.stringify([auth.session?.platformAccountId, auth.session?.context, auth.pendingLogout, auth.error, school.id, selectionReady])}
             assistantRoute={platformReady ? 'NuniTimetableAssistant' : 'AIChat'} />
@@ -437,7 +459,8 @@ export default function LoginLandingScreen() {
           <View style={s.sectionBlock}>
             <TodayTimetablePanel
               assistantAccountId={auth.session?.platformAccountId}
-              onAskCoursework={(prompt) => safeNavigate(navigation, 'NuniTimetableAssistant', { prompt })}
+              onAskCoursework={openCoursework}
+              onLandingCue={setClassCue}
               eventAction={auth.session ? {
                 accountId: auth.session.platformAccountId,
                 expiresAt: auth.session.expiresAt,
@@ -576,6 +599,7 @@ export default function LoginLandingScreen() {
 
 const createStyles = () =>
   StyleSheet.create({
+    classCue: { gap: 6, padding: 14, borderRadius: 10, backgroundColor: theme.colors.accentSoft },
     page: { flex: 1, backgroundColor: theme.colors.bg },
     content: {
       paddingHorizontal: 22,
