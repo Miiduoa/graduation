@@ -1412,7 +1412,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
   const historicalOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceHistoricalOutline(point.id));
   const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
-  const referenceEligible = school === 'pu' && !model.unavailableReason && hasHistoricalOutlineCandidate &&
+  // The plan workspace replaces the campus map. Do not retain or download
+  // optional historical geometry while it is hidden behind that workspace.
+  const referenceEligible = school === 'pu' && !buildingPlanPlace && !model.unavailableReason && hasHistoricalOutlineCandidate &&
     !deferOutlinesForSaveData && footprintStatus === 'unavailable' && referenceWindowOpen;
   const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
   const visibleFootprints = useMemo(() => {
