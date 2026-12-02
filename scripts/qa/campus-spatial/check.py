@@ -875,6 +875,118 @@ async def sourced_building_volumes(page, _requests, _resources):
     }
 
 
+
+def dated_reference_fixture():
+    """Replay only checked-in OSM exports, not fabricated campus coordinates."""
+    identities = {
+        255784268: ("pu-zhugu", "主顧樓"),
+        255784049: ("pu-library", "蓋夏圖書館"),
+        255783833: ("pu-renyuan", "任垣樓"),
+        255783866: ("pu-boduo", "伯鐸樓"),
+        255783884: ("pu-wenxing", "文興樓"),
+        295684731: ("pu-siyuan", "思源樓"),
+    }
+    directory = ROOT / "apps/web/src/app/map/fixtures"
+    buildings = []
+    for filename in ("providence-osm-reference-20261201.json",
+                     "providence-teaching-osm-reference-20261201.json"):
+        data = json.loads((directory / filename).read_text(encoding="utf-8"))
+        assert data["observedDate"] == "2026-12-01"
+        nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+        ways = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
+        for source in data["sources"]:
+            way = ways[source["wayId"]]
+            poi_id, name = identities[way["id"]]
+            assert way["nodes"][0] == way["nodes"][-1]
+            assert way["version"] == source["version"] and way["timestamp"] == source["editedAt"]
+            assert "height" not in way.get("tags", {})
+            buildings.append({
+                "poiId": poi_id, "name": name,
+                "sourceUrl": f"https://www.openstreetmap.org/way/{way['id']}",
+                "outline": [[nodes[n]["lon"], nodes[n]["lat"]] for n in way["nodes"][:-1]],
+                "heightMeters": 12, "heightBasis": "illustrative",
+                "osmVersion": way["version"], "osmEditedAt": way["timestamp"],
+            })
+    assert len(buildings) == len({b["poiId"] for b in buildings}) == 6
+    assert sum(len(b["outline"]) for b in buildings) == 64
+    return {
+        "schoolId": "pu", "source": "OpenStreetMap", "kind": "historical-reference",
+        "observedDate": "2026-12-01", "expiresAt": "2026-12-08T00:00:00.000Z",
+        "atomicSnapshot": False, "fieldVerified": False,
+        "attribution": "© OpenStreetMap contributors",
+        "attributionUrl": "https://www.openstreetmap.org/copyright",
+        "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "buildings": buildings,
+    }
+
+
+async def dated_reference_opt_in(page, _requests, _resources):
+    # Freeze only wall-clock time within the original retention window;
+    # animations, timers, and WebGL remain real. Never extend production expiry.
+    await page.clock.set_fixed_time(datetime(2026, 12, 2, tzinfo=timezone.utc))
+    fixture = dated_reference_fixture()
+    seen = {"live": 0, "reference": 0}
+
+    async def unavailable(route):
+        seen["live"] += 1
+        await route.fulfill(status=503, headers={"Retry-After": "60"},
+                            content_type="application/json", body='{"error":"unavailable"}')
+
+    async def reference(route):
+        seen["reference"] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixture, ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", unavailable)
+    await page.route("**/api/public/providence-footprint-reference", reference)
+    await page.emulate_media(reduced_motion="reduce")
+    await open_explorer(page)
+    await selector_for(page).select_option(LIBRARY["id"])
+    dialog = dialog_for(page)
+    opt_in = dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)
+    await expect(opt_in).to_be_visible()
+    for _ in range(3):
+        await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    before = await canvas_fingerprint(page)
+    assert seen == {"live": 1, "reference": 0}, seen
+    navigation = await assert_navigation(page)
+    await opt_in.focus()
+    await page.keyboard.press("Enter")
+    hide = dialog.get_by_role("button", name="隱藏歷史建築外框參考", exact=True)
+    await expect(hide).to_be_focused()
+    await expect(hide).to_have_attribute("aria-expanded", "true")
+    await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_be_visible()
+    link = dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)
+    await expect(link).to_have_attribute("href", LIBRARY["source"])
+    await expect(dialog.get_by_text("連結指向目前圖徵，可能已變更", exact=False)).to_be_visible()
+    await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
+    assert await assert_navigation(page) == navigation
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    loaded = await canvas_fingerprint(page)
+    assert loaded != before, "Opt-in did not change the actual WebGL pixels"
+    await page.screenshot(path=str(OUT / "dated-reference-visible.png"))
+    await hide.focus()
+    await page.keyboard.press("Enter")
+    await expect(opt_in).to_be_focused()
+    await expect(opt_in).to_have_attribute("aria-expanded", "false")
+    await expect(link).to_have_count(0)
+    await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    assert await assert_navigation(page) == navigation
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    hidden = await canvas_fingerprint(page)
+    assert hidden != loaded, "Hiding the reference did not change actual WebGL pixels"
+    assert seen == {"live": 1, "reference": 1}, seen
+    await page.screenshot(path=str(OUT / "dated-reference-hidden.png"))
+    return {"requests": seen, "source": "six checked-in dated OSM ways, 64 vertices",
+            "illustrativeHeights": True, "navigationUnchanged": True,
+            "keyboardFocusPreserved": True, "canvasChangedOnOptInAndHide": True,
+            "webgl": await assert_webgl(page)}
+
+
 async def official_hall_floors(page, _requests, _resources):
     """Verify public university unit locations on a 320px device without OSM.
 
@@ -1146,6 +1258,7 @@ async def main():
                     ("camera-controls", {"width": 1440, "height": 1000}, camera_controls),
                     ("camera-touch", {"width": 390, "height": 844}, touch_camera),
                     ("sourced-building-volumes", {"width": 390, "height": 844}, sourced_building_volumes),
+                    ("dated-reference-opt-in", {"width": 390, "height": 844}, dated_reference_opt_in),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
