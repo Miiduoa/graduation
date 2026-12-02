@@ -2333,6 +2333,20 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     <small>門牌及樓層依校方公開資料整理，非完整教室清單；請核對最新公告。未查證室內座標、入口、開放時段或通行路線。</small>
                   </div>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-gelun' && (
+                  <div className={styles.officialFloors}>
+                    <strong>格倫樓 · 校方公開門牌參考</strong>
+                    <p>1 樓 102 室：食品營養學系。</p>
+                    <a href="https://fn.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看食品營養學系公布地址
+                    </a>
+                    <p>603 室：觀光事業學系辦公室。</p>
+                    <a href="https://tourism.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看觀光事業學系公布地址
+                    </a>
+                    <small>依校方系所網站公布地址整理，非完整教室清單；603 室樓層未核實。請以校方最新公告為準，未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-wenxing' && (
                   <div className={styles.officialFloors}>
                     <strong>文興樓 · 校方公開樓層資訊</strong>
