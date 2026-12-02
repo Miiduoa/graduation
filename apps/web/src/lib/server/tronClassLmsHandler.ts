@@ -486,6 +486,11 @@ function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonly
     !Array.isArray(row.courses) || !Array.isArray(row.contentsLoadedFor) ||
     !Array.isArray(row.homework) || !Array.isArray(row.announcements) || !Array.isArray(row.materials) ||
     !validCourseErrors(row.courseErrors)) return null;
+  // Legacy top-level feed errors can also record rejected authentication.
+  // Revalidate against the live source instead of returning old homework or
+  // silently clearing a site error in homeworkOnlySnapshot.
+  if (record(row.upcomingCoursesError).status === 401 ||
+    record(row.siteAnnouncementError).status === 401) return null;
   // Decode the compatibility projection before authorizing every homework row
   // and calculating partial-feed TTLs. Unconfirmed submissions are rows too;
   // their synthetic legacy warnings are not source failures.
