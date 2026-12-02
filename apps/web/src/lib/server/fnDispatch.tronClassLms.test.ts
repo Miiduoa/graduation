@@ -168,6 +168,32 @@ it('does not expose hidden, unpublished or cross-course rows from school feeds',
   expect(JSON.stringify(body)).not.toMatch(/hidden-key|hidden\.pdf|外課公告|草稿公告|隱藏公告|被另一來源隱藏的公告/);
 });
 
+it.each([false, true])('excludes hidden duplicate dedicated notices on live and cached reads (hidden first: %s)', async hiddenFirst => {
+  const { request, source } = setup();
+  const visible = { ...LMS_FIXTURE_ANNOUNCEMENT, id: 41001, title: '曾公開的公告' };
+  const hidden = { ...visible, hidden: true };
+  vi.mocked(source.fetchCourseAnnouncements).mockResolvedValueOnce({
+    ok: true,
+    value: [
+      ...(hiddenFirst ? [hidden, visible] : [visible, hidden]),
+      LMS_FIXTURE_ANNOUNCEMENT,
+    ],
+  });
+  const response = await request({ courseId: 10001 });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.announcements).toEqual([
+    expect.objectContaining({ title: '停課通知', source: 'course' }),
+  ]);
+  expect(body.result.courseErrors).toEqual([]);
+  const cached = await request({ courseId: 10001 });
+  expect(cached.status).toBe(200);
+  const cachedBody = await cached.json();
+  expect(cachedBody.result.cache.hit).toBe(true);
+  expect(cachedBody.result.announcements).toEqual(body.result.announcements);
+  expect(source.fetchCourseAnnouncements).toHaveBeenCalledTimes(1);
+});
+
 it('pages homework until total and does not treat a later 500 as an empty course', async () => {
   const { request, source } = setup();
   vi.mocked(source.fetchHomeworkPage)
@@ -1232,7 +1258,7 @@ it('refetches a versionless legacy cache instead of presenting it as a session-b
   expect(store.docs.get(CACHE)?.sessionVersion).toBeDefined();
 });
 
-it.each([undefined, 0, 1, 2, 4, '3'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
+it.each([undefined, 0, 1, 2, 3, 5, '4'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
   const { request, source, store } = setup();
   expect((await request({ courseId: 10001 })).status).toBe(200);
   const cached = store.docs.get(CACHE)!;
@@ -1250,7 +1276,7 @@ it.each([undefined, 0, 1, 2, 4, '3'])('refetches old or unknown projections so p
   expect(body.result.homework).toEqual([]);
   expect(body.result.materials).toEqual([]);
   expect(body.result.announcements).toEqual([]);
-  expect(store.docs.get(CACHE)?.projectionVersion).toBe(3);
+  expect(store.docs.get(CACHE)?.projectionVersion).toBe(4);
 });
 
 it.each([false, true])('corrupt course-error cache is a miss and cannot block manual refresh=%s', async refresh => {
@@ -1644,7 +1670,7 @@ it('does not overwrite a concurrent successful refresh with a retry result', asy
   expect(next.result.courseErrors).toEqual([]);
 });
 
-it.each([undefined, 1, 2])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
+it.each([undefined, 1, 2, 3])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
   const { request, source, store } = setup();
   await request({ courseId: 10001 });
   vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
