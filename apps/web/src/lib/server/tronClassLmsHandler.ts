@@ -655,12 +655,22 @@ export function createTronClassLmsHandler({
       await verifyLinkedSession();
       const retryData = retry.data();
       const cacheVersion = documentVersion(cached);
-      const useRetry = !refresh && cached.exists && cached.data()?.ownerUid === uid && cacheVersion &&
+      const retryMatches = cached.exists && cached.data()?.ownerUid === uid && cacheVersion &&
         retryData?.baseCacheVersion === cacheVersion &&
         retryData?.ownerUid === uid && retryData?.sessionId === linkedId &&
         retryData?.sessionVersion === sessionVersion &&
-        retryData?.projectionVersion === LMS_CACHE_PROJECTION_VERSION && cacheStillFresh(retryData?.expiresAt, now());
-      const cacheData = useRetry ? retryData : cached.data();
+        retryData?.projectionVersion === LMS_CACHE_PROJECTION_VERSION;
+      const useRetry = !refresh && retryMatches && cacheStillFresh(retryData?.expiresAt, now());
+      const retrySnapshot = record(retryData?.snapshot);
+      // A partial refresh is newer evidence than the preserved complete cache.
+      // Once its backoff expires, retry the base feeds instead of silently
+      // resurrecting older homework or course membership for the full TTL.
+      const retryBaseFailed = retryMatches && !useRetry && (
+        retrySnapshot.upcomingCoursesError != null ||
+        (Array.isArray(retrySnapshot.courseErrors) &&
+          retrySnapshot.courseErrors.some(error => record(error).area === 'homework'))
+      );
+      const cacheData = useRetry ? retryData : retryBaseFailed ? undefined : cached.data();
       const saveCache = async (snapshot: LmsReadonlySnapshot) => {
         const preserveExisting = cached.exists && (snapshot.courseErrors.length > 0 ||
           snapshot.upcomingCoursesError != null ||
