@@ -7972,6 +7972,42 @@ it.each([
   expect(within(dialog).queryByRole('link', { name: '查看地點資料來源 ↗' })).toBeNull();
 });
 
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Boduo room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const boduo = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...boduo, name: '伯鐸樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...boduo, lat: boduo.lat + 0.004 } : boduo;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('伯鐸樓 · 校方公開門牌參考'))).toBe(visible);
+  const foreign = dialog.queryByRole('link', { name: '查看外語學院辦公室位置' });
+  const chinese = dialog.queryByRole('link', { name: '查看中文系公布的教室位置' });
+  expect(Boolean(foreign)).toBe(visible);
+  expect(Boolean(chinese)).toBe(visible);
+  for (const label of [
+    '205 室：外語學院辦公室。',
+    '1 樓：127 辦公室、121 階梯教室、122 書法教室、132 多功能教室。',
+    '2 樓：227 多功能專業教室。',
+    '3 樓：331 錄音教室。',
+    '4 樓：433 研究生教室與研討室。',
+  ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  if (visible) {
+    expect(foreign?.getAttribute('href')).toBe('https://foreign.pu.edu.tw/p/412-1016-1153.php');
+    expect(chinese?.getAttribute('href')).toBe('https://c088.pu.edu.tw/p/412-1158-699.php');
+    expect(foreign?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(chinese?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/未查證室內座標、入口、開放時段或通行路線/)).toBeTruthy();
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('withdraws filtered-out Providence volumes and counts only buildings in the current map', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
