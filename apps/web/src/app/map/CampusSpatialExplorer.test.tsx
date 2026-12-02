@@ -4845,7 +4845,7 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
+it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -4880,8 +4880,13 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter'] as cons
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     expect(retry.hasAttribute('disabled')).toBe(true);
+    referenceButton.focus();
     fireEvent.click(referenceButton);
     expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    const dismiss = within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' });
+    expect(dismiss).toBe(referenceButton);
+    expect(document.activeElement).toBe(dismiss);
+    expect(dismiss.getAttribute('aria-expanded')).toBe('true');
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-footprint-reference',
       expect.objectContaining({ redirect: 'error', cache: 'no-store', signal: expect.anything() }));
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
@@ -4921,6 +4926,15 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter'] as cons
       const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
       expect(apple.searchParams.get('daddr')).toBe(`${uncovered.lat},${uncovered.lng}`);
       expect(onSelect).not.toHaveBeenCalled();
+    } else if (reason === 'manual-dismiss') {
+      fireEvent.click(dismiss);
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      const reopenedControl = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+      expect(reopenedControl).toBe(referenceButton);
+      expect(document.activeElement).toBe(reopenedControl);
+      expect(reopenedControl.getAttribute('aria-expanded')).toBe('false');
+      expect(retry.hasAttribute('disabled')).toBe(true);
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
     } else {
       fireEvent(window, new Event('pagehide'));
     }
