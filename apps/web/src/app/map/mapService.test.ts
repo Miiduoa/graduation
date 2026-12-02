@@ -223,6 +223,32 @@ it.each(['國際會議廳', '任垣樓303', 'AK303'])(
   },
 );
 
+// Synthetic room strings exercise copied timetable punctuation, not room locations.
+it.each([
+  ['pu-renyuan', 'AK／３０３'],
+  ['pu-renyuan', 'AK#303'],
+  ['pu-renyuan', 'AK—303'],
+  ['pu-renyuan', 'AK·303'],
+  ['pu-renyuan', 'AK，303'],
+  ['pu-renyuan', 'AK / 3F303'],
+  ['pu-renyuan', 'AK/3樓303'],
+  ['pu-zhugu', 'PH／３０３'],
+])('accepts a separated verified building code %s / %s', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).matches).toEqual([hall]);
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it.each(['AK/3F', 'AK#B1F', 'AK—3樓', 'AK/3F-4F', 'AK/XYZ303',
+  'AK/303/404', 'AK/', 'AK/3F4F', 'PH/3F'])(
+  'does not convert an ambiguous or floor-only separated code into a room: %s', (query) => {
+    expect(resolveCampusClassroom({
+      schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES,
+    }).status).toBe('unmatched');
+  },
+);
+
 const providenceHall = PROVIDENCE_CAMPUS_PLACES.find(({ id }) => id === 'pu-zhugu')!;
 const resolvePH303 = (locations: readonly MapLocation[]) =>
   resolveCampusClassroom({ schoolId: 'pu', query: 'PH303', locations });
