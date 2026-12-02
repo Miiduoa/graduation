@@ -586,9 +586,23 @@
   }
 }
 
+/* Keep the day plan first on compact phones, but spend less of the first
+   screen on whitespace before the assistant. Preserve minimum control sizes
+   and normal text wrapping, including the enlarged-text layout. */
 @media (max-width: 360px) {
+  .screen,
+  .flow {
+    gap: 12px;
+  }
+  .header {
+    padding-block-end: 8px;
+  }
+  .section {
+    padding-block: 4px 8px;
+  }
   .row {
     gap: 12px;
+    padding-block: 10px;
   }
   .time {
     flex-basis: 3.8rem;
