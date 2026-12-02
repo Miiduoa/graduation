@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -166,5 +167,72 @@ test('MCP supports the patched Hono adapter over local JSON and SSE HTTP', { tim
       }
       assert.equal(closed, true);
     });
+  }
+});
+
+test('tar 8 file and stream extraction match the patched node-gyp, Expo CLI, and firebase-tools call sites', async () => {
+  const rootRequire = createRequire(import.meta.url);
+  const tar = rootRequire('tar');
+  assert.equal(rootRequire('tar/package.json').version, '8.0.5');
+  assert.equal(typeof tar.extract, 'function');
+  assert.equal(typeof tar.create, 'function');
+  await assert.rejects(
+    () => tar.extract({ cwd: os.tmpdir() }),
+    /extract needs input or file/,
+    'tar 8 no longer returns a Node stream from extract() without input or file',
+  );
+
+  const expoRequire = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
+  const { extractAsync } = expoRequire('@expo/cli/build/src/utils/tar.js');
+  const { extractNpmTarballAsync } = expoRequire('@expo/cli/build/src/utils/npm.js');
+  const firebaseRequire = createRequire(rootRequire.resolve('firebase-tools/package.json'));
+  firebaseRequire('tar');
+  const nodeGypRequire = createRequire(rootRequire.resolve('node-gyp/package.json'));
+  const nodeGypTar = nodeGypRequire('tar');
+  assert.equal(nodeGypTar, tar);
+
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'tar8-compat-'));
+  try {
+    const source = path.join(directory, 'src');
+    const archive = path.join(directory, 'demo.tgz');
+    await mkdir(source);
+    await writeFile(path.join(source, 'hello.txt'), 'campus-tar8\n');
+    await tar.create(
+      { gzip: true, file: archive, cwd: source, portable: true },
+      ['hello.txt'],
+    );
+
+    const fileOut = path.join(directory, 'file-out');
+    await mkdir(fileOut);
+    await tar.extract({ file: archive, cwd: fileOut });
+    assert.equal(await readFile(path.join(fileOut, 'hello.txt'), 'utf8'), 'campus-tar8\n');
+
+    const expoFileOut = path.join(directory, 'expo-file-out');
+    await mkdir(expoFileOut);
+    await extractAsync(archive, expoFileOut);
+    assert.equal(await readFile(path.join(expoFileOut, 'hello.txt'), 'utf8'), 'campus-tar8\n');
+
+    const hashed = [];
+    const streamOut = path.join(directory, 'stream-out');
+    await mkdir(streamOut);
+    await tar.extract({
+      cwd: streamOut,
+      strip: 0,
+      filter: (entryPath) => entryPath === 'hello.txt',
+      onwarn: (code, message) => hashed.push(`${code}:${message}`),
+      input: createReadStream(archive),
+    });
+    assert.equal(await readFile(path.join(streamOut, 'hello.txt'), 'utf8'), 'campus-tar8\n');
+    assert.deepEqual(hashed, []);
+
+    const expoStreamOut = path.join(directory, 'expo-stream-out');
+    await extractNpmTarballAsync(createReadStream(archive), {
+      cwd: expoStreamOut,
+      strip: 0,
+      name: '',
+    });
+    assert.equal(await readFile(path.join(expoStreamOut, 'hello.txt'), 'utf8'), 'campus-tar8\n');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
