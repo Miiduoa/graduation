@@ -70,6 +70,23 @@ test('authentication retry asserts the replacement fixture before the second sub
   assert.match(flow, /id: tab-Today/);
 });
 
+test('shared student sign-in asserts the fixture password before submit', () => {
+  const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
+  assert.match(helper, /id: maestro-password[\s\S]*text: '\^campus-test-1234\$'/);
+  assert.match(helper, /retryTapIfNoChange: true/);
+  assert.match(helper, /timeout: 90000/);
+  assert.match(helper, /id: tab-Today/);
+  assert.match(helper, /id: maestro-login-error/);
+  assert.doesNotMatch(helper, /optional:/);
+  assert.doesNotMatch(helper, /clearText/);
+});
+
+test('emulator login overlay rechecks school session readiness after the waiter', () => {
+  const harness = readFileSync('apps/mobile/e2e/MaestroApp.tsx', 'utf8');
+  assert.match(harness, /isSchoolSessionReady/);
+  assert.match(harness, /SCHOOL_SESSION_READY_TIMEOUT_MS = 80_000/);
+});
+
 test('announcements flow still requires the public bulletin copy and detail after the campus link', () => {
   const flow = readFileSync('apps/mobile/.maestro/flows/03_announcements.yaml', 'utf8');
   assert.match(flow, /CAMPUS_LINK: campus:\/\/announcements/);
