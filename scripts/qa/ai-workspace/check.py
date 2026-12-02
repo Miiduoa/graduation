@@ -430,11 +430,20 @@ async def run_scenario(browser, origin, config):
             return report
         home_input = page.get_by_role('textbox', name='想完成的事', exact=True)
         await expect(home_input).to_be_visible()
-        box = await home_input.bounding_box()
-        # Large type may increase the header; the input must remain reachable
+        # Large type may increase the header; the composer must remain reachable
         # without horizontal scrolling. Default text has a strict first-screen check.
         if config.get('text') != '200':
-            assert box['y'] + box['height'] <= config['height'], box
+            for control in (home_input, page.get_by_role('button', name='開啟任務', exact=True)):
+                box = await control.bounding_box()
+                assert box and box['height'] >= 44, box
+                assert box['y'] >= 0 and box['y'] + box['height'] <= config['height'], box
+                assert box['x'] >= 0 and box['x'] + box['width'] <= config['width'], box
+                # Bounding boxes alone can pass even when an overlay intercepts taps.
+                assert await control.evaluate('''node => {
+                    const rect = node.getBoundingClientRect();
+                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return hit !== null && node.contains(hit);
+                }'''), box
         report['checks'].append('Actual home composer is available before opening the assistant')
         await inspect_layout(page, report, 'home')
 
