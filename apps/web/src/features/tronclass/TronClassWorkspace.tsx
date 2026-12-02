@@ -186,6 +186,9 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   const lock = useRef(false);
   const connectionRequest = useRef(0);
   const connectController = useRef<AbortController | null>(null);
+  // A rejected transport response does not establish whether the server committed
+  // a replacement. Keep only non-secret form context until status is verified.
+  const connectRecovery = useRef<{ account: string; revision: string | null; message: string } | null>(null);
   const acceptConnection = useCallback((value: TronClassConnection) => {
     const studentKey = verifiedStudentKey(value);
     draftScope.current = studentKey && value.revision ? { studentKey, revision: value.revision } : null;
@@ -209,7 +212,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   useEffect(() => {
     let current = true;
     const request = ++connectionRequest.current;
-    void client.status().then(
+    const controller = new AbortController();
+    void client.status(controller.signal).then(
       (value) => {
         if (!current || request !== connectionRequest.current) return;
         setBusy(false);
@@ -218,21 +222,30 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
           setAwaitingBindingConsent(true);
           setConnection(value);
         } else acceptConnection(value);
+        const recovery = connectRecovery.current;
+        connectRecovery.current = null;
         setEditing(!value.connected);
-        setAccount(value.account ?? '');
+        setAccount(value.account ?? recovery?.account ?? '');
         setError(pause ? 'TronClass 連接已變更。請確認目前的學校帳號，再繼續讀取課程。' :
-          !value.connected && value.account ? 'TronClass 登入已失效，請重新連接後繼續。' : '');
+          recovery && value.connected && value.revision === recovery.revision
+            ? '原有連接仍存在；這次更新未確認，請先核對目前的學校帳號。'
+            : !value.connected && recovery
+              ? recovery.message
+              : !value.connected && value.account ? 'TronClass 登入已失效，請重新連接後繼續。' : '');
         setLoading(false);
       },
       (reason) => {
         if (!current || request !== connectionRequest.current) return;
         setBusy(false);
-        setError(tronClassErrorMessage(reason));
+        setError(connectRecovery.current
+          ? '尚未確認這次連接是否成功。請先重新確認連接，不需要再次輸入密碼。'
+          : tronClassErrorMessage(reason));
         setLoading(false);
       },
     );
     return () => {
       current = false;
+      controller.abort();
     };
   }, [client, epoch, acceptConnection, bindingConsent, owner]);
 
@@ -292,6 +305,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     const controller = new AbortController();
     connectController.current = controller;
     const expectedRevision = connection.revision;
+    const suppliedAccount = account.trim();
     setBusy(true);
     setError('');
     const suppliedPassword = password;
@@ -300,7 +314,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     // Retire old reads, downloads and grants before starting a replacement login.
     setConnection({ ...connection, connected: false });
     try {
-      const value = await client.connect(account.trim(), suppliedPassword, expectedRevision, controller.signal);
+      const value = await client.connect(suppliedAccount, suppliedPassword, expectedRevision, controller.signal);
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current) return;
       acceptConnection(value);
       setAccount(value.account ?? '');
@@ -308,9 +322,19 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       setDisconnecting(false);
     } catch (reason) {
       if (!alive.current || controller.signal.aborted || request !== connectionRequest.current) return;
-      if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED')
+      if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED') {
         reloadStatus(expectedRevision, reason);
-      else setError(tronClassErrorMessage(reason));
+      } else if (reason instanceof TronClassRequestError &&
+        ['TRONCLASS_INVALID_CREDENTIALS', 'TRONCLASS_LOGIN_FAILED', 'TRONCLASS_INVALID_INPUT'].includes(reason.code)) {
+        // Explicit pre-commit rejection: retain the existing reconnect form.
+        setError(tronClassErrorMessage(reason));
+      } else {
+        // Timeout, network failure, malformed success and generic server errors
+        // may follow a committed binding. Never offer another write with its
+        // obsolete CAS revision before reading the authoritative status.
+        connectRecovery.current = { account: suppliedAccount, revision: expectedRevision, message: tronClassErrorMessage(reason) };
+        reloadStatus();
+      }
     } finally {
       // A late response from a canceled attempt must not unlock a newer one.
       if (connectController.current === controller) {
