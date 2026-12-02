@@ -129,6 +129,20 @@ describe('TronClass client response boundary', () => {
   });
 
   it.each([
+    ['courses', courseIndex],
+    ['sync', snapshot],
+  ] as const)('rejects %s when a successful response belongs to a different binding revision', (action, value) => {
+    const expected = 'b'.repeat(32);
+    let failure: unknown;
+    try { parseTronClassResult(action, value, { revision: expected }); }
+    catch (reason) { failure = reason; }
+    expect(failure).toBeInstanceOf(TronClassRequestError);
+    expect(failure).toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED', status: 409, sourceRevision: expected });
+    expect(parseTronClassResult(action, value, { revision: value.revision })).toEqual(value);
+    expect(parseTronClassResult(action, value, {})).toEqual(value);
+  });
+
+  it.each([
     { courses: [...snapshot.courses, ...snapshot.courses] },
     { homework: [...snapshot.homework, ...snapshot.homework] },
     { homework: [{ ...snapshot.homework[0], courseId: 999 }] },
