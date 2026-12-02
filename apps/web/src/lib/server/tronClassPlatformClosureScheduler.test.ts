@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
-const configured = { NEXT_RUNTIME: 'nodejs', TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'true',
+const configured = { TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'true',
   TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:5432/synthetic' };
 const processState = globalThis as typeof globalThis & { __tronClassPlatformClosureScheduler?: unknown };
 afterEach(() => {
@@ -11,14 +11,45 @@ afterEach(() => {
 });
 
 describe('opt-in platform closure scheduler', () => {
-  it.each([{}, { ...configured, NEXT_RUNTIME: 'edge' },
+  it.each([{},
     { ...configured, TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED: 'false' },
     { ...configured, TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL: '' },
-  ])('does not start for an unsupported runtime or missing dedicated configuration: %j', async env => {
+  ])('does not start for missing dedicated configuration: %j', async env => {
     vi.resetModules();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
     const { startTronClassPlatformClosureScheduler } = await import('./tronClassPlatformClosureScheduler');
     expect(startTronClassPlatformClosureScheduler(env, vi.fn())).toBe(false);
+  });
+
+  it('starts from the instrumentation path when process.env.NEXT_RUNTIME is undefined', async () => {
+    vi.useFakeTimers(); vi.resetModules();
+    vi.stubEnv('NEXT_RUNTIME', undefined);
+    vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED', configured.TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED);
+    vi.stubEnv('TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL', configured.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL);
+    expect(process.env.NEXT_RUNTIME).toBeUndefined();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const run = vi.fn().mockResolvedValue(undefined);
+    const { startTronClassPlatformClosureScheduler } = await import('./tronClassPlatformClosureScheduler');
+    expect(startTronClassPlatformClosureScheduler(process.env, run)).toBe(true);
+    expect(info).toHaveBeenCalledWith('TronClass platform closure scheduler started');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts even if a leftover NEXT_RUNTIME=edge value is present on env', async () => {
+    vi.useFakeTimers(); vi.resetModules();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { startTronClassPlatformClosureScheduler } = await import('./tronClassPlatformClosureScheduler');
+    expect(startTronClassPlatformClosureScheduler({ ...configured, NEXT_RUNTIME: 'edge' }, vi.fn())).toBe(true);
+  });
+
+  it('logs a skip reason when the worker is not enabled', async () => {
+    vi.resetModules();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { startTronClassPlatformClosureScheduler } = await import('./tronClassPlatformClosureScheduler');
+    expect(startTronClassPlatformClosureScheduler({}, vi.fn())).toBe(false);
+    expect(info).toHaveBeenCalledWith('TronClass platform closure scheduler skipped: worker is not configured');
   });
 
   it('reports enabled but invalid configuration without exposing the dedicated connection string', async () => {
@@ -51,8 +82,11 @@ describe('opt-in platform closure scheduler', () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const run = vi.fn().mockRejectedValueOnce(new Error('private-account')).mockResolvedValue(undefined);
     const { startTronClassPlatformClosureScheduler, TRONCLASS_CLOSURE_INTERVAL_MS } = await import('./tronClassPlatformClosureScheduler');
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     expect(startTronClassPlatformClosureScheduler(configured, run)).toBe(true);
+    expect(info).toHaveBeenCalledWith('TronClass platform closure scheduler started');
     expect(startTronClassPlatformClosureScheduler(configured, run)).toBe(false);
+    expect(info).toHaveBeenCalledWith('TronClass platform closure scheduler skipped: already started');
     expect(run).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(1);
