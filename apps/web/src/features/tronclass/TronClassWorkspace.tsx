@@ -2,6 +2,14 @@
 
 import Link from 'next/link';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
+import {
+  compareTronClassHomework,
+  tronClassCourseLabel,
+  tronClassCourseMeta,
+  tronClassCourseStatusLabel,
+  tronClassHomeworkState,
+  type TronClassHomeworkState,
+} from '@campus/shared/src/tronClassWorkspacePresentation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -31,32 +39,14 @@ import styles from './tronclass.module.css';
 
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
 const MAX_LOCAL_DRAFTS = 5;
-type HomeworkFilter = 'all' | 'pending' | 'unknown' | 'submitted';
+type HomeworkFilter = 'all' | TronClassHomeworkState;
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
+  { value: 'overdue', label: '已過截止' },
   { value: 'unknown', label: '狀態待確認' },
   { value: 'submitted', label: '已繳交' },
 ];
-
-function homeworkState(item: TronClassHomeworkItem): Exclude<HomeworkFilter, 'all'> {
-  return item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown';
-}
-
-function homeworkDeadline(item: TronClassHomeworkItem): number {
-  const value = item.deadline ? Date.parse(item.deadline) : NaN;
-  return Number.isFinite(value) ? value : Infinity;
-}
-
-function homeworkOrder(left: TronClassHomeworkItem, right: TronClassHomeworkItem): number {
-  // Unknown school status remains visible alongside unfinished work. A missing
-  // deadline sorts last without inventing a due date or submission permission.
-  const completed = Number(left.submitted === true) - Number(right.submitted === true);
-  if (completed) return completed;
-  const leftDeadline = homeworkDeadline(left);
-  const rightDeadline = homeworkDeadline(right);
-  return leftDeadline === rightDeadline ? 0 : leftDeadline < rightDeadline ? -1 : 1;
-}
 
 function verifiedStudentKey(connection: TronClassConnection | null): string | null {
   return connection?.connected && typeof connection.studentKey === 'string' &&
@@ -373,7 +363,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
 
   return (
     <div className={styles.stack}>
-      <section className={styles.panel} aria-labelledby="tronclass-connection-heading">
+      <section className={`${styles.panel} ${styles.connectionPanel}`} aria-labelledby="tronclass-connection-heading">
         <div className={styles.heading}>
           <div>
             <p className={styles.eyebrow}>學校連接</p>
@@ -521,10 +511,6 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         )}
       </section>
       {connection?.connected && connection.revision && !awaitingBindingConsent && (
-        <TronClassAgentAccess key={`agent:${connection.revision}`} client={agentClient}
-          revision={connection.revision} onConnectionChanged={onWorkspaceConnectionChanged} />
-      )}
-      {connection?.connected && connection.revision && !awaitingBindingConsent && (
         <ConnectedWorkspace
           key={connection.revision}
           client={client}
@@ -539,6 +525,13 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
           onDraftChange={(draft, courseId, homeworkId) =>
             retainDraft(connection.revision!, verifiedStudentKey(connection), draft, courseId, homeworkId)}
         />
+      )}
+      {connection?.connected && connection.revision && !awaitingBindingConsent && (
+        <details className={styles.agentSettings}>
+          <summary>AI 助理的課程存取設定</summary>
+          <TronClassAgentAccess key={`agent:${connection.revision}`} client={agentClient}
+            revision={connection.revision} onConnectionChanged={onWorkspaceConnectionChanged} />
+        </details>
       )}
     </div>
   );
@@ -572,6 +565,9 @@ function ConnectedWorkspace({
   const [course, setCourse] = useState('all');
   const [tab, setTab] = useState<'homework' | 'announcements' | 'materials'>('homework');
   const [query, setQuery] = useState('');
+  const [courseQuery, setCourseQuery] = useState('');
+  const [semester, setSemester] = useState('all');
+  const [now, setNow] = useState(Date.now);
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [submissionBusy, setSubmissionBusy] = useState(false);
   const [selected, setSelected] = useState<TronClassHomeworkItem | null>(null);
@@ -583,10 +579,36 @@ function ConnectedWorkspace({
   const acceptedDirectorySequence = useRef(0);
   const syncController = useRef<AbortController | null>(null);
   const indexController = useRef<AbortController | null>(null);
+  const courseHeading = useRef<HTMLHeadingElement | null>(null);
+  const focusCourseHeading = useRef(false);
   const currentConnectionChanged = useRef(onConnectionChanged);
   useEffect(() => {
     currentConnectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
+
+  function retireUnauthorizedRead(reason: unknown) {
+    // A denied directory read also retires a concurrent course request. Neither
+    // the old picker nor a late response may reintroduce private course data.
+    ++generation.current;
+    ++indexGeneration.current;
+    acceptedDirectorySequence.current = ++directorySequence.current;
+    syncController.current?.abort();
+    indexController.current?.abort();
+    setSnapshot(null);
+    setCourseIndex(null);
+    setSelected(null);
+    setSelectedDraft(undefined);
+    setCourse('all');
+    setQuery('');
+    setCourseQuery('');
+    setSemester('all');
+    setHomeworkFilter('all');
+    setTab('homework');
+    setLoading(false);
+    setIndexLoading(false);
+    setIndexError('');
+    setError(tronClassErrorMessage(reason));
+  }
 
   async function sync(scope = course, replace = false) {
     const request = ++generation.current;
@@ -622,7 +644,14 @@ function ConnectedWorkspace({
         ++generation.current;
         setSnapshot(null);
         currentConnectionChanged.current(reason);
-      } else setError(tronClassErrorMessage(reason));
+      } else {
+        if (reason instanceof TronClassRequestError && (reason.status === 401 || reason.status === 403)) {
+          // An unavailable source can retain a dated snapshot. Revoked access
+          // cannot retain private content or a still-actionable editor.
+          retireUnauthorizedRead(reason);
+        }
+        setError(tronClassErrorMessage(reason));
+      }
     } finally {
       if (alive.current && request === generation.current) setLoading(false);
     }
@@ -649,6 +678,8 @@ function ConnectedWorkspace({
       if (reason instanceof TronClassRequestError &&
         ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
         currentConnectionChanged.current(reason);
+      } else if (reason instanceof TronClassRequestError && (reason.status === 401 || reason.status === 403)) {
+        retireUnauthorizedRead(reason);
       } else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(tronClassErrorMessage(reason));
     } finally {
       if (alive.current && request === indexGeneration.current) setIndexLoading(false);
@@ -668,18 +699,40 @@ function ConnectedWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, revision]);
 
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener('focus', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', update);
+    };
+  }, []);
+
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
+  const selectedCourse = courses.find((item) => String(item.id) === course);
+  const showingDirectory = course === 'all' && !snapshot && !loading;
+  const semesters = [...new Set(courses.map((item) => item.semester).filter((value): value is string => !!value))];
+  const directoryCourses = courses.filter((item) =>
+    (semester === 'all' || item.semester === semester) &&
+    `${item.name} ${tronClassCourseMeta(item)}`.toLocaleLowerCase().includes(courseQuery.trim().toLocaleLowerCase()));
+  useLayoutEffect(() => {
+    if (focusCourseHeading.current) {
+      courseHeading.current?.focus();
+      focusCourseHeading.current = false;
+    }
+  }, [course, showingDirectory]);
   const includes = (item: { courseId: number | null; title: string; courseName: string }) =>
     (course === 'all' || String(item.courseId) === course) &&
     `${item.title} ${item.courseName}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase());
   const matchingHomework = snapshot?.homework.filter(includes) ?? [];
-  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, unknown: 0, submitted: 0 };
-  for (const item of matchingHomework) homeworkCounts[homeworkState(item)]++;
+  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0 };
+  for (const item of matchingHomework) homeworkCounts[tronClassHomeworkState(item, now)]++;
   const homework = matchingHomework
-    .filter((item) => homeworkFilter === 'all' || homeworkState(item) === homeworkFilter)
-    .sort(homeworkOrder);
+    .filter((item) => homeworkFilter === 'all' || tronClassHomeworkState(item, now) === homeworkFilter)
+    .sort((left, right) => compareTronClassHomework(left, right, now));
   const announcements = snapshot?.announcements.filter(includes) ?? [];
   const materials = snapshot?.materials.filter(includes) ?? [];
   const count =
@@ -690,8 +743,13 @@ function ConnectedWorkspace({
         : materials.length;
   function selectCourse(value: string) {
     if (submissionBusy) return;
+    focusCourseHeading.current = true;
     setSelected(null);
     setSelectedDraft(undefined);
+    setQuery('');
+    setHomeworkFilter('all');
+    setTab('homework');
+    setNow(Date.now());
     setCourse(value);
     if (value !== 'all') {
       void sync(value, true);
@@ -720,28 +778,45 @@ function ConnectedWorkspace({
 
   return (
     <>
-      <section className={styles.panel}>
+      <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
         <div className={styles.heading}>
           <div>
-            <h2 id="tronclass-courses-heading" tabIndex={-1}>我的課程</h2>
+            <p className={styles.eyebrow}>靜宜大學・玩課雲</p>
+            <h2 ref={courseHeading} id="tronclass-courses-heading" tabIndex={-1}>
+              {course !== 'all' ? selectedCourse?.name ?? '課程內容' : snapshot || loading ? '跨課程作業' : '我的課程'}
+            </h2>
+            {selectedCourse && <p className={styles.courseMeta}>{tronClassCourseMeta(selectedCourse)}</p>}
             <p className={styles.muted}>
               {courseIndex || snapshot
                 ? `${courses.length} 門課程 · 清單更新於 ${tronClassTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}`
                 : indexLoading ? '正在讀取課程清單…' : '尚未取得課程清單。'}
             </p>
+            {snapshot && <p className={styles.sourceStamp}>
+              課務資料讀取於 {tronClassTime(snapshot.fetchedAt)}{snapshot.partial ? ' · 部分資料待確認' : ''}
+            </p>}
           </div>
-          <button className="btn" disabled={indexLoading || submissionBusy} onClick={() => {
-            selectCourse('all');
-            void loadCourseIndex();
-          }}>
-            重新讀取課程清單
-          </button>
+          <div className={styles.directoryActions}>
+            {!showingDirectory && <button className="btn" disabled={submissionBusy} onClick={() => selectCourse('all')}>
+              返回課程清單
+            </button>}
+            <button className={styles.textButton} disabled={indexLoading || submissionBusy} onClick={() => {
+              selectCourse('all');
+              setCourseQuery('');
+              setSemester('all');
+              void loadCourseIndex();
+            }}>
+              重新讀取課程清單
+            </button>
+          </div>
         </div>
         {error && (
           <p className={styles.error} role="alert">
             {error}
           </p>
         )}
+        {error && snapshot && <p className={styles.notice} role="status">
+          這次讀取未完成，以下保留上次取得的資料。請依上方讀取時間核對，或重新讀取。
+        </p>}
         {indexError && <div className={styles.notice}>
           <p role="alert">課程清單：{indexError}</p>
         </div>}
@@ -754,8 +829,8 @@ function ConnectedWorkspace({
         {!indexLoading && courseIndex && !courseIndex.partial && !courses.length && (
           <p className={styles.empty}>玩課雲目前沒有提供課程。</p>
         )}
-        {!snapshot && !loading && course === 'all' && courses.length > 0 && <p className={styles.muted}>
-          選一門課查看作業、公告與教材，或讀取跨課程作業總覽。
+        {showingDirectory && courses.length > 0 && <p className={styles.muted}>
+          先選課程，再查看作業、公告與教材。跨課程作業會另外整理。
         </p>}
         {snapshot?.partial && (
           <div className={styles.notice} role="status">
@@ -803,16 +878,21 @@ function ConnectedWorkspace({
                   disabled={submissionBusy}
                   onChange={(event) => selectCourse(event.target.value)}
                 >
-                  <option value="all">所有課程</option>
+                  <option value="all">課程清單／跨課程作業</option>
                   {courses.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}
+                      {tronClassCourseLabel(item)}
                     </option>
                   ))}
                 </select>
               </label>
               <button className="btn" disabled={loading || submissionBusy} onClick={() => {
-                if (course === 'all') setTab('homework');
+                if (course === 'all') {
+                  setTab('homework');
+                  setCourseQuery('');
+                  setSemester('all');
+                }
+                setNow(Date.now());
                 void sync();
               }}>
                 {course === 'all' ? '讀取跨課程作業' : '重新讀取這門課'}
@@ -822,24 +902,62 @@ function ConnectedWorkspace({
                 <input
                   id="tronclass-search"
                   type="search"
-                  placeholder="作業、公告或教材名稱"
+                  placeholder={tab === 'homework' ? '搜尋作業名稱' : tab === 'announcements' ? '搜尋公告名稱' : '搜尋教材名稱'}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>}
             </div>
+            {showingDirectory && semesters.length > 1 && <p className={styles.sortHint}>
+              跨課程作業總覽包含所有已讀取學期，不受下方課程篩選影響。
+            </p>}
+            {showingDirectory && <div className={styles.directory}>
+              <div className={styles.filters}>
+                <label htmlFor="tronclass-course-search">
+                  尋找課程
+                  <input id="tronclass-course-search" type="search" placeholder="課名、課號或老師"
+                    value={courseQuery} onChange={(event) => setCourseQuery(event.target.value)} />
+                </label>
+                {semesters.length > 1 && <label htmlFor="tronclass-semester">
+                  學期
+                  <select id="tronclass-semester" value={semester} onChange={(event) => setSemester(event.target.value)}>
+                    <option value="all">所有已讀取學期</option>
+                    {semesters.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>}
+              </div>
+              <p className={styles.resultCount} aria-live="polite">{directoryCourses.length} 門符合條件的課程</p>
+              {directoryCourses.length === 0 && <div className={styles.empty}>
+                <p>沒有符合條件的課程。</p>
+                <button className="btn" onClick={() => { setCourseQuery(''); setSemester('all'); }}>清除課程篩選</button>
+              </div>}
+              <ul className={styles.courseDirectory} aria-label="課程清單">
+                {directoryCourses.map((item) => <li key={item.id}>
+                  <button className={styles.courseCard} disabled={submissionBusy}
+                    onClick={() => selectCourse(String(item.id))} aria-label={`開啟 ${tronClassCourseLabel(item)}`}>
+                    <span className={styles.courseCardTop}>
+                      <strong>{item.name}</strong>
+                      {tronClassCourseStatusLabel(item.status) && <span className={styles.state}>{tronClassCourseStatusLabel(item.status)}</span>}
+                    </span>
+                    <span className={styles.courseMeta}>{tronClassCourseMeta(item) || `課程 ${item.id}`}</span>
+                    <span className={styles.courseCardAction}>查看作業、公告與教材 <span aria-hidden="true">→</span></span>
+                  </button>
+                </li>)}
+              </ul>
+            </div>}
             {(course !== 'all' || snapshot) && <div className={styles.tabs} role="group" aria-label="課程資料類型">
-              {(['homework', 'announcements', 'materials'] as const).map((value) => (
+              {(course === 'all' ? ['homework'] as const : ['homework', 'announcements', 'materials'] as const).map((value) => (
                 <button
                   key={value}
                   className={tab === value ? styles.tabActive : ''}
                   aria-pressed={tab === value}
-                  onClick={() => setTab(value)}
+                  onClick={() => { setTab(value); setQuery(''); }}
                 >
                   {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
                 </button>
               ))}
             </div>}
+            {course === 'all' && snapshot && <p className={styles.sortHint}>公告與教材請進入個別課程查看。</p>}
           </>
         )}
         {snapshot && (
@@ -854,7 +972,7 @@ function ConnectedWorkspace({
                   </button>
                 ))}
               </div>
-              <p className={styles.sortHint}>待繳交與狀態待確認優先，按截止時間排列。</p>
+              <p className={styles.sortHint}>待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。</p>
             </>}
             {course === 'all' && tab !== 'homework' ? (
               <p className={styles.empty}>
@@ -892,13 +1010,13 @@ function ConnectedWorkspace({
                         {item.submitted === true
                           ? 'TronClass 已繳交'
                           : item.submitted === false
-                            ? '待繳交'
+                            ? tronClassHomeworkState(item, now) === 'overdue' ? '已過截止・未繳交' : '待繳交'
                             : '狀態待確認'}
                       </span>
                       <button
                         id={`tronclass-homework-${item.courseId}-${item.id}`}
                         className="btn"
-                        disabled={submissionBusy}
+                        disabled={submissionBusy || loading}
                         onClick={() => openHomework(item)}
                       >
                         {item.submitted ? '查看作業' : '準備作業'}

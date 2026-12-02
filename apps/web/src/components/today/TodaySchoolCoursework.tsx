@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import styles from './TodaySchoolCoursework.module.css';
@@ -203,8 +204,21 @@ function ScopedCoursework({ context, onSessionInvalidated }: { context: string; 
 }
 
 function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const nextDeadline = snapshot.homework.reduce((next, item) => {
+      const deadline = item.deadline ? Date.parse(item.deadline) : NaN;
+      return item.submitted !== true && Number.isFinite(deadline) && deadline > now
+        ? Math.min(next, deadline) : next;
+    }, Infinity);
+    if (!Number.isFinite(nextDeadline)) return;
+    // Update at the next deadline, and recheck the clock while a future deadline remains.
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(60_000, Math.max(1, nextDeadline - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [now, snapshot.homework]);
   const incomplete = snapshot.partial || snapshot.errors.length > 0;
-  const pending = snapshot.homework.filter(item => item.submitted === false);
+  const pending = snapshot.homework.filter(item => tronClassHomeworkState(item, now) === 'pending');
+  const overdue = snapshot.homework.filter(item => tronClassHomeworkState(item, now) === 'overdue');
   const unknown = snapshot.homework.filter(item => item.submitted === null);
   const submitted = snapshot.homework.filter(item => item.submitted === true).length;
   return (
@@ -217,21 +231,27 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
           {snapshot.errors.length > 10 && <p>另有 {snapshot.errors.length - 10} 項資料尚未完整讀取。</p>}
         </details>}
       </div>}
-      <HomeworkList title="已確認待交" items={pending} fetchedAt={snapshot.fetchedAt} />
+      <HomeworkList title="已確認待交" items={pending} now={now} />
       {pending.length === 0 && <p className={styles.meta}>{incomplete
         ? '待辦仍需核對，請查看校方原始課程。'
-        : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
+        : overdue.length > 0 ? `另有 ${overdue.length} 份未交作業已過截止，請展開下方清單核對。`
+          : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
       {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟原作業核對。</p>
-        <HomeworkList title="繳交狀態待確認" items={unknown} fetchedAt={snapshot.fetchedAt} /></>}
+        <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
+      {overdue.length > 0 && <details className={styles.overdue}>
+        <summary>已過截止 <span>{overdue.length}</span></summary>
+        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
+        <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
+      </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
       <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
     </div>
   );
 }
 
-function HomeworkList({ title, items, fetchedAt }: { title: string; items: TronClassHomeworkItem[]; fetchedAt: string }) {
+function HomeworkList({ title, items, now }: { title: string; items: TronClassHomeworkItem[]; now: number }) {
   const [expanded, setExpanded] = useState(false);
-  const sorted = [...items].sort((a, b) => (a.deadline ? Date.parse(a.deadline) : Infinity) - (b.deadline ? Date.parse(b.deadline) : Infinity));
+  const sorted = [...items].sort((a, b) => compareTronClassHomework(a, b, now));
   const visible = expanded ? sorted : sorted.slice(0, 4);
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
@@ -241,7 +261,7 @@ function HomeworkList({ title, items, fetchedAt }: { title: string; items: TronC
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
         <span className={styles.meta}>{item.deadline
-          ? `${Date.parse(item.deadline) < Date.parse(fetchedAt) ? '讀取時已逾期 · ' : ''}截止 ${formatDate(item.deadline)}`
+          ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
           : item.deadlineLabel || '截止時間待確認'}</span>
         <span className={styles.link}>查看原作業 ↗</span>
       </a>

@@ -221,8 +221,21 @@ afterEach(() => {
 function actions(name: string) {
   return mockBffRequest.mock.calls.map((call) => call[2]).filter((input) => input.action === name);
 }
+function returnToCourses(view: ReturnType<typeof render>) {
+  const back = view.queryByRole('button', { name: '返回課程清單' });
+  if (back) fireEvent.press(back);
+}
+async function chooseCourse(view: ReturnType<typeof render>, name = '程式設計 · 115-1 · CS101') {
+  returnToCourses(view);
+  fireEvent.press(await view.findByRole('button', { name }));
+}
 async function loadOverview(view: ReturnType<typeof render>) {
-  fireEvent.press(await view.findByRole('button', { name: '顯示全部課程作業' }));
+  const refresh = view.queryByRole('button', { name: '重新讀取跨課程作業' });
+  if (refresh) fireEvent.press(refresh);
+  else {
+    returnToCourses(view);
+    fireEvent.press(await view.findByRole('button', { name: '顯示全部課程作業' }));
+  }
 }
 async function selectAssignment(view: ReturnType<typeof render>) {
   await loadOverview(view);
@@ -324,10 +337,12 @@ it('filters school submission states and orders unfinished work by deadline with
   const visibleTitles = () => view.getAllByRole('button')
     .map((button) => button.props.accessibilityLabel as string)
     .filter((label) => items.some((item) => item.title === label));
-  expect(visibleTitles()).toEqual(['狀態尚未取得的報告', '近期報告', '資料庫練習', '未提供期限的作業', '已完成報告']);
-  fireEvent.press(view.getByRole('button', { name: '待繳交，3 份' }));
-  expect(view.getByRole('button', { name: '待繳交，3 份' })).toHaveAccessibilityState({ selected: true });
-  expect(visibleTitles()).toEqual(['近期報告', '資料庫練習', '未提供期限的作業']);
+  expect(visibleTitles()).toEqual(['資料庫練習', '未提供期限的作業', '狀態尚未取得的報告', '近期報告', '已完成報告']);
+  fireEvent.press(view.getByRole('button', { name: '待繳交，2 份' }));
+  expect(view.getByRole('button', { name: '待繳交，2 份' })).toHaveAccessibilityState({ selected: true });
+  expect(visibleTitles()).toEqual(['資料庫練習', '未提供期限的作業']);
+  fireEvent.press(view.getByRole('button', { name: '已過截止，1 份' }));
+  expect(visibleTitles()).toEqual(['近期報告']);
   fireEvent.press(view.getByRole('button', { name: '狀態待確認，1 份' }));
   expect(visibleTitles()).toEqual(['狀態尚未取得的報告']);
   fireEvent.press(view.getByRole('button', { name: '已繳交，1 份' }));
@@ -364,7 +379,7 @@ it.each(['confirmed', 'submitted'] as const)(
     expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
     // The school's next explicit read can report a changed/returned state.
     await loadOverview(view);
-    await view.findByRole('button', { name: '待繳交，1 份' });
+    await view.findByRole('button', { name: '已過截止，1 份' });
     expect(view.getByRole('button', { name: '已繳交，0 份' })).toBeTruthy();
     expect(actions('submit')).toHaveLength(1);
   },
@@ -398,7 +413,7 @@ it.each(['submit', 'reconcile'] as const)(
     await waitFor(() => expect(view.getByRole('button', { name: '返回作業清單' })).not.toBeDisabled());
     fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
     expect(view.getByRole('button', { name: '已繳交，0 份' })).toBeTruthy();
-    expect(view.getByRole('button', { name: '待繳交，1 份' })).toBeTruthy();
+    expect(view.getByRole('button', { name: '已過截止，1 份' })).toBeTruthy();
     expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(input.operationId);
   },
 );
@@ -421,15 +436,128 @@ it.each(['platform', 'firebase'] as const)('identifies the account that will own
 
 it('opens and refreshes only the course list until the student requests an assignment overview', async () => {
   const view = render(<TronClassWorkspaceScreen />);
-  await view.findByRole('button', { name: '程式設計' });
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
   expect(mockBffRequest.mock.calls.map((call) => call[2].action)).toEqual(['status', 'courses']);
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
-  await view.findByRole('button', { name: '程式設計' });
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
   expect(mockBffRequest.mock.calls.map((call) => call[2].action)).toEqual(['status', 'courses', 'status', 'courses']);
   await loadOverview(view);
   await view.findByRole('button', { name: homework.title });
   expect(actions('sync')).toEqual([{ action: 'sync', revision }]);
+});
+
+it('distinguishes same-name courses by source semester and shows only the selected course workspace', async () => {
+  const oldCourse = { ...snapshot.courses[0], id: 11, semester: '114-1', status: 'completed' };
+  mockSnapshot = { ...snapshot, courses: [...snapshot.courses, oldCourse] };
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync' && input.courseId === 11
+    ? Promise.resolve({ ...mockSnapshot, homework: [{ ...homework, courseId: 11, title: '前一學期的作業' }] })
+    : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.getByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('搜尋課程'), '114-1');
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '程式設計 · 114-1 · CS101' }));
+  await view.findByRole('button', { name: '前一學期的作業' });
+  expect(view.queryByLabelText('搜尋課程')).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeNull();
+  expect(view.getByText('114-1 · CS101 · 王老師 · 已結束')).toBeTruthy();
+  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 11 }]);
+  returnToCourses(view);
+  expect(view.getByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '前一學期的作業' })).toBeNull();
+});
+
+it('resets homework search and status filters when the student changes courses', async () => {
+  mockSnapshot = { ...snapshot, courses: [...snapshot.courses, { ...snapshot.courses[0], id: 11, name: '資料庫' }],
+    homework: [{ ...homework, submitted: true }] };
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync' && input.courseId === 11
+    ? Promise.resolve({ ...mockSnapshot, homework: [{ ...homework, courseId: 11, courseName: '資料庫', title: '資料庫新作業' }] })
+    : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  fireEvent.press(view.getByRole('button', { name: '已繳交，1 份' }));
+  fireEvent.changeText(view.getByLabelText('搜尋作業'), '期中');
+  await chooseCourse(view, '資料庫 · 115-1 · CS101');
+  await view.findByRole('button', { name: '資料庫新作業' });
+  expect(view.getByLabelText('搜尋作業').props.value).toBe('');
+  expect(view.getByRole('button', { name: '全部作業，1 份' })).toHaveAccessibilityState({ selected: true });
+});
+
+it('does not reopen a course when its response arrives after returning to the directory', async () => {
+  let finish!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync'
+    ? new Promise((resolve) => { finish = resolve; }) : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  expect(view.getByLabelText('正在讀取所選課程')).toBeTruthy();
+  returnToCourses(view);
+  await act(async () => finish(snapshot));
+  expect(view.getByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.queryByRole('button', { name: '返回課程清單' })).toBeNull();
+});
+
+it.each(['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'])(
+  'clears private course content and stale choices when a same-course refresh returns %s', async (code) => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await chooseCourse(view);
+    await view.findByRole('button', { name: homework.title });
+    mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync'
+      ? Promise.reject(new NuniError(code.endsWith('NOT_FOUND') ? 404 : 403, code))
+      : defaultRequest(path, context, input));
+    fireEvent.press(view.getByRole('button', { name: '重新讀取這門課' }));
+    await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+    expect(actions('status')).toHaveLength(1);
+  },
+);
+
+it.each([
+  ['courses', 401], ['courses', 403], ['sync', 401], ['sync', 403],
+] as const)('retires both reads after %s fails with %s so a late response cannot restore private data', async (failed, status) => {
+  let rejectIndex!: (error: unknown) => void;
+  let finishIndex!: (value: unknown) => void;
+  let rejectSync!: (error: unknown) => void;
+  let finishSync!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') return new Promise((resolve, reject) => { finishIndex = resolve; rejectIndex = reject; });
+    if (input.action === 'sync') return new Promise((resolve, reject) => { finishSync = resolve; rejectSync = reject; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await act(async () => (failed === 'courses' ? rejectIndex : rejectSync)(new NuniError(status,
+    status === 401 ? 'SESSION_EXPIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+  await act(async () => {
+    if (failed === 'courses') finishSync(snapshot);
+    else finishIndex({ kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
+      courses: snapshot.courses, errors: [], partial: false });
+  });
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  expect(view.queryByRole('button', { name: '返回課程清單' })).toBeNull();
+});
+
+it('closes an open editor when a concurrent directory read loses permission', async () => {
+  let rejectIndex!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'courses'
+    ? new Promise((_resolve, reject) => { rejectIndex = reject; }) : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  await openAssignment(view);
+  fireEvent.changeText(view.getByLabelText('作業內容'), '保留在本頁的草稿');
+  await act(async () => rejectIndex(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByText(homework.description)).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.getByText('本頁草稿等待恢復')).toBeTruthy();
 });
 
 it('loads courses, distinguishes unknown submitted state and permits a read-only local preview without writes', async () => {
@@ -850,7 +978,7 @@ it('aborts native login, verifies the binding before retry, and ignores the old 
   mockConnection = { ...connection };
   await act(async () => finishSecond(connection));
   expect(await view.findByText('已連接 同學 A')).toBeTruthy();
-  await view.findByRole('button', { name: '程式設計' });
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
   expect(actions('courses')).toEqual([{ action: 'courses', revision }]);
   expect(actions('sync')).toHaveLength(0);
 });
@@ -1129,7 +1257,8 @@ it('requests the selected course explicitly and downloads its authorized materia
       : defaultRequest(path, context, input),
   );
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
   expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
@@ -1151,7 +1280,8 @@ it('does not expose a revoked material download even when its source URL is pres
       : defaultRequest(path, context, input),
   );
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   await view.findByText('講義.pdf（校方未開放下載）');
   expect(view.queryByRole('button', { name: '下載並分享：講義.pdf' })).toBeNull();
   expect(mockDownload).not.toHaveBeenCalled();
@@ -1174,9 +1304,9 @@ it('keeps the latest selected course when an earlier course read finishes later'
     return defaultRequest(path, context, input);
   });
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '資料庫' }));
+  await chooseCourse(view, '資料庫 · 115-1 · CS101');
   await view.findByRole('button', { name: '資料庫作業' });
   await act(async () => {
     resolveFirst({ ...snapshot, courses });
@@ -1197,8 +1327,9 @@ it('retries a partial course read with the same explicit course ID', async () =>
     return defaultRequest(path, context, input);
   });
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
   fireEvent.press(await view.findByRole('button', { name: '重試讀取課務' }));
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   await view.findByRole('button', { name: '下載並分享：講義.pdf' });
   expect(actions('sync').map((input) => input.courseId)).toEqual([10, 10]);
   expect(view.queryByText('部分資料尚未讀取完成')).toBeNull();
@@ -1213,7 +1344,8 @@ it('discards a delayed download when the owner changes before any native share i
       }),
   );
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   mockAuth = { ...mockAuth, session: { platformAccountId: accountB, context: 'context-b' } };
   mockConnection = { ...disconnected };
@@ -1238,7 +1370,8 @@ it('does not share downloaded bytes after the school session expires while the n
       }),
   );
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await waitFor(() => expect(mockSharingAvailable).toHaveBeenCalledTimes(1));
   jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:02.000Z'));
@@ -1253,7 +1386,8 @@ it('refuses an already expired binding before dispatching a material download', 
   mockSnapshot = { ...snapshot, materials: [material] };
   mockConnection = { ...connection, expiresAt: '2026-11-18T09:59:59.000Z' };
   const view = render(<TronClassWorkspaceScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await view.findByText('TronClass 登入已到期，請重新連接。');
   expect(mockDownload).not.toHaveBeenCalled();
@@ -1262,7 +1396,7 @@ it('purges abandoned attachment copies when a verified owner merely opens the wo
   directories.add('file:///cache/nuni-tronclass-abandoned');
   fileBytes.set('file:///cache/nuni-tronclass-abandoned/old.draft', new Uint8Array([1]));
   const view = render(<TronClassWorkspaceScreen />);
-  await view.findByRole('button', { name: '程式設計' });
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
   expect(actions('sync')).toHaveLength(0);
   expect(fileBytes.has('file:///cache/nuni-tronclass-abandoned/old.draft')).toBe(false);
   expect(mockDocument).not.toHaveBeenCalled();
@@ -1376,7 +1510,7 @@ it('allows a single-course read from the directory before the full coursework re
   });
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
-  fireEvent.press(await view.findByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
   await view.findByRole('button', { name: '單課先讀到的作業' });
   await act(async () => resolveFull({ ...snapshot, homework: [{ ...homework, title: '晚到的全量結果' }] }));
   expect(view.queryByRole('button', { name: '晚到的全量結果' })).toBeNull();
@@ -1390,7 +1524,7 @@ it('keeps the course picker after the first full sync fails without reporting an
   await loadOverview(view);
   await view.findByRole('button', { name: '重試讀取課務' });
   expect(view.queryByText('目前沒有符合條件的作業。')).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '程式設計' }));
+  await chooseCourse(view);
   await view.findByRole('button', { name: homework.title });
   expect(actions('sync').map((value) => value.courseId)).toEqual([undefined, 10]);
 });
@@ -1404,16 +1538,20 @@ it('refreshes changed course choices from a newer sync without letting a late in
     ? oldIndex : defaultRequest(path, context, input));
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
-  await view.findByRole('button', { name: '即將移除的課程' });
+  await view.findByRole('button', { name: homework.title });
+  returnToCourses(view);
+  await view.findByRole('button', { name: '即將移除的課程 · 115-1 · CS101' });
   mockSnapshot = { ...snapshot, courses: [snapshot.courses[0], { ...snapshot.courses[0], id: 12, name: '新增課程' }] };
-  fireEvent.press(view.getByRole('button', { name: '程式設計' }));
-  await view.findByRole('button', { name: '新增課程' });
-  expect(view.queryByRole('button', { name: '即將移除的課程' })).toBeNull();
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  returnToCourses(view);
+  await view.findByRole('button', { name: '新增課程 · 115-1 · CS101' });
+  expect(view.queryByRole('button', { name: '即將移除的課程 · 115-1 · CS101' })).toBeNull();
   await act(async () => resolveIndex({ kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
     courses: initialSnapshot.courses.map((course) => ({ ...course, href: `https://tronclass.pu.edu.tw/course/${course.id}/content` })),
     errors: [], partial: false }));
-  expect(view.getByRole('button', { name: '新增課程' })).toBeTruthy();
-  expect(view.queryByRole('button', { name: '即將移除的課程' })).toBeNull();
+  expect(view.getByRole('button', { name: '新增課程 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '即將移除的課程 · 115-1 · CS101' })).toBeNull();
 });
 
 it('rejects a file selection in a second draft without deleting the first draft attachment', async () => {
@@ -1483,7 +1621,8 @@ it.each([
     await view.findByRole('button', { name: homework.title });
     if (stage === 'retry sync') refreshStarted = true;
     else rebind();
-    fireEvent.press(view.getByRole('button', { name: stage === 'course sync' ? '程式設計' : '顯示全部課程作業' }));
+    if (stage === 'course sync') await chooseCourse(view);
+    else await loadOverview(view);
   }
 
   if (stage === 'prepare') {
@@ -1496,7 +1635,7 @@ it.each([
     await view.findByRole('button', { name: homework.title });
     rebind();
     if (stage !== 'new context before detection') {
-      fireEvent.press(view.getByRole('button', { name: '程式設計' }));
+      await chooseCourse(view);
       await view.findByText('TronClass 連接已變更，請重新讀取狀態。');
     }
     mockAuth = { ...mockAuth, loading: true };
@@ -1508,7 +1647,7 @@ it.each([
     await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
   } else await view.findByText('TronClass 連接已變更，請重新讀取狀態。');
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-  expect(view.queryByRole('button', { name: '程式設計' })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
   expect(view.queryByRole('button', { name: '新帳號的私人作業' })).toBeNull();
   // The next status would return connected B, but Mobile waits for a new action.
   expect(actions('status')).toHaveLength(remounts ? 2 : 1);
@@ -1527,7 +1666,7 @@ it.each([
     expect(schoolReads).not.toHaveBeenCalledWith(replacementRevision);
   }
   fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
-  await view.findByRole('button', { name: '程式設計' });
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
   expect(actions('sync').some(input => input.revision === replacementRevision)).toBe(false);
   await loadOverview(view);
   await view.findByRole('button', { name: '新帳號的私人作業' });

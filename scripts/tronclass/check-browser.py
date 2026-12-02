@@ -12,6 +12,7 @@ import socket
 import subprocess
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -38,6 +39,15 @@ HOMEWORK = [dict(id=51, courseId=12, courseName=COURSES[0]['name'], title='期�
             dict(id=52, courseId=13, courseName=COURSES[1]['name'], title='資料庫正規化練習',
                  deadline=None, deadlineLabel='未提供截止時間', submitted=False, description='合成作業',
                  href='https://tronclass.pu.edu.tw/course/13/learning-activity#/52')]
+CLARITY_COURSES = [dict(COURSES[0], name='資料庫系統', code='DB101', semester='115-1'),
+                   dict(COURSES[1], code='DB201', semester='114-2')]
+CLARITY_HOMEWORK = [
+    dict(HOMEWORK[0], courseName='資料庫系統', title='近期作業：資料庫設計', deadline='2026-11-19T15:59:00.000Z'),
+    dict(HOMEWORK[0], id=54, courseName='資料庫系統', title='先前未交作業', deadline='2026-11-17T15:59:00.000Z'),
+    dict(HOMEWORK[0], id=55, courseName='資料庫系統', title='狀態尚待確認作業', deadline='2026-11-16T15:59:00.000Z', submitted=None),
+    dict(HOMEWORK[0], id=56, courseName='資料庫系統', title='已繳交的舊作業', deadline='2026-11-15T15:59:00.000Z', submitted=True),
+    dict(HOMEWORK[1], title='前一學期作業'),
+]
 
 
 class Fixture:
@@ -51,6 +61,35 @@ class Fixture:
         self.last_operation = None
         self.first_overview = True
         self.session_reads = []
+        self.courses = CLARITY_COURSES if mode == 'clarity' else COURSES
+        self.homework = CLARITY_HOMEWORK if mode == 'clarity' else HOMEWORK
+        self.read_plans = {'courses': [], 'sync': []}
+        self.pending_reads = {}
+        self.read_started = {}
+        self.read_outcomes = []
+
+    def plan_read(self, action, *, tag=None, status=200):
+        assert action in self.read_plans
+        self.read_plans[action].append(dict(tag=tag, status=status))
+        if tag:
+            assert tag not in self.read_started
+            self.read_started[tag] = asyncio.Event()
+
+    async def wait_for_read(self, tag):
+        await asyncio.wait_for(self.read_started[tag].wait(), timeout=10)
+
+    async def release_read(self, tag):
+        route, result, status, action = self.pending_reads.pop(tag)
+        await self.respond_read(route, result, status)
+        self.read_outcomes.append(dict(action=action, tag=tag, status=status, released=True))
+
+    async def respond_read(self, route, result, status):
+        if status != 200:
+            await route.fulfill(status=status, json=dict(
+                error='SIGN_IN_REQUIRED' if status == 401 else 'TRONCLASS_COURSE_ACCESS_DENIED',
+                message=f'合成驗收：{status} 課務權限已失效。'))
+        else:
+            await route.fulfill(json=result)
 
     async def handle(self, route):
         req = route.request
@@ -95,7 +134,7 @@ class Fixture:
                 result = EMPTY
             elif action == 'courses':
                 result = dict(kind='course-index', revision=REVISION, fetchedAt=STAMP,
-                    courses=COURSES, errors=[], partial=False)
+                    courses=self.courses, errors=[], partial=False)
             elif action == 'sync':
                 course = body.get('courseId')
                 if self.mode == 'blocked' and course is None and self.first_overview:
@@ -103,18 +142,18 @@ class Fixture:
                     await route.fulfill(status=504, json=dict(error='TRONCLASS_SOURCE_TIMEOUT',
                         message='全部課程同步逾時，請選一門課程重試。'))
                     return
-                result = dict(revision=REVISION, fetchedAt=STAMP, courses=COURSES,
-                    homework=[row for row in HOMEWORK if course is None or row['courseId'] == course],
-                    announcements=[] if course != 12 else [dict(id=61, courseId=12, courseName=COURSES[0]['name'],
+                result = dict(revision=REVISION, fetchedAt=STAMP, courses=self.courses,
+                    homework=[row for row in self.homework if course is None or row['courseId'] == course],
+                    announcements=[] if course != 12 else [dict(id=61, courseId=12, courseName=self.courses[0]['name'],
                         title='專題進度說明', content='請在下次課堂分享實作進度。合成公告。', publishedAt=STAMP,
                         source='tronclass', href='https://tronclass.pu.edu.tw/course/12')],
-                    materials=[] if course != 12 else [dict(id=71, courseId=12, courseName=COURSES[0]['name'],
+                    materials=[] if course != 12 else [dict(id=71, courseId=12, courseName=self.courses[0]['name'],
                         title='專題報告範本', type='material', href='https://tronclass.pu.edu.tw/course/12/learning-activity#/71',
                         files=[dict(name='synthetic-material.pdf', allowDownload=True,
                             downloadHref='https://tronclass.pu.edu.tw/api/uploads/301/blob')])],
                     errors=[], partial=False)
             elif action == 'prepare':
-                row = next(item for item in HOMEWORK if item['id'] == body['homeworkId'])
+                row = next(item for item in self.homework if item['id'] == body['homeworkId'])
                 result = dict(source='tronclass', schoolId='pu', courseId=row['courseId'], homeworkId=row['id'],
                     revision=REVISION, title=row['title'], description=row['description'], deadline=row['deadline'],
                     canSubmit=self.mode == 'flow', blockedReason=None if self.mode == 'flow' else '此學校目前尚未開放在 nuni 繳交，請使用 TronClass 作業頁。',
@@ -133,6 +172,15 @@ class Fixture:
                 self.unhandled.append(url.path + ':' + str(action))
                 await route.fulfill(status=501, json={'error': 'UNHANDLED_SYNTHETIC_REQUEST'})
                 return
+            if action in self.read_plans and self.read_plans[action]:
+                plan = self.read_plans[action].pop(0)
+                if plan['tag']:
+                    self.pending_reads[plan['tag']] = (route, result, plan['status'], action)
+                    self.read_started[plan['tag']].set()
+                else:
+                    await self.respond_read(route, result, plan['status'])
+                    self.read_outcomes.append(dict(action=action, status=plan['status'], released=True))
+                return
             await route.fulfill(json=result)
         elif url.path.startswith('/api/') or url.path.startswith('/auth/'):
             # Ancillary site chrome is isolated from real services as well.
@@ -146,6 +194,7 @@ async def capture(page, name, report, theme):
     metrics = await page.evaluate('''() => ({
         width:innerWidth, scrollWidth:document.documentElement.scrollWidth,
         theme:document.documentElement.getAttribute('data-theme'),
+        rootFontSize:parseFloat(getComputedStyle(document.documentElement).fontSize),
         horizontalOverflow:document.documentElement.scrollWidth > innerWidth + 1,
         overflowingElements:[...document.querySelectorAll('main input,main textarea,main button,main select,main article')]
           .filter(e=>{const b=e.getBoundingClientRect(); return b.width>0 && (b.left < -1 || b.right > innerWidth+1)})
@@ -196,13 +245,149 @@ async def expect_recovered_draft(page, prefix, report):
         raise
 
 
+async def expect_cleared_coursework(page, status):
+    await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。', exact=True)).to_be_visible()
+    await expect(page.locator('#tronclass-course')).to_have_count(0)
+    await expect(page.get_by_role('list', name='課程清單', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('list', name='作業清單', exact=True)).to_have_count(0)
+    await expect(page.get_by_label('作業內容', exact=True)).to_have_count(0)
+    await expect(page.locator('#tronclass-homework-12-51')).to_have_count(0)
+
+
+async def run_clarity_scenario(browser, origin, report, width, theme, status, denied_action):
+    prefix = f'{width}-{theme}-text200-clarity'
+    context = await browser.new_context(viewport=dict(width=width, height=740),
+        color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+    await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
+    fixture = Fixture('clarity', origin)
+    await context.route('**/*', fixture.handle)
+    page = await context.new_page()
+    await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+    page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+    page.on('console', lambda message: report['consoleErrors'].append(message.text)
+        if message.type == 'error' else None)
+    report['activeScenario'] = dict(name=prefix, actions=fixture.actions,
+        sessionReads=fixture.session_reads, readOutcomes=fixture.read_outcomes, unhandled=fixture.unhandled)
+    await page.goto(origin+'/tronclass', wait_until='networkidle')
+    # This exercises 200% root text, not a smaller viewport pretending to be zoom.
+    await page.add_style_tag(content='html { font-size: 200% !important; }')
+    await expect(page.locator('html')).to_have_css('font-size', '32px')
+    await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_visible()
+    directory = page.get_by_role('list', name='課程清單', exact=True)
+    current = page.get_by_role('button', name='開啟 資料庫系統 · 115-1 · DB101', exact=True)
+    earlier = page.get_by_role('button', name='開啟 資料庫系統 · 114-2 · DB201', exact=True)
+    await expect(directory.get_by_role('button')).to_have_count(2)
+    await expect(current).to_contain_text('115-1 · DB101 · 合成教師')
+    await expect(earlier).to_contain_text('114-2 · DB201 · 合成教師')
+    await expect(page.locator('#tronclass-course option[value="12"]')).to_have_text('資料庫系統 · 115-1 · DB101')
+    await expect(page.locator('#tronclass-course option[value="13"]')).to_have_text('資料庫系統 · 114-2 · DB201')
+    assert not any(item['action'] == 'sync' for item in fixture.actions), fixture.actions
+    await capture(page, prefix+'-directory', report, theme)
+
+    await page.get_by_label('學期', exact=True).select_option('114-2')
+    await expect(directory.get_by_role('button')).to_have_count(1)
+    await expect(earlier).to_be_visible()
+    await expect(current).to_have_count(0)
+    await page.get_by_label('學期', exact=True).select_option('all')
+    await page.get_by_label('尋找課程', exact=True).fill('DB201')
+    await expect(directory.get_by_role('button')).to_have_count(1)
+    await earlier.click()
+    await expect(page.locator('#tronclass-homework-13-52')).to_be_visible()
+    await expect(directory).to_have_count(0)
+    await expect(page.get_by_text('114-2 · DB201 · 合成教師', exact=True)).to_be_visible()
+    await page.get_by_role('button', name='返回課程清單', exact=True).click()
+    await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_focused()
+    await expect(directory).to_be_visible()
+    await page.get_by_label('尋找課程', exact=True).fill('')
+    await current.click()
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    await expect(directory).to_have_count(0)
+    await expect(page.get_by_text('115-1 · DB101 · 合成教師', exact=True)).to_be_visible()
+    work = page.get_by_role('list', name='作業清單', exact=True)
+    titles = await work.get_by_role('heading').all_text_contents()
+    assert titles.index('近期作業：資料庫設計') < titles.index('先前未交作業'), titles
+    await expect(page.get_by_role('button', name='已過截止，1 份', exact=True)).to_be_visible()
+    await expect(page.get_by_role('button', name='狀態待確認，1 份', exact=True)).to_be_visible()
+    await expect(page.get_by_role('button', name='已繳交，1 份', exact=True)).to_be_visible()
+    await capture(page, prefix+'-course', report, theme)
+
+    await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
+    await expect(work.get_by_role('listitem')).to_have_count(1)
+    await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
+    await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_be_visible()
+    await expect(page.get_by_text('待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。', exact=True)).to_be_visible()
+    await capture(page, prefix+'-past-deadline', report, theme)
+    await page.locator('#tronclass-search').fill('不屬於下一門課的搜尋詞')
+    await page.locator('#tronclass-course').select_option('13')
+    await expect(page.locator('#tronclass-homework-13-52')).to_be_visible()
+    await expect(page.locator('#tronclass-search')).to_have_value('')
+    await expect(page.get_by_role('button', name='全部作業，1 份', exact=True)).to_have_attribute('aria-pressed', 'true')
+    await expect(page.get_by_role('button', name='作業', exact=True)).to_have_attribute('aria-pressed', 'true')
+    await expect(work.get_by_role('listitem')).to_have_count(1)
+    await capture(page, prefix+'-switched-course', report, theme)
+
+    await page.locator('#tronclass-course').select_option('12')
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    await page.locator('#tronclass-search').fill('近期作業')
+    await page.get_by_role('button', name='公告', exact=True).click()
+    await expect(page.locator('#tronclass-search')).to_have_value('')
+    await expect(page.get_by_role('heading', name='專題進度說明', exact=True)).to_be_visible()
+    await page.get_by_role('button', name='作業', exact=True).click()
+    await page.locator('#tronclass-homework-12-51').click()
+    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+    fixture.plan_read('sync', status=status)
+    await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
+    await expect_cleared_coursework(page, status)
+    await capture(page, prefix+f'-denied-{status}', report, theme)
+
+    # Restore a verified directory and course before exercising concurrent reads.
+    await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+    await expect(current).to_be_visible()
+    await current.click()
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    if denied_action == 'sync':
+        fixture.plan_read('courses', tag='late-directory')
+        fixture.plan_read('sync', status=status)
+        await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+        await fixture.wait_for_read('late-directory')
+        await page.locator('#tronclass-course').select_option('12')
+        await expect_cleared_coursework(page, status)
+        await fixture.release_read('late-directory')
+    else:
+        fixture.plan_read('courses', tag='denied-directory', status=status)
+        fixture.plan_read('sync', tag='late-course')
+        await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+        await fixture.wait_for_read('denied-directory')
+        await page.locator('#tronclass-course').select_option('12')
+        await fixture.wait_for_read('late-course')
+        await fixture.release_read('denied-directory')
+        await expect_cleared_coursework(page, status)
+        await fixture.release_read('late-course')
+    # Give the late route and any resulting rendering two actual animation frames.
+    await page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    await expect_cleared_coursework(page, status)
+    await capture(page, prefix+f'-late-read-after-{status}', report, theme)
+    assert not fixture.pending_reads, fixture.pending_reads
+    assert not any(fixture.read_plans.values()), fixture.read_plans
+    assert not fixture.unhandled, fixture.unhandled
+    assert not any(item['action'] in ('connect', 'disconnect', 'upload', 'submit') for item in fixture.actions), fixture.actions
+    report['scenarios'].append(dict(name=prefix, textScale='200% root text', actions=fixture.actions,
+        sessionReads=fixture.session_reads, readOutcomes=fixture.read_outcomes,
+        checks=['same-name courses expose semester and code', 'directory is replaced by the selected course and restored on return',
+            'course and tab changes reset task search and submission filters', 'past deadlines remain distinct from unknown and submitted states',
+            f'{status} discards private rows and the editor', f'late successful reads cannot restore content after a {denied_action} denial'],
+        externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
+    await context.close()
+    report.pop('activeScenario', None)
+
+
 async def run_browser(origin):
     report = dict(sourceHead=subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip(),
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
         sourceParents=subprocess.check_output(['git','show','-s','--format=%P','HEAD'], cwd=ROOT, text=True).strip().split(),
         prHead=os.environ.get('TRONCLASS_PR_HEAD_SHA'),
         buildId=(ROOT/'apps/web/.next/BUILD_ID').read_text().strip(), kind='actual Next standalone; synthetic intercepted API responses',
-        realSchoolRequests=False, captures=[], scenarios=[], pageErrors=[], consoleErrors=[], passed=False)
+        realSchoolRequests=False, syntheticClock=STAMP, captures=[], scenarios=[], pageErrors=[], consoleErrors=[], passed=False)
     try:
         async with async_playwright() as p:
             browser = await p.chromium.launch(**({'executable_path': os.environ['TRONCLASS_BROWSER_CHROMIUM']}
@@ -226,6 +411,8 @@ async def run_browser(origin):
                     fixture = Fixture(mode, origin)
                     await context.route('**/*', fixture.handle)
                     page = await context.new_page()
+                    # Keep dated synthetic binding and deadline assertions independent of the day CI runs.
+                    await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
                     page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
                     page.on('console', lambda message: report['consoleErrors'].append(message.text)
                         if message.type == 'error' else None)
@@ -302,7 +489,10 @@ async def run_browser(origin):
                         externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
                     await context.close()
                     report.pop('activeScenario', None)
+            for width, theme, status, denied_action in [(320, 'light', 403, 'sync'), (390, 'dark', 401, 'courses')]:
+                await run_clarity_scenario(browser, origin, report, width, theme, status, denied_action)
             await browser.close()
+        assert len(report['scenarios']) == 18, 'Preserve all 16 existing scenarios and both clarity scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report

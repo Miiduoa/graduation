@@ -12,6 +12,7 @@ vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
 }));
 const revision = 'a'.repeat(32);
 const session = { accountId: 'pa_alice', context: 'a'.repeat(43) };
+const now = Date.parse('2026-12-01T11:00:00.000Z');
 function connection(overrides: Partial<TronClassConnection> = {}): TronClassConnection {
   return { schoolId: 'pu', connected: true, revision, account: 'student-one', userName: '目前學生',
     studentKey: 'b'.repeat(64), expiresAt: new Date(Date.now() + 60_000).toISOString(), ...overrides };
@@ -39,6 +40,7 @@ async function read() {
   return screen.findByRole('link', { name: '查看原作業：待交報告' });
 }
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockReset().mockImplementation(() => Promise.resolve(connection()));
   api.sync.mockReset().mockImplementation(() => Promise.resolve(snapshot()));
   vi.mocked(createTronClassClient).mockClear();
@@ -64,6 +66,76 @@ it('checks only the platform binding before an explicit read, then keeps submiss
   expect(screen.getByText(/來源：靜宜大學玩課雲/)).toBeTruthy();
   expect(screen.getByText(/19:00/)).toBeTruthy();
   expect(persist).not.toHaveBeenCalled();
+});
+
+it('keeps upcoming work visible before five past deadlines and preserves unknown and submitted states', async () => {
+  const data = snapshot();
+  const pastDeadline = '2026-11-15T15:59:00.000Z';
+  api.sync.mockResolvedValue(snapshot({
+    fetchedAt: '2026-11-01T11:00:00.000Z',
+    homework: [
+      ...Array.from({ length: 5 }, (_, index) => ({ ...data.homework[0], id: 60 + index,
+        title: `先前未交作業 ${index + 1}`, deadline: pastDeadline })),
+      data.homework[0],
+      { ...data.homework[1], deadline: pastDeadline },
+      { ...data.homework[2], deadline: pastDeadline },
+    ],
+  }));
+  render(element());
+  await read();
+  expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看原作業：尚待核對報告' })).toBeTruthy();
+  expect(screen.getByText('另有 1 份已繳交，未列入待辦。')).toBeTruthy();
+  const summary = screen.getByText('已過截止', { selector: 'summary' });
+  const earlier = summary.closest('details')!;
+  expect(summary.textContent).toBe('已過截止 5');
+  expect(earlier.hasAttribute('open')).toBe(false);
+  const pendingGroup = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
+  expect(within(pendingGroup).queryByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeNull();
+  expect(within(pendingGroup).getAllByRole('link')).toHaveLength(1);
+  fireEvent.click(summary);
+  expect(earlier.hasAttribute('open')).toBe(true);
+  expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeTruthy();
+  expect(within(earlier).getByText(/是否仍可補交，請開啟校方原作業確認/)).toBeTruthy();
+  expect(within(earlier).queryByText('尚待核對報告')).toBeNull();
+  fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
+  expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 5' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '查看原作業：已交報告' })).toBeNull();
+});
+
+it('does not claim no pending work when every confirmed unsubmitted item has passed its deadline', async () => {
+  api.sync.mockResolvedValue(snapshot({ homework: [{ ...snapshot().homework[0],
+    deadline: '2026-11-30T15:59:00.000Z' }] }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByText('另有 1 份未交作業已過截止，請展開下方清單核對。');
+  expect(screen.queryByText(/未發現已確認待交|全部完成/)).toBeNull();
+  expect(screen.getByText('已過截止', { selector: 'summary' }).textContent).toBe('已過截止 1');
+});
+
+it('moves a deadline that passes while the page is open without rereading or changing the school submission state', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  api.status.mockImplementation(() => Promise.resolve(connection({ expiresAt: null })));
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({ homework: [
+    { ...data.homework[0], deadline: new Date(now + 1_000).toISOString() },
+    { ...data.homework[2], deadline: new Date(now + 1_000).toISOString() },
+  ] }));
+  render(element());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
+  await act(async () => {});
+  expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
+  expect(screen.queryByText('已過截止', { selector: 'summary' })).toBeNull();
+  vi.mocked(Date.now).mockReturnValue(now + 1_000);
+  act(() => vi.advanceTimersByTime(1_000));
+  expect(screen.getByRole('heading', { name: '已確認待交 0' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看原作業：尚待核對報告' })).toBeTruthy();
+  expect(screen.getByText('已過截止', { selector: 'summary' }).textContent).toBe('已過截止 1');
+  expect(api.sync).toHaveBeenCalledTimes(1);
 });
 
 it('does not call coursework sync for a disconnected binding or an unavailable campus', async () => {
