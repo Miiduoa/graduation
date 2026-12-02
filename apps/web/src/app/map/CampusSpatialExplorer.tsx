@@ -1412,25 +1412,30 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
   const historicalOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceHistoricalOutline(point.id));
   const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
-  // The plan workspace replaces the campus map. Do not retain or download
-  // optional historical geometry while it is hidden behind that workspace.
+  // Match the audited identity, not merely a reused POI ID. Keep live and
+  // historical source selections separate, including after a filter change.
+  const verifiedPointIds = useMemo(() => new Set(model.points
+    .filter((point) => providencePlaceSourceUrl(school, point.location) !== null)
+    .map((point) => point.id)), [school, model.points]);
+  const liveVisibleFootprints = useMemo(() => {
+    if (school !== 'pu' || footprintStatus !== 'ready' || model.unavailableReason) return NO_VISIBLE_FOOTPRINTS;
+    const matching = footprints.filter((footprint) => verifiedPointIds.has(footprint.poiId));
+    return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
+  }, [school, footprintStatus, model.unavailableReason, footprints, verifiedPointIds]);
+  // A valid partial public response may contain only buildings outside the
+  // current filter. Allow an explicit dated reference in that empty view,
+  // never mixing sources or displacing a visible live outline. A stale or
+  // refreshing live snapshot retains its existing refresh controls.
+  const noLiveForVisibleFilter = footprintStatus === 'ready' && !footprintStale &&
+    !footprintRefreshing && liveVisibleFootprints.length === 0;
   const referenceEligible = school === 'pu' && !buildingPlanPlace && !model.unavailableReason && hasHistoricalOutlineCandidate &&
-    !deferOutlinesForSaveData && footprintStatus === 'unavailable' && referenceWindowOpen;
+    !deferOutlinesForSaveData && (footprintStatus === 'unavailable' || noLiveForVisibleFilter) && referenceWindowOpen;
   const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
   const visibleFootprints = useMemo(() => {
-    if (school !== 'pu' || (footprintStatus !== 'ready' && !historicalReference) || model.unavailableReason) {
-      return NO_VISIBLE_FOOTPRINTS;
-    }
-    // A source-checked OSM outline belongs to the bundled, audited POI
-    // identity, not merely an ID string. Firestore or filtered map data may
-    // reuse the same ID at a different name/position; never attach that real
-    // building geometry to a displaced marker or advertise the wrong source.
-    const verifiedPointIds = new Set(model.points
-      .filter((point) => providencePlaceSourceUrl(school, point.location) !== null)
-      .map((point) => point.id));
-    const matching = (historicalReference?.buildings ?? footprints).filter((footprint) => verifiedPointIds.has(footprint.poiId));
+    if (!historicalReference) return liveVisibleFootprints;
+    const matching = historicalReference.buildings.filter((footprint) => verifiedPointIds.has(footprint.poiId));
     return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
-  }, [school, footprintStatus, model.unavailableReason, model.points, footprints, historicalReference]);
+  }, [liveVisibleFootprints, historicalReference, verifiedPointIds]);
   const visibleFootprintIds = new Set(visibleFootprints.map((footprint) => footprint.poiId));
   const missingOutlineCandidates = auditedWayCandidates.filter((point) => !visibleFootprintIds.has(point.id));
   const sourcedHeightCount = visibleFootprints.filter((footprint) => footprint.heightBasis === 'osm-tag').length;
@@ -2061,8 +2066,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {!hasOutlineCandidate && <span role="status">
                   目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源，不下載整座校園的建築資料；地點標記與步行導航仍可使用。
                 </span>}
-                {hasOutlineCandidate && footprintStatus === 'unavailable' && <>
-                  {!historicalReference && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
+                {hasOutlineCandidate && (footprintStatus === 'unavailable' || (referenceEligible && noLiveForVisibleFilter)) && <>
+                  {!historicalReference && footprintStatus === 'unavailable' && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
+                  {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓；可選擇有日期的歷史外框參考，不混合兩種來源。</span>}
                   {referenceWindowOpen && !hasHistoricalOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
                   {!referenceWindowOpen && hasHistoricalOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
                   {referenceEligible && <>
@@ -2097,14 +2103,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
                     為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                   </span>}
-                  <button className={styles.retryFootprints} type="button"
+                  {footprintStatus === 'unavailable' && <button className={styles.retryFootprints} type="button"
                     aria-describedby={footprintRetryAfter !== null ? footprintCooldownNoteId : undefined}
                     disabled={footprintRetryAfter !== null}
                     onClick={() => setFootprintAttempt((value) => value + 1)}>
                     重新讀取建築輪廓
-                  </button>
+                  </button>}
                 </>}
-                {hasOutlineCandidate && footprintStatus === 'ready' && (
+                {hasOutlineCandidate && footprintStatus === 'ready' && !historicalReference && (
                   <>
                     <strong role="status">{visibleFootprints.length} 棟公開建築輪廓</strong>
                     <small>外框涵蓋：{visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍內已核對的 OSM 建築 way 候選（非全校建築總數）。</small>

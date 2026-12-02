@@ -4850,6 +4850,67 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+
+it('offers an opt-in dated outline for an empty filtered view of a partial public snapshot without mixing sources', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const liveBuildings = buildings.filter((building) => building.poiId === library.id);
+  const datedBuildings = buildings.filter((building) => building.poiId === zhugu.id);
+  expect(liveBuildings).toHaveLength(1);
+  expect(datedBuildings).toHaveLength(1);
+  const now = Date.parse('2026-12-02T00:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: liveBuildings,
+    fetchedAt: new Date(now).toISOString(), stale: false,
+  }))).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const onSelect = vi.fn();
+    const { rerender } = render(<CampusSpatialExplorer school="pu" locations={[zhugu]} selected={zhugu} onSelect={onSelect} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    const button = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(datedBuildings));
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Adding a live-covered POI revokes the dated view, even though a second
+    // historical-only POI remains visible. Never combine their geometries.
+    rerender(<CampusSpatialExplorer school="pu" locations={[library, zhugu]} selected={zhugu} onSelect={onSelect} />);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(liveBuildings));
+    expect(within(dialog).getByText('1 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    // Returning to the empty view requires renewed consent, not a cached
+    // historical download or a new Overpass request.
+    rerender(<CampusSpatialExplorer school="pu" locations={[zhugu]} selected={zhugu} onSelect={onSelect} />);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+    expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
 it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending', 'manual-cancel-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
