@@ -366,6 +366,19 @@ describe('availability reader ownership and freshness', () => {
     expect(s.source.fetchCourses).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+  ])('rejects mixed-error individual history rows before special-record reads: %j', async change => {
+    const s = setup();
+    s.changeActivity({ user_submit_count: 1 });
+    s.setHistory({ list: [{ ...SUBMISSION, ...change }] });
+    await expect(s.reader(OWNER, SCOPE, REVISION)).rejects.toMatchObject({
+      status: 502, code: 'TRONCLASS_AVAILABILITY_UNAVAILABLE',
+    });
+    expect(s.source.fetchStudentMakeUpRecord).not.toHaveBeenCalled();
+    expect(s.source.fetchStudentResubmitRecord).not.toHaveBeenCalled();
+  });
+
   it.each([{ rows: [] }, { rows: [SUBMISSION] }])('stops before special-record reads on mixed history evidence: %j', async ({ rows }) => {
     const s = setup();
     s.setHistory({ list: rows, error: 'synthetic-error' });
