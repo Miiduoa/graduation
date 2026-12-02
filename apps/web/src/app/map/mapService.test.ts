@@ -220,6 +220,14 @@ it.each(['國際會議廳', '任垣樓303', 'AK303'])(
     expect(resolve([hall, { ...hall, lat: hall.lat + 1 }]).status).toBe('unmatched');
     expect(resolve([hall, { ...hall, schoolId: ' pu ' }]).status).toBe('unmatched');
     expect(resolve([hall, { ...hall, schoolId: 'other-campus' }]).matches).toEqual([hall]);
+    const padded = { ...hall, id: ` ${hall.id} `, lat: hall.lat + 1 };
+    expect(resolve([hall, padded]).status).toBe('unmatched');
+    expect(resolve([padded, hall]).status).toBe('unmatched');
+    expect(resolve([hall, { ...padded, schoolId: 'other-campus' }]).matches).toEqual([hall]);
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall, padded] }).status)
+      .toBe('unmatched');
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [padded, hall] }).status)
+      .toBe('unmatched');
   },
 );
 
