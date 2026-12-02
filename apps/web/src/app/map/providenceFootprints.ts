@@ -675,6 +675,9 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
 } | null {
   const data = object(value);
   if (!data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+      // Dated reference metadata must never enter the live snapshot path.
+      'kind' in data || 'observedDate' in data || 'expiresAt' in data ||
+      'atomicSnapshot' in data || 'fieldVerified' in data ||
       typeof data.fetchedAt !== 'string' || typeof data.stale !== 'boolean' ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.fetchedAt) ||
       !Number.isFinite(now)) return null;

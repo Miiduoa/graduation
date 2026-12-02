@@ -67,6 +67,22 @@ describe('client historical outline contract', () => {
     expect(parseProvidenceFootprintSnapshot(body, now)).toBeNull();
   });
 
+  it('keeps historical markers out of live snapshots even when fresh clocks are supplied', async () => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const body = await GET().json();
+    const live = { schoolId: body.schoolId, source: body.source, buildings: body.buildings,
+      fetchedAt: new Date(now).toISOString(), stale: false, osmBaseAt: null };
+    expect(parseProvidenceFootprintSnapshot(live, now)?.buildings).toHaveLength(6);
+    expect(parseProvidenceFootprintSnapshot({ ...live, stale: true }, now)?.stale).toBe(true);
+    expect(parseProvidenceHistoricalReference(body, now)?.buildings).toHaveLength(6);
+    expect(parseProvidenceFootprintSnapshot({ ...body, ...live }, now)).toBeNull();
+    for (const field of ['kind', 'observedDate', 'expiresAt', 'atomicSnapshot', 'fieldVerified'] as const) {
+      expect(parseProvidenceFootprintSnapshot({ ...live, [field]: body[field] }, now)).toBeNull();
+    }
+    expect(parseProvidenceFootprintSnapshot({ ...live, kind: null }, now)).toBeNull();
+    expect(parseProvidenceHistoricalReference({ ...body, ...live }, now)).toBeNull();
+  });
   it.each([
     { schoolId: 'other' },
     { kind: 'live' },
