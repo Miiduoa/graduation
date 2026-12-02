@@ -535,10 +535,6 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         )}
       </section>
       {connection?.connected && connection.revision && !awaitingBindingConsent && (
-        <TronClassAgentAccess key={`agent:${connection.revision}`} client={agentClient}
-          revision={connection.revision} onConnectionChanged={onWorkspaceConnectionChanged} />
-      )}
-      {connection?.connected && connection.revision && !awaitingBindingConsent && (
         <ConnectedWorkspace
           key={connection.revision}
           client={client}
@@ -553,6 +549,10 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
           onDraftChange={(draft, courseId, homeworkId) =>
             retainDraft(connection.revision!, verifiedStudentKey(connection), draft, courseId, homeworkId)}
         />
+      )}
+      {connection?.connected && connection.revision && !awaitingBindingConsent && (
+        <TronClassAgentAccess key={`agent:${connection.revision}`} client={agentClient}
+          revision={connection.revision} onConnectionChanged={onWorkspaceConnectionChanged} />
       )}
     </div>
   );
@@ -750,6 +750,10 @@ function ConnectedWorkspace({
         </p>}
         {!snapshot && !loading && courses.length > 0 && <p className={styles.notice}>
           課程清單已載入。請選一門課讀取作業、公告與教材，或重新同步。
+        </p>}
+        {snapshot && <p className={styles.muted}>
+          作業、公告與教材：{tronClassTime(snapshot.fetchedAt)} · {snapshot.partial ? '部分讀取' : '本次讀取完成'}
+          {error ? '（重新同步失敗，顯示上次取得的資料）' : ''}
         </p>}
         {snapshot?.partial && (
           <div className={styles.notice} role="status">
