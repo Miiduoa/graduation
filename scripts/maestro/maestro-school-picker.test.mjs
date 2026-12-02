@@ -77,3 +77,35 @@ test('data export lookup anchors on the signed-in account before target-aware sc
   assert.match(after, /assertNotVisible:\n\s+id: settings-export-data/);
   assert.doesNotMatch(after, /optional:/);
 });
+
+test('guest map lookup probes both directions without centering the picker off screen', () => {
+  const map = readFileSync(new URL('../../apps/mobile/.maestro/flows/05_map.yaml', import.meta.url), 'utf8');
+  const start = map.indexOf('# Choose this flow');
+  const end = map.indexOf('select-nthu.yaml');
+  assert.ok(start >= 0 && end > start);
+  const lookup = map.slice(start, end);
+  const probes = lookup.split(/\n(?=- )/).filter(step => step.startsWith('- repeat:'));
+  assert.equal(probes.length, 2);
+  for (const [index, step] of probes.entries()) {
+    assert.match(step, /times: 4\b/);
+    assert.match(step, /when:\n\s+notVisible:\n\s+id: school-picker-open/);
+    assert.match(step, new RegExp('direction: ' + (index === 0 ? 'UP' : 'DOWN')));
+    assert.match(step, /waitForAnimationToEnd/);
+  }
+  assert.doesNotMatch(lookup, /centerElement: true/);
+  assert.doesNotMatch(lookup, /scrollUntilVisible:|optional:/);
+  assert.match(lookup, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
+});
+
+test('guest map returns toward the map shortcut after campus selection without dropping source and return assertions', () => {
+  const map = readFileSync(new URL('../../apps/mobile/.maestro/flows/05_map.yaml', import.meta.url), 'utf8');
+  const after = map.slice(map.indexOf('- runFlow: ../helpers/select-nthu.yaml'));
+  assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: UP/);
+  assert.match(after, /- assertVisible:\n\s+id: public-Map/);
+  assert.match(after, /- tapOn:\n\s+id: public-Map/);
+  assert.match(after, /找到校園地點，再安排怎麼過去。/);
+  assert.match(after, /校區位置\|尚未提供校園地點\|目前無法讀取校園地點/);
+  assert.match(after, /- tapOn:\n\s+text: '返回'/);
+  assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: login-landing/);
+  assert.doesNotMatch(after, /optional:/);
+});
