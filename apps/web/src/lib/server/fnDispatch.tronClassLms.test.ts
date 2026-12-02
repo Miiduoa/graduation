@@ -217,6 +217,32 @@ it.each(['empty', 'error', 'repeated', 'recovered'] as const)(
   },
 );
 
+it.each([true, false])('suppresses homework hidden on either page (hidden first=%s)', async hiddenFirst => {
+  const { request, source, store } = setup();
+  const duplicate = { ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21000, title: 'hidden duplicate fixture' };
+  const rows = Array.from({ length: 50 }, (_, index) => ({
+    ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21000 + index,
+    ...(index === 0 ? { ...duplicate, hidden: hiddenFirst } : {}),
+  }));
+  vi.mocked(source.fetchHomeworkPage)
+    .mockResolvedValueOnce({ ok: true, value: { homework_activities: rows, total: 51 } })
+    .mockResolvedValueOnce({ ok: true, value: {
+      homework_activities: [
+        { ...duplicate, hidden: !hiddenFirst },
+        { ...LMS_FIXTURE_HOMEWORK_OPEN, id: 21050 },
+      ], total: 51,
+    } });
+  const first = await (await request()).json();
+  expect(first.result.homework).toHaveLength(50);
+  expect(first.result.homework).not.toContainEqual(expect.objectContaining({ id: 21000 }));
+  expect(first.result.courseErrors).toEqual([]);
+  expect(JSON.stringify(store.docs.get(CACHE))).not.toContain('hidden duplicate fixture');
+  const cached = await (await request()).json();
+  expect(cached.result.cache.hit).toBe(true);
+  expect(cached.result.homework).toEqual(first.result.homework);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(2);
+});
+
 it('counts source IDs even when a homework row has no displayable title', async () => {
   const { request, source } = setup();
   vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({
@@ -1206,7 +1232,7 @@ it('refetches a versionless legacy cache instead of presenting it as a session-b
   expect(store.docs.get(CACHE)?.sessionVersion).toBeDefined();
 });
 
-it.each([undefined, 0, 1, 3, '2'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
+it.each([undefined, 0, 1, 2, 4, '3'])('refetches old or unknown projections so previously cached hidden items cannot survive an upgrade: %j', async version => {
   const { request, source, store } = setup();
   expect((await request({ courseId: 10001 })).status).toBe(200);
   const cached = store.docs.get(CACHE)!;
@@ -1224,7 +1250,7 @@ it.each([undefined, 0, 1, 3, '2'])('refetches old or unknown projections so prev
   expect(body.result.homework).toEqual([]);
   expect(body.result.materials).toEqual([]);
   expect(body.result.announcements).toEqual([]);
-  expect(store.docs.get(CACHE)?.projectionVersion).toBe(2);
+  expect(store.docs.get(CACHE)?.projectionVersion).toBe(3);
 });
 
 it.each([false, true])('corrupt course-error cache is a miss and cannot block manual refresh=%s', async refresh => {
@@ -1618,7 +1644,7 @@ it('does not overwrite a concurrent successful refresh with a retry result', asy
   expect(next.result.courseErrors).toEqual([]);
 });
 
-it.each([undefined, 1])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
+it.each([undefined, 1, 2])('ignores a retry with an older visibility projection without hiding the current complete cache: %j', async projectionVersion => {
   const { request, source, store } = setup();
   await request({ courseId: 10001 });
   vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });

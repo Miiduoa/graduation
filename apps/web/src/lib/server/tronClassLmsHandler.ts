@@ -262,6 +262,7 @@ async function readPagedHomework(
   const seen = new Set<number>();
   const items: LmsHomeworkItem[] = [];
   const sourceIds = new Set<number>();
+  const deniedIds = new Set<number>();
   let total: number | null = null;
   for (let page = 1; page <= HOMEWORK_MAX_PAGES; page += 1) {
     const result = await source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE);
@@ -274,7 +275,11 @@ async function readPagedHomework(
     const parsed: LmsHomeworkItem[] = [];
     for (const row of rows) {
       const sourceId = positiveId(record(row).id);
-      if (sourceId) sourceIds.add(sourceId);
+      if (sourceId) {
+        sourceIds.add(sourceId);
+        // A hidden duplicate on any page overrides earlier or later visible rows.
+        if (!sourceRowVisible(row)) deniedIds.add(sourceId);
+      }
       const item = parseHomework(row, course);
       if (!item || seen.has(item.id)) continue;
       seen.add(item.id);
@@ -290,7 +295,7 @@ async function readPagedHomework(
       accumulated: sourceIds.size,
       total,
     });
-    if (advance === 'complete') return { items, error: null };
+    if (advance === 'complete') return { items: items.filter(item => !deniedIds.has(item.id)), error: null };
     if (advance === 'incomplete') {
       return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: null } };
     }
@@ -314,7 +319,8 @@ type CachedCourseContents = CourseContents & {
 const PARTIAL_COURSE_RETRY_MS = 60_000;
 // Earlier projections omitted source visibility flags, so their contents
 // cannot be revalidated in place after applying the current visibility policy.
-const LMS_CACHE_PROJECTION_VERSION = 2;
+// Version 3 also excludes homework hidden by a duplicate on another page.
+const LMS_CACHE_PROJECTION_VERSION = 3;
 
 function validCourseErrors(value: unknown): value is LmsCourseError[] {
   return Array.isArray(value) && value.every(error => {
