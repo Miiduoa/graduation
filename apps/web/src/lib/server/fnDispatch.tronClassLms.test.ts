@@ -1799,24 +1799,37 @@ it('rejects an in-flight course read when its linked session changes before comp
   expect(store.docs.get(CACHE)?.extras).toEqual({});
 });
 
-it('rejects an in-flight read when a newer portal takes precedence over the still-valid original', async () => {
+it.each([
+  { scenario: 'takes precedence', expiryOffset: 60_000, rejected: true },
+  { scenario: 'expires before the original', expiryOffset: -60_000, rejected: false },
+])('revalidates an in-flight read when a second portal $scenario', async ({ expiryOffset, rejected }) => {
   const { request, source, store } = setup();
   const originalPortal = structuredClone(store.docs.get(PORTAL));
   const newId = 'c'.repeat(32);
-  const laterExpiry = new Date(Date.now() + 120_000);
+  // Selection is ordered by expiresAt, not document insertion order.
+  // Anchor both cases to the original fixture's expiry (30 minutes ahead).
+  const secondExpiry = new Date((originalPortal!.expiresAt as Date).getTime() + expiryOffset);
+  expect(secondExpiry.getTime()).toBeGreaterThan(Date.now());
   vi.mocked(source.fetchCourses).mockImplementationOnce(async () => {
     await store.db.doc(`_puTronClassSessions/${newId}`).set({
-      ownerUid: UID, userId: 11, cookies: { session: 'new-cookie' }, expiresAt: laterExpiry,
+      ownerUid: UID, userId: 11, cookies: { session: 'new-cookie' }, expiresAt: secondExpiry,
     });
     await store.db.doc('_puSessions/new-login').set({
-      ownerUid: UID, tronClassSessionId: newId, expiresAt: laterExpiry,
+      ownerUid: UID, tronClassSessionId: newId, expiresAt: secondExpiry,
     });
     return [LMS_FIXTURE_COURSE];
   });
 
   const response = await request();
-  expect((await response.json()).error.status).toBe('FAILED_PRECONDITION');
-  expect(store.docs.has(CACHE)).toBe(false);
+  const body = await response.json();
+  if (rejected) {
+    expect(body.error?.status).toBe('FAILED_PRECONDITION');
+    expect(store.docs.has(CACHE)).toBe(false);
+  } else {
+    expect(response.status).toBe(200);
+    expect(body.result.homework).toHaveLength(2);
+    expect(store.docs.get(CACHE)?.sessionId).toBe(LMS_ID);
+  }
   expect(store.docs.get(PORTAL)).toEqual(originalPortal);
 });
 
