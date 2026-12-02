@@ -485,6 +485,11 @@ it('confirms a unique search destination with Enter but not during IME or ambigu
   fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
   fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
   fireEvent.keyDown(search, { key: 'Enter', repeat: true });
+  for (const modifiers of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    fireEvent.keyDown(search, { key: 'Enter', ...modifiers });
+    expect(picker.value).toBe('a');
+    expect(document.activeElement).toBe(search);
+  }
   expect(picker.value).toBe('a');
   expect(document.activeElement).toBe(search);
   fireEvent.keyDown(search, { key: 'Enter' });

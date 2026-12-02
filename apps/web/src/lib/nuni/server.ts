@@ -9,6 +9,7 @@ import {
 import { NextRequest, NextResponse } from 'next/server';
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
+import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
 import { boundedBytes as readBoundedBytes } from '../server/boundedBytes';
 
@@ -322,7 +323,7 @@ export async function fetchJson(
     {
       timeoutMs: WAKE_REQUEST_TIMEOUT_MS,
       externalSignal: init.signal ?? undefined,
-      ...(options.retry === false ? { retry: false } : {}),
+      retry: options.retry ?? canWakeRetryNuniRequest(init.method ?? 'GET'),
     },
   );
 }
@@ -346,7 +347,7 @@ export function platformRequest(
       ...(sendJson ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(sendJson ? { body: JSON.stringify(input ?? {}) } : {}),
-  });
+  }, undefined, { retry: canWakeRetryNuniRequest(verb, path) });
 }
 
 export async function revokeSession(session: PlatformSession): Promise<void> {

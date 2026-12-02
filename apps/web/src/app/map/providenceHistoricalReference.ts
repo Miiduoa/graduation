@@ -73,7 +73,7 @@ export function parseProvidenceHistoricalReference(
       data.attribution !== '© OpenStreetMap contributors' ||
       data.attributionUrl !== 'https://www.openstreetmap.org/copyright' ||
       data.license !== 'https://opendatacommons.org/licenses/odbl/1-0/' ||
-      'fetchedAt' in data || 'osmBaseAt' in data || 'stale' in data ||
+      'fetchedAt' in data || 'osmBaseAt' in data || 'stale' in data || 'remark' in data ||
       !Array.isArray(data.buildings) || data.buildings.length !== EXPECTED_REVISIONS.size) return null;
   const buildings = parseProvidenceFootprintResponse(data);
   if (buildings.length !== EXPECTED_REVISIONS.size ||

@@ -58,6 +58,21 @@ describe('dated Providence outline reference endpoint', () => {
     expect(GET().status).toBe(200);
   });
 
+  it('refuses a partial-result warning on a saved export even with all expected ways present', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+    Object.assign(sourceReference, { remark: 'partial result' });
+    try {
+      expect(parseProvidenceOsmFullWayExport(sourceReference)).toEqual([]);
+      const response = GET();
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await response.json()).not.toHaveProperty('buildings');
+    } finally {
+      Reflect.deleteProperty(sourceReference, 'remark');
+    }
+    expect(GET().status).toBe(200);
+  });
+
   it.each([
     ['2026-11-30T23:59:59.999Z', 410],
     ['2026-12-01T00:00:00.000Z', 200],
@@ -117,6 +132,9 @@ describe('client historical outline contract', () => {
     { fetchedAt: '2026-12-02T00:00:00.000Z' },
     { osmBaseAt: null },
     { stale: true },
+    { remark: 'partial result' },
+    { remark: null },
+    { remark: '' },
   ])('rejects mismatched or mixed metadata %j', async (patch) => {
     const now = Date.parse('2026-12-02T00:00:00Z');
     vi.spyOn(Date, 'now').mockReturnValue(now);
