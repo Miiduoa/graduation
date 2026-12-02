@@ -5,7 +5,7 @@ import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
-import { SchoolLearningLinks } from '@/components/academic/SchoolLearningLinks';
+import { SchoolLearningLinks, TronClassWorkspaceEntry } from '@/components/academic/SchoolLearningLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { AcademicConnectionError } from '@/lib/academicClient';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
@@ -26,7 +26,7 @@ function idsFrom(value: string) {
   return /^[1-9]\d*$/.test(value) ? Number(value) : null;
 }
 
-export default function HomeworkDetailPage() {
+export default function HomeworkDetailPage({ integrationEnabled = false }: { integrationEnabled?: boolean } = {}) {
   const { user, loading, error } = useAuth();
   const path = usePathname();
   const search = useSearchParams();
@@ -41,6 +41,7 @@ export default function HomeworkDetailPage() {
   const homeworkId = idsFrom(String(route.homeworkId || ''));
   return (
     <SiteShell title="作業說明" subtitle="查看本校課堂作業說明。">
+      {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
