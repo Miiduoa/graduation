@@ -22,13 +22,13 @@ const PORTAL = '_puSessions/current';
 const CACHE = `${LMS_CACHE_COLLECTION}/${UID}`;
 const RETRY = `${LMS_CACHE_COLLECTION}/${UID}__retry`;
 
-function setup() {
+function setup(uid = UID) {
   const expiresAt = new Date(Date.now() + 60_000);
   const store = createMemoryGroupStore([
-    [`users/${UID}`, { schoolId: 'pu' }],
-    [`schools/pu/members/${UID}`, { status: 'active' }],
-    [PORTAL, { ownerUid: UID, cookies: { portal: 'secret' }, expiresAt, tronClassSessionId: LMS_ID }],
-    [LMS, { ownerUid: UID, cookies: { session: 'lms-secret' }, userId: 10, expiresAt }],
+    [`users/${uid}`, { schoolId: 'pu' }],
+    [`schools/pu/members/${uid}`, { status: 'active' }],
+    [PORTAL, { ownerUid: uid, cookies: { portal: 'secret' }, expiresAt, tronClassSessionId: LMS_ID }],
+    [LMS, { ownerUid: uid, cookies: { session: 'lms-secret' }, userId: 10, expiresAt }],
   ]);
   const source: LmsReadonlySource = {
     fetchCourses: vi.fn().mockResolvedValue([LMS_FIXTURE_COURSE]),
@@ -44,7 +44,7 @@ function setup() {
     fetchCourseAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [LMS_FIXTURE_ANNOUNCEMENT] }),
     fetchSiteAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [] }),
   };
-  const verifyIdToken = vi.fn().mockResolvedValue({ uid: UID, schoolId: 'pu' });
+  const verifyIdToken = vi.fn().mockResolvedValue({ uid: uid, schoolId: 'pu' });
   const runtime: FnRuntime = {
     db: store.db as unknown as FnRuntime['db'], verifyIdToken, lmsReadonlySource: source,
   };
@@ -1263,6 +1263,39 @@ it('preserves both cache documents if saving a retry fails', async () => {
   const next = await (await request()).json();
   expect(next.result.cache.hit).toBe(false);
   expect(next.result.courseErrors).toEqual([]);
+});
+
+it.each([false, true])('preserves another account retry occupying a primary cache path (partial=%s)', async partial => {
+  const { request, source, store } = setup(`${UID}__retry`);
+  const otherRetry = { ownerUid: UID, snapshot: { homework: ['other-account-only'] } };
+  await store.db.doc(RETRY).set(otherRetry);
+  if (partial) vi.mocked(source.fetchHomeworkPage).mockResolvedValueOnce({ ok: false, status: 503 });
+
+  const response = await request();
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.result.ownerUid).toBe(`${UID}__retry`);
+  expect(body.result.cache.hit).toBe(false);
+  expect(body.result.courseErrors).toHaveLength(partial ? 1 : 0);
+  expect(JSON.stringify(body)).not.toContain('other-account-only');
+  expect(store.docs.get(RETRY)).toEqual(otherRetry);
+  expect(store.docs.has(`${RETRY}__retry`)).toBe(false);
+
+  const next = await (await request()).json();
+  expect(next.result.cache.hit).toBe(false);
+  expect(next.result.homework).toHaveLength(2);
+  expect(store.docs.get(RETRY)).toEqual(otherRetry);
+});
+
+it('does not replace a primary cache document whose ownership cannot be established', async () => {
+  const { request, source, store } = setup();
+  const unknown = { snapshot: { homework: ['unverified-owner'] } };
+  await store.db.doc(CACHE).set(unknown);
+  const body = await (await request()).json();
+  expect(body.result.cache.hit).toBe(false);
+  expect(source.fetchHomeworkPage).toHaveBeenCalled();
+  expect(JSON.stringify(body)).not.toContain('unverified-owner');
+  expect(store.docs.get(CACHE)).toEqual(unknown);
 });
 
 it('preserves another owner document occupying the retry path', async () => {
