@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CourseAccessError } from '@campus/shared/src/courseAccess';
+import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
+import { NuniError } from '@campus/shared/src/nuni';
+import { browserRequest } from './Session';
 import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult } from '@campus/shared/src/assistantExecution';
 import { parseAssistantCourseworkFollowup, type AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
-import { TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement } from '@/components/today/TodayAgentPanel';
+import { COURSEWORK_PREVIEW_WINDOW_MS, TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement } from '@/components/today/TodayAgentPanel';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import type { HomeTask } from '@/lib/homeOverview';
 import { assertAssistantCalendarLocalReady, mirrorAssistantCalendarReceipt } from '@/lib/assistantCalendarExecution';
@@ -29,6 +33,7 @@ type Props = {
   now: Date | null;
   loading?: boolean;
   error?: string;
+  partialError?: string;
   onRetry?: () => void;
 };
 type Pending = 'plan' | 'confirm' | 'reconcile' | 'cancel' | 'followup' | null;
@@ -36,7 +41,7 @@ type State = {
   ready: boolean;
   reply: V2Reply | null;
   states: V2ActionStates;
-  selectedTaskId?: string;
+  selectedTask?: HomeTask;
   recoveryMutationId?: string;
   pending: Pending;
   error: string;
@@ -118,7 +123,9 @@ function planReply(raw: unknown, scope: Scope, conversationId: string): V2Reply 
 }
 
 /** A scope-keyed task surface. It uses the same signed actions and recovery journal as chat. */
-function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountId'> & { scope: Scope }) {
+type ScopedProps = Omit<Props, 'context' | 'accountId'> & { scope: Scope };
+
+function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const [state, renderState] = useState<State>(initialState);
   const stateRef = useRef(state);
   const lifetime = useRef<Lifetime | null>(null);
@@ -129,6 +136,13 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
   const lastFollowup = useRef(0);
   const followupQueued = useRef(false);
   const trackingWriter = useRef(Symbol('today-arrangement'));
+  const selected = state.selectedTask;
+  const sourceCurrent = !props.compact || !selected || props.tasks.some(task =>
+    todayAgentTaskKey(task) === todayAgentTaskKey(selected) && task.dueAt === selected.dueAt && task.title === selected.title);
+  const currentSource = useRef(sourceCurrent);
+  useLayoutEffect(() => { currentSource.current = sourceCurrent; }, [sourceCurrent]);
+  // A submitted calendar operation has its own journal and may still need reconciliation.
+  const hideDraft = !sourceCurrent && !state.reply?.cards.some(card => dispatched.current.has(card.mutationId));
   const localScope = { owner: 'platform:' + scope.accountId, schoolId: scope.schoolId };
   const journalScope = { ...localScope, context: scope.context };
   const active = (run: Lifetime) => lifetime.current === run && !run.controller.signal.aborted;
@@ -233,7 +247,8 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
     lastFollowup.current = Date.now();
     update(run, { followups: [...results.values()], trackingReady: ready,
       trackingError: ready ? '' : '部分已安排事項暫時無法核對，原紀錄仍保留。請重新核對後再安排，避免重複新增。' });
-    const selectedTask = props.tasks.find(task => todayAgentTaskKey(task) === stateRef.current.selectedTaskId);
+    const originalTask = stateRef.current.selectedTask;
+    const selectedTask = originalTask && props.tasks.find(task => todayAgentTaskKey(task) === todayAgentTaskKey(originalTask));
     const recovery = selectedTask && stateRef.current.recoveryMutationId
       ? recoverableTodayArrangement(selectedTask, stateRef.current.followups, Date.now()) : null;
     if (selectedTask && trackedTask(selectedTask) &&
@@ -259,7 +274,7 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
         ? stateRef.current.states[card.mutationId] ?? { status: 'unknown', message: '上次操作尚待核對。' }
         : { status: 'unknown', message: '已找回上次操作，請核對原行程結果。' },
     ])) as V2ActionStates;
-    update(run, { ready: true, selectedTaskId: undefined, recoveryMutationId: undefined, previewExpiresAt: null, states, reply: {
+    update(run, { ready: true, selectedTask: undefined, recoveryMutationId: undefined, previewExpiresAt: null, states, reply: {
       answer: '上次送出的安排還有結果待核對，先確認原行程再繼續。', cards, steps: [], dataRead: true,
     } });
   }
@@ -408,7 +423,7 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
           token: entry.card.token, args: entry.card.args };
       } else if (trackedTask(task)) return;
       assertTodayAgentFollowupCapacity(localScope);
-      update(run, { selectedTaskId: todayAgentTaskKey(task), recoveryMutationId, reply: null, states: {}, previewExpiresAt: null });
+      update(run, { selectedTask: task, recoveryMutationId, reply: null, states: {}, previewExpiresAt: null });
       const target = { workspaceId: task.courseId, taskId: task.id, kind: task.kind ?? 'assignment' };
       let binding = route.current;
       let raw = await send(run, 'plan', { conversationId: binding?.conversationId ?? crypto.randomUUID(),
@@ -438,12 +453,12 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
     } finally { finish(run); }
   }
   useEffect(() => {
-    if (!state.ready || !state.trackingReady || state.pending || state.error || state.trackingError || state.reply || autoPrepared.current || props.loading || props.error || !props.now) return;
+    if (!state.ready || !state.trackingReady || state.pending || state.error || state.trackingError || state.reply || autoPrepared.current || props.loading || props.error || props.partialError || !props.now) return;
     const now = props.now.getTime();
     if (!Number.isFinite(now)) return;
     const candidate = props.tasks
       .map((task) => ({ task, due: task.dueAt ? parseTaipeiInstant(task.dueAt) : null }))
-      .filter((row): row is { task: HomeTask; due: number } => row.due !== null && row.due > now && row.due - now <= 7 * 86400000 && !trackedTask(row.task))
+      .filter((row): row is { task: HomeTask; due: number } => row.due !== null && row.due > now && row.due - now <= COURSEWORK_PREVIEW_WINDOW_MS && !trackedTask(row.task))
       .sort((left, right) => left.due - right.due || todayAgentTaskKey(left.task).localeCompare(todayAgentTaskKey(right.task)))[0];
     if (candidate) {
       autoPrepared.current = true;
@@ -451,7 +466,7 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
     }
     // Re-entering Today shares a short cooldown; it cannot consume the chat request budget on every navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.tasks, props.now]);
+  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.partialError, props.tasks, props.now]);
 
   useEffect(() => {
     const run = lifetime.current;
@@ -484,6 +499,7 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
           if (card.coursework === true) assertTodayAgentFollowupCapacity(localScope, card.mutationId);
           await assertAssistantCalendarLocalReady(card.args, localScope, () => active(run));
           if (!active(run)) break;
+          if (!currentSource.current && !dispatched.current.has(card.mutationId)) break;
           if (!checkJournal(run, false)) break;
           if (!trackingCurrent(run)) break;
           if (retireExpiredPreview(run)) break;
@@ -588,13 +604,82 @@ function ScopedTodayAgent({ scope, ...props }: Omit<Props, 'context' | 'accountI
     // The component lifetime is fixed to one account and campus. Reads use stateRef and never dispatch a write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    const run = lifetime.current;
+    if (run && active(run) && !run.busy && hideDraft && !props.loading && !props.error) {
+      update(run, { selectedTask: undefined, recoveryMutationId: undefined, previewExpiresAt: null,
+        reply: null, states: {}, error: '' });
+    }
+    // Withdraw only a completed source read's unmatched, never-dispatched suggestion.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hideDraft, props.loading, props.error, state.pending]);
+  const reply = hideDraft ? null : !sourceCurrent && state.reply
+    ? { ...state.reply, answer: '這筆行事曆操作已送出，可查看原本的處理結果。', steps: [] }
+    : state.reply;
   return <TodayAgentPanel compact={props.compact} tasks={state.ready ? props.tasks : []} now={props.now}
-    loading={props.loading || (!state.ready && !state.error)} error={state.error || state.trackingError || props.error}
-    selectedTaskId={state.selectedTaskId} reply={state.reply} states={state.states} pending={state.pending}
-    followups={state.followups} tracking={state.pending === 'followup'} planningBlocked={!state.trackingReady}
+    loading={props.loading || (!state.ready && !state.error)} error={[props.error, props.partialError, !hideDraft && state.error, state.trackingError].filter(Boolean).join(' ')}
+    selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
+    reply={reply} states={hideDraft ? {} : state.states} pending={state.pending}
+    followups={props.compact && props.error ? [] : state.followups} tracking={state.pending === 'followup'} planningBlocked={!state.trackingReady}
     onRefreshFollowups={() => void refreshFollowups()}
     onPlan={(task, recoveryMutationId) => void plan(task, recoveryMutationId)} onConfirm={(cards) => void confirm(cards)}
     onCancel={(index) => void cancel(index)} onReconcile={(card) => void reconcile(card)} onRetry={retry} />;
+}
+
+// Home tasks span all of a platform account's workspaces. A course-level receipt
+// binds each candidate to the selected campus before ordering it or asking for a plan.
+function ReviewedHomeAgent({ scope, ...props }: ScopedProps) {
+  const { tasks, loading, error } = props;
+  const [review, setReview] = useState<{
+    source: HomeTask[];
+    tasks: HomeTask[];
+    error?: string;
+    partialError?: string;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  if ((loading || error) && review) setReview(null);
+
+  useEffect(() => {
+    if (loading || error) return;
+    let current = true;
+    const access = createCourseAccess((path, input) => browserRequest(path, scope.context, input));
+    const workspaces = [...new Set(tasks.map(task => task.courseId))];
+    const allowed = new Set<string>();
+    let sessionChanged = false;
+    let unavailable = false;
+    async function verify() {
+      for (let start = 0; current && !sessionChanged && start < workspaces.length; start += 4) {
+        await Promise.all(workspaces.slice(start, start + 4).map(async workspaceId => {
+          try {
+            const receipt = await access.workspace(workspaceId, scope.schoolId);
+            if (receipt.status === 'reviewed' && receipt.memberRole === 'student') allowed.add(workspaceId);
+          } catch (failure) {
+            if (failure instanceof NuniError && (failure.status === 401 || failure.code === 'SESSION_CHANGED'))
+              sessionChanged = true;
+            else if (!(failure instanceof CourseAccessError) &&
+              (!(failure instanceof NuniError) || failure.status >= 500 || failure.status === 429))
+              unavailable = true;
+          }
+        }));
+      }
+      if (current) setReview({
+        source: tasks,
+        tasks: sessionChanged ? [] : tasks.filter(task => allowed.has(task.courseId))
+          .map(task => ({ ...task, schoolId: scope.schoolId })),
+        error: sessionChanged ? '登入狀態已變更，請重新確認課程權限。' : undefined,
+        partialError: !sessionChanged && unavailable ? '部分課程權限暫時無法核對，這裡僅列出已核對的待辦。' : undefined,
+      });
+    }
+    void verify();
+    return () => { current = false; };
+  }, [scope.context, scope.schoolId, tasks, loading, error, attempt]);
+
+  const current = !loading && !error && review?.source === tasks;
+  return <ScopedTodayAgent {...props} scope={scope} tasks={current ? review.tasks : []}
+    loading={loading || (!error && !current)} error={error || (current ? review.error : undefined)}
+    partialError={current && !review.error ? [props.partialError, review.partialError].filter(Boolean).join(' ') : undefined}
+    onRetry={() => { setReview(null); setAttempt(value => value + 1); props.onRetry?.(); }} />;
 }
 
 export function TodayAgent(props: Props) {
@@ -602,5 +687,6 @@ export function TodayAgent(props: Props) {
   if (campus.status !== 'ready' || !campus.schoolId ||
       !/^[A-Za-z0-9_-]{43}$/.test(props.context) || !/^[A-Za-z0-9_-]{1,128}$/.test(props.accountId)) return null;
   const scope = { context: props.context, accountId: props.accountId, schoolId: campus.schoolId };
-  return <ScopedTodayAgent key={JSON.stringify(scope)} scope={scope} {...props} />;
+  const Agent = props.compact ? ReviewedHomeAgent : ScopedTodayAgent;
+  return <Agent key={JSON.stringify(scope)} scope={scope} {...props} />;
 }

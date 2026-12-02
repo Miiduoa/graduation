@@ -1,3 +1,4 @@
+import { CLUB_PREPARATION_PLAN_PROMPT, TEACHING_REVIEW_PLAN_PROMPT } from './assistantRoleWorkflows';
 import type { AssistantServiceId } from './assistantServices';
 import { isCampusRole, type CampusRole } from './roles';
 
@@ -85,7 +86,7 @@ const clubReading = capability('club-reading', '已加入的社團與可見動�
   ['clubs'], ['list_clubs', 'get_club_feed']);
 const studentServices = capability('student-services', '作業繳交、成績回饋、請假與生活服務', 'service',
   ['classroom', 'grade-feedback', 'school-lms', 'leave', 'dormitory', 'student-card', 'messages'], ['propose_open_page']);
-const teachingOverview = capability('teaching-overview', '本人已授權授課課程的作業與測驗概況', 'query',
+const teachingOverview = capability('teaching-overview', '本人負責課程的作業、測驗與待批份數', 'query',
   ['classroom'], ['get_teaching_overview']);
 const merchantOverview = capability('merchant-overview', '本人已授權門市的訂單與當班概況', 'query',
   ['merchant'], ['get_merchant_overview']);
@@ -155,9 +156,10 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
   }),
   profile({
     id: 'teacher', label: '教師與助教', title: '接續教學工作',
-    description: '核對授課概況、校園活動與個人時間，接續安排備課。',
+    description: '核對負責課程的首次待批與重繳待複閱份數，安排個人批改或備課時間。',
     placeholder: '例如：查我的授課概況，查近期活動',
     examples: [
+      { label: '查待批作業並安排時間', prompt: TEACHING_REVIEW_PLAN_PROMPT, capabilityId: 'work-session' },
       { label: '接續安排備課', prompt: '查我的授課概況，安排明天下午一小時備課', capabilityId: 'work-session' },
       { label: '查本人課表教室', prompt: '查下一堂課的教室位置', capabilityId: 'campus-map' },
       { label: '查授課概況', prompt: '查我的授課概況', capabilityId: 'teaching-overview' },
@@ -167,7 +169,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
       { label: '開啟請假核閱', prompt: '打開請假核閱', capabilityId: 'teaching-services' },
     ],
     capabilities: [teachingOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, teachingServices, directory],
-    guidance: '以授課概況、備課和授課工作入口為重點。get_teaching_overview 只讀已核對授權的授課概況，已交數不等於待批數。學生修課 reader 不能作為授課來源；授課名單、批改、成績發布或學生請假請提供 classroom、leave-review 或 teacher 正式服務入口。個人行程不代表已替課程排課或通知學生。',
+    guidance: '以授課概況、備課和授課工作入口為重點。get_teaching_overview 只讀已核對授權的授課概況，查待批改作業時使用專屬彙總的首次待批與重繳待複閱份數。已交數不等於待批數。學生修課 reader 不能作為授課來源；授課名單、批改、成績發布或學生請假請提供 classroom、leave-review 或 teacher 正式服務入口。個人行程不代表已替課程排課或通知學生。',
   }),
   profile({
     id: 'merchant', label: '店家', title: '接續門市工作',
@@ -187,17 +189,17 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
   }),
   profile({
     id: 'club', label: '社團幹部', title: '整理社團活動與籌備時間',
-    description: '查詢可見的社團動態與公開活動，安排自己的籌備行程。',
+    description: '查詢自己加入或管理的社團、可見動態與公開活動，安排自己的籌備行程。',
     placeholder: '想看社團動態、查活動，還是安排籌備時間？',
     examples: [
-      { label: '找時間籌備社團', prompt: '安排明天下午一小時社團籌備', capabilityId: 'work-session' },
+      { label: '查看管理動態與安排籌備', prompt: CLUB_PREPARATION_PLAN_PROMPT, capabilityId: 'work-session' },
       { label: '活動與聯絡資訊', prompt: '查近期活動，查學校電話', capabilityId: 'public-campus-reading' },
       { label: '查看我的社團', prompt: '查我加入的社團', capabilityId: 'club-reading' },
       { label: '開啟校園活動', prompt: '打開校園活動', capabilityId: 'public-campus' },
       { label: '安排籌備', prompt: '幫我新增行程明天15:00到16:00社團籌備', capabilityId: 'personal-event' },
     ],
     capabilities: [clubReading, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, clubServices, directory],
-    guidance: '可讀本人可見的社團及其動態；選擇社團幹部情境不代表具有幹部資格。成員管理、審核、活動發布、群發與訊息請到 clubs、events 或 messages 服務操作。個人籌備行程不代表已建立公開活動、預約場地或通知社員。',
+    guidance: '可讀本人加入的社團及其動態。查管理的社團時，由社團服務核對本人的管理資格；選擇社團幹部情境不代表具有幹部資格。成員管理、審核、活動發布、群發與訊息請到 clubs、events 或 messages 服務操作。個人籌備行程不代表已建立公開活動、預約場地或通知社員。',
   }),
   profile({
     id: 'school', label: '校務與課務', title: '接續校務處理流程',

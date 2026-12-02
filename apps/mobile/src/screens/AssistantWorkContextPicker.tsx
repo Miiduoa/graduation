@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import {
   ASSISTANT_ROLE_PROFILES, getAssistantRoleProfile, type AssistantRoleProfileId,
 } from '@campus/shared/src/assistantRoleProfiles';
+import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 
 // The native planner supports personal working time. Workspace overview reads
@@ -46,6 +47,8 @@ export function AssistantWorkContextPicker({ profileId, disabled, onChange, onEx
     {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的行程。</Text>}
     {showExamples && !expanded && example && <View style={{ gap: 6 }}>
       <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>從這台手機已儲存的兩堂課之間找空檔，並避開個人行程。</Text>
+      {profileId === 'teacher' && <AIButton variant="ghost" label={TEACHING_REVIEW_PLAN_PROMPT}
+        onPress={() => onExample(TEACHING_REVIEW_PLAN_PROMPT)} />}
       {['找', '安排'].map((verb) => {
         const question = `${verb}明天下午${example}`;
         return <AIButton key={verb} variant="ghost" label={question} onPress={() => onExample(question)} />;

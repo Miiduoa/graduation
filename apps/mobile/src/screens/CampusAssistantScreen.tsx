@@ -20,6 +20,7 @@ import { NuniCourseworkStudyAction } from './NuniCourseworkStudyAction';
 import { readNuniPlanCourseworkStudy } from '../features/nuniPlanCourseworkStudy';
 import { createNuniCourseworkStudyBatchChecks, prepareNuniCourseworkStudyBatch } from '../features/nuniCourseworkStudyBatch';
 import { NuniPlanStudyBatchPicker } from './NuniPlanStudyBatchPicker';
+import { teacherReviewRequest } from '../features/nuniWorkContextReply';
 import { classCourseworkQuestion, type CourseworkChoice, type CourseworkRequests } from '../features/nuniCourseworkFollowUp';
 import { SavedClassReplyCard, savedClassReplyTitle } from './SavedClassReplyCard';
 import { ClassGapReplyCard } from './ClassGapReplyCard';
@@ -334,6 +335,7 @@ function AssistantConversation({
     ? activeShortcut.choice.reminder : undefined;
   const queryingGaps = activeShortcut?.kind === 'gap';
   const updatingReminder = reminderChoice === 'confirm' || reminderChoice === 'remove';
+  const queryingQueue = !!platformTimetable && taskProfile === 'teacher' && busy && !!teacherReviewRequest(pendingQuestion);
   const queryingWork = !!platformTimetable && !workContext && (activeShortcut?.kind === 'coursework' || (!activeShortcut && !!classCourseworkQuestion(busy ? pendingQuestion : draft, hasClass)));
   const queryingPublicCourses = !platformTimetable && mode === 'device' &&
     resolvePublicCourseAssistantIntent(busy ? pendingQuestion : draft, schoolId)?.kind === 'search';
@@ -1141,7 +1143,7 @@ function AssistantConversation({
             <AIButton label={syncBusy ? '取消這次同步' : platformTimetable && activeShortcut?.kind === 'brief' ? '取消這次規劃'
               : activeShortcut?.kind === 'plan-study-batch' ? '取消整體準備安排'
               : activeShortcut?.kind === 'plan-study' ? '取消準備時間查詢'
-              : queryingWork ? '取消作業查詢' : queryingGaps ? '取消空堂查詢' : queryingPublicCourses ? '取消公開課程查詢' : '停止本機回答'} variant="ghost" size="sm"
+              : queryingQueue ? '取消待批作業查詢' : queryingWork ? '取消作業查詢' : queryingGaps ? '取消空堂查詢' : queryingPublicCourses ? '取消公開課程查詢' : '停止本機回答'} variant="ghost" size="sm"
               onPress={() => inFlight.current?.abort()} />
           ) : (
             <AIButton label={busy ? '正在查詢…' : error && !activeShortcut ? '重試查詢' : '送出問題'}
@@ -1277,6 +1279,7 @@ function AssistantConversation({
       ) : (
         <View key={index} onLayout={(event) => revealReply(index, event)}>
           <AssistantBlock title={message.courseworkStudy ? '作業準備行程' : message.calendarBatch ? '多筆個人行程' : message.tool === 'calendar-action' ? '個人行程'
+            : message.tool === 'teaching-review-queue' ? '授課作業待批概況'
             : message.tool === 'class-calendar' ? '今天的課表與行程'
             : message.tool === 'saved-academics' ? '成績與學分紀錄'
             : message.serviceSelection ? '功能入口'
@@ -1609,7 +1612,7 @@ function AssistantConversation({
           <AssistantBlock title={updatingReminder ? '正在處理作業提醒…' : platformTimetable && activeShortcut?.kind === 'brief' ? '正在整理學習計畫…'
             : activeShortcut?.kind === 'plan-study-batch' ? '正在核對作業並安排整體準備時間…'
             : activeShortcut?.kind === 'plan-study' ? '正在核對計畫中的作業…'
-            : queryingWork ? '正在核對課程與作業…' : syncBusy ? '正在同步校園資料…' : queryingGaps ? '正在查手機課表的空堂…' : mode === 'device' ? '手機正在整理回答…' : '正在查詢校園資料…'}>
+            : queryingQueue ? '正在核對授課權限與待批作業…' : queryingWork ? '正在核對課程與作業…' : syncBusy ? '正在同步校園資料…' : queryingGaps ? '正在查手機課表的空堂…' : mode === 'device' ? '手機正在整理回答…' : '正在查詢校園資料…'}>
             <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text, lineHeight: 22 }}>
               {activeShortcut?.question ?? pendingQuestion}
             </Text>

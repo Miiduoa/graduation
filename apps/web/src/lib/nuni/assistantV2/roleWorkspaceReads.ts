@@ -1,9 +1,15 @@
 import type { AssistantTaskStatus } from '@campus/shared/src/assistantTaskPlan';
+import type { AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { parseTeachingArguments, parseTeachingRead, parseTeachingResult, formatTeachingRead } from './teacherWorkspace';
 import { parseMerchantArguments, parseMerchantRead, parseMerchantResult, formatMerchantRead } from './merchantWorkspace';
-import type { Obj } from './contracts';
+import type { Adapter, Obj } from './contracts';
 
 export const ROLE_WORKSPACE_TIMEOUT_MS = 12000;
+export function hasRoleWorkspaceReader(profile: AssistantRoleProfileId, adapter: Adapter): boolean {
+  if (profile === 'teacher') return typeof adapter.teachingOverview === 'function';
+  if (profile === 'merchant') return typeof adapter.merchantOverview === 'function';
+  return profile === 'club' && typeof adapter.clubs === 'function' && typeof adapter.feed === 'function';
+}
 export type RoleWorkspaceTool = 'get_teaching_overview' | 'get_merchant_overview';
 export type MerchantTarget = { tenantId: string; locationId: string };
 export function isRoleWorkspaceTool(name: string): name is RoleWorkspaceTool {
@@ -14,7 +20,7 @@ export function isRoleWorkspaceTool(name: string): name is RoleWorkspaceTool {
 export function roleWorkspaceRead(question: string) {
   const teaching = parseTeachingRead(question);
   if (teaching) return { tool: teaching.tool, args: { ...parseTeachingArguments(teaching.args) },
-    serviceId: 'classroom' as const, label: '查本人授課概況' };
+    serviceId: 'classroom' as const, label: teaching.args.reviewQueue ? '查本人授課的待批份數' : '查本人授課概況' };
   const merchant = parseMerchantRead(question);
   return merchant ? { tool: merchant.tool, args: { ...parseMerchantArguments(merchant.args) },
     serviceId: 'merchant' as const, label: '查本人門市營運概況' } : null;

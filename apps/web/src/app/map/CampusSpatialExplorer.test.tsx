@@ -576,13 +576,16 @@ it('finds compact Chinese building and floor queries without inferring classroom
     ['甲棟3F', 'third'], ['甲棟１３樓', 'thirteenth'], ['乙棟地下1樓', 'basement'],
     ['乙棟Ｂ１Ｆ', 'basement'], ['A304F', 'room'],
     ['甲棟3 F', 'third'], ['乙棟地下 1 樓', 'basement'], ['乙棟 B 1 F', 'basement'],
+    ['甲棟，3F', 'third'], ['甲棟、１３ 樓', 'thirteenth'],
+    ['乙棟，地下 1 樓', 'basement'], ['乙棟、B 1 F', 'basement'],
   ]) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
     expect(picker.value).toBe('');
     expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
   }
-  for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F']) {
+  for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F',
+    '丙棟，3F', '甲棟，3F101', '甲棟，1 3 F', '甲棟，3F 13F', 'A,304F']) {
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['']);
   }
@@ -4245,6 +4248,20 @@ it('reflects gesture camera changes in accessible bounded controls without reloa
   expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 300, zoom: 1 }));
   expect(within(dialog).getByText('視角方位 300° · 縮放 100%')).toBeTruthy();
   expect(restoreZoom.disabled).toBe(true);
+  expect(within(dialog).getByRole('heading', { name: '本校圖書館' })).toBeTruthy();
+  expect(scene.create).toHaveBeenCalledTimes(1);
+});
+
+it('restores north and normal scale in one action while retaining the selected place', async () => {
+  render(<CampusSpatialExplorer school="other-school" locations={places} selected={places[0]} onSelect={vi.fn()} />);
+  const dialog = await open();
+  const changed = scene.create.mock.calls[0][2].onCameraChange;
+  act(() => changed({ bearing: 359.8, zoom: 1.5 }));
+  expect(within(dialog).getByText('視角方位 0° · 縮放 150%')).toBeTruthy();
+  expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 359.8, zoom: 1.5 }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '北向 100%' }));
+  expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: 'library', bearing: 0, zoom: 1 }));
+  expect(within(dialog).getByText('視角方位 0° · 縮放 100%')).toBeTruthy();
   expect(within(dialog).getByRole('heading', { name: '本校圖書館' })).toBeTruthy();
   expect(scene.create).toHaveBeenCalledTimes(1);
 });
