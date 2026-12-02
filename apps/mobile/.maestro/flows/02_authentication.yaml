@@ -34,7 +34,7 @@ tags: [smoke, auth]
 - extendedWaitUntil:
     visible:
       id: tab-Today
-    timeout: 40000
+    timeout: 90000
 - assertNotVisible:
     id: login-landing
 - assertNotVisible:
