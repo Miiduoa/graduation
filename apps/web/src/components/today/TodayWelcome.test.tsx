@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { TodayWelcome } from './TodayWelcome';
 
@@ -81,6 +81,28 @@ it('preserves explicit school context in guest shortcuts and login return URL', 
   const url = new URL(login.getAttribute('href')!, 'https://fixture.invalid');
   expect(url.pathname).toBe('/login');
   expect(url.searchParams.get('returnUrl')).toBe('/?school=NTU&schoolId=ntu&campus=ntu');
+});
+
+it('submits service searches to the shared directory with only the browsing campus fields', () => {
+  const { rerender } = render(
+    <TodayWelcome importHref={importHref} timetableHref={timetableHref}
+      campusSearch="campus=pu&schoolId=pu&school=PU&category=old&q=previous" />,
+  );
+  const form = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
+  const search = within(form).getByRole<HTMLInputElement>('searchbox', { name: '搜尋校園服務' });
+  expect(form.action).toBe(new URL('/search', window.location.href).href);
+  expect(form.method).toBe('get');
+  expect(search.checkValidity()).toBe(false);
+  fireEvent.change(search, { target: { value: '失物招領' } });
+  expect(search.checkValidity()).toBe(true);
+  expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(false);
+  expect(Object.fromEntries(new FormData(form))).toEqual({
+    q: '失物招領', campus: 'pu', schoolId: 'pu', school: 'PU',
+  });
+
+  rerender(<TodayWelcome importHref={importHref} timetableHref={timetableHref} campusSearch="campus=all" />);
+  const newForm = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
+  expect(Object.fromEntries(new FormData(newForm))).toEqual({ q: '', campus: 'all' });
 });
 
 it('gives a signed-in account a course entry without asking it to sign in again', () => {

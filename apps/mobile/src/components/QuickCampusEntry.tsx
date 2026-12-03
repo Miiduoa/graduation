@@ -13,6 +13,7 @@ import {
 } from '../services/quickCampusActions';
 import { interpretMobileCampusRequest } from '../services/campusIntentClient';
 import { mobileWorkspaceSuggestions } from '../services/workspaceEntry';
+import { WorkspaceSuggestions } from './WorkspaceSuggestions';
 import { AssistantServiceReply } from '../screens/AssistantServiceReply';
 import type { ServiceScreenProps } from '../screens/UnavailableFeatureScreen';
 import { useAssistantContinuation } from '../services/assistantContinuation';
@@ -81,10 +82,7 @@ function ScopedQuickCampusEntry({
 }: QuickCampusEntryProps) {
   useThemeVersion();
   const { colors, radius, typography } = theme;
-  const dark = theme.mode === 'dark';
-  const textColor = dark ? '#F2F3F1' : '#252729';
-  const mutedColor = dark ? '#A5AAA7' : '#686C70';
-  const borderColor = dark ? '#292B2D' : '#E6E7E8';
+  const { text: textColor, textSecondary: mutedColor, separator: borderColor } = colors;
   const workspace = presentation === 'workspace';
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState('');
@@ -237,20 +235,9 @@ function ScopedQuickCampusEntry({
       accessibilityLabel="校園助理與常用服務"
       testID={workspace ? 'today-task-workspace' : undefined}
     >
-      {workspace && (
-        <View style={{ gap: 6 }}>
-          <Text accessibilityRole="header" style={{ fontSize: 23, lineHeight: 31, fontWeight: '600', color: textColor }}>
-            {lastReply ? '接著想了解什麼？' : '今天想完成什麼？'}
-          </Text>
-          <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-            {lastReply
-              ? '接著追問，沿用這次對話的內容。'
-              : canAsk
-                ? '問課表、找校園服務，接著在這裡追問。'
-                : '輸入想找的服務，或直接開啟課表與校園資訊。'}
-          </Text>
-        </View>
-      )}
+      {workspace && lastReply ? (
+        <Text accessibilityRole="header" style={{ ...typography.h3, color: textColor }}>對話</Text>
+      ) : null}
       {earlierTurns > 0 && (
         <View style={{ gap: 8 }}>
           <Pressable
@@ -298,10 +285,8 @@ function ScopedQuickCampusEntry({
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          backgroundColor: dark ? '#151617' : '#F5F6F7',
-          borderRadius: workspace ? radius.lg : radius.md,
-          borderWidth: workspace ? 1 : 0,
-          borderColor,
+          backgroundColor: colors.surfaceInteractive,
+          borderRadius: radius.md,
           paddingLeft: 12,
           paddingRight: 6,
           gap: 8,
@@ -312,7 +297,7 @@ function ScopedQuickCampusEntry({
           ref={input}
           accessibilityLabel="說出或輸入想做的事"
           accessibilityHint={canAsk ? '可使用鍵盤聽寫，送出後在這裡查看回答。' : '輸入需求，尋找校園服務。'}
-          placeholder={lastReply ? '接著問…' : workspace ? '輸入想做的事…' : canAsk ? '問校園助理…' : '找校園服務'}
+          placeholder={lastReply ? '接著問…' : canAsk ? '問 nuni 課表或校園服務' : '搜尋校園服務'}
           placeholderTextColor={mutedColor}
           autoCorrect={false}
           autoCapitalize="none"
@@ -344,37 +329,26 @@ function ScopedQuickCampusEntry({
             style={({ pressed }) => ({
               width: 44, height: 44, borderRadius: radius.md,
               alignItems: 'center', justifyContent: 'center',
-              backgroundColor: phrase || asking ? textColor : colors.surface2,
+              backgroundColor: 'transparent',
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Ionicons name={asking ? 'stop' : canAsk ? 'arrow-up' : 'search-outline'} size={20}
-              color={phrase || asking ? (dark ? '#151617' : '#FFFFFF') : mutedColor} />
+            <Ionicons name={asking ? 'stop-circle' : !canAsk ? 'search-outline' : phrase ? 'arrow-up-circle' : 'arrow-up-circle-outline'} size={26}
+              color={phrase || asking ? colors.accent : colors.disabledText} />
           </Pressable>
         )}
       </View>
-      {workspace && !phrase && !lastReply && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {starters.map(starter => (
-            <Pressable
-              key={starter}
-              accessibilityRole="button"
-              accessibilityLabel={'填入需求：' + starter}
-              accessibilityHint="先填入輸入框，可編輯後再送出。"
-              onPress={() => {
-                update(starter);
-                input.current?.focus();
-              }}
-              style={({ pressed }) => ({
-                minHeight: 44, paddingHorizontal: 12, justifyContent: 'center',
-                borderWidth: 1, borderColor, borderRadius: radius.full,
-                backgroundColor: pressed ? colors.surface2 : 'transparent',
-              })}
-            >
-              <Text style={{ ...typography.bodySmall, color: textColor }}>{starter}</Text>
-            </Pressable>
-          ))}
-        </View>
+      {workspace && (
+        <WorkspaceSuggestions
+          prompts={!phrase && !lastReply ? starters : undefined}
+          labelPrefix="填入需求："
+          onPick={(prompt) => { update(prompt); input.current?.focus(); }}
+          onExplore={onExplore ? () => {
+            if (!mounted.current) return;
+            Keyboard.dismiss();
+            onExplore();
+          } : undefined}
+        />
       )}
       {!!phrase && !canAsk && !workspace && (
         <Pressable
@@ -567,14 +541,6 @@ function ScopedQuickCampusEntry({
         </View>
       )}
 
-      {workspace && onExplore ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="探索更多 nuni 用法"
-          onPress={() => { if (mounted.current) { Keyboard.dismiss(); onExplore(); } }}
-          style={{ minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' }}>
-          <Ionicons name="compass-outline" size={18} color={colors.accent} />
-          <Text style={{ ...typography.bodySmall, color: colors.accent }}>探索更多用法</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }

@@ -101,7 +101,11 @@
   text-align: center;
 }
 
-.navigationHeading,
+/* At tablet and phone sizes the primary nav participates in the header grid. */
+.navigationRail {
+  display: contents;
+}
+
 .workspaceTools {
   display: none;
 }
@@ -193,11 +197,11 @@
   transition: text-decoration-color var(--motion-fast) var(--ease-out);
 }
 
-.account > .voiceTrigger {
+.account > .voiceTrigger[aria-expanded='true'] {
   color: var(--brand);
+  font-weight: 600;
 }
 
-.account > .voiceTrigger[aria-expanded='true'],
 .accountMenu[open] > summary {
   color: var(--text);
 }
@@ -268,12 +272,11 @@
 
 .accountPanel,
 .voicePanel {
-  border: 1px solid var(--header-rule);
-  border-top: 2px solid var(--text);
-  border-radius: 0;
-  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: none;
+  box-shadow: var(--shadow-lg);
   animation: panelEnter var(--motion-normal) var(--ease-out);
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -401,7 +404,7 @@
 
 .voicePanelHeading {
   margin-bottom: 12px;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .voicePanelHeading h2 {
@@ -483,8 +486,7 @@
     gap: 24px;
   }
 
-  .voiceTrigger > span,
-  .quickSearch > span {
+  .voiceTrigger > span {
     display: none;
   }
 }
@@ -549,7 +551,7 @@
     padding: 0 max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
       max(0px, env(safe-area-inset-left, 0px));
     overflow: visible;
-    border-top: 1px solid var(--header-rule);
+    border-top: 1px solid var(--border);
     background: var(--bg);
   }
 
@@ -576,16 +578,19 @@
   }
 
   .nav > a::after {
-    top: -1px;
+    top: 0;
     bottom: auto;
-    height: 3px;
+    inset-inline: 0;
+    width: 24px;
+    height: 2px;
+    margin-inline: auto;
   }
 
   .nav > a:not([aria-current='page']) > svg {
     color: var(--muted);
   }
 
-  .nav > a[aria-current='page'] > svg {
+  .nav > a[aria-current='page'] {
     color: var(--brand);
   }
 
@@ -635,7 +640,26 @@
   }
 }
 
-@media (max-width: 360px) {
+@media (min-width: 341px) and (max-width: 480px) {
+  .header {
+    column-gap: 2px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+
+  .campus > details > summary {
+    padding-inline: 4px 18px;
+  }
+
+  .campus > details > summary::after {
+    right: 5px;
+  }
+
+  .account > .login {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 340px) {
   .header {
     grid-template-areas:
       'brand campus campus'
@@ -671,154 +695,118 @@
   :global([data-workspace-shell='true']) > .header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'campus account';
-    min-height: 84px;
-    padding-block: 18px;
+    min-height: 68px;
+    padding-block: 12px;
     row-gap: 0;
   }
 
   :global([data-workspace-shell='true']) > .header .brand {
     position: fixed;
-    inset: 24px auto auto 24px;
+    inset: 12px auto auto 26px;
     gap: 10px;
   }
 
   :global([data-workspace-shell='true']) > .header .wordmark {
-    font-size: 1.5rem;
-    letter-spacing: -0.03em;
+    font-size: 1.625rem;
+    letter-spacing: -0.045em;
   }
 
-  :global([data-workspace-shell='true']) > .header .nav {
+  /* Keep all destinations reachable when the window is short or type is large. */
+  :global([data-workspace-shell='true']) > .header .navigationRail {
     position: fixed;
-    inset: 96px auto 208px 0;
+    inset: 68px auto 0 0;
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 6px;
+    gap: 24px;
     width: var(--workspace-navigation-width);
-    padding: 0 16px 16px;
+    padding: 14px 14px 22px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail .nav,
+  :global([data-workspace-shell='true']) .navigationRail .workspaceTools {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail .nav {
+    padding: 0;
     border: 0;
-    background: var(--surface2);
   }
 
-  :global([data-workspace-shell='true']) > .header .navigationHeading {
-    display: block;
-    flex-shrink: 0;
-    padding: 0 12px 12px;
-    color: var(--muted);
-    font-size: var(--font-label-size);
-    line-height: 1.5;
+  :global([data-workspace-shell='true']) .navigationRail .workspaceTools {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
   }
 
-  :global([data-workspace-shell='true']) > .header .nav > a {
-    flex-shrink: 0;
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a {
+    display: flex;
+    align-items: center;
     justify-content: flex-start;
     gap: 12px;
-    min-height: 48px;
-    padding: 12px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    font-size: var(--font-body-size);
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    line-height: 1.45;
+    text-decoration: none;
     white-space: normal;
     overflow-wrap: anywhere;
-    transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+    transition:
+      color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out);
   }
 
-  :global([data-workspace-shell='true']) > .header .nav > a > svg {
+  :global([data-workspace-shell='true']) .navigationRail .nav > a {
+    font-size: var(--font-body-size);
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg {
     display: block;
     width: 20px;
     height: 20px;
   }
 
-  :global([data-workspace-shell='true']) > .header .navLabel {
+  :global([data-workspace-shell='true']) .navigationRail .navLabel {
     text-align: start;
   }
 
-  :global([data-workspace-shell='true']) > .header .nav > a::after {
+  :global([data-workspace-shell='true']) .navigationRail .nav > a::after {
     display: none;
   }
 
-  :global([data-workspace-shell='true']) > .header .nav > a[aria-current='page'] {
-    color: var(--text);
-    background: var(--surface);
-    border-color: var(--border);
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--brand);
     font-weight: 650;
   }
 
-  :global([data-workspace-shell='true']) > .header .workspaceTools {
-    position: fixed;
-    inset: auto auto 24px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    width: calc(var(--workspace-navigation-width) - 32px);
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-    background: var(--surface2);
-  }
-
   .workspaceTools > a {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    color: var(--muted);
     font-size: var(--font-body-sm-size);
-    line-height: 1.5;
-    text-decoration: none;
   }
 
   .workspaceTools > a > svg {
     flex-shrink: 0;
   }
 
-  .workspaceTools > a[aria-current='page'] {
-    color: var(--text);
-    background: var(--surface);
-    font-weight: 650;
-  }
-
-  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
-    margin-inline-end: 8px;
-    padding-inline: 14px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--text);
-    background: var(--surface);
-  }
-
-  :global([data-workspace-shell='true']) > .header .voiceTrigger > span {
+  .header .voiceTrigger > span {
     display: inline;
   }
 
   .voicePanel {
-    border: 1px solid var(--border);
-    border-radius: 18px;
     padding: 8px 20px 18px;
-    box-shadow: 0 18px 60px rgb(0 0 0 / 12%);
-  }
-}
-
-@media screen and (min-width: 1140px) and (max-height: 600px) {
-  :global([data-workspace-shell='true']) > .header .nav {
-    bottom: 16px;
-  }
-
-  :global([data-workspace-shell='true']) > .header .workspaceTools {
-    display: none;
   }
 }
 
 @media screen and (min-width: 1140px) and (hover: hover) and (pointer: fine) {
-  :global([data-workspace-shell='true']) > .header .nav > a:not([aria-current='page']):hover,
-  .workspaceTools > a:hover {
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a:not([aria-current='page']):hover {
     color: var(--text);
-    background: color-mix(in srgb, var(--text) 5%, var(--surface2));
+    background: color-mix(in srgb, var(--text) 6%, var(--workspace-sidebar));
   }
 }
 
@@ -899,7 +887,6 @@
 
 @media print {
   .workspaceTools,
-  .navigationHeading,
   .nav,
   .account,
   .voicePanel {

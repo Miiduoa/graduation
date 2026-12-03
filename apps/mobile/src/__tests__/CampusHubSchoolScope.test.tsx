@@ -357,3 +357,14 @@ test('失物搜尋與自然語句捷徑使用同一平台入口，不重複顯�
   fireEvent.press(view.getByLabelText('依需求前往失物招領'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'PlatformLostFound', undefined, expect.any(Object));
 });
+
+
+test('an Explore search opens matching directory entries and clears when the school changes', () => {
+  const route = { params: { query: '輪椅', schoolId: 'pu' } };
+  const view = render(<CampusHubScreen route={route} />);
+  expect(view.getByLabelText('搜尋校園服務').props.value).toBe('輪椅');
+  expect(view.getByText('無障礙設施')).toBeTruthy();
+  mockSchool = { id: 'nthu', name: '國立清華大學' };
+  view.rerender(<CampusHubScreen route={route} />);
+  expect(view.getByLabelText('搜尋校園服務').props.value).toBe('');
+});
