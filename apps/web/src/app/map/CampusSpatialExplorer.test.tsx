@@ -7167,6 +7167,10 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(within(dialog).getByText(/暫用舊快照/)).toBeTruthy();
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
+    expect(within(dialog).getByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓（非即時）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '查看 OpenStreetMap 目前的建築圖徵' }).getAttribute('href')).toBe(library.sourceUrl);
+    expect(within(dialog).getByText(/畫面使用舊輪廓；連結指向目前圖徵，可能已變更/)).toBeTruthy();
+    expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' })).toBeNull();
     const staleCooldownNotice = within(dialog).getByText(/約 10 分鐘冷卻/);
     expect(staleCooldownNotice.getAttribute('role')).toBe('status');
     expect(staleCooldownNotice.id).toBeTruthy();
@@ -7206,6 +7210,8 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
     expect(within(dialog).queryByText(/暫用舊快照/)).toBeNull();
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).queryByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' }).getAttribute('href')).toBe(library.sourceUrl);
   } finally {
     timeoutSpy.mockRestore();
     nowSpy.mockRestore();
