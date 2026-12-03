@@ -4,6 +4,7 @@ import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 import { platformDestination } from '../accountDestination';
 import { readAccountConsent } from '../server/accountConsent';
 import { validAccountConsentReceipt } from '../accountConsent';
+import type { LoginIssue } from '../loginIssue';
 import {
   HANDLE,
   LOGIN_COOKIE,
@@ -41,7 +42,7 @@ function redirect(path: string): NextResponse {
   return response;
 }
 
-function retryLogin(returnUrl: string, issue: 'expired' | 'unavailable'): NextResponse {
+function retryLogin(returnUrl: string, issue: LoginIssue): NextResponse {
   // A merchant who cancels consent should retry from the merchant sign-in screen.
   const path = new URL(returnUrl, publicOrigin()).pathname;
   const entry = path === '/merchant' || path.startsWith('/merchant/') ? '/login' : '/classroom/login';
@@ -50,13 +51,30 @@ function retryLogin(returnUrl: string, issue: 'expired' | 'unavailable'): NextRe
   return redirect(`${entry}?${query}`);
 }
 
+/** Only local checks can choose a specific recovery message; upstream codes are untrusted. */
+class LoginRecoveryError extends Error {
+  constructor(readonly issue: Exclude<LoginIssue, 'unavailable'>) {
+    super(issue);
+    this.name = 'LoginRecoveryError';
+  }
+}
+
+function loginRecoveryIssue(error: unknown): LoginIssue {
+  return error instanceof LoginRecoveryError ? error.issue : 'unavailable';
+}
+
 export async function startGoogle(request: NextRequest): Promise<NextResponse> {
   const returnUrl = platformDestination(request.nextUrl.searchParams.get('returnUrl'));
   try {
     enabled();
     requireSameOrigin(request);
     // Reject a missing/old/unchecked confirmation before revoking sessions or contacting Google.
-    const consent = await readAccountConsent(request);
+    const consent = await readAccountConsent(request).catch((error: unknown) => {
+      // This classification belongs only to our form reader, never a later upstream request.
+      if (error instanceof NuniError && error.code === 'ACCOUNT_CONSENT_REQUIRED')
+        throw new LoginRecoveryError('consent');
+      throw error;
+    });
     // Account changes must finish revoking the previous handle before another login starts.
     const previous = readSession(request);
     if (previous) {
@@ -130,9 +148,9 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
       expiresAt,
     );
     return response;
-  } catch {
+  } catch (error) {
     try {
-      return retryLogin(returnUrl, 'unavailable');
+      return retryLogin(returnUrl, loginRecoveryIssue(error));
     } catch (error) {
       return errorResponse(error);
     }
@@ -142,9 +160,9 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
 export async function finishGoogle(request: NextRequest): Promise<NextResponse> {
   let returnUrl = '/classroom';
   try {
-    enabled();
     const tx = openCookie(LOGIN_COOKIE, request.cookies.get(LOGIN_COOKIE)?.value);
     if (tx && typeof tx.returnUrl === 'string') returnUrl = platformDestination(tx.returnUrl);
+    enabled();
     const params = request.nextUrl.searchParams;
     if (
       !tx ||
@@ -155,10 +173,6 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       typeof tx.state !== 'string' ||
       !equalSecret(params.get('state'), tx.state) ||
       params.getAll('state').length !== 1 ||
-      params.getAll('code').length !== 1 ||
-      params.has('error') ||
-      !params.get('code') ||
-      params.get('code')!.length > 4000 ||
       typeof tx.verifier !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(tx.verifier) ||
       typeof tx.clientId !== 'string' ||
@@ -166,9 +180,23 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       typeof tx.nonce !== 'string' ||
       tx.callback !== `${publicOrigin()}/auth/platform/callback`
     )
-      throw new NuniError(400, 'LOGIN_EXPIRED');
+      throw new LoginRecoveryError('expired');
+    // A provider cancellation is meaningful only for this verified, unexpired transaction.
+    // Never reflect the provider's error text or allow a mixed/duplicate callback shape.
+    if (params.has('error')) {
+      if (params.getAll('error').length !== 1 || params.has('code'))
+        throw new LoginRecoveryError('expired');
+      if (params.get('error') === 'access_denied') throw new LoginRecoveryError('cancelled');
+      throw new NuniError(503, 'SIGN_IN_UNAVAILABLE');
+    }
+    if (
+      params.getAll('code').length !== 1 ||
+      !params.get('code') ||
+      params.get('code')!.length > 4000
+    )
+      throw new LoginRecoveryError('expired');
     // A login completed in another tab must not silently replace its active account.
-    if (readSession(request)) throw new NuniError(409, 'SESSION_CHANGED');
+    if (readSession(request)) throw new LoginRecoveryError('session_changed');
     const token = nuniRecord(
       await fetchJson(GOOGLE_TOKEN, {
         method: 'POST',
@@ -213,9 +241,9 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
     setCookie(response, SESSION_COOKIE, session, session.expiresAt);
     setCookie(response, LOGIN_COOKIE, null);
     return response;
-  } catch {
+  } catch (error) {
     try {
-      const response = retryLogin(returnUrl, 'expired');
+      const response = retryLogin(returnUrl, loginRecoveryIssue(error));
       setCookie(response, LOGIN_COOKIE, null);
       return response;
     } catch (error) {

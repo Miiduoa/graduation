@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SiteShell } from '@/components/SiteShell';
+import { getPrivacyRequestPreset } from '@/lib/privacyRequest';
 import { PrivacyRequestForm } from './PrivacyRequestForm';
 
 export const metadata: Metadata = {
@@ -7,10 +8,15 @@ export const metadata: Metadata = {
   description: '準備查詢、更正、停止利用或刪除資料的申請信，核對後自行寄出。',
 };
 
-export default function PrivacyRequestsPage() {
+export default async function PrivacyRequestsPage({ searchParams }: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const preset = getPrivacyRequestPreset(await searchParams ?? {});
   return (
-    <SiteShell title="個人資料申請" subtitle="選擇要處理的資料，準備一封可以自行核對與寄出的信。">
-      <PrivacyRequestForm />
+    <SiteShell title="個人資料申請" subtitle={preset.right === 'delete'
+      ? '先確認要刪除哪些資料，再核對並自行寄出申請信。'
+      : '選擇要處理的資料，準備一封可以自行核對與寄出的信。'}>
+      <PrivacyRequestForm key={`${preset.right}:${preset.scope}`} initialRequest={preset} />
     </SiteShell>
   );
 }

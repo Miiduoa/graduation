@@ -3,14 +3,13 @@ import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { SUPPORT_EMAIL } from '@/lib/legal';
 import { BrowserPushUnsubscribe } from './BrowserPushUnsubscribe';
+import { MarketingUnsubscribeDraft } from './MarketingUnsubscribeDraft';
 import styles from '../servicePages.module.css';
 
 export const metadata: Metadata = {
   title: '通知與行銷退訂 | nuni',
   description: '取消這個瀏覽器的推播、調整帳號通知，或提出行銷訊息退訂。',
 };
-
-const marketingMailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('nuni 行銷訊息退訂')}&body=${encodeURIComponent('您好，請停止使用這個寄件信箱及對應個人資料寄送 nuni 行銷訊息。請回覆處理結果，謝謝。')}`;
 
 export default function UnsubscribePage() {
   return (
@@ -29,16 +28,17 @@ export default function UnsubscribePage() {
         <section>
           <h2>不想再收到行銷訊息</h2>
           <p>
-            如收到不想再收的 nuni 行銷訊息，請用收到訊息的信箱，<a href={marketingMailto}>準備行銷退訂信</a>，
+            如收到不想再收的 nuni 行銷訊息，請用收到訊息的信箱寄出下方草稿，
             或直接寫信至 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>，主旨寫「行銷訊息退訂」。不需要登入，也不需要提供證件或密碼。
           </p>
+          <MarketingUnsubscribeDraft />
           <p>開啟郵件草稿不代表已提出退訂，請核對後自行寄出。帳號安全或完成你要求的交易所需通知，與行銷訊息分開處理。</p>
         </section>
         <section>
           <h2>其他需要處理的事項</h2>
           <p>
             取消或退還店家訂單請見 <Link href="/refunds">退款政策</Link>；要刪除個人資料請到{' '}
-            <Link href="/privacy/requests">個人資料申請</Link>。外部店家或第三方服務的訂閱，需要向實際提供服務者取消。
+            <Link href="/privacy/requests?right=delete">個人資料申請</Link>。外部店家或第三方服務的訂閱，需要向實際提供服務者取消。
           </p>
         </section>
       </article>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
+import { getLoginIssueCopy, type LoginIssue } from '@/lib/loginIssue';
 import { AccountConsent } from '@/components/legal/AccountConsent';
 import styles from '@/app/servicePages.module.css';
 
@@ -31,12 +32,12 @@ function signInPurpose(path: string): string {
 
 export function NuniSignIn({
   returnUrl,
-  issue = false,
+  issue,
   disabled = false,
   onStart,
 }: {
   returnUrl?: string;
-  issue?: boolean;
+  issue?: LoginIssue;
   disabled?: boolean;
   onStart?: () => boolean;
 }) {
@@ -48,6 +49,7 @@ export function NuniSignIn({
   const [consented, setConsented] = useState(false);
   const destination = platformDestination(returnUrl);
   const platformReady = !!auth.session && !auth.loading && !auth.pendingLogout && !auth.error;
+  const issueCopy = getLoginIssueCopy(issue);
   const taskUrl = new URL(destination, 'https://campus.local');
   const taskPath = taskUrl.pathname;
   const purpose = signInPurpose(taskPath);
@@ -86,7 +88,17 @@ export function NuniSignIn({
         第一次使用？透過 Google 繼續即可建立帳號，不必另外設定密碼。之後請使用同一個 Google
         帳號登入。
       </p>}
-      {issue && <p role="alert">這次登入沒有完成，請重新登入。</p>}
+      {issueCopy && (
+        <div role="alert">
+          <p>{issueCopy.title}</p>
+          <p>
+            {platformReady
+              ? '你可以直接選擇「繼續使用」；若要改用另一個帳號，請先「登出並切換帳號」。'
+              : issueCopy.recovery}
+          </p>
+          {!platformReady && <Link href="/search">先瀏覽公開資訊</Link>}
+        </div>
+      )}
       {auth.loading ? (
         <p role="status">正在確認帳號…</p>
       ) : auth.pendingLogout ? (
@@ -154,7 +166,13 @@ export function NuniSignIn({
         登入不會自動取得校籍或管理權限。
       </p>
       <p>
-        <Link href="/privacy">隱私政策</Link> · <Link href="/terms">服務條款</Link>
+        <Link href="/privacy" target="_blank" rel="noopener noreferrer">
+          隱私政策（另開分頁）
+        </Link>{' '}
+        ·{' '}
+        <Link href="/terms" target="_blank" rel="noopener noreferrer">
+          服務條款（另開分頁）
+        </Link>
       </p>
     </section>
   );

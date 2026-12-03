@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import {
   COOKIE_PREFERENCES_OPEN_EVENT, cookieConsentSnapshot, openCookiePreferences,
@@ -14,11 +14,29 @@ function useCookieChoice() {
   return useSyncExternalStore(subscribeCookieConsent, cookieConsentSnapshot, serverSnapshot);
 }
 
+function isAvailableFocusTarget(element: Element | null): element is HTMLElement {
+  if (!(element instanceof HTMLElement) || !element.isConnected ||
+    element === document.body || element === document.documentElement ||
+    element.matches(':disabled') ||
+    element.closest('[hidden], [inert], [aria-hidden="true"], dialog:not([open])')) return false;
+  for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
+    const style = window.getComputedStyle(parent);
+    if (style.display === 'none' || style.visibility === 'hidden' ||
+      style.visibility === 'collapse' || style.contentVisibility === 'hidden' || style.opacity === '0') return false;
+  }
+  return true;
+}
+
 export function CookiePreferencesButton({ className, children = 'Cookie 設定' }: {
   className?: string;
   children?: ReactNode;
 }) {
-  return <button type="button" className={className ?? styles.linkButton} onClick={openCookiePreferences}>{children}</button>;
+  return (
+    <button type="button" className={className ?? styles.linkButton} onClick={(event) => {
+      event.currentTarget.focus();
+      openCookiePreferences();
+    }}>{children}</button>
+  );
 }
 
 export function CookiePreferences() {
@@ -65,13 +83,30 @@ export function CookieConsentNotice() {
   const snapshot = useCookieChoice();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const wasOpen = useRef(false);
+  const focusedBannerSave = useRef(false);
   useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener(COOKIE_PREFERENCES_OPEN_EVENT, show);
     return () => window.removeEventListener(COOKIE_PREFERENCES_OPEN_EVENT, show);
   }, []);
+  useEffect(() => {
+    const justClosed = wasOpen.current && !open;
+    wasOpen.current = open;
+    const justSaved = focusedBannerSave.current && typeof snapshot === 'string';
+    if (justSaved) focusedBannerSave.current = false;
+    // Modal has already restored a surviving trigger in its layout cleanup.
+    // A direct save can also remove the focused banner button. Only these user
+    // actions may restore lost focus; background storage updates never move it.
+    if ((!justClosed && !justSaved) || document.querySelector('dialog[open]') ||
+      isAvailableFocusTarget(document.activeElement)) return;
+    const main = Array.from(document.querySelectorAll<HTMLElement>('main[tabindex], [role="main"][tabindex]'))
+      .find(isAvailableFocusTarget);
+    main?.focus({ preventScroll: true });
+  }, [open, snapshot]);
 
-  function save() {
+  function save(event: MouseEvent<HTMLButtonElement>) {
+    focusedBannerSave.current = document.activeElement === event.currentTarget;
     const { persisted } = saveNecessaryCookieChoice();
     setNotice(persisted ? '已選擇僅使用必要項目。' : '本次瀏覽僅使用必要項目；瀏覽器未允許保存設定。');
   }

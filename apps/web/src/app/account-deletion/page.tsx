@@ -16,8 +16,8 @@ export default function AccountDeletionPage() {
         <section>
           <h2>在網站提出申請</h2>
           <p>
-            請到 <Link href="/privacy/requests">個人資料申請</Link>
-            選擇「刪除個人資料或帳號」，準備信件並用原登入信箱自行寄出。網站目前不提供一鍵刪除全部帳號資料，
+            <Link href="/privacy/requests?right=delete">準備刪除資料申請</Link>，
+            確認要處理的資料範圍，再用原登入信箱自行寄出。網站目前不提供一鍵刪除全部帳號資料，
             準備草稿也不代表已寄送或完成刪除。受理後會先核對本人、處理範圍及需要保留的紀錄。
           </p>
         </section>

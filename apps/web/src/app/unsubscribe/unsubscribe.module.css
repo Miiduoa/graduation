@@ -2,3 +2,12 @@
 .controls button { max-width: 100%; white-space: normal; }
 .controls p:empty { margin: 0; }
 .controls button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.draft { display: grid; gap: 16px; min-width: 0; max-width: 48rem; margin-block: 20px; }
+.draftField { display: grid; gap: 8px; min-width: 0; font-weight: 600; }
+.draftField textarea { width: 100%; max-width: 100%; min-height: 44px; padding: 12px; resize: vertical; border: 1px solid var(--control-border); border-radius: var(--radius-sm); color: var(--text); background: var(--surface); font: inherit; font-weight: 400; line-height: 1.8; }
+.draftActions { display: flex; flex-wrap: wrap; gap: 12px; }
+.draftActions > * { min-height: 44px; max-width: 100%; white-space: normal; }
+.draft p:empty { margin: 0; }
+.draft :is(textarea, button, a):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+@media (max-width: 440px) { .draftActions > * { width: 100%; justify-content: center; } }
+@media (forced-colors: active) { .draft :is(textarea, button, a):focus-visible { outline-color: Highlight; } }

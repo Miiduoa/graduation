@@ -155,7 +155,7 @@ async def check_mobile_navigation(page):
     )
     if await information.count() and not await information.evaluate('el => el.open'):
         await information.locator('summary').click()
-    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定')
+    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定', exact=True)
     await footer.scroll_into_view_if_needed()
     assert await footer.evaluate('''el => {
         const navigation = document.querySelector('nav[aria-label="主要導覽"]');

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PrivacyRequestForm } from './PrivacyRequestForm';
 import { SUPPORT_EMAIL } from '@/lib/legal';
@@ -22,10 +22,70 @@ it('leaves both acknowledgments unchecked and does not prepare an incomplete req
   render(<PrivacyRequestForm />);
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   for (const checkbox of screen.getAllByRole('checkbox')) expect((checkbox as HTMLInputElement).checked).toBe(false);
+  const submit = screen.getByRole('button', { name: '準備申請信件' });
+  submit.focus();
   fireEvent.submit(screen.getByRole('form', { name: '準備個人資料申請信' }));
   expect(screen.getByRole('alert').textContent).toContain('請選擇');
+  expect(document.activeElement).toBe(submit);
+  expect(screen.queryByRole('heading', { name: '核對你的申請信' })).toBeNull();
   expect(screen.queryByRole('link', { name: '開啟郵件草稿' })).toBeNull();
   expect(screen.getByRole('link', { name: SUPPORT_EMAIL }).getAttribute('href')).toBe(`mailto:${SUPPORT_EMAIL}`);
+});
+
+it('prefills only the requested matter and scope without importing details or acknowledgments', () => {
+  const initialRequest = {
+    right: 'delete', scope: 'account', detail: 'must not be imported',
+    noticeAcknowledged: true, draftUnderstood: true,
+  };
+  render(<PrivacyRequestForm initialRequest={initialRequest} />);
+  expect((screen.getByLabelText('申請事項') as HTMLSelectElement).value).toBe('delete');
+  expect((screen.getByLabelText('資料範圍') as HTMLSelectElement).value).toBe('account');
+  expect((screen.getByLabelText('補充說明（選填）') as HTMLTextAreaElement).value).toBe('');
+  for (const checkbox of screen.getAllByRole('checkbox')) expect((checkbox as HTMLInputElement).checked).toBe(false);
+  fireEvent.submit(screen.getByRole('form', { name: '準備個人資料申請信' }));
+  expect(screen.getByRole('alert').textContent).toContain('資料使用告知');
+  expect(screen.queryByRole('link', { name: '開啟郵件草稿' })).toBeNull();
+});
+
+it('clears a prefilled request completely instead of restoring its entry preset', () => {
+  render(<PrivacyRequestForm initialRequest={{ right: 'delete', scope: 'account' }} />);
+  fireEvent.change(screen.getByLabelText('補充說明（選填）'), { target: { value: '一筆需要更正的內容' } });
+  prepare();
+  fireEvent.click(screen.getByRole('button', { name: '清空內容' }));
+  expect((screen.getByLabelText('申請事項') as HTMLSelectElement).value).toBe('');
+  expect((screen.getByLabelText('資料範圍') as HTMLSelectElement).value).toBe('');
+  expect((screen.getByLabelText('補充說明（選填）') as HTMLTextAreaElement).value).toBe('');
+  for (const checkbox of screen.getAllByRole('checkbox')) expect((checkbox as HTMLInputElement).checked).toBe(false);
+  expect(screen.queryByRole('heading', { name: '核對你的申請信' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟郵件草稿' })).toBeNull();
+});
+
+it('guides review and return-to-edit focus while preserving input and rebuilding the revised draft', () => {
+  render(<PrivacyRequestForm />);
+  const matter = screen.getByLabelText('申請事項') as HTMLSelectElement;
+  const scope = screen.getByLabelText('資料範圍') as HTMLSelectElement;
+  const detail = screen.getByLabelText('補充說明（選填）') as HTMLTextAreaElement;
+  fireEvent.change(detail, { target: { value: '只處理我指定的資料' } });
+  prepare();
+  const steps = screen.getByRole('list', { name: '申請步驟' });
+  expect(within(steps).getByText('核對申請信').getAttribute('aria-current')).toBe('step');
+  expect(within(steps).getByText('到郵件程式自行寄出').hasAttribute('aria-current')).toBe(false);
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '核對你的申請信' }));
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  expect(document.activeElement).toBe(matter);
+  expect(matter.value).toBe('delete');
+  expect(scope.value).toBe('account');
+  expect(detail.value).toBe('只處理我指定的資料');
+  for (const checkbox of screen.getAllByRole('checkbox')) expect((checkbox as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByRole('link', { name: '開啟郵件草稿' })).toBeNull();
+  expect(within(steps).getByText('填寫申請內容').getAttribute('aria-current')).toBe('step');
+  fireEvent.change(scope, { target: { value: 'school' } });
+  fireEvent.submit(screen.getByRole('form', { name: '準備個人資料申請信' }));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '核對你的申請信' }));
+  const mail = new URL(screen.getByRole('link', { name: '開啟郵件草稿' }).getAttribute('href')!);
+  expect(mail.searchParams.get('body')).toContain('學校連線與匯入課務');
+  expect(mail.searchParams.get('body')).toContain('只處理我指定的資料');
+  expect(screen.getByRole('status').textContent).toContain('申請尚未送出');
 });
 
 it('prepares a reviewable mail draft without uploading, persisting or claiming to have sent a request', () => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniSignIn } from './NuniSignIn';
 
@@ -29,6 +29,35 @@ it('keeps the requested task through the native OAuth form', async () => {
   expect(button.closest('form')?.getAttribute('action')).toBe(
     '/auth/platform/start?returnUrl=%2Fsocial%3Fcampus%3Dpu',
   );
+});
+it.each([
+  ['consent', '登入前確認尚未完成。', '請閱讀政策'],
+  ['cancelled', '這次 Google 登入已取消。', '如果仍要登入'],
+  ['expired', '這次登入已逾期或無法驗證。', '請重新完成下方確認'],
+  ['unavailable', '登入服務目前無法完成要求。', '請稍後再試'],
+  ['session_changed', '登入期間的帳號狀態已變更。', '請先確認目前的登入帳號'],
+] as const)('explains %s without granting consent or discarding the original task', async (issue, title, recovery) => {
+  render(<NuniSignIn returnUrl="/merchant/apply?campus=pu#details" issue={issue} />);
+  const alert = screen.getByRole('alert');
+  expect(alert.textContent).toContain(title);
+  expect(alert.textContent).toContain(recovery);
+  expect(within(alert).getByRole('link', { name: '先瀏覽公開資訊' }).getAttribute('href')).toBe('/search');
+  const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(
+    '/merchant/apply?campus=pu#details',
+  );
+  expect((screen.getByRole('checkbox', { name: /我已閱讀/ }) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement).checked).toBe(false);
+  expect(fireEvent.submit(button.closest('form')!)).toBe(false);
+});
+it('guides a changed session to continue with the account that remains signed in', () => {
+  mocks.session = { platformAccountId: 'current-account' };
+  render(<NuniSignIn returnUrl="/merchant/workspace" issue="session_changed" />);
+  expect(screen.getByRole('alert').textContent).toContain('你可以直接選擇「繼續使用」');
+  expect(screen.getByRole('link', { name: '繼續使用' }).getAttribute('href')).toBe('/merchant/workspace');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(mocks.request).not.toHaveBeenCalled();
+  expect(mocks.logout).not.toHaveBeenCalled();
 });
 it('recognizes an authenticated nuni account without guessing its provider or creating school-login loops', () => {
   mocks.session = { platformAccountId: 'a' };
@@ -242,4 +271,23 @@ it('does not start OAuth until both confirmations are chosen and preserves the n
   expect(payload.get('termsAccepted')).toBe('yes');
   expect(payload.get('adultConfirmed')).toBe('yes');
   expect([...payload.keys()].sort()).toEqual(['adultConfirmed', 'policyVersion', 'termsAccepted']);
+});
+
+it('opens clearly labelled policies separately without changing the current confirmation choices', async () => {
+  render(<NuniSignIn />);
+  const form = (await screen.findByRole('button', { name: '使用 Google 帳號繼續' })).closest('form')!;
+  const terms = within(form).getByRole('checkbox', { name: /我已閱讀/ }) as HTMLInputElement;
+  const adult = within(form).getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement;
+  fireEvent.click(terms);
+  for (const name of ['隱私權政策（另開分頁）', '服務條款（另開分頁）']) {
+    const link = within(form).getByRole('link', { name });
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    fireEvent.click(link);
+    expect(terms.checked).toBe(true);
+    expect(adult.checked).toBe(false);
+  }
+  const payload = new FormData(form);
+  expect(payload.get('termsAccepted')).toBe('yes');
+  expect(payload.has('adultConfirmed')).toBe(false);
 });

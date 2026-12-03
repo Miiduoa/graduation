@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { POLICY_VERSION, SUPPORT_EMAIL } from '@/lib/legal';
 import {
@@ -17,13 +17,25 @@ const EMPTY_REQUEST: PrivacyRequestInput = {
   right: '', scope: '', detail: '', noticeAcknowledged: false, draftUnderstood: false,
 };
 
-export function PrivacyRequestForm() {
-  const [request, setRequest] = useState(EMPTY_REQUEST);
+export function PrivacyRequestForm({ initialRequest }: {
+  initialRequest?: Pick<PrivacyRequestInput, 'right' | 'scope'>;
+}) {
+  const [request, setRequest] = useState<PrivacyRequestInput>(() => ({
+    ...EMPTY_REQUEST,
+    right: initialRequest?.right ?? '',
+    scope: initialRequest?.scope ?? '',
+  }));
   const [draft, setDraft] = useState<PrivacyRequestDraft | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const requestField = useRef<HTMLSelectElement>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
   const draftField = useRef<HTMLTextAreaElement>(null);
   const revision = useRef(0);
+
+  useEffect(() => {
+    if (draft) draftHeading.current?.focus();
+  }, [draft]);
 
   function update<K extends keyof PrivacyRequestInput>(key: K, value: PrivacyRequestInput[K]) {
     revision.current += 1;
@@ -51,6 +63,11 @@ export function PrivacyRequestForm() {
 
   return (
     <div className={styles.page}>
+      <ol className={styles.steps} aria-label="申請步驟">
+        <li aria-current={draft ? undefined : 'step'}>填寫申請內容</li>
+        <li aria-current={draft ? 'step' : undefined}>核對申請信</li>
+        <li>到郵件程式自行寄出</li>
+      </ol>
       <section aria-labelledby="request-notice-title" className={styles.notice}>
         <h2 id="request-notice-title">這封信會怎麼使用</h2>
         <p>
@@ -81,9 +98,10 @@ export function PrivacyRequestForm() {
           setNotice('草稿已準備好，申請尚未送出。請核對後開啟郵件或複製內容，自行寄送。');
         }}
       >
+        <h2>填寫申請內容</h2>
         <label className={styles.field}>
           申請事項
-          <select required value={request.right} onChange={(event) => update('right', event.target.value)}>
+          <select ref={requestField} required value={request.right} onChange={(event) => update('right', event.target.value)}>
             <option value="">請選擇</option>
             {PRIVACY_REQUEST_RIGHTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
@@ -133,7 +151,8 @@ export function PrivacyRequestForm() {
       <p className={styles.status} role="status" aria-live="polite">{notice}</p>
       {draft ? (
         <section className={styles.preview} aria-labelledby="request-draft-title">
-          <h2 id="request-draft-title">核對你的申請信</h2>
+          <h2 ref={draftHeading} id="request-draft-title" tabIndex={-1}>核對你的申請信</h2>
+          <p>請確認事項與範圍。確認後可開啟郵件草稿，或複製到你慣用的郵件程式，再用原登入信箱自行寄出。</p>
           <p>收件人：<bdi>{draft.recipient}</bdi></p>
           <label className={styles.field}>
             可複製的申請草稿
@@ -144,6 +163,11 @@ export function PrivacyRequestForm() {
               '已嘗試開啟郵件程式，申請尚未送出。請核對草稿並自行寄送；若沒有開啟，請複製下方內容。',
             )}>開啟郵件草稿</a>
             <button className="btn" type="button" onClick={() => void copyDraft()}>複製申請草稿</button>
+            <button className="btn" type="button" onClick={() => {
+              revision.current += 1;
+              setDraft(null); setError(''); setNotice('內容已保留。修改後請再準備申請信件。');
+              requestField.current?.focus();
+            }}>返回修改</button>
           </div>
           <p className={styles.secondary}>關閉或重新整理頁面會清除這裡的輸入。修改表單後需重新準備草稿。</p>
         </section>

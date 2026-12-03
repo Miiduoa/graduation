@@ -1,6 +1,7 @@
 'use client';
 
 import { AccountConsent } from '@/components/legal/AccountConsent';
+import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -73,7 +74,7 @@ function LoginForm({
 }: {
   destination: string;
   reconnect: boolean;
-  issue: boolean;
+  issue?: LoginIssue;
 }) {
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
@@ -561,7 +562,7 @@ function LoginRoute() {
       key={`${destination}:${reconnect}`}
       destination={destination}
       reconnect={reconnect}
-      issue={params.has('issue')}
+      issue={readLoginIssue(params)}
     />
   );
 }

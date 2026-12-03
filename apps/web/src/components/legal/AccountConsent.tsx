@@ -32,7 +32,14 @@ export function AccountConsent({
           }}
         />
         <span>
-          我已閱讀<Link href="/privacy">隱私權政策</Link>，並同意<Link href="/terms">服務條款</Link>
+          我已閱讀
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer">
+            隱私權政策（另開分頁）
+          </Link>
+          ，並同意
+          <Link href="/terms" target="_blank" rel="noopener noreferrer">
+            服務條款（另開分頁）
+          </Link>
           。
         </span>
       </label>

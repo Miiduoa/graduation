@@ -28,6 +28,21 @@ export type PrivacyRequestInput = {
   draftUnderstood: boolean;
 };
 
+export type PrivacyRequestPreset = Pick<PrivacyRequestInput, 'right' | 'scope'>;
+
+/** An entry link may suggest a task, never consent, personal data or submission. */
+export function getPrivacyRequestPreset(params: {
+  right?: string | string[];
+  scope?: string | string[];
+}): PrivacyRequestPreset {
+  return {
+    right: typeof params.right === 'string' &&
+      PRIVACY_REQUEST_RIGHTS.some((item) => item.value === params.right) ? params.right : '',
+    scope: typeof params.scope === 'string' &&
+      PRIVACY_REQUEST_SCOPES.some((item) => item.value === params.scope) ? params.scope : '',
+  };
+}
+
 export type PrivacyRequestDraft = {
   recipient: string;
   subject: string;

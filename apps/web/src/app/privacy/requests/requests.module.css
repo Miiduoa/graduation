@@ -2,6 +2,8 @@
 .page h2 { margin: 0 0 12px; font-size: 1.25rem; line-height: 1.5; }
 .page p { margin: 0 0 12px; line-height: 1.8; overflow-wrap: anywhere; }
 .page a:not(:global(.btn)) { text-decoration: underline; text-underline-offset: 4px; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0 0 24px; padding-inline-start: 1.5rem; color: var(--muted); line-height: 1.7; }
+.steps li[aria-current="step"] { color: var(--text); font-weight: 600; }
 .notice { padding: 0 0 20px; border-bottom: 1px solid var(--border); }
 .form { display: grid; gap: 16px; padding-block: 24px; }
 .field { display: grid; gap: 8px; font-weight: 600; min-width: 0; }
@@ -17,6 +19,7 @@
 .status { color: var(--text); }
 .status:empty { margin: 0; }
 .preview { padding-top: 24px; border-top: 1px solid var(--border); display: grid; gap: 16px; }
-.page :is(input, select, textarea, button, a):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.preview h2 { scroll-margin-block-start: 24px; }
+.page :is(input, select, textarea, button, a, [tabindex="-1"]):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 @media (max-width: 440px) { .actions > * { width: 100%; justify-content: center; } }
-@media (forced-colors: active) { .page :is(input, select, textarea, button, a):focus-visible { outline-color: Highlight; } }
+@media (forced-colors: active) { .page :is(input, select, textarea, button, a, [tabindex="-1"]):focus-visible { outline-color: Highlight; } }
