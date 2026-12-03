@@ -13,7 +13,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import Constants from 'expo-constants';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { getAuthInstance } from '../src/firebase';
-import { waitForSchoolSessionReady } from '../src/app/SchoolSessionBoundary';
+import { isSchoolSessionReady, waitForSchoolSessionReady } from '../src/app/SchoolSessionBoundary';
 import { createMaestroLoginAttempt, maestroLoginErrorMessage } from './loginAttempt';
 import {
   assertMaestroEmulatorConfig,
@@ -21,7 +21,7 @@ import {
   MAESTRO_STUDENT_UID,
 } from './emulatorConfig';
 
-const SCHOOL_SESSION_READY_TIMEOUT_MS = 25_000;
+export const SCHOOL_SESSION_READY_TIMEOUT_MS = 80_000;
 
 const extra = Constants.expoConfig?.extra ?? {};
 assertMaestroEmulatorConfig({
@@ -60,7 +60,7 @@ function MaestroHarness() {
   const [passwordGeneration, setPasswordGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const attempt = useRef(createMaestroLoginAttempt()).current;
+  const [attempt] = useState(createMaestroLoginAttempt);
   // This component is registered only by index.maestro.ts. Keep the control
   // off the navigation header so iOS BackButton stays tappable. Production
   // index.ts never imports this file, and campus://maestro/sign-in cannot open it.
@@ -108,6 +108,7 @@ function MaestroHarness() {
       refreshToken: (user) => user.getIdToken(true),
       // Keep the overlay until the real authenticated school shell is ready.
       waitForSchoolSession: () => waitForSchoolSessionReady(SCHOOL_SESSION_READY_TIMEOUT_MS),
+      isSchoolSessionReady,
       onResult: (result) => {
         setPasswordField('');
         if (result.status === 'ready') {

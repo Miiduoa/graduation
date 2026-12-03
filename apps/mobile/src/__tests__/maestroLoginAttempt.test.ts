@@ -8,6 +8,7 @@ type Overrides = Partial<{
   authenticate: () => Promise<string>;
   refreshToken: (user: string) => Promise<unknown>;
   waitForSchoolSession: () => Promise<boolean>;
+  isSchoolSessionReady: () => boolean;
 }>;
 
 function setup(overrides: Overrides = {}) {
@@ -24,6 +25,7 @@ function setup(overrides: Overrides = {}) {
         calls.push('token');
       },
       waitForSchoolSession: async () => { calls.push('session'); return true; },
+      isSchoolSessionReady: () => { calls.push('recheck'); return false; },
       onResult: (result: MaestroLoginResult) => {
         calls.push('result');
         results.push(result);
@@ -92,4 +94,20 @@ test('failure labels are fixed, distinct and never include backend error text', 
   ];
   expect(new Set(messages).size).toBe(3);
   expect(messages.every(message => message.startsWith('模擬器登入失敗'))).toBe(true);
+});
+
+test('rechecks readiness when timeout races with school-session publication', async () => {
+  const a = setup({ waitForSchoolSession: async () => false, isSchoolSessionReady: () => true });
+  await createMaestroLoginAttempt()(a.steps);
+  expect(a.results).toEqual([{ status: 'ready' }]);
+});
+
+test('does not recheck when the waiter succeeds or rejects', async () => {
+  const ready = setup();
+  await createMaestroLoginAttempt()(ready.steps);
+  expect(ready.calls).not.toContain('recheck');
+  const rejected = setup({ waitForSchoolSession: async () => { throw new Error('private'); } });
+  await createMaestroLoginAttempt()(rejected.steps);
+  expect(rejected.calls).not.toContain('recheck');
+  expect(rejected.results).toEqual([{ status: 'failed', stage: 'school-session' }]);
 });

@@ -16,7 +16,14 @@ export function startPrivateFileCleanupScheduler(
     await cleanupExpiredPrivateFileUploads(admin.db, storage, Date.now(), 20);
   },
 ) {
-  if (started || env.NEXT_RUNTIME !== 'nodejs' || !readFileStorageConfig(env)) return false;
+  if (started) {
+    console.info('Private file cleanup scheduler skipped: already started');
+    return false;
+  }
+  if (!readFileStorageConfig(env)) {
+    console.info('Private file cleanup scheduler skipped: file storage is not configured');
+    return false;
+  }
   started = true;
   const schedule = () => {
     const timer = setTimeout(async () => {
@@ -27,5 +34,6 @@ export function startPrivateFileCleanupScheduler(
     timer.unref();
   };
   schedule();
+  console.info('Private file cleanup scheduler started');
   return true;
 }

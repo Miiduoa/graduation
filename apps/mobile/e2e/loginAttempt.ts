@@ -23,6 +23,7 @@ export function createMaestroLoginAttempt() {
     authenticate: () => Promise<T>;
     refreshToken: (user: T) => Promise<unknown>;
     waitForSchoolSession: () => Promise<boolean>;
+    isSchoolSessionReady: () => boolean;
     onResult: (result: MaestroLoginResult) => void;
     onFinish: () => void;
   }): Promise<boolean> {
@@ -39,7 +40,10 @@ export function createMaestroLoginAttempt() {
         stage = 'token';
         await steps.refreshToken(user);
         stage = 'school-session';
-        result = (await steps.waitForSchoolSession())
+        // The waiter may time out in the same tick that readiness is published.
+        // Preserve the existing shell-readiness recheck before failing closed.
+        const sessionReady = await steps.waitForSchoolSession();
+        result = (sessionReady || steps.isSchoolSessionReady())
           ? { status: 'ready' }
           : { status: 'failed', stage };
       } catch {

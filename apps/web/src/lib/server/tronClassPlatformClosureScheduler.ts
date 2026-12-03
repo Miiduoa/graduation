@@ -151,13 +151,18 @@ export function startTronClassPlatformClosureScheduler(
   run: ClosureBatchRun = defaultBatchRun(env),
 ) {
   const existing = processState.__tronClassPlatformClosureScheduler;
-  if (existing?.started || env.NEXT_RUNTIME !== 'nodejs') return false;
+  if (existing?.started) {
+    console.info('TronClass platform closure scheduler skipped: already started');
+    return false;
+  }
   if (!readTronClassPlatformClosureConfig(env)) {
     if (env.TRONCLASS_PLATFORM_CLOSURE_WORKER_ENABLED === 'true') {
       const databaseUrl = env.TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL?.trim();
       console.warn(databaseUrl && isTronClassPlatformClosurePoolerDatabaseUrl(databaseUrl)
         ? 'TronClass platform account cleanup requires a direct database host'
         : 'TronClass platform account cleanup configuration is invalid');
+    } else {
+      console.info('TronClass platform closure scheduler skipped: worker is not configured');
     }
     return false;
   }
@@ -182,5 +187,6 @@ export function startTronClassPlatformClosureScheduler(
     timer.unref();
   };
   schedule(true);
+  console.info('TronClass platform closure scheduler started');
   return true;
 }
