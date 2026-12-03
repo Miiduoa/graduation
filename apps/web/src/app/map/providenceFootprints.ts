@@ -254,6 +254,13 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
   const record = object(tags);
   if (!record) return false;
   const primary = record.name;
+  // The audited OSM full-way exports retrieved 2026-12-03 use these
+  // two short names. Match only the expected canonical POI, never any
+  // other building; the known-way ID and geometry checks still apply.
+  const primaryIsAuditedShortName = typeof primary === 'string' && (
+    (expectedName === '宜園餐廳' && primary.trim() === '宜園') ||
+    (expectedName === '溫水游泳池' && primary.trim() === '游泳池')
+  );
   if (primary !== undefined && (typeof primary !== 'string' || !primary.trim())) return false;
   // A known official English name can anchor identity without name:zh.
   // Conversely, an English name of another audited building is contradictory,
@@ -283,7 +290,7 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
     // anchors identity. An explicitly different Han-script primary still
     // contradicts that identity, regardless of which locale supplied it.
     if (typeof primary === 'string' && /[\u3400-\u9FFF\uF900-\uFAFF]/u.test(primary) &&
-        primary.trim() !== expectedName) return false;
+        primary.trim() !== expectedName && !primaryIsAuditedShortName) return false;
     return true;
   }
   if (primary !== undefined) {
@@ -292,7 +299,7 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
     // cannot validate a different, unchecked name:en on the same way.
     if (primaryAlias === expectedName && english !== undefined &&
         englishAlias !== expectedName) return false;
-    return primary.trim() === expectedName || primaryAlias === expectedName;
+    return primary.trim() === expectedName || primaryAlias === expectedName || primaryIsAuditedShortName;
   }
   // Unnamed OSM ways remain supported, but an explicit English-only name
   // needs to be one of the independently checked official names.
