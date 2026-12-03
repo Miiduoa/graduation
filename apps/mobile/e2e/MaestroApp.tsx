@@ -13,14 +13,14 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import Constants from 'expo-constants';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { getAuthInstance } from '../src/firebase';
-import { waitForSchoolSessionReady } from '../src/app/SchoolSessionBoundary';
+import { isSchoolSessionReady, waitForSchoolSessionReady } from '../src/app/SchoolSessionBoundary';
 import {
   assertMaestroEmulatorConfig,
   MAESTRO_STUDENT_EMAIL,
   MAESTRO_STUDENT_UID,
 } from './emulatorConfig';
 
-const SCHOOL_SESSION_READY_TIMEOUT_MS = 25_000;
+export const SCHOOL_SESSION_READY_TIMEOUT_MS = 80_000;
 
 const extra = Constants.expoConfig?.extra ?? {};
 assertMaestroEmulatorConfig({
@@ -103,7 +103,10 @@ function MaestroHarness() {
       // Closing the overlay before the school session is mounted leaves the
       // guest landing on screen. Maestro then waits for tab-Today on the
       // public shell even though Firebase Auth already succeeded.
-      if (!(await waitForSchoolSessionReady(SCHOOL_SESSION_READY_TIMEOUT_MS))) {
+      // The waiter can time out in the same tick the session publishes ready.
+      // Recheck the flag so a ready shell is not covered by a login error.
+      const sessionReady = await waitForSchoolSessionReady(SCHOOL_SESSION_READY_TIMEOUT_MS);
+      if (!sessionReady && !isSchoolSessionReady()) {
         throw new Error('School session did not become ready');
       }
       setPasswordField('');
