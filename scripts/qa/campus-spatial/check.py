@@ -875,7 +875,6 @@ async def sourced_building_volumes(page, _requests, _resources):
     }
 
 
-
 def dated_reference_fixture():
     """Replay only checked-in OSM exports, not fabricated campus coordinates."""
     identities = {
@@ -1039,6 +1038,110 @@ async def dated_reference_opt_in(page, _requests, _resources):
             "keyboardFocusPreserved": True, "cancelledRequestSignalAborted": True,
             "explicitRetryAfterCancel": True, "canvasChangedOnOptInAndHide": True,
             "webgl": await assert_webgl(page)}
+
+
+def observed_building_fixture():
+    """Reconstruct API-shaped geometry from the dated ODbL reference exports.
+
+    The reference date is day precision only. Midnight UTC is a conservative
+    test clock anchor, not a claimed retrieval timestamp. Do not refresh it
+    with datetime.now() or infer heights from building:levels.
+    """
+    directory = ROOT / "apps/web/src/app/map/fixtures"
+    identities = {
+        255784268: ("pu-zhugu", "主顧樓"),
+        255784049: ("pu-library", "蓋夏圖書館"),
+        255783833: ("pu-renyuan", "任垣樓"),
+        255783866: ("pu-boduo", "伯鐸樓"),
+        255783884: ("pu-wenxing", "文興樓"),
+        295684731: ("pu-siyuan", "思源樓"),
+    }
+    buildings = []
+    seen = set()
+    for filename in ("providence-osm-reference-20261201.json",
+                     "providence-teaching-osm-reference-20261201.json"):
+        reference = json.loads((directory / filename).read_text(encoding="utf-8"))
+        assert reference["observedDate"] == "2026-12-01"
+        assert reference["attribution"] == "https://www.openstreetmap.org/copyright"
+        nodes = {e["id"]: e for e in reference["elements"] if e["type"] == "node"}
+        ways = {e["id"]: e for e in reference["elements"] if e["type"] == "way"}
+        for source in reference["sources"]:
+            way_id = source["wayId"]
+            assert way_id not in seen
+            seen.add(way_id)
+            way = ways[way_id]
+            poi_id, name = identities[way_id]
+            assert way["tags"]["name"] == name and "height" not in way["tags"]
+            assert way["version"] == source["version"] and way["timestamp"] == source["editedAt"]
+            ring = way["nodes"]
+            assert len(ring) >= 4 and ring[0] == ring[-1]
+            assert len(set(ring[:-1])) == len(ring) - 1
+            buildings.append({
+                "poiId": poi_id, "name": name,
+                "sourceUrl": f"https://www.openstreetmap.org/way/{way_id}",
+                "outline": [[nodes[node]["lon"], nodes[node]["lat"]] for node in ring[:-1]],
+                "heightMeters": 12, "heightBasis": "illustrative",
+                "osmVersion": way["version"], "osmEditedAt": way["timestamp"],
+            })
+    assert seen == set(identities)
+    assert sum(len(b["outline"]) for b in buildings) == 64
+    return {
+        "schoolId": "pu", "source": "OpenStreetMap",
+        "fetchedAt": "2026-12-01T00:00:00.000Z", "osmBaseAt": None,
+        "stale": True, "buildings": buildings,
+    }
+
+
+async def observed_building_volumes(page, _requests, _resources):
+    """Exercise the production canvas with six dated observed outlines, not live OSM."""
+    fixture = observed_building_fixture()
+    # Freeze only Date, not timers/animation; this keeps the dated scenario
+    # reproducible after the real seven-day retention period has elapsed.
+    await page.clock.set_fixed_time(datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc))
+    release = asyncio.Event()
+    requests_seen = []
+
+    async def provide_geometry(route):
+        requests_seen.append(route.request.url)
+        await release.wait()
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixture, ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", provide_geometry)
+    await open_explorer(page)
+    await selector_for(page).select_option(LIBRARY["id"])
+    await assert_idle_renderer(page)
+    before = await canvas_fingerprint(page)
+    release.set()
+    dialog = dialog_for(page)
+    await expect(dialog.get_by_text("6 棟公開建築輪廓", exact=True)).to_be_visible(timeout=15_000)
+    await expect(dialog.get_by_text("高度來源：OSM 標註 0 棟；示意高度 6 棟。", exact=True)).to_be_visible()
+    await expect(dialog.get_by_text("資料讀取：2026-12-01（暫用舊快照）", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
+        "href", "https://www.openstreetmap.org/copyright")
+    await ready(page)
+    await assert_idle_renderer(page)
+    after = await canvas_fingerprint(page)
+    assert before != after, "Observed outlines did not change native WebGL pixels"
+    for building in fixture["buildings"]:
+        await selector_for(page).select_option(building["poiId"])
+        await expect(dialog.get_by_role("heading", name=building["name"], exact=True)).to_be_visible()
+        await expect(dialog.get_by_role(
+            "link", name="查看此棟建築的 OpenStreetMap 原始輪廓", exact=True
+        )).to_have_attribute("href", building["sourceUrl"])
+    await selector_for(page).select_option(LIBRARY["id"])
+    await assert_navigation(page)
+    await assert_layout(page)
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    await page.screenshot(path=str(OUT / f"observed-buildings-{page.viewport_size['width']}.png"))
+    assert len(requests_seen) == 1, requests_seen
+    return {
+        "geometry": "dated observed OSM exports, locally replayed; not live or surveyed",
+        "observedDate": "2026-12-01", "buildings": 6, "vertices": 64,
+        "heightBasis": "illustrative only", "sourceChecks": 6,
+        "fetchCount": len(requests_seen), "webgl": await assert_webgl(page),
+    }
 
 
 async def official_hall_floors(page, _requests, _resources):
@@ -1313,6 +1416,7 @@ async def main():
                     ("camera-touch", {"width": 390, "height": 844}, touch_camera),
                     ("sourced-building-volumes", {"width": 390, "height": 844}, sourced_building_volumes),
                     ("dated-reference-opt-in", {"width": 390, "height": 844}, dated_reference_opt_in),
+                    ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
