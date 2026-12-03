@@ -961,6 +961,9 @@ async def dated_reference_opt_in(page, _requests, _resources):
     await open_explorer(page)
     await selector_for(page).select_option(LIBRARY["id"])
     dialog = dialog_for(page)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    if await batch_options.count():
+        await batch_options.click()
     opt_in = dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)
     await expect(opt_in).to_be_visible()
     for _ in range(3):
@@ -1103,6 +1106,9 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     await open_explorer(page)
     await selector_for(page).select_option("pu-gelun")
     dialog = dialog_for(page)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    if await batch_options.count():
+        await batch_options.click()
     east_button = dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)
     await expect(east_button).to_be_visible()
     assert seen == {"live": 1, "original": 0, "east": 0}, seen
@@ -1242,6 +1248,20 @@ async def composed_reference_scene(page, _requests, _resources):
     dialog = dialog_for(page)
     opt_in = dialog.get_by_role("button", name="查看全部可用歷史建築外框", exact=True)
     await expect(opt_in).to_be_visible()
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    await expect(batch_options).to_be_visible()
+    disclosure = batch_options.locator("..")
+    assert not await disclosure.evaluate("(node) => node.open")
+    collapsed_height = (await disclosure.bounding_box())["height"]
+    assert (await batch_options.bounding_box())["height"] >= 44
+    await batch_options.focus()
+    await batch_options.press("Enter")
+    await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)).to_be_visible()
+    assert (await disclosure.bounding_box())["height"] > collapsed_height
+    await batch_options.press("Enter")
+    assert not await disclosure.evaluate("(node) => node.open")
+    await expect(opt_in).to_be_visible()
     assert seen == {"live": 1, **{key: 0 for key in fixtures}}, seen
     navigation = await assert_navigation(page)
     for _ in range(3):
@@ -1374,6 +1394,9 @@ async def partial_osm_warning(page, _requests, _resources):
     await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
     await expect(dialog.get_by_role("link", name="查看此棟建築的 OpenStreetMap 原始輪廓",
                                     exact=True)).to_have_count(0)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    if await batch_options.count():
+        await batch_options.click()
     await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考",
                                     exact=True)).to_be_visible()
     await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(

@@ -8540,6 +8540,11 @@ it('renders December 3 reference only on explicit consent and never mixes dated 
   try {
     render(<CampusSpatialExplorer school="pu" locations={[library, gelun]} selected={gelun} onSelect={vi.fn()} />);
     const dialog = await open();
+    const disclosure = (await within(dialog).findByText('分批查看歷史外框')).closest('details')!;
+    expect(disclosure.open).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The native disclosure is exercised by keyboard in the browser suite.
+    disclosure.open = true;
     const eastButton = await within(dialog).findByRole('button', { name: '查看 12/03 歷史建築外框' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(eastButton);
@@ -8592,6 +8597,9 @@ it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly re
     render(<CampusSpatialExplorer school="pu" locations={locations} selected={library} onSelect={vi.fn()} />);
     const dialog = await open();
     const button = await within(dialog).findByRole('button', { name: '查看全部可用歷史建築外框' });
+    const disclosure = within(dialog).getByText('分批查看歷史外框').closest('details')!;
+    expect(disclosure.open).toBe(false);
+    expect(button.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.click(button); });
     if (outcome === 'timeout') {

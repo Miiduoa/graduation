@@ -2081,6 +2081,56 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     };
   }, [referenceEligible, referenceAttempt, referenceBatch, referenceBatchMask]);
 
+  // Present the combined download first; the individual batches remain optional.
+  const showCombinedReferenceControl = remainingEligible || (originalEligible && eastEligible) ||
+    (referenceBatch === 'all' && allEligible);
+  const individualReferenceControls = <>
+    {originalEligible && <>
+      <small id={historicalCoverageNoteId}>
+        歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
+      </small>
+      {/* Keep one focused control throughout the optional download.
+          While loading, let the student cancel instead of waiting for the timeout. */}
+      <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId}
+        aria-expanded={referenceBatch === 'original' && Boolean(historicalReference)}
+        onClick={() => {
+          if (referenceBatch === 'original' && (referenceState === 'loading' || historicalReference)) {
+            setReferenceAttempt(0);
+            setReferenceState(null);
+            return;
+          }
+          if (isProvidenceReferenceAvailable()) {
+            setReferenceBatch('original');
+            setReferenceState(null);
+            setReferenceAttempt((value) => value + 1);
+          }
+        }}>{referenceBatch === 'original' && referenceState === 'loading' ? '取消讀取歷史外框參考' :
+          referenceBatch === 'original' && historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
+      {referenceBatch === 'original' && referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
+      {referenceBatch === 'original' && referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
+    </>}
+    {eastEligible && <>
+      <small id={eastCoverageNoteId}>12/03 歷史參考涵蓋目前範圍 {eastOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{eastOutlineCandidates.map((point) => point.name).join('、')}。單獨顯示，不與其他日期混合。</small>
+      <button className={styles.retryFootprints} type="button" aria-describedby={eastCoverageNoteId}
+        aria-expanded={referenceBatch === 'east' && Boolean(historicalReference)}
+        onClick={() => {
+          if (referenceBatch === 'east' && (referenceState === 'loading' || historicalReference)) {
+            setReferenceAttempt(0);
+            setReferenceState(null);
+            return;
+          }
+          if (isProvidenceEastReferenceAvailable()) {
+            setReferenceBatch('east');
+            setReferenceState(null);
+            setReferenceAttempt((value) => value + 1);
+          }
+        }}>{referenceBatch === 'east' && referenceState === 'loading' ? '取消讀取 12/03 歷史外框' :
+          referenceBatch === 'east' && historicalReference ? '隱藏 12/03 歷史外框' : '查看 12/03 歷史建築外框'}</button>
+      {referenceBatch === 'east' && referenceState === 'loading' && <span role="status">正在讀取 12/03 歷史外框。</span>}
+      {referenceBatch === 'east' && referenceState === 'failed' && <span role="status">12/03 歷史外框無法使用；地點標記與導航仍可使用。</span>}
+    </>}
+  </>;
+
   // Replace the spatial modal so there is only one focus trap and graphics context.
   // The key prevents a late local-file read from crossing a school/building boundary.
   if (buildingPlanPlace) {
@@ -2155,51 +2205,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓。{(originalEligible || eastEligible || remainingEligible) && !historicalReference && '可選擇有日期的歷史外框參考，不混合即時與歷史來源。'}</span>}
                   {!hasDatedOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
                   {hasDatedOutlineCandidate && !hasAvailableDatedOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
-                  {originalEligible && <>
-                    <small id={historicalCoverageNoteId}>
-                      歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
-                    </small>
-                    {/* Keep one focused control throughout the optional download.
-                        While loading, let the student cancel instead of waiting for the timeout. */}
-                    <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId}
-                      aria-expanded={referenceBatch === 'original' && Boolean(historicalReference)}
-                      onClick={() => {
-                        if (referenceBatch === 'original' && (referenceState === 'loading' || historicalReference)) {
-                          setReferenceAttempt(0);
-                          setReferenceState(null);
-                          return;
-                        }
-                        if (isProvidenceReferenceAvailable()) {
-                          setReferenceBatch('original');
-                          setReferenceState(null);
-                          setReferenceAttempt((value) => value + 1);
-                        }
-                      }}>{referenceBatch === 'original' && referenceState === 'loading' ? '取消讀取歷史外框參考' :
-                        referenceBatch === 'original' && historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
-                    {referenceBatch === 'original' && referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
-                    {referenceBatch === 'original' && referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
-                  </>}
-                  {eastEligible && <>
-                    <small id={eastCoverageNoteId}>12/03 歷史參考涵蓋目前範圍 {eastOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{eastOutlineCandidates.map((point) => point.name).join('、')}。單獨顯示，不與其他日期混合。</small>
-                    <button className={styles.retryFootprints} type="button" aria-describedby={eastCoverageNoteId}
-                      aria-expanded={referenceBatch === 'east' && Boolean(historicalReference)}
-                      onClick={() => {
-                        if (referenceBatch === 'east' && (referenceState === 'loading' || historicalReference)) {
-                          setReferenceAttempt(0);
-                          setReferenceState(null);
-                          return;
-                        }
-                        if (isProvidenceEastReferenceAvailable()) {
-                          setReferenceBatch('east');
-                          setReferenceState(null);
-                          setReferenceAttempt((value) => value + 1);
-                        }
-                      }}>{referenceBatch === 'east' && referenceState === 'loading' ? '取消讀取 12/03 歷史外框' :
-                        referenceBatch === 'east' && historicalReference ? '隱藏 12/03 歷史外框' : '查看 12/03 歷史建築外框'}</button>
-                    {referenceBatch === 'east' && referenceState === 'loading' && <span role="status">正在讀取 12/03 歷史外框。</span>}
-                    {referenceBatch === 'east' && referenceState === 'failed' && <span role="status">12/03 歷史外框無法使用；地點標記與導航仍可使用。</span>}
-                  </>}
-                  {(remainingEligible || (originalEligible && eastEligible) || (referenceBatch === 'all' && allEligible)) && <>
+                  {showCombinedReferenceControl && <>
                     <small id={allCoverageNoteId}>目前可查看 {(originalEligible ? historicalOutlineCandidates.length : 0) + (eastEligible ? eastOutlineCandidates.length : 0) + (remainingEligible ? remainingOutlineCandidates.length : 0)} 筆有日期的建築候選。各批資料保留原觀測日期及期限，非即時或同一時間快照。</small>
                     <button className={styles.retryFootprints} type="button" aria-describedby={allCoverageNoteId}
                       aria-expanded={referenceBatch === 'all' && Boolean(historicalReference)}
@@ -2218,6 +2224,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     {referenceBatch === 'all' && referenceState === 'loading' && <span role="status">正在讀取各批歷史外框。</span>}
                     {referenceBatch === 'all' && referenceState === 'failed' && <span role="status">歷史外框無法使用；地點標記與導航仍可使用。</span>}
                   </>}
+                  {showCombinedReferenceControl && (originalEligible || eastEligible) ? (
+                    <details className={styles.referenceOptions}>
+                      <summary>分批查看歷史外框</summary>
+                      <div>{individualReferenceControls}</div>
+                    </details>
+                  ) : individualReferenceControls}
                   {historicalReference && <>
                     <strong role="status">{visibleFootprints.length} 棟歷史建築外框參考</strong>
                     {Boolean(historicalReference.failedCount) && <span role="status">部分歷史圖資未取得或已失效；僅顯示通過核對的外框。</span>}
