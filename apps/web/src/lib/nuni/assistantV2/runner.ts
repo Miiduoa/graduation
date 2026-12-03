@@ -1,4 +1,6 @@
 import { maskMessages, unsafeUntrusted } from './privacy';
+import { resolveAssistantRoleBriefing } from '@campus/shared/src/assistantRoleBriefing';
+import { prepareRoleBriefing } from './roleBriefing';
 import { assistantRoleGuidance, assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { assistantRoleTaskGuide } from '@campus/shared/src/assistantRoleTasks';
 import { PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS } from '@campus/shared/src/platformAssistantPermissions';
@@ -232,6 +234,10 @@ export async function run(input: RunInput) {
     now = input.now ?? started;
   const profile = getAssistantRoleProfile(input.taskProfile ?? 'student');
   if (!profile) throw new V2Error(422, 'INVALID_INPUT');
+  const briefing = !input.planRevision && !input.studyTarget
+    ? resolveAssistantRoleBriefing(profile.id, input.question) : null;
+  if (briefing) return prepareRoleBriefing({ briefing, binding: input.binding,
+    adapter: input.adapter, secret: input.secret, now, signal: input.signal });
   const allowed = (name: string) => assistantRoleToolAllowed(profile.id, name);
   const executionQuestion = taskQuestionOutsidePublicCourses(input.question, input.binding.schoolId);
   const sourceEventRequested = publicEventCalendarSourceIntent(executionQuestion, now);

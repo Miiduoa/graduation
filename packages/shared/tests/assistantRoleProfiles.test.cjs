@@ -213,3 +213,6 @@ test('all six contexts can locate a campus place or a classroom from their own t
     }
   }
 });
+
+// Keep the briefing contract in the existing role-suite CI entry point.
+require('./assistantRoleBriefing.test.cjs');

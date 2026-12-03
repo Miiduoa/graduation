@@ -108,3 +108,17 @@ it('offers editable examples in the primary empty state without sending on entry
   expect(screen.getByRole('log', { name: '對話紀錄' }).hasAttribute('tabindex')).toBe(false);
   expect(ask).not.toHaveBeenCalled();
 });
+
+
+it('offers a consent-free daily briefing once in the primary workspace without auto-sending', () => {
+  const onQuestion = vi.fn();
+  render(<AssistantWorkspaceContext.Provider value={{ ...context, presentation: 'workspace' }}>
+    <div data-assistant-scroll-root>
+      <AssistantThread {...props} ready={false} consent={false} question="" onQuestion={onQuestion} turns={[]} />
+    </div>
+  </AssistantWorkspaceContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: '整理今天的工作' }));
+  expect(onQuestion).toHaveBeenCalledExactlyOnceWith('整理今天的工作');
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+});

@@ -5,6 +5,7 @@ import { parseAssistantWorkSessionIntent } from './assistantWorkSessionIntent';
 import { parsePublicCampusRead, parsePublicSocialRead, parseSchoolInfoRead } from './assistantPublicReadIntent';
 import { parseLibraryCatalogRead } from './assistantLibraryCatalog';
 import { assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from './assistantRoleProfiles';
+import { resolveAssistantRoleBriefing } from './assistantRoleBriefing';
 import { resolveAssistantServiceIntent, type AssistantServiceId } from './assistantServices';
 
 export type AssistantRoleTaskGuide = {
@@ -62,6 +63,14 @@ export function assistantRoleTaskGuide(
   const profile = getAssistantRoleProfile(profileValue);
   if (!profile || profile.id === 'student' || typeof question !== 'string' ||
       !question.trim() || question.length > 1000 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question)) return null;
+  // Connected V2 callers handle this exact request through the scoped task graph.
+  // Legacy adapters must keep their fixed handoff instead of sending a briefing
+  // they cannot execute to the generic model path.
+  if (resolveAssistantRoleBriefing(profile.id, question)) return workspaceReaderConnected ? null : {
+    profileId: profile.id,
+    answer: '這個助理入口尚未接通今天的工作整理。' + explanation[profile.id],
+    serviceIds: assistantRoleWorkServices(profile.id),
+  };
   // Complete personal appointments and explicitly specified work sessions keep
   // the existing source checks and signed confirmation flow.
   const wholeWorkSession = parseAssistantWorkSessionIntent(taskClause(question), now);
