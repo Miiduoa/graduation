@@ -72,24 +72,17 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
   }
 
   return (
-    <SiteShell
-      title="圖書館"
-      subtitle="依目前瀏覽的校園，前往該校官方館藏與借閱服務。"
-      schoolName={schoolName}
-    >
-      <div className="pageStack">
+    <SiteShell title="圖書館" schoolName={schoolName}>
+      <div className={styles.libraryContent}>
         <section className={styles.catalogCard} aria-labelledby="library-catalog-title">
-          <span className={styles.catalogTab} aria-hidden="true">
-            館藏檢索
-          </span>
           <header className={styles.catalogHeader}>
-            <p className={styles.libraryName}>{library.name}</p>
             <h2 id="library-catalog-title">找一本書</h2>
+            <p className={styles.libraryName}>{library.name}</p>
           </header>
           {library.catalogSearch === 'pu-webpac' ? (
             <>
               <p className={styles.catalogDescription}>
-                搜尋會在新分頁開啟學校館藏系統，顯示圖書館提供的資料。
+                搜尋結果會在圖書館網站的新分頁開啟。
               </p>
               <form
                 action={new URL('search', library.catalogUrl).toString()}
@@ -141,7 +134,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
             <CatalogSearchPanel enabled={verifiedSearch} searchUrl={catalogSearchUrl}>
               <p className={styles.catalogDescription}>
                 {verifiedSearch
-                  ? '輸入關鍵字，按 Enter 或搜尋按鈕，在新分頁查看本校館藏；可借與預約狀態以館方系統為準。'
+                  ? '搜尋結果會在新分頁開啟，可到館方網站查看借閱與預約狀態。'
                   : '請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。'}
               </p>
               {verifiedSearch && library.catalogSearch !== 'primo-ve' ? (
@@ -221,7 +214,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
           <h2 id="library-account-title">借閱紀錄與續借</h2>
           <div className={styles.entryBody}>
             <p className={styles.meta}>
-              請使用這所學校圖書館的帳號入口登入，查看到期日與續借資格。實際借閱及續借結果以館方系統為準。
+              登入圖書館帳號，即可查看到期日及續借資格。
             </p>
             {library.accountUrl ? (
               <a className="btn" href={library.accountUrl} target="_blank" rel="noopener noreferrer">

@@ -52,14 +52,9 @@ export function AssistantWorkspaceEntry({
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
-          <h2 id={`${id}-title`}>今天想完成什麼？</h2>
+        <h2 id={`${id}-title`}>問 nuni</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
-      <p className={styles.starterDescription}>
-        {personal
-          ? workflow.purpose
-          : '先找需要的服務，登入後再接上你的課表與待辦。'}
-      </p>
       <form
         className={styles.starterComposer}
         aria-label="開始校園任務"
@@ -74,16 +69,18 @@ export function AssistantWorkspaceEntry({
         <textarea
           ref={field}
           id={`${id}-draft`}
-          rows={2}
+          rows={1}
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
           placeholder={
             personal
-              ? preferredWorkContext === 'teacher'
+              ? workflow.id === 'teacher'
                 ? TEACHING_REVIEW_PLAN_PROMPT
-                : '例如：這週有哪些作業？幫我安排今晚的準備時間'
-              : '例如：圖書館在哪裡？'
+                : workflow.id === 'student'
+                  ? '這週有哪些作業？'
+                  : workflow.placeholder
+              : '圖書館在哪裡？'
           }
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
@@ -99,26 +96,27 @@ export function AssistantWorkspaceEntry({
             open();
           }}
         />
-        <div className={styles.composerFooter}>
-          <span>
-            {workspace.paused
-              ? '正在確認登入與校園…'
-              : workspace.hasStarted
-                ? '目前對話與草稿會在這個分頁接續'
-                : '帶入助理後，確認內容再送出'}
-          </span>
-          <button
-            type="submit"
-            disabled={workspace.paused}
-            data-assistant-workspace-trigger="true"
-            aria-controls="campus-assistant-workspace"
-            aria-expanded={workspace.open}
-          >
-            {workspace.hasStarted ? '接續任務' : '開啟任務'}
-            <CampusIcon name="arrow" size={17} />
-          </button>
-        </div>
+        <button
+          className={styles.openTask}
+          type="submit"
+          disabled={workspace.paused}
+          data-assistant-workspace-trigger="true"
+          aria-controls="campus-assistant-workspace"
+          aria-expanded={workspace.open}
+        >
+          {workspace.hasStarted ? '接續任務' : '開啟任務'}
+          <CampusIcon name="arrow" size={17} />
+        </button>
       </form>
+      {workspace.paused ? (
+        <p className={styles.draftHint} role="status">正在確認登入與校園…</p>
+      ) : workspace.hasStarted || workspace.draft ? (
+        <p className={styles.draftHint}>
+          {workspace.hasStarted ? '可接續這個分頁的對話' : '開啟後可編輯，再送出問題。'}
+        </p>
+      ) : personal && workflow.id !== 'student' ? (
+        <p className={styles.draftHint}>{workflow.purpose}</p>
+      ) : null}
       {!workspace.paused && !workspace.draft && (
         <div className={styles.suggestions} role="group" aria-label="可以從這些事情開始">
           {suggestions.map((text) => (

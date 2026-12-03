@@ -15,7 +15,7 @@ const result = await build({
   bundle: true, metafile: true, platform: 'browser', format: 'esm', target: 'es2022',
   jsx: 'automatic', minify: true, tsconfig: path.join(root, 'apps/web/tsconfig.json'),
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
-  loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
+  loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   plugins: [{
     name: 'first-value-data-boundaries',
     setup(builder) {
