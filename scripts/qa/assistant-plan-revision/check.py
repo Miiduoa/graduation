@@ -766,11 +766,16 @@ async def role_context_case(page, unknown=False):
     draft = ' 尚未送出的原問題\n第二行補充內容 '
     await question.fill(draft)
     choice = page.get_by_role('combobox', name='目前處理的工作', exact=True)
+    task_profile = page.get_by_role('combobox', name='目前要處理', exact=True)
     await expect(choice).to_have_value('student')
+    await expect(task_profile).to_have_value('student')
+    await expect(choice).to_be_disabled()
+    await expect(task_profile).to_be_disabled()
     # Retain real DOM handles: matching replacement cards or a remounted
     # conversation must not satisfy the preservation assertions.
     retained = [(question, await question.element_handle()),
                 (choice, await choice.element_handle()),
+                (task_profile, await task_profile.element_handle()),
                 (page.get_by_role('log'), await page.get_by_role('log').element_handle())]
     for index in range(2):
         card = card_list(page).nth(index)
@@ -787,14 +792,18 @@ async def role_context_case(page, unknown=False):
     assert actions(ledger) == expected_actions, ledger
     card_text = await card_list(page).all_text_contents()
     name = 'role-unknown-390' if unknown else 'role-pending-390'
-    evidence = []
 
     async def assert_retained():
         await expect(card_list(page)).to_have_count(2)
-        assert await card_list(page).all_text_contents() == card_text, 'Changing work context altered an existing card'
+        assert await card_list(page).all_text_contents() == card_text, 'Locked work context altered an existing card'
         for locator, original in retained:
             assert await locator.evaluate('(node, original) => node === original && original.isConnected', original), (
-                'Changing work context remounted the conversation, composer or existing action')
+                'Locked work context remounted the conversation, composer or existing action')
+        await expect(choice).to_be_disabled()
+        await expect(task_profile).to_be_disabled()
+        await expect(choice).to_have_value('student')
+        await expect(task_profile).to_have_value('student')
+        await expect(question).to_have_value(draft)
         if unknown:
             await expect(revision).to_have_value(CHANGE)
             await expect(recovery).to_be_enabled()
@@ -802,28 +811,13 @@ async def role_context_case(page, unknown=False):
         else:
             await expect(confirmation).to_be_enabled()
             await expect(card_list(page).nth(1).get_by_role('button', name='確認', exact=True)).to_be_disabled()
-        assert await snapshot(page) == ledger, 'Changing context or filling an example caused an API call or write'
+        assert await snapshot(page) == ledger, 'Retaining a locked context or draft caused an API call or write'
         await no_writes(page)
 
-    for context, example in [('teacher', '查我的授課概況，查近期活動'),
-                             ('merchant', '查我的門市營運概況，查近期活動')]:
-        await choice.select_option(context)
-        await expect(choice).to_have_value(context)
-        await expect(question).to_have_value(draft)
-        await expect(page.get_by_role('button', name='幫我排今晚寫作業', exact=True)).to_have_count(0)
-        await assert_retained()
-        await page.get_by_role('button', name=example, exact=True).click()
-        await expect(question).to_have_value(example)
-        await expect(question).to_be_focused()
-        await assert_retained()
-        await page.get_by_role('button', name='切換保留草稿', exact=True).click()
-        await expect(question).to_have_value(draft)
-        await assert_retained()
-        # Reuse the strict existing viewport/composer bounds. Focusing the
-        # native select is the user action; no geometry or scroll repair follows.
-        await choice.focus()
-        readability = await focused_action_readability(page, choice, name + '-' + context)
-        evidence.append({'context': context, 'readability': readability, 'overflow': await no_overflow(page)})
+    # Both visible context controls describe the pending operation. Native users
+    # cannot change either until every existing action has been resolved.
+    await assert_retained()
+    await no_overflow(page)
     await capture(page, name + '-preserved')
     await assert_retained()
     if unknown:
@@ -835,10 +829,60 @@ async def role_context_case(page, unknown=False):
         assert state['requests'][-1]['body']['token'] == ledger['requests'][-1]['body']['token'], state
         await expect(question).to_have_value(draft)
         await expect(revision).to_have_value(CHANGE)
+        # The second proposal is still unresolved after recovering the first.
+        await expect(choice).to_be_disabled()
+        await expect(task_profile).to_be_disabled()
         await no_writes(page)
-    return {'mode': 'native work-context selection and example filling preserve drafts and existing actions',
+    return {'mode': 'both work-context controls stay locked while drafts and existing actions remain intact',
             'existingAction': 'unknown cancellation with explicit recovery' if unknown else 'unconfirmed plan',
-            'noRequestsDuringContextChanges': True, 'sameConversationAndCardNodes': True, 'readability': evidence}
+            'noRequestsWhileContextLocked': True, 'sameConversationAndCardNodes': True, 'lockedContextControls': 2}
+
+
+async def role_context_drafts_case(page):
+    """Role selection is available before any proposal, without losing either draft."""
+    question = page.get_by_role('textbox', name='問題', exact=True)
+    choice = page.get_by_role('combobox', name='目前處理的工作', exact=True)
+    task_profile = page.get_by_role('combobox', name='目前要處理', exact=True)
+    draft = ' 尚未送出的原問題\n第二行補充內容 '
+    await question.fill(draft)
+    retained = [(node, await node.element_handle()) for node in
+                [question, choice, task_profile, page.get_by_role('log')]]
+    ledger = await snapshot(page)
+    assert actions(ledger) == [], ledger
+    evidence = []
+
+    async def assert_retained():
+        await expect(card_list(page)).to_have_count(0)
+        await expect(choice).to_be_enabled()
+        await expect(task_profile).to_be_enabled()
+        for locator, original in retained:
+            assert await locator.evaluate('(node, original) => node === original && original.isConnected', original), (
+                'Changing work context remounted the conversation or composer')
+        assert await snapshot(page) == ledger, 'Changing context or filling an example caused an API call or write'
+        await no_writes(page)
+
+    for context, example in [('teacher', '查我的授課概況，查近期活動'),
+                             ('merchant', '查我的門市營運概況，查近期活動')]:
+        await choice.select_option(context)
+        await expect(choice).to_have_value(context)
+        await expect(task_profile).to_have_value(context)
+        await expect(question).to_have_value(draft)
+        await expect(page.get_by_role('button', name='幫我排今晚寫作業', exact=True)).to_have_count(0)
+        await assert_retained()
+        await page.get_by_role('button', name=example, exact=True).click()
+        await expect(question).to_have_value(example)
+        await expect(question).to_be_focused()
+        await assert_retained()
+        await page.get_by_role('button', name='切換保留草稿', exact=True).click()
+        await expect(question).to_have_value(draft)
+        await assert_retained()
+        # Observe native select focus; do not repair the viewport after it.
+        await choice.focus()
+        readability = await focused_action_readability(page, choice, 'role-drafts-390-' + context)
+        evidence.append({'context': context, 'readability': readability, 'overflow': await no_overflow(page)})
+    await capture(page, 'role-drafts-390-preserved')
+    return {'mode': 'unlocked role selection and example filling preserve the original draft without submitting',
+            'noRequestsDuringContextChanges': True, 'sameConversationAndComposerNodes': True, 'readability': evidence}
 
 
 async def late_school_case(page):
@@ -1875,6 +1919,63 @@ def build_evidence():
     return {'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'sourceSha256': hashes}
 
 
+async def role_briefing_case(page, profile):
+    """Actual composer, role selection and task results; only the API is synthetic."""
+    await page.evaluate('''() => {
+      const original = window.fetch;
+      window.__roleBriefingRequests = [];
+      window.fetch = async (input, init) => {
+        const url = String(input);
+        if (!url.endsWith('/api/nuni/assistant/ask')) return original(input, init);
+        const body = JSON.parse(init.body);
+        window.__roleBriefingRequests.push(body);
+        const profileId = body.taskProfile;
+        const work = {
+          student: ['classroom', '查近期待繳', '測試 nuni 課務：待繳作業與測驗仍需在原課程確認。'],
+          teacher: ['classroom', '查目前待批份數', '測試授課：首次待批 3 份、重繳待複閱 1 份。'],
+          merchant: ['merchant', '查門市概況', '測試帳號有兩間門市，需要先選擇；尚未讀取任何一間門市的訂單。'],
+          club: ['clubs', '查管理社團動態', '測試社團：兩則近期可見動態，動態不是未完成任務。'],
+          school: ['announcements', '查公開公告', '測試校園：公開公告摘要，未讀行政核閱案件。'],
+          platform: ['school-info', '查公開學校資訊', '測試校園公開聯絡資訊，未讀平台私人營運資料。'],
+        }[profileId];
+        return new Response(JSON.stringify({version: 2, dataRead: true, modelCalls: 0,
+          roleBriefing: {version: 1, profileId, date: '2026-12-03'}, cards: [],
+          answer: '已逐項核對測試資料來源，沒有新增或確認行程。',
+          steps: [{name: 'get_calendar', status: 'ok', summary: '已核對測試來源'}],
+          taskPlan: {version: 1, steps: [
+            {id:'role-work', label:work[1], serviceId:work[0], dependsOn:[],
+              status:profileId === 'merchant' ? 'blocked' : 'completed', summary:work[2]},
+            {id:'schedule', label:'核對查詢日課表', serviceId:'timetable', dependsOn:[],
+              status:'partial', summary:'測試課表：09:10–10:00 資訊管理；尚有一筆未定位時段，不推論整天有空。'},
+            {id:'calendar', label:'核對查詢日個人行程', serviceId:'calendar', dependsOn:[],
+              status:'completed', summary:'測試個人行程：18:00–19:00 專題討論。'},
+          ]}}), {headers:{'Content-Type':'application/json'}});
+      };
+    }''')
+    selector = page.get_by_label('目前處理的工作', exact=True)
+    context = {'school': 'staff', 'platform': 'operator'}.get(profile, profile)
+    await selector.select_option(context)
+    await expect(page.get_by_label('目前要處理', exact=True)).to_have_value(profile)
+    consent = page.get_by_role('checkbox', name=re.compile('同意在本次對話'))
+    await expect(consent).not_to_be_checked()
+    await page.get_by_role('button', name='整理今天的工作', exact=True).click()
+    assert await page.evaluate('window.__roleBriefingRequests') == []
+    field = page.get_by_role('textbox', name='問題', exact=True)
+    await expect(field).to_have_value('整理今天的工作')
+    await field.press('Enter')
+    await expect(page.get_by_role('region', name='跨功能任務步驟')).to_be_visible()
+    await expect(page.get_by_text('測試個人行程：18:00–19:00 專題討論。', exact=True)).to_be_visible()
+    await expect(consent).not_to_be_checked()
+    await expect(card_list(page)).to_have_count(0)
+    requests = await page.evaluate('window.__roleBriefingRequests')
+    assert len(requests) == 1 and requests[0]['taskProfile'] == profile, requests
+    assert requests[0]['consent'] is False and requests[0]['history'] == [], requests
+    await no_writes(page)
+    await no_overflow(page)
+    await capture(page, 'role-briefing-' + profile)
+    return {'profile': profile, 'readOnly': True, 'modelConsent': False, 'briefingRequests': requests}
+
+
 async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
     report = {'scope': 'Production React UI in Chromium; fixed fake API/account/campus; no model or real backend',
               'modelLimitation': 'Fixture returns predefined revised cards; this does not test model interpretation or generation quality',
@@ -1902,6 +2003,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                              p, 'club', '查我管理的社團動態，安排明天下午一小時社團籌備')),
                          ('role-pending-390', 390, role_context_case),
                          ('role-unknown-390', 390, lambda p: role_context_case(p, unknown=True)),
+                         ('role-drafts-390', 390, role_context_drafts_case),
                          ('controlled-ask-error', 1440, lambda p: ask_error_case(p, 'error')),
                          ('controlled-empty-preview', 1440, lambda p: ask_error_case(p, 'empty')),
                          ('controlled-unknown-cancel', 1440, unknown_case),
@@ -1947,6 +2049,10 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                 ])
                 if diagnose_native_smooth_scroll:
                     cases = [('controlled-native-smooth-scroll-320', 320, controlled_native_smooth_tab_case)]
+                else:
+                    cases.extend((f'role-briefing-{profile}', width, lambda p, value=profile: role_briefing_case(p, value))
+                                 for profile, width in [('student', 390), ('teacher', 1440), ('merchant', 320),
+                                                        ('club', 390), ('school', 390), ('platform', 1440)])
                 if selected_cases:
                     unknown = set(selected_cases) - {name for name, _width, _run in cases}
                     if unknown:
