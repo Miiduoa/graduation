@@ -1,15 +1,8 @@
-"""Growth Engine – orchestrates the full self-training loop.
+"""Prepare local LoRA candidates and retain evidence for a separate evaluation.
 
-This is the brain that makes the LLM grow on its own:
-
-1. Collect user feedback (thumbs up/down)
-2. Run Self-Instruct to generate new training data from campus knowledge
-3. Build DPO preference pairs from user feedback
-4. Merge all data sources into a new training set
-5. Trigger LoRA fine-tuning
-6. Evaluate the new model
-7. Hot-swap the model weights if quality improved
-8. Repeat
+Training completion is not a quality improvement or a production model update.
+This loop cannot evaluate an MLX adapter through the unrelated running Ollama
+model, and never replaces a deployed or previously selected adapter.
 """
 
 from __future__ import annotations
@@ -18,8 +11,9 @@ import json
 import logging
 import shutil
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from config import (
     TRAINING_DIR,
@@ -28,6 +22,7 @@ from config import (
     SELF_TRAIN_MIN_FEEDBACK,
     SELF_TRAIN_BATCH_SIZE,
 )
+from training.candidate_artifacts import base_model_identity, describe_candidate, file_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +36,16 @@ def _load_growth_log() -> list[dict]:
 
 
 def _save_growth_log(log: list[dict]) -> None:
+    GROWTH_LOG.parent.mkdir(parents=True, exist_ok=True)
     GROWTH_LOG.write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _finish_cycle(summary: dict, started: float) -> dict:
+    summary["elapsed_s"] = round(time.monotonic() - started, 1)
+    log = _load_growth_log()
+    log.append(summary)
+    _save_growth_log(log)
+    return summary
 
 
 def _count_feedback() -> int:
@@ -50,152 +54,156 @@ def _count_feedback() -> int:
 
 
 def _merge_training_data() -> Path:
-    """Merge original + self-instruct + preference data into one JSONL."""
+    """Merge original, self-instruct and preference data without losing traces."""
     merged_path = TRAINING_DIR / "merged_instruct.jsonl"
     all_data: list[dict] = []
 
-    original = TRAINING_DIR / "campus_instruct.jsonl"
-    if original.exists():
-        with open(original, encoding="utf-8") as f:
-            all_data.extend(json.loads(line) for line in f if line.strip())
-
-    self_instruct = SELF_TRAIN_DIR / "self_instruct_filtered.jsonl"
-    if self_instruct.exists():
-        with open(self_instruct, encoding="utf-8") as f:
-            all_data.extend(json.loads(line) for line in f if line.strip())
+    for path in (
+        TRAINING_DIR / "campus_instruct.jsonl",
+        SELF_TRAIN_DIR / "self_instruct_filtered.jsonl",
+    ):
+        if path.exists():
+            with path.open(encoding="utf-8") as source:
+                all_data.extend(json.loads(line) for line in source if line.strip())
 
     from self_training.dpo_trainer import build_preference_pairs, convert_preferences_to_instruct
-    pref_pairs = build_preference_pairs()
-    all_data.extend(convert_preferences_to_instruct(pref_pairs))
+    all_data.extend(convert_preferences_to_instruct(build_preference_pairs()))
 
-    seen = set()
+    seen: set[str] = set()
     deduped: list[dict] = []
     for item in all_data:
-        key = item.get("instruction", "")[:100]
+        # Empty instruction keys previously collapsed every messages-based
+        # trajectory into the first row. Keep all fields, including tool calls.
+        key = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         if key not in seen:
             seen.add(key)
             deduped.append(item)
 
-    with open(merged_path, "w", encoding="utf-8") as f:
+    merged_path.parent.mkdir(parents=True, exist_ok=True)
+    with merged_path.open("w", encoding="utf-8") as target:
         for item in deduped:
-            f.write(json.dumps(item, ensure_ascii=False) + "\n")
+            target.write(json.dumps(item, ensure_ascii=False) + "\n")
 
     logger.info("Merged training data: %d unique samples -> %s", len(deduped), merged_path)
     return merged_path
 
 
-def run_growth_cycle(force: bool = False) -> dict:
-    """Execute one full growth cycle.
-
-    Returns a summary dict with stats about what happened.
-    """
-    cycle_start = time.time()
+def run_growth_cycle(force: bool = False, *, model: str | None = None) -> dict:
+    """Train an isolated candidate, leaving quality and activation unverified."""
+    started = time.monotonic()
     summary: dict = {
-        "timestamp": datetime.now().isoformat(),
+        "format": "nuni-growth-candidate-v1",
+        "run_id": uuid4().hex,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "actions": [],
+        "model_updated": False,
+        "production_activated": False,
+        "evaluation_status": "not_started",
     }
 
     feedback_count = _count_feedback()
     summary["feedback_count"] = feedback_count
-
     if not force and feedback_count < SELF_TRAIN_MIN_FEEDBACK:
         summary["skipped"] = True
+        summary["status"] = "skipped"
         summary["reason"] = f"Only {feedback_count} feedback items (need {SELF_TRAIN_MIN_FEEDBACK})"
-        logger.info("Growth cycle skipped: %s", summary["reason"])
         return summary
-
-    logger.info("=== Growth Cycle Started (feedback=%d) ===", feedback_count)
 
     try:
         from self_training.self_instruct import run_self_instruct_cycle
         si_path = run_self_instruct_cycle(n_questions=min(SELF_TRAIN_BATCH_SIZE, 50))
         summary["actions"].append({"self_instruct": str(si_path)})
-    except Exception as e:
-        logger.error("Self-instruct failed: %s", e)
-        summary["actions"].append({"self_instruct_error": str(e)})
+    except Exception as exc:
+        logger.warning("Self-instruct failed (%s)", type(exc).__name__)
+        summary["actions"].append({"self_instruct_error": type(exc).__name__})
 
+    # Unique output directories prevent consecutive runs in the same minute
+    # from overwriting their candidate weights. Copy the merged input so a later
+    # merge cannot silently change this run's source identity.
+    new_adapter_dir = LORA_OUTPUT_DIR / f"campus_lora_{summary['run_id']}"
     try:
         merged_path = _merge_training_data()
-        with open(merged_path) as f:
-            sample_count = sum(1 for _ in f)
+        new_adapter_dir.mkdir(parents=True, exist_ok=False)
+        source_path = new_adapter_dir / "source.jsonl"
+        shutil.copyfile(merged_path, source_path)
+        with source_path.open(encoding="utf-8") as source:
+            sample_count = sum(1 for line in source if line.strip())
+        if not sample_count:
+            raise ValueError("Training source is empty")
+        source_sha256 = file_sha256(source_path)
         summary["total_training_samples"] = sample_count
-        summary["actions"].append({"merge": str(merged_path), "samples": sample_count})
-    except Exception as e:
-        logger.error("Data merge failed: %s", e)
-        summary["actions"].append({"merge_error": str(e)})
-        return summary
+        summary["source_data_sha256"] = source_sha256
+        summary["actions"].append({"merge": str(source_path), "samples": sample_count})
+    except Exception as exc:
+        summary["status"] = "data_failed"
+        summary["actions"].append({"merge_error": type(exc).__name__})
+        return _finish_cycle(summary, started)
 
     try:
-        from training.eval import evaluate_model
-        pre_eval = evaluate_model()
-        summary["pre_train_score"] = pre_eval["avg_score"]
-        summary["actions"].append({"pre_eval": pre_eval["avg_score"]})
-    except Exception as e:
-        logger.warning("Pre-eval failed: %s", e)
-        summary["pre_train_score"] = None
-
-    new_adapter_dir = LORA_OUTPUT_DIR / f"campus_lora_{datetime.now().strftime('%Y%m%d_%H%M')}"
-    try:
-        from training.finetune import run_finetune
+        from training.finetune import DEFAULT_HF_MODEL, run_finetune
+        training_model = model if model is not None else DEFAULT_HF_MODEL
+        base_identity = base_model_identity(training_model)
+        summary["base_model"] = base_identity
         run_finetune(
-            data_path=merged_path,
+            model=training_model,
+            data_path=source_path,
             output_dir=new_adapter_dir,
             epochs=2,
             lora_rank=16,
+            isolate_data=True,
         )
-        summary["actions"].append({"finetune": str(new_adapter_dir)})
-    except Exception as e:
-        logger.error("Fine-tuning failed: %s", e)
-        summary["actions"].append({"finetune_error": str(e)})
-        return summary
+        summary["actions"].append({"finetune_returned": str(new_adapter_dir)})
+    except Exception as exc:
+        logger.error("Fine-tuning failed (%s)", type(exc).__name__)
+        summary["status"] = "training_failed"
+        summary["actions"].append({"finetune_error": type(exc).__name__})
+        return _finish_cycle(summary, started)
 
     try:
-        post_eval = evaluate_model()
-        summary["post_train_score"] = post_eval["avg_score"]
-        summary["actions"].append({"post_eval": post_eval["avg_score"]})
-
-        improved = (
-            summary.get("pre_train_score") is None
-            or post_eval["avg_score"] > summary["pre_train_score"]
+        candidate = describe_candidate(
+            model=training_model,
+            base_identity=base_identity,
+            source_path=source_path,
+            source_sha256=source_sha256,
+            adapter_path=new_adapter_dir,
         )
+        manifest_path = new_adapter_dir / "candidate_manifest.json"
+        manifest_path.write_text(json.dumps(candidate, ensure_ascii=False, indent=2), encoding="utf-8")
+        summary["candidate"] = candidate
+        summary["candidate_manifest"] = str(manifest_path)
+        summary["status"] = "awaiting_evaluation"
+        summary["evaluation_status"] = "awaiting_evaluation"
+        summary["evaluation_requirements"] = [
+            "Resolve and match the exact base checkpoint fingerprint",
+            "Load the candidate adapter for the candidate inference run",
+            "Compare baseline and candidate on the same held-out task cases",
+            "Verify tool choices, arguments, permissions and task outcomes",
+        ]
+    except Exception as exc:
+        summary["status"] = "artifact_verification_failed"
+        summary["actions"].append({"artifact_error": type(exc).__name__})
 
-        if improved:
-            best_link = LORA_OUTPUT_DIR / "campus_lora_best"
-            if best_link.exists():
-                shutil.rmtree(best_link)
-            shutil.copytree(new_adapter_dir, best_link)
-            summary["model_updated"] = True
-            logger.info("Model improved! New best adapter: %s", best_link)
-        else:
-            summary["model_updated"] = False
-            logger.info("Model did not improve. Keeping previous adapter.")
-
-    except Exception as e:
-        logger.error("Post-eval failed: %s", e)
-
-    summary["elapsed_s"] = round(time.time() - cycle_start, 1)
-
-    log = _load_growth_log()
-    log.append(summary)
-    _save_growth_log(log)
-
-    logger.info("=== Growth Cycle Complete (%.1fs) ===", summary["elapsed_s"])
-    return summary
+    # No legacy keyword evaluation, best-adapter replacement or runtime reload.
+    return _finish_cycle(summary, started)
 
 
 def get_growth_stats() -> dict:
-    """Return a summary of the model's growth history."""
+    """Report candidate generation; historical heuristic scores are unverified."""
     log = _load_growth_log()
     if not log:
-        return {"total_cycles": 0, "message": "模型尚未開始自我訓練"}
+        return {"total_cycles": 0, "message": "尚未建立訓練候選模型"}
 
-    scores = [e["post_train_score"] for e in log if e.get("post_train_score") is not None]
-
+    candidates = [entry for entry in log if entry.get("format") == "nuni-growth-candidate-v1"]
     return {
         "total_cycles": len(log),
-        "successful_updates": sum(1 for e in log if e.get("model_updated")),
-        "latest_score": scores[-1] if scores else None,
-        "score_history": scores,
+        # This engine has no activation path. Historical model_updated flags
+        # came from evaluating the unchanged Ollama model, so are not evidence.
+        "successful_updates": 0,
+        "latest_score": None,
+        "score_history": [],
+        "production_activated": False,
+        "awaiting_evaluation": sum(entry.get("status") == "awaiting_evaluation" for entry in candidates),
+        "legacy_unverified_cycles": len(log) - len(candidates),
         "total_feedback": log[-1].get("feedback_count", 0),
         "total_training_samples": log[-1].get("total_training_samples", 0),
         "last_cycle": log[-1].get("timestamp"),
@@ -204,5 +212,4 @@ def get_growth_stats() -> dict:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    result = run_growth_cycle(force=True)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(json.dumps(run_growth_cycle(force=True), ensure_ascii=False, indent=2))
