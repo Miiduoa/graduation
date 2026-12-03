@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
 import {
   ASSISTANT_ROLE_WORKFLOWS,
@@ -90,6 +90,11 @@ vi.mock('@/features/nuni/Assistant', async () => {
     ),
   };
 });
+
+// Compile the lazy entry before timing keyboard and speech interactions in jsdom.
+beforeAll(async () => {
+  await import('./TodayCampusEntry');
+}, 15000);
 
 beforeEach(() => {
   state.pathname = '/library';
