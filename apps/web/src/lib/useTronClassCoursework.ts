@@ -6,8 +6,7 @@ import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } fr
 import {
   captureTronClassSnapshotGuard,
   invalidateTronClassSnapshot,
-  isCurrentTronClassSnapshot,
-  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
+  getTronClassSnapshotRemainingMs,
   publishTronClassSnapshot,
   readTronClassSnapshot,
   subscribeTronClassSnapshotInvalidation,
@@ -246,7 +245,8 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     const check = () => {
       if (activeScope.current !== snapshotScope ||
         currentView.current.snapshot !== displayedSnapshot) return;
-      if (!isCurrentTronClassSnapshot(snapshotScope, displayedSnapshot)) {
+      const remaining = getTronClassSnapshotRemainingMs(snapshotScope, displayedSnapshot);
+      if (remaining === null) {
         const current = currentView.current;
         // A newer same-binding snapshot is a hint, not proof of authorization.
         // Recheck status before adopting it, without issuing a school data read
@@ -259,7 +259,6 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         if (shouldRecheck) void load(false);
         return;
       }
-      const remaining = Date.parse(displayedSnapshot.fetchedAt) + TRONCLASS_SNAPSHOT_MAX_AGE_MS - Date.now();
       timer = window.setTimeout(check, Math.min(60_000, Math.max(1, remaining)));
     };
     check();

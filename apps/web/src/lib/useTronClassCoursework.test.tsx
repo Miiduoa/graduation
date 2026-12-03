@@ -478,6 +478,25 @@ it('ignores a delayed binding status after another consumer accepts a replacemen
   expect(api.sync).not.toHaveBeenCalled();
 });
 
+it('hides a reused snapshot at its memory deadline even when the server clock is ahead', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  api.status.mockResolvedValue(connection({ expiresAt: new Date(now + 600_000).toISOString() }));
+  const value = snapshot({ fetchedAt: new Date(now + 60_000).toISOString() });
+  expect(publishTronClassSnapshot(scope, revision, value, 'all')).toBe(true);
+  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS - 15_000);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await act(async () => {});
+  expect(result.current.view.snapshot).toEqual(value);
+  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS - 1);
+  await act(async () => { vi.advanceTimersByTime(14_999); });
+  expect(result.current.view.snapshot).toEqual(value);
+  vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
+  await act(async () => { vi.advanceTimersByTime(1); });
+  expect(result.current.view.snapshot).toBeNull();
+  expect(api.status).toHaveBeenCalledTimes(1);
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
 it.each(['replacement', 'expired-cache', 'changed-binding'] as const)(
   'rechecks status only when a visible ready view detects a same-binding replacement: %s',
   async scenario => {

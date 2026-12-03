@@ -246,23 +246,34 @@ export function publishTronClassSnapshot(
   return true;
 }
 
-/** Passive display checks must never evict a newer binding's snapshot. */
+/** Remaining display lifetime of this exact snapshot, bounded by source AND memory age.
+ * Passive display checks must never evict a newer binding's fresh snapshot.
+ */
+export function getTronClassSnapshotRemainingMs(
+  scope: TronClassSnapshotScope,
+  snapshot: Pick<TronClassSnapshot, 'revision' | 'fetchedAt'>,
+): number | null {
+  if (typeof window === 'undefined') return null;
+  const key = scopeKey(scope);
+  const entry = key ? snapshots.get(key) : undefined;
+  if (!key || !entry) return null;
+  const now = Date.now();
+  if (!fresh(entry, now)) {
+    // Once observed stale, an entry must not become readable again after a
+    // clock adjustment. Do not retire an active request or a fresh replacement.
+    snapshots.delete(key);
+    return null;
+  }
+  if (entry.snapshot.revision !== snapshot.revision ||
+    entry.snapshot.fetchedAt !== snapshot.fetchedAt) return null;
+  return Math.min(entry.fetchedAt, entry.storedAt) + TRONCLASS_SNAPSHOT_MAX_AGE_MS - now;
+}
+
 export function isCurrentTronClassSnapshot(
   scope: TronClassSnapshotScope,
   snapshot: Pick<TronClassSnapshot, 'revision' | 'fetchedAt'>,
 ): boolean {
-  if (typeof window === 'undefined') return false;
-  const key = scopeKey(scope);
-  const entry = key ? snapshots.get(key) : undefined;
-  if (!key || !entry) return false;
-  if (!fresh(entry, Date.now())) {
-    // Once observed stale, an entry must not become readable again after a
-    // clock adjustment. Do not retire an active request or a fresh replacement.
-    snapshots.delete(key);
-    return false;
-  }
-  return entry.snapshot.revision === snapshot.revision &&
-    entry.snapshot.fetchedAt === snapshot.fetchedAt;
+  return getTronClassSnapshotRemainingMs(scope, snapshot) !== null;
 }
 
 export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void {

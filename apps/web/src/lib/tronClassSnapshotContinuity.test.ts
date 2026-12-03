@@ -4,6 +4,7 @@ import {
   captureTronClassSnapshotGuard,
   clearTronClassSnapshotContinuity,
   invalidateTronClassSnapshot,
+  getTronClassSnapshotRemainingMs,
   isCurrentTronClassSnapshot,
   notifyTronClassConnectionSettled,
   publishTronClassSnapshot,
@@ -151,6 +152,19 @@ describe('TronClass display snapshot continuity', () => {
     vi.setSystemTime(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS - 1);
     expect(readTronClassSnapshot(scope, connection)).not.toBeNull();
     vi.setSystemTime(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+  });
+
+  it.each([-30_000, 30_000])('bounds the remaining display lifetime by both clocks (%i ms source skew)', skew => {
+    const value = snapshot({ fetchedAt: new Date(now + skew).toISOString() });
+    const lifetime = TRONCLASS_SNAPSHOT_MAX_AGE_MS + Math.min(0, skew);
+    expect(publishTronClassSnapshot(scope, revision, value, 'all')).toBe(true);
+    vi.setSystemTime(now + 15_000);
+    expect(getTronClassSnapshotRemainingMs(scope, value)).toBe(lifetime - 15_000);
+    vi.setSystemTime(now + lifetime - 1);
+    expect(getTronClassSnapshotRemainingMs(scope, value)).toBe(1);
+    vi.setSystemTime(now + lifetime);
+    expect(getTronClassSnapshotRemainingMs(scope, value)).toBeNull();
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
   });
 
