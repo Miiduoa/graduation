@@ -148,6 +148,22 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
   });
 
+  it('discards private data after a backwards local clock adjustment even if source time remains plausible', () => {
+    expect(publishTronClassSnapshot(scope, revision, snapshot(), 'all')).toBe(true);
+    vi.setSystemTime(now - 1_000);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+    vi.setSystemTime(now);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+  });
+
+  it('allows a freshly validated response after discarding a cache entry from before a clock rollback', () => {
+    expect(publishTronClassSnapshot(scope, revision, snapshot(), 'all')).toBe(true);
+    vi.setSystemTime(now - 1_000);
+    const fresh = snapshot({ fetchedAt: new Date(now - 1_000).toISOString(), homework: [] });
+    expect(publishTronClassSnapshot(scope, revision, fresh, 'all')).toBe(true);
+    expect(readTronClassSnapshot(scope, connection)).toEqual(fresh);
+  });
+
   it('does not allow a late older response or equal-time conflicting result to overwrite newer work', () => {
     const newest = snapshot();
     publishTronClassSnapshot(scope, revision, newest, 'all');
