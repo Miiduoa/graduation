@@ -239,7 +239,7 @@ it('keeps the guest course query and linked assignment through Google sign-in', 
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(nextDestination);
 });
 
-it.each(['/admin', '/merchant?application=current#status'])(
+it.each(['/admin', '/merchant?application=current#status', '/tronclass'])(
   'preserves the explicit task destination %s at the shared sign-in page',
   async (destination) => {
     mocks.signedIn = false;

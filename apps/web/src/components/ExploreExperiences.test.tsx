@@ -55,6 +55,36 @@ it('keeps public experiences available for a chosen role and carries that role i
   expect(new URL(window.location.href).searchParams.get('workContext')).toBe('teacher');
 });
 
+it('finds a service without an assistant example and keeps the current campus', () => {
+  render(<ExploreExperiences />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
+  const result = within(screen.getByRole('region', { name: '相關服務' })).getByRole('link', {
+    name: /失物招領.*Google 帳號/,
+  });
+  expect(result.getAttribute('href')).toBe('/lost-found?campus=pu');
+  expect(screen.queryByRole('heading', { name: '換個關鍵字試試看' })).toBeNull();
+  const directory = screen.getByRole('link', { name: '在服務目錄搜尋' });
+  const url = new URL(directory.getAttribute('href')!, 'https://nuni.tw');
+  expect(url.pathname).toBe('/search');
+  expect(Object.fromEntries(url.searchParams)).toEqual({ q: '失物招領', campus: 'pu' });
+  fireEvent.click(screen.getByRole('button', { name: '處理課業' }));
+  expect(screen.getByRole('region', { name: '相關服務' }).contains(result)).toBe(true);
+  expect(screen.getByRole('button', { name: '全部' })).toBeTruthy();
+});
+
+it('lists a matching map destination only once and safely forwards an unmatched query', () => {
+  render(<ExploreExperiences />);
+  const field = screen.getByRole('searchbox');
+  fireEvent.change(field, { target: { value: '地圖' } });
+  expect(document.querySelectorAll('a[href="/map?campus=pu"]')).toHaveLength(1);
+  fireEvent.change(field, { target: { value: 'C++ & R#' } });
+  expect(screen.getByRole('heading', { name: '換個關鍵字試試看' })).toBeTruthy();
+  const href = screen.getByRole('link', { name: '在服務目錄搜尋' }).getAttribute('href')!;
+  expect(Object.fromEntries(new URL(href, 'https://nuni.tw').searchParams)).toEqual({
+    q: 'C++ & R#', campus: 'pu',
+  });
+});
+
 it('finds a task across categories and resets an empty result without losing campus or focus', () => {
   render(<ExploreExperiences />);
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: '尋找想做的事' });
@@ -62,7 +92,7 @@ it('finds a task across categories and resets an empty result without losing cam
   expect(screen.getAllByRole('article')).toHaveLength(1);
   expect(screen.getByRole('article', { name: '看午餐菜單' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '處理課業' }));
-  expect(screen.getByRole('heading', { name: '換個關鍵字試試看' })).toBeTruthy();
+  expect(screen.queryAllByRole('article')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(search.value).toBe('');
   expect(screen.getAllByRole('article').length).toBeGreaterThan(1);

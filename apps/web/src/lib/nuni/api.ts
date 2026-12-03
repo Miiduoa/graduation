@@ -1,7 +1,7 @@
 import { handleAssistant } from './assistant';
 import { handlePlatformAssistantPermissions } from './platformAssistantPermissions';
 import { CourseAccessError, courseMetadata, courseRecord, parseCourseCandidate, sameCourseScope } from '@campus/shared/src/courseAccess';
-import { parseCourseRequest, parseCourseRequests, parseCourseWorkspace, isCourseAccessPath } from '@campus/shared/src/courseAccessClient';
+import { parseCourseRequest, parseCourseRequests, parseCourseWorkspace, parseAssignmentReviewQueue, isCourseAccessPath } from '@campus/shared/src/courseAccessClient';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleFood, isFoodResource } from './food';
 import { handlePersonalImportSync } from './personalImportSync';
@@ -58,6 +58,7 @@ import {
 } from './assignmentFileRoutes';
 import { assignmentFileSubmitEnabled } from './assignmentFileService';
 import { isSchoolStudentIdLoginEnabled } from '@/lib/server/schoolStudentIdLoginEnabled';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isSchoolLoginOffered } from '@/lib/server/schoolLoginConfig';
 
 const SIGN_IN_OPTIONS_SCHOOL_ID = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
@@ -146,7 +147,12 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     // School capability comes from the local school policy, independently of
     // Google configuration or a waking/unavailable platform providers API.
     if (signInQuery?.schoolOnly) {
-      return jsonResponse({ studentId: studentIdSignInOption(signInQuery.schoolId) });
+      const tronClassWorkspace = isProvidenceSchoolId(signInQuery.schoolId) &&
+        process.env.TRONCLASS_INTEGRATION_ENABLED === 'true';
+      return jsonResponse({
+        studentId: studentIdSignInOption(signInQuery.schoolId),
+        ...(tronClassWorkspace ? { tronClassWorkspace: true } : {}),
+      });
     }
     if (!nuniEnabled() && path !== 'session' && path !== 'logout') {
       // Existing sessions still need verification and revocation when courses are disabled.
@@ -343,10 +349,11 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       const session = requireSession(request);
       const input = courseRecord(await boundedJson(request, 8192));
       const result = await platformRequest(path, session, input);
-      if (path === 'course-access/workspace-course') {
+      if (path === 'course-access/workspace-course' || path === 'course-access/assignment-review-queue') {
         if (typeof input.workspaceId !== 'string' || typeof input.schoolId !== 'string')
           throw new NuniError(422, 'INVALID_INPUT');
-        return jsonResponse(parseCourseWorkspace(result, input.workspaceId, input.schoolId));
+        const parse = path.endsWith('/assignment-review-queue') ? parseAssignmentReviewQueue : parseCourseWorkspace;
+        return jsonResponse(parse(result, input.workspaceId, input.schoolId));
       }
       if (path === 'course-access/match') {
         const scope = courseMetadata(input), response = courseRecord(result);

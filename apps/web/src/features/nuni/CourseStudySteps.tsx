@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import type { StudyTutorStep } from '@/lib/studyTutor';
-import { StudyFormula } from './StudyFormula';
+import { StudyFormula } from './StudyFormulaView';
 import styles from './CourseStudyPanel.module.css';
 
 type Props = {

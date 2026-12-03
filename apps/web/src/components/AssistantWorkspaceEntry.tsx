@@ -4,7 +4,7 @@ import { useEffect, useId, useImperativeHandle, useRef, type Ref } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  getAssistantRoleWorkflow,
+  getAssistantRoleWorkflow, TEACHING_REVIEW_PLAN_PROMPT,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -75,9 +75,11 @@ export function AssistantWorkspaceEntry({
           value={workspace.draft}
           placeholder={
             personal
-              ? workflow.id === 'student'
-                ? '這週有哪些作業？'
-                : workflow.placeholder
+              ? workflow.id === 'teacher'
+                ? TEACHING_REVIEW_PLAN_PROMPT
+                : workflow.id === 'student'
+                  ? '這週有哪些作業？'
+                  : workflow.placeholder
               : '圖書館在哪裡？'
           }
           onChange={(event) => workspace.setDraft(event.target.value)}

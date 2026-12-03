@@ -226,6 +226,40 @@
   line-height: 1.35;
 }
 
+.serviceResults {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.serviceResults a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.serviceResults p,
+.serviceResults small {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+}
+
+.serviceResults p {
+  width: 100%;
+}
+
 .tryLink,
 .directLink {
   display: inline-flex;
@@ -283,12 +317,11 @@
   line-height: 1.7;
 }
 
-.empty a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand);
-  text-underline-offset: 4px;
+.footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
 }
 
 .explore :is(a, button, select):focus-visible {
@@ -309,6 +342,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .serviceResults a:hover {
+    border-color: var(--control-border);
+  }
+
   .tryLink:hover {
     color: var(--brand);
     text-decoration: underline;

@@ -9,11 +9,10 @@ type LearningEntry = {
   links: readonly LearningLink[];
 };
 
-// https://support.tronclass.com/tw/question/login/ publishes this URL.
-// Its current destination is the institution picker at az.tronclass.com/login.
+// The login link on https://www.tronclass.com/platform.html opens the institution picker.
 export const TRONCLASS_LOGIN_DIRECTORY = {
-  label: '前往 TronClass 登入',
-  url: 'https://www.tronclass.com/login',
+  label: '在 TronClass 官網選校',
+  url: 'https://az.tronclass.com/login#/',
   description: '在 TronClass 官網搜尋學校或機構，前往專屬登入頁。此入口不會將課程同步到 nuni。',
 } as const;
 
@@ -27,6 +26,10 @@ const platforms: Readonly<Record<string, readonly PlatformLink[] | undefined>> =
     { label: '清大 eLearn', url: 'https://elearn.nthu.edu.tw/' },
     { label: '清大 eeclass', url: 'https://eeclass.nthu.edu.tw/' },
   ],
+  // https://cc.ttu.edu.tw/p/405-1016-35460,c657.php
+  ttu: [{ provider: 'tronclass', label: '大同大學 TronClass 網路大學', url: 'https://ilearn.ttu.edu.tw/' }],
+  // https://ctl.ntou.edu.tw/p/412-1105-12156.php?Lang=zh-tw
+  ntou: [{ provider: 'tronclass', label: '海大 TronClass', url: 'https://tronclass.ntou.edu.tw/' }],
   ncku: [{ label: '成大 Moodle', url: 'https://moodle.ncku.edu.tw/' }],
   ncnu: [{ label: '暨大 Moodle', url: 'https://moodle.ncnu.edu.tw/' }],
   ncu: [{ label: '中央大學新 ee-class', url: 'https://ncueeclass.ncu.edu.tw/' }],

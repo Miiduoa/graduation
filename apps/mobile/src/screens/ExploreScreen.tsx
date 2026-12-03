@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES, filterAssistantExperiences,
@@ -18,11 +18,14 @@ import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { resolveDashboardRole } from '../services/dashboardRole';
 import { mobileWorkspaceExperience, workspaceContextForRole, workspaceDraftParams } from '../services/workspaceEntry';
-import { mobileAssistantServiceDestination, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
+import { canNavigateToMobileService, mobileAssistantServiceDestination, type MobileAssistantAudience } from '../services/assistantServiceNavigation';
 import { isRouteRegistered, safeNavigate } from '../utils/safeNavigate';
+import { exploreCampusServices, guestCampusServices } from './guestCampusServices';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
-export function ExploreScreen(props: ServiceScreenProps) {
+type ExploreProps = ServiceScreenProps & { nativeHeaderShown?: boolean };
+
+export function ExploreScreen(props: ExploreProps) {
   const auth = useAuth();
   const platform = useOptionalNuniSession();
   const { school, selectionReady } = useSchool();
@@ -35,7 +38,7 @@ export function ExploreScreen(props: ServiceScreenProps) {
   return <ExploreContent key={JSON.stringify([scope, context])} {...props} audience={audience} initialContext={context} />;
 }
 
-function ExploreContent({ navigation, audience, initialContext }: ServiceScreenProps & {
+function ExploreContent({ navigation, audience, initialContext, nativeHeaderShown }: ExploreProps & {
   audience: MobileAssistantAudience;
   initialContext: AssistantWorkContext;
 }) {
@@ -44,8 +47,14 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
   const [workContext, setWorkContext] = useState<AssistantWorkContext | 'all'>(initialContext);
   const [category, setCategory] = useState<AssistantExperienceCategory | 'all'>('all');
   const [query, setQuery] = useState('');
+  const [showAllServices, setShowAllServices] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
   const [openError, setOpenError] = useState('');
   const terms = query.normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+  const hasDirectory = isRouteRegistered(navigation, 'CampusHome');
+  const services = (showAllServices || terms.length ? exploreCampusServices : guestCampusServices)
+    .filter((service) => canNavigateToMobileService(navigation, service.route))
+    .filter((service) => terms.every((term) => (service.title + ' ' + service.keywords).includes(term)));
   const results = filterAssistantExperiences({ workContext, category })
     .map((experience) => mobileWorkspaceExperience(experience, audience === 'platform'))
     .filter((experience) => {
@@ -70,11 +79,11 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
     catch { setOpenError('無法開啟網頁，請確認連線後再試。'); }
   };
   return (
-    <AIScreen contentContainerStyle={s.content} testID="explore-screen">
-      <View style={s.masthead}>
+    <AIScreen contentContainerStyle={[s.content, nativeHeaderShown && s.belowNativeHeader]} testID="explore-screen">
+      <View style={[s.masthead, nativeHeaderShown && s.compactMasthead]}>
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
-            <Text accessibilityRole="header" style={s.title}>探索</Text>
+            {!nativeHeaderShown && <Text accessibilityRole="header" style={s.title}>探索</Text>}
             <Text style={s.lead}>點選主題可將問題帶進 nuni，也可以直接開啟校園服務。</Text>
           </View>
           <HeaderAvatarButton />
@@ -83,13 +92,46 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
       </View>
       <View style={s.search}>
         <Ionicons name="search-outline" size={20} color={theme.colors.muted} />
-        <TextInput accessibilityLabel="搜尋 nuni 用法" placeholder="搜尋課表、午餐、活動…"
+        <TextInput accessibilityLabel="搜尋校園服務與 nuni 用法" placeholder="搜尋地圖、失物招領、課務…"
           placeholderTextColor={theme.colors.muted} value={query} onChangeText={setQuery}
-          maxLength={120} clearButtonMode="while-editing" style={s.searchInput} />
-        {query ? <Pressable accessibilityRole="button" accessibilityLabel="清除用法搜尋"
+          maxLength={120} returnKeyType="search" onSubmitEditing={Keyboard.dismiss} style={s.searchInput} />
+        {query ? <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋"
           onPress={() => setQuery('')} style={s.clear}><Text style={s.clearText}>清除</Text></Pressable> : null}
       </View>
+      {(services.length > 0 || hasDirectory) && (
+        <View style={s.serviceSection}>
+          <Text accessibilityRole="header" style={s.sectionTitle}>校園服務</Text>
+          {services.length > 0 && (
+            <View style={s.serviceGrid}>
+              {services.map((service) => (
+                <Pressable key={service.route} accessibilityRole="button" accessibilityLabel={`開啟${service.title}`}
+                  onPress={() => { Keyboard.dismiss(); safeNavigate(navigation, service.route); }}
+                  style={({ pressed }) => [s.shortcut, (width < 350 || fontScale >= 1.3) && s.wideShortcut, pressed && s.pressed]}>
+                  <Ionicons name={service.icon} size={19} color={theme.colors.accent} accessible={false} />
+                  <Text style={s.shortcutText}>{service.title}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {hasDirectory ? (
+            <Pressable accessibilityRole="button" onPress={() => {
+              Keyboard.dismiss();
+              safeNavigate(navigation, 'CampusHome', terms.length ? { query: query.trim(), schoolId: school.id } : undefined);
+            }} style={s.directory}>
+              <Text style={s.serviceLink}>{terms.length ? `在完整服務目錄搜尋「${query.trim()}」` : '查看全部校園服務'}</Text>
+              <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
+            </Pressable>
+          ) : terms.length === 0 && (
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllServices }}
+              onPress={() => setShowAllServices((shown) => !shown)} style={s.directory}>
+              <Text style={s.serviceLink}>{showAllServices ? '收合服務' : '查看全部校園服務'}</Text>
+              <Ionicons name={showAllServices ? 'chevron-up' : 'chevron-down'} size={16} color={theme.colors.accent} />
+            </Pressable>
+          )}
+        </View>
+      )}
       <View style={s.contextSection}>
+        <Text accessibilityRole="header" style={s.sectionTitle}>問 nuni</Text>
         <Text style={s.filterLabel}>依你的情境</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.contexts}>
           {[{ id: 'all' as const, label: '全部情境' }, ...ASSISTANT_ROLE_WORKFLOWS].map((context) => (
@@ -110,14 +152,13 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
           </Pressable>
         ))}
       </View>
-      {audience === 'campus' && isRouteRegistered(navigation, 'CampusHome') ? (
-        <Pressable accessibilityRole="button" onPress={() => safeNavigate(navigation, 'CampusHome')} style={s.directory}>
-          <Text style={s.serviceLink}>查看全部校園服務</Text>
-          <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
-        </Pressable>
-      ) : null}
+      {results.length > 0 && (
+        <Text style={s.note}>先帶入問題，再由你送出。服務會依帳號與學校提供可使用的內容。</Text>
+      )}
       {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
-      {!results.length ? (
+      {!results.length && services.length > 0 ? (
+        <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
+      ) : !results.length ? (
         <View style={s.empty}>
           <Text style={s.emptyTitle}>還沒有符合的用法</Text>
           <Text style={s.description}>換個關鍵字，或看看其他情境。</Text>
@@ -157,11 +198,18 @@ function ExploreContent({ navigation, audience, initialContext }: ServiceScreenP
 
 const createStyles = () => StyleSheet.create({
   content: { paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 20 },
+  belowNativeHeader: { paddingTop: 0 },
   masthead: { paddingTop: 24, gap: 16 },
+  compactMasthead: { paddingTop: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titleBlock: { flex: 1, minWidth: 0, gap: 8 },
   title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 34, lineHeight: 42, fontWeight: '700' },
   lead: { color: theme.colors.textSecondary, fontSize: 17, lineHeight: 26 },
+  serviceSection: { gap: 10, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
+  serviceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  shortcut: { minHeight: 52, minWidth: '30%', flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, backgroundColor: theme.colors.surfaceInteractive },
+  wideShortcut: { flexBasis: '46%' },
+  shortcutText: { color: theme.colors.text, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 14, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, gap: 10, backgroundColor: theme.colors.surface },
   searchInput: { flex: 1, color: theme.colors.text, fontSize: 16, minHeight: 50, paddingVertical: 12 },
   clear: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
@@ -178,7 +226,8 @@ const createStyles = () => StyleSheet.create({
   activeCategory: { borderBottomColor: theme.colors.accent },
   categoryText: { color: theme.colors.textSecondary, fontSize: 15 },
   activeCategoryText: { color: theme.colors.text, fontWeight: '600' },
-  directory: { minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' },
+  note: { color: theme.colors.muted, fontSize: 14, lineHeight: 22 },
+  directory: { maxWidth: '100%', minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' },
   section: { gap: 7, paddingTop: 12 },
   sectionTitle: { color: theme.colors.text, fontSize: 23, fontWeight: '600', lineHeight: 31 },
   description: { color: theme.colors.textSecondary, fontSize: 15, lineHeight: 23 },
@@ -186,7 +235,7 @@ const createStyles = () => StyleSheet.create({
   experienceTitle: { flexShrink: 1, color: theme.colors.text, fontSize: 19, lineHeight: 28, fontWeight: '600' },
   startAction: { minHeight: 44, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
   serviceAction: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingVertical: 8 },
-  serviceLink: { color: theme.colors.accent, fontSize: 15, lineHeight: 23 },
+  serviceLink: { flexShrink: 1, color: theme.colors.accent, fontSize: 15, lineHeight: 23 },
   pressed: { opacity: 0.7 },
   error: { color: theme.colors.danger, fontSize: 15, lineHeight: 23 },
   empty: { paddingVertical: 36, gap: 8 },

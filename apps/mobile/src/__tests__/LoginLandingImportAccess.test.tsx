@@ -97,8 +97,9 @@ it('offers a retry after a failed availability check without claiming the school
   expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
   expect(view.getAllByTestId('school-import-start')).toHaveLength(1);
   const tree = JSON.stringify(view.toJSON());
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
+  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
   expect(tree.indexOf('"testID":"login-start"')).toBeLessThan(tree.indexOf('"testID":"school-import-start"'));
+  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
   expect(safeNavigate).not.toHaveBeenCalled();
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
@@ -137,8 +138,9 @@ it('prioritizes an offered school entry for a signed-out student without moving 
   const view = await landing();
   const tree = JSON.stringify(view.toJSON());
   expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
+  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
   expect(tree.indexOf('"testID":"login-start"')).toBeLessThan(tree.indexOf('"testID":"school-import-start"'));
+  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));
@@ -303,6 +305,7 @@ it('hands only a generic prompt to the existing assistant route for the verified
     platformAccountId: 'pa_student', context: 'account-a', isPlatformOperator: false,
     expiresAt: Date.now() + 60_000,
   };
+  jest.mocked(mockAuth.isSessionCurrent).mockReturnValue(true);
   const view = await landing();
   expect(mockPanelProps).toMatchObject({ assistantAccountId: 'pa_student' });
   const ask = mockPanelProps!.onAskCoursework as (prompt: string) => void;
@@ -371,7 +374,8 @@ it('offers the available school first and accurately labels the school sign-in',
   mockProviderAvailable = true;
   const view = await landing();
   const tree = JSON.stringify(view.toJSON());
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
+  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
+  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));

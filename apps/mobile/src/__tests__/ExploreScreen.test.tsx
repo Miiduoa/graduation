@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ExploreScreen } from '../screens/ExploreScreen';
 
@@ -19,11 +19,12 @@ jest.mock('../state/notifications', () => ({
   useOptionalNotifications: () => ({ unreadCount: 0 }),
 }));
 jest.mock('../components/HeaderDrawer', () => ({ headerDrawer: { open: jest.fn() } }));
-jest.mock('../ui/aiFirst', () => ({ AIScreen: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
+
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 const navigation = {
   navigate: jest.fn(),
-  getState: () => ({ routeNames: ['Explore', 'CampusHome', 'AIChat', 'NuniTimetableAssistant', 'Library', 'Map'] }),
+  getState: () => ({ routeNames: [...(mockCampusUser ? ['CampusHome'] : []), 'Explore', 'PlatformLostFound', 'BusSchedule', 'AIChat', 'NuniTimetableAssistant', 'Library', 'Map'] }),
 };
 beforeEach(() => { jest.clearAllMocks(); mockSchoolId = 'pu'; mockAccount = null; mockCampusUser = false; });
 
@@ -53,15 +54,15 @@ test('platform teaching starts a supported native work plan instead of claiming 
 
 test('filters recover from an empty result and clear when the campus changes', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
-  fireEvent.changeText(view.getByLabelText('搜尋 nuni 用法'), '沒有這個情境');
+  fireEvent.changeText(view.getByLabelText('搜尋校園服務與 nuni 用法'), '沒有這個情境');
   expect(view.getByText('還沒有符合的用法')).toBeTruthy();
   fireEvent.press(view.getByText('顯示全部用法'));
   expect(view.getByText('查看門市營運')).toBeTruthy();
-  fireEvent.changeText(view.getByLabelText('搜尋 nuni 用法'), 'bus');
+  fireEvent.changeText(view.getByLabelText('搜尋校園服務與 nuni 用法'), 'bus');
   expect(view.queryByText('查看門市營運')).toBeNull();
   mockSchoolId = 'nthu';
   view.rerender(<ExploreScreen navigation={navigation} />);
-  expect(view.getByLabelText('搜尋 nuni 用法').props.value).toBe('');
+  expect(view.getByLabelText('搜尋校園服務與 nuni 用法').props.value).toBe('');
 });
 
 test('direct native services keep the current app campus and web fallbacks explicitly carry the chosen campus', () => {
@@ -72,4 +73,55 @@ test('direct native services keep the current app campus and web fallbacks expli
   fireEvent.press(view.getByLabelText('開啟校園活動網頁，查近期活動'));
   expect(open).toHaveBeenCalledWith('https://nuni.tw/events?schoolId=pu');
   open.mockRestore();
+});
+
+
+test('guest service search opens a registered native page even when no assistant example matches', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.press(view.getByRole('button', { name: '查看全部校園服務' }));
+  expect(view.getByRole('button', { name: '開啟失物招領' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '收合服務' }));
+  expect(view.queryByRole('button', { name: '開啟失物招領' })).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋校園服務與 nuni 用法'), '拾獲');
+  fireEvent.press(view.getByRole('button', { name: '開啟失物招領' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('PlatformLostFound', undefined);
+  expect(view.queryByText(/在完整服務目錄搜尋/)).toBeNull();
+  expect(view.queryByText('還沒有符合的用法')).toBeNull();
+});
+
+test('the campus directory receives the search and campus even for an assistant miss', () => {
+  mockCampusUser = true;
+  const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.changeText(view.getByLabelText('搜尋校園服務與 nuni 用法'), '  輪椅  ');
+  fireEvent.press(view.getByRole('button', { name: '在完整服務目錄搜尋「輪椅」' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('CampusHome', { query: '輪椅', schoolId: 'pu' });
+});
+
+
+test('a direct service match keeps assistant filters available for the same search', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.press(view.getByRole('button', { name: '處理課業' }));
+  fireEvent.changeText(view.getByLabelText('搜尋校園服務與 nuni 用法'), '公車');
+  expect(view.getByRole('button', { name: '開啟公車查詢' })).toBeTruthy();
+  expect(view.queryByText('查公車到站時間')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '全部用法' }));
+  expect(view.getByText('查公車到站時間')).toBeTruthy();
+  expect(view.getByLabelText('搜尋校園服務與 nuni 用法').props.value).toBe('公車');
+});
+
+test('the native stack owns the guest heading and top inset while a headerless tab keeps both', () => {
+  const insets = jest.spyOn(require('react-native-safe-area-context'), 'useSafeAreaInsets')
+    .mockReturnValue({ top: 54, right: 0, bottom: 34, left: 0 });
+  try {
+    const view = render(<ExploreScreen navigation={navigation} nativeHeaderShown />);
+    const paddingTop = () => StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingTop;
+    expect(view.queryByRole('header', { name: '探索' })).toBeNull();
+    expect(view.getByTestId('header-avatar-button')).toBeTruthy();
+    expect(paddingTop()).toBe(0);
+    view.rerender(<ExploreScreen navigation={navigation} />);
+    expect(view.getByRole('header', { name: '探索' })).toBeTruthy();
+    expect(paddingTop()).toBe(54);
+  } finally {
+    insets.mockRestore();
+  }
 });
