@@ -7091,7 +7091,7 @@ it('allows a single retry when an unlabelled 503 gateway cooldown expires', asyn
   vi.stubGlobal('fetch', fetchMock);
   // The scheduled callback must run after the absolute wall-clock deadline.
   // Invoking a timer early must never bypass a server cooldown.
-  let now = Date.now();
+  let now = Date.parse('2026-12-03T00:00:00Z');
   const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
   const timeoutSpy = vi.spyOn(window, 'setTimeout');
   try {
@@ -7100,14 +7100,24 @@ it('allows a single retry when an unlabelled 503 gateway cooldown expires', asyn
     const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    // The dated-reference subscription may also arm a timer while the dialog
-    // is open. Use the live cooldown scheduled after the 503 fetch settled.
+    // The dated-reference subscriber mounts first at 30s. Use the live
+    // cooldown armed after the 503 fetch settled, not that earlier timer.
+    const referenceTick = timeoutSpy.mock.calls.find(([, delay]) => delay === 30_000)?.[0];
+    expect(typeof referenceTick).toBe('function');
     const release = timeoutSpy.mock.calls.filter(([, delay]) =>
       typeof delay === 'number' && delay >= 59_000 && delay <= 60_000).at(-1)?.[0];
     expect(typeof release).toBe('function');
-    now += 60_001;
+    expect(release).not.toBe(referenceTick);
+    now += 59_000;
+    await act(async () => { (release as () => void)(); });
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    now += 1_001;
+    await act(async () => { (referenceTick as () => void)(); });
+    expect(retry.hasAttribute('disabled')).toBe(true);
     await act(async () => { (release as () => void)(); });
     expect(retry.hasAttribute('disabled')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(retry);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   } finally {
@@ -7712,7 +7722,8 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
   }] });
   expect(buildings).toHaveLength(1);
   const day = 24 * 60 * 60 * 1000;
-  let clock = Date.now();
+  // Keep the dated-reference window open so its 30s tick is also armed.
+  let clock = Date.parse('2026-12-03T00:00:00Z');
   const fetchedAt = new Date(clock - day + 60_000).toISOString();
   const fetchMock = vi.fn().mockResolvedValueOnce({
     ok: true, status: 200, headers: { get: () => null },
@@ -7729,10 +7740,13 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
 
     // Simulate the real timeout callback while the browser is backgrounded.
     // No visibilitychange event should be needed to enforce hard retention.
-    // The dated-reference subscription may also arm a timer; take the live
-    // soft-deadline scheduled after the public snapshot fetch completed.
+    // The dated-reference subscriber arms 30s; the live soft-deadline is 60s
+    // and is scheduled after the public snapshot fetch completed.
+    const referenceTick = timerSpy.mock.calls.find(([, delay]) => delay === 30_000);
     const softTimer = timerSpy.mock.calls.filter(([, delay]) => delay === 60_000).at(-1);
+    expect(referenceTick).toBeTruthy();
     expect(softTimer).toBeTruthy();
+    expect(softTimer![0]).not.toBe(referenceTick![0]);
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     const originalClock = clock;
     // An extreme wall-clock correction must not schedule a timeout larger
