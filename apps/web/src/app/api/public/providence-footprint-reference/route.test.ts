@@ -188,7 +188,7 @@ describe('client historical outline contract', () => {
 });
 
 describe('dated reference availability in a visible browser', () => {
-  it('rechecks a clock jump within one minute, pauses in the background and removes timers/listeners on disposal', () => {
+  it('rechecks a clock jump within 30 seconds, pauses in the background and removes timers/listeners on disposal', () => {
     const start = Date.parse('2026-12-01T00:00:00Z');
     const end = Date.parse('2026-12-08T00:00:00Z');
     let now = start + 1000;
@@ -207,7 +207,7 @@ describe('dated reference availability in a visible browser', () => {
     });
     try {
       expect(states.at(-1)).toBe(true);
-      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 60_000);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 30_000);
       // Wall-clock jumps do not advance a previously scheduled elapsed timer.
       now = end + 1;
       pending?.();
@@ -234,7 +234,7 @@ describe('dated reference availability in a visible browser', () => {
       now = start;
       pending?.();
       expect(states.at(-1)).toBe(true);
-      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 60_000);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 30_000);
     } finally {
       dispose();
     }

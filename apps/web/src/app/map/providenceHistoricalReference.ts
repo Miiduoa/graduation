@@ -34,9 +34,12 @@ export function isProvidenceReferenceAvailable(now = Date.now()): boolean {
 
 // React reads the primitive snapshot via useSyncExternalStore rather than
 // consulting wall-clock time during render. While the reference is eligible,
-// recheck at most once per minute in a visible tab: a device clock jump can
+// recheck at most every 30 seconds in a visible tab: a device clock jump can
 // cross the expiry boundary without firing the original elapsed-time timer.
+// Do not use a 60s cap here: live OSM cooldown and soft-deadline timers also
+// arm exactly one minute, and this subscription must not collide with them.
 // Pause timers in hidden tabs; visibility/focus/pageshow reconcile on return.
+const VISIBLE_CLOCK_RECHECK_MS = 30_000;
 export function subscribeProvidenceReferenceAvailability(notify: () => void): () => void {
   let timer: number | undefined;
   const synchronize = () => {
@@ -45,7 +48,7 @@ export function subscribeProvidenceReferenceAvailability(notify: () => void): ()
     const now = Date.now();
     const boundary = now < START ? START : now < EXPIRES ? EXPIRES : null;
     if (boundary !== null && !document.hidden) {
-      const maxDelay = now >= START ? 60_000 : 24 * 60 * 60 * 1000;
+      const maxDelay = now >= START ? VISIBLE_CLOCK_RECHECK_MS : 24 * 60 * 60 * 1000;
       timer = window.setTimeout(synchronize, Math.min(maxDelay, Math.max(1, boundary - now)));
     }
     notify();

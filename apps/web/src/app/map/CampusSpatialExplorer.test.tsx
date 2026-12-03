@@ -7099,8 +7099,11 @@ it('allows a single retry when an unlabelled 503 gateway cooldown expires', asyn
     const dialog = await open();
     const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
-    const release = timeoutSpy.mock.calls.find(([, delay]) =>
-      typeof delay === 'number' && delay >= 59_000 && delay <= 60_000)?.[0];
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // The dated-reference subscription may also arm a timer while the dialog
+    // is open. Use the live cooldown scheduled after the 503 fetch settled.
+    const release = timeoutSpy.mock.calls.filter(([, delay]) =>
+      typeof delay === 'number' && delay >= 59_000 && delay <= 60_000).at(-1)?.[0];
     expect(typeof release).toBe('function');
     now += 60_001;
     await act(async () => { (release as () => void)(); });
@@ -7722,10 +7725,13 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
     render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
     const dialog = await open();
     expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     // Simulate the real timeout callback while the browser is backgrounded.
     // No visibilitychange event should be needed to enforce hard retention.
-    const softTimer = timerSpy.mock.calls.find(([, delay]) => delay === 60_000);
+    // The dated-reference subscription may also arm a timer; take the live
+    // soft-deadline scheduled after the public snapshot fetch completed.
+    const softTimer = timerSpy.mock.calls.filter(([, delay]) => delay === 60_000).at(-1);
     expect(softTimer).toBeTruthy();
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     const originalClock = clock;
