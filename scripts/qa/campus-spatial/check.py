@@ -1171,9 +1171,18 @@ async def observed_building_volumes(page, _requests, _resources):
     for building in fixture["buildings"]:
         await selector_for(page).select_option(building["poiId"])
         await expect(dialog.get_by_role("heading", name=building["name"], exact=True)).to_be_visible()
+        # A stale snapshot links to the current OSM way, not the dated geometry.
+        # Keep the exact per-building URL check and require the provenance warning.
+        current_way_link = dialog.get_by_role(
+            "link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True
+        )
+        await expect(current_way_link).to_have_attribute("href", building["sourceUrl"])
+        await expect(current_way_link.locator("..")).to_contain_text(
+            "連結指向目前圖徵，可能已變更，並非畫面所用快照或已驗證入口"
+        )
         await expect(dialog.get_by_role(
             "link", name="查看此棟建築的 OpenStreetMap 原始輪廓", exact=True
-        )).to_have_attribute("href", building["sourceUrl"])
+        )).to_have_count(0)
     await selector_for(page).select_option(LIBRARY["id"])
     await assert_navigation(page)
     await assert_layout(page)

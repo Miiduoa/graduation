@@ -6,10 +6,15 @@
   display: grid;
   gap: 24px;
 }
+.workspaceLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 24px;
+}
 .back {
   display: inline-block;
   color: var(--muted);
-  margin: 0 0 24px;
   text-underline-offset: 4px;
 }
 .panel {

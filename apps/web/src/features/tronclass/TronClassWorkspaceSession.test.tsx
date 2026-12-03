@@ -77,6 +77,7 @@ const mutations = () => fetchMock.mock.calls.filter(([, init]) => init?.method =
   ['upload', 'submit'].includes(String(body(init).action)));
 function view() { return render(<NuniSessionProvider><TronClassWorkspace /></NuniSessionProvider>); }
 async function editDraft() {
+  fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
   fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
   await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
   fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: PRIVATE_TEXT } });
@@ -128,7 +129,9 @@ describe('TronClass real platform-session refresh', () => {
     await act(async () => nextStatus.resolve(json(connection(f.state.revision))));
     expect(calls('prepare')).toHaveLength(prepareCount);
     fireEvent.click(await screen.findByRole('button', { name: '繼續讀取目前帳號的課程' }));
-    fireEvent.click(await screen.findByRole('button', { name: '繼續編輯保留的草稿' }));
+    fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
+    await screen.findByRole('heading', { name: HOMEWORK.title });
+    fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
     await waitFor(() => expect(calls('prepare')).toHaveLength(prepareCount + 1));
     const input = screen.getByLabelText('作業內容') as HTMLTextAreaElement;
     expect(input.value).toBe('');
@@ -157,6 +160,7 @@ describe('TronClass real platform-session refresh', () => {
     expect((calls('status').at(-1)?.[1]?.headers as Record<string, string>)['X-Campus-Session']).toBe(principal.context);
     expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
     const prepareCount = calls('prepare').length;
+    fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
     fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
     await waitFor(() => {
       expect(calls('prepare')).toHaveLength(prepareCount + 1);
@@ -176,7 +180,7 @@ describe('TronClass real platform-session refresh', () => {
     expect(await screen.findByRole('button', { name: '重新確認登入' })).toBeTruthy();
     expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '重新確認登入' }));
-    await screen.findByRole('button', { name: '準備作業' });
+    await screen.findByLabelText('課程');
     expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
   });
 
@@ -191,7 +195,7 @@ describe('TronClass real platform-session refresh', () => {
       expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
       expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
       await refresh();
-      await screen.findByRole('button', { name: '準備作業' });
+      await screen.findByLabelText('課程');
       expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
     },
   );
@@ -202,7 +206,7 @@ describe('TronClass real platform-session refresh', () => {
     await editDraft();
     f.state.studentKey = 'f'.repeat(64);
     await refresh();
-    await screen.findByRole('button', { name: '準備作業' });
+    await screen.findByLabelText('課程');
     expect(screen.queryByRole('button', { name: '繼續編輯保留的草稿' })).toBeNull();
     expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
   });
