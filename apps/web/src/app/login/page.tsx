@@ -8,9 +8,11 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useSearchParams } from 'next/navigation';
 import {
+  getSchoolLearningEntry,
   getSchoolTronClassEntry,
   TRONCLASS_LOGIN_DIRECTORY,
 } from '@campus/shared/src/schoolLearningPlatforms';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import { isPuTeacherAccount } from '@/lib/server/puIdentity';
 import { useAuth } from '@/components/AuthGuard';
@@ -115,28 +117,28 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
-  // Prioritize an available campus only for a confirmed signed-out general entry.
-  // Existing accounts and unfinished platform recovery keep their own route first.
-  const schoolFirst =
-    !schoolTask &&
-    taskPath === '/' &&
-    !platformAuth.session &&
-    !platformAuth.loading &&
-    !platformAuth.error &&
-    !platformAuth.pendingLogout &&
-    !!confirmedSchool &&
-    !options.loading &&
-    !options.error &&
-    schoolAvailable &&
-    !puStudentPaused;
+  const generalEntry = !schoolTask && taskPath === '/';
+  const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
+    !platformAuth.error && !platformAuth.pendingLogout;
+  const schoolFirst = guestEntry && !!confirmedSchool && !options.loading && !options.error &&
+    schoolAvailable && !puStudentPaused;
   const officialLms = confirmedSchool
     ? getSchoolTronClassEntry(confirmedSchool.id, confirmedSchool.name)
     : null;
+  const otherSchoolEntry = guestEntry && confirmedSchool && !officialLms
+    ? getSchoolLearningEntry(confirmedSchool.id, confirmedSchool.name)
+    : null;
+  const workspaceAvailable = generalEntry && !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) &&
+    options.tronClassWorkspace && !options.loading && !options.error;
   let schoolHeading = '需要校務資料時再連線';
-  if (puStudentPaused) schoolHeading = officialLms ? '校方課程平台與教師登入' : '靜宜教師登入';
+  if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
   else if (schoolFirst) schoolHeading = '使用學校帳號開始';
-  else if (officialLms) schoolHeading = '前往學校課程平台';
+  else if (officialLms && !guestEntry) schoolHeading = '前往學校課程平台';
+  const continueSchoolSession = schoolRequired || (
+    taskPath === '/tronclass' && !platformAuth.session && !platformAuth.loading &&
+    !platformAuth.pendingLogout && !platformAuth.error
+  );
   const publicDestination = isPublicCampusPath(taskPath);
   const merchantTask =
     !reconnect && ['/merchant', '/merchant/apply', '/merchant/workspace'].includes(taskPath);
@@ -178,13 +180,13 @@ function LoginForm({
       !busyRef.current &&
       !returning.current &&
       hasSchoolIdentity &&
-      schoolRequired &&
+      continueSchoolSession &&
       !reconnect
     ) {
       returning.current = true;
       goAfterLogin(destination);
     }
-  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, schoolRequired]);
+  }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession]);
   async function login(event: FormEvent) {
     event.preventDefault();
     if (!acceptsAccount) return;
@@ -257,6 +259,52 @@ function LoginForm({
       }}
     />
   ) : null;
+  const schoolPicker = (selection?.schools?.length ?? 0) > 0 && (
+    <label className={styles.schoolPicker} htmlFor="login-school">
+      <span>選擇學校</span>
+      <select
+        id="login-school"
+        value={selectedSchoolId ?? ''}
+        onChange={(event) => selection?.selectSchool(event.target.value || null)}
+        disabled={busy || platformBusy || schoolLoading || !schoolDirectoryReady}
+      >
+        <option value="">全部校園／未指定</option>
+        {selection?.schools.map((school) => (
+          <option key={school.id} value={school.id}>
+            {school.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const workspaceLink = workspaceAvailable && (
+    <Link className="btn primary" href="/tronclass">在 nuni 連接靜宜玩課雲</Link>
+  );
+  const officialLink = officialLms && (
+    <a
+      className={guestEntry && !workspaceAvailable ? 'btn primary' : styles.backLink}
+      href={officialLms.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      referrerPolicy="no-referrer"
+    >
+      前往 {officialLms.label} <span aria-hidden="true">↗</span>
+    </a>
+  );
+  const directoryLink = (
+    <p className={loginStyles.continuation}>
+      <a
+        className={styles.backLink}
+        href={TRONCLASS_LOGIN_DIRECTORY.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        referrerPolicy="no-referrer"
+      >
+        {TRONCLASS_LOGIN_DIRECTORY.label} <span aria-hidden="true">↗</span>
+      </a>
+      {TRONCLASS_LOGIN_DIRECTORY.description}
+    </p>
+  );
   const schoolSignIn = (
     <details
       key="school-sign-in"
@@ -273,41 +321,12 @@ function LoginForm({
           <span className={styles.methodStatus}>{puStudentPaused ? '學生校務登入暫停' : '依服務開放'}</span>
         </div>
       </summary>
-      {(selection?.schools?.length ?? 0) > 0 && (
-        <label className={styles.schoolPicker} htmlFor="login-school">
-          <span>選擇學校</span>
-          <select
-            id="login-school"
-            value={selectedSchoolId ?? ''}
-            onChange={(event) => selection?.selectSchool(event.target.value || null)}
-            disabled={busy || platformBusy || schoolLoading || !schoolDirectoryReady}
-          >
-            <option value="">全部校園／未指定</option>
-            {selection?.schools.map((school) => (
-              <option key={school.id} value={school.id}>
-                {school.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {selection?.selectedSchool && (
+      {!guestEntry && schoolPicker}
+      {!guestEntry && selection?.selectedSchool && (
         <p className={styles.selectedCampus}>目前選擇：{selection.selectedSchool.name}</p>
       )}
-      {officialLms && (
-        <p className={styles.formIntro}>
-          <a
-            href={officialLms.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            referrerPolicy="no-referrer"
-          >
-            前往 {officialLms.label} <span aria-hidden="true">↗</span>
-          </a>
-          <br />
-          在校方網站登入即可查看自己的課程。課程資料不會自動同步到 nuni。
-        </p>
-      )}
+      {!guestEntry && workspaceLink}
+      {!guestEntry && officialLink}
       {options.loading ? (
         <p role="status">正在確認登入方式…</p>
       ) : options.error ? (
@@ -453,8 +472,8 @@ function LoginForm({
           ? '驗證學校帳號後，返回你原本的頁面。'
           : schoolTask
             ? '這個頁面要用學校帳號，Google 帳號無法代替。'
-            : schoolFirst
-              ? '先驗證你的學校帳號，或使用 Google 帳號進入平台。目前兩種登入仍分別運作。'
+            : guestEntry
+              ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
               : '不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 帳號登入。'
       }
     >
@@ -476,23 +495,38 @@ function LoginForm({
         {!schoolTask && destination !== '/' && (
           <p className={loginStyles.continuation}>登入後會返回原本的頁面。</p>
         )}
+        {guestEntry && (
+          <section className={`${styles.stateCard} ${loginStyles.schoolEntry}`} aria-labelledby="school-course-title">
+            <h2 id="school-course-title">我的學校課程</h2>
+            {schoolPicker}
+            {officialLms && (
+              <>
+                <p>{workspaceAvailable
+                  ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
+                  : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}</p>
+                <div className={styles.actions}>
+                  {workspaceLink}
+                  {officialLink}
+                </div>
+              </>
+            )}
+            {otherSchoolEntry && (
+              <div className={styles.actions}>
+                {otherSchoolEntry.links.map((link) => (
+                  <a key={link.url} className="btn" href={link.url} target="_blank"
+                    rel="noopener noreferrer" referrerPolicy="no-referrer">
+                    前往 {link.label} <span aria-hidden="true">↗</span>
+                  </a>
+                ))}
+              </div>
+            )}
+            {!officialLms && otherSchoolEntry?.kind !== 'platform' && directoryLink}
+          </section>
+        )}
         <div className={`${styles.loginLayout} ${loginStyles.methods}`}>
           {schoolFirst ? [schoolSignIn, platformSignIn] : [platformSignIn, schoolSignIn]}
         </div>
-        {!schoolTask && (
-          <p className={loginStyles.continuation}>
-            <a
-              className={styles.backLink}
-              href={TRONCLASS_LOGIN_DIRECTORY.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-            >
-              {TRONCLASS_LOGIN_DIRECTORY.label} <span aria-hidden="true">↗</span>
-            </a>
-            {TRONCLASS_LOGIN_DIRECTORY.description}
-          </p>
-        )}
+        {!schoolTask && !guestEntry && directoryLink}
         {!schoolTask && <AccountRoleLinks showSchool />}
         <section className={styles.guestAccess} aria-labelledby="guest-access-title">
           <div>

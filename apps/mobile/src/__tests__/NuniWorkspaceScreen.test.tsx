@@ -3,12 +3,14 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NuniWorkspaceScreen } from '../screens/NuniWorkspaceScreen';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { NativeNuniState } from '../services/nuniSessionController';
 
 const mockCapability = jest.fn();
+jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
 jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
 const mockClearFoodPending = jest.fn();
 let mockAuth: NativeNuniState & {
@@ -75,6 +77,7 @@ const membership = (state: string) => ({
   assurance: 'school-verified',
 });
 beforeEach(() => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   mockCapability.mockReturnValue({ available: true });
   mockClearFoodPending.mockReset().mockResolvedValue(undefined);
   mockAuth = {
@@ -112,6 +115,16 @@ test('missing native configuration opens the real Web login and never attempts a
   expect(view.getByText(/這個 App 版本目前無法使用 Google 登入/)).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('開啟網頁版登入')));
   expect(open).toHaveBeenCalledWith('https://nuni.tw/login');
+  expect(mockAuth.signIn).not.toHaveBeenCalled();
+});
+
+test('an enabled TronClass sign-in opens its Web return path when native Google is unavailable', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockCapability.mockReturnValue({ available: false, reason: 'ios-not-configured' });
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<NuniWorkspaceScreen route={{ params: { returnTo: 'TronClassWorkspace' } }} />);
+  await act(async () => fireEvent.press(view.getByText('開啟網頁版登入')));
+  expect(open).toHaveBeenCalledWith('https://nuni.tw/classroom/login?returnUrl=%2Ftronclass');
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
 
@@ -171,6 +184,45 @@ test('account intent survives a verified login and its browser fallback returns 
   view.rerender(<NuniWorkspaceScreen route={route} />);
   expect(view.getByRole('tab', { name: '帳號' }).props.accessibilityState.selected).toBe(true);
   expect(await view.findByText(/目前沒有學校資格紀錄/)).toBeTruthy();
+});
+
+test('successful native login returns to the originating TronClass screen, while cancellation stays at login', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  type Routes = Pick<PreAuthStackParamList, 'NuniWorkspace' | 'TronClassWorkspace'>;
+  const Stack = createNativeStackNavigator<Routes>();
+  const navigation = createNavigationContainerRef<Routes>();
+  const view = render(
+    <NavigationContainer ref={navigation}>
+      <Stack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="TronClassWorkspace">{() => null}</Stack.Screen>
+        <Stack.Screen name="NuniWorkspace" component={NuniWorkspaceScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>,
+  );
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  const origin = navigation.getCurrentRoute()?.key;
+  act(() => navigation.navigate('NuniWorkspace', { returnTo: 'TronClassWorkspace' }));
+  expect(view.getByText('連接靜宜玩課雲')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
+  expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
+  mockAuth.signIn.mockImplementationOnce(async () => {
+    mockAuth.session = principal;
+    return 'signed-in';
+  });
+  await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
+  await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ key: origin, name: 'TronClassWorkspace' }));
+  expect(navigation.canGoBack()).toBe(false);
+  expect(mockAuth.request).not.toHaveBeenCalled();
+});
+
+test('the signed-in courses tab offers the Providence connector only when enabled', async () => {
+  mockAuth.session = principal;
+  const view = render(<NuniWorkspaceScreen />);
+  expect(view.queryByText('在 nuni 連接靜宜玩課雲')).toBeNull();
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  view.rerender(<NuniWorkspaceScreen />);
+  expect(view.getByRole('button', { name: '在 nuni 連接靜宜玩課雲' })).toBeTruthy();
+  await view.findByText(/目前沒有學校資格紀錄/, { includeHiddenElements: true });
 });
 
 test('real navigation reopens the named tab on the existing route without retaining an old course target', async () => {

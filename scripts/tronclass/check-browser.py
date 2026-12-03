@@ -245,9 +245,16 @@ async def run_browser(origin):
                             await page.get_by_role('button', name='連接 TronClass', exact=True).click()
                         await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_visible()
                         await expect(page.locator('#tronclass-course')).to_be_visible()
+                        assert not any(item['action'] == 'sync' for item in fixture.actions), fixture.actions
                         await capture(page, prefix+'-workspace', report, theme)
+                        if mode == 'blocked':
+                            await page.get_by_role('button', name='讀取跨課程作業', exact=True).click()
+                            await expect(page.get_by_text('全部課程同步逾時，請選一門課程重試。', exact=True)).to_be_visible()
                         await page.locator('#tronclass-course').select_option('12')
-                        await expect(page.get_by_role('heading', name='資料庫正規化練習')).to_have_count(0)
+                        await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+                        await expect(page.locator('#tronclass-homework-13-52')).to_have_count(0)
+                        reads = [item.get('courseId') for item in fixture.actions if item['action'] == 'sync']
+                        assert reads == ([None, 12] if mode == 'blocked' else [12]), reads
                         await page.get_by_role('button', name='公告', exact=True).click()
                         await expect(page.get_by_role('heading', name='專題進度說明')).to_be_visible()
                         await page.get_by_role('button', name='教材', exact=True).click()

@@ -31,6 +31,7 @@ export function platformDestination(value?: string | null): string {
       '/shops',
       '/shops/',
       '/classroom',
+      '/tronclass',
       '/auth/platform/class-workspace/join',
       '/auth/platform/class-workspace/new',
       '/classroom/account',

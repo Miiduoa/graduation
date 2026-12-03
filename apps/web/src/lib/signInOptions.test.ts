@@ -52,6 +52,22 @@ it('checks school capability without requiring or inferring a Google result', as
   expect(result.current).toMatchObject({ studentId: true, google: false, error: false });
 });
 
+it.each([
+  { value: true, available: true },
+  { value: 'true', available: false },
+  { value: undefined, available: false },
+])('reads only an explicit TronClass workspace capability ($value)', async ({ value, available }) => {
+  request.mockResolvedValue({ studentId: false, tronClassWorkspace: value });
+  const view = renderHook(({ schoolId }) => useSignInOptions(schoolId, true, 'school'), {
+    initialProps: { schoolId: 'pu' },
+  });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.tronClassWorkspace).toBe(available);
+  view.rerender({ schoolId: 'fju' });
+  expect(view.result.current.tronClassWorkspace).toBe(false);
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+});
+
 it('preserves the default school lookup without a selected campus and never enables it from Google', async () => {
   request.mockResolvedValueOnce({ studentId: false, google: true });
   const { result } = renderHook(() => useSignInOptions(undefined, true, 'school'));
