@@ -147,6 +147,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   }>({ ownerKey: null, rows: {} });
 
   const [now, setNow] = useState<Date | null>(null);
+  const [clockMs] = useState(() => Date.now());
   const generationRef = useRef(0);
   const attemptsRef = useRef<Record<ActiveSource, number>>({ nuni: 0, school: 0 });
   const inFlightRef = useRef<Partial<Record<ActiveSource, number>>>({});
@@ -169,7 +170,12 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
             rows: {
               ...prevRows,
               [source]: {
-                data: preserveExistingData && prevRow?.data ? prevRow.data : (patch.data ?? prevRow?.data),
+                data:
+                  preserveExistingData && prevRow?.data
+                    ? prevRow.data
+                    : 'data' in patch
+                      ? patch.data
+                      : prevRow?.data,
                 error: patch.error !== undefined ? patch.error : (prevRow?.error ?? null),
                 loading: patch.loading ?? false,
                 updatedAt:
@@ -315,8 +321,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
         recentFeedback: row?.data?.recentFeedback ?? [],
       };
     });
-    return mergeTodaySnapshots(inputs, now?.getTime() ?? Date.now());
-  }, [activeSources, sourceRows, now]);
+    return mergeTodaySnapshots(inputs, now?.getTime() ?? clockMs);
+  }, [activeSources, sourceRows, now, clockMs]);
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
   const loading = Object.values(sourceRows).some((row) => row?.loading);
