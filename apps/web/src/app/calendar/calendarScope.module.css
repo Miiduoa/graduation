@@ -4,8 +4,9 @@
 
 .destinations {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0 16px;
+  max-width: 36rem;
   margin: 0;
   padding: 0;
   list-style: none;

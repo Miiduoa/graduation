@@ -33,6 +33,7 @@ test('the home workspace prepares an editable task and sends only the final ques
   const input = view.getByLabelText('說出或輸入想做的事');
   const send = view.getByRole('button', { name: '詢問手機助理' });
   expect(send).toBeDisabled();
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(ask).not.toHaveBeenCalled();
@@ -46,7 +47,7 @@ test('the home workspace prepares an editable task and sends only the final ques
     messages: [{ role: 'user', content: '下一堂課的教室在哪裡？' }],
   }));
   expect(view.getByText('下一堂課在主顧樓 301。')).toBeTruthy();
-  expect(view.getByRole('header', { name: '接著想了解什麼？' })).toBeTruthy();
+  expect(view.getByRole('header', { name: '對話' })).toBeTruthy();
   expect(input.props.placeholder).toBe('接著問…');
   expect(send).toBeDisabled();
   expect(interpret).not.toHaveBeenCalled();
@@ -59,6 +60,7 @@ test('the inline service catalog renders the real grouped actions after a questi
   const navigation = { navigate: jest.fn(), getState: () => ({ routeNames: ['MapV2', 'PersonalTimetable'] }) };
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace"
     navigation={navigation} onOpen={jest.fn()} />);
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   fireEvent.press(view.getByRole('button', { name: '填入需求：開啟所有服務' }));
   expect(askCampusAssistant).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '詢問手機助理' })));
@@ -72,6 +74,7 @@ test('the inline service catalog renders the real grouped actions after a questi
 test.each([null, 'alice'])('the home workspace offers local service discovery without a selected campus (%s)', (uid) => {
   const open = jest.fn();
   const view = render(<QuickCampusEntry uid={uid} schoolId={null} presentation="workspace" onOpen={open} />);
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   expect(view.queryByRole('button', { name: '填入需求：下一堂課在哪裡' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '填入需求：圖書館開放時間' }));
   fireEvent.press(view.getByRole('button', { name: '查看搜尋結果' }));
@@ -88,6 +91,7 @@ test('the home workspace retains a stopped question and a same-scope appearance 
   let finish!: (value: Awaited<ReturnType<typeof askCampusAssistant>>) => void;
   ask.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" presentation="workspace" onOpen={jest.fn()} />);
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   fireEvent.press(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' }));
   fireEvent.press(view.getByRole('button', { name: '詢問手機助理' }));
   const request = ask.mock.lastCall![0];
@@ -101,6 +105,7 @@ test('the home workspace retains a stopped question and a same-scope appearance 
   expect(view.queryByText('停止後的舊答案')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '清除快速需求' }));
   expect(view.getByRole('button', { name: '詢問手機助理' })).toBeDisabled();
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   expect(view.getByRole('button', { name: '填入需求：下一堂課在哪裡' })).toBeTruthy();
 });
 

@@ -84,10 +84,10 @@ beforeEach(() => {
 });
 
 function navigationLinks() {
-  return within(screen.getByRole('navigation', { name: '行事曆與課表' }));
+  return within(screen.getByRole('navigation', { name: '行事曆類型' }));
 }
 
-it('分清公開活動、個人行程與課表，並標出目前頁面', () => {
+it('只區分公開活動與個人行程，不重複課表與今天的入口', () => {
   render(<CalendarPage />);
   expect(screen.getByRole('heading', { name: '個人行事曆', level: 1 })).toBeTruthy();
   expect(
@@ -96,8 +96,6 @@ it('分清公開活動、個人行程與課表，並標出目前頁面', () => {
   const links = navigationLinks().getAllByRole('link');
   expect(links.map((link) => link.textContent)).toEqual([
     '校園活動公開活動與講座',
-    '我的課表每週上課時間與教室',
-    '今天下一堂課、期限與未讀通知',
   ]);
   const current = navigationLinks().getByText('個人行程').parentElement!;
   expect(current.getAttribute('aria-current')).toBe('page');
@@ -105,7 +103,7 @@ it('分清公開活動、個人行程與課表，並標出目前頁面', () => {
   expect(navigationLinks().queryByRole('link', { name: /個人行程/ })).toBeNull();
   expect(
     links.map((link) => new URL(link.getAttribute('href')!, 'https://campus.local').pathname),
-  ).toEqual(['/events', '/timetable', '/']);
+  ).toEqual(['/events']);
   for (const link of links) {
     expect(link.getAttribute('target')).toBeNull();
   }
@@ -140,7 +138,7 @@ it('沒有個人行程時仍可新增或前往其他資料頁，並說明作業�
   expect((screen.getByRole('button', { name: '新增行程' }) as HTMLButtonElement).disabled).toBe(
     false,
   );
-  expect(navigationLinks().getAllByRole('link')).toHaveLength(3);
+  expect(navigationLinks().getAllByRole('link')).toHaveLength(1);
   expect(screen.getByTestId('calendar-due').textContent).toContain('登入後');
   fireEvent.click(screen.getByRole('button', { name: '新增行程' }));
   expect(screen.getByRole('region', { name: '新增行程' })).toBeTruthy();
@@ -152,7 +150,7 @@ it('個人紀錄讀取失敗時仍保留其他入口與資料範圍說明', () =
   render(<CalendarPage />);
   expect(screen.getByRole('alert').textContent).toContain('無法讀取個人紀錄');
   expect(navigationLinks().getByRole('link', { name: /校園活動/ })).toBeTruthy();
-  expect(navigationLinks().getByRole('link', { name: /我的課表/ })).toBeTruthy();
+  expect(navigationLinks().queryByRole('link', { name: /我的課表|今天/ })).toBeNull();
   expect(navigationLinks().getByText('個人行程').parentElement!.getAttribute('aria-current')).toBe(
     'page',
   );
@@ -169,7 +167,7 @@ it('同頁導向其他入口時保留月份、檢視與日期選擇', () => {
 
   fireEvent.click(screen.getByRole('button', { name: '月格' }));
   fireEvent.click(screen.getByRole('button', { name: '2026-10-20' }));
-  fireEvent.click(navigationLinks().getByRole('link', { name: /我的課表/ }));
+  fireEvent.click(navigationLinks().getByRole('link', { name: /校園活動/ }));
   view.rerender(<CalendarPage />);
   expect((screen.getByLabelText('查看月份') as HTMLInputElement).value).toBe('2026-10');
   expect(screen.getByRole('button', { name: '月格' }).getAttribute('aria-pressed')).toBe('true');
