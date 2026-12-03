@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
+  captureTronClassSnapshotGuard,
   clearTronClassSnapshotContinuity,
   invalidateTronClassSnapshot,
+  notifyTronClassConnectionSettled,
   publishTronClassSnapshot,
   readTronClassSnapshot,
+  subscribeTronClassSnapshotInvalidation,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
   type TronClassSnapshotScope,
 } from './tronClassSnapshotContinuity';
@@ -91,10 +94,12 @@ describe('TronClass display snapshot continuity', () => {
     { ...connection, expiresAt: new Date(now).toISOString() },
     { ...connection, expiresAt: 'unconfirmed' },
     { ...connection, schoolId: 'nthu' },
-  ])('discards cached work when fresh connection evidence is unacceptable: %j', result => {
+  ])('rejects an unverified read without evicting a current snapshot: %j', result => {
     publishTronClassSnapshot(scope, revision, snapshot(), 'all');
     expect(readTronClassSnapshot(scope, result as TronClassConnection | null)).toBeNull();
-    // A later stale status result cannot resurrect the discarded snapshot.
+    expect(readTronClassSnapshot(scope, connection)).toEqual(snapshot());
+    // A caller with current revocation evidence explicitly invalidates the scope.
+    invalidateTronClassSnapshot(scope);
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
   });
 
@@ -172,6 +177,15 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(scope, connection)).toEqual(newest);
   });
 
+  it('does not let an older binding read evict the replacement snapshot', () => {
+    const replacementRevision = 'b'.repeat(32);
+    const replacement = snapshot({ revision: replacementRevision });
+    publishTronClassSnapshot(scope, replacementRevision, replacement, 'all');
+
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+    expect(readTronClassSnapshot(scope, { ...connection, revision: replacementRevision })).toEqual(replacement);
+  });
+
   it('detaches input and output records, including teacher, file and error lists', () => {
     const value = snapshot({ partial: true, errors: [{ courseId: 10, area: 'materials', message: '原始錯誤' }] });
     const expected = snapshot({ partial: true, errors: [{ courseId: 10, area: 'materials', message: '原始錯誤' }] });
@@ -208,6 +222,140 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(other, connection)).not.toBeNull();
     clearTronClassSnapshotContinuity();
     expect(readTronClassSnapshot(other, connection)).toBeNull();
+  });
+
+  it.each(['scope invalidation', 'logout clear'])(
+    'never revives an old request guard after %s and recapturing the same scope', reason => {
+      const oldRequest = captureTronClassSnapshotGuard(scope);
+      expect(oldRequest()).toBe(true);
+
+      if (reason === 'logout clear') clearTronClassSnapshotContinuity();
+      else invalidateTronClassSnapshot(scope);
+      expect(oldRequest()).toBe(false);
+
+      const newRequest = captureTronClassSnapshotGuard({ ...scope });
+      expect(newRequest()).toBe(true);
+      expect(oldRequest()).toBe(false);
+      invalidateTronClassSnapshot({ ...scope });
+      expect(newRequest()).toBe(false);
+      expect(oldRequest()).toBe(false);
+    },
+  );
+
+  it('retires guards for equivalent scopes while preserving another login context', () => {
+    const original = captureTronClassSnapshotGuard(scope);
+    const equivalent = captureTronClassSnapshotGuard({ ...scope });
+    const other = captureTronClassSnapshotGuard({ ...scope, context: 'another-login' });
+
+    invalidateTronClassSnapshot({ ...scope });
+
+    expect(original()).toBe(false);
+    expect(equivalent()).toBe(false);
+    expect(other()).toBe(true);
+  });
+
+  it('notifies external same-scope consumers synchronously and stops after unsubscribe', () => {
+    const origin = vi.fn();
+    const external = vi.fn();
+    const unrelated = vi.fn();
+    const stopOrigin = subscribeTronClassSnapshotInvalidation(scope, origin);
+    const stopExternal = subscribeTronClassSnapshotInvalidation({ ...scope }, external);
+    const stopUnrelated = subscribeTronClassSnapshotInvalidation({ ...scope, context: 'another-login' }, unrelated);
+    try {
+      invalidateTronClassSnapshot(scope);
+      expect(origin).not.toHaveBeenCalled();
+      expect(external).toHaveBeenCalledTimes(1);
+      expect(unrelated).not.toHaveBeenCalled();
+      stopExternal();
+      invalidateTronClassSnapshot(scope);
+      expect(external).toHaveBeenCalledTimes(1);
+
+      clearTronClassSnapshotContinuity();
+      expect(origin).toHaveBeenCalledTimes(1);
+      expect(unrelated).toHaveBeenCalledTimes(1);
+      expect(external).toHaveBeenCalledTimes(1);
+    } finally {
+      stopOrigin();
+      stopExternal();
+      stopUnrelated();
+    }
+  });
+
+  it('sends only invalidation hints across tabs, scopes them to the owner, and closes unused channels', () => {
+    const peers: TestChannel[] = [];
+    class TestChannel {
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      closed = false;
+      constructor(readonly name: string) { peers.push(this); }
+      postMessage = vi.fn((data: unknown) => {
+        for (const peer of peers) {
+          if (peer !== this && peer.name === this.name && !peer.closed) peer.onmessage?.({ data });
+        }
+      });
+      close = vi.fn(() => { this.closed = true; });
+    }
+    vi.stubGlobal('BroadcastChannel', TestChannel);
+    const nextContext = { ...scope, context: 'other-secret-session-context' };
+    const otherOwner = { ...scope, accountId: 'different-platform-owner' };
+    const current = vi.fn();
+    const sameOwner = vi.fn();
+    const unrelated = vi.fn();
+    const stopCurrent = subscribeTronClassSnapshotInvalidation(scope, current);
+    const stopSameOwner = subscribeTronClassSnapshotInvalidation(nextContext, sameOwner);
+    const stopUnrelated = subscribeTronClassSnapshotInvalidation(otherOwner, unrelated);
+    const channel = peers[0];
+    const remoteTab = new TestChannel(channel.name);
+    const guard = captureTronClassSnapshotGuard(scope);
+    const unrelatedGuard = captureTronClassSnapshotGuard(otherOwner);
+    publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+    publishTronClassSnapshot(nextContext, revision, snapshot(), 'all');
+    publishTronClassSnapshot(otherOwner, revision, snapshot(), 'all');
+
+    notifyTronClassConnectionSettled(scope);
+    expect(channel.postMessage).toHaveBeenCalledExactlyOnceWith('connection-settled');
+    expect(channel.name).not.toContain(scope.context);
+    expect(channel.name).not.toContain(nextContext.context);
+    expect(guard()).toBe(true);
+    remoteTab.postMessage({ revision, snapshot: snapshot() });
+    expect(current).not.toHaveBeenCalled();
+
+    remoteTab.postMessage('connection-settled');
+    expect(current).toHaveBeenCalledExactlyOnceWith('remote');
+    expect(sameOwner).toHaveBeenCalledExactlyOnceWith('remote');
+    expect(unrelated).not.toHaveBeenCalled();
+    expect(guard()).toBe(false);
+    expect(unrelatedGuard()).toBe(true);
+    expect(readTronClassSnapshot(scope, connection)).toBeNull();
+    expect(readTronClassSnapshot(nextContext, connection)).toBeNull();
+    expect(readTronClassSnapshot(otherOwner, connection)).toEqual(snapshot());
+
+    stopCurrent();
+    expect(channel.close).not.toHaveBeenCalled();
+    stopSameOwner();
+    expect(channel.close).toHaveBeenCalledTimes(1);
+    stopUnrelated();
+    publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+    remoteTab.postMessage('connection-settled');
+    expect(readTronClassSnapshot(scope, connection)).toEqual(snapshot());
+
+    // An aborted connect may settle after its view and subscription unmount.
+    const receiveAfterUnmount = vi.fn();
+    remoteTab.onmessage = receiveAfterUnmount;
+    notifyTronClassConnectionSettled(scope);
+    expect(receiveAfterUnmount).toHaveBeenCalledExactlyOnceWith({ data: 'connection-settled' });
+    const temporary = peers.at(-1)!;
+    expect(temporary.name).toBe(channel.name);
+    expect(temporary.close).toHaveBeenCalledTimes(1);
+    remoteTab.close();
+
+    vi.stubGlobal('BroadcastChannel', undefined);
+    expect(() => notifyTronClassConnectionSettled(scope)).not.toThrow();
+    vi.stubGlobal('BroadcastChannel', class {
+      constructor() { throw new Error('messaging blocked'); }
+    });
+    expect(() => notifyTronClassConnectionSettled(scope)).not.toThrow();
+    const stopBlocked = subscribeTronClassSnapshotInvalidation(scope, vi.fn());
+    expect(() => stopBlocked()).not.toThrow();
   });
 
   it('does not retain private data in server rendering', () => {

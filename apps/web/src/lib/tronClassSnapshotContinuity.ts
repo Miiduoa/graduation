@@ -11,6 +11,14 @@ const MAX_SCOPES = 8;
 
 type Entry = { snapshot: TronClassSnapshot; fetchedAt: number; storedAt: number };
 const snapshots = new Map<string, Entry>();
+const guards = new Map<string, object>();
+type InvalidationSource = 'local' | 'remote';
+type Subscriber = {
+  scope: TronClassSnapshotScope;
+  notify: (source: InvalidationSource) => void;
+};
+const subscribers = new Map<string, Set<Subscriber>>();
+const channels = new Map<string, { channel: BroadcastChannel; users: number }>();
 
 function scopeKey(scope: TronClassSnapshotScope): string | null {
   if (scope.schoolId !== 'pu') return null;
@@ -22,6 +30,87 @@ function scopeKey(scope: TronClassSnapshotScope): string | null {
     return JSON.stringify(['firebase', scope.uid, scope.schoolId]);
   }
   return null;
+}
+
+function channelName(scope: TronClassSnapshotScope): string {
+  // The session context is a credential. Only the non-secret owner identifies
+  // tabs sharing a binding; the message contains no identity or coursework.
+  return JSON.stringify(['nuni-tronclass-connection', scope.kind,
+    scope.kind === 'platform' ? scope.accountId : scope.uid, scope.schoolId]);
+}
+
+function invalidate(key: string, source: InvalidationSource, origin?: TronClassSnapshotScope) {
+  snapshots.delete(key);
+  guards.delete(key);
+  for (const subscriber of subscribers.get(key) ?? []) {
+    if (subscriber.scope !== origin) subscriber.notify(source);
+  }
+}
+
+/** Capture before status or coursework I/O. Invalidation retires even empty-cache reads. */
+export function captureTronClassSnapshotGuard(scope: TronClassSnapshotScope): () => boolean {
+  const key = scopeKey(scope);
+  if (typeof window === 'undefined' || !key) return () => false;
+  let guard = guards.get(key);
+  if (!guard) {
+    guard = {};
+    guards.set(key, guard);
+    while (guards.size > MAX_SCOPES) guards.delete(guards.keys().next().value!);
+  }
+  return () => guards.get(key) === guard;
+}
+
+export function subscribeTronClassSnapshotInvalidation(
+  scope: TronClassSnapshotScope,
+  notify: Subscriber['notify'],
+): () => void {
+  const key = scopeKey(scope);
+  if (typeof window === 'undefined' || !key) return () => {};
+  const subscription = { scope, notify };
+  const listeners = subscribers.get(key) ?? new Set<Subscriber>();
+  listeners.add(subscription);
+  subscribers.set(key, listeners);
+  const name = channelName(scope);
+  let shared = channels.get(name);
+  if (!shared && typeof window.BroadcastChannel === 'function') {
+    try {
+      const channel = new window.BroadcastChannel(name);
+      channel.onmessage = (event: MessageEvent<unknown>) => {
+        if (event.data !== 'connection-settled') return;
+        for (const [candidate, values] of subscribers) {
+          if ([...values].some(value => channelName(value.scope) === name)) invalidate(candidate, 'remote');
+        }
+      };
+      shared = { channel, users: 0 };
+      channels.set(name, shared);
+    } catch {
+      // Focus/status verification remains available when browser messaging is blocked.
+    }
+  }
+  if (shared) shared.users++;
+  return () => {
+    if (!listeners.delete(subscription)) return;
+    if (!listeners.size) subscribers.delete(key);
+    if (shared && --shared.users === 0) {
+      shared.channel.close();
+      channels.delete(name);
+    }
+  };
+}
+
+/** A completed or uncertain mutation asks other tabs to verify their own server state. */
+export function notifyTronClassConnectionSettled(scope: TronClassSnapshotScope): void {
+  if (typeof window === 'undefined' || !scopeKey(scope) || typeof window.BroadcastChannel !== 'function') return;
+  let temporary: BroadcastChannel | undefined;
+  try {
+    const name = channelName(scope);
+    const channel = channels.get(name)?.channel ?? (temporary = new window.BroadcastChannel(name));
+    channel.postMessage('connection-settled');
+  } catch {
+    // Losing a notification never changes the outcome of the connection request.
+  } finally {
+    temporary?.close();
+  }
 }
 
 function validRevision(value: string | null): value is string {
@@ -73,13 +162,11 @@ export function readTronClassSnapshot(
   if (!connection?.connected || connection.schoolId !== scope.schoolId ||
     !validRevision(connection.revision) ||
     (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now))) {
-    snapshots.delete(key);
     return null;
   }
   const entry = snapshots.get(key);
   if (!entry) return null;
   if (entry.snapshot.revision !== connection.revision) {
-    snapshots.delete(key);
     return null;
   }
   // Return detached data so a workspace's local submission update cannot mutate
@@ -132,10 +219,14 @@ export function isCurrentTronClassSnapshot(
 
 export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void {
   const key = scopeKey(scope);
-  if (key) snapshots.delete(key);
+  if (key) invalidate(key, 'local', scope);
 }
 
 /** Clear browser memory when the overall authentication boundary is discarded. */
 export function clearTronClassSnapshotContinuity(): void {
   snapshots.clear();
+  guards.clear();
+  for (const values of subscribers.values()) {
+    for (const subscriber of values) subscriber.notify('local');
+  }
 }

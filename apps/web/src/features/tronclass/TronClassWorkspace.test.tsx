@@ -219,6 +219,29 @@ afterEach(() => {
 });
 
 describe('TronClass account isolation and course reads', () => {
+  it('allows another unlink after a failed disconnect rechecks the surviving connection', async () => {
+    let disconnects = 0;
+    fetchMock.mockImplementation((url, init) => {
+      if (body(init).action === 'disconnect' && ++disconnects === 1) {
+        return Promise.resolve(json({ error: 'TRONCLASS_UNAVAILABLE' }, 503));
+      }
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '解除連接' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認解除連接' }));
+    await waitFor(() => expect(calls('status')).toHaveLength(2));
+
+    fireEvent.click(await screen.findByRole('button', { name: '解除連接' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認解除連接' }));
+
+    await waitFor(() => expect(calls('disconnect')).toHaveLength(2));
+    expect(calls('disconnect').map(([, init]) => body(init).expectedRevision)).toEqual([revision, revision]);
+    await screen.findByLabelText('學校密碼');
+    expect(calls('connect')).toHaveLength(0);
+    expect(calls('sync')).toHaveLength(0);
+  });
+
   it('reuses an explicitly read overview on Today only after checking the same platform binding', async () => {
     const view = render(<TronClassWorkspace />);
     await readOverview();

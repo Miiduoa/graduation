@@ -35,9 +35,12 @@ import { TronClassMaterialDownload } from './TronClassMaterialDownload';
 import { TronClassAgentAccess } from './TronClassAgentAccess';
 import { createTronClassAgentClient } from '@/lib/tronClassAgentClient';
 import {
+  captureTronClassSnapshotGuard,
   invalidateTronClassSnapshot,
+  notifyTronClassConnectionSettled,
   publishTronClassSnapshot,
   readTronClassSnapshot,
+  subscribeTronClassSnapshotInvalidation,
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
@@ -202,9 +205,11 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
   // the server committed a replacement. Keep only non-secret form context.
   const connectRecovery = useRef<{ account: string; revision: string | null; message: string } | null>(null);
   const acceptConnection = useCallback((value: TronClassConnection) => {
-    // Validate a remembered snapshot against this fresh binding before a child
-    // can reuse it. Replaced, disconnected and expired bindings retire it.
-    readTronClassSnapshot(snapshotScope, value);
+    // A fresh, current status can revoke shared reads. Passive cache lookups
+    // cannot do this, since their connection object may belong to an old request.
+    if (!value.connected || (value.expiresAt !== null && Date.parse(value.expiresAt) <= Date.now())) {
+      invalidateTronClassSnapshot(snapshotScope);
+    }
     const studentKey = verifiedStudentKey(value);
     draftScope.current = studentKey && value.revision ? { studentKey, revision: value.revision } : null;
     if (value.connected || !value.account) {
@@ -231,9 +236,10 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     let current = true;
     const request = ++connectionRequest.current;
     const controller = new AbortController();
+    const snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     void client.status(controller.signal).then(
       (value) => {
-        if (!current || request !== connectionRequest.current) return;
+        if (!current || request !== connectionRequest.current || !snapshotCurrent()) return;
         setBusy(false);
         const recovery = connectRecovery.current;
         // On a first connection there may be no previously accepted revision.
@@ -260,7 +266,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         setLoading(false);
       },
       (reason) => {
-        if (!current || request !== connectionRequest.current) return;
+        if (!current || request !== connectionRequest.current || !snapshotCurrent()) return;
         invalidateTronClassSnapshot(snapshotScope);
         setBusy(false);
         setError(connectRecovery.current
@@ -274,6 +280,23 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       controller.abort();
     };
   }, [client, epoch, acceptConnection, bindingConsent, owner, snapshotScope]);
+
+  useEffect(() => subscribeTronClassSnapshotInvalidation(snapshotScope, source => {
+    ++connectionRequest.current;
+    connectController.current?.abort();
+    connectController.current = null;
+    lock.current = false;
+    draftScope.current = null;
+    setPassword('');
+    setBusy(false);
+    setSubmissionBusy(false);
+    setConnection(null);
+    setDisconnecting(false);
+    setAwaitingBindingConsent(false);
+    setLoading(source === 'remote');
+    setError(source === 'remote' ? '' : '課務連接已更新，請重新確認後再讀取。');
+    if (source === 'remote') setEpoch(value => value + 1);
+  }), [snapshotScope]);
 
   function suspendDraft() {
     // Keep page-memory drafts sealed until the same school identity is verified.
@@ -368,6 +391,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         reloadStatus();
       }
     } finally {
+      notifyTronClassConnectionSettled(snapshotScope);
       // A late response from a canceled attempt must not unlock a newer one.
       if (connectController.current === controller) {
         connectController.current = null;
@@ -388,6 +412,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     // Cancellation cannot reverse a binding committed just before the abort.
     // Read its current revision before allowing another login or showing data.
     reloadStatus();
+    notifyTronClassConnectionSettled(snapshotScope);
   }
 
   async function disconnect() {
@@ -397,12 +422,14 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     setError('');
     // Explicit unlink also discards local work even if the request later fails.
     invalidateTronClassSnapshot(snapshotScope);
+    const request = ++connectionRequest.current;
+    const snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     draftScope.current = null;
     setRecoveryDrafts([]);
     setConnection({ ...connection, connected: false });
     try {
       const value = await client.disconnect(connection.revision);
-      if (!alive.current) return;
+      if (!alive.current || request !== connectionRequest.current || !snapshotCurrent()) return;
       bindingConsent.accept(owner, value.revision);
       acceptConnection(value);
       setAccount('');
@@ -410,14 +437,19 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       setEditing(true);
       setDisconnecting(false);
     } catch (reason) {
-      if (alive.current) {
+      if (alive.current && request === connectionRequest.current && snapshotCurrent()) {
+        lock.current = false;
+        setBusy(false);
         reloadStatus(connection.revision, reason instanceof TronClassRequestError &&
           reason.code === 'TRONCLASS_BINDING_CHANGED' ? reason : undefined);
         setError(tronClassErrorMessage(reason));
       }
     } finally {
-      lock.current = false;
-      if (alive.current) setBusy(false);
+      notifyTronClassConnectionSettled(snapshotScope);
+      if (request === connectionRequest.current) {
+        lock.current = false;
+        if (alive.current) setBusy(false);
+      }
     }
   }
 
@@ -688,13 +720,14 @@ function ConnectedWorkspace({
     syncController.current?.abort();
     const controller = new AbortController();
     syncController.current = controller;
+    const snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     setLoading(true);
     setSyncError('');
     setDirectoryNotice('');
     if (replace) setSnapshot(null);
     try {
       let value = await client.sync(scope === 'all' ? undefined : Number(scope), controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision);
-      if (!alive.current || request !== generation.current) return;
+      if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
       if (value.revision !== revision) {
         invalidateTronClassSnapshot(snapshotScope);
         ++generation.current;
@@ -719,7 +752,7 @@ function ConnectedWorkspace({
         setIndexError('');
       }
     } catch (reason) {
-      if (!alive.current || request !== generation.current) return;
+      if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
       if (reason instanceof TronClassRequestError &&
         ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
         invalidateTronClassSnapshot(snapshotScope);
@@ -742,12 +775,13 @@ function ConnectedWorkspace({
     indexController.current?.abort();
     const controller = new AbortController();
     indexController.current = controller;
+    const snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     setIndexLoading(true);
     setIndexError('');
     setDirectoryNotice('');
     try {
       const value = await client.courses(controller.signal, courseIndex?.revision ?? snapshot?.revision ?? revision);
-      if (!alive.current || request !== indexGeneration.current) return;
+      if (!alive.current || request !== indexGeneration.current || !snapshotCurrent()) return;
       if (value.revision !== revision) { currentConnectionChanged.current(); return; }
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
@@ -781,7 +815,7 @@ function ConnectedWorkspace({
         setCourseIndex(value);
       }
     } catch (reason) {
-      if (!alive.current || request !== indexGeneration.current) return;
+      if (!alive.current || request !== indexGeneration.current || !snapshotCurrent()) return;
       if (reason instanceof TronClassRequestError &&
         ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
         currentConnectionChanged.current(reason);

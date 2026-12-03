@@ -4,11 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from './tronClassIntegrationClient';
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
+  captureTronClassSnapshotGuard,
   invalidateTronClassSnapshot,
   isCurrentTronClassSnapshot,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
   publishTronClassSnapshot,
   readTronClassSnapshot,
+  subscribeTronClassSnapshotInvalidation,
   type TronClassSnapshotScope,
 } from './tronClassSnapshotContinuity';
 
@@ -107,8 +109,9 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    let snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     const active = () => mounted.current && activeScope.current === snapshotScope &&
-      request.current === controller && !controller.signal.aborted;
+      request.current === controller && !controller.signal.aborted && snapshotCurrent();
     let connection = read ? previous.connection : null;
     let verifiedSnapshot: TronClassSnapshot | null = null;
     publish({ ...initialView, phase: read ? 'reading' : 'checking', connection });
@@ -123,7 +126,10 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         return;
       }
       const changed = !!knownRevision.current && knownRevision.current !== connection.revision;
-      if (changed) invalidateTronClassSnapshot(snapshotScope);
+      if (changed) {
+        invalidateTronClassSnapshot(snapshotScope);
+        snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
+      }
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
       const remembered = readTronClassSnapshot(snapshotScope, connection);
@@ -199,6 +205,16 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       if (request.current === controller) request.current = null;
     }
   }, [client, publish, snapshotScope]);
+
+  useEffect(() => {
+    if (!snapshotScope) return;
+    return subscribeTronClassSnapshotInvalidation(snapshotScope, source => {
+      request.current?.abort();
+      request.current = null;
+      publish({ ...initialView, phase: 'error', message: '課務連接已更新，請重新確認後再讀取。' });
+      if (source === 'remote' && document.visibilityState !== 'hidden') void load(false);
+    });
+  }, [load, publish, snapshotScope]);
 
   useEffect(() => {
     if (!snapshotScope) return;

@@ -297,7 +297,7 @@ it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as co
     if (scenario === 'expired-cache') {
       vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
     } else if (scenario === 'invalidated-cache') {
-      invalidateTronClassSnapshot(scope);
+      act(() => invalidateTronClassSnapshot(scope));
     } else if (scenario === 'expired-binding') {
       vi.mocked(Date.now).mockReturnValue(now + 600_000);
     }
@@ -313,7 +313,8 @@ it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as co
       expect(result.current.view.snapshot).toBeNull();
       expect(result.current.view.message).not.toContain('目前顯示上次讀取的課務');
       expect(readTronClassSnapshot(scope, status)).toBeNull();
-      expect(result.current.view.phase).toBe(scenario === 'expired-binding' ? 'disconnected' : 'ready');
+      const phase = scenario === 'expired-binding' ? 'disconnected' : scenario === 'invalidated-cache' ? 'error' : 'ready';
+      expect(result.current.view.phase).toBe(phase);
       if (scenario === 'expired-binding') expect(result.current.view.reconnect).toBe(true);
     }
   },
@@ -343,4 +344,110 @@ it('keeps a verified shared snapshot rather than displaying an invalidly dated s
   expect(result.current.view.snapshot).toEqual(valid);
   expect(result.current.view.message).toContain('目前顯示上次讀取的課務');
   expect(readTronClassSnapshot(scope, connection())).toEqual(valid);
+});
+
+it.each(['binding invalidation', 'logout clear'])(
+  'does not republish a successful response that arrives after external %s',
+  async scenario => {
+    const pending = deferred<TronClassSnapshot>();
+    api.sync.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      if (scenario === 'logout clear') clearTronClassSnapshotContinuity();
+      else invalidateTronClassSnapshot(scope);
+    });
+    await act(async () => { pending.resolve(snapshot()); await reading; });
+
+    expect(result.current.view.snapshot).toBeNull();
+    expect(readTronClassSnapshot(scope, connection())).toBeNull();
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('retires an in-flight success without evicting a newly published replacement binding', async () => {
+  const pending = deferred<TronClassSnapshot>();
+  api.sync.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  let reading!: Promise<void>;
+  act(() => { reading = result.current.load(true); });
+  await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+  const replacementRevision = 'd'.repeat(32);
+  const replacementConnection = connection({ revision: replacementRevision, account: 'student-two' });
+  const replacement = snapshot({ revision: replacementRevision,
+    homework: [{ ...snapshot().homework[0], title: '乙的作業' }] });
+  api.status.mockResolvedValue(replacementConnection);
+  act(() => {
+    invalidateTronClassSnapshot(scope);
+    publishTronClassSnapshot(scope, replacementRevision, replacement, 'all');
+  });
+  await act(async () => { pending.resolve(snapshot()); await reading; });
+
+  expect(result.current.view.snapshot?.homework[0]?.title).not.toBe('甲的作業');
+  expect(readTronClassSnapshot(scope, replacementConnection)).toEqual(replacement);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+});
+
+it.each(['TRONCLASS_BINDING_CHANGED', 'SESSION_CHANGED'])(
+  'ignores an old %s response after another consumer replaces the binding',
+  async code => {
+    const pending = deferred<TronClassSnapshot>();
+    api.sync.mockReturnValueOnce(pending.promise);
+    const onSessionInvalidated = vi.fn();
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    const replacementRevision = 'd'.repeat(32);
+    const replacementConnection = connection({ revision: replacementRevision, account: 'student-two' });
+    const replacement = snapshot({ revision: replacementRevision });
+    api.status.mockResolvedValue(replacementConnection);
+    act(() => {
+      invalidateTronClassSnapshot(scope);
+      publishTronClassSnapshot(scope, replacementRevision, replacement, 'all');
+    });
+    await act(async () => {
+      pending.reject(new TronClassRequestError(code, '舊請求失效', 409));
+      await reading;
+    });
+
+    expect(readTronClassSnapshot(scope, replacementConnection)).toEqual(replacement);
+    expect(onSessionInvalidated).not.toHaveBeenCalled();
+  },
+);
+
+it('immediately hides invalidated coursework in a mounted consumer without another school read', async () => {
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.snapshot?.revision).toBe(revision));
+
+  act(() => invalidateTronClassSnapshot(scope));
+
+  expect(result.current.view.snapshot).toBeNull();
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it('ignores a delayed binding status after another consumer accepts a replacement', async () => {
+  const pending = deferred<TronClassConnection>();
+  api.status.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  const replacementRevision = 'd'.repeat(32);
+  const replacementConnection = connection({ revision: replacementRevision, account: 'student-two' });
+  const replacement = snapshot({ revision: replacementRevision });
+  api.status.mockResolvedValue(replacementConnection);
+  act(() => {
+    invalidateTronClassSnapshot(scope);
+    publishTronClassSnapshot(scope, replacementRevision, replacement, 'all');
+  });
+  await act(async () => pending.resolve(connection()));
+
+  expect(result.current.view.connection?.revision).not.toBe(revision);
+  expect(readTronClassSnapshot(scope, replacementConnection)).toEqual(replacement);
+  expect(api.sync).not.toHaveBeenCalled();
 });

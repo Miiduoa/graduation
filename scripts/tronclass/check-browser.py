@@ -55,6 +55,8 @@ class Fixture:
         self.mode = mode
         self.origin = origin
         self.connected = mode != 'connect'
+        self.connection = CONNECTION
+        self.tabs = {}
         self.actions = []
         self.blocked_external = []
         self.unhandled = []
@@ -63,14 +65,14 @@ class Fixture:
         self.session_reads = []
         self.courses = CLARITY_COURSES if mode == 'clarity' else COURSES
         self.homework = CLARITY_HOMEWORK if mode == 'clarity' else HOMEWORK
-        self.read_plans = {'courses': [], 'sync': []}
+        self.read_plans = {'status': [], 'courses': [], 'sync': []}
         self.pending_reads = {}
         self.read_started = {}
         self.read_outcomes = []
 
-    def plan_read(self, action, *, tag=None, status=200):
+    def plan_read(self, action, *, tag=None, status=200, tab=None):
         assert action in self.read_plans
-        self.read_plans[action].append(dict(tag=tag, status=status))
+        self.read_plans[action].append(dict(tag=tag, status=status, tab=tab))
         if tag:
             assert tag not in self.read_started
             self.read_started[tag] = asyncio.Event()
@@ -102,11 +104,11 @@ class Fixture:
             self.session_reads.append(dict(at=time.monotonic(), method=req.method))
             await route.fulfill(json=dict(authenticated=self.mode != 'guest',
                 **({} if self.mode == 'guest' else dict(platformAccountId='pa_00000000-0000-4000-8000-000000000001',
-                    isPlatformOperator=False, context='b' * 43))))
+                    isPlatformOperator=False, context=self.tabs.get(req.frame.page, {}).get('context', 'b' * 43)))))
         elif url.path == '/api/schools':
             await route.fulfill(json={'schools': [dict(id='pu', name='靜宜大學', status='open')]})
         elif url.path == '/api/tronclass/agent-permissions':
-            await route.fulfill(json=dict(revision=REVISION, version=None, updatedAt=None,
+            await route.fulfill(json=dict(revision=self.connection['revision'], version=None, updatedAt=None,
                 permissions=dict(readCourseData=False, downloadMaterials=False, prepareHomework=False)))
         elif url.path == '/api/tronclass/material-download':
             self.actions.append({'action': 'downloadMaterial'})
@@ -123,17 +125,26 @@ class Fixture:
                 return
             body = req.post_data_json
             action = body.get('action')
-            self.actions.append({k: body[k] for k in ('action', 'courseId', 'homeworkId', 'operationId') if k in body})
+            tab = self.tabs.get(req.frame.page, {}).get('name')
+            recorded = {k: body[k] for k in ('action', 'courseId', 'homeworkId', 'operationId') if k in body}
+            if tab:
+                recorded.update(tab=tab, revision=body.get('revision'))
+            self.actions.append(recorded)
             if action == 'status':
-                result = CONNECTION if self.connected else EMPTY
+                result = self.connection if self.connected else EMPTY
             elif action == 'connect':
                 self.connected = True
-                result = CONNECTION
+                if self.mode == 'two-tabs':
+                    self.connection = dict(CONNECTION, revision='c' * 32, account='visual-replacement',
+                        userName='合成乙同學', studentKey='e' * 64)
+                    self.courses = [dict(COURSES[0], name='乙帳號的程式設計', code='IT102')]
+                    self.homework = [dict(HOMEWORK[0], courseName=self.courses[0]['name'], title='乙帳號的作業')]
+                result = self.connection
             elif action == 'disconnect':
                 self.connected = False
                 result = EMPTY
             elif action == 'courses':
-                result = dict(kind='course-index', revision=REVISION, fetchedAt=STAMP,
+                result = dict(kind='course-index', revision=self.connection['revision'], fetchedAt=STAMP,
                     courses=self.courses, errors=[], partial=False)
             elif action == 'sync':
                 course = body.get('courseId')
@@ -142,7 +153,7 @@ class Fixture:
                     await route.fulfill(status=504, json=dict(error='TRONCLASS_SOURCE_TIMEOUT',
                         message='全部課程同步逾時，請選一門課程重試。'))
                     return
-                result = dict(revision=REVISION, fetchedAt=STAMP, courses=self.courses,
+                result = dict(revision=self.connection['revision'], fetchedAt=STAMP, courses=self.courses,
                     homework=[row for row in self.homework if course is None or row['courseId'] == course],
                     announcements=[] if course != 12 else [dict(id=61, courseId=12, courseName=self.courses[0]['name'],
                         title='專題進度說明', content='請在下次課堂分享實作進度。合成公告。', publishedAt=STAMP,
@@ -155,7 +166,7 @@ class Fixture:
             elif action == 'prepare':
                 row = next(item for item in self.homework if item['id'] == body['homeworkId'])
                 result = dict(source='tronclass', schoolId='pu', courseId=row['courseId'], homeworkId=row['id'],
-                    revision=REVISION, title=row['title'], description=row['description'], deadline=row['deadline'],
+                    revision=self.connection['revision'], title=row['title'], description=row['description'], deadline=row['deadline'],
                     canSubmit=self.mode == 'flow', blockedReason=None if self.mode == 'flow' else '此學校目前尚未開放在 nuni 繳交，請使用 TronClass 作業頁。',
                     maxFiles=4, maxFileBytes=10485760, allowedContentTypes=['application/pdf', 'text/plain'],
                     rules=dict(status='confirmed', allowsText=True, allowsAttachments=True, maxTotalBytes=20971520), receipt=None)
@@ -172,8 +183,9 @@ class Fixture:
                 self.unhandled.append(url.path + ':' + str(action))
                 await route.fulfill(status=501, json={'error': 'UNHANDLED_SYNTHETIC_REQUEST'})
                 return
-            if action in self.read_plans and self.read_plans[action]:
-                plan = self.read_plans[action].pop(0)
+            plans = self.read_plans.get(action, [])
+            if plans and (not plans[0]['tab'] or plans[0]['tab'] == tab):
+                plan = plans.pop(0)
                 if plan['tag']:
                     self.pending_reads[plan['tag']] = (route, result, plan['status'], action)
                     self.read_started[plan['tag']].set()
@@ -384,6 +396,108 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     report.pop('activeScenario', None)
 
 
+async def run_two_tab_scenario(browser, origin, report, width, theme):
+    prefix = f'{width}-{theme}-two-tabs-binding'
+    context = await browser.new_context(viewport=dict(width=width, height=1000 if width > 500 else 844),
+        color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+    await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
+    # Observe native messages without replacing their transport or injecting events.
+    await context.add_init_script('''(() => {
+        const messages = [];
+        window.__tronclassBroadcasts = messages;
+        const send = BroadcastChannel.prototype.postMessage;
+        BroadcastChannel.prototype.postMessage = function(data) {
+            messages.push({name:this.name, data:structuredClone(data)});
+            return send.call(this, data);
+        };
+    })();''')
+    fixture = Fixture('two-tabs', origin)
+    await context.route('**/*', fixture.handle)
+    mutator = await context.new_page()
+    observer = await context.new_page()
+    fixture.tabs = {mutator: dict(name='mutator', context='b' * 43),
+                    observer: dict(name='observer', context='c' * 43)}
+    report['activeScenario'] = dict(name=prefix, actions=fixture.actions,
+        sessionReads=fixture.session_reads, readOutcomes=fixture.read_outcomes, unhandled=fixture.unhandled)
+    try:
+        for page in [mutator, observer]:
+            await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+            page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+            page.on('console', lambda message: report['consoleErrors'].append(message.text)
+                if message.type == 'error' else None)
+            await page.goto(origin+'/tronclass', wait_until='networkidle')
+            await page.locator('#tronclass-course').select_option('12')
+            await expect(page.get_by_role('heading', name=HOMEWORK[0]['title'], exact=True)).to_be_visible()
+        await observer.locator('#tronclass-homework-12-51').click()
+        await expect(observer.get_by_label('作業內容', exact=True)).to_be_visible()
+        await observer.get_by_label('作業內容', exact=True).fill('甲帳號的合成草稿，換成乙帳號後須清除。')
+        await capture(observer, prefix+'-original-editor', report, theme)
+
+        # Pause only the receiving tab's status read. The previous course and
+        # editor must disappear while the server's next response is still held.
+        fixture.plan_read('status', tag='remote-disconnect', tab='observer')
+        await mutator.get_by_role('button', name='解除連接', exact=True).click()
+        await mutator.get_by_role('button', name='確認解除連接', exact=True).click()
+        await fixture.wait_for_read('remote-disconnect')
+        await expect(observer.locator('#tronclass-course')).to_have_count(0)
+        await expect(observer.get_by_role('list', name='作業清單', exact=True)).to_have_count(0)
+        await expect(observer.get_by_label('作業內容', exact=True)).to_have_count(0)
+        await capture(observer, prefix+'-cleared-before-status', report, theme)
+        await fixture.release_read('remote-disconnect')
+        await expect(observer.get_by_label('學校密碼')).to_be_visible()
+
+        fixture.plan_read('status', tag='remote-reconnect', tab='observer')
+        await mutator.get_by_label('學校帳號').fill('visual-replacement')
+        await mutator.get_by_label('學校密碼').fill('synthetic-not-a-real-password')
+        await mutator.get_by_role('button', name='連接 TronClass', exact=True).click()
+        await fixture.wait_for_read('remote-reconnect')
+        await expect(observer.locator('#tronclass-course')).to_have_count(0)
+        before_consent = [row for row in fixture.actions if row.get('tab') == 'observer' and row['action'] in ('courses', 'sync')]
+        await fixture.release_read('remote-reconnect')
+        confirmation = observer.get_by_role('button', name='繼續讀取目前帳號的課程', exact=True)
+        await expect(confirmation).to_be_visible()
+        await expect(observer.get_by_text('合成乙同學 · visual-replacement', exact=True)).to_be_visible()
+        await expect(observer.locator('#tronclass-course')).to_have_count(0)
+        await expect(observer.get_by_role('heading', name=HOMEWORK[0]['title'], exact=True)).to_have_count(0)
+        assert [row for row in fixture.actions if row.get('tab') == 'observer' and row['action'] in ('courses', 'sync')] == before_consent
+        await capture(observer, prefix+'-replacement-consent', report, theme)
+
+        await confirmation.click()
+        await expect(observer.get_by_role('button', name='開啟 乙帳號的程式設計 · 115-1 · IT102', exact=True)).to_be_visible()
+        await observer.locator('#tronclass-course').select_option('12')
+        await expect(observer.get_by_role('heading', name='乙帳號的作業', exact=True)).to_be_visible()
+        await expect(observer.get_by_role('heading', name=HOMEWORK[0]['title'], exact=True)).to_have_count(0)
+        await expect(observer.get_by_label('作業內容', exact=True)).to_have_count(0)
+        await expect(observer.get_by_role('heading', name='本頁保留的作業草稿', exact=True)).to_have_count(0)
+        reads = [row for row in fixture.actions if row.get('tab') == 'observer' and row['action'] in ('courses', 'sync')]
+        accepted = reads[len(before_consent):]
+        assert [row['action'] for row in accepted] == ['courses', 'sync'], accepted
+        assert all(row['revision'] == fixture.connection['revision'] for row in accepted), accepted
+        await capture(observer, prefix+'-confirmed-replacement', report, theme)
+
+        broadcasts = [row for row in await mutator.evaluate('window.__tronclassBroadcasts')
+            if row['name'].startswith('["nuni-tronclass-connection",')]
+        assert len(broadcasts) >= 2, broadcasts
+        expected_channel = json.dumps(['nuni-tronclass-connection', 'platform',
+            'pa_00000000-0000-4000-8000-000000000001', 'pu'], separators=(',', ':'))
+        assert all(row == dict(name=expected_channel, data='connection-settled') for row in broadcasts), broadcasts
+        assert not fixture.pending_reads, fixture.pending_reads
+        assert not any(fixture.read_plans.values()), fixture.read_plans
+        assert not fixture.unhandled, fixture.unhandled
+        assert not any(row['action'] in ('upload', 'submit') for row in fixture.actions), fixture.actions
+        report['scenarios'].append(dict(name=prefix, tabs=2, distinctPlatformSessionContexts=True,
+            actions=fixture.actions, readOutcomes=fixture.read_outcomes, broadcastCount=len(broadcasts),
+            checks=['native cross-tab messages trigger a fresh server status read',
+                'old coursework and editor clear before the receiving status resolves',
+                'replacement binding requires explicit confirmation before courses or homework are read',
+                'replacement rows cannot retain the original account draft',
+                'channel contains only owner and school; payload is a literal signal'],
+            externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
+    finally:
+        await context.close()
+    report.pop('activeScenario', None)
+
+
 async def run_browser(origin):
     report = dict(sourceHead=subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip(),
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
@@ -494,8 +608,10 @@ async def run_browser(origin):
                     report.pop('activeScenario', None)
             for width, theme, status, denied_action in [(320, 'light', 403, 'sync'), (390, 'dark', 401, 'courses')]:
                 await run_clarity_scenario(browser, origin, report, width, theme, status, denied_action)
+            for width, theme in [(1440, 'light'), (390, 'dark')]:
+                await run_two_tab_scenario(browser, origin, report, width, theme)
             await browser.close()
-        assert len(report['scenarios']) == 18, 'Preserve all 16 existing scenarios and both clarity scenarios'
+        assert len(report['scenarios']) == 20, 'Preserve 16 original, two clarity and two cross-tab scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report
