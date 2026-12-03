@@ -1086,6 +1086,16 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     east = east_reference_fixture()
     seen = {"live": 0, "original": 0, "east": 0}
 
+    async def return_to_scene():
+        # Expanded batch controls can move the scene out of the viewport.
+        # Geometry changes then defer canvas creation until the scene is visible.
+        # Require automatic recovery; never click the manual WebGL fallback.
+        await page.locator(SCENE).scroll_into_view_if_needed()
+        await ready(page)
+        await page.locator(CANVAS).scroll_into_view_if_needed()
+        await assert_idle_renderer(page)
+        await assert_webgl(page)
+
     async def unavailable(route):
         seen["live"] += 1
         await route.fulfill(status=503, headers={"Retry-After": "60"},
@@ -1116,8 +1126,7 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     assert seen == {"live": 1, "original": 0, "east": 0}, seen
     for _ in range(3):
         await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     before = await canvas_fingerprint(page)
     await east_button.click()
     await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_be_visible()
@@ -1125,16 +1134,14 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
     await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
         "href", "https://www.openstreetmap.org/copyright")
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     assert await canvas_fingerprint(page) != before, "East outlines did not change WebGL pixels"
     for building in east["buildings"]:
         await selector_for(page).select_option(building["poiId"])
         link = dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)
         await expect(link).to_have_attribute("href", building["sourceUrl"])
     await assert_layout(page)
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     await page.screenshot(path=str(OUT / "east-reference-390.png"))
 
     await dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True).click()
@@ -1157,6 +1164,7 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
     await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
     await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_be_visible()
     await assert_layout(page)
+    await return_to_scene()
     assert seen == {"live": 1, "original": 1, "east": 2}, seen
     return {"requests": seen, "eastBuildings": 3, "eastVertices": 33,
             "sourceChecks": 3, "batchSwitch": "exclusive", "independentExpiry": True,
