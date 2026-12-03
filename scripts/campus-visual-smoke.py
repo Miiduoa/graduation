@@ -698,12 +698,16 @@ async def check_unsigned_login_entry(page):
         await expect(target).to_be_in_viewport(ratio=1)
         assert await target.evaluate('''node => {
             const style = getComputedStyle(node);
-            const rect = node.getBoundingClientRect();
-            const visible = document.elementFromPoint(
-                rect.left + rect.width / 2, rect.top + rect.height / 2
-            );
+            // Inline policy links can wrap: check every rendered fragment,
+            // rather than the empty space inside their combined bounding box.
+            const rects = [...node.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0);
             return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
-                && (visible === node || node.contains(visible));
+                && rects.length > 0 && rects.every(rect => {
+                    const visible = document.elementFromPoint(
+                        rect.left + rect.width / 2, rect.top + rect.height / 2
+                    );
+                    return visible === node || node.contains(visible);
+                });
         }'''), 'Keyboard focus must be visible and uncovered'
 
     courses = page.get_by_role('region', name='我的學校課程', exact=True)
@@ -732,6 +736,46 @@ async def check_unsigned_login_entry(page):
     await picker.focus()
     await page.keyboard.press('Tab')
     await keyboard_focus(portal)
+
+    # The real consent controls precede OAuth in the tab order. Check every
+    # stop and use Space to confirm; never skip them by focusing Google directly.
+    consent = page.get_by_role('group', name='登入前確認', exact=True)
+    terms = consent.get_by_role('checkbox', name=re.compile('我已閱讀'))
+    adult = consent.get_by_role('checkbox', name='我已滿 18 歲。', exact=True)
+    await expect(consent.get_by_role('checkbox')).to_have_count(2)
+    await expect(terms).not_to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await expect(terms).to_have_attribute('name', 'termsAccepted')
+    await expect(adult).to_have_attribute('name', 'adultConfirmed')
+    await expect(terms).to_have_js_property('required', True)
+    await expect(adult).to_have_js_property('required', True)
+
+    await page.keyboard.press('Tab')
+    await keyboard_focus(terms)
+    await page.keyboard.press('Space')
+    await expect(terms).to_be_checked()
+    await expect(adult).not_to_be_checked()
+    for label, destination in [
+        ('隱私權政策（另開分頁）', '/privacy'),
+        ('服務條款（另開分頁）', '/terms'),
+    ]:
+        policy = consent.get_by_role('link', name=label, exact=True)
+        await page.keyboard.press('Tab')
+        await keyboard_focus(policy)
+        await expect(policy).to_have_attribute('href', destination)
+        await expect(policy).to_have_attribute('target', '_blank')
+        assert {'noopener', 'noreferrer'} <= set((await policy.get_attribute('rel')).split())
+    await page.keyboard.press('Tab')
+    await keyboard_focus(adult)
+    await page.keyboard.press('Space')
+    await expect(adult).to_be_checked()
+    contact = consent.locator('a[href^="mailto:"]')
+    await expect(contact).to_have_count(1)
+    await page.keyboard.press('Tab')
+    await keyboard_focus(contact)
+    contact_url = urlparse(await contact.get_attribute('href'))
+    assert contact_url.path
+    assert parse_qs(contact_url.query).get('subject') == ['未成年人使用 nuni 的同意確認']
     await page.keyboard.press('Tab')
     await keyboard_focus(google)
 
@@ -2071,7 +2115,7 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google primary and reveals school and work entries by keyboard at {width}px')
+                results.append(f'login reaches every consent control before Google and reveals school and work entries by keyboard at {width}px')
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})

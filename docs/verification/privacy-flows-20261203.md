@@ -34,7 +34,7 @@
 
 ## 本輪驗證
 
-產品程式驗證基準：`90d3ea712801b4a8061f0a76b65e2bf4815d75df`；之後的變更僅補本文件。執行環境是 Node 24.22.3，專案 CI 使用 Node 22，兩者不可視為相同環境。
+本機產品程式驗證基準：`90d3ea712801b4a8061f0a76b65e2bf4815d75df`；之後產品程式未再變更，另補本文件及瀏覽器回歸腳本。執行環境是 Node 24.22.3，專案 CI 使用 Node 22，兩者不可視為相同環境。
 
 - Web 回歸：**22 套、610 項通過**。涵蓋登入／帳號同意、OAuth 交易與錯誤來源、申請事項的 URL 白名單、草稿與剪貼簿備援、Cookie 焦點、瀏覽器推播退訂、支援文案，以及最新 AppHeader／Calendar 與 AppFrame 整合。
 - 32 個變動 Web TypeScript／TSX 檔案 ESLint：**0 errors、4 warnings**；四則來自 `NuniApp.tsx` 原有的 effect 內狀態更新，未停用規則。
@@ -64,3 +64,12 @@ NODE_OPTIONS=--max-old-space-size=6144 NEXT_TELEMETRY_DISABLED=1 \
 ```
 
 這是原始碼與本機回歸證據；尚未完成真實瀏覽器／讀屏驗收、原生新安裝、正式環境網路驗收，亦未寄信、刪除資料或取消真實通知。登入與個資變更仍遵循既有獨立人工審查與目前 GitHub ruleset，不能以本機測試或 AI 檢視取代。
+
+## 發布後的 GitHub 瀏覽器檢查
+
+在 head `0663f7e269bf90f25172aedee9d8754521d0bb03` 讀取實際 CI 日誌後，另外確認兩個互不相同的問題：
+
+- [Guest timetable interactions](https://github.com/Miiduoa/graduation/actions/runs/47139222613/job/144369802576)：安裝、production build 與課表九項互動通過；後續 `campus-visual-smoke.py` 的登入鍵盤測試仍假設校方連結的下一個 Tab 是 Google 按鈕，沒有涵蓋新增同意欄位及政策／聯絡連結。腳本已改為實際走過完整 Tab 順序、確認兩項都未預勾，再用空白鍵操作，並保留原本焦點可見、未遭遮擋及 viewport 斷言；沒有直接 focus 到 Google 按鈕略過表單。換行連結以每個實際文字片段的 ClientRect 檢查遮擋，仍要求全部片段通過。修改後 Python AST 與 diff 檢查通過，沒有在本機執行瀏覽器。
+- [Navigation, motion and feedback](https://github.com/Miiduoa/graduation/actions/runs/47139222501/job/144369801852)：三次 Playwright system dependencies 安裝均找不到七個字型套件的 candidate；apt 輸出只列 Microsoft 來源，沒有 Ubuntu archive/security 來源，也沒有提供 `/etc/apt` 設定以確證原因。畫面 build 與 UI 斷言尚未執行，後續 `source-sha256.json` 缺少是前序安裝失敗造成。已要求單獨重跑失敗 job；保留原安裝守門，不以不完整證據改寫 runner 套件來源。
+
+這些是已發布 head 的觀測結果；鍵盤腳本修正後仍須看新 head 的 CI，不能把前一版的成功或失敗直接套用。此處不宣稱整批瀏覽器驗收已完成。
