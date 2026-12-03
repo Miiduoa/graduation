@@ -188,6 +188,63 @@ describe('client historical outline contract', () => {
 });
 
 describe('dated reference availability in a visible browser', () => {
+  it('suspends on pagehide even while visible, reconciles on pageshow and ignores a queued tick after disposal', () => {
+    const start = Date.parse('2026-12-01T00:00:00Z');
+    const end = Date.parse('2026-12-08T00:00:00Z');
+    let now = start + 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let pending: (() => void) | undefined;
+    const browser = Object.assign(new EventTarget(), {
+      setTimeout: vi.fn((callback: () => void, _delay: number) => { pending = callback; return 1; }),
+      clearTimeout: vi.fn(() => { pending = undefined; }),
+    });
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('window', browser);
+    vi.stubGlobal('document', page);
+    const states: boolean[] = [];
+    const dispose = subscribeProvidenceReferenceAvailability(() => {
+      states.push(isProvidenceReferenceAvailable());
+    });
+    try {
+      expect(states).toEqual([true]);
+      const queued = pending;
+      expect(queued).toBeDefined();
+      browser.dispatchEvent(new Event('pagehide'));
+      expect(page.hidden).toBe(false);
+      expect(pending).toBeUndefined();
+      const scheduled = browser.setTimeout.mock.calls.length;
+      queued?.();
+      browser.dispatchEvent(new Event('focus'));
+      page.dispatchEvent(new Event('visibilitychange'));
+      expect(browser.setTimeout).toHaveBeenCalledTimes(scheduled);
+      expect(states).toEqual([true]);
+
+      now = end;
+      browser.dispatchEvent(new Event('pageshow'));
+      expect(states).toEqual([true, false]);
+      expect(pending).toBeUndefined();
+
+      now = end - 1000;
+      browser.dispatchEvent(new Event('focus'));
+      expect(states.at(-1)).toBe(true);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 1000);
+      const lateTick = pending;
+      dispose();
+      const count = states.length;
+      const afterDispose = browser.setTimeout.mock.calls.length;
+      lateTick?.();
+      browser.dispatchEvent(new Event('pagehide'));
+      browser.dispatchEvent(new Event('pageshow'));
+      browser.dispatchEvent(new Event('focus'));
+      page.dispatchEvent(new Event('visibilitychange'));
+      expect(states).toHaveLength(count);
+      expect(browser.setTimeout).toHaveBeenCalledTimes(afterDispose);
+      expect(pending).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
   it('rechecks a clock jump within 30 seconds, pauses in the background and removes timers/listeners on disposal', () => {
     const start = Date.parse('2026-12-01T00:00:00Z');
     const end = Date.parse('2026-12-08T00:00:00Z');

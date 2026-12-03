@@ -42,9 +42,17 @@ export function isProvidenceReferenceAvailable(now = Date.now()): boolean {
 const VISIBLE_CLOCK_RECHECK_MS = 30_000;
 export function subscribeProvidenceReferenceAvailability(notify: () => void): () => void {
   let timer: number | undefined;
-  const synchronize = () => {
+  let suspended = false;
+  let disposed = false;
+  const cancelTimer = () => {
     if (timer !== undefined) window.clearTimeout(timer);
     timer = undefined;
+  };
+  const synchronize = () => {
+    // Safari can emit pagehide while document.hidden is still false.
+    // A queued tick or focus event must not re-arm work in the suspended page.
+    if (disposed || suspended) return;
+    cancelTimer();
     const now = Date.now();
     const boundary = now < START ? START : now < EXPIRES ? EXPIRES : null;
     if (boundary !== null && !document.hidden) {
@@ -53,13 +61,24 @@ export function subscribeProvidenceReferenceAvailability(notify: () => void): ()
     }
     notify();
   };
-  window.addEventListener('pageshow', synchronize);
+  const onPageHide = () => {
+    suspended = true;
+    cancelTimer();
+  };
+  const onPageShow = () => {
+    suspended = false;
+    synchronize();
+  };
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
   window.addEventListener('focus', synchronize);
   document.addEventListener('visibilitychange', synchronize);
   synchronize();
   return () => {
-    if (timer !== undefined) window.clearTimeout(timer);
-    window.removeEventListener('pageshow', synchronize);
+    disposed = true;
+    cancelTimer();
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
     window.removeEventListener('focus', synchronize);
     document.removeEventListener('visibilitychange', synchronize);
   };
