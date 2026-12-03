@@ -26,7 +26,7 @@ const result = await build({
   tsconfig: path.join(root, 'apps/web/tsconfig.json'),
   alias: { '@campus/shared': path.join(root, 'packages/shared') },
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
-  loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
+  loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   plugins: [
     {
       name: 'interface-fixture-boundaries',
