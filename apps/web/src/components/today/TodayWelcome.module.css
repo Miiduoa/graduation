@@ -56,8 +56,8 @@
   margin-top: 24px;
 }
 
-.primary,
-.secondary {
+.welcome .primary,
+.welcome .secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -74,7 +74,7 @@
     color var(--motion-fast) var(--ease-out);
 }
 
-.primary {
+.welcome .primary {
   padding: 12px 20px;
   border: 1px solid var(--brand);
   border-radius: 12px;
@@ -86,7 +86,7 @@
   flex-shrink: 0;
 }
 
-.secondary {
+.welcome .secondary {
   padding-block: 8px;
   color: var(--muted);
   text-decoration: underline;
@@ -294,6 +294,7 @@
 
 .welcome :is(a, input, button),
 .shortcuts :is(a, input, button) {
+  /* Native keyboard scrolling leaves room for the complete focus ring. */
   scroll-margin: 12px;
 }
 
@@ -374,10 +375,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .primary:hover {
+  .welcome .primary:hover {
     background: var(--brand2);
   }
-  .secondary:hover,
+  .welcome .secondary:hover,
   .shortcut:hover {
     color: var(--brand);
   }
@@ -389,7 +390,7 @@
   }
 }
 
-.primary:active {
+.welcome .primary:active {
   background: var(--brand2);
 }
 
@@ -409,7 +410,7 @@
 }
 
 @media (forced-colors: active) {
-  .primary {
+  .welcome .primary {
     border-color: ButtonText;
   }
   .welcome,

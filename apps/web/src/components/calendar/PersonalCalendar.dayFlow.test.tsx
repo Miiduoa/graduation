@@ -50,6 +50,14 @@ vi.mock('@/features/nuni/Session', () => ({
 vi.mock('@/lib/homeOverview', () => ({
   loadHomeData: vi.fn(async () => ({ courses: [], tasks: [], unreadCount: 0 })),
 }));
+// Keep day editing tests independent of the school connection. Real source
+// continuity and focused drafts are covered in PersonalCalendar.tronclass.test.tsx.
+vi.mock('@/lib/useTronClassCoursework', () => ({
+  useTronClassCoursework: () => ({
+    view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false },
+    load: vi.fn(),
+  }),
+}));
 vi.mock('@/lib/calendarCourseDeadlines', async (actual) => ({
   ...(await actual<typeof import('@/lib/calendarCourseDeadlines')>()),
   loadNuniCalendarDeadlines: vi.fn(async () => ({ items: [], status: 'ready' })),

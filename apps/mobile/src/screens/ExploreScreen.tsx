@@ -84,7 +84,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
             {!nativeHeaderShown && <Text accessibilityRole="header" style={s.title}>探索</Text>}
-            <Text style={s.lead}>點選主題可將問題帶進 nuni，也可以直接開啟校園服務。</Text>
+            <Text style={s.lead}>找校園服務，也可以問 nuni。</Text>
           </View>
           <HeaderAvatarButton />
         </View>

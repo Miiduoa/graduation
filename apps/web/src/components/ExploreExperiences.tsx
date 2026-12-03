@@ -361,6 +361,9 @@ export function ExploreExperiences() {
           );
         })
       )}
+      {experiences.length > 0 && <p className={styles.footnote}>
+        範例會先放進問題欄，送出前可以修改。需要的資料與權限，會在接續操作時確認。
+      </p>}
     </div>
   );
 }

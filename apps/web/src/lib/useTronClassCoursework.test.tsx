@@ -1,0 +1,279 @@
+import { act, cleanup, fireEvent, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createTronClassClient, TronClassRequestError } from './tronClassIntegrationClient';
+import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
+import {
+  clearTronClassSnapshotContinuity,
+  publishTronClassSnapshot,
+  readTronClassSnapshot,
+} from './tronClassSnapshotContinuity';
+import { useTronClassCoursework, type TronClassCourseworkOptions } from './useTronClassCoursework';
+
+const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
+vi.mock('./tronClassIntegrationClient', async (original) => ({
+  ...(await original<typeof import('./tronClassIntegrationClient')>()),
+  createTronClassClient: vi.fn(() => api),
+}));
+
+const now = Date.parse('2026-12-03T03:00:00.000Z');
+const revision = 'a'.repeat(32);
+const session = { accountId: 'pa_alice', context: 'a'.repeat(43) };
+const otherSession = { accountId: 'pa_bob', context: 'b'.repeat(43) };
+const options: TronClassCourseworkOptions = { session, schoolId: 'pu' };
+const scope = { kind: 'platform' as const, ...session, schoolId: 'pu' as const };
+const otherScope = { kind: 'platform' as const, ...otherSession, schoolId: 'pu' as const };
+
+function connection(overrides: Partial<TronClassConnection> = {}): TronClassConnection {
+  return { schoolId: 'pu', connected: true, revision, account: 'student-one', userName: '目前學生',
+    studentKey: 'c'.repeat(64), expiresAt: new Date(now + 60_000).toISOString(), ...overrides };
+}
+
+function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
+  return {
+    revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: null,
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
+    homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '甲的作業',
+      deadline: '2026-12-04T15:59:00Z', deadlineLabel: '12/4 23:59', submitted: false,
+      description: '', href: 'https://tronclass.pu.edu.tw/course/12/learning-activity/full-screen#/51' }],
+    announcements: [], materials: [], ...overrides,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+type Boundary = 'account' | 'context' | 'campus' | 'pause' | 'logout';
+function across(boundary: Boundary): TronClassCourseworkOptions {
+  if (boundary === 'account') return { ...options, session: { ...session, accountId: 'pa_bob' } };
+  if (boundary === 'context') return { ...options, session: { ...session, context: 'b'.repeat(43) } };
+  if (boundary === 'campus') return { ...options, schoolId: 'nthu' };
+  if (boundary === 'pause') return { ...options, paused: true };
+  return { ...options, session: null };
+}
+const boundaries: Boundary[] = ['account', 'context', 'campus', 'pause', 'logout'];
+
+beforeEach(() => {
+  clearTronClassSnapshotContinuity();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  api.status.mockReset().mockResolvedValue(connection());
+  api.sync.mockReset().mockResolvedValue(snapshot());
+  vi.mocked(createTronClassClient).mockClear();
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+it.each([
+  { session: null, schoolId: 'pu' },
+  { session: { ...session, accountId: '' }, schoolId: 'pu' },
+  { session: { ...session, context: '' }, schoolId: 'pu' },
+  { session, schoolId: null },
+  { session, schoolId: 'nthu' },
+  { session, schoolId: 'pu', paused: true },
+])('stays disabled and does not read a binding or school data for %j', async (disabled) => {
+  const { result } = renderHook(() => useTronClassCoursework(disabled));
+  expect(result.current.view).toMatchObject({ phase: 'disabled', snapshot: null, connection: null });
+  await act(async () => { await result.current.load(false); await result.current.load(true); });
+  expect(createTronClassClient).not.toHaveBeenCalled();
+  expect(api.status).not.toHaveBeenCalled();
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it('verifies a remembered all-course snapshot without implicitly reading the school on mount or focus', async () => {
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const pending = deferred<TronClassConnection>();
+  api.status.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  expect(result.current.view).toMatchObject({ phase: 'checking', snapshot: null });
+  expect(api.sync).not.toHaveBeenCalled();
+  await act(async () => pending.resolve(connection()));
+  expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業');
+  fireEvent.focus(window);
+  expect(result.current.view.snapshot).toBeNull();
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業');
+  expect(api.status).toHaveBeenCalledTimes(2);
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it.each(boundaries)('hides the previous snapshot on the first render across a %s boundary in the same hook instance', async boundary => {
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const renders: Array<ReturnType<typeof useTronClassCoursework>['view']> = [];
+  const { result, rerender } = renderHook((input: TronClassCourseworkOptions) => {
+    const coursework = useTronClassCoursework(input);
+    renders.push(coursework.view);
+    return coursework;
+  }, { initialProps: options });
+  await waitFor(() => expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業'));
+  const before = renders.length;
+  rerender(across(boundary));
+  expect(renders[before].snapshot).toBeNull();
+  expect(renders.slice(before).every(view => view.snapshot === null)).toBe(true);
+  await act(async () => {});
+  expect(result.current.view.snapshot).toBeNull();
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it.each(boundaries)('retires an in-flight read across %s away and back even with identical restored credentials', async boundary => {
+  const pending = deferred<TronClassSnapshot>();
+  api.sync.mockReturnValueOnce(pending.promise);
+  const { result, rerender } = renderHook(useTronClassCoursework, { initialProps: options });
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  const oldLoad = result.current.load;
+  let reading!: Promise<void>;
+  act(() => { reading = result.current.load(true); });
+  await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+  const signal = api.sync.mock.calls[0][1] as AbortSignal;
+  rerender(across(boundary));
+  expect(signal.aborted).toBe(true);
+  rerender(options);
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  const statusCount = api.status.mock.calls.length;
+  await act(async () => { await oldLoad(true); await oldLoad(false); });
+  expect(api.status).toHaveBeenCalledTimes(statusCount);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  await act(async () => { pending.resolve(snapshot()); await reading; });
+  expect(result.current.view.snapshot).toBeNull();
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it('aborts an old status read and ignores a late revoked-session error after the account changes', async () => {
+  const pending = deferred<TronClassConnection>();
+  api.status.mockReturnValueOnce(pending.promise);
+  const invalidated = vi.fn();
+  const { result, rerender } = renderHook(useTronClassCoursework, {
+    initialProps: { ...options, onSessionInvalidated: invalidated },
+  });
+  const oldSignal = api.status.mock.calls[0][0] as AbortSignal;
+  rerender({ ...options, session: otherSession, onSessionInvalidated: invalidated });
+  expect(oldSignal.aborted).toBe(true);
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => pending.reject(new TronClassRequestError('SESSION_CHANGED', '舊登入已撤銷', 409)));
+  expect(result.current.view.phase).toBe('ready');
+  expect(invalidated).not.toHaveBeenCalled();
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it('cannot invalidate the new account or its cached rows with a late error from the old read', async () => {
+  const pending = deferred<TronClassSnapshot>();
+  const bob = snapshot({ homework: [{ ...snapshot().homework[0], title: '乙的作業' }] });
+  api.sync.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(bob);
+  const invalidated = vi.fn();
+  const { result, rerender } = renderHook(useTronClassCoursework, {
+    initialProps: { ...options, onSessionInvalidated: invalidated },
+  });
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  let reading!: Promise<void>;
+  act(() => { reading = result.current.load(true); });
+  await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+  rerender({ ...options, session: otherSession, onSessionInvalidated: invalidated });
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  expect(result.current.view.snapshot?.homework[0].title).toBe('乙的作業');
+  await act(async () => {
+    pending.reject(new TronClassRequestError('SESSION_CHANGED', '舊登入已撤銷', 409));
+    await reading;
+  });
+  expect(invalidated).not.toHaveBeenCalled();
+  expect(result.current.view.snapshot?.homework[0].title).toBe('乙的作業');
+  expect(readTronClassSnapshot(otherScope, connection())?.homework[0].title).toBe('乙的作業');
+});
+
+it('retains a current snapshot across equivalent option objects and uses the latest session-invalidated callback', async () => {
+  const oldCallback = vi.fn();
+  const currentCallback = vi.fn();
+  const { result, rerender } = renderHook(useTronClassCoursework, {
+    initialProps: { ...options, onSessionInvalidated: oldCallback },
+  });
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  const statusCount = api.status.mock.calls.length;
+  const currentLoad = result.current.load;
+  rerender({ ...options, session: { ...session }, onSessionInvalidated: currentCallback });
+  expect(result.current.load).toBe(currentLoad);
+  expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業');
+  expect(api.status).toHaveBeenCalledTimes(statusCount);
+  api.sync.mockRejectedValueOnce(new TronClassRequestError('SESSION_CHANGED', '登入已變更', 409));
+  await act(async () => result.current.load(true));
+  expect(oldCallback).not.toHaveBeenCalled();
+  expect(currentCallback).toHaveBeenCalledTimes(1);
+  expect(result.current.view.snapshot).toBeNull();
+});
+
+it('requires a new explicit read after a school-account replacement and never syncs the displaced revision', async () => {
+  const nextRevision = 'd'.repeat(32);
+  const nextConnection = connection({ revision: nextRevision, account: 'student-two' });
+  api.status.mockResolvedValueOnce(connection()).mockResolvedValue(nextConnection);
+  api.sync.mockResolvedValue(snapshot({ revision: nextRevision }));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  expect(result.current.view).toMatchObject({ phase: 'ready', snapshot: null });
+  expect(result.current.view.message).toContain('連接的學校帳號已變更');
+  expect(api.sync).not.toHaveBeenCalled();
+  await act(async () => result.current.load(true));
+  expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), nextRevision);
+  expect(result.current.view.snapshot?.revision).toBe(nextRevision);
+});
+
+it('keeps an upstream-rejected revision disconnected through focus checks until a new binding appears', async () => {
+  api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方登入已失效', 401));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
+  fireEvent.focus(window);
+  await waitFor(() => expect(result.current.view.phase).toBe('disconnected'));
+  await act(async () => result.current.load(true));
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  const nextRevision = 'd'.repeat(32);
+  api.status.mockResolvedValue(connection({ revision: nextRevision }));
+  await act(async () => result.current.load(false));
+  expect(result.current.view.phase).toBe('ready');
+  expect(result.current.view.connection?.revision).toBe(nextRevision);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+});
+
+it('rejects cached coursework outside the verified course scope before any rows are exposed', async () => {
+  const wrong = snapshot({ homework: [{ ...snapshot().homework[0], courseId: 999 }] });
+  publishTronClassSnapshot(scope, revision, wrong, 'all');
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('error'));
+  expect(result.current.view.snapshot).toBeNull();
+  expect(result.current.view.message).toContain('這次作業來源無法核對');
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it('rejects a live response for another binding and does not publish it to shared display memory', async () => {
+  api.sync.mockResolvedValue(snapshot({ revision: 'd'.repeat(32) }));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  expect(result.current.view).toMatchObject({ phase: 'error', snapshot: null });
+  expect(result.current.view.message).toContain('連接已變更');
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it('aborts on unmount and ignores a saved load callback and its late response', async () => {
+  const pending = deferred<TronClassSnapshot>();
+  api.sync.mockReturnValueOnce(pending.promise);
+  const { result, unmount } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  const load = result.current.load;
+  let reading!: Promise<void>;
+  act(() => { reading = load(true); });
+  await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+  const signal = api.sync.mock.calls[0][1] as AbortSignal;
+  unmount();
+  expect(signal.aborted).toBe(true);
+  await load(true);
+  await load(false);
+  pending.resolve(snapshot());
+  await reading;
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});

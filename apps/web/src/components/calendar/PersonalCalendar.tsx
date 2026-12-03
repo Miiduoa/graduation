@@ -57,6 +57,7 @@ import {
   type PersonalImportScope,
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
@@ -65,6 +66,7 @@ import {
   calendarCourseDeadlinesInMonth,
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
+  calendarDeadlinesFromTronClassSnapshot,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
   type CalendarDeadlineRead,
@@ -343,6 +345,57 @@ function ownsLinkedFocus(origin: LinkedFocusOrigin) {
   );
 }
 
+const schoolReadTime = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function TronClassCalendarSource({ coursework, undated }: {
+  coursework: ReturnType<typeof useTronClassCoursework>;
+  undated: number;
+}) {
+  const { view, load } = coursework;
+  const busy = view.phase === 'checking' || view.phase === 'reading';
+  const snapshot = view.snapshot;
+  const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
+  if (view.phase === 'disabled') return null;
+  return (
+    <div className={styles.source} role="region" aria-label="靜宜玩課雲期限" aria-busy={busy}>
+      <h3>靜宜玩課雲</h3>
+      {view.connection && <p className={styles.note}>已連接：{view.connection.userName || view.connection.account}
+        {view.connection.userName && view.connection.account ? `（${view.connection.account}）` : ''}</p>}
+      {view.message && <p className={styles.note} role={view.phase === 'error' ? 'alert' : undefined}>{view.message}</p>}
+      {busy && <p role="status">{view.phase === 'checking' ? '正在確認玩課雲連接…' : '正在讀取玩課雲期限…'}</p>}
+      {view.phase === 'ready' && !snapshot && (
+        <p className={styles.note}>尚未讀取玩課雲期限，請按下「讀取玩課雲期限」。首頁或課程頁已讀取的資料，也會在確認同一帳號後顯示。</p>
+      )}
+      {snapshot && <>
+        <p className={styles.note}>來源：靜宜大學玩課雲 · 擷取於{' '}
+          <time dateTime={snapshot.fetchedAt}>{Number.isFinite(readTime) ? schoolReadTime.format(readTime) : '時間待確認'}</time>（台灣時間）
+          · 涵蓋這次回傳的 {snapshot.courses.length} 門課程</p>
+        {(snapshot.partial || snapshot.errors.length > 0) && (
+          <p role="status">玩課雲只讀到部分課程資料，目前無法確認所有校方期限。請重新讀取或前往原始課程核對。</p>
+        )}
+        {undated > 0 && <p className={styles.note}>另有 {undated} 份作業的截止日期尚未確認，未列入日期清單；請到玩課雲課程核對。</p>}
+        <p className={styles.note}>以下保留校方作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
+      </>}
+      <div className={styles.actions}>
+        {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void load(true)}>
+            {view.phase === 'reading' ? '正在讀取玩課雲期限…' : snapshot ? '更新玩課雲期限' : '讀取玩課雲期限'}
+          </button>
+        )}
+        {view.phase === 'error' && (
+          <button type="button" className="btn" onClick={() => void load(false)}>重新確認玩課雲連接</button>
+        )}
+        <Link className="btn" href="/tronclass?campus=pu">
+          {view.phase === 'disconnected' ? view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲' : '前往玩課雲課程'}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function PersonalCalendarWorkspace({
   context,
   paused,
@@ -364,6 +417,26 @@ function PersonalCalendarWorkspace({
   const signedIn = Boolean(user?.uid || nuniAccountId);
   const scope = context.scope;
   const scopeKey = context.scopeKey;
+  const tronClassSession = useMemo(() =>
+    nuniAccountId && nuniContext && scope.owner === `platform:${nuniAccountId}`
+      ? { accountId: nuniAccountId, context: nuniContext } : null,
+  [nuniAccountId, nuniContext, scope.owner]);
+  const refreshSession = nuni?.refresh;
+  const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
+  const tronClass = useTronClassCoursework({
+    session: tronClassSession,
+    schoolId: scope.schoolId,
+    paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,
+    onSessionInvalidated: refreshInvalidatedSession,
+  });
+  const tronClassEnabled = !!tronClassSession && scope.schoolId === 'pu' && !paused && !nuniLoading &&
+    !nuni?.error && !nuni?.pendingLogout && tronClass.view.phase !== 'disabled';
+  const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
+  const tronClassDeadlines = useMemo(() =>
+    calendarDeadlinesFromTronClassSnapshot(tronClassSnapshot), [tronClassSnapshot]);
+  const tronClassUndated = Math.max(0, (tronClassSnapshot?.homework.length ?? 0) - tronClassDeadlines.length);
+  const tronClassComplete = !tronClassEnabled || !!tronClassSnapshot &&
+    !tronClassSnapshot.partial && tronClassSnapshot.errors.length === 0 && tronClassUndated === 0;
   const schoolSearch = buildCampusNavigationSearch(
     null,
     scope.schoolId === 'personal' ? null : { id: scope.schoolId },
@@ -818,12 +891,15 @@ function PersonalCalendarWorkspace({
     [ledger.records, month],
   );
   const events = selectedDate ? personalEventsOnDate(monthEvents, selectedDate) : monthEvents;
+  const allDues = useMemo(() =>
+    mergeCalendarCourseDeadlines(currentDues?.items ?? [], [], tronClassDeadlines),
+  [currentDues, tronClassDeadlines]);
   const monthDues = useMemo(
-    () => calendarCourseDeadlinesInMonth(currentDues?.items ?? [], month),
-    [currentDues, month],
+    () => calendarCourseDeadlinesInMonth(allDues, month),
+    [allDues, month],
   );
   const visibleDues = selectedDate
-    ? calendarCourseDeadlinesOnDate(currentDues?.items ?? [], selectedDate)
+    ? calendarCourseDeadlinesOnDate(allDues, selectedDate)
     : monthDues;
   const draftRow = personalEventRowFromDraft(
     draft,
@@ -1400,6 +1476,13 @@ function PersonalCalendarWorkspace({
             回今天看期限
           </Link>
         </div>
+        {tronClassEnabled && <TronClassCalendarSource coursework={tronClass}
+          undated={tronClassUndated} />}
+        {scope.schoolId === 'pu' && !nuniAccountId && user?.uid && (
+          <p className={styles.note}>此頁目前顯示校園 LMS／匯入的期限；玩課雲期限需以 nuni 帳號連接後讀取。{' '}
+            <Link href="/tronclass?campus=pu">前往玩課雲課程</Link>
+          </p>
+        )}
         {!signedIn && !authLoading && !nuniLoading ? (
           <p className={styles.empty}>
             {CALENDAR_DUE_UNSIGNED} <Link href={todayHref}>前往今天</Link>
@@ -1417,7 +1500,7 @@ function PersonalCalendarWorkspace({
               重新讀取期限
             </button>
           </>
-        ) : visibleDues.length === 0 ? (
+        ) : visibleDues.length === 0 && tronClassComplete ? (
           <p className={styles.empty}>
             {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>
@@ -1426,7 +1509,7 @@ function PersonalCalendarWorkspace({
         {signedIn && visibleDues.length > 0 && (
           <ul className={styles.saved} data-testid="calendar-due-list">
             {visibleDues.map((item) => (
-              <li key={item.id}>
+              <li key={`${item.source}:${item.id}`}>
                 <div>
                   <time
                     dateTime={item.dueTime ? `${item.dueDate}T${item.dueTime}+08:00` : item.dueDate}
@@ -1438,10 +1521,13 @@ function PersonalCalendarWorkspace({
                   <p>
                     {item.courseName} · {item.kind === 'quiz' ? '測驗' : '作業'} · {item.sourceLabel}
                   </p>
+                  {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
+                    ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                <Link className="btn primary" href={item.href}>
+                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
+                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                </Link>
+                </Link>}
               </li>
             ))}
           </ul>

@@ -1,12 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
+import type { TronClassSnapshot } from './tronClassIntegrationTypes';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
   CALENDAR_DEADLINE_SOURCE_NUNI,
+  CALENDAR_DEADLINE_SOURCE_TRONCLASS,
   calendarCourseDeadlinesInMonth,
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
+  calendarDeadlinesFromTronClassSnapshot,
   classroomAssignmentHref,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
@@ -111,6 +115,48 @@ it('skips undated or invalid LMS tasks and sorts by due date', () => {
   expect(rows.every((row) => row.source === 'lms')).toBe(true);
   expect(rows[0].sourceLabel).toBe(CALENDAR_DEADLINE_SOURCE_LMS);
   expect(rows[0].dueDate <= rows[1].dueDate).toBe(true);
+});
+
+function schoolSnapshot(): TronClassSnapshot {
+  return {
+    revision: 'a'.repeat(32), fetchedAt: '2026-12-03T03:00:00.000Z',
+    partial: false, errors: [], announcements: [], materials: [],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+    homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '期末報告',
+      deadline: '2026-12-03T16:30:00.000Z', deadlineLabel: '', submitted: false,
+      description: '', href: 'https://untrusted.invalid/' }],
+  };
+}
+
+it('maps verified school work to Taiwan dates, canonical links and distinct submission states', () => {
+  const snapshot = schoolSnapshot();
+  const item = snapshot.homework[0];
+  snapshot.homework = [item, { ...item, id: 52, submitted: true }, { ...item, id: 53, submitted: null }];
+  const rows = calendarDeadlinesFromTronClassSnapshot(snapshot);
+  expect(rows.map((row) => row.submissionStatus)).toEqual(['pending', 'submitted', 'unknown']);
+  expect(rows[0]).toMatchObject({
+    id: 'tronclass:12:51', source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
+    dueDate: '2026-12-04', dueTime: '00:30', href: tronClassActivityHref(12, 51),
+  });
+  expect(snapshot.homework[0].href).toBe('https://untrusted.invalid/');
+});
+
+it('keeps undated, malformed and orphaned school work out of date lists and deduplicates exact source IDs', () => {
+  const snapshot = schoolSnapshot();
+  const item = snapshot.homework[0];
+  snapshot.homework = [item, { ...item },
+    { ...item, id: 52, deadline: null }, { ...item, id: 53, deadline: 'invalid' },
+    { ...item, id: 54, courseId: 999 }, { ...item, id: -1 },
+  ];
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual(['tronclass:12:51']);
+  expect(calendarDeadlinesFromTronClassSnapshot(null)).toEqual([]);
+});
+
+it('preserves independent school and nuni work even when title, course and deadline match', () => {
+  const schoolRows = calendarDeadlinesFromTronClassSnapshot(schoolSnapshot());
+  const platformRow = { ...schoolRows[0], id: 'cw_1:a', source: 'nuni' as const,
+    sourceLabel: CALENDAR_DEADLINE_SOURCE_NUNI, href: '/classroom/course/cw_1?view=assignments#assignment-a' };
+  expect(mergeCalendarCourseDeadlines([platformRow], [], [...schoolRows, ...schoolRows])).toEqual([platformRow, schoolRows[0]]);
 });
 
 it('merges nuni over LMS duplicates by id or soft key, then sorts', () => {
