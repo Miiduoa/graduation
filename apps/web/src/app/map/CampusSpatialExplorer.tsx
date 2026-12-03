@@ -1108,7 +1108,8 @@ function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, on
         <button className="btn" type="button" onClick={() => onCameraChange({ ...camera, bearing: 0 })}>回到北向</button>
         <button className="btn" type="button" disabled={camera.zoom === 1}
           onClick={() => onCameraChange({ ...camera, zoom: 1 })}>還原 100% 縮放</button>
-        <span role="status" aria-live="polite" aria-atomic="true">視角方位 {Math.round(camera.bearing)}° · 縮放 {Math.round(camera.zoom * 100)}%</span>
+        <button className="btn" type="button" onClick={() => onCameraChange({ bearing: 0, zoom: 1 })}>北向 100%</button>
+        <span role="status" aria-live="polite" aria-atomic="true">視角方位 {Math.round(camera.bearing) % 360}° · 縮放 {Math.round(camera.zoom * 100)}%</span>
         <span className={styles.compass}>
           <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
             <g transform={`rotate(${spatialNorthRotationDegrees(camera.bearing, overhead)} 20 20)`}>
@@ -1184,7 +1185,14 @@ function spatialSearchTerms(value: string): string[] {
   // Copied timetables and accessibility text may put whitespace inside an
   // explicit floor label. Join only complete labels at token/Han boundaries,
   // never digits across whitespace or an alphanumeric classroom code.
-  const joined = normalizeSpatialSearch(value).replace(
+  // A pasted building/floor pair may contain a comma or enumeration comma.
+  // Split only after a Han character and before a complete explicit floor;
+  // keep punctuation in room codes and incomplete labels untouched.
+  const separated = normalizeSpatialSearch(value).replace(
+    /([\u3400-\u9fff\uf900-\ufaff])\s*[,、]\s*(?=(?:地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?:\s|$))/gu,
+    '$1 ',
+  );
+  const joined = separated.replace(
     /(^|[\s\u3400-\u9fff\uf900-\ufaff])(地下\s*[1-9]\d*\s*樓|b\s*[1-9]\d*\s*(?:f|樓)|[1-9]\d*\s*(?:f|樓))(?=\s|$)/gu,
     (_match, prefix: string, label: string) => prefix + label.replace(/\s+/g, ''),
   );
@@ -2043,8 +2051,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       onKeyDown={(event) => {
                         // Enter confirms a unique visible result; it never chooses
                         // between ambiguous destinations or commits an IME candidate.
-                        if (event.key !== 'Enter' || event.nativeEvent.isComposing ||
-                            event.nativeEvent.keyCode === 229 || event.repeat ||
+                        if (event.key !== 'Enter' || event.defaultPrevented ||
+                            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+                            event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat ||
                             searchTerms.length === 0 || matchingPoints.length !== 1) return;
                         event.preventDefault();
                         selectPlace(matchingPoints[0].id);

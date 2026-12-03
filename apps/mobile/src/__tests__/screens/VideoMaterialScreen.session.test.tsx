@@ -119,6 +119,53 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('preserves known status timing when a late load event has no positive duration', () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 50 } }} />);
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 50000, durationMillis: 100000,
+    });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    for (const durationMillis of [undefined, 0, NaN, Infinity, -1]) {
+      fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis });
+      expect(view.getByText('進度 50%')).toBeTruthy();
+    }
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('uses expected duration for a zero-duration load until valid native timing arrives', () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 100 } }} />);
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 0 });
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 25000,
+    });
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 50000 });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the initial loading indicator on a loaded status without waiting for onLoad', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', value);
+
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+    status({ isLoaded: false });
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 100000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    status({ isLoaded: false });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+    fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+  });
+
   it('ignores invalid or missing timing after valid playback progress', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });

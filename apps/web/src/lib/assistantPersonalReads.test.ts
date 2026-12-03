@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('direct personal reads', () => {
-  it.each(['今天先做什麼？', '我現在該做什麼', '請問今天我應該優先處理哪件事？'])('recognizes a bounded daily priority request: %s', question => {
+  it.each(['今天先做什麼？', '我現在該做什麼', '請問今天我應該優先處理哪件事？', '我今天有什麼要注意的？', '現在有急事嗎？'])('recognizes a bounded daily priority request: %s', question => {
     expect(intent(question, now)).toMatchObject({ kind: 'today-priority', from: '2026-11-12', to: '2026-11-12' });
   });
 
@@ -204,7 +204,7 @@ describe('direct personal reads', () => {
     '幫我安排明天的課表', '今天有哪些課然後幫我訂餐', '下週五有哪些課',
     '今天和明天有哪些課', '我今天交了哪些作業', '資料庫的作業有哪些',
     '資料模型作業交了嗎', '開啟課表', '不要查我的作業', '2026-02-30有哪些課',
-    '明天先做什麼？', '今天先做什麼，然後幫我安排時間', '不要查我現在該先做什麼', '今天先做什麼作業？',
+    '今天有什麼要注意的，然後幫我交作業', '考試時有什麼要注意的？', '明天先做什麼？', '今天先做什麼，然後幫我安排時間', '不要查我現在該先做什麼', '今天先做什麼作業？',
     '今天上午、下午有哪些課', '明天現在有什麼課', '現在有什麼課，下一堂課在哪',
   ])('does not swallow a mutation, precise filter or unsupported date: %s', (question) => {
     expect(intent(question, now)).toBeNull();
@@ -248,6 +248,16 @@ describe('authenticated coursework reads', () => {
     expect(vi.mocked(browserRequest).mock.calls.every(([, context]) => context === options().context)).toBe(true);
   });
 
+  it('does not bind a source follow-up to the only plannable item in a longer list', async () => {
+    vi.mocked(browserRequest).mockImplementation(async path => path.endsWith('/assignments')
+      ? { assignments: [assignment(1), { ...assignment(4), dueAt: '2026-11-12T01:00:00Z' }] }
+      : transport(path));
+    const result = await answer('我有哪些未交作業？', scope, options());
+    expect(result?.content).toContain('共 2 項');
+    expect(result?.courseworkTargets).toHaveLength(1);
+    expect(result?.sourceCoursework).toBeUndefined();
+  });
+
   it('matches a real deadline to an ongoing class and returns just the exact open task', async () => {
     save([lesson()]);
     const dueAt = '2026-11-12T09:50:00+08:00';
@@ -261,6 +271,7 @@ describe('authenticated coursework reads', () => {
     expect(result?.content).toContain('資料庫管理');
     expect(result?.content).toContain('資料庫期末實作');
     expect(result?.content).toContain('09:50');
+    expect(result?.sourceCoursework).toMatchObject({ workspaceId, taskId: assignment(1).id });
     expect(result?.content).not.toMatch(/已完成題目|已關閉|明天才交|不應回傳/);
     expect(result?.serviceIds).toEqual(['timetable', 'classroom']);
     expect(result?.courseworkTargets).toEqual([{
@@ -288,6 +299,7 @@ describe('authenticated coursework reads', () => {
     const result = await answer('今天先做什麼？', scope, options());
     expect(result?.content).toContain('資料庫期末實作');
     expect(result?.content).toContain('已截止');
+    expect(result?.sourceCoursework).toMatchObject({ workspaceId, taskId: assignment(1).id });
     expect(result?.content).toContain('匯入課表');
     expect(result?.courseworkTargets).toEqual([]);
   });

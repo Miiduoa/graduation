@@ -146,14 +146,16 @@ it('keeps the first-screen workspace draft mounted while the day finishes loadin
   expect((draft as HTMLInputElement).value).toBe('下一堂課在哪裡？');
 });
 
-it('keeps the actual day before the task agent and preserves the agent while home data refreshes', () => {
+it('shows the task agent before chat and the day without remounting it on refresh', () => {
   const agent = <button type="button">首頁代辦測試</button>;
-  const result = view({ skeleton: true, agent });
+  const assistant = <textarea aria-label="聊天" />;
+  const result = view({ skeleton: true, agent, assistant });
   const button = screen.getByRole('button', { name: '首頁代辦測試' });
-  result.rerender(todayElement({ classes: [klass()], agent }));
+  result.rerender(todayElement({ classes: [klass()], agent, assistant }));
   expect(screen.getByRole('button', { name: '首頁代辦測試' })).toBe(button);
   const planner = screen.getByTestId('today-unified-flow');
-  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(button.compareDocumentPosition(screen.getByRole('textbox', { name: '聊天' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('keeps the workspace before the day and planning before optional suggestions without resetting drafts', () => {
@@ -728,4 +730,33 @@ it('keeps a guest timetable error recoverable without suggesting it has never be
   fireEvent.click(screen.getByRole('button', { name: TODAY_COPY.retry }));
   expect(retry).toHaveBeenCalledOnce();
   expect(screen.getAllByRole('link', { name: '登入查看作業與通知' })).toHaveLength(1);
+});
+
+
+it('shows the actual start day of a makeup class still running after midnight', () => {
+  view({
+    now: new Date('2026-10-26T00:30:00+08:00'),
+    classes: [
+      klass({
+        startAt: Date.parse('2026-10-25T23:00:00+08:00'),
+        endAt: Date.parse('2026-10-26T01:00:00+08:00'),
+      }),
+    ],
+  });
+  const row = within(screen.getByTestId('next-action'));
+  expect(row.getByText('上課中')).toBeTruthy();
+  expect(row.getByText('昨天 23:00')).toBeTruthy();
+  expect(row.getByText('至 今天 01:00')).toBeTruthy();
+});
+
+it('withholds free-day and all-done summaries while the weekly timetable has unplaced courses', () => {
+  const result = view({ unplacedCount: 1 });
+  expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+  result.rerender(todayElement({
+    unplacedCount: 1,
+    classes: [klass({ startAt: now.getTime() - 3_600_000, endAt: now.getTime() })],
+  }));
+  expect(screen.queryByText(TODAY_COPY.allClassesDone)).toBeNull();
+  expect(screen.getByText('已結束')).toBeTruthy();
+  expect(screen.getByText(/1 門課的上課時間待確認/)).toBeTruthy();
 });

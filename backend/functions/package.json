@@ -37,7 +37,7 @@
   },
   "overrides": {
     "proxy-addr": "2.0.8",
-    "websocket-driver": "0.7.5",
+    "websocket-driver": "0.8.3",
     "@fastify/busboy": "3.2.2",
     "@grpc/grpc-js": "1.14.5",
     "@xmldom/xmldom": "0.8.15",
@@ -50,6 +50,7 @@
     "@tootallnate/once": "2.0.1",
     "js-yaml": "4.3.2",
     "brace-expansion": "1.1.21",
+    "cross-spawn": "7.1.2",
     "browserslist": "4.28.7",
     "xmlbuilder2": {
       "js-yaml": "3.15.2"

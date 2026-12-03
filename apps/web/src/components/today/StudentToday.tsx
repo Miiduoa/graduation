@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
 import { buildPersonalToday } from '@campus/shared';
+import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
 import {
   currentTermClassCalendarMeetings,
   findClassCalendarOverlaps,
@@ -35,7 +36,7 @@ import { loginHref } from '@/lib/navigation';
 import { assignmentHref, assignmentSubmitHref, todayClassesFromSchedule } from '@/lib/todayScreen';
 import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
-import { TodayClassRows } from './TodayClassRows';
+import { NextDayClasses, TodayClassRows } from './TodayClassRows';
 import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
 import {
   TodayClassCalendarConflict,
@@ -67,6 +68,8 @@ type Props = {
   /** All current-account coursework sources have previously returned a complete response. */
   courseDataResolved?: boolean;
   classes: TodayClass[];
+  nextDay?: NextTimetableDay | null;
+  unplacedCount?: number;
   todos: TodayTodo[];
   timetableStatus: TimetableStatus;
   todosError: string;
@@ -123,7 +126,7 @@ export function StudentToday(props: Props) {
       (props.unsigned &&
         (props.timetableStatus === 'empty' ||
           props.timetableStatus === 'unsigned-scope' ||
-          (props.timetableStatus === 'ready' && action.type !== 'class'))));
+          (props.timetableStatus === 'ready' && action.type !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
   const returnSearch =
@@ -139,17 +142,23 @@ export function StudentToday(props: Props) {
         : TODAY_COPY.nextAssignment;
 
   const schedule = (
-    <TodayClassList
-      key={'classes:' + (props.scopeKey ?? '')}
-      classes={classes}
-      timetableSchoolId={props.timetableStatus === 'ready' ? props.timetableSchoolId : null}
-      primaryId={action.type === 'class' ? action.class.id : undefined}
-      status={props.timetableStatus}
-      now={now}
-      onRetry={props.onRetryTimetable}
-      importHref={props.importHref}
-      timetableHref={props.timetableHref}
-    />
+    <Fragment key={'classes:' + (props.scopeKey ?? '')}>
+      {props.timetableStatus === 'ready' && props.nextDay && (
+        <NextDayClasses day={props.nextDay} timetableHref={props.timetableHref} timetableSchoolId={props.timetableSchoolId} />
+      )}
+      <TodayClassList
+        showTimetableLink={!props.nextDay}
+        unplacedCount={props.unplacedCount ?? 0}
+        classes={classes}
+        timetableSchoolId={props.timetableStatus === 'ready' ? props.timetableSchoolId : null}
+        primaryId={action.type === 'class' ? action.class.id : undefined}
+        status={props.timetableStatus}
+        now={now}
+        onRetry={props.onRetryTimetable}
+        importHref={props.importHref}
+        timetableHref={props.timetableHref}
+      />
+    </Fragment>
   );
   const work = (
     <TodoList
@@ -174,6 +183,9 @@ export function StudentToday(props: Props) {
         <h1 className={styles.title}>今天</h1>
         <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
       </header>
+      <div className={styles.assistance} data-testid="today-assistance">
+        {props.agent}
+      </div>
       <div className={styles.assistance} data-testid="today-workspace-entry">
         {props.assistant}
       </div>
@@ -198,6 +210,7 @@ export function StudentToday(props: Props) {
         !showWelcome &&
         (!props.refreshing || props.courseDataResolved === true) &&
         !props.unsigned &&
+        !props.unplacedCount &&
         (action.type === 'empty' || action.type === 'allDone') && (
           <div className={styles.dayStatus} data-testid={primaryTodo ? undefined : 'next-action'}>
             <TodayStatus
@@ -242,9 +255,6 @@ export function StudentToday(props: Props) {
       {!props.skeleton && !showWelcome ? (
         <TodayServiceShortcuts campusSearch={returnSearch} standalone />
       ) : null}
-      <div className={styles.assistance} data-testid="today-assistance">
-        {props.agent}
-      </div>
       {props.personalization}
       {props.updatedAt || props.refreshing ? (
         <p
@@ -310,6 +320,8 @@ function TodayStatus({
 }
 
 function TodayClassList({
+  showTimetableLink,
+  unplacedCount,
   classes,
   primaryId,
   status,
@@ -319,6 +331,8 @@ function TodayClassList({
   timetableHref,
   timetableSchoolId,
 }: {
+  showTimetableLink: boolean;
+  unplacedCount: number;
   classes: TodayClass[];
   primaryId?: string;
   status: TimetableStatus;
@@ -338,7 +352,7 @@ function TodayClassList({
         <h2 id="today-class-title" className={styles.sectionTitle}>
           {TODAY_FLOW_CLASS_TITLE}
         </h2>
-        {status === 'ready' && (
+        {status === 'ready' && showTimetableLink && (
           <Link className={styles.sectionLink} href={timetableHref}>
             {TODAY_COPY.viewFullTimetable}
           </Link>
@@ -373,7 +387,7 @@ function TodayClassList({
           </Link>
         </>
       ) : classes.length === 0 ? (
-        <p className={styles.empty}>今天沒有排課。</p>
+        unplacedCount === 0 && <p className={styles.empty}>今天沒有排課。</p>
       ) : (
         <TodayClassRows
           classes={classes}
@@ -382,6 +396,9 @@ function TodayClassList({
           timetableHref={timetableHref}
           timetableSchoolId={timetableSchoolId}
         />
+      )}
+      {status === 'ready' && unplacedCount > 0 && (
+        <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
       )}
     </section>
   );
@@ -555,6 +572,18 @@ export function StudentTodayPage(props: BoundProps) {
       conflict = { ...overlap, href: `/calendar?${query}` };
     }
   }
+  const nextDay = props.now && !props.skeleton && timetableStatus === 'ready' && records.imported.ready
+    ? nextTimetableDay(timetableRecords, { schoolId, now }, schedule)
+    : null;
+  const unplacedCount = timetableStatus === 'ready' ? schedule.unplacedCount : 0;
+  let detailHref = timetableHref;
+  if (nextDay || unplacedCount) {
+    const importedTerm = records.imported.records.some(row =>
+      row.kind === 'timetable' && row.schoolId === schoolId &&
+      `${row.academicYear}|${row.semester}` === schedule.termKey,
+    );
+    detailHref += '&term=' + encodeURIComponent(importedTerm ? schedule.termKey : 'manual');
+  }
   const classes = todayClassesFromSchedule(schedule.today, now);
   return (
     <StudentToday
@@ -587,6 +616,8 @@ export function StudentTodayPage(props: BoundProps) {
       refreshing={props.refreshing}
       courseDataResolved={props.courseDataResolved}
       classes={classes}
+      nextDay={nextDay}
+      unplacedCount={unplacedCount}
       todos={props.todos}
       timetableStatus={timetableStatus}
       todosError={props.todosError}
@@ -595,8 +626,8 @@ export function StudentTodayPage(props: BoundProps) {
       onRetryTimetable={records.retry}
       onRetryTodos={props.onRetryTodos}
       importHref={importHref}
-      weekHref={timetableHref}
-      timetableHref={timetableHref}
+      weekHref={detailHref}
+      timetableHref={detailHref}
     />
   );
 }

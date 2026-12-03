@@ -224,6 +224,45 @@ describe('read-only student submission history', () => {
     expect(normalize([], extras)).toEqual(normalize([]));
   });
 
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+  ])('rejects a valid-looking submission row carrying explicit errors: %j', change => {
+    expect(() => normalize([{ ...submission, ...change }])).toThrowError('TRONCLASS_HISTORY_UNAVAILABLE');
+  });
+
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+  ])('does not grant download for attachment metadata carrying explicit errors: %j', change => {
+    const result = normalize([{ ...submission, uploads: [
+      { ...submission.uploads[0], allow_download: true, ...change },
+    ] }]);
+    expect(result.entries[0].attachments).toEqual([{ name: '報告.pdf', size: 2048 }]);
+    expect(isTronClassSubmissionHistory(result, scope)).toBe(true);
+  });
+
+  it('preserves normal rows and existing attachment status contract', () => {
+    const result = normalize([{ ...submission, success: true, status: 200,
+      uploads: [{ ...submission.uploads[0], allow_download: true, success: true, status: 200 }] }]);
+    // The attachment status contract accepts only string status or null/undefined.
+    expect(result.entries[0].attachments[0]).not.toHaveProperty('download');
+    expect(result.entries[0].state).toBe('submitted');
+    const ready = normalize([{ ...submission, success: true, status: 200,
+      uploads: [{ ...submission.uploads[0], allow_download: true, success: true, status: 'ready' }] }]);
+    expect(ready.entries[0].attachments[0].download).toEqual({ uploadId: 601 });
+  });
+
+  it.each([
+    { error: 'synthetic-error' }, { errors: [] }, { success: false }, { status: 403 },
+    { data: { success: false } }, { data: { error: 'synthetic-error' } },
+  ])('stops before personal history reads for mixed activity evidence: %j', async change => {
+    const { source } = fixture();
+    vi.mocked(source.fetchHomeworkActivity!).mockResolvedValueOnce({ ok: true, value: { ...activity, ...change } });
+    await expect(readTronClassSubmissionHistory(source, binding, scope, now)).rejects.toMatchObject({
+      status: 502, code: 'TRONCLASS_HISTORY_UNAVAILABLE',
+    });
+    expect(source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+  });
+
   it('accepts only consistent known completeness fields', () => {
     expect(normalize([], { total: 0, has_next: false, next_page: null }))
       .toEqual(normalize([]));

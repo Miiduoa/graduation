@@ -215,6 +215,18 @@
   gap: 0 12px;
 }
 
+.nextDay {
+  min-width: 0;
+  padding: 14px 12px 0;
+  border-inline-start: 3px solid var(--brand);
+  background: var(--bg-soft);
+}
+
+.nextDay time {
+  color: var(--brand);
+  white-space: nowrap;
+}
+
 .sectionTitle {
   display: flex;
   align-items: center;
