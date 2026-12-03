@@ -351,8 +351,6 @@ describe('TronClass display snapshot continuity', () => {
     publishTronClassSnapshot(nextContext, revision, snapshot(), 'all');
     publishTronClassSnapshot(otherOwner, revision, snapshot(), 'all');
 
-    notifyTronClassConnectionSettled(scope);
-    expect(channel.postMessage).toHaveBeenCalledExactlyOnceWith('connection-settled');
     expect(channel.name).not.toContain(scope.context);
     expect(channel.name).not.toContain(nextContext.context);
     expect(guard()).toBe(true);
@@ -395,6 +393,7 @@ describe('TronClass display snapshot continuity', () => {
     expect(receiveAfterUnmount).toHaveBeenCalledExactlyOnceWith({ data: 'connection-settled' });
     const temporary = peers.at(-1)!;
     expect(temporary.name).toBe(channel.name);
+    expect(temporary.postMessage).toHaveBeenCalledExactlyOnceWith('connection-settled');
     expect(temporary.close).toHaveBeenCalledTimes(1);
     remoteTab.close();
 
@@ -406,6 +405,36 @@ describe('TronClass display snapshot continuity', () => {
     expect(() => notifyTronClassConnectionSettled(scope)).not.toThrow();
     const stopBlocked = subscribeTronClassSnapshotInvalidation(scope, vi.fn());
     expect(() => stopBlocked()).not.toThrow();
+  });
+
+  it('retires other local login contexts when a binding settles even without BroadcastChannel', () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const sibling = { ...scope, context: 'other-context' };
+    const dormant = { ...scope, context: 'dormant-context' };
+    const other = { ...scope, accountId: 'account-b' };
+    const provider: TronClassSnapshotScope = { kind: 'firebase', uid: scope.accountId, schoolId: 'pu' };
+    const guards = [scope, sibling, dormant, other, provider].map(item => {
+      publishTronClassSnapshot(item, revision, snapshot(), 'all');
+      return captureTronClassSnapshotGuard(item);
+    });
+    const duringNotification = vi.fn();
+    const listener = vi.fn(() => {
+      duringNotification(readTronClassSnapshot(dormant, connection), guards[2]());
+    });
+    const stop = subscribeTronClassSnapshotInvalidation(sibling, listener);
+    try {
+      notifyTronClassConnectionSettled(scope);
+      expect(listener).toHaveBeenCalledExactlyOnceWith('remote');
+      expect(duringNotification).toHaveBeenCalledExactlyOnceWith(null, false);
+      expect(guards.map(guard => guard())).toEqual([true, false, false, true, true]);
+      expect(readTronClassSnapshot(scope, connection)).toEqual(snapshot());
+      expect(readTronClassSnapshot(sibling, connection)).toBeNull();
+      expect(readTronClassSnapshot(dormant, connection)).toBeNull();
+      expect(readTronClassSnapshot(other, connection)).toEqual(snapshot());
+      expect(readTronClassSnapshot(provider, connection)).toEqual(snapshot());
+    } finally {
+      stop();
+    }
   });
 
   it('does not retain private data in server rendering', () => {
