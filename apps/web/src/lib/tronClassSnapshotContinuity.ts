@@ -32,6 +32,8 @@ function fresh(entry: Entry, now: number): boolean {
   return Number.isFinite(entry.fetchedAt) &&
     entry.fetchedAt <= now + TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS &&
     now - entry.fetchedAt < TRONCLASS_SNAPSHOT_MAX_AGE_MS &&
+    // A local clock rollback must not extend the lifetime of private data.
+    now >= entry.storedAt &&
     now - entry.storedAt < TRONCLASS_SNAPSHOT_MAX_AGE_MS;
 }
 
