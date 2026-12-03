@@ -55,11 +55,7 @@ function invalidateOwnerScopes(name: string, exceptKey?: string) {
   const keys = new Set([...snapshots.keys(), ...guards.keys(), ...subscribers.keys()]);
   const matching = [...keys].filter(key => key !== exceptKey && channelNameForKey(key) === name);
   for (const key of matching) retire(key);
-  for (const key of matching) {
-    for (const subscriber of [...(subscribers.get(key) ?? [])]) {
-      notifySubscriber(subscriber, 'remote');
-    }
-  }
+  dispatchInvalidation(matching, 'remote');
 }
 
 function notifySubscriber(subscriber: Subscriber, source: InvalidationSource) {
@@ -70,11 +66,21 @@ function notifySubscriber(subscriber: Subscriber, source: InvalidationSource) {
   }
 }
 
+/** Snapshot recipients before any callback can mount or unmount another view. */
+function dispatchInvalidation(keys: Iterable<string>, source: InvalidationSource, origin?: TronClassSnapshotScope) {
+  const recipients = [...keys].map(key => ({ key, listeners: [...(subscribers.get(key) ?? [])] }));
+  for (const { key, listeners } of recipients) {
+    for (const subscriber of listeners) {
+      if (subscriber.scope !== origin && subscribers.get(key)?.has(subscriber)) {
+        notifySubscriber(subscriber, source);
+      }
+    }
+  }
+}
+
 function invalidate(key: string, source: InvalidationSource, origin?: TronClassSnapshotScope) {
   retire(key);
-  for (const subscriber of subscribers.get(key) ?? []) {
-    if (subscriber.scope !== origin) notifySubscriber(subscriber, source);
-  }
+  dispatchInvalidation([key], source, origin);
 }
 
 /** Capture before status or coursework I/O. Invalidation retires even empty-cache reads. */
@@ -262,7 +268,5 @@ export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void
 export function clearTronClassSnapshotContinuity(): void {
   snapshots.clear();
   guards.clear();
-  for (const values of subscribers.values()) {
-    for (const subscriber of values) notifySubscriber(subscriber, 'local');
-  }
+  dispatchInvalidation(subscribers.keys(), 'local');
 }
