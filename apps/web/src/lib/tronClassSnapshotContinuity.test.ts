@@ -4,6 +4,7 @@ import {
   captureTronClassSnapshotGuard,
   clearTronClassSnapshotContinuity,
   invalidateTronClassSnapshot,
+  isCurrentTronClassSnapshot,
   notifyTronClassConnectionSettled,
   publishTronClassSnapshot,
   readTronClassSnapshot,
@@ -159,6 +160,34 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
     vi.setSystemTime(now);
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
+  });
+
+  it.each([-1_000, TRONCLASS_SNAPSHOT_MAX_AGE_MS])(
+    'does not resurrect a snapshot rejected by a passive check after clock adjustment %i', offset => {
+      const value = snapshot();
+      const guard = captureTronClassSnapshotGuard(scope);
+      expect(publishTronClassSnapshot(scope, revision, value, 'all')).toBe(true);
+      vi.setSystemTime(now + offset);
+      expect(isCurrentTronClassSnapshot(scope, value)).toBe(false);
+      vi.setSystemTime(now);
+      expect(isCurrentTronClassSnapshot(scope, value)).toBe(false);
+      expect(readTronClassSnapshot(scope, connection)).toBeNull();
+      expect(guard()).toBe(true);
+    },
+  );
+
+  it('does not evict a fresh replacement or another scope during a passive check', () => {
+    const old = snapshot();
+    const replacement = snapshot({ revision: 'b'.repeat(32), fetchedAt: new Date(now + 1).toISOString() });
+    const other = { ...scope, accountId: 'account-b' };
+    publishTronClassSnapshot(scope, replacement.revision, replacement, 'all');
+    publishTronClassSnapshot(other, revision, old, 'all');
+    expect(isCurrentTronClassSnapshot(scope, old)).toBe(false);
+    expect(isCurrentTronClassSnapshot(scope, replacement)).toBe(true);
+    vi.setSystemTime(now - 1_000);
+    expect(isCurrentTronClassSnapshot(scope, replacement)).toBe(false);
+    vi.setSystemTime(now);
+    expect(isCurrentTronClassSnapshot(other, old)).toBe(true);
   });
 
   it('allows a freshly validated response after discarding a cache entry from before a clock rollback', () => {

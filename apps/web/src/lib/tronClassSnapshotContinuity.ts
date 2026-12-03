@@ -254,8 +254,14 @@ export function isCurrentTronClassSnapshot(
   if (typeof window === 'undefined') return false;
   const key = scopeKey(scope);
   const entry = key ? snapshots.get(key) : undefined;
-  return !!entry && fresh(entry, Date.now()) &&
-    entry.snapshot.revision === snapshot.revision &&
+  if (!key || !entry) return false;
+  if (!fresh(entry, Date.now())) {
+    // Once observed stale, an entry must not become readable again after a
+    // clock adjustment. Do not retire an active request or a fresh replacement.
+    snapshots.delete(key);
+    return false;
+  }
+  return entry.snapshot.revision === snapshot.revision &&
     entry.snapshot.fetchedAt === snapshot.fetchedAt;
 }
 
