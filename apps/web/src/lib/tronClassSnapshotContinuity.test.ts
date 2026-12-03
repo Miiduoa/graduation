@@ -302,6 +302,47 @@ describe('TronClass display snapshot continuity', () => {
     }
   });
 
+  it.each(['local', 'logout', 'owner'] as const)(
+    'does not deliver an old %s invalidation to a newly mounted view',
+    mode => {
+      vi.stubGlobal('BroadcastChannel', undefined);
+      const target = { ...scope, context: 'target-context' };
+      const dispatchScope = mode === 'owner' ? target : scope;
+      const laterScope = mode === 'local' ? dispatchScope : { ...scope, context: 'later-context' };
+      const newcomer = vi.fn();
+      const removed = vi.fn();
+      const remaining = vi.fn();
+      let stopNew = () => {};
+      let stopRemoved = () => {};
+      const first = vi.fn(() => {
+        stopRemoved();
+        stopNew = subscribeTronClassSnapshotInvalidation({ ...laterScope }, newcomer);
+      });
+      const stopFirst = subscribeTronClassSnapshotInvalidation({ ...dispatchScope }, first);
+      stopRemoved = subscribeTronClassSnapshotInvalidation({ ...laterScope }, removed);
+      const stopRemaining = subscribeTronClassSnapshotInvalidation({ ...laterScope }, remaining);
+      try {
+        publishTronClassSnapshot(dispatchScope, revision, snapshot(), 'all');
+        publishTronClassSnapshot(laterScope, revision, snapshot(), 'all');
+        const oldGuard = captureTronClassSnapshotGuard(laterScope);
+        if (mode === 'logout') clearTronClassSnapshotContinuity();
+        else if (mode === 'owner') notifyTronClassConnectionSettled(scope);
+        else invalidateTronClassSnapshot(scope);
+        expect(first).toHaveBeenCalledExactlyOnceWith(mode === 'owner' ? 'remote' : 'local');
+        expect(removed).not.toHaveBeenCalled();
+        expect(remaining).toHaveBeenCalledTimes(1);
+        expect(newcomer).not.toHaveBeenCalled();
+        expect(oldGuard()).toBe(false);
+        expect(readTronClassSnapshot(laterScope, connection)).toBeNull();
+      } finally {
+        stopFirst();
+        stopRemoved();
+        stopRemaining();
+        stopNew();
+      }
+    },
+  );
+
   it('sends only invalidation hints across tabs, scopes them to the owner, and closes unused channels', () => {
     const peers: TestChannel[] = [];
     class TestChannel {
