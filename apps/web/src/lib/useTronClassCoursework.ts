@@ -164,10 +164,29 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         (error instanceof TronClassRequestError && (error.status === 401 || error.status === 403))) {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
+      } else if (read && connection && expired(connection)) {
+        // A delayed network failure can arrive before the expiry timer runs.
+        invalidateTronClassSnapshot(snapshotScope);
+        rejectedRevision.current = connection.revision;
+        publish({ ...initialView, phase: 'disconnected', reconnect: true,
+          message: '校方連接已到期，請重新連接玩課雲。' });
       } else {
+        // Recheck the shared cache at failure time: another page may have
+        // invalidated it, or its display lifetime may have elapsed in flight.
+        let fallback: TronClassSnapshot | null = null;
+        if (read && connection && verifiedSnapshot) {
+          const remembered = readTronClassSnapshot(snapshotScope, connection);
+          if (remembered) {
+            try {
+              fallback = checkedSnapshot(remembered);
+            } catch {
+              invalidateTronClassSnapshot(snapshotScope);
+            }
+          }
+        }
         publish({ ...initialView, phase: read && connection?.connected ? 'ready' : 'error',
-          connection: read ? connection : null, snapshot: read ? verifiedSnapshot : null,
-          message: `${tronClassErrorMessage(error)}${read && verifiedSnapshot ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
+          connection: read ? connection : null, snapshot: fallback,
+          message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }
     } finally {
       if (request.current === controller) request.current = null;
