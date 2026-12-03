@@ -2333,6 +2333,24 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     <small>門牌及樓層依校方公開資料整理，非完整教室清單；請核對最新公告。未查證室內座標、入口、開放時段或通行路線。</small>
                   </div>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-renyuan' && (
+                  <div className={styles.officialFloors}>
+                    <strong>任垣樓 · 校方公開門牌參考</strong>
+                    <p>208 室：推廣教育處。</p>
+                    <a href="https://dpcd.pu.edu.tw/p/412-1047-2298.php" target="_blank" rel="noopener noreferrer">
+                      查看推廣教育處公布地址
+                    </a>
+                    <p>218 室：社會科學院。</p>
+                    <a href="https://huso.pu.edu.tw/app/index.php" target="_blank" rel="noopener noreferrer">
+                      查看社會科學院公布地址
+                    </a>
+                    <p>546 室：社會工作與兒童少年福利學系。</p>
+                    <a href="https://swcw.pu.edu.tw/index.php" target="_blank" rel="noopener noreferrer">
+                      查看社工系公布地址
+                    </a>
+                    <small>依校方公開地址整理，非完整門牌清單；樓層未核實，請以最新公告為準。未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-gelun' && (
                   <div className={styles.officialFloors}>
                     <strong>格倫樓 · 校方公開門牌參考</strong>

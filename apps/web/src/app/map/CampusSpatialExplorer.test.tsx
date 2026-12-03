@@ -8039,6 +8039,40 @@ it.each([
   expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Renyuan room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const renyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...renyuan, name: '任垣樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...renyuan, lat: renyuan.lat + 0.004 } : renyuan;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('任垣樓 · 校方公開門牌參考'))).toBe(visible);
+  for (const label of ['208 室：推廣教育處。', '218 室：社會科學院。', '546 室：社會工作與兒童少年福利學系。']) {
+    expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  }
+  for (const [name, href] of [
+    ['查看推廣教育處公布地址', 'https://dpcd.pu.edu.tw/p/412-1047-2298.php'],
+    ['查看社會科學院公布地址', 'https://huso.pu.edu.tw/app/index.php'],
+    ['查看社工系公布地址', 'https://swcw.pu.edu.tw/index.php'],
+  ]) {
+    const link = dialog.queryByRole('link', { name });
+    expect(Boolean(link)).toBe(visible);
+    if (visible) {
+      expect(link?.getAttribute('href')).toBe(href);
+      expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+  }
+  if (visible) expect(dialog.getByText(/樓層未核實，請以最新公告為準/)).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('withdraws filtered-out Providence volumes and counts only buildings in the current map', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
