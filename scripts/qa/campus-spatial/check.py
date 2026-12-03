@@ -1212,6 +1212,17 @@ async def composed_reference_scene(page, _requests, _resources):
     assert len(buildings) == len({b["poiId"] for b in buildings}) == 17
     assert sum(len(b["outline"]) for b in buildings) == 155
 
+    async def return_to_scene():
+        # The dated-data controls can scroll the canvas out of the modal.
+        # Updating geometry while offscreen may intentionally defer WebGL
+        # creation. Scroll the persistent scene wrapper, not a missing canvas,
+        # and require automatic recovery before inspecting any rendered pixels.
+        await page.locator(SCENE).scroll_into_view_if_needed()
+        await ready(page)
+        await page.locator(CANVAS).scroll_into_view_if_needed()
+        await assert_idle_renderer(page)
+        await assert_webgl(page)
+
     async def unavailable(route):
         seen["live"] += 1
         await route.fulfill(status=503, headers={"Retry-After": "60"},
@@ -1235,8 +1246,7 @@ async def composed_reference_scene(page, _requests, _resources):
     navigation = await assert_navigation(page)
     for _ in range(3):
         await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     before = await canvas_fingerprint(page)
     await opt_in.click()
     await expect(dialog.get_by_text("17 棟歷史建築外框參考", exact=True)).to_be_visible()
@@ -1246,8 +1256,7 @@ async def composed_reference_scene(page, _requests, _resources):
         "href", "https://www.openstreetmap.org/copyright")
     await expect(dialog.get_by_role("link", name="ODbL 1.0 圖資授權", exact=True)).to_have_attribute(
         "href", "https://opendatacommons.org/licenses/odbl/1-0/")
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     assert await canvas_fingerprint(page) != before, "Composed reference did not change WebGL pixels"
     await page.screenshot(path=str(OUT / "composed-reference-17-390.png"))
     for batch in fixtures.values():
@@ -1267,8 +1276,7 @@ async def composed_reference_scene(page, _requests, _resources):
     await selector_for(page).select_option("pu-zhishan")
     await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_attribute(
         "href", "https://www.openstreetmap.org/way/255784219")
-    await page.locator(CANVAS).scroll_into_view_if_needed()
-    await assert_idle_renderer(page)
+    await return_to_scene()
     await page.screenshot(path=str(OUT / "composed-reference-11-390.png"))
     await page.clock.set_fixed_time(datetime(2026, 12, 10, tzinfo=timezone.utc))
     await page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -1277,6 +1285,7 @@ async def composed_reference_scene(page, _requests, _resources):
     await selector_for(page).select_option(LIBRARY["id"])
     assert await assert_navigation(page) == navigation
     await assert_layout(page)
+    await return_to_scene()
     assert seen == {"live": 1, **{key: 1 for key in fixtures}}, seen
     return {"requests": seen, "candidateOutlines": 17, "vertices": 155,
             "sourceAndDateChecks": 17, "expiryCounts": [17, 11, 0],
