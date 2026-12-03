@@ -1155,6 +1155,135 @@ async def east_reference_switch_and_expiry(page, _requests, _resources):
             "canvasChangedOnOptIn": True, "webgl": await assert_webgl(page)}
 
 
+def remaining_reference_fixture():
+    """Reconstruct the eight audited December 3 ways from the original exports."""
+    data = json.loads((ROOT / "apps/web/src/app/map/fixtures/providence-remaining-osm-reference-20261203.json").read_text(encoding="utf-8"))
+    assert data["observedDate"] == "2026-12-03"
+    identities = {
+        255784219: ("pu-zhishan", "至善樓"),
+        665651135: ("pu-chapel", "主顧聖母堂"),
+        255784429: ("pu-monastery", "修院"),
+        255784235: ("pu-jingyuan", "靜園餐廳"),
+        255784490: ("pu-yiyuan", "宜園餐廳"),
+        255784179: ("pu-sigao", "思高學苑"),
+        255784165: ("pu-gym", "若望保祿二世體育館"),
+        255784072: ("pu-pool", "溫水游泳池"),
+    }
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    ways = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
+    buildings = []
+    for source in data["sources"]:
+        way = ways[source["wayId"]]
+        poi_id, name = identities[way["id"]]
+        ring = way["nodes"]
+        assert source["poiId"] == poi_id
+        assert ring[0] == ring[-1] and len(set(ring[:-1])) == len(ring) - 1
+        assert len(ring) - 1 == source["vertexCount"]
+        assert way["tags"]["name"] == {"pu-yiyuan": "宜園", "pu-pool": "游泳池"}.get(poi_id, name)
+        assert "height" not in way["tags"]
+        assert way["version"] == source["version"] and way["timestamp"] == source["editedAt"]
+        buildings.append({
+            "poiId": poi_id, "name": name,
+            "sourceUrl": f"https://www.openstreetmap.org/way/{way['id']}",
+            "outline": [[nodes[n]["lon"], nodes[n]["lat"]] for n in ring[:-1]],
+            "heightMeters": 12, "heightBasis": "illustrative",
+            "osmVersion": way["version"], "osmEditedAt": way["timestamp"],
+        })
+    assert len(buildings) == len({b["poiId"] for b in buildings}) == 8
+    assert sum(len(b["outline"]) for b in buildings) == 58
+    return {
+        **dated_reference_fixture(),
+        "observedDate": "2026-12-03", "expiresAt": "2026-12-10T00:00:00.000Z",
+        "buildings": buildings,
+    }
+
+
+async def composed_reference_scene(page, _requests, _resources):
+    """Exercise all three dated batches together in the production WebGL component."""
+    await page.clock.set_fixed_time(datetime(2026, 12, 4, tzinfo=timezone.utc))
+    await page.emulate_media(reduced_motion="reduce")
+    fixtures = {
+        "providence-footprint-reference": dated_reference_fixture(),
+        "providence-east-teaching-reference": east_reference_fixture(),
+        "providence-remaining-reference": remaining_reference_fixture(),
+    }
+    seen = {"live": 0, **{key: 0 for key in fixtures}}
+    buildings = [b for batch in fixtures.values() for b in batch["buildings"]]
+    assert len(buildings) == len({b["poiId"] for b in buildings}) == 17
+    assert sum(len(b["outline"]) for b in buildings) == 155
+
+    async def unavailable(route):
+        seen["live"] += 1
+        await route.fulfill(status=503, headers={"Retry-After": "60"},
+                            content_type="application/json", body='{"error":"unavailable"}')
+
+    async def reference(route):
+        key = urlparse(route.request.url).path.rsplit("/", 1)[-1]
+        seen[key] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixtures[key], ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", unavailable)
+    for key in fixtures:
+        await page.route(f"**/api/public/{key}", reference)
+    await open_explorer(page)
+    await selector_for(page).select_option(LIBRARY["id"])
+    dialog = dialog_for(page)
+    opt_in = dialog.get_by_role("button", name="查看全部可用歷史建築外框", exact=True)
+    await expect(opt_in).to_be_visible()
+    assert seen == {"live": 1, **{key: 0 for key in fixtures}}, seen
+    navigation = await assert_navigation(page)
+    for _ in range(3):
+        await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    before = await canvas_fingerprint(page)
+    await opt_in.click()
+    await expect(dialog.get_by_text("17 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_text("資料日期：2026-12-01、2026-12-03", exact=False)).to_be_visible()
+    await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
+        "href", "https://www.openstreetmap.org/copyright")
+    await expect(dialog.get_by_role("link", name="ODbL 1.0 圖資授權", exact=True)).to_have_attribute(
+        "href", "https://opendatacommons.org/licenses/odbl/1-0/")
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    assert await canvas_fingerprint(page) != before, "Composed reference did not change WebGL pixels"
+    await page.screenshot(path=str(OUT / "composed-reference-17-390.png"))
+    for batch in fixtures.values():
+        for building in batch["buildings"]:
+            await selector_for(page).select_option(building["poiId"])
+            link = dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)
+            await expect(link).to_have_attribute("href", building["sourceUrl"])
+            await expect(dialog.get_by_text(f"畫面使用 {batch['observedDate']} 的歷史外框", exact=False)).to_be_visible()
+    await selector_for(page).select_option(LIBRARY["id"])
+    assert await assert_navigation(page) == navigation
+    await assert_layout(page)
+    await page.clock.set_fixed_time(datetime(2026, 12, 8, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_text("11 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    assert await assert_navigation(page) == navigation
+    await selector_for(page).select_option("pu-zhishan")
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_attribute(
+        "href", "https://www.openstreetmap.org/way/255784219")
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    await page.screenshot(path=str(OUT / "composed-reference-11-390.png"))
+    await page.clock.set_fixed_time(datetime(2026, 12, 10, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_text("11 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    await selector_for(page).select_option(LIBRARY["id"])
+    assert await assert_navigation(page) == navigation
+    await assert_layout(page)
+    assert seen == {"live": 1, **{key: 1 for key in fixtures}}, seen
+    return {"requests": seen, "candidateOutlines": 17, "vertices": 155,
+            "sourceAndDateChecks": 17, "expiryCounts": [17, 11, 0],
+            "canvasChangedOnOptIn": True, "navigationUnchanged": True,
+            "webgl": await assert_webgl(page)}
+
+
 def observed_building_fixture():
     """Reconstruct API-shaped geometry from the dated ODbL reference exports.
 
@@ -1586,6 +1715,7 @@ async def main():
                     ("sourced-building-volumes", {"width": 390, "height": 844}, sourced_building_volumes),
                     ("dated-reference-opt-in", {"width": 390, "height": 844}, dated_reference_opt_in),
                     ("east-reference-switch-expiry-390", {"width": 390, "height": 844}, east_reference_switch_and_expiry),
+                    ("composed-reference-17-390", {"width": 390, "height": 844}, composed_reference_scene),
                     ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
                     ("partial-osm-warning-390", {"width": 390, "height": 844}, partial_osm_warning),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
