@@ -168,7 +168,9 @@ it('keeps the campus-scoped full-page route inside the standalone assistant', ()
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(trigger);
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  const link = within(screen.getByRole('dialog', { name: '校園助理' })).getByRole('link', { name: '助理工作區' });
+  const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
+  expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
+  const link = panel.getByRole('link', { name: '助理工作區' });
   const destination = new URL(link.getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/ai-assistant');
   expect(destination.searchParams.get('campus')).toBe('pu');
