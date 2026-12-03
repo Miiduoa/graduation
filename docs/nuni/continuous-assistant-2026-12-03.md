@@ -1,8 +1,14 @@
 # nuni：讓任務持續進行的助理體驗
 
-日期：2026-12-03（台灣時間）  
-程式基線：[`5d3f3c726d8c81b6d00ba80bb0fe0d799e89f0ac`](https://github.com/Miiduoa/graduation/commit/5d3f3c726d8c81b6d00ba80bb0fe0d799e89f0ac)  
-狀態：本分支的產品決策與實作範圍；驗證、合併與發布結果另行記錄。
+- 日期：2026-12-03（台灣時間）。
+- 設計比較基線：main [`5d3f3c726d8c81b6d00ba80bb0fe0d799e89f0ac`](https://github.com/Miiduoa/graduation/commit/5d3f3c726d8c81b6d00ba80bb0fe0d799e89f0ac)。
+- 整合基線：[PR #939](https://github.com/Miiduoa/graduation/pull/939) 的 [`4fa28a530dd88dd7f0eccf8eac6a25f6d0879c97`](https://github.com/Miiduoa/graduation/commit/4fa28a530dd88dd7f0eccf8eac6a25f6d0879c97)。
+- 對應的 GitHub 程式版本：[`2608afb8dc34cbff6ebe4ab8a17d253873a35c48`](https://github.com/Miiduoa/graduation/commit/2608afb8dc34cbff6ebe4ab8a17d253873a35c48)。
+- 本機驗證候選：`99266f3f1e194c001d5d6904ca9ed5832c39f55d`；與 GitHub 程式版本的 tree 同為 `5d6ff3494521b991baa25b24ce76840fe484e1ae`，檔案內容完全相同。
+- 狀態：本機整合驗證完成；GitHub CI、指定 App 審查及正式發布須分別核對，目前未合併或發布。
+
+本輪接在 #939 原本的課務與行事曆整合之後，保留既有歷史並以正常 fast-forward 更新同一 PR。
+本文件的「本輪」指持續工作區與首頁流程的增量，並不把整份 PR 先前的功能列為本輪新增。
 
 ## 1. 要解決的使用問題
 
@@ -80,6 +86,7 @@
 - `AssistantWorkspaceProvider` 維持同一個 portal 容器與已掛載引擎；切換呈現不改變對話的帳號／校園範圍。
 - 頁面高度依實際外框位置調整，保留通知、大字與窄畫面的空間。
 - 明確帶有 `courseId` 或 `groupId` 的連結仍交給既有範圍限定的讀取介面。
+- 保留 #939 的首次選校承接：相同身分只接續尚未送出的草稿及工作情境，重新建立校園範圍內的引擎；不帶入舊回覆、同意或仍在執行的回呼。
 
 ### 首頁整理
 
@@ -95,6 +102,8 @@
 - 完整工作區的輸入區配合對話內容停靠，長問題、結果與確認卡仍可閱讀。
 - 「回到最新回覆」跟隨當前呈現的真實捲動位置，保留讀舊訊息及編輯安排的焦點。
 - 工作情境、資料使用設定與雲端同意仍可查看與操作，沒有變更授權或預設同意。
+- 窄容器與放大字體時，輸入欄占滿一列，語音與送出移至下一列；輸入欄高度同時跟隨文字及寬度變化。
+- 剩餘閱讀高度不足時，輸入區回到正常文件流，避免蓋住回覆或待確認安排。
 
 ### 關鍵程式位置
 
@@ -126,22 +135,39 @@
 | --- | --- |
 | [#947](https://github.com/Miiduoa/graduation/pull/947) | Agent-first 設計提案；可對照整體方向，本分支實作持續工作區的具體體驗 |
 | [#948](https://github.com/Miiduoa/graduation/pull/948) | AssistantTool plan／execute／verify 型別；不等於執行後端已完成或本分支已採用 |
-| [#949](https://github.com/Miiduoa/graduation/pull/949) | Canonical TodaySnapshot 與首頁資料讀取整併；本分支不修改 `app/page.tsx` 或採用其資料層 |
-| [#950](https://github.com/Miiduoa/graduation/pull/950) | Web 外框入口收斂；本分支不修改 `AppHeader.tsx` 的入口分工 |
+| [#949](https://github.com/Miiduoa/graduation/pull/949) | Canonical TodaySnapshot 與首頁資料讀取整併；本輪工作區增量不修改 `app/page.tsx` 或採用該 PR 的資料層 |
+| [#950](https://github.com/Miiduoa/graduation/pull/950) | Web 外框入口收斂；本輪持續工作區增量不修改 `AppHeader.tsx` 的入口分工 |
 
 這些連結是查核時的並行 PR，不表示已合併、已驗收或已部署。
 既有 Provider 是對話擁有者，本分支沒有建立另一個未接線的 `AssistantShell`。
 合併時仍需重新核對最新 main、重疊檔案與各 PR 的確切版本。
 
+本輪另查得 #949 在 [`baeefade9a5c915764566854cc15642b080caefe`](https://github.com/Miiduoa/graduation/blob/baeefade9a5c915764566854cc15642b080caefe/apps/web/src/lib/useTodaySnapshot.ts) 的 `commit()` 使用 `patch.data ?? prevRow?.data`。
+這會讓同一 `ownerKey` 下撤銷授權或收到 `SESSION_CHANGED` 錯誤時，明確傳入的 `data: undefined` 退回舊資料，與應清除私人快照的處理不一致。
+真正切換 `ownerKey` 另有資料隔離；此發現不代表已證明跨帳號洩漏。
+此風險已登錄專案控制台，沒有將該分支的資料層併入本輪；不宣稱已修復 #949。
+
 ## 6. 驗證與發布紀錄
 
-待本分支整合負責者補上最終版本與實際結果：
+| 檢查 | 本機結果 |
+| --- | --- |
+| Web 相關回歸 | 19 個測試檔、528 個測試全部通過；包含 Provider、草稿安全、首頁、TronClass 共用資料、行事曆與主工作區捲動 |
+| 完整 Web TypeScript | `tsc -p tsconfig.json --noEmit --incremental false` 通過，包含測試檔 |
+| 正式建置 | `next build` 通過；15／15 靜態頁產生完成 |
+| 變更 TS／TSX 的 ESLint | 0 個錯誤；`AssistantWorkspacePage` 原有 effect 設定狀態警告 1 個 |
+| 真實產品元件／CSS 的瀏覽器驗證 | 20 個情境、161 個流程檢查通過；381 個來源檔雜湊在執行前後一致 |
+| 視覺檢查 | 桌面、390px、320px、深色、200% 字體、短視窗與減少動態；另外檢視大字輸入及確認操作的實際截圖 |
+| 版本與基本完整性 | `git diff --check` 通過；既有歷史保留，未修改套件鎖檔、合併規則或部署設定 |
 
-- 最終 commit／PR：待填。
-- 元件、互動與型別檢查：待填實際執行指令與結果。
-- 真實元件瀏覽器驗證：待填畫面尺寸、深色／大字／減少動態、草稿接續與任務確認結果。
-- CI、獨立審查與合併狀態：待填，只採用對應版本的證據。
-- 正式發布：待填；本文件沒有宣稱已發布至 nuni.tw。
+瀏覽器情境驗證同一組 panel／textarea DOM 在主工作區與服務頁之間移動、草稿與雲端同意接續、沒有第二次提問、帳號／校園切換隔離及返回原服務。
+兩個新增的完整工作區確認情境在桌面及 320px／200% 字體中，以真實點擊確認按鈕，檢查一次合成寫入、可核對回條、持久化追蹤證據，再返回 Today 顯示已安排；再次開啟助理不重做寫入。
+所有身分、校園紀錄、模型回覆與網路傳輸均使用明確標示的合成 fixture；產品元件、樣式、瀏覽器儲存、Web Locks 及任務恢復邏輯使用實際程式。
 
-測試 fixture 使用的身分、資料與回覆需明確標示為合成資料。
-本分支介面與測試不能替代真實 Google／校方登入、TronClass 私人資料、模型品質、遠端寫入或實體手機的驗收。
+本機使用 Node **24.22.3** 與現有鎖定套件，React／React DOM **19.1.0**、Next **16.4.5**；專案指定 Node **22.23.5** 的結果仍須以對應 head 的 CI 判定。
+建置保留 6 個既有 Edge instrumentation 引用 Node API 的警告；成功建置不代表這些警告已處理。
+
+可重跑的指令、版本綁定、檢查結果與代表畫面見 [本輪證據](../evidence/continuous-assistant-20261203/README.md)；整合後的程式增量見 [4fa28a53 → 2608afb8](https://github.com/Miiduoa/graduation/compare/4fa28a530dd88dd7f0eccf8eac6a25f6d0879c97...2608afb8dc34cbff6ebe4ab8a17d253873a35c48)。
+
+GitHub CI、CodeQL、適用原生驗證及指定 App 的「審查通過」不能沿用舊提交；以 [PR #939](https://github.com/Miiduoa/graduation/pull/939) 最新 head 的紀錄為準。
+本輪沒有修改 ruleset 26004626 或指定審查 App 5504170，也沒有合併或部署到 nuni.tw。
+本機驗證不能替代真實 Google／校方登入、TronClass 私人資料、模型品質、遠端寫入、跨裝置接續、Safari 或實體手機的驗收。

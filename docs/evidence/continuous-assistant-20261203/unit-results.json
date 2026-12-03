@@ -1,0 +1,2234 @@
+{
+  "testedCodeCommit": "99266f3f1e194c001d5d6904ca9ed5832c39f55d",
+  "files": 19,
+  "passedTests": 528,
+  "failedTests": 0,
+  "results": [
+    {
+      "file": "apps/web/src/app/page.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "connects home coursework only to the confirmed platform account and selected campus",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the campus boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the selection-loading boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the catalog-loading boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the session-loading boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the session-error boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "removes platform coursework immediately at the logout boundary without falling back to Firebase",
+          "status": "passed"
+        },
+        {
+          "title": "qualifies Firebase coursework emptiness when the school source is unavailable because of session-error",
+          "status": "passed"
+        },
+        {
+          "title": "qualifies Firebase coursework emptiness when the school source is unavailable because of catalog-loading",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Firebase tasks and published feedback available alongside the nuni entry",
+          "status": "passed"
+        },
+        {
+          "title": "shows a lost connection on Today while keeping the already loaded assignment available",
+          "status": "passed"
+        },
+        {
+          "title": "does not report an empty course list as success after a failed load",
+          "status": "passed"
+        },
+        {
+          "title": "uses the Nuni account for home and links directly to pending work",
+          "status": "passed"
+        },
+        {
+          "title": "uses the same identity lookup copy as the account page when the lookup fails",
+          "status": "passed"
+        },
+        {
+          "title": "keeps teaching courses on today and no longer lists studying courses as a grid",
+          "status": "passed"
+        },
+        {
+          "title": "does not tell a teacher they have no homework and opens the teacher course workspace",
+          "status": "passed"
+        },
+        {
+          "title": "uses a confirmed platform operator context and drops its prepared task when that context ends",
+          "status": "passed"
+        },
+        {
+          "title": "uses confirmed staff school membership for work examples and clears them when membership is unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "uses confirmed department school membership for work examples and clears them when membership is unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "uses confirmed school school membership for work examples and clears them when membership is unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "hides all previous Nuni data immediately during session revalidation and ignores a previous context response",
+          "status": "passed"
+        },
+        {
+          "title": "removes a loaded overview when refreshing discovers revoked access",
+          "status": "passed"
+        },
+        {
+          "title": "keeps confirmed work visible while the same account refreshes in the background",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the session error visible when the course session is unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "lets a guest browse before signing in and never loads personal courses",
+          "status": "passed"
+        },
+        {
+          "title": "keeps all-campuses navigation out of the private personal-storage namespace",
+          "status": "passed"
+        },
+        {
+          "title": "does not treat imported grades records from pu as the current campus timetable",
+          "status": "passed"
+        },
+        {
+          "title": "does not treat imported events records from pu as the current campus timetable",
+          "status": "passed"
+        },
+        {
+          "title": "does not treat imported timetable records from nthu as the current campus timetable",
+          "status": "passed"
+        },
+        {
+          "title": "revalidates an expired course session before retrying with the new account context",
+          "status": "passed"
+        },
+        {
+          "title": "looks up the school role from the selected school instead of always using pu",
+          "status": "passed"
+        },
+        {
+          "title": "offers a starting point for confirmed empty course data without claiming there is no homework",
+          "status": "passed"
+        },
+        {
+          "title": "keeps weather, grade summaries and unrelated recommendations off today",
+          "status": "passed"
+        },
+        {
+          "title": "hydrates the signed-in home page against the server loading markup",
+          "status": "passed"
+        },
+        {
+          "title": "shows confirmed work and retry together when another source failed",
+          "status": "passed"
+        },
+        {
+          "title": "offers course joining for a verified empty nuni account",
+          "status": "passed"
+        },
+        {
+          "title": "waits for the assignment response after courses arrive before choosing an empty-state action",
+          "status": "passed"
+        },
+        {
+          "title": "keeps confirmed setup and service links focused while a complete account snapshot refreshes",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Firebase work when nuni is also signed in and hides it on Firebase account change",
+          "status": "passed"
+        },
+        {
+          "title": "retains Firebase tasks and revalidates an expired nuni session",
+          "status": "passed"
+        },
+        {
+          "title": "budgets first available work at 100ms with a 2000ms second source and two overview loads",
+          "status": "passed"
+        },
+        {
+          "title": "retries only the failed source while keeping successful work visible",
+          "status": "passed"
+        },
+        {
+          "title": "offers separate retries when both sources fail",
+          "status": "passed"
+        },
+        {
+          "title": "publishes teaching navigation before work finishes and keeps the previous work during refresh",
+          "status": "passed"
+        },
+        {
+          "title": "ignores late data and course callbacks after switching accounts",
+          "status": "passed"
+        },
+        {
+          "title": "keeps source containers and main order through delayed loads and background refresh",
+          "status": "passed"
+        },
+        {
+          "title": "deduplicates repeated todo retries for a failed source",
+          "status": "passed"
+        },
+        {
+          "title": "deduplicates repeated todo retries for a incomplete source",
+          "status": "passed"
+        },
+        {
+          "title": "does not offer error retry while course callbacks have arrived but work is pending",
+          "status": "passed"
+        },
+        {
+          "title": "waits for both sources when nuni arrives first and recalculates after refresh",
+          "status": "passed"
+        },
+        {
+          "title": "waits for both sources when school arrives first and recalculates after refresh",
+          "status": "passed"
+        },
+        {
+          "title": "places long source messages and reachable retry controls after the primary content",
+          "status": "passed"
+        },
+        {
+          "title": "recalculates a teacher home after a completed dual background refresh",
+          "status": "passed"
+        },
+        {
+          "title": "recalculates a teacher home after a completed student background refresh",
+          "status": "passed"
+        },
+        {
+          "title": "recalculates a teacher home after a completed empty background refresh",
+          "status": "passed"
+        },
+        {
+          "title": "shows refreshed assignment links when an open conversation keeps the teacher home visible",
+          "status": "passed"
+        },
+        {
+          "title": "retains previous teacher data and mode when a background source fails",
+          "status": "passed"
+        },
+        {
+          "title": "retains previous student data and mode when a background source fails",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the teacher mode until both background sources finish, including course callbacks",
+          "status": "passed"
+        },
+        {
+          "title": "clears school data after permission-denied (FirebaseError: false) without hiding the other source",
+          "status": "passed"
+        },
+        {
+          "title": "clears school data after permission-denied (FirebaseError: true) without hiding the other source",
+          "status": "passed"
+        },
+        {
+          "title": "clears school data after unauthenticated (FirebaseError: true) without hiding the other source",
+          "status": "passed"
+        },
+        {
+          "title": "clears school data after invalid-argument (FirebaseError: true) without hiding the other source",
+          "status": "passed"
+        },
+        {
+          "title": "opens the Today text input from the header and starts recording only from its explicit voice control",
+          "status": "passed"
+        },
+        {
+          "title": "focuses the Today input from the header when the browser lacks speech recognition",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the requested Today disclosure open through the first campus resolution",
+          "status": "passed"
+        },
+        {
+          "title": "respects closing the Today disclosure before its first campus is ready",
+          "status": "passed"
+        },
+        {
+          "title": "does not revive the confirmed Today draft after PU reloads as the same campus",
+          "status": "passed"
+        },
+        {
+          "title": "clears the Today disclosure after the confirmed account changes",
+          "status": "passed"
+        },
+        {
+          "title": "clears the Today disclosure after the confirmed campus changes",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the active question on screen while a late course load resolves the teacher view",
+          "status": "passed"
+        },
+        {
+          "title": "gives the homepage agent only platform tasks with original IDs when another course read is partial",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the day and its next action before the student card utility",
+          "status": "passed"
+        },
+        {
+          "title": "removes the platform agent while its session is uncertain even when school auth remains",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/AssistantWorkspace.integration.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "offers direct campus recovery without an extra open step on an empty assistant URL (unselected)",
+          "status": "passed"
+        },
+        {
+          "title": "offers direct campus recovery without an extra open step on an empty assistant URL (loading)",
+          "status": "passed"
+        },
+        {
+          "title": "offers direct campus recovery without an extra open step on an empty assistant URL (error)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the campus-scoped full-page route inside the standalone assistant",
+          "status": "passed"
+        },
+        {
+          "title": "carries the real conversation, consent and draft through page navigation without repeating a request",
+          "status": "passed"
+        },
+        {
+          "title": "shares edits in both directions and keeps IME confirmation from opening or closing the workspace",
+          "status": "passed"
+        },
+        {
+          "title": "discards a late response and consent when the account changes",
+          "status": "passed"
+        },
+        {
+          "title": "clears drafts when the campus changes and shares a guest request with local service search",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the $audience home question when choosing the first school without submitting it",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the $audience home question when choosing the first school without submitting it",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a guest draft out of login URLs and storage while returning to the 'home'",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a guest draft out of login URLs and storage while returning to the 'service directory'",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a guest draft out of login URLs and storage while returning to the 'explicit assistant link'",
+          "status": "passed"
+        },
+        {
+          "title": "pauses private content during a same-session recheck, then restores history and the unsent draft",
+          "status": "passed"
+        },
+        {
+          "title": "stops an in-flight answer on revalidation and never resumes it automatically",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unconfirmed action visible across navigation without confirming or replaying it",
+          "status": "passed"
+        },
+        {
+          "title": "keeps one confirmed calendar request running when the companion expands into the main workspace",
+          "status": "passed"
+        },
+        {
+          "title": "brings an exploration into the existing conversation with its explicit task profile and no automatic request",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unsent draft until replacement is explicit and discards an outstanding entry on a school change",
+          "status": "passed"
+        },
+        {
+          "title": "opens a direct assistant question in one workspace and consumes its URL draft only once",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an explicit courseId deep link in its real scoped reader without mounting another conversation",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an explicit groupId deep link in its real scoped reader without mounting another conversation",
+          "status": "passed"
+        },
+        {
+          "title": "preserves an explicit URL question through campus error recovery before opening the real workspace",
+          "status": "passed"
+        },
+        {
+          "title": "preserves an explicit URL question through campus unselected recovery before opening the real workspace",
+          "status": "passed"
+        },
+        {
+          "title": "does not replay a pending URL question after changing the account before school recovery (campus URL rewrite: false)",
+          "status": "passed"
+        },
+        {
+          "title": "does not replay a pending URL question after changing the account before school recovery (campus URL rewrite: true)",
+          "status": "passed"
+        },
+        {
+          "title": "follows the exploration URL when no school can receive the question, then recovers the same draft after selection",
+          "status": "passed"
+        },
+        {
+          "title": "binds an already known URL owner during a paused initial render before a different account becomes ready",
+          "status": "passed"
+        },
+        {
+          "title": "allows an explicit URL question to bind to its first identity after unknown initial hydration",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/AssistantWorkspaceProvider.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "can be read outside the app provider without creating a second conversation",
+          "status": "passed"
+        },
+        {
+          "title": "loads one nonmodal workspace on demand and shares the entry draft without submitting it",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unsent 'signed-in' draft through the first campus selection, opened=true",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unsent 'signed-in' draft through the first campus selection, opened=false",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unsent 'guest' draft through the first campus selection, opened=true",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an unsent 'guest' draft through the first campus selection, opened=false",
+          "status": "passed"
+        },
+        {
+          "title": "replaces the unselected engine and rejects its late reply when the first campus is chosen",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the selected draft open when the router commits the campus aliases after the preference",
+          "status": "passed"
+        },
+        {
+          "title": "still collapses the retained first-campus draft when selection also navigates to another task",
+          "status": "passed"
+        },
+        {
+          "title": "does not carry a first-campus draft across an intervening account boundary",
+          "status": "passed"
+        },
+        {
+          "title": "does not carry a first-campus draft across an intervening error boundary",
+          "status": "passed"
+        },
+        {
+          "title": "does not carry a first-campus draft across an intervening logout boundary",
+          "status": "passed"
+        },
+        {
+          "title": "does not revive a scoped draft when switching campuses through the unselected state",
+          "status": "passed"
+        },
+        {
+          "title": "moves one mounted conversation into the main page and back while its read is running",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the page presentation during a same-owner pause and clears the old engine on account change",
+          "status": "passed"
+        },
+        {
+          "title": "removes the retained portal and engine when the page provider unmounts",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the running conversation and draft across route and filter changes",
+          "status": "passed"
+        },
+        {
+          "title": "collapses and resumes without losing the selected work context or in-flight result",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on Firebase account without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on platform account without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on session context without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on campus without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on auth error without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on platform error without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on pending logout without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on campus error without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on assistant capability without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "identity and authorization boundaries discards old drafts and replies on logout without remounting page editors",
+          "status": "passed"
+        },
+        {
+          "title": "pauses a same-identity auth refresh without discarding the draft or conversation",
+          "status": "passed"
+        },
+        {
+          "title": "pauses a same-identity platform refresh without discarding the draft or conversation",
+          "status": "passed"
+        },
+        {
+          "title": "pauses a same-identity campus refresh without discarding the draft or conversation",
+          "status": "passed"
+        },
+        {
+          "title": "discards a paused workspace when refresh confirms a different campus",
+          "status": "passed"
+        },
+        {
+          "title": "does not open or edit a workspace while identity checking is paused",
+          "status": "passed"
+        },
+        {
+          "title": "preserves a conversation when session objects refresh with the same identity values",
+          "status": "passed"
+        },
+        {
+          "title": "does not revive an old request after switching away and back to the same account",
+          "status": "passed"
+        },
+        {
+          "title": "uses Escape to collapse, but does not interrupt IME composition",
+          "status": "passed"
+        },
+        {
+          "title": "restores focus to a current page trigger when the original one has unmounted",
+          "status": "passed"
+        },
+        {
+          "title": "stops active dictation and playback on collapse while retaining the conversation",
+          "status": "passed"
+        },
+        {
+          "title": "stops voice controls when a retained conversation becomes paused",
+          "status": "passed"
+        },
+        {
+          "title": "minimizes result navigation without restoring focus to a previous page control",
+          "status": "passed"
+        },
+        {
+          "title": "opens a login return at #campus-assistant-entry without submitting",
+          "status": "passed"
+        },
+        {
+          "title": "opens a login return at #today-voice-entry without submitting",
+          "status": "passed"
+        },
+        {
+          "title": "waits for identity checking before opening a login-return fragment",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the committed Next login-return anchor #campus-assistant-entry while checking=false",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the committed Next login-return anchor #today-voice-entry while checking=false",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the committed Next login-return anchor #campus-assistant-entry while checking=true",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the committed Next login-return anchor #today-voice-entry while checking=true",
+          "status": "passed"
+        },
+        {
+          "title": "does not refocus a retained login-return workspace after a same-user refresh",
+          "status": "passed"
+        },
+        {
+          "title": "does not treat an unrelated hash change as an identity change or a new task",
+          "status": "passed"
+        },
+        {
+          "title": "keeps drafts in memory without writing localStorage or sessionStorage",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/TodayCampusEntry.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "prepares a home task in place without sending an example or the initial draft",
+          "status": "passed"
+        },
+        {
+          "title": "clears a prepared home task when its account boundary changes",
+          "status": "passed"
+        },
+        {
+          "title": "clears a prepared home task when its school boundary changes",
+          "status": "passed"
+        },
+        {
+          "title": "clears a prepared home task when its logout boundary changes",
+          "status": "passed"
+        },
+        {
+          "title": "pins the default PU lesson UI fixture to a valid Thursday without faking async timers",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Friday PU Today lesson fixture readable and correctly dated",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Saturday after midnight PU Today lesson fixture readable and correctly dated",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Sunday before midnight PU Today lesson fixture readable and correctly dated",
+          "status": "passed"
+        },
+        {
+          "title": "accepts a spoken explanation question on Today, waits for consent and sends follow-ups in the same conversation",
+          "status": "passed"
+        },
+        {
+          "title": "accepts a spoken planning question on Today, waits for consent and sends follow-ups in the same conversation",
+          "status": "passed"
+        },
+        {
+          "title": "answers saved Today data before and after consent, then clears it on account changes",
+          "status": "passed"
+        },
+        {
+          "title": "answers saved Today data before and after consent, then clears it on school changes",
+          "status": "passed"
+        },
+        {
+          "title": "queries the cloud after a missing local Today source is resubmitted with consent, without forwarding private read history",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Today school-account reads on their live school source (device source: false)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps Today school-account reads on their live school source (device source: true)",
+          "status": "passed"
+        },
+        {
+          "title": "drops an in-flight reply when the Today account changes",
+          "status": "passed"
+        },
+        {
+          "title": "drops an in-flight reply when the Today school changes",
+          "status": "passed"
+        },
+        {
+          "title": "carries a typed service search into the school assistant on Today without sending it until confirmed",
+          "status": "passed"
+        },
+        {
+          "title": "leaves signed-out visitors with local shortcuts and makes no assistant requests",
+          "status": "passed"
+        },
+        {
+          "title": "waits for the browsing campus before mounting an input or assistant and focuses once it is ready",
+          "status": "passed"
+        },
+        {
+          "title": "does not steal a new focus when the opener is removed while the assistant loads (new focus: true)",
+          "status": "passed"
+        },
+        {
+          "title": "does not steal a new focus when the opener is removed while the assistant loads (new focus: false)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the public-service picker and local question field usable when cloud free-form questions are unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "opens text without reloading after '/life' → '/', microphone allowed=false",
+          "status": "passed"
+        },
+        {
+          "title": "opens text without reloading after '/' → '/', microphone allowed=false",
+          "status": "passed"
+        },
+        {
+          "title": "opens text without reloading after '/life' → '/', microphone allowed=true",
+          "status": "passed"
+        },
+        {
+          "title": "opens text without reloading after '/library' → '/calendar', microphone allowed=false",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the visible answer and follow-up input usable without a speech engine",
+          "status": "passed"
+        },
+        {
+          "title": "closes the header panel for a same-page answer link opened in the current tab",
+          "status": "passed"
+        },
+        {
+          "title": "closes the header panel on a service click with storage blocked",
+          "status": "passed"
+        },
+        {
+          "title": "closes the header panel on a service click with storage quota",
+          "status": "passed"
+        },
+        {
+          "title": "closes the header panel on a service click with storage write exception",
+          "status": "passed"
+        },
+        {
+          "title": "closes the header panel on a service click with storage read exception",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a guest Today assistant login in the selected campus and returns to the same disclosure",
+          "status": "passed"
+        },
+        {
+          "title": "reopens the Today assistant from a login anchor without sending a question or starting the microphone",
+          "status": "passed"
+        },
+        {
+          "title": "stops a spoken reply on a new submission and ignores late speech events on a different turn",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the draft and ignores a late bootstrap after stopping a question and asking again",
+          "status": "passed"
+        },
+        {
+          "title": "stops a Today map read, preserves both drafts and ignores its late result after a new question",
+          "status": "passed"
+        },
+        {
+          "title": "stops a school query without clearing previous answers or letting the cancelled result appear",
+          "status": "passed"
+        },
+        {
+          "title": "answers a saved lesson on Today without cloud consent or an assistant request",
+          "status": "passed"
+        },
+        {
+          "title": "keeps verified platform reads reachable with cloud and Functions disabled (school user null)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps verified platform reads reachable with cloud and Functions disabled (school user school-a)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps local platform reads available when there is no school account, even if Functions are configured",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the configured school engine for a dual account when cloud V2 is disabled",
+          "status": "passed"
+        },
+        {
+          "title": "does not wait for an unused school login when a verified platform session has no Functions engine",
+          "status": "passed"
+        },
+        {
+          "title": "does not open the local platform conversation with an unresolved session error",
+          "status": "passed"
+        },
+        {
+          "title": "does not open the local platform conversation with an unresolved session logout",
+          "status": "passed"
+        },
+        {
+          "title": "aborts an old cloud answer when the feature flag changes while keeping direct reads usable",
+          "status": "passed"
+        },
+        {
+          "title": "uses the existing teacher homepage preference only for examples, without adding role authority to requests",
+          "status": "passed"
+        },
+        {
+          "title": "stops a Today map read, preserves both drafts and ignores its late result after a new question",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'click')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'Enter')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'Escape')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('different URL', 'click')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('different URL', 'Enter')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('different URL', 'Escape')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('external link', 'click')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('external link', 'Enter')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('external link', 'Escape')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same-page anchor', 'click')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same-page anchor', 'Enter')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same-page anchor', 'Escape')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'new tab')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'outside click')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'switch tab')",
+          "status": "passed"
+        },
+        {
+          "title": "matches the Today focus baseline ('same URL', 'same-page history')",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/lib/tronClassSnapshotContinuity.test.ts",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "TronClass display snapshot continuity lets another page reuse an all-course read after verifying the same session and binding",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity never exposes one session through a different scope: {\"kind\":\"platform\",\"accountId\":\"account-b\",\"context\":\"context-a\",\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity never exposes one session through a different scope: {\"kind\":\"platform\",\"accountId\":\"account-a\",\"context\":\"new-login-context\",\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity never exposes one session through a different scope: {\"kind\":\"firebase\",\"uid\":\"account-a\",\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity never exposes one session through a different scope: {\"kind\":\"platform\",\"accountId\":\"account-a\",\"context\":\"context-a\",\"schoolId\":\"nthu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity keeps delimiter-bearing identity fields separate",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity supports a verified Firebase scope without aliasing platform data",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: null",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":false,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T09:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":true,\"revision\":null,\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T09:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":true,\"revision\":\"invalid-revision\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T09:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":true,\"revision\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T09:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":true,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T08:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"pu\",\"connected\":true,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"unconfirmed\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards cached work when fresh connection evidence is unacceptable: {\"schoolId\":\"nthu\",\"connected\":true,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"account\":\"student-a\",\"userName\":\"同學\",\"expiresAt\":\"2026-12-02T09:00:00.000Z\"}",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity accepts a connected binding whose authoritative contract has no expiry",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity never substitutes a single-course response for the all-course dashboard",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity refuses a successful response from a different requested binding",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity preserves incomplete-read warnings instead of turning partial data into a completed workload",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity expires data by its source timestamp, including a snapshot already old when published",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity does not cache an outdated or implausible source timestamp: invalid-time",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity does not cache an outdated or implausible source timestamp: 2026-12-02T07:55:00.000Z",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity does not cache an outdated or implausible source timestamp: 2026-12-02T08:01:00.001Z",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity tolerates one minute of server clock skew without extending memory retention",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity discards private data after a backwards local clock adjustment even if source time remains plausible",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity allows a freshly validated response after discarding a cache entry from before a clock rollback",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity does not allow a late older response or equal-time conflicting result to overwrite newer work",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity detaches input and output records, including teacher, file and error lists",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity forgets the oldest scope after the bounded number of retained sessions",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity invalidates one session without exposing or modifying another",
+          "status": "passed"
+        },
+        {
+          "title": "TronClass display snapshot continuity does not retain private data in server rendering",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/lib/useTronClassCoursework.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":null,\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":{\"accountId\":\"\",\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":{\"accountId\":\"pa_alice\",\"context\":\"\"},\"schoolId\":\"pu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":{\"accountId\":\"pa_alice\",\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"schoolId\":null}",
+          "status": "passed"
+        },
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":{\"accountId\":\"pa_alice\",\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"schoolId\":\"nthu\"}",
+          "status": "passed"
+        },
+        {
+          "title": "stays disabled and does not read a binding or school data for {\"session\":{\"accountId\":\"pa_alice\",\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"schoolId\":\"pu\",\"paused\":true}",
+          "status": "passed"
+        },
+        {
+          "title": "verifies a remembered all-course snapshot without implicitly reading the school on mount or focus",
+          "status": "passed"
+        },
+        {
+          "title": "hides the previous snapshot on the first render across a account boundary in the same hook instance",
+          "status": "passed"
+        },
+        {
+          "title": "hides the previous snapshot on the first render across a context boundary in the same hook instance",
+          "status": "passed"
+        },
+        {
+          "title": "hides the previous snapshot on the first render across a campus boundary in the same hook instance",
+          "status": "passed"
+        },
+        {
+          "title": "hides the previous snapshot on the first render across a pause boundary in the same hook instance",
+          "status": "passed"
+        },
+        {
+          "title": "hides the previous snapshot on the first render across a logout boundary in the same hook instance",
+          "status": "passed"
+        },
+        {
+          "title": "retires an in-flight read across account away and back even with identical restored credentials",
+          "status": "passed"
+        },
+        {
+          "title": "retires an in-flight read across context away and back even with identical restored credentials",
+          "status": "passed"
+        },
+        {
+          "title": "retires an in-flight read across campus away and back even with identical restored credentials",
+          "status": "passed"
+        },
+        {
+          "title": "retires an in-flight read across pause away and back even with identical restored credentials",
+          "status": "passed"
+        },
+        {
+          "title": "retires an in-flight read across logout away and back even with identical restored credentials",
+          "status": "passed"
+        },
+        {
+          "title": "aborts an old status read and ignores a late revoked-session error after the account changes",
+          "status": "passed"
+        },
+        {
+          "title": "cannot invalidate the new account or its cached rows with a late error from the old read",
+          "status": "passed"
+        },
+        {
+          "title": "retains a current snapshot across equivalent option objects and uses the latest session-invalidated callback",
+          "status": "passed"
+        },
+        {
+          "title": "requires a new explicit read after a school-account replacement and never syncs the displaced revision",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an upstream-rejected revision disconnected through focus checks until a new binding appears",
+          "status": "passed"
+        },
+        {
+          "title": "rejects cached coursework outside the verified course scope before any rows are exposed",
+          "status": "passed"
+        },
+        {
+          "title": "rejects a live response for another binding and does not publish it to shared display memory",
+          "status": "passed"
+        },
+        {
+          "title": "aborts on unmount and ignores a saved load callback and its late response",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/app/ai-assistant/AssistantEntry.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "uses verified platform reads with cloud disabled and no Functions (school user null)",
+          "status": "passed"
+        },
+        {
+          "title": "uses verified platform reads with cloud disabled and no Functions (school user school-a)",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the configured school data engine for a dual account",
+          "status": "passed"
+        },
+        {
+          "title": "uses platform-only reads even when Functions exist but there is no school account",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the enabled cloud assistant selected for a verified platform session",
+          "status": "passed"
+        },
+        {
+          "title": "retains the school entry when no platform session exists",
+          "status": "passed"
+        },
+        {
+          "title": "waits for school identity only when that configured engine may be selected",
+          "status": "passed"
+        },
+        {
+          "title": "remounts a platform conversation boundary on a flag change",
+          "status": "passed"
+        },
+        {
+          "title": "remounts a platform conversation boundary on a session change",
+          "status": "passed"
+        },
+        {
+          "title": "remounts a platform conversation boundary on a account change",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/app/ai-assistant/LegacyAssistant.workspaceDraft.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "keeps a newer home draft when a pending public course lookup completes",
+          "status": "passed"
+        },
+        {
+          "title": "clears only the submitted public course draft when it was not edited",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/calendar/PersonalCalendar.tronclass.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "requires an explicit school read and never treats an unread school source as an empty calendar",
+          "status": "passed"
+        },
+        {
+          "title": "restores the same homework read on home after checking the calendar binding without another sync",
+          "status": "passed"
+        },
+        {
+          "title": "filters school deadlines with the selected month and day while keeping matching nuni work separate",
+          "status": "passed"
+        },
+        {
+          "title": "does not claim all deadlines are absent when the school snapshot is partial",
+          "status": "passed"
+        },
+        {
+          "title": "does not claim an empty month or day when every school deadline is unconfirmed (null)",
+          "status": "passed"
+        },
+        {
+          "title": "does not claim an empty month or day when every school deadline is unconfirmed (invalid)",
+          "status": "passed"
+        },
+        {
+          "title": "retires an expired shared snapshot before showing calendar deadlines",
+          "status": "passed"
+        },
+        {
+          "title": "aborts a pending school read and hides a late response after account changes",
+          "status": "passed"
+        },
+        {
+          "title": "aborts a pending school read and hides a late response after context changes",
+          "status": "passed"
+        },
+        {
+          "title": "aborts a pending school read and hides a late response after school changes",
+          "status": "passed"
+        },
+        {
+          "title": "aborts a pending school read and hides a late response after pause changes",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the focused personal draft while a school read completes and the source is rechecked",
+          "status": "passed"
+        },
+        {
+          "title": "clears school rows and cached data on denied access without removing independently loaded nuni rows",
+          "status": "passed"
+        },
+        {
+          "title": "does not mix a remembered binding with a newly connected school account",
+          "status": "passed"
+        },
+        {
+          "title": "does not use a Firebase identity as a substitute for the platform school source",
+          "status": "passed"
+        },
+        {
+          "title": "waits for the personal owner scope to match the current platform account",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/today/StudentToday.deadlineReminder.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "shows one reminder before the lists and opens the original work with its campus",
+          "status": "passed"
+        },
+        {
+          "title": "uses the reviewed student workspace and the original quiz anchor for a platform task",
+          "status": "passed"
+        },
+        {
+          "title": "ignores a previous platform receipt after account changes",
+          "status": "passed"
+        },
+        {
+          "title": "ignores a previous platform receipt after school changes",
+          "status": "passed"
+        },
+        {
+          "title": "ignores a previous platform receipt after refresh changes",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on unreviewed verification",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on other school verification",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on other workspace verification",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on teacher verification",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on revoked verification",
+          "status": "passed"
+        },
+        {
+          "title": "withholds the platform reminder on failed verification",
+          "status": "passed"
+        },
+        {
+          "title": "does not request workspace evidence for another account or a non-conflicting deadline",
+          "status": "passed"
+        },
+        {
+          "title": "withdraws an already verified reminder immediately when a refreshed workspace check fails",
+          "status": "passed"
+        },
+        {
+          "title": "drops other schools before ranking Firebase work and requires the timetable owner to match the school account",
+          "status": "passed"
+        },
+        {
+          "title": "stays quiet when the deadline is not during a class (todo or class priority)",
+          "status": "passed"
+        },
+        {
+          "title": "links the exact item when two work items share a title",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for signed out",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for loading",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for refreshing",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a task error",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a timetable error",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for an unconnected platform",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a withdrawing task",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for no campus in the link context",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for all campuses",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for another campus in the link context",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for another campus timetable",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for an unscoped timetable",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a past term",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a future term",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for an unknown term",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for an absent term",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a missing scope",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for a scope for another campus",
+          "status": "passed"
+        },
+        {
+          "title": "does not show the reminder for an unparseable scope",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with a made-up id",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with a different course than the link",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with no link",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with an off-site link",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with a link for another campus",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with a link without a work anchor",
+          "status": "passed"
+        },
+        {
+          "title": "does not link work with a material anchor",
+          "status": "passed"
+        },
+        {
+          "title": "withdraws the reminder when the page fails, signs out, or refreshes, and returns after recovery",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/today/StudentToday.schoolNavigation.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "selects a school on Today and hands focus to the scoped timetable setup",
+          "status": "passed"
+        },
+        {
+          "title": "keeps explicit scope on the unlinked schedule row: guest imported ntu with saved PU",
+          "status": "passed"
+        },
+        {
+          "title": "keeps explicit scope on the unlinked schedule row: platform imported ntu with saved PU",
+          "status": "passed"
+        },
+        {
+          "title": "keeps explicit scope on the unlinked schedule row: guest manual ncku with saved PU",
+          "status": "passed"
+        },
+        {
+          "title": "keeps explicit scope on the unlinked schedule row: platform manual ncku with saved PU",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the explicit school course destination on the focused schedule row",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the explicit nuni course destination on the focused schedule row",
+          "status": "passed"
+        },
+        {
+          "title": "uses the current campus when an imported course reference is invalid",
+          "status": "passed"
+        },
+        {
+          "title": "keeps each campus course and fallback isolated through NTU–NCKU–NTU navigation",
+          "status": "passed"
+        },
+        {
+          "title": "continues the ntu home journey through 加入 nuni 課程 despite a saved PU preference",
+          "status": "passed"
+        },
+        {
+          "title": "continues the ntu home journey through 查看行事曆 despite a saved PU preference",
+          "status": "passed"
+        },
+        {
+          "title": "continues the all home journey through 加入 nuni 課程 despite a saved PU preference",
+          "status": "passed"
+        },
+        {
+          "title": "continues the all home journey through 查看行事曆 despite a saved PU preference",
+          "status": "passed"
+        },
+        {
+          "title": "does not turn a pending campus into all when opening the calendar from campus=ntu",
+          "status": "passed"
+        },
+        {
+          "title": "does not turn a pending campus into all when opening the calendar from ",
+          "status": "passed"
+        },
+        {
+          "title": "scopes the first overlap and its event link on the guest homepage",
+          "status": "passed"
+        },
+        {
+          "title": "scopes the first overlap and its event link on the platform homepage",
+          "status": "passed"
+        },
+        {
+          "title": "opens the first class after an off day and drops its room on campus switch for guest",
+          "status": "passed"
+        },
+        {
+          "title": "opens the first class after an off day and drops its room on campus switch for platform",
+          "status": "passed"
+        },
+        {
+          "title": "opens the manual timetable term for a guest preparing the next teaching day",
+          "status": "passed"
+        },
+        {
+          "title": "shows both rooms for simultaneous first classes without listing later periods",
+          "status": "passed"
+        },
+        {
+          "title": "opens the scoped manual timetable to confirm a course without a weekday",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/today/StudentToday.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "keeps school coursework visible while the nuni planner loads and qualifies its empty state",
+          "status": "passed"
+        },
+        {
+          "title": "offers the school source alongside timetable setup without requiring a nuni course first",
+          "status": "passed"
+        },
+        {
+          "title": "ignores a previous visit's saved position when opening Today",
+          "status": "passed"
+        },
+        {
+          "title": "leaves restored reading positions to the router without persisting them across accounts",
+          "status": "passed"
+        },
+        {
+          "title": "shows the next class once in the timetable with a keyboard-accessible destination",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the first-screen workspace draft mounted while the day finishes loading",
+          "status": "passed"
+        },
+        {
+          "title": "keeps one task entry before the day and continues existing arrangements after it without remounting",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the task entry before the day and existing arrangements before optional suggestions without resetting drafts",
+          "status": "passed"
+        },
+        {
+          "title": "keeps class and school deadlines ahead of notifications and optional tools in reading order",
+          "status": "passed"
+        },
+        {
+          "title": "puts a verified conflict before the task entry without replacing a draft when the conflict resolves",
+          "status": "passed"
+        },
+        {
+          "title": "keeps immediate coursework before personalized suggestions and preserves the assistant draft",
+          "status": "passed"
+        },
+        {
+          "title": "marks a class in progress and expands the rest of the day without leaving Today",
+          "status": "passed"
+        },
+        {
+          "title": "labels an overnight deadline with its Taipei calendar day",
+          "status": "passed"
+        },
+        {
+          "title": "orders the unified flow as classes, due work, then unread notifications",
+          "status": "passed"
+        },
+        {
+          "title": "puts the due-work row before later classes and keeps one task with separate detail and submit links",
+          "status": "passed"
+        },
+        {
+          "title": "gives a guest one setup action and one sign-in instead of repeated locked sections",
+          "status": "passed"
+        },
+        {
+          "title": "replaces confirmed empty setup with one starting point while keeping signed-in notifications",
+          "status": "passed"
+        },
+        {
+          "title": "keeps course information when only the personal timetable needs setup",
+          "status": "passed"
+        },
+        {
+          "title": "does not turn partially loaded course data into onboarding or a claim of no assignments",
+          "status": "passed"
+        },
+        {
+          "title": "keeps read failures recoverable instead of covering them with setup",
+          "status": "passed"
+        },
+        {
+          "title": "keeps confirmed setup links and keyboard focus while the same account refreshes",
+          "status": "passed"
+        },
+        {
+          "title": "keeps public services after real coursework and updates their campus without resetting the assistant",
+          "status": "passed"
+        },
+        {
+          "title": "opens the existing week for a guest without classes on Sunday instead of restarting setup",
+          "status": "passed"
+        },
+        {
+          "title": "limits the empty-day sentence to the sources already read and offers the week button",
+          "status": "passed"
+        },
+        {
+          "title": "does not declare an empty day before the timetable is confirmed (loading)",
+          "status": "passed"
+        },
+        {
+          "title": "does not declare an empty day before the timetable is confirmed (empty)",
+          "status": "passed"
+        },
+        {
+          "title": "does not declare an empty day before the timetable is confirmed (error)",
+          "status": "passed"
+        },
+        {
+          "title": "does not declare an empty day before the timetable is confirmed (unsigned-scope)",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a known task actionable while timetable data is still loading",
+          "status": "passed"
+        },
+        {
+          "title": "does not declare there are no assignments when the course platform is unconnected",
+          "status": "passed"
+        },
+        {
+          "title": "shows upcoming work due after 24 hours as the next assignment, not due today",
+          "status": "passed"
+        },
+        {
+          "title": "puts the earliest overdue item at the top of the work list with its deadline",
+          "status": "passed"
+        },
+        {
+          "title": "says today classes are done after the last period",
+          "status": "passed"
+        },
+        {
+          "title": "keeps other blocks when the timetable cannot be read",
+          "status": "passed"
+        },
+        {
+          "title": "does not pretend LMS is empty when it is not connected",
+          "status": "passed"
+        },
+        {
+          "title": "shows skeleton bones instead of a spinner",
+          "status": "passed"
+        },
+        {
+          "title": "opens the remaining tasks in place and keeps each original course destination",
+          "status": "passed"
+        },
+        {
+          "title": "shows undated work and uses the platform task anchor on the focused task row",
+          "status": "passed"
+        },
+        {
+          "title": "renders even when session storage is blocked by the browser",
+          "status": "passed"
+        },
+        {
+          "title": "updates a changed task payload without waiting for its identifier to change",
+          "status": "passed"
+        },
+        {
+          "title": "updates the current class room and destination when the class identifier stays unchanged",
+          "status": "passed"
+        },
+        {
+          "title": "keeps classroom navigation separate from course work and uses the timetable school in the unified schedule",
+          "status": "passed"
+        },
+        {
+          "title": "does not infer a map school from a timetable URL or account (undefined)",
+          "status": "passed"
+        },
+        {
+          "title": "does not infer a map school from a timetable URL or account (null)",
+          "status": "passed"
+        },
+        {
+          "title": "does not infer a map school from a timetable URL or account (personal)",
+          "status": "passed"
+        },
+        {
+          "title": "does not infer a map school from a timetable URL or account (all)",
+          "status": "passed"
+        },
+        {
+          "title": "does not offer a classroom destination for a blank room or unconfirmed timetable",
+          "status": "passed"
+        },
+        {
+          "title": "drops the previous action immediately on sign-out and on a different account or school scope",
+          "status": "passed"
+        },
+        {
+          "title": "replaces the focused task immediately when the open work changes in the same scope",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an imminent lesson first when there is also a deadline today",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the selected due-soon task visible ahead of older overdue work",
+          "status": "passed"
+        },
+        {
+          "title": "keeps one welcome area without duplicate login copy when the guest campus changes",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the calendar reachable from pending coursework",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the calendar reachable from empty coursework",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the calendar reachable from error coursework",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a guest timetable error recoverable without suggesting it has never been created",
+          "status": "passed"
+        },
+        {
+          "title": "shows the actual start day of a makeup class still running after midnight",
+          "status": "passed"
+        },
+        {
+          "title": "withholds free-day and all-done summaries while the weekly timetable has unplaced courses",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/today/TodaySchoolCoursework.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "checks only the platform binding before an explicit read, then keeps submission states and source links distinct",
+          "status": "passed"
+        },
+        {
+          "title": "restores the same dated overview after focus verification without another school sync",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a dated overview on transient sync failure and retires it when access is denied",
+          "status": "passed"
+        },
+        {
+          "title": "does not roll a confirmed submitted state back when a later read carries an older snapshot",
+          "status": "passed"
+        },
+        {
+          "title": "keeps upcoming work visible before five past deadlines and preserves unknown and submitted states",
+          "status": "passed"
+        },
+        {
+          "title": "does not claim no pending work when every confirmed unsubmitted item has passed its deadline",
+          "status": "passed"
+        },
+        {
+          "title": "moves a deadline that passes while the page is open without rereading or changing the school submission state",
+          "status": "passed"
+        },
+        {
+          "title": "does not call coursework sync for a disconnected binding or an unavailable campus",
+          "status": "passed"
+        },
+        {
+          "title": "requires another explicit read when status discovers a different school account",
+          "status": "passed"
+        },
+        {
+          "title": "rejects a snapshot from a different binding revision without showing its private rows",
+          "status": "passed"
+        },
+        {
+          "title": "aborts the read and rejects its late result after a account boundary",
+          "status": "passed"
+        },
+        {
+          "title": "aborts the read and rejects its late result after a context boundary",
+          "status": "passed"
+        },
+        {
+          "title": "aborts the read and rejects its late result after a campus boundary",
+          "status": "passed"
+        },
+        {
+          "title": "aborts the read and rejects its late result after a pause boundary",
+          "status": "passed"
+        },
+        {
+          "title": "aborts the read and rejects its late result after a logout boundary",
+          "status": "passed"
+        },
+        {
+          "title": "cannot revive the first read after switching account away and back",
+          "status": "passed"
+        },
+        {
+          "title": "cannot revive the first read after switching campus away and back",
+          "status": "passed"
+        },
+        {
+          "title": "deduplicates an explicit read and clears data before rechecking the binding on focus",
+          "status": "passed"
+        },
+        {
+          "title": "keeps rejected school cookies disconnected even when local binding status has not expired",
+          "status": "passed"
+        },
+        {
+          "title": "labels errors with partial:true as incomplete instead of claiming there is no homework",
+          "status": "passed"
+        },
+        {
+          "title": "labels errors with partial:false as incomplete instead of claiming there is no homework",
+          "status": "passed"
+        },
+        {
+          "title": "clears private rows and cancels a read when the known school binding expires",
+          "status": "passed"
+        },
+        {
+          "title": "supports the existing connected status contract when the local expiry is unavailable",
+          "status": "passed"
+        },
+        {
+          "title": "requests app session recovery without reading another identity after a revoked session",
+          "status": "passed"
+        },
+        {
+          "title": "shows one row for duplicated homework and rejects conflicting or foreign course rows",
+          "status": "passed"
+        },
+        {
+          "title": "hides an existing snapshot during binding verification and restores it with a warning after a transient refresh failure",
+          "status": "passed"
+        },
+        {
+          "title": "rejects duplicated homework with contradictory submission states",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/components/today/TodayWelcome.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "starts with the actual timetable task and keeps four campus services navigable",
+          "status": "passed"
+        },
+        {
+          "title": "opens an existing timetable instead of starting setup again",
+          "status": "passed"
+        },
+        {
+          "title": "guides an unselected guest to choose a campus while keeping public services available",
+          "status": "passed"
+        },
+        {
+          "title": "preserves explicit school context in guest shortcuts and login return URL",
+          "status": "passed"
+        },
+        {
+          "title": "submits service searches to the shared directory with only the browsing campus fields",
+          "status": "passed"
+        },
+        {
+          "title": "gives a signed-in account a course entry without asking it to sign in again",
+          "status": "passed"
+        },
+        {
+          "title": "keeps timetable destinations separate from the browsing campus used by public services",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/features/nuni/assistant/AssistantThread.draftSafety.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "swaps original and later manual edits, retaining exact whitespace and focus",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the first hand-written draft while cycling unchanged suggestions",
+          "status": "passed"
+        },
+        {
+          "title": "blocks a third replacement rather than deleting either edited version",
+          "status": "passed"
+        },
+        {
+          "title": "retains an unrelated original after sending a suggestion and a later request failure",
+          "status": "passed"
+        },
+        {
+          "title": "rejected Enter/form submit does not steal reading position: {\"pending\":true}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected Enter/form submit does not steal reading position: {\"consent\":false}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected Enter/form submit does not steal reading position: {\"ready\":false}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected Enter/form submit does not steal reading position: {\"question\":\"  \"}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected Enter/form submit does not steal reading position: {}",
+          "status": "passed"
+        },
+        {
+          "title": "preserves inline voice, spoken replies and the separate stop control after synchronization",
+          "status": "passed"
+        },
+        {
+          "title": "does not replay animations on older turns",
+          "status": "passed"
+        },
+        {
+          "title": "drops saved drafts when the authenticated conversation is remounted",
+          "status": "passed"
+        },
+        {
+          "title": "allows local navigation without cloud consent or an available model",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/features/nuni/assistant/AssistantThread.inlineWorkspace.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "puts the editable task before settings and presents one working context control",
+          "status": "passed"
+        },
+        {
+          "title": "requires explicit cloud consent and keeps the question when consent is withdrawn",
+          "status": "passed"
+        },
+        {
+          "title": "keeps connected reads usable without consent or cloud readiness",
+          "status": "passed"
+        },
+        {
+          "title": "changes the requested work profile without losing the draft or earlier result",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a loaded work preference as examples until the user explicitly changes context",
+          "status": "passed"
+        },
+        {
+          "title": "locks the unified context while a current operation still needs confirmation",
+          "status": "passed"
+        },
+        {
+          "title": "fills a suggestion without sending and retains editable text through stop and recovery",
+          "status": "passed"
+        },
+        {
+          "title": "keeps a signed unfinished-read retry attached to its original turn without confirming actions",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the full-page controls and consent disclosure",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/features/nuni/assistant/AssistantThread.scroll.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "keeps inline reading position across pending, error and new reply updates",
+          "status": "passed"
+        },
+        {
+          "title": "jumps only within the inline thread and leaves keyboard focus on the persistent log",
+          "status": "passed"
+        },
+        {
+          "title": "resumes following after the reader manually returns near the inline bottom",
+          "status": "passed"
+        },
+        {
+          "title": "ignores outer window scroll events when the inline thread is following its bottom",
+          "status": "passed"
+        },
+        {
+          "title": "accepted submission resumes following without scrolling the surrounding page",
+          "status": "passed"
+        },
+        {
+          "title": "rejected submission preserves inline reading position: {\"pending\":true}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected submission preserves inline reading position: {\"consent\":false}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected submission preserves inline reading position: {\"ready\":false}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected submission preserves inline reading position: {\"question\":\"  \"}",
+          "status": "passed"
+        },
+        {
+          "title": "rejected submission preserves inline reading position: {}",
+          "status": "passed"
+        },
+        {
+          "title": "resumes after a null-destination blur, later external focus and a manual return to the latest reply",
+          "status": "passed"
+        },
+        {
+          "title": "removes the inline scroll listener when unmounted",
+          "status": "passed"
+        },
+        {
+          "title": "keeps the standalone window-scroll behavior and does not create a nested tab stop",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an active plan editor in place and resumes future replies: {\"inline\":false,\"firstUpdate\":\"pending\"}",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an active plan editor in place and resumes future replies: {\"inline\":true,\"firstUpdate\":\"pending\"}",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an active plan editor in place and resumes future replies: {\"inline\":false,\"firstUpdate\":\"reply\"}",
+          "status": "passed"
+        },
+        {
+          "title": "keeps an active plan editor in place and resumes future replies: {\"inline\":true,\"firstUpdate\":\"reply\"}",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/features/nuni/assistant/AssistantThread.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "shows a compound task result once and retains the answer if its task contract is invalid",
+          "status": "passed"
+        },
+        {
+          "title": "shows empty state, suggestion chips and a labelled composer",
+          "status": "passed"
+        },
+        {
+          "title": "shows a typing status instead of a blank wait",
+          "status": "passed"
+        },
+        {
+          "title": "preserves the legacy status when no explicit pending label is supplied",
+          "status": "passed"
+        },
+        {
+          "title": "reports confirmation, reconciliation and cancellation as distinct pending actions",
+          "status": "passed"
+        },
+        {
+          "title": "surfaces a friendly error region",
+          "status": "passed"
+        },
+        {
+          "title": "offers the working assistant settings route when an action permission is denied",
+          "status": "passed"
+        },
+        {
+          "title": "measures the composer dock height onto the thread shell",
+          "status": "passed"
+        },
+        {
+          "title": "collapses suggestion chips to one scrolling row after a turn",
+          "status": "passed"
+        },
+        {
+          "title": "enables explicit public reads without model consent but blocks keyboard submission of ordinary questions",
+          "status": "passed"
+        },
+        {
+          "title": "keeps compound public/private requests behind ready=false and consent=false",
+          "status": "passed"
+        },
+        {
+          "title": "keeps compound public/private requests behind ready=false and consent=true",
+          "status": "passed"
+        },
+        {
+          "title": "keeps compound public/private requests behind ready=true and consent=false",
+          "status": "passed"
+        },
+        {
+          "title": "renders reviewed public results from multiple campuses without changing the active private scope",
+          "status": "passed"
+        },
+        {
+          "title": "enables personal reads without cloud readiness or model consent: 查詢我的行程",
+          "status": "passed"
+        },
+        {
+          "title": "enables personal reads without cloud readiness or model consent: 列出未交作業",
+          "status": "passed"
+        },
+        {
+          "title": "enables only recognized pickup planning when its server capability is available, without model consent",
+          "status": "passed"
+        },
+        {
+          "title": "offers pickup planning only when enabled and fills the draft without sending it",
+          "status": "passed"
+        },
+        {
+          "title": "renders local source text literally instead of creating links or formatting",
+          "status": "passed"
+        },
+        {
+          "title": "renders dataRead source text literally instead of creating links or formatting",
+          "status": "passed"
+        },
+        {
+          "title": "does not send while Enter is selecting an IME candidate, but sends with normal Enter",
+          "status": "passed"
+        },
+        {
+          "title": "shows the failed question separately without clearing the draft",
+          "status": "passed"
+        },
+        {
+          "title": "lets people read earlier replies without forced scrolling, then jump to the latest reply",
+          "status": "passed"
+        },
+        {
+          "title": "explains that a follow-up can be typed while the prior answer is pending",
+          "status": "passed"
+        },
+        {
+          "title": "lets users stop only a pending read, never a write confirmation or recovery",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "apps/web/src/features/nuni/assistant/AssistantThread.workspaceScroll.test.tsx",
+      "status": "passed",
+      "assertions": [
+        {
+          "title": "keeps the primary reading position while new replies arrive and jumps within the real workspace",
+          "status": "passed"
+        },
+        {
+          "title": "follows the latest response in the workspace and ignores surrounding page scroll",
+          "status": "passed"
+        },
+        {
+          "title": "changes only the scroll owner when the same conversation switches presentation",
+          "status": "passed"
+        },
+        {
+          "title": "offers editable examples in the primary empty state without sending on entry",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}
