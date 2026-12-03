@@ -1417,6 +1417,10 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
   const eastWindowOpen = useSyncExternalStore(subscribeProvidenceEastReferenceAvailability, isProvidenceEastReferenceAvailable, () => false);
   const eastOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceEastOutline(point.id));
+  const hasEastOutlineCandidate = eastOutlineCandidates.length > 0;
+  const hasDatedOutlineCandidate = hasHistoricalOutlineCandidate || hasEastOutlineCandidate;
+  const hasAvailableDatedOutlineCandidate = (hasHistoricalOutlineCandidate && referenceWindowOpen) ||
+    (hasEastOutlineCandidate && eastWindowOpen);
   // Match the audited identity, not merely a reused POI ID. Keep live and
   // historical source selections separate, including after a filter change.
   const verifiedPointIds = useMemo(() => new Set(model.points
@@ -1438,7 +1442,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const referenceContextEligible = school === 'pu' && !buildingPlanPlace && !model.unavailableReason &&
     !deferOutlinesForSaveData && (footprintStatus === 'unavailable' || noLiveForVisibleFilter);
   const originalEligible = referenceContextEligible && hasHistoricalOutlineCandidate && referenceWindowOpen;
-  const eastEligible = referenceContextEligible && eastOutlineCandidates.length > 0 && eastWindowOpen;
+  const eastEligible = referenceContextEligible && hasEastOutlineCandidate && eastWindowOpen;
   const referenceEligible = referenceBatch === 'east' ? eastEligible : originalEligible;
   const historicalReference = referenceEligible && referenceState && typeof referenceState === 'object' ? referenceState : null;
   const visibleFootprints = useMemo(() => {
@@ -2079,8 +2083,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {hasOutlineCandidate && (footprintStatus === 'unavailable' || noLiveForVisibleFilter) && <>
                   {!historicalReference && footprintStatus === 'unavailable' && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
                   {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓。{(originalEligible || eastEligible) && !historicalReference && '可選擇有日期的歷史外框參考，不混合兩種來源。'}</span>}
-                  {referenceWindowOpen && !hasHistoricalOutlineCandidate && !eastEligible && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
-                  {!referenceWindowOpen && hasHistoricalOutlineCandidate && !eastEligible && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
+                  {!hasDatedOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
+                  {hasDatedOutlineCandidate && !hasAvailableDatedOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
                   {originalEligible && <>
                     <small id={historicalCoverageNoteId}>
                       歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。

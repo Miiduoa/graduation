@@ -5,6 +5,7 @@ import type { MapLocation } from './mapService';
 import { PROVIDENCE_BUS_STOPS, PROVIDENCE_CAMPUS_PLACES } from './providenceCampus';
 import { MAX_VERTICES, parseProvidenceFootprintSnapshot, parseProvidenceOsmFootprints } from './providenceFootprints';
 import { hasProvidenceHistoricalOutline } from './providenceHistoricalReference';
+import { hasProvidenceEastOutline } from './providenceEastReference';
 import { DEFAULT_SPATIAL_BEARING, MAX_SPATIAL_ZOOM, MIN_SPATIAL_ZOOM } from './campusSpatialCamera';
 
 const scene = vi.hoisted(() => ({
@@ -4977,18 +4978,22 @@ it('does not claim stale outlines are visible when the current filter has none, 
   }
 });
 
-it.each(['expired', 'uncovered'] as const)('explains an empty public view when dated outlines are %s without another request', async (reason) => {
+it.each(['expired', 'east-before-window', 'east-expired', 'uncovered', 'uncovered-after-expiry'] as const)('explains an empty public view when dated outlines are %s without another request', async (reason) => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const libraryOnly = parseProvidenceOsmFullWayExport(first).filter((building) => building.poiId === 'pu-library');
   expect(libraryOnly).toHaveLength(1);
   const target = reason === 'expired'
     ? PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!
-    : PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
+    : reason.startsWith('east-')
+      ? PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!
+      : PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
       /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
-      !hasProvidenceHistoricalOutline(place.id))!;
+      !hasProvidenceHistoricalOutline(place.id) && !hasProvidenceEastOutline(place.id))!;
   expect(target).toBeTruthy();
-  const now = Date.parse(reason === 'expired' ? '2026-12-08T00:00:00Z' : '2026-12-02T00:00:00Z');
+  const now = Date.parse(reason === 'expired' ? '2026-12-08T00:00:00Z'
+    : reason === 'east-expired' || reason === 'uncovered-after-expiry' ? '2026-12-10T00:00:00Z'
+      : '2026-12-02T00:00:00Z');
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
   const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
     schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
@@ -5000,11 +5005,15 @@ it.each(['expired', 'uncovered'] as const)('explains an empty public view when d
     const dialog = await open();
     expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
     expect(within(dialog).getByText('目前篩選範圍沒有可顯示的公開建築輪廓。')).toBeTruthy();
-    expect(within(dialog).getByText(reason === 'expired'
+    expect(within(dialog).getByText(!reason.startsWith('uncovered')
       ? '歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。'
       : '目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeTruthy();
     expect(within(dialog).queryByText(/可選擇有日期的歷史外框參考/)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看 12/03 歷史建築外框' })).toBeNull();
+    expect(within(dialog).queryByText(!reason.startsWith('uncovered')
+      ? '目前篩選的地點沒有已收錄的歷史建築外框參考。'
+      : '歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。')).toBeNull();
     expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -5022,7 +5031,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   const uncovered = PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
     /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
-    !hasProvidenceHistoricalOutline(place.id))!;
+    !hasProvidenceHistoricalOutline(place.id) && !hasProvidenceEastOutline(place.id))!;
   expect(uncovered).toBeTruthy();
   const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', {
     status: 503, headers: { 'Retry-After': '60' },
