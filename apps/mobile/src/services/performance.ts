@@ -357,11 +357,14 @@ class PerformanceService {
   setPerformanceCollectionEnabled(enabled: boolean): void {
     if (this.enabled !== enabled) this.collectionEpoch++;
     this.enabled = enabled;
+    // Opt-out also removes previously retained in-memory telemetry.
+    if (!enabled) performanceDataStore.clear();
   }
 
   setDataCollectionEnabled(enabled: boolean): void {
     if (this.dataCollectionEnabled !== enabled) this.collectionEpoch++;
     this.dataCollectionEnabled = enabled;
+    if (!enabled) performanceDataStore.clear();
   }
 
   // A pending trace must not become recordable again after collection is disabled
@@ -410,6 +413,8 @@ class PerformanceService {
     fn: () => Promise<T>,
     attributes?: Record<string, string>,
   ): Promise<T> {
+    // Avoid allocating traces or reading attributes after collection opt-out.
+    if (!this.isCollectionAllowed()) return fn();
     const trace = this.startTrace(traceName);
 
     if (attributes) {
@@ -435,6 +440,8 @@ class PerformanceService {
    * Measure sync function execution time
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
+    // Avoid allocating traces or reading attributes after collection opt-out.
+    if (!this.isCollectionAllowed()) return fn();
     const trace = this.startTrace(traceName);
 
     if (attributes) {
