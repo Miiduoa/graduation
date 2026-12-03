@@ -55,15 +55,28 @@ test('real dependency-only PR merges require all three suites even after main ad
   const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test',
     '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgSign=false', ...args],
   { cwd, encoding: 'utf8' }).trim();
-  for (const paths of [['pnpm-lock.yaml'], ['package.json', 'pnpm-lock.yaml']]) {
-    const cwd = join(root, String(paths.length));
+  const cases = [
+    { name: 'lockfile-only', paths: ['pnpm-lock.yaml'], operation: 'edit' },
+    { name: 'manifest-and-lockfile', paths: ['package.json', 'pnpm-lock.yaml'], operation: 'edit' },
+    { name: 'remove-lockfile', paths: ['pnpm-lock.yaml'], operation: 'delete' },
+    { name: 'move-lockfile-out-of-scope', paths: ['docs/moved-lockfile.yaml', 'pnpm-lock.yaml'], operation: 'rename' },
+  ];
+  for (const { name, paths, operation } of cases) {
+    const cwd = join(root, name);
     mkdirSync(cwd);
     git(cwd, 'init', '-q', '-b', 'main');
     for (const path of ['package.json', 'pnpm-lock.yaml']) writeFileSync(join(cwd, path), 'old\n');
     git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'base');
     const staleBase = git(cwd, 'rev-parse', 'HEAD');
     git(cwd, 'checkout', '-qb', 'candidate');
-    for (const path of paths) writeFileSync(join(cwd, path), 'new\n');
+    if (operation === 'delete') {
+      rmSync(join(cwd, 'pnpm-lock.yaml'));
+    } else if (operation === 'rename') {
+      mkdirSync(join(cwd, 'docs'));
+      renameSync(join(cwd, 'pnpm-lock.yaml'), join(cwd, 'docs/moved-lockfile.yaml'));
+    } else {
+      for (const path of paths) writeFileSync(join(cwd, path), 'new\n');
+    }
     git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'dependency update');
     const head = git(cwd, 'rev-parse', 'HEAD');
     git(cwd, 'checkout', '-q', 'main');
@@ -138,6 +151,7 @@ test('all three native verdicts reject missing, failed, cancelled or skipped app
       ['failure', 'false', 'skipped', false], ['cancelled', 'true', 'skipped', false],
       ['skipped', 'false', 'skipped', false], ['success', '', 'skipped', false],
       ['success', 'true', 'failure', false], ['success', 'true', 'cancelled', false],
+      ['success', 'true', 'abandoned', false], ['success', 'false', 'abandoned', false],
       ['success', 'true', 'skipped', false], ['success', 'true', '', false],
     ]) {
       const { status } = spawnSync('bash', ['-c', shell], { env: { SCOPE: scope, REQUIRED: required, TEST: result } });

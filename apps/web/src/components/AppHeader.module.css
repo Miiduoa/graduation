@@ -197,7 +197,6 @@
   transition: text-decoration-color var(--motion-fast) var(--ease-out);
 }
 
-.account > .quickSearch[aria-current='page'],
 .account > .voiceTrigger[aria-expanded='true'] {
   color: var(--brand);
   font-weight: 600;
@@ -487,8 +486,7 @@
     gap: 24px;
   }
 
-  .voiceTrigger > span,
-  .quickSearch > span {
+  .voiceTrigger > span {
     display: none;
   }
 }
