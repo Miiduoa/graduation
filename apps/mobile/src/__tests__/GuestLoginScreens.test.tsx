@@ -665,15 +665,15 @@ describe('official school TronClass action on the guest landing', () => {
   test('settled guests see their school course destination before the assistant and public services', () => {
     enablePuTronClass();
     const view = render(<LoginLandingScreen />);
-    const entries = () => view.getAllByText(/^(在 nuni 連接靜宜玩課雲|開啟學校官方 .+ →|今天想完成什麼？)$/);
+    const entries = () => view.getAllByText(/^(在 nuni 連接靜宜玩課雲|開啟學校官方 .+ →|問題範例)$/);
     expect(entries()).toEqual([
       view.getByText('在 nuni 連接靜宜玩課雲'),
-      view.getByText('今天想完成什麼？'),
+      view.getByText('問題範例'),
       view.getByText('開啟學校官方 玩課雲 WOW Class →'),
     ]);
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     view.rerender(<LoginLandingScreen />);
-    expect(entries()).toEqual([view.getByText('開啟學校官方 輔大 TronClass →'), view.getByText('今天想完成什麼？')]);
+    expect(entries()).toEqual([view.getByText('開啟學校官方 輔大 TronClass →'), view.getByText('問題範例')]);
     expect(view.getByTestId('public-Map')).toBeTruthy();
     expect(view.getByTestId('login-start')).toBeTruthy();
     mockSchoolReady = false;
