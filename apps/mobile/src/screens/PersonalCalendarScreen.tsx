@@ -87,6 +87,8 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; records: PersonalImportRecord[]; syncEnabled: boolean };
 
+const loadingLedger = { status: 'loading' } as const;
+
 type FocusParams = { eventId?: string; eventScope?: string } | undefined;
 
 export function PublicPersonalCalendar() {
@@ -309,25 +311,24 @@ function PersonalCalendarWorkspace({
   const resolvedKey = scope ? personalImportStorageKey(scope) : '';
   const verifiedKey = resolvedKey === scopeKey && !writesRevoked ? resolvedKey : '';
   const currentScope = useRef({ resolvedKey, verifiedKey, writesRevoked, writeGeneration, nuniGeneration });
-  const [loadedLedger, setLoad] = useState<LoadState>({ status: 'loading' });
+  const [loadedLedger, setLoad] = useState<LoadState>(loadingLedger);
   // The workspace can retain a draft while the account is being verified.
-  const load: LoadState = verifiedKey ? loadedLedger : { status: 'loading' };
+  const load = verifiedKey ? loadedLedger : loadingLedger;
   const ready = load.status === 'ready';
   const ledgerReady = useRef(ready);
-  const [month, setMonth] = useState(() =>
-    (initialDraft ?? emptyPersonalEventDraft()).date.slice(0, 7),
-  );
-  const [calendarView, setCalendarView] = useState<'month' | 'list'>('month');
-  const [selectedDate, setSelectedDate] = useState('');
-  const changeMonth = (value: string) => {
-    setMonth(value);
-    setSelectedDate('');
-  };
-  const goToday = () => {
-    const today = emptyPersonalEventDraft().date;
-    setMonth(today.slice(0, 7));
-    setSelectedDate(today);
-  };
+  const [calendar, setCalendar] = useState(() => ({
+    month: (initialDraft ?? emptyPersonalEventDraft()).date.slice(0, 7),
+    calendarView: 'month' as 'month' | 'list',
+    selectedDate: '',
+  }));
+  const { month, calendarView, selectedDate } = calendar;
+  const changeMonth = (value: string) =>
+    setCalendar((current) => ({ ...current, month: value, selectedDate: '' }));
+  const selectDate = useCallback((date: string) => {
+    setCalendar((current) => ({ ...current, month: date.slice(0, 7), selectedDate: date }));
+  }, []);
+  const showMonthList = () =>
+    setCalendar((current) => ({ ...current, calendarView: 'list', selectedDate: '' }));
   const [mode, setMode] = useState<'idle' | 'create' | 'edit'>(initialDraft ? 'create' : 'idle');
   const [draft, setDraft] = useState<PersonalEventDraft>(
     () => initialDraft ?? emptyPersonalEventDraft(),
@@ -354,7 +355,7 @@ function PersonalCalendarWorkspace({
     currentScope.current = { resolvedKey, verifiedKey, writesRevoked, writeGeneration, nuniGeneration };
     setReminderBusyId(null);
     if (!verifiedKey) {
-      setLoad({ status: 'loading' });
+      setLoad(loadingLedger);
       setReminders({});
       setReminderBlocked(null);
     }
@@ -487,18 +488,20 @@ function PersonalCalendarWorkspace({
       setNotice('找不到這筆個人行程，可能已刪除、已改期，或屬於其他帳號／校園。');
       return;
     }
-    if (record.date && record.date.length >= 7) setMonth(record.date.slice(0, 7));
+    if (record.date && record.date.length >= 7) selectDate(record.date);
     setMode('edit');
     setBaseline(record);
     setDraft(draftFromPersonalEvent(record));
     setFormError('');
     setNotice('已開啟指定的個人行程（此裝置）。');
-  }, [focusEventId, load, scope]);
+  }, [focusEventId, load, scope, selectDate]);
 
   const openCreate = () => {
     setMode('create');
     setBaseline(null);
-    setDraft(emptyPersonalEventDraft());
+    const next = emptyPersonalEventDraft();
+    next.date = selectedDate || (next.date.startsWith(month) ? next.date : `${month}-01`);
+    setDraft(next);
     setFormError('');
     setNotice('');
   };
@@ -521,7 +524,7 @@ function PersonalCalendarWorkspace({
   const mutationLock = useRef(false);
   const runMutation = async (
     scoped: PersonalImportScope,
-    action: (guard: PersonalImportWriteGuard) => Promise<string>,
+    action: (guard: PersonalImportWriteGuard) => Promise<{ notice: string; revealDate?: string }>,
     confirmationScope?: typeof currentScope.current,
   ) => {
     if (!active.current || mutationLock.current) return;
@@ -556,9 +559,17 @@ function PersonalCalendarWorkspace({
     setFormError('');
     setNotice('');
     try {
-      const result = await action(guard);
+      const { notice, revealDate } = await action(guard);
       if (!canContinue()) return;
-      setNotice(result);
+      if (revealDate) {
+        // Even reselecting the same day while saving takes precedence over following the write.
+        setCalendar((current) =>
+          current === calendar
+            ? { ...current, month: revealDate.slice(0, 7), selectedDate: revealDate }
+            : current,
+        );
+      }
+      setNotice(notice);
       cancelForm();
       setDraft(emptyPersonalEventDraft());
       await refresh();
@@ -582,9 +593,12 @@ function PersonalCalendarWorkspace({
     void runMutation(scope, async (guard) => {
       const row = personalEventRowFromDraft(draft, scope.schoolId, null);
       const { added } = await appendPersonalImports(scope, [row], guard);
-      return added
-        ? personalImportSavedNotice(added, load.status === 'ready' && load.syncEnabled)
-        : '個人行事曆已經有這筆行程。';
+      return {
+        notice: added
+          ? personalImportSavedNotice(added, load.status === 'ready' && load.syncEnabled)
+          : '個人行事曆已經有這筆行程。',
+        revealDate: draft.date,
+      };
     });
   };
 
@@ -600,7 +614,12 @@ function PersonalCalendarWorkspace({
     void runMutation(scope, async (guard) => {
       const row = personalEventRowFromDraft(draft, scope.schoolId, baseline);
       await editPersonalImport(scope, baseline, row, guard);
-      return '個人行程已更新。';
+      const followDate =
+        calendarView === 'list' && !selectedDate
+          ? monthEvents.some((event) => event.id === baseline.id) &&
+            filterPersonalEvents([row], month).length === 0
+          : draft.date !== baseline.date;
+      return { notice: '個人行程已更新。', revealDate: followDate ? draft.date : undefined };
     });
   };
 
@@ -617,7 +636,7 @@ function PersonalCalendarWorkspace({
             scope,
             async (guard) => {
               await deletePersonalImport(scope, baseline, guard);
-              return '已刪除這筆個人行程。';
+              return { notice: '已刪除這筆個人行程。' };
             },
             confirmationScope,
           );
@@ -958,7 +977,7 @@ function PersonalCalendarWorkspace({
                 </Text>
                 <View style={{ flexDirection: 'row', columnGap: 16 }}>
                   <TextAction label="上一月" onPress={() => changeMonth(shiftCalendarMonth(month, -1))} />
-                  <TextAction label="回今天" onPress={goToday} />
+                  <TextAction label="回今天" onPress={() => selectDate(emptyPersonalEventDraft().date)} />
                   <TextAction label="下一月" onPress={() => changeMonth(shiftCalendarMonth(month, 1))} />
                 </View>
               </View>
@@ -966,15 +985,12 @@ function PersonalCalendarWorkspace({
                 <Chip
                   text="月格"
                   selected={calendarView === 'month'}
-                  onPress={() => setCalendarView('month')}
+                  onPress={() => setCalendar((current) => ({ ...current, calendarView: 'month' }))}
                 />
                 <Chip
                   text="列表"
                   selected={calendarView === 'list'}
-                  onPress={() => {
-                    setCalendarView('list');
-                    setSelectedDate('');
-                  }}
+                  onPress={showMonthList}
                 />
               </View>
             </View>
@@ -984,7 +1000,7 @@ function PersonalCalendarWorkspace({
                 records={monthEvents}
                 month={month}
                 selectedDate={selectedDate}
-                onDate={setSelectedDate}
+                onDate={selectDate}
                 onEdit={openEdit}
                 disabled={!canMutate}
               />
@@ -996,10 +1012,7 @@ function PersonalCalendarWorkspace({
                 </Text>
                 <TextAction
                   label="查看整月列表"
-                  onPress={() => {
-                    setSelectedDate('');
-                    setCalendarView('list');
-                  }}
+                  onPress={showMonthList}
                 />
               </View>
             ) : null}
