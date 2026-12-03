@@ -111,6 +111,11 @@ describe('client historical outline contract', () => {
       fetchedAt: new Date(now).toISOString(), stale: false, osmBaseAt: null };
     expect(parseProvidenceFootprintSnapshot(live, now)?.buildings).toHaveLength(6);
     expect(parseProvidenceFootprintSnapshot({ ...live, stale: true }, now)?.stale).toBe(true);
+    // A partial upstream result must not be portrayed as current public geometry.
+    for (const remark of ['partial result', '', null, false, 0]) {
+      expect(parseProvidenceFootprintSnapshot({ ...live, remark }, now)).toBeNull();
+      expect(parseProvidenceFootprintSnapshot({ ...live, stale: true, remark }, now)).toBeNull();
+    }
     expect(parseProvidenceHistoricalReference(body, now)?.buildings).toHaveLength(6);
     expect(parseProvidenceFootprintSnapshot({ ...body, ...live }, now)).toBeNull();
     for (const field of ['kind', 'observedDate', 'expiresAt', 'atomicSnapshot', 'fieldVerified'] as const) {

@@ -678,7 +678,9 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
   buildings: ProvidenceFootprint[]; fetchedAt: string; stale: boolean; osmBaseAt: string | null;
 } | null {
   const data = object(value);
-  if (!data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+  // A partial-result warning is not a valid live snapshot, even if an
+  // intermediary supplies otherwise valid geometry and freshness clocks.
+  if (!data || 'remark' in data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
       // Dated reference metadata must never enter the live snapshot path.
       'kind' in data || 'observedDate' in data || 'expiresAt' in data ||
       'atomicSnapshot' in data || 'fieldVerified' in data ||
