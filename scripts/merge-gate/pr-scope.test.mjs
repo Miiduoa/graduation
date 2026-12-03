@@ -48,6 +48,35 @@ test('dependency-only changes require relevant native and browser verification',
   assert.deepEqual(forPath('patches-notes.md'), []);
 });
 
+
+test('real dependency-only PR merges require all three suites even after main advances', t => {
+  const root = mkdtempSync(join(tmpdir(), 'nuni-dependency-scope-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test',
+    '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgSign=false', ...args],
+  { cwd, encoding: 'utf8' }).trim();
+  for (const paths of [['pnpm-lock.yaml'], ['package.json', 'pnpm-lock.yaml']]) {
+    const cwd = join(root, String(paths.length));
+    mkdirSync(cwd);
+    git(cwd, 'init', '-q', '-b', 'main');
+    for (const path of ['package.json', 'pnpm-lock.yaml']) writeFileSync(join(cwd, path), 'old\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'base');
+    git(cwd, 'checkout', '-qb', 'candidate');
+    for (const path of paths) writeFileSync(join(cwd, path), 'new\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'dependency update');
+    const head = git(cwd, 'rev-parse', 'HEAD');
+    git(cwd, 'checkout', '-q', 'main');
+    writeFileSync(join(cwd, 'README.md'), 'unrelated main change\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'advance main');
+    const base = git(cwd, 'rev-parse', 'HEAD');
+    git(cwd, 'merge', '--no-ff', '-qm', 'test merge', head);
+    const merge = git(cwd, 'rev-parse', 'HEAD');
+    const changed = readMergeDiff({ merge, base, head }, cwd);
+    assert.deepEqual(changed, diff(...paths));
+    for (const suite of suites) assert.equal(requiresSuite(suite, changed), true, suite);
+  }
+});
+
 test('does not truncate the changed paths at an API page or interpret filenames as lines', () => {
   const docs = Array.from({ length: 3500 }, (_, i) => `docs/note-${i}.md`);
   assert.equal(requiresSuite('maestro', diff(...docs, 'apps/mobile/final.txt')), true);
