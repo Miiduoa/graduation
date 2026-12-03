@@ -496,6 +496,94 @@ function renderCalendar() {
   return view;
 }
 
+it('預填所選日期，新增與跨月改期後能在正確日期找到同一筆行程', async () => {
+  const view = renderCalendar();
+  await waitUntilEditable(view);
+  fireEvent.press(view.getByText('月格'));
+  fireEvent.press(view.getByLabelText('2026-10-31'));
+  fireEvent.press(view.getByRole('button', { name: '新增行程' }));
+  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue('2026-10-31');
+  fireEvent.changeText(view.getByLabelText('標題'), '跨月安排');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
+  await view.findByText(personalImportSavedNotice(1));
+  const { records: [original] } = await loadPersonalImports(mockScope!);
+  expect(original).toMatchObject({ title: '跨月安排', date: '2026-10-31' });
+
+  fireEvent.press(view.getByLabelText('跨月安排'));
+  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
+  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  await view.findByText('個人行程已更新。');
+  expect(view.getByText('2026-11-01 的行程')).toBeTruthy();
+  expect(view.getByLabelText('跨月安排')).toBeTruthy();
+  expect((await loadPersonalImports(mockScope!)).records).toMatchObject([
+    { id: original.id, source: original.source, date: '2026-11-01' },
+  ]);
+});
+
+it('未選日期時預填當月今天或瀏覽月份的第一天；儲存失敗保留日期及草稿', async () => {
+  const view = renderCalendar();
+  await waitUntilEditable(view);
+  fireEvent.press(view.getByText('回今天'));
+  fireEvent.press(view.getByText('列表'));
+  fireEvent.press(view.getByRole('button', { name: '新增行程' }));
+  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue(emptyPersonalEventDraft().date);
+  fireEvent.press(view.getByText('取消'));
+  fireEvent.press(view.getByText('下一月'));
+  const month = view.getByRole('header').props.children;
+  fireEvent.press(view.getByRole('button', { name: '新增行程' }));
+  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue(`${month}-01`);
+  fireEvent.changeText(view.getByLabelText('標題'), '尚未儲存');
+  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2027-02-08');
+  jest.mocked(appendPersonalImports).mockRejectedValueOnce(new Error('暫時無法儲存'));
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
+  await view.findByText('暫時無法儲存');
+  expect(view.getByLabelText('標題')).toHaveDisplayValue('尚未儲存');
+  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue('2027-02-08');
+  expect(view.getByRole('header', { name: month })).toBeTruthy();
+  expect(view.queryByText('2027-02-08 的行程')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
+  await view.findByText('2027-02-08 的行程');
+  expect(view.getByText('尚未儲存')).toBeTruthy();
+});
+
+it('整月列表編輯後仍顯示當月，移出該月才開啟新的日期', async () => {
+  const view = await fillAndSave('月底安排');
+  fireEvent.press(view.getByText('查看整月列表'));
+  fireEvent.press(view.getByText('月底安排'));
+  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-10-31');
+  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  await view.findByText('個人行程已更新。');
+  expect(view.queryByText('2026-10-31 的行程')).toBeNull();
+  fireEvent.press(view.getByText('月底安排'));
+  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
+  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  await view.findByText('2026-11-01 的行程');
+  expect(view.getByText('月底安排')).toBeTruthy();
+});
+
+it('等待儲存時重選原日期，以最後一次選日為準', async () => {
+  const view = renderCalendar();
+  await waitUntilEditable(view);
+  fireEvent.press(view.getByText('月格'));
+  fireEvent.press(view.getByLabelText('2026-10-31'));
+  fireEvent.press(view.getByRole('button', { name: '新增行程' }));
+  fireEvent.changeText(view.getByLabelText('標題'), '下月安排');
+  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
+  const pending = deferred<void>();
+  const actual = jest.requireActual<typeof import('../services/personalImports')>('../services/personalImports');
+  jest.mocked(appendPersonalImports).mockImplementationOnce(async (...args) => {
+    await pending.promise;
+    return actual.appendPersonalImports(...args);
+  });
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
+  fireEvent.press(view.getByLabelText('2026-10-31'));
+  await act(async () => pending.resolve());
+  await view.findByText(personalImportSavedNotice(1));
+  expect(view.getByText('2026-10-31 的行程')).toBeTruthy();
+  expect(view.queryByText('2026-11-01 的行程')).toBeNull();
+  expect((await loadPersonalImports(mockScope!)).records[0]?.date).toBe('2026-11-01');
+});
+
 it('月格選日期看列表、切月清除選取並回到今天', async () => {
   const view = await fillAndSave('合成安排');
   fireEvent.press(view.getByText('月格'));
@@ -690,7 +778,7 @@ it('keeps the unsaved draft when Nuni revalidates with a null session while Fire
   mockNuniLoading = false;
   mockCalendarFocused = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(await view.findByText(title)).toBeTruthy();
+  expect(await view.findByLabelText(title)).toBeTruthy();
   expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
 });
 
@@ -717,7 +805,7 @@ it('hides the loaded month grid during Nuni revalidation and retains the unsaved
   fireEvent.press(view.getByText('月格'));
   await fillDraft(view, draftTitle);
   expect(view.getByLabelText('2026-10-20')).toBeTruthy();
-  expect(view.getByText(title)).toBeTruthy();
+  expect(view.getByLabelText(title)).toBeTruthy();
 
   // A mounted screen can lose verification before its focus-driven refresh runs.
   mockCalendarFocused = false;
@@ -731,7 +819,7 @@ it('hides the loaded month grid during Nuni revalidation and retains the unsaved
   mockNuniLoading = false;
   mockCalendarFocused = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(await view.findByText(title)).toBeTruthy();
+  expect(await view.findByLabelText(title)).toBeTruthy();
   expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
 });
 

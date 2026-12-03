@@ -684,7 +684,7 @@ async def open_login_role_links(page):
 
 
 async def check_unsigned_login_entry(page):
-    """The main login progressively reveals school and work-specific methods."""
+    """Choose the school's course platform before revealing credential methods."""
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_enabled()
@@ -693,19 +693,91 @@ async def check_unsigned_login_entry(page):
     assert parse_qs(action.query) == {'returnUrl': ['/']}
     await check_primary_navigation(page, None)
 
+    async def keyboard_focus(target):
+        await expect(target).to_be_focused()
+        await expect(target).to_be_in_viewport(ratio=1)
+        assert await target.evaluate('''node => {
+            const style = getComputedStyle(node);
+            const rect = node.getBoundingClientRect();
+            const visible = document.elementFromPoint(
+                rect.left + rect.width / 2, rect.top + rect.height / 2
+            );
+            return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
+                && (visible === node || node.contains(visible));
+        }'''), 'Keyboard focus must be visible and uncovered'
+
+    courses = page.get_by_role('region', name='我的學校課程', exact=True)
+    picker = courses.get_by_role('combobox', name='選擇學校', exact=True)
+    await expect(courses).to_be_visible()
+    await expect(picker).to_be_visible()
+    await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
+    await expect(picker).to_have_value('pu')
+    await expect(picker).to_be_enabled()
+
+    async def official_course_link(label, destination):
+        link = courses.get_by_role('link', name=label, exact=True)
+        await expect(link).to_be_visible()
+        await expect(link).to_have_attribute('href', destination)
+        await expect(link).to_have_attribute('target', '_blank')
+        await expect(link).to_have_attribute('referrerpolicy', 'no-referrer')
+        assert {'noopener', 'noreferrer'} <= set((await link.get_attribute('rel')).split())
+        await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
+        return link
+
+    portal = await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await expect(courses).to_contain_text('此入口不會將資料同步到 nuni。')
+    # This fixture never enables in-app LMS access. A public official link must
+    # not manufacture an authenticated workspace or a school credential form.
+    await expect(courses.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
+    await picker.focus()
+    await page.keyboard.press('Tab')
+    await keyboard_focus(portal)
+    await page.keyboard.press('Tab')
+    await keyboard_focus(google)
+
+    # Headless Chromium on macOS delegates arrow selection to a native popup
+    # outside the page. Select the real HTML option there and exercise keyboard
+    # selection on other platforms. Both paths verify focus and scoped links.
+    macos_select = await page.evaluate("navigator.platform.startsWith('Mac')")
+    async def choose_campus(value, key):
+        if macos_select:
+            await picker.select_option(value)
+        else:
+            await picker.press(key)
+
+    await picker.focus()
+    await choose_campus('nthu', 'End')
+    await expect(picker).to_have_value('nthu')
+    await keyboard_focus(picker)
+    await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
+    await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
+    await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
+    await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
+    await check_primary_navigation(page, None, campus='nthu')
+    await choose_campus('pu', 'ArrowUp')
+    await expect(picker).to_have_value('pu')
+    await keyboard_focus(picker)
+    await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
+    await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
+    await check_primary_navigation(page, None)
+
     school = page.locator('details[aria-label="學校帳號登入"]')
     school_summary = school.locator(':scope > summary')
     await expect(school).to_have_js_property('open', False)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).not_to_be_visible()
+    await expect(school.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(0)
     await school_summary.focus()
     await school_summary.press('Enter')
     await expect(school).to_have_js_property('open', True)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).to_have_value('pu')
+    await keyboard_focus(school_summary)
+    await expect(page.get_by_role('combobox', name='選擇學校', exact=True)).to_have_count(1)
+    await expect(picker).to_have_value('pu')
     await expect(school.get_by_role('status')).to_contain_text('此校園尚未開放學號直接登入。')
     # The fixture does not enable school authentication. Opening help must not
     # manufacture a usable credential form or suggest Google grants school access.
     await expect(school.get_by_role('button', name='連線學校帳號', exact=True)).to_have_count(0)
     await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
+    await expect(school.get_by_label('密碼', exact=True)).to_have_count(0)
     import_destination = urlparse(await school.get_by_role(
         'link', name='前往資料匯入'
     ).get_attribute('href'))
@@ -715,7 +787,7 @@ async def check_unsigned_login_entry(page):
     }
     await school_summary.press('Space')
     await expect(school).to_have_js_property('open', False)
-    await expect(school_summary).to_be_focused()
+    await keyboard_focus(school_summary)
 
     roles, summary = await open_login_role_links(page)
     for label, href in [
@@ -952,9 +1024,8 @@ async def check_unsigned_today(page, campus='pu'):
     welcome = today.get_by_role('region', name=title, exact=True)
     await expect(welcome).to_be_visible()
     if needs_school:
-        await expect(welcome.get_by_role('link', name='選校園、整理課表', exact=True)).to_have_attribute(
-            'href', '/timetable?campus=all'
-        )
+        await expect(welcome.get_by_role('searchbox', name='搜尋校園', exact=True)).to_be_visible()
+        await expect(welcome.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
         await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_attribute(
             'href', '/life?campus=all'
         )
@@ -1797,7 +1868,25 @@ async def main():
             await goto_path(page, '/?campus=all')
             await check_unsigned_today(page, 'all')
             await no_overflow(page)
-            results.append('unselected-campus home starts with choosing a campus and keeps public services available')
+            picker = page.get_by_role('region', name='選擇課表所屬校園', exact=True)
+            school_search = picker.get_by_role('searchbox', name='搜尋校園', exact=True)
+            await school_search.fill('NTHU')
+            await school_search.press('ArrowDown')
+            school = picker.get_by_role('button', name=re.compile('國立清華大學'))
+            await expect(school).to_be_focused()
+            await school.press('Enter')
+            starter = page.get_by_role('link', name='匯入我的課表', exact=True)
+            await expect(starter).to_be_focused()
+            await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nthu')
+            search = page.get_by_role('searchbox', name='搜尋校園服務', exact=True)
+            await search.fill('失物招領')
+            await search.press('Enter')
+            await page.wait_for_url('**/search?**')
+            assert parse_qs(urlparse(page.url).query) == {
+                'school': ['NTHU'], 'schoolId': ['nthu'], 'campus': ['nthu'], 'q': ['失物招領'],
+            }, page.url
+            await expect(page.locator('#service-search')).to_have_value('失物招領')
+            results.append('guest selects a school on the home page and opens the service directory with the original query and campus')
             await goto_path(page, '/?campus=pu')
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')

@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { PERSONAL_IMPORT_MAX_ID_LENGTH } from '@campus/shared/src/imports/types';
@@ -129,6 +129,21 @@ export function StudentToday(props: Props) {
           (props.timetableStatus === 'ready' && action.type !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const setupAction = useRef<HTMLAnchorElement>(null);
+  const chosenCampus = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (
+      !chosenCampus.current ||
+      chosenCampus.current !== props.timetableSchoolId ||
+      props.timetableStatus === 'loading' ||
+      props.skeleton
+    ) {
+      return;
+    }
+    chosenCampus.current = null;
+    if (showWelcome && document.activeElement === titleRef.current) setupAction.current?.focus();
+  }, [props.timetableSchoolId, props.timetableStatus, props.skeleton, showWelcome]);
   const returnSearch =
     props.campusSearch ??
     buildCampusNavigationSearch(new URL(props.timetableHref, 'https://campus.local').searchParams);
@@ -180,7 +195,14 @@ export function StudentToday(props: Props) {
   return (
     <div className={styles.screen} data-testid="student-today">
       <header className={styles.header}>
-        <h1 className={styles.title}>今天</h1>
+        <h1
+          className={styles.title}
+          ref={titleRef}
+          tabIndex={-1}
+          onBlur={() => { chosenCampus.current = null; }}
+        >
+          今天
+        </h1>
         <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
       </header>
       <div className={styles.assistance} data-testid="today-assistance">
@@ -196,6 +218,13 @@ export function StudentToday(props: Props) {
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>
           <TodayWelcome
+            primaryActionRef={setupAction}
+            onSchoolChoose={(schoolId) => {
+              if (!schoolId) return;
+              chosenCampus.current = schoolId;
+              // The picker can unmount while reading the selected campus's records.
+              titleRef.current?.focus({ preventScroll: true });
+            }}
             importHref={props.importHref}
             timetableHref={props.timetableHref}
             hasTimetable={props.timetableStatus === 'ready'}

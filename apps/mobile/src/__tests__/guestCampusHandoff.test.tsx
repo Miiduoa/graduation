@@ -14,13 +14,13 @@ function app(identity: string, navigationKey: string, enabled = true) {
     </GuestCampusHandoffProvider>
   );
 }
-const destination = { route: 'Library', schoolId: 'pu' } as const;
+const destination = { route: { name: 'Library', params: undefined }, schoolId: 'pu' } as const;
 
 test('a selected service survives the school-scoped navigation remount once', () => {
   const view = render(app('guest', 'no-school'));
   current!.remember(destination);
   view.rerender(app('guest', 'pu'));
-  expect(current!.consume('pu', 'LoginLanding')).toBe('Library');
+  expect(current!.consume('pu', 'LoginLanding')).toEqual(destination.route);
   expect(current!.consume('pu', 'LoginLanding')).toBeUndefined();
 });
 
@@ -69,5 +69,18 @@ test('a former identity generation stays revoked when the same account or public
   secondA.remember(destination);
   expect(secondA.consume('pu', 'LoginLanding')).toBeUndefined();
   current!.remember(destination);
-  expect(current!.consume('pu', 'LoginLanding')).toBe('Library');
+  expect(current!.consume('pu', 'LoginLanding')).toEqual(destination.route);
+});
+
+
+test.each([
+  ['campus://events', '活動總覽'],
+  ['campus://', 'LoginLanding'],
+])('a fresh link to %s takes priority over a pending campus choice', (url, route) => {
+  render(app('guest', 'no-school'));
+  expect(current!.initialURL('campus://explore')).toBe('campus://explore');
+  current!.remember(destination);
+  expect(current!.initialURL('campus://explore')).toBeNull();
+  expect(current!.initialURL(url)).toBe(url);
+  expect(current!.consume('pu', route)).toBeUndefined();
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanCourse, cleanMeta } from '@campus/shared';
 import { TODAY_COPY } from '@campus/shared/src/pickNextAction';
@@ -148,6 +148,26 @@ function prepare(identity: 'guest' | 'platform') {
   );
   return owner;
 }
+
+it('selects a school on Today and hands focus to the scoped timetable setup', async () => {
+  state.search = 'campus=all';
+  render(<App />);
+  const welcome = within(await screen.findByRole('region', { name: '選擇課表所屬校園' }));
+  const search = await welcome.findByRole('searchbox', { name: '搜尋校園' });
+  fireEvent.change(search, { target: { value: 'NCKU' } });
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  const school = welcome.getByRole('button', { name: /合成校園 NCKU/ });
+  expect(document.activeElement).toBe(school);
+  fireEvent.click(school);
+
+  const importLink = await screen.findByRole('link', { name: '匯入我的課表' });
+  expect(state.pathname).toBe('/');
+  expect(new URLSearchParams(state.search).get('campus')).toBe('ncku');
+  expect(importLink.getAttribute('href')).toBe('/import?kind=timetable&campus=ncku');
+  expect(document.activeElement).toBe(importLink);
+  expect(screen.getByRole('link', { name: '手動建立課表' }).getAttribute('href'))
+    .toBe('/timetable?campus=ncku');
+});
 async function seedManual(owner: string, title = TITLE, day = 1) {
   return savePersonalTimetable(
     null,

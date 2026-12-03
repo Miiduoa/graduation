@@ -305,7 +305,7 @@ async def check_explore_return(page, report):
     await search.fill('地圖')
     card = page.locator('[data-experience-return="campus-map"]')
     await expect(card).to_be_visible()
-    await expect(page.get_by_role('status').filter(has_text='1 個可以開始的起點')).to_be_visible()
+    await expect(page.get_by_role('status').filter(has_text='1 個助理範例')).to_be_visible()
     journey['steps'].append('filter experiences')
     record_phase('filter')
 

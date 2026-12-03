@@ -99,13 +99,15 @@ vi.mock('@/components/AuthGuard', () => ({
     signOutUser: vi.fn(),
   }),
 }));
-vi.mock('@/components/SelectedSchoolProvider', () => ({
-  useOptionalSelectedSchool: () => ({
+vi.mock('@/components/SelectedSchoolProvider', () => {
+  const useSelection = () => ({
     selectedSchoolId: state.selectedSchoolId,
+    schools: [{ id: 'pu', name: '靜宜大學' }],
     loading: state.campusLoading,
     catalogStatus: state.campusCatalogStatus,
-  }),
-}));
+  });
+  return { useSelectedSchool: useSelection, useOptionalSelectedSchool: useSelection };
+});
 vi.mock('@/lib/useSchoolRole', async (original) => {
   const actual = await original<typeof import('@/lib/useSchoolRole')>();
   return {
@@ -460,8 +462,9 @@ it('keeps all-campuses navigation out of the private personal-storage namespace'
   }
   const map = destinations.find((destination) => destination.pathname === '/map');
   expect(map?.searchParams.get('campus')).toBe('all');
-  const timetable = destinations.find((destination) => destination.pathname === '/timetable');
-  expect(timetable?.searchParams.get('campus')).toBe('all');
+  const setup = within(screen.getByRole('region', { name: '選擇課表所屬校園' }));
+  expect(setup.getByRole('searchbox', { name: '搜尋校園' })).toBeTruthy();
+  expect(setup.queryByRole('link', { name: '選校園、整理課表' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
 });
 
@@ -993,7 +996,7 @@ it('shows refreshed assignment links when an open conversation keeps the teacher
   render(<HomePage />);
   await screen.findByTestId('teacher-today');
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const question = await screen.findByRole('searchbox');
+  const question = await screen.findByRole('searchbox', { name: '想做什麼？' });
 
   await act(async () => window.dispatchEvent(new Event('pageshow')));
 
@@ -1002,7 +1005,7 @@ it('shows refreshed assignment links when an open conversation keeps the teacher
   expect(due.getByRole('link', { name: /教學實習作業/ }).getAttribute('href')).toBe(
     '/course/teach#assignment-hw-1',
   );
-  expect(screen.getByRole('searchbox')).toBe(question);
+  expect(screen.getByRole('searchbox', { name: '想做什麼？' })).toBe(question);
 });
 
 it.each(['teacher', 'student'])(
@@ -1127,7 +1130,7 @@ it('opens the Today text input from the header and starts recording only from it
     const shortcut = screen.getByRole('button', { name: '頁首助理' });
     fireEvent.click(shortcut);
     expect(panel.open).toBe(true);
-    const input = await screen.findByRole('searchbox');
+    const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
     expect(document.activeElement).toBe(input);
     expect(start).not.toHaveBeenCalled();
     const mic = await screen.findByRole('button', { name: '使用語音輸入' });
@@ -1145,7 +1148,7 @@ it('focuses the Today input from the header when the browser lacks speech recogn
   state.uid = null;
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const input = await screen.findByRole('searchbox');
+  const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
   expect(document.activeElement).toBe(input);
 });
 
@@ -1166,11 +1169,11 @@ it('keeps the requested Today disclosure open through the first campus resolutio
     const panel = screen.getByText('打字或語音詢問').closest('details')!;
     expect(panel.open).toBe(true);
     await screen.findByText('正在確認瀏覽校園…');
-    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: '想做什麼？' })).toBeNull();
     state.campusLoading = false;
     state.selectedSchoolId = 'pu';
     view.rerender(<HomePage />);
-    const field = await screen.findByRole('searchbox');
+    const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
     expect(screen.getByText('打字或語音詢問').closest('details')).toBe(panel);
     expect(panel.open).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(field));
@@ -1204,7 +1207,7 @@ it('does not revive the confirmed Today draft after PU reloads as the same campu
   const view = render(<HomePage />);
   const trigger = screen.getByRole('button', { name: '頁首助理' });
   fireEvent.click(trigger);
-  const field = await screen.findByRole('searchbox');
+  const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(field, { target: { value: '已確認 PU 的舊問題' } });
   state.campusLoading = true;
   state.selectedSchoolId = null;
@@ -1215,7 +1218,7 @@ it('does not revive the confirmed Today draft after PU reloads as the same campu
   view.rerender(<HomePage />);
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
   fireEvent.click(trigger);
-  expect((await screen.findByRole<HTMLInputElement>('searchbox')).value).toBe('');
+  expect((await screen.findByRole<HTMLInputElement>('searchbox', { name: '想做什麼？' })).value).toBe('');
 });
 
 it.each(['account', 'campus'] as const)(
@@ -1224,7 +1227,7 @@ it.each(['account', 'campus'] as const)(
     state.selectedSchoolId = null;
     const view = render(<HomePage />);
     fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-    const field = await screen.findByRole('searchbox');
+    const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
     fireEvent.change(field, { target: { value: '不限校園的問題' } });
     if (changed === 'account') state.uid = 'bob';
     else state.selectedSchoolId = 'pu';
@@ -1243,7 +1246,7 @@ it('keeps the active question on screen while a late course load resolves the te
   );
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const question = await screen.findByRole('searchbox');
+  const question = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(question, { target: { value: '我今天要去哪間教室？' } });
   await act(async () =>
     finish(
@@ -1253,7 +1256,7 @@ it('keeps the active question on screen while a late course load resolves the te
       }),
     ),
   );
-  expect(screen.getByRole('searchbox')).toBe(question);
+  expect(screen.getByRole('searchbox', { name: '想做什麼？' })).toBe(question);
   expect((question as HTMLInputElement).value).toBe('我今天要去哪間教室？');
   const summary = screen.getByText('打字或語音詢問').closest('summary')!;
   fireEvent.click(summary);

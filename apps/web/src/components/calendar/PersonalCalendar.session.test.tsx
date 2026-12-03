@@ -108,7 +108,7 @@ beforeEach(() => {
   vi.mocked(loadHomeData).mockReset();
   vi.mocked(loadHomeData).mockResolvedValue({ tasks: [], courses: [], unreadCount: 0 });
   vi.mocked(loadNuniCalendarDeadlines).mockReset();
-  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue([]);
+  vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue({ items: [], status: 'ready' });
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
