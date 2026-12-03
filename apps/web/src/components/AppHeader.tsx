@@ -275,16 +275,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
           </button>
           <CampusServiceMenu />
-          <Link
-            href={href('/search')}
-            className={headerStyles.quickSearch}
-            aria-current={pathname === '/search' ? 'page' : undefined}
-            aria-label="搜尋服務與語音輸入"
-            title="搜尋服務與語音輸入"
-          >
-            <CampusIcon name="search" size={17} />
-            <span>搜尋</span>
-          </Link>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
               ref={accountMenu}
