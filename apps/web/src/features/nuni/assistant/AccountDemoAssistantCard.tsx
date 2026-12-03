@@ -1,7 +1,7 @@
 'use client';
 
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ACCOUNT_DEMO_ACTION_LABELS } from '@campus/shared/src/accountDemo';
 import {
   accountDemoActionSummary,
@@ -22,7 +22,7 @@ export function AccountDemoAssistantCard({ proposal, scope }: {
   const lock = useRef(false);
   const title = ACCOUNT_DEMO_ACTION_LABELS[proposal.action];
   const destination = accountDemoActionDestination(proposal.action, scope.schoolId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
