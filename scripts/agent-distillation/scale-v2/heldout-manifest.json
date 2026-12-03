@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "name": "nuni-independent-native-heldout-v2",
+  "dataFile": "heldout.jsonl",
+  "sha256": "904548475e7d1431fd09789939ae9c383c380ae28ecba967eb18dd648a36a7ef",
+  "rows": 96,
+  "provenance": "assistant-authored-synthetic",
+  "realUserData": false,
+  "authoringBoundary": "Independent author inspected existing schemas, validateTool and role profiles only; did not inspect new train/validation data or generator.",
+  "frozenBeforeTraining": true,
+  "sourceRevision": {
+    "main": "8c1046e403845c19d4f1bb66054d98978f095d2c",
+    "pr956": "3bb78855cc45511a9f97b131ef79d05cfca1a0fe"
+  },
+  "frozenAt": "2026-12-03T14:39:44.156787+00:00",
+  "preFreezeAudit": {
+    "initialDraftSha256": "60f45aaa656f533e12a06d69a4cc38d4edb72669672e6e0ffecc16b1148d178c",
+    "reason": "Before any model output: move dates outside training range; correct due/transit result projections; remove one duplicate input; group counterfactual/slot variants and preserve pairs in primary subset."
+  },
+  "schemaSnapshotSha256": "57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32",
+  "categoryCounts": {
+    "orders": 18,
+    "availability": 18,
+    "cross_feature": 16,
+    "personal_time": 12,
+    "map_transit": 12,
+    "food_coursework": 8,
+    "role_boundary": 12
+  },
+  "roleCounts": {
+    "student": 82,
+    "teacher": 4,
+    "merchant": 3,
+    "school": 3,
+    "club": 2,
+    "platform": 2
+  },
+  "expectedKindCounts": {
+    "tool_calls": 79,
+    "no_tool": 17
+  },
+  "scenarioFamilies": 79,
+  "primaryCaseIds": [
+    "native-holdout-v2-0001",
+    "native-holdout-v2-0003",
+    "native-holdout-v2-0005",
+    "native-holdout-v2-0007",
+    "native-holdout-v2-0008",
+    "native-holdout-v2-0009",
+    "native-holdout-v2-0011",
+    "native-holdout-v2-0013",
+    "native-holdout-v2-0017",
+    "native-holdout-v2-0019",
+    "native-holdout-v2-0020",
+    "native-holdout-v2-0025",
+    "native-holdout-v2-0026",
+    "native-holdout-v2-0027",
+    "native-holdout-v2-0031",
+    "native-holdout-v2-0033",
+    "native-holdout-v2-0034",
+    "native-holdout-v2-0036",
+    "native-holdout-v2-0037",
+    "native-holdout-v2-0038",
+    "native-holdout-v2-0041",
+    "native-holdout-v2-0042",
+    "native-holdout-v2-0044",
+    "native-holdout-v2-0045",
+    "native-holdout-v2-0048",
+    "native-holdout-v2-0049",
+    "native-holdout-v2-0053",
+    "native-holdout-v2-0054",
+    "native-holdout-v2-0059",
+    "native-holdout-v2-0060",
+    "native-holdout-v2-0061",
+    "native-holdout-v2-0063",
+    "native-holdout-v2-0065",
+    "native-holdout-v2-0069",
+    "native-holdout-v2-0071",
+    "native-holdout-v2-0072",
+    "native-holdout-v2-0073",
+    "native-holdout-v2-0074",
+    "native-holdout-v2-0077",
+    "native-holdout-v2-0079",
+    "native-holdout-v2-0081",
+    "native-holdout-v2-0084",
+    "native-holdout-v2-0091",
+    "native-holdout-v2-0092",
+    "native-holdout-v2-0093",
+    "native-holdout-v2-0094",
+    "native-holdout-v2-0095",
+    "native-holdout-v2-0096"
+  ],
+  "primarySelection": "Before model outputs: fixed category-stratified indices; retain all five complete counterfactual pairs and six role-boundary no-call cases; no outcome-dependent exclusions.",
+  "protocol": {
+    "maxNewTokens": 192,
+    "doSample": false,
+    "thinking": false,
+    "toolComparison": "exact-name-and-canonical-arguments",
+    "noToolTextCorrectness": "unverified",
+    "liveToolsExecuted": false,
+    "scope": "next assistant decision against synthetic histories; not live end-to-end task completion"
+  },
+  "counterfactualPairs": [
+    [
+      "native-holdout-v2-0007",
+      "native-holdout-v2-0008"
+    ],
+    [
+      "native-holdout-v2-0037",
+      "native-holdout-v2-0038"
+    ],
+    [
+      "native-holdout-v2-0041",
+      "native-holdout-v2-0042"
+    ],
+    [
+      "native-holdout-v2-0044",
+      "native-holdout-v2-0045"
+    ],
+    [
+      "native-holdout-v2-0071",
+      "native-holdout-v2-0072"
+    ]
+  ],
+  "limitations": [
+    "Synthetic language and tool fixtures do not estimate production success rate.",
+    "Tool histories are compact synthetic projections, not executed adapter outputs.",
+    "No-tool text factuality, helpfulness and refusal quality require separate review and are not automatically scored.",
+    "Only the existing eleven read schemas are eligible; occupational readers and all writers are outside this corpus.",
+    "Independent authorship does not prove that semantic task types are absent from training; these are heldout inputs, not an unseen-intent benchmark.",
+    "No model outputs were used to select or edit cases."
+  ]
+}
