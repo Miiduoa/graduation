@@ -398,6 +398,43 @@ it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as co
   },
 );
 
+it.each(['same-scope', 'other-scope', 'status-failure'] as const)(
+  'only restores a newly available snapshot after verified binding on %s failure',
+  async scenario => {
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    expect(result.current.view.snapshot).toBeNull();
+    const pendingStatus = deferred<TronClassConnection>();
+    const pendingSync = deferred<TronClassSnapshot>();
+    if (scenario === 'status-failure') api.status.mockReturnValueOnce(pendingStatus.promise);
+    api.sync.mockReturnValueOnce(pendingSync.promise);
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    if (scenario !== 'status-failure') {
+      await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    } else {
+      expect(api.status).toHaveBeenCalledTimes(2);
+      expect(api.sync).not.toHaveBeenCalled();
+    }
+    const fresh = snapshot();
+    expect(publishTronClassSnapshot(scenario === 'other-scope' ? otherScope : scope,
+      revision, fresh, 'all')).toBe(true);
+    await act(async () => {
+      if (scenario === 'status-failure') pendingStatus.reject(new Error('status unavailable'));
+      else pendingSync.reject(new Error('school read unavailable'));
+      await reading;
+    });
+    expect(result.current.view.phase).toBe('ready');
+    if (scenario === 'same-scope') {
+      expect(result.current.view.snapshot).toEqual(fresh);
+      expect(result.current.view.message).toContain('目前顯示上次讀取的課務');
+    } else {
+      expect(result.current.view.snapshot).toBeNull();
+      expect(result.current.view.message).not.toContain('目前顯示上次讀取的課務');
+    }
+  },
+);
+
 it.each([
   'invalid-time',
   new Date(now - TRONCLASS_SNAPSHOT_MAX_AGE_MS).toISOString(),

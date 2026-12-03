@@ -113,7 +113,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     const active = () => mounted.current && activeScope.current === snapshotScope &&
       request.current === controller && !controller.signal.aborted && snapshotCurrent();
     let connection = read ? previous.connection : null;
-    let verifiedSnapshot: TronClassSnapshot | null = null;
+    let bindingVerified = false;
     publish({ ...initialView, phase: read ? 'reading' : 'checking', connection });
     try {
       connection = await client.status(controller.signal);
@@ -133,7 +133,8 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       knownRevision.current = connection.revision;
       if (rejectedRevision.current !== connection.revision) rejectedRevision.current = null;
       const remembered = readTronClassSnapshot(snapshotScope, connection);
-      verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
+      const verifiedSnapshot = remembered ? checkedSnapshot(remembered) : null;
+      bindingVerified = true;
       if (!read || changed || expectedRevision !== connection.revision) {
         publish({ ...initialView, phase: 'ready', connection, snapshot: verifiedSnapshot,
           message: changed ? '連接的學校帳號已變更，請確認帳號後重新讀取校方待辦。'
@@ -187,7 +188,9 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         // Recheck the shared cache at failure time: another page may have
         // invalidated it, or its display lifetime may have elapsed in flight.
         let fallback: TronClassSnapshot | null = null;
-        if (read && connection && verifiedSnapshot) {
+        // A sibling may have published its first snapshot while this read was
+        // in flight. Only a successful status check permits restoring it.
+        if (read && connection && bindingVerified) {
           const remembered = readTronClassSnapshot(snapshotScope, connection);
           if (remembered) {
             try {
