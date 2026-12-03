@@ -8512,3 +8512,40 @@ it.each(['older fetch', 'older replication', 'missing replication'])('retains th
   await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
+
+it('renders December 3 reference only on explicit consent and never mixes dated batches', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: east } = await import('./fixtures/providence-east-teaching-osm-reference-20261203.json');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const eastBuildings = parseProvidenceOsmFullWayExport(east);
+  const originalBuildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const gelun = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const payload = (observedDate: string, expiresAt: string, buildings: typeof eastBuildings) => jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference', observedDate, expiresAt,
+    atomicSnapshot: false, fieldVerified: false, attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright', license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  }));
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', { status: 503, headers: { 'Retry-After': '60' } }))
+    .mockResolvedValueOnce(payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings))
+    .mockResolvedValueOnce(payload('2026-12-01', '2026-12-08T00:00:00.000Z', originalBuildings));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[library, gelun]} selected={gelun} onSelect={vi.fn()} />);
+    const dialog = await open();
+    const eastButton = await within(dialog).findByRole('button', { name: '查看 12/03 歷史建築外框' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(eastButton);
+    expect(await within(dialog).findByText(/資料日期：2026-12-03/)).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-east-teaching-reference', expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' }));
+    expect(await within(dialog).findByText(/資料日期：2026-12-01/)).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
