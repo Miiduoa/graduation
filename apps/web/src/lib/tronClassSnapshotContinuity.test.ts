@@ -281,6 +281,27 @@ describe('TronClass display snapshot continuity', () => {
     }
   });
 
+  it('keeps notifying other views when one subscriber throws on local invalidation or logout', () => {
+    const broken = vi.fn(() => { throw new Error('view failed'); });
+    const healthy = vi.fn();
+    const stopBroken = subscribeTronClassSnapshotInvalidation({ ...scope }, broken);
+    const stopHealthy = subscribeTronClassSnapshotInvalidation({ ...scope }, healthy);
+    try {
+      const guard = captureTronClassSnapshotGuard(scope);
+      publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+      expect(() => invalidateTronClassSnapshot(scope)).not.toThrow();
+      expect(guard()).toBe(false);
+      expect(healthy).toHaveBeenCalledExactlyOnceWith('local');
+      const nextGuard = captureTronClassSnapshotGuard(scope);
+      expect(() => clearTronClassSnapshotContinuity()).not.toThrow();
+      expect(nextGuard()).toBe(false);
+      expect(healthy).toHaveBeenCalledTimes(2);
+    } finally {
+      stopBroken();
+      stopHealthy();
+    }
+  });
+
   it('sends only invalidation hints across tabs, scopes them to the owner, and closes unused channels', () => {
     const peers: TestChannel[] = [];
     class TestChannel {
@@ -297,7 +318,12 @@ describe('TronClass display snapshot continuity', () => {
     vi.stubGlobal('BroadcastChannel', TestChannel);
     const nextContext = { ...scope, context: 'other-secret-session-context' };
     const otherOwner = { ...scope, accountId: 'different-platform-owner' };
-    const current = vi.fn();
+    const otherProvider: TronClassSnapshotScope = { kind: 'firebase', uid: scope.accountId, schoolId: 'pu' };
+    const duringNotification = vi.fn();
+    const current = vi.fn(() => {
+      duringNotification(readTronClassSnapshot(dormant, connection), dormantGuard());
+      throw new Error('view failed');
+    });
     const sameOwner = vi.fn();
     const unrelated = vi.fn();
     const stopCurrent = subscribeTronClassSnapshotInvalidation(scope, current);
@@ -307,6 +333,20 @@ describe('TronClass display snapshot continuity', () => {
     const remoteTab = new TestChannel(channel.name);
     const guard = captureTronClassSnapshotGuard(scope);
     const unrelatedGuard = captureTronClassSnapshotGuard(otherOwner);
+    const otherProviderGuard = captureTronClassSnapshotGuard(otherProvider);
+    publishTronClassSnapshot(otherProvider, revision, snapshot(), 'all');
+    // An earlier view can unmount while its cache and requests remain in memory.
+    const dormant = { ...scope, context: 'dormant-context' };
+    const guardOnly = { ...scope, context: 'guard-only-context' };
+    const dormantListener = vi.fn();
+    const stopDormant = subscribeTronClassSnapshotInvalidation(dormant, dormantListener);
+    const dormantGuard = captureTronClassSnapshotGuard(dormant);
+    const pendingGuard = captureTronClassSnapshotGuard(guardOnly);
+    publishTronClassSnapshot(dormant, revision, snapshot(), 'all');
+    stopDormant();
+    expect(readTronClassSnapshot(dormant, connection)).toEqual(snapshot());
+    expect(dormantGuard()).toBe(true);
+    expect(pendingGuard()).toBe(true);
     publishTronClassSnapshot(scope, revision, snapshot(), 'all');
     publishTronClassSnapshot(nextContext, revision, snapshot(), 'all');
     publishTronClassSnapshot(otherOwner, revision, snapshot(), 'all');
@@ -321,13 +361,23 @@ describe('TronClass display snapshot continuity', () => {
 
     remoteTab.postMessage('connection-settled');
     expect(current).toHaveBeenCalledExactlyOnceWith('remote');
+    expect(duringNotification).toHaveBeenCalledExactlyOnceWith(null, false);
     expect(sameOwner).toHaveBeenCalledExactlyOnceWith('remote');
     expect(unrelated).not.toHaveBeenCalled();
     expect(guard()).toBe(false);
     expect(unrelatedGuard()).toBe(true);
+    expect(dormantGuard()).toBe(false);
+    expect(pendingGuard()).toBe(false);
+    expect(dormantListener).not.toHaveBeenCalled();
+    expect(readTronClassSnapshot(dormant, connection)).toBeNull();
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
     expect(readTronClassSnapshot(nextContext, connection)).toBeNull();
     expect(readTronClassSnapshot(otherOwner, connection)).toEqual(snapshot());
+    expect(otherProviderGuard()).toBe(true);
+    expect(readTronClassSnapshot(otherProvider, connection)).toEqual(snapshot());
+    const replacementGuard = captureTronClassSnapshotGuard(scope);
+    expect(replacementGuard()).toBe(true);
+    expect(guard()).toBe(false);
 
     stopCurrent();
     expect(channel.close).not.toHaveBeenCalled();
