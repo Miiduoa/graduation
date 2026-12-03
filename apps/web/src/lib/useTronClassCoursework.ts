@@ -141,11 +141,16 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       if (expired(connection)) {
         throw new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方連接已失效，請重新連接。');
       }
-      let checked = checkedSnapshot(snapshot);
+      const checked = checkedSnapshot(snapshot);
+      // The cache enforces the display timestamp contract. A successful HTTP
+      // response alone does not make an old or implausibly dated snapshot fresh.
       const latest = readTronClassSnapshot(snapshotScope, connection);
-      if (latest && Date.parse(latest.fetchedAt) >= Date.parse(checked.fetchedAt)) checked = checkedSnapshot(latest);
-      else publishTronClassSnapshot(snapshotScope, expectedRevision, checked, 'all');
-      publish({ ...initialView, phase: 'ready', connection, snapshot: checked });
+      const accepted = publishTronClassSnapshot(snapshotScope, expectedRevision, checked, 'all');
+      const display = accepted ? checked : latest ? checkedSnapshot(latest) : null;
+      publish({ ...initialView, phase: 'ready', connection, snapshot: display,
+        message: accepted ? '' : display
+          ? '本次課務未更新，目前顯示上次讀取的課務，請依下方時間核對。'
+          : '本次課務時間無法核對或已過期，請重新讀取。' });
     } catch (error) {
       if (!active()) return;
       const code = error instanceof TronClassRequestError ? error.code : '';
