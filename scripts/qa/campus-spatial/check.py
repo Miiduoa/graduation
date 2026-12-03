@@ -1092,6 +1092,51 @@ def observed_building_fixture():
     }
 
 
+async def partial_osm_warning(page, _requests, _resources):
+    """A successful HTTP response with an OSM warning is not a valid snapshot."""
+    await page.clock.set_fixed_time(datetime(2026, 12, 3, tzinfo=timezone.utc))
+    fixture = observed_building_fixture()
+    fixture["remark"] = "synthetic partial-result warning"
+    seen = {"live": 0, "reference": 0}
+
+    async def partial(route):
+        seen["live"] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixture, ensure_ascii=False))
+
+    async def reference(route):
+        seen["reference"] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(dated_reference_fixture(), ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", partial)
+    await page.route("**/api/public/providence-footprint-reference", reference)
+    await open_explorer(page)
+    await selector_for(page).select_option(LIBRARY["id"])
+    dialog = dialog_for(page)
+    await expect(dialog.get_by_text(
+        "公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。", exact=True
+    )).to_be_visible(timeout=15_000)
+    await expect(dialog.get_by_text("6 棟公開建築輪廓", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="查看此棟建築的 OpenStreetMap 原始輪廓",
+                                    exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考",
+                                    exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
+        "href", "https://www.openstreetmap.org/copyright")
+    await assert_navigation(page)
+    await assert_layout(page)
+    await page.locator(CANVAS).scroll_into_view_if_needed()
+    await assert_idle_renderer(page)
+    await page.screenshot(path=str(OUT / "partial-osm-warning-390.png"))
+    assert seen == {"live": 1, "reference": 0}, seen
+    return {"requests": seen, "httpStatus": 200, "warningRejected": True,
+            "navigationAvailable": True, "historicalReferenceOptInOnly": True,
+            "geometry": "six observed OSM outlines with a synthetic warning; not live OSM",
+            "webgl": await assert_webgl(page)}
+
+
 async def observed_building_volumes(page, _requests, _resources):
     """Exercise the production canvas with six dated observed outlines, not live OSM."""
     fixture = observed_building_fixture()
@@ -1417,6 +1462,7 @@ async def main():
                     ("sourced-building-volumes", {"width": 390, "height": 844}, sourced_building_volumes),
                     ("dated-reference-opt-in", {"width": 390, "height": 844}, dated_reference_opt_in),
                     ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
+                    ("partial-osm-warning-390", {"width": 390, "height": 844}, partial_osm_warning),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
