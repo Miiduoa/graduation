@@ -477,3 +477,44 @@ it('ignores a delayed binding status after another consumer accepts a replacemen
   expect(readTronClassSnapshot(scope, replacementConnection)).toEqual(replacement);
   expect(api.sync).not.toHaveBeenCalled();
 });
+
+it.each(['replacement', 'expired-cache', 'changed-binding'] as const)(
+  'rechecks status only when a visible ready view detects a same-binding replacement: %s',
+  async scenario => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const status = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    api.status.mockResolvedValue(status);
+    publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await act(async () => {});
+    expect(result.current.view.snapshot?.homework).toHaveLength(1);
+
+    const later = now + 1_000;
+    const next = snapshot({ fetchedAt: new Date(later).toISOString(), homework: [] });
+    const pending = deferred<TronClassConnection>();
+    api.status.mockReturnValueOnce(pending.promise);
+    if (scenario !== 'expired-cache') {
+      vi.mocked(Date.now).mockReturnValue(later);
+      expect(publishTronClassSnapshot(scope, revision, next, 'all')).toBe(true);
+    }
+    vi.mocked(Date.now).mockReturnValue(now +
+      (scenario === 'expired-cache' ? TRONCLASS_SNAPSHOT_MAX_AGE_MS : 60_000));
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(result.current.view.snapshot).toBeNull();
+    expect(api.sync).not.toHaveBeenCalled();
+
+    if (scenario === 'expired-cache') {
+      expect(api.status).toHaveBeenCalledTimes(1);
+      expect(result.current.view.phase).toBe('ready');
+      return;
+    }
+    expect(api.status).toHaveBeenCalledTimes(2);
+    expect(result.current.view.phase).toBe('checking');
+    await act(async () => pending.resolve(scenario === 'changed-binding'
+      ? { ...status, revision: 'd'.repeat(32) } : status));
+    expect(result.current.view.phase).toBe('ready');
+    expect(result.current.view.snapshot).toEqual(scenario === 'replacement' ? next : null);
+    expect(api.sync).not.toHaveBeenCalled();
+  },
+);

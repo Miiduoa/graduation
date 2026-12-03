@@ -248,8 +248,15 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         currentView.current.snapshot !== displayedSnapshot) return;
       if (!isCurrentTronClassSnapshot(snapshotScope, displayedSnapshot)) {
         const current = currentView.current;
+        // A newer same-binding snapshot is a hint, not proof of authorization.
+        // Recheck status before adopting it, without issuing a school data read
+        // or interrupting an explicit refresh already in progress.
+        const shouldRecheck = current.phase === 'ready' && !request.current &&
+          document.visibilityState !== 'hidden' &&
+          readTronClassSnapshot(snapshotScope, displayedConnection) !== null;
         publish({ ...current, snapshot: null,
           message: current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
+        if (shouldRecheck) void load(false);
         return;
       }
       const remaining = Date.parse(displayedSnapshot.fetchedAt) + TRONCLASS_SNAPSHOT_MAX_AGE_MS - Date.now();
@@ -257,7 +264,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     };
     check();
     return () => window.clearTimeout(timer);
-  }, [displayedSnapshot, displayedConnection, publish, snapshotScope]);
+  }, [displayedSnapshot, displayedConnection, load, publish, snapshotScope]);
 
   const expiresAt = view.connection?.expiresAt;
   useEffect(() => {
