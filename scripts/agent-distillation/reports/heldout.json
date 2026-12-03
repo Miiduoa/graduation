@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "scope": "held-out synthetic tool availability; not model answers, tool execution or task completion",
-  "baselineRef": "e782e114f3514aeeaf887745764a360b2ff4bc8f",
+  "baselineRef": "2a90d8e989d4798887f9ca80b2098fd81b6c4886",
   "modelId": "nuni-tool-retrieval-v1-9a75b1c3c4b81cec",
   "modelSha256": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
   "heldoutSha256": "3afafe4df082773aa91741c0d5cb0ca392e2794764df6f009dc45e4a437401c6",
@@ -51,16 +51,16 @@
         "gitBlobSha": "cee364b9c8d3a8ad652c5f7c15c068bbc52bc633"
       },
       "package.json": {
-        "sha256": "29d91b54d289c546c19c741fe3c80047d49e40539e3e0fe5b615c5f3e53b4c6a",
-        "gitBlobSha": "a04f2e54ef5279dc7615bb4b3378f32769e75a4f"
+        "sha256": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656",
+        "gitBlobSha": "cca8d72105e10bd5f6dbbf5fbd34096237285c76"
       },
       "packages/shared/package.json": {
         "sha256": "26690803e97b89c168c9793b6857d27daa784182dd71de1cd700fd1073634e9f",
         "gitBlobSha": "f0a3a59f59555b040781a7e931d69e82a0427406"
       },
       "pnpm-lock.yaml": {
-        "sha256": "8e4b33d2f6a51454fb473601220e3f8fab5e71bc86aa3cf083dfa46faadcbabb",
-        "gitBlobSha": "c94f5f16c9f619710c1a04f40c3c1e0433dcaa6f"
+        "sha256": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3",
+        "gitBlobSha": "3854a956727babd9e6178a202bf8e0d4a73a68da"
       },
       "pnpm-workspace.yaml": {
         "sha256": "842a66630bbc4e45f7009b8d60b9c2db11d4cb44d934d57d88036005ead26745",

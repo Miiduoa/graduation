@@ -4,7 +4,7 @@
 
 ## 為什麼先訓練這一層
 
-固定基底為 `e782e114f3514aeeaf887745764a360b2ff4bc8f`。當時真實 `selectTools()` 對「還欠老師什麼東西」「我快餓昏了，附近有什麼能買」只提供今日摘要與開頁工具。即使語言模型理解了需求，也無法呼叫未提供的查詢工具。
+最初診斷基底為 `e782e114f3514aeeaf887745764a360b2ff4bc8f`。當時真實 `selectTools()` 對「還欠老師什麼東西」「我快餓昏了，附近有什麼能買」只提供今日摘要與開頁工具。即使語言模型理解了需求，也無法呼叫未提供的查詢工具。提交期間同步主線的套件安全更新後，評估已改用 `2a90d8e989d4798887f9ca80b2098fd81b6c4886` 作為精確比較基底；兩版工具選擇程式相同，資料與模型權重維持固定。
 
 學生模型只在原規則落入泛用回退或泛用菜單回退時補充讀取工具。已有明確路由的服務繼續使用既有規則。學生模型不產生參數、不改寫使用者語句、不執行工具、不新增寫入工具，也不更動原有角色、資源權限及操作確認。
 
@@ -62,7 +62,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 /tmp/nuni-retrieval-training/bin/python
   --output apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json \
   --report scripts/agent-distillation/reports/training.json
 node scripts/agent-distillation/evaluate.mjs \
-  --baseline e782e114f3514aeeaf887745764a360b2ff4bc8f \
+  --baseline 2a90d8e989d4798887f9ca80b2098fd81b6c4886 \
   --output scripts/agent-distillation/reports/heldout.json
 node --test scripts/agent-distillation/evaluate.test.mjs
 ```
