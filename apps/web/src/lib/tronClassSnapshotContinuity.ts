@@ -117,6 +117,19 @@ export function publishTronClassSnapshot(
   return true;
 }
 
+/** Passive display checks must never evict a newer binding's snapshot. */
+export function isCurrentTronClassSnapshot(
+  scope: TronClassSnapshotScope,
+  snapshot: Pick<TronClassSnapshot, 'revision' | 'fetchedAt'>,
+): boolean {
+  if (typeof window === 'undefined') return false;
+  const key = scopeKey(scope);
+  const entry = key ? snapshots.get(key) : undefined;
+  return !!entry && fresh(entry, Date.now()) &&
+    entry.snapshot.revision === snapshot.revision &&
+    entry.snapshot.fetchedAt === snapshot.fetchedAt;
+}
+
 export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void {
   const key = scopeKey(scope);
   if (key) snapshots.delete(key);

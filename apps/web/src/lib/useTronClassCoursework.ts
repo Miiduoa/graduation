@@ -5,6 +5,7 @@ import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } f
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   invalidateTronClassSnapshot,
+  isCurrentTronClassSnapshot,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
   publishTronClassSnapshot,
   readTronClassSnapshot,
@@ -229,8 +230,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     const check = () => {
       if (activeScope.current !== snapshotScope ||
         currentView.current.snapshot !== displayedSnapshot) return;
-      const cached = readTronClassSnapshot(snapshotScope, displayedConnection);
-      if (!cached || cached.fetchedAt !== displayedSnapshot.fetchedAt) {
+      if (!isCurrentTronClassSnapshot(snapshotScope, displayedSnapshot)) {
         const current = currentView.current;
         publish({ ...current, snapshot: null,
           message: current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });

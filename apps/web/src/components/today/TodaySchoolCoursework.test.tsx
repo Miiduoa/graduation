@@ -5,7 +5,7 @@ import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassInt
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
 import {
-  clearTronClassSnapshotContinuity, readTronClassSnapshot,
+  clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS, TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
 } from '@/lib/tronClassSnapshotContinuity';
 
@@ -347,6 +347,28 @@ it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shar
   expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(api.status).toHaveBeenCalledTimes(2);
+});
+
+it('retires an old displayed binding without evicting a newer binding in the shared cache', async () => {
+  vi.useFakeTimers();
+  api.status.mockImplementation(() => Promise.resolve(connection({ expiresAt: null })));
+  render(element());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
+  await act(async () => {});
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+
+  const scope = { kind: 'platform' as const, ...session, schoolId: 'pu' as const };
+  const next = connection({ revision: 'c'.repeat(32), expiresAt: null });
+  vi.mocked(Date.now).mockReturnValue(now + 1);
+  expect(publishTronClassSnapshot(scope, next.revision!, snapshot({
+    revision: next.revision!, fetchedAt: new Date(now + 1).toISOString(),
+  }), 'all')).toBe(true);
+  vi.mocked(Date.now).mockReturnValue(now + 60_000);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(readTronClassSnapshot(scope, next)?.revision).toBe(next.revision);
+  expect(api.sync).toHaveBeenCalledTimes(1);
 });
 
 it('supports the existing connected status contract when the local expiry is unavailable', async () => {
