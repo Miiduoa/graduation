@@ -161,17 +161,25 @@ it.each(['unselected', 'loading', 'error'])('offers direct campus recovery witho
 it('keeps the campus-scoped full-page route inside the standalone assistant', () => {
   const view = render(<AppHeader />);
   const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
-  const rail = sidebar().getByRole('link', { name: '助理工作區' });
-  expect(new URL(rail.getAttribute('href')!, window.location.origin).pathname).toBe('/ai-assistant');
-  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  // The standalone header still uses the same single assistant entry as the shared workspace.
+  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
   const link = within(screen.getByRole('dialog', { name: '校園助理' })).getByRole('link', { name: '助理工作區' });
   const destination = new URL(link.getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/ai-assistant');
   expect(destination.searchParams.get('campus')).toBe('pu');
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+  expect(askRequests()).toHaveLength(0);
 
   view.rerender(<Fixture />);
   expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
-  expect(screen.getByRole('button', { name: '開啟校園助理' })).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
+  expect(askRequests()).toHaveLength(0);
 });
 
 it('carries the real conversation, consent and draft through page navigation without repeating a request', async () => {
