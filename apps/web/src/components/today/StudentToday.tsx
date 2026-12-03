@@ -211,6 +211,9 @@ export function StudentToday(props: Props) {
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
         <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} />
       ) : null}
+      <div className={styles.taskEntry} data-testid="today-workspace-entry">
+        {props.assistant}
+      </div>
       {showWelcome && (
         <div data-testid={showSignedInSetup ? 'next-action' : undefined}>
           <TodayWelcome
@@ -274,13 +277,10 @@ export function StudentToday(props: Props) {
       ) : null}
       {props.schoolCoursework}
       {!props.skeleton && showPlanner && !props.unsigned && <TodayUnreadNotifications unsigned={false} />}
-      {(props.agent || props.assistant || props.workspaces) && (
-        <section className={styles.support} aria-label="助理與工作區">
+      {(props.agent || props.workspaces) && (
+        <section className={styles.continuation} aria-label="安排與工作區">
           <div className={styles.assistance} data-testid="today-assistance">
             {props.agent}
-          </div>
-          <div className={styles.assistance} data-testid="today-workspace-entry">
-            {props.assistant}
           </div>
           {props.workspaces}
         </section>

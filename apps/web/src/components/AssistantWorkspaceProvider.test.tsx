@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useContext, useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
+  AssistantWorkspacePageHostContext,
   useOptionalAssistantWorkspace,
   type AssistantWorkspace,
 } from './AssistantWorkspaceContext';
@@ -200,6 +201,18 @@ function tree(showOriginal = true) {
       <Page showOriginal={showOriginal} />
     </AssistantWorkspaceProvider>
   );
+}
+
+function WorkspaceStage() {
+  const registerHost = useContext(AssistantWorkspacePageHostContext);
+  return <div ref={registerHost} data-testid="workspace-stage" />;
+}
+
+function workspaceTree() {
+  return <AssistantWorkspaceProvider>
+    <Page />
+    {state.pathname === '/ai-assistant' && <WorkspaceStage />}
+  </AssistantWorkspaceProvider>;
 }
 
 // Next commits navigation with History during the layout phase. It does not
@@ -434,6 +447,79 @@ it('does not revive a scoped draft when switching campuses through the unselecte
   expect(state.workspace!.open).toBe(false);
   expect(state.workspace!.hasStarted).toBe(false);
   expect(state.resolveReplies).toHaveLength(0);
+});
+
+it('moves one mounted conversation into the main page and back while its read is running', async () => {
+  state.pathname = '/classroom';
+  state.search = 'campus=pu&tab=assignments';
+  const view = render(workspaceTree());
+  const field = await openWorkspace();
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  fireEvent.change(field, { target: { value: '保留這一份草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
+  const expand = screen.getByRole('link', { name: '展開助理工作區' });
+  expect(expand.getAttribute('href')).toBe('/ai-assistant?campus=pu');
+
+  state.pathname = '/ai-assistant';
+  state.search = 'campus=pu';
+  view.rerender(workspaceTree());
+  await waitFor(() => expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true));
+  expect(panel.getAttribute('data-assistant-presentation')).toBe('workspace');
+  expect(state.workspace?.presentation).toBe('workspace');
+  expect(screen.getByRole('textbox', { name: '助理輸入' })).toBe(field);
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/classroom?campus=pu&tab=assignments');
+  expect(state.mounts).toBe(1);
+  expect(state.unmounts).toBe(0);
+
+  await act(async () => { state.resolveReplies[0]('展開前啟動的查詢已完成'); });
+  expect(screen.getByText('展開前啟動的查詢已完成')).toBeTruthy();
+  state.pathname = '/classroom';
+  state.search = 'campus=pu&tab=assignments';
+  view.rerender(workspaceTree());
+  expect(screen.queryByTestId('workspace-stage')).toBeNull();
+  expect(panel.isConnected).toBe(true);
+  expect(panel.hidden).toBe(true);
+  await openWorkspace();
+  expect(screen.getByRole('textbox', { name: '助理輸入' })).toBe(field);
+  expect(field).toHaveProperty('value', '保留這一份草稿');
+  expect(panel.getAttribute('data-assistant-presentation')).toBe('companion');
+  expect(screen.getByText('展開前啟動的查詢已完成')).toBeTruthy();
+  expect(state.mounts).toBe(1);
+  expect(state.unmounts).toBe(0);
+});
+
+it('keeps the page presentation during a same-owner pause and clears the old engine on account change', async () => {
+  state.pathname = '/ai-assistant';
+  const view = render(workspaceTree());
+  const field = await screen.findByRole('textbox', { name: '助理輸入' });
+  fireEvent.change(field, { target: { value: '原帳號的私人草稿' } });
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  state.nuniLoading = true;
+  view.rerender(workspaceTree());
+  expect(state.workspace?.presentation).toBe('workspace');
+  expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
+  expect(screen.queryByRole('textbox', { name: '助理輸入' })).toBeNull();
+  state.nuniLoading = false;
+  state.accountId = 'another-platform-user';
+  state.context = 'context-b';
+  view.rerender(workspaceTree());
+  const next = await screen.findByRole('textbox', { name: '助理輸入' });
+  expect(next).not.toBe(field);
+  expect(next).toHaveProperty('value', '');
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/?campus=pu');
+  expect(state.unmounts).toBe(1);
+});
+
+it('removes the retained portal and engine when the page provider unmounts', async () => {
+  state.pathname = '/ai-assistant';
+  const view = render(workspaceTree());
+  await screen.findByRole('textbox', { name: '助理輸入' });
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
+  view.unmount();
+  expect(panel.isConnected).toBe(false);
+  expect(document.getElementById(ASSISTANT_WORKSPACE_ID)).toBeNull();
+  expect(state.unmounts).toBe(1);
 });
 
 it('keeps the running conversation and draft across route and filter changes', async () => {

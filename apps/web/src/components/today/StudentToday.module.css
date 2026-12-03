@@ -200,6 +200,20 @@
   min-width: 0;
 }
 
+.taskEntry {
+  min-width: 0;
+  padding-block: 4px clamp(16px, 2vw, 24px);
+  border-bottom: 1px solid var(--border);
+}
+
+.continuation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 32px);
+  min-width: 0;
+}
+
+.taskEntry:empty,
 .assistance:empty {
   display: none;
 }

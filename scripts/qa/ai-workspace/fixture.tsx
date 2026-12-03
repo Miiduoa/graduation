@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppHeader } from '@/components/AppHeader';
 import { AssistantWorkspaceProvider } from '@/components/AssistantWorkspaceProvider';
+import { AssistantWorkspacePage } from '@/components/AssistantWorkspacePage';
 import { AssistantEnabledProvider } from '@/components/AssistantEnabledProvider';
 import { DirectoryVisitProvider } from '@/components/DirectoryVisit';
 import { ExploreExperiences } from '@/components/ExploreExperiences';
@@ -38,6 +39,11 @@ function ProductPages() {
   const [expanded, setExpanded] = useState(false);
   const campusSearch = '?' + current.search;
   const homeRoute = current.pathname === '/';
+  if (current.pathname === '/ai-assistant') return (
+    <AssistantWorkspacePage>
+      <p>隔離驗收未模擬課程專屬讀取器。</p>
+    </AssistantWorkspacePage>
+  );
   return (
     <>
       <AppHeader
