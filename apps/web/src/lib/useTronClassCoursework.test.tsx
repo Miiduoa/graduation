@@ -4,6 +4,8 @@ import { createTronClassClient, TronClassRequestError } from './tronClassIntegra
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   clearTronClassSnapshotContinuity,
+  invalidateTronClassSnapshot,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
   publishTronClassSnapshot,
   readTronClassSnapshot,
 } from './tronClassSnapshotContinuity';
@@ -277,3 +279,42 @@ it('aborts on unmount and ignores a saved load callback and its late response', 
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(readTronClassSnapshot(scope, connection())).toBeNull();
 });
+
+it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as const)(
+  'rechecks %s before restoring coursework after a delayed network failure',
+  async scenario => {
+    const status = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    api.status.mockResolvedValue(status);
+    publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+    const pending = deferred<TronClassSnapshot>();
+    api.sync.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await waitFor(() => expect(result.current.view.snapshot?.revision).toBe(revision));
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    expect(result.current.view.snapshot?.revision).toBe(revision);
+    if (scenario === 'expired-cache') {
+      vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
+    } else if (scenario === 'invalidated-cache') {
+      invalidateTronClassSnapshot(scope);
+    } else if (scenario === 'expired-binding') {
+      vi.mocked(Date.now).mockReturnValue(now + 600_000);
+    }
+    await act(async () => {
+      pending.reject(new Error('network unavailable'));
+      await reading;
+    });
+    if (scenario === 'fresh') {
+      expect(result.current.view.phase).toBe('ready');
+      expect(result.current.view.snapshot?.revision).toBe(revision);
+      expect(result.current.view.message).toContain('目前顯示上次讀取的課務');
+    } else {
+      expect(result.current.view.snapshot).toBeNull();
+      expect(result.current.view.message).not.toContain('目前顯示上次讀取的課務');
+      expect(readTronClassSnapshot(scope, status)).toBeNull();
+      expect(result.current.view.phase).toBe(scenario === 'expired-binding' ? 'disconnected' : 'ready');
+      if (scenario === 'expired-binding') expect(result.current.view.reconnect).toBe(true);
+    }
+  },
+);
