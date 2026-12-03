@@ -262,16 +262,26 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
   const expiresAt = view.connection?.expiresAt;
   useEffect(() => {
     if (!expiresAt || !snapshotScope) return;
-    const remaining = Date.parse(expiresAt) - Date.now();
-    if (!Number.isFinite(remaining)) return;
-    const timer = window.setTimeout(() => {
-      if (activeScope.current !== snapshotScope) return;
+    const deadline = Date.parse(expiresAt);
+    if (!Number.isFinite(deadline)) return;
+    let timer: number | undefined;
+    const check = () => {
+      if (activeScope.current !== snapshotScope ||
+        currentView.current.connection?.expiresAt !== expiresAt) return;
+      const remaining = deadline - Date.now();
+      if (remaining > 0) {
+        // Browser timers overflow for large delays and the wall clock can move.
+        // Recheck the actual deadline before revoking a still-valid binding.
+        timer = window.setTimeout(check, Math.min(60_000, remaining));
+        return;
+      }
       invalidateTronClassSnapshot(snapshotScope);
       request.current?.abort();
       request.current = null;
       publish({ ...initialView, phase: 'disconnected', reconnect: true,
         message: '校方連接已到期，請重新連接玩課雲。' });
-    }, Math.max(0, remaining));
+    };
+    timer = window.setTimeout(check, Math.min(60_000, Math.max(0, deadline - Date.now())));
     return () => window.clearTimeout(timer);
   }, [expiresAt, publish, snapshotScope]);
 

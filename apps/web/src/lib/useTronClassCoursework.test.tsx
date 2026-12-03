@@ -280,6 +280,32 @@ it('aborts on unmount and ignores a saved load callback and its late response', 
   expect(readTronClassSnapshot(scope, connection())).toBeNull();
 });
 
+it.each(['long-deadline', 'clock-rollback'] as const)(
+  'does not prematurely require rebinding on a %s expiry timer',
+  async scenario => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const lifetime = scenario === 'long-deadline' ? 2 ** 31 + 60_000 : 60_000;
+    const status = connection({ expiresAt: new Date(now + lifetime).toISOString() });
+    api.status.mockResolvedValue(status);
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await act(async () => {});
+    expect(result.current.view.phase).toBe('ready');
+
+    // The timer can fire before the wall-clock deadline, either because the
+    // delay exceeded the browser's range or because the local clock moved back.
+    vi.mocked(Date.now).mockReturnValue(now + (scenario === 'long-deadline' ? 60_000 : -30_000));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current.view).toMatchObject({ phase: 'ready', reconnect: false, connection: status });
+    expect(api.status).toHaveBeenCalledTimes(1);
+    expect(api.sync).not.toHaveBeenCalled();
+
+    vi.mocked(Date.now).mockReturnValue(now + lifetime);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
+    expect(api.sync).not.toHaveBeenCalled();
+  },
+);
+
 it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as const)(
   'rechecks %s before restoring coursework after a delayed network failure',
   async scenario => {
