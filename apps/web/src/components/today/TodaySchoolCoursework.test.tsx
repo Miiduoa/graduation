@@ -4,7 +4,10 @@ import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
-import { clearTronClassSnapshotContinuity, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import {
+  clearTronClassSnapshotContinuity, readTronClassSnapshot,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS, TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
+} from '@/lib/tronClassSnapshotContinuity';
 
 const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
 vi.mock('@/lib/tronClassIntegrationClient', async (original) => ({
@@ -114,7 +117,8 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   const data = snapshot();
   const pastDeadline = '2026-11-15T15:59:00.000Z';
   api.sync.mockResolvedValue(snapshot({
-    fetchedAt: '2026-11-01T11:00:00.000Z',
+    // The assignments can be old; the read itself must satisfy the freshness contract.
+    fetchedAt: new Date(now).toISOString(),
     homework: [
       ...Array.from({ length: 5 }, (_, index) => ({ ...data.homework[0], id: 60 + index,
         title: `先前未交作業 ${index + 1}`, deadline: pastDeadline })),
@@ -144,6 +148,25 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
   expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 5' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '查看原作業：已交報告' })).toBeNull();
+});
+
+it.each([
+  ['expired', -TRONCLASS_SNAPSHOT_MAX_AGE_MS],
+  ['future-dated', TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS + 1],
+] as const)('does not display a %s first read and permits an explicit fresh retry', async (_reason, offset) => {
+  api.sync.mockResolvedValueOnce(snapshot({ fetchedAt: new Date(now + offset).toISOString() }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByText('本次課務時間無法核對或已過期，請重新讀取。');
+  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.queryByText(/未發現已確認待交|全部完成/)).toBeNull();
+  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
+  expect(api.sync).toHaveBeenCalledTimes(1);
+
+  expect(await read()).toBeTruthy();
+  expect(api.sync).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
+  expect(screen.queryByText('本次課務時間無法核對或已過期，請重新讀取。')).toBeNull();
 });
 
 it('does not claim no pending work when every confirmed unsubmitted item has passed its deadline', async () => {
