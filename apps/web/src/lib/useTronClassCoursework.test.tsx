@@ -424,7 +424,20 @@ it.each(['same-scope', 'other-scope', 'status-failure'] as const)(
       else pendingSync.reject(new Error('school read unavailable'));
       await reading;
     });
-    expect(result.current.view.phase).toBe('ready');
+    expect(result.current.view.phase).toBe(scenario === 'status-failure' ? 'error' : 'ready');
+    if (scenario === 'status-failure') {
+      expect(result.current.view.connection).toBeNull();
+      expect(result.current.view.snapshot).toBeNull();
+      await act(async () => { await result.current.load(true); });
+      expect(api.status).toHaveBeenCalledTimes(2);
+      expect(api.sync).not.toHaveBeenCalled();
+      await act(async () => { await result.current.load(false); });
+      expect(result.current.view.phase).toBe('ready');
+      expect(result.current.view.snapshot).toEqual(fresh);
+      expect(api.status).toHaveBeenCalledTimes(3);
+      expect(api.sync).not.toHaveBeenCalled();
+      return;
+    }
     if (scenario === 'same-scope') {
       expect(result.current.view.snapshot).toEqual(fresh);
       expect(result.current.view.message).toContain('目前顯示上次讀取的課務');

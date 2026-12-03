@@ -200,8 +200,11 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
             }
           }
         }
-        publish({ ...initialView, phase: read && connection?.connected ? 'ready' : 'error',
-          connection: read ? connection : null, snapshot: fallback,
+        // A failed status request leaves only the previous connection object.
+        // Do not present it as verified or offer an upstream read until retry.
+        const verifiedRead = read && bindingVerified && connection?.connected;
+        publish({ ...initialView, phase: verifiedRead ? 'ready' : 'error',
+          connection: verifiedRead ? connection : null, snapshot: fallback,
           message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }
     } finally {
