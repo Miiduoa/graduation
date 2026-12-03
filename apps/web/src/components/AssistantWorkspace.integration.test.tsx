@@ -121,6 +121,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps the campus-scoped sidebar route only when the toolbar has no shared workspace', () => {
+  const view = render(<AppHeader />);
+  const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
+  const link = sidebar().getByRole('link', { name: '助理工作區' });
+  const destination = new URL(link.getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/ai-assistant');
+  expect(destination.searchParams.get('campus')).toBe('pu');
+
+  view.rerender(<Fixture />);
+  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  expect(screen.getByRole('button', { name: '開啟校園助理' })).toBeTruthy();
+});
+
 it('carries the real conversation, consent and draft through page navigation without repeating a request', async () => {
   const view = render(<Fixture />);
   const panel = await openQuestion('協助我思考報告的開場');
@@ -401,7 +414,7 @@ it('keeps an unconfirmed action visible across navigation without confirming or 
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' }));
+  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：查看授課進度' }));
   fireEvent.click(screen.getByRole('button', { name: '取代草稿並帶入' }));
   await screen.findByText(/先完成、取消或核對目前的安排/);
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '尚未送出的後續問題');
@@ -421,7 +434,7 @@ it('brings an exploration into the existing conversation with its explicit task 
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' }));
+  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：查看授課進度' }));
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
@@ -439,7 +452,7 @@ it('keeps an unsent draft until replacement is explicit and discards an outstand
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  const entry = screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' });
+  const entry = screen.getByRole('link', { name: '試著問 nuni：查看授課進度' });
   fireEvent.click(entry);
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '我還沒寫完的問題');
   fireEvent.click(screen.getByRole('button', { name: '保留目前任務' }));
@@ -530,7 +543,7 @@ it('follows the exploration URL when no school can receive the question, then re
   state.search = 'campus=all&workContext=teacher';
   state.school = '';
   const view = render(<Fixture />);
-  const link = screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' });
+  const link = screen.getByRole('link', { name: '試著問 nuni：查看授課進度' });
   const destination = new URL(link.getAttribute('href')!, 'http://localhost');
   expect(fireEvent.click(link)).toBe(true);
   expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { browserRequest } from '@/features/nuni/Session';
 
-export type SignInOptions = { google: boolean; studentId: boolean };
+export type SignInOptions = { google: boolean; studentId: boolean; tronClassWorkspace?: boolean };
 export type SignInOptionsScope = 'all' | 'school';
 
 export { SCHOOL_LOGIN_BIND_HINT as STUDENT_ID_PREPARING_COPY } from '@campus/shared/src/schoolLogin';
@@ -54,7 +54,7 @@ export function useSignInOptions(
             scope,
             // School-only consumers never infer Google availability from this response.
             options: scope === 'school'
-              ? { google: false, studentId: row.studentId }
+              ? { google: false, studentId: row.studentId, tronClassWorkspace: row.tronClassWorkspace === true }
               : parseSignInOptions(value),
             error: false,
           });
@@ -74,6 +74,7 @@ export function useSignInOptions(
   return {
     google: options?.google === true,
     studentId: options?.studentId === true,
+    tronClassWorkspace: options?.tronClassWorkspace === true,
     loading: options === null && !error,
     error,
     retry: () => setAttempt((value) => value + 1),
