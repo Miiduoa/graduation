@@ -539,8 +539,9 @@ function V2Conversation({
           stepIds.some(stepId => !taskPlan.steps.some(step => step.id === stepId)) ||
           (reply.taskRetry !== undefined && !parseAssistantTaskRetry(reply.taskRetry, taskPlan)))
         throw new Error('重查結果尚未通過核對，請稍後再試。');
-      if (turn.reply.roleBriefing && !isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId))
-        throw new Error('這次工作整理的情境尚未通過核對，原本的結果仍保留。');
+      if (turn.reply.roleBriefing && (!isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId) ||
+          reply.roleBriefing.date !== turn.reply.roleBriefing.date))
+        throw new Error('這次工作整理的情境或日期尚未通過核對，原本的結果仍保留。');
       // This response is read-only. It cannot replace, retire or reissue any
       // signed calendar/food card from the original turn.
       const retired = new Set(retriedTaskSteps.current.get(turn));
