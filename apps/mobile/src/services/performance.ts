@@ -405,6 +405,45 @@ class PerformanceService {
     return trace;
   }
 
+  // Optional instrumentation must never change the outcome of application work.
+  private beginMeasurement(
+    traceName: string,
+    attributes?: Record<string, string>,
+  ): PerformanceTrace | undefined {
+    let trace: PerformanceTrace;
+    try {
+      trace = this.startTrace(traceName);
+    } catch {
+      return undefined;
+    }
+    try {
+      if (attributes) {
+        Object.entries(attributes).forEach(([key, value]) => trace.putAttribute(key, value));
+      }
+    } catch {
+      // Attribute access or recording can fail; still run the application work.
+    }
+    return trace;
+  }
+
+  private finishMeasurement(
+    trace: PerformanceTrace | undefined,
+    outcome: { success: true } | { success: false; error: unknown },
+  ): void {
+    if (!trace) return;
+    try {
+      trace.putAttribute('success', String(outcome.success));
+      if (outcome.success === false) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+    } catch {
+      // Failed annotation must not prevent a trace from being stopped.
+    }
+    try {
+      trace.stop();
+    } catch {
+      // Recording failures must not replace the return value or original error.
+    }
+  }
+
   /**
    * Measure async function execution time
    */
@@ -413,26 +452,15 @@ class PerformanceService {
     fn: () => Promise<T>,
     attributes?: Record<string, string>,
   ): Promise<T> {
-    // Avoid allocating traces or reading attributes after collection opt-out.
     if (!this.isCollectionAllowed()) return fn();
-    const trace = this.startTrace(traceName);
-
-    if (attributes) {
-      Object.entries(attributes).forEach(([key, value]) => {
-        trace.putAttribute(key, value);
-      });
-    }
-
+    const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = await fn();
-      trace.putAttribute('success', 'true');
+      this.finishMeasurement(trace, { success: true });
       return result;
     } catch (error) {
-      trace.putAttribute('success', 'false');
-      trace.putAttribute('error_kind', httpErrorKind(error));
+      this.finishMeasurement(trace, { success: false, error });
       throw error;
-    } finally {
-      trace.stop();
     }
   }
 
@@ -440,26 +468,15 @@ class PerformanceService {
    * Measure sync function execution time
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
-    // Avoid allocating traces or reading attributes after collection opt-out.
     if (!this.isCollectionAllowed()) return fn();
-    const trace = this.startTrace(traceName);
-
-    if (attributes) {
-      Object.entries(attributes).forEach(([key, value]) => {
-        trace.putAttribute(key, value);
-      });
-    }
-
+    const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = fn();
-      trace.putAttribute('success', 'true');
+      this.finishMeasurement(trace, { success: true });
       return result;
     } catch (error) {
-      trace.putAttribute('success', 'false');
-      trace.putAttribute('error_kind', httpErrorKind(error));
+      this.finishMeasurement(trace, { success: false, error });
       throw error;
-    } finally {
-      trace.stop();
     }
   }
 

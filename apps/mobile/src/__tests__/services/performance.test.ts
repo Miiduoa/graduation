@@ -531,3 +531,67 @@ describe('performance collection privacy', () => {
     }
   });
 });
+
+describe('optional trace failure isolation', () => {
+  beforeEach(() => {
+    performance.setPerformanceCollectionEnabled(true);
+    performance.setDataCollectionEnabled(true);
+    performance.getDataStore().clear();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    performance.getDataStore().clear();
+  });
+
+  it.each(['start', 'attributes', 'annotation', 'stop'] as const)(
+    'preserves sync and async application outcomes when trace %s fails',
+    async (stage) => {
+      const telemetryError = new Error('telemetry unavailable');
+      const applicationError = new Error('original application failure');
+      const value = {};
+      const trace = performance.newTrace('test');
+      const stop = jest.spyOn(trace, 'stop');
+      const annotate = jest.spyOn(trace, 'putAttribute');
+      const start = jest.spyOn(performance, 'startTrace').mockReturnValue(trace);
+      const attributes = {
+        get detail() {
+          if (stage === 'attributes') throw telemetryError;
+          return 'value';
+        },
+      };
+      const failTelemetry = () => {
+        throw telemetryError;
+      };
+      if (stage === 'start') start.mockImplementation(failTelemetry);
+      if (stage === 'annotation') annotate.mockImplementation(failTelemetry);
+      if (stage === 'stop') stop.mockImplementation(failTelemetry);
+
+      const syncWork = jest.fn(() => value);
+      const asyncWork = jest.fn(async () => value);
+      const syncFailure = jest.fn(() => {
+        throw applicationError;
+      });
+      const asyncFailure = jest.fn(async () => {
+        throw applicationError;
+      });
+
+      expect(performance.measure('sync', syncWork, attributes)).toBe(value);
+      await expect(performance.measureAsync('async', asyncWork, attributes)).resolves.toBe(value);
+      let caught: unknown;
+      try {
+        performance.measure('sync-failure', syncFailure, attributes);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBe(applicationError);
+      await expect(
+        performance.measureAsync('async-failure', asyncFailure, attributes),
+      ).rejects.toBe(applicationError);
+      for (const work of [syncWork, asyncWork, syncFailure, asyncFailure]) {
+        expect(work).toHaveBeenCalledTimes(1);
+      }
+      expect(stop).toHaveBeenCalledTimes(stage === 'start' ? 0 : 4);
+    },
+  );
+});
