@@ -8555,7 +8555,8 @@ it('renders December 3 reference only on explicit consent and never mixes dated 
   }
 });
 
-it.each([false, true])('composes explicitly requested dated batches, preserving per-building dates and expiry (partial failure: %s)', async (partialFailure) => {
+it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly requested dated batches, preserving per-building dates and expiry (%s)', async (outcome) => {
+  const partialFailure = outcome !== 'success';
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -8576,23 +8577,47 @@ it.each([false, true])('composes explicitly requested dated batches, preserving 
     license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
   }));
   const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  let resolveLate!: (response: Response) => void;
+  const late = new Promise<Response>((resolve) => { resolveLate = resolve; });
+  const originalResponse = payload('2026-12-01', '2026-12-08T00:00:00.000Z', originalBuildings);
+  const remainingResponse = payload('2026-12-03', '2026-12-10T00:00:00.000Z', remainingBuildings);
   const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', { status: 503, headers: { 'Retry-After': '60' } }))
-    .mockResolvedValueOnce(payload('2026-12-01', '2026-12-08T00:00:00.000Z', originalBuildings))
-    .mockResolvedValueOnce(partialFailure ? jsonResponse('{}', { status: 503 }) : payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings))
-    .mockResolvedValueOnce(payload('2026-12-03', '2026-12-10T00:00:00.000Z', remainingBuildings));
+    .mockResolvedValueOnce(originalResponse)
+    .mockImplementationOnce(() => outcome === 'timeout' ? late : Promise.resolve(
+      partialFailure ? jsonResponse('{}', { status: 503 }) : payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings)))
+    .mockResolvedValueOnce(remainingResponse);
+  const timeoutSpy = vi.spyOn(window, 'setTimeout');
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CampusSpatialExplorer school="pu" locations={locations} selected={library} onSelect={vi.fn()} />);
     const dialog = await open();
     const button = await within(dialog).findByRole('button', { name: '查看全部可用歷史建築外框' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    fireEvent.click(button);
+    await act(async () => { fireEvent.click(button); });
+    if (outcome === 'timeout') {
+      // The second endpoint ignores abort; both successful siblings are read
+      // before invoking the actual registered deadline, without waiting 15s.
+      await waitFor(() => {
+        expect(originalResponse.bodyUsed).toBe(true);
+        expect(remainingResponse.bodyUsed).toBe(true);
+      });
+      const timer = timeoutSpy.mock.calls.filter(([, delay]) => delay === 15_000).at(-1);
+      expect(timer).toBeTruthy();
+      await act(async () => { (timer![0] as () => void)(); });
+      expect(fetchMock.mock.calls[2]?.[1]?.signal.aborted).toBe(true);
+    }
     const expected = [...originalBuildings, ...(partialFailure ? [] : eastBuildings), ...remainingBuildings];
     expect(await within(dialog).findByText(`${expected.length} 棟歷史建築外框參考`)).toBeTruthy();
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected));
     expect(within(dialog).getByText(/資料日期：2026-12-01、2026-12-03/)).toBeTruthy();
     expect(within(dialog).getByText(/畫面使用 2026-12-01 的歷史外框/)).toBeTruthy();
     if (partialFailure) expect(within(dialog).getByText(/部分歷史圖資未取得或已失效/)).toBeTruthy();
+    if (outcome === 'timeout') {
+      // A late 200 must neither add an outline nor overwrite the partial result.
+      await act(async () => { resolveLate(payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings)); });
+      expect(within(dialog).getByText('14 棟歷史建築外框參考')).toBeTruthy();
+      expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected);
+    }
     expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const [index, endpoint] of ['/api/public/providence-footprint-reference', '/api/public/providence-east-teaching-reference', '/api/public/providence-remaining-reference'].entries()) {
       expect(fetchMock).toHaveBeenNthCalledWith(index + 2, endpoint, expect.objectContaining({ redirect: 'error', cache: 'no-store' }));
@@ -8612,6 +8637,7 @@ it.each([false, true])('composes explicitly requested dated batches, preserving 
     expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(4);
   } finally {
+    timeoutSpy.mockRestore();
     dateSpy.mockRestore();
   }
 });
