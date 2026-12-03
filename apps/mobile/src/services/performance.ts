@@ -433,7 +433,7 @@ class PerformanceService {
     if (!trace) return;
     try {
       trace.putAttribute('success', String(outcome.success));
-      if (!outcome.success) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+      if (outcome.success === false) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
     } catch {
       // Failed annotation must not prevent a trace from being stopped.
     }
