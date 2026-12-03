@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import sourceReference from '@/app/map/fixtures/providence-osm-reference-20261201.json';
-import { parseProvidenceHistoricalReference } from '@/app/map/providenceHistoricalReference';
+import { isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, subscribeProvidenceReferenceAvailability } from '@/app/map/providenceHistoricalReference';
 import { parseProvidenceFootprintResponse, parseProvidenceFootprintSnapshot, parseProvidenceOsmFullWayExport } from '@/app/map/providenceFootprints';
 
 afterEach(() => {
@@ -184,5 +184,65 @@ describe('client historical outline contract', () => {
         expect(parseProvidenceHistoricalReference(modified, now)).toBeNull();
       }
     }
+  });
+});
+
+describe('dated reference availability in a visible browser', () => {
+  it('rechecks a clock jump within one minute, pauses in the background and removes timers/listeners on disposal', () => {
+    const start = Date.parse('2026-12-01T00:00:00Z');
+    const end = Date.parse('2026-12-08T00:00:00Z');
+    let now = start + 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let pending: (() => void) | undefined;
+    const browser = Object.assign(new EventTarget(), {
+      setTimeout: vi.fn((callback: () => void, _delay: number) => { pending = callback; return 1; }),
+      clearTimeout: vi.fn(() => { pending = undefined; }),
+    });
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('window', browser);
+    vi.stubGlobal('document', page);
+    const states: boolean[] = [];
+    const dispose = subscribeProvidenceReferenceAvailability(() => {
+      states.push(isProvidenceReferenceAvailable());
+    });
+    try {
+      expect(states.at(-1)).toBe(true);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 60_000);
+      // Wall-clock jumps do not advance a previously scheduled elapsed timer.
+      now = end + 1;
+      pending?.();
+      expect(states.at(-1)).toBe(false);
+      expect(pending).toBeUndefined();
+
+      now = end - 500;
+      browser.dispatchEvent(new Event('focus'));
+      expect(states.at(-1)).toBe(true);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 500);
+      page.hidden = true;
+      page.dispatchEvent(new Event('visibilitychange'));
+      expect(pending).toBeUndefined();
+      now = end;
+      page.hidden = false;
+      page.dispatchEvent(new Event('visibilitychange'));
+      expect(states.at(-1)).toBe(false);
+      expect(pending).toBeUndefined();
+
+      now = start - 1000;
+      browser.dispatchEvent(new Event('pageshow'));
+      expect(states.at(-1)).toBe(false);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 1000);
+      now = start;
+      pending?.();
+      expect(states.at(-1)).toBe(true);
+      expect(browser.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 60_000);
+    } finally {
+      dispose();
+    }
+    expect(pending).toBeUndefined();
+    const count = states.length;
+    browser.dispatchEvent(new Event('focus'));
+    browser.dispatchEvent(new Event('pageshow'));
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(states).toHaveLength(count);
   });
 });

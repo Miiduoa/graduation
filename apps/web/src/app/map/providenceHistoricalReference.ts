@@ -33,8 +33,10 @@ export function isProvidenceReferenceAvailable(now = Date.now()): boolean {
 }
 
 // React reads the primitive snapshot via useSyncExternalStore rather than
-// consulting wall-clock time during render. Wake only at a window boundary
-// (at most daily before it), and reconcile after suspended tabs return.
+// consulting wall-clock time during render. While the reference is eligible,
+// recheck at most once per minute in a visible tab: a device clock jump can
+// cross the expiry boundary without firing the original elapsed-time timer.
+// Pause timers in hidden tabs; visibility/focus/pageshow reconcile on return.
 export function subscribeProvidenceReferenceAvailability(notify: () => void): () => void {
   let timer: number | undefined;
   const synchronize = () => {
@@ -42,8 +44,9 @@ export function subscribeProvidenceReferenceAvailability(notify: () => void): ()
     timer = undefined;
     const now = Date.now();
     const boundary = now < START ? START : now < EXPIRES ? EXPIRES : null;
-    if (boundary !== null) {
-      timer = window.setTimeout(synchronize, Math.min(24 * 60 * 60 * 1000, Math.max(1, boundary - now)));
+    if (boundary !== null && !document.hidden) {
+      const maxDelay = now >= START ? 60_000 : 24 * 60 * 60 * 1000;
+      timer = window.setTimeout(synchronize, Math.min(maxDelay, Math.max(1, boundary - now)));
     }
     notify();
   };
