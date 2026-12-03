@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';
 import { loadStudentHome } from '../data/studentHome';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import type { CourseSpace, InboxTask } from '../data/types';
 
 let mockAuth = {
@@ -12,6 +13,7 @@ const mockNavigate = jest.fn();
 const mockNavigation = { navigate: mockNavigate };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
+jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
 jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
@@ -83,10 +85,14 @@ test('a course card opens the materials cabinet instead of the class feed', asyn
   });
 });
 
-test('課務分區改版後仍可開啟獨立的 TronClass 課程與作業', async () => {
+test('offers the Providence coursework destination only when enabled', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const view = render(<LearnAiFirstScreen />);
   await view.findByText('迴歸分析作業');
-  fireEvent.press(view.getByText('TronClass 課程與作業'));
+  expect(view.queryByText('靜宜玩課雲課程與作業')).toBeNull();
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  view.rerender(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
     screen: 'TronClassWorkspace',
