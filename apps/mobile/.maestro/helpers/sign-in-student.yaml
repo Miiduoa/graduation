@@ -8,11 +8,17 @@ appId: ${APP_ID}
     id: maestro-password
 - eraseText: 80
 - inputText: 'campus-test-1234' # gitleaks:allow public loopback emulator fixture
+# Native XCTest typeText can report completion before React has the full
+# password. Submit only after the field echoes the fixture, matching 02.
 # Password keyboard on iOS has Return/Go, not a hide-keyboard control. The
 # sign-in button sits above the keyboard; tapping it is the real submit.
+- assertVisible:
+    id: maestro-password
+    text: '^campus-test-1234$'
 - tapOn:
     id: maestro-sign-in
     enabled: true
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible:
       id: tab-Today
@@ -21,6 +27,8 @@ appId: ${APP_ID}
     id: login-landing
 - assertNotVisible:
     id: maestro-emulator-login
+- assertNotVisible:
+    id: maestro-login-error
 - extendedWaitUntil:
     visible:
       id: student-today

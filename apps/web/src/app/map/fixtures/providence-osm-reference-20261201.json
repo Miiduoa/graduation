@@ -1,0 +1,160 @@
+{
+  "copyright": "© OpenStreetMap contributors",
+  "attribution": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "observedDate": "2026-12-01",
+  "scope": "Manually retrieved two independent OSM API full-way responses; selected fields only. Not an atomic snapshot, not a live fallback, not an on-site survey. Editor identifiers and changeset IDs omitted. No height or entrance inference.",
+  "sources": [
+    {
+      "wayId": 255784268,
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784268/full.json",
+      "version": 6,
+      "editedAt": "2019-01-23T17:44:38Z"
+    },
+    {
+      "wayId": 255784049,
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784049/full.json",
+      "version": 2,
+      "editedAt": "2014-01-09T05:25:01Z"
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 2614700459,
+      "version": 4,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2267462,
+      "lon": 120.5832036
+    },
+    {
+      "type": "node",
+      "id": 2614700461,
+      "version": 4,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2272823,
+      "lon": 120.5839462
+    },
+    {
+      "type": "node",
+      "id": 4081228196,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2272538,
+      "lon": 120.583186
+    },
+    {
+      "type": "node",
+      "id": 4081228197,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2267208,
+      "lon": 120.5836819
+    },
+    {
+      "type": "node",
+      "id": 4081228199,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2265952,
+      "lon": 120.583691
+    },
+    {
+      "type": "node",
+      "id": 4081228200,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2266163,
+      "lon": 120.5839886
+    },
+    {
+      "type": "node",
+      "id": 6230819182,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2267477,
+      "lon": 120.5836482
+    },
+    {
+      "type": "node",
+      "id": 6230819183,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2267599,
+      "lon": 120.5835664
+    },
+    {
+      "type": "way",
+      "id": 255784268,
+      "version": 6,
+      "timestamp": "2019-01-23T17:44:38Z",
+      "nodes": [
+        4081228196,
+        2614700459,
+        6230819183,
+        6230819182,
+        4081228197,
+        4081228199,
+        4081228200,
+        2614700461,
+        4081228196
+      ],
+      "tags": {
+        "building": "university",
+        "building:levels": "9",
+        "name": "主顧樓"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614698944,
+      "version": 4,
+      "timestamp": "2024-10-10T10:35:17Z",
+      "lat": 24.2264394,
+      "lon": 120.5811588
+    },
+    {
+      "type": "node",
+      "id": 2614698945,
+      "version": 4,
+      "timestamp": "2024-10-10T10:35:17Z",
+      "lat": 24.2264604,
+      "lon": 120.5815753
+    },
+    {
+      "type": "node",
+      "id": 2614698946,
+      "version": 4,
+      "timestamp": "2024-10-10T10:35:17Z",
+      "lat": 24.2261251,
+      "lon": 120.5815956
+    },
+    {
+      "type": "node",
+      "id": 2614698947,
+      "version": 4,
+      "timestamp": "2024-10-10T10:35:17Z",
+      "lat": 24.2261041,
+      "lon": 120.5811791
+    },
+    {
+      "type": "way",
+      "id": 255784049,
+      "version": 2,
+      "timestamp": "2014-01-09T05:25:01Z",
+      "nodes": [
+        2614698944,
+        2614698945,
+        2614698946,
+        2614698947,
+        2614698944
+      ],
+      "tags": {
+        "amenity": "library",
+        "building": "library",
+        "building:levels": "11",
+        "name": "蓋夏圖書館"
+      }
+    }
+  ]
+}

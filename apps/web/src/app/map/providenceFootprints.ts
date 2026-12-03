@@ -513,7 +513,9 @@ function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceF
 /** Overpass JSON：不接收動態 way ID、不猜位置、不補無來源的建築。 */
 export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
-  if (!Array.isArray(data?.elements) || data.elements.length > MAX_WAYS) return [];
+  // Overpass may emit valid-looking elements alongside a partial-result remark.
+  // The HTTP route rejects these; direct/offline consumers must do so too.
+  if (!data || 'remark' in data || !Array.isArray(data.elements) || data.elements.length > MAX_WAYS) return [];
   if (!hasConsistentAuditedNodePositions(data.elements)) return [];
   // A single OSM way cannot have two simultaneous outlines in one Overpass reply.
   // Failing closed avoids a forged/partial first entry winning merely by order,
@@ -565,7 +567,9 @@ export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprin
  */
 export function parseProvidenceOsmFullWayExport(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
-  if (!Array.isArray(data?.elements) || data.elements.length > 4096) return [];
+  // Saved exports may have come from an intermediary or Overpass. Never
+  // discard a partial-result warning when reconstructing the geometry.
+  if (!data || 'remark' in data || !Array.isArray(data.elements) || data.elements.length > 4096) return [];
   const nodes = new Map<number, [number, number]>();
   const ways: Record<string, unknown>[] = [];
   const seenWays = new Set<number>();
@@ -674,7 +678,12 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
   buildings: ProvidenceFootprint[]; fetchedAt: string; stale: boolean; osmBaseAt: string | null;
 } | null {
   const data = object(value);
-  if (!data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+  // A partial-result warning is not a valid live snapshot, even if an
+  // intermediary supplies otherwise valid geometry and freshness clocks.
+  if (!data || 'remark' in data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+      // Dated reference metadata must never enter the live snapshot path.
+      'kind' in data || 'observedDate' in data || 'expiresAt' in data ||
+      'atomicSnapshot' in data || 'fieldVerified' in data ||
       typeof data.fetchedAt !== 'string' || typeof data.stale !== 'boolean' ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.fetchedAt) ||
       !Number.isFinite(now)) return null;

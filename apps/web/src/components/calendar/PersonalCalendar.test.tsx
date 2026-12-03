@@ -6,6 +6,7 @@ import {
   type PersonalImportRecord,
 } from '@campus/shared';
 import { PersonalCalendar } from './PersonalCalendar';
+import type { CalendarDeadlineRead } from '@/lib/calendarCourseDeadlines';
 import * as personalImports from '@/lib/personalImports';
 import * as personalImportHooks from '@/lib/usePersonalImports';
 import {
@@ -27,17 +28,8 @@ const context = vi.hoisted(() => {
   type HomeDataRow = {
     courses: { id: string; name: string; role: string; unreadCount: number }[];
     tasks: HomeTaskRow[];
+    tasksUnconfirmed?: true;
     unreadCount: number;
-  };
-  type DeadlineRow = {
-    id: string;
-    title: string;
-    courseName: string;
-    courseId: string;
-    dueDate: string;
-    href: string;
-    source: 'nuni' | 'lms';
-    sourceLabel: string;
   };
   return {
     owner: 'platform:one',
@@ -55,7 +47,7 @@ const context = vi.hoisted(() => {
         transport: unknown,
         platformAccountId: string,
         fence?: { cancelled(): boolean },
-      ) => Promise<DeadlineRow[]>
+      ) => Promise<CalendarDeadlineRead>
     >,
   };
 });
@@ -116,7 +108,7 @@ beforeEach(() => {
   context.user = null;
   context.nuni = null;
   context.loadHomeData.mockReset().mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
-  context.loadNuniCalendarDeadlines.mockReset().mockResolvedValue([]);
+  context.loadNuniCalendarDeadlines.mockReset().mockResolvedValue({ items: [], status: 'ready' });
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
     value: { request: (_key: string, fn: () => unknown) => Promise.resolve().then(fn) },
@@ -544,18 +536,23 @@ it('顯示 nuni 課程作業截止，標示來源並連到 classroom 作業', as
     ],
     unreadCount: 0,
   });
-  context.loadNuniCalendarDeadlines.mockResolvedValue([
-    {
-      id: `${courseId}:${assignmentId}`,
-      title: '專題一',
-      courseName: '資料庫',
-      courseId,
-      dueDate: '2026-10-22',
-      href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  context.loadNuniCalendarDeadlines.mockResolvedValue({
+    status: 'ready',
+    items: [
+      {
+        id: `${courseId}:${assignmentId}`,
+        title: '專題一',
+        courseName: '資料庫',
+        courseId,
+        dueDate: '2026-10-22',
+        dueTime: '18:00',
+        href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
+        kind: 'assignment',
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
   renderCalendar();
   const due = await screen.findByTestId('calendar-due-list');
   expect(within(due).getByText('專題一')).toBeTruthy();
@@ -584,23 +581,27 @@ it('LMS 失敗時仍顯示 nuni 作業截止', async () => {
     loading: false,
   };
   context.loadHomeData.mockRejectedValue(new Error('lms down'));
-  context.loadNuniCalendarDeadlines.mockResolvedValue([
-    {
-      id: `${courseId}:${assignmentId}`,
-      title: '專題一',
-      courseName: '資料庫',
-      courseId,
-      dueDate: '2026-10-22',
-      href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
-      source: 'nuni',
-      sourceLabel: 'nuni 課程',
-    },
-  ]);
+  context.loadNuniCalendarDeadlines.mockResolvedValue({
+    status: 'ready',
+    items: [
+      {
+        id: `${courseId}:${assignmentId}`,
+        title: '專題一',
+        courseName: '資料庫',
+        courseId,
+        dueDate: '2026-10-22',
+        href: `/classroom/course/${courseId}?view=assignments#assignment-${assignmentId}`,
+        kind: 'assignment',
+        source: 'nuni',
+        sourceLabel: 'nuni 課程',
+      },
+    ],
+  });
   renderCalendar();
   const due = await screen.findByTestId('calendar-due-list');
   expect(within(due).getByText('專題一')).toBeTruthy();
   expect(within(due).getByText(/nuni 課程/)).toBeTruthy();
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('校園 LMS／匯入的期限尚未全部載入');
 });
 
 it('nuni 失敗時仍顯示 LMS 作業截止', async () => {
@@ -629,7 +630,123 @@ it('nuni 失敗時仍顯示 LMS 作業截止', async () => {
   const due = await screen.findByTestId('calendar-due-list');
   expect(within(due).getByText('期中報告')).toBeTruthy();
   expect(within(due).getByText(/校園 LMS／匯入/)).toBeTruthy();
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('nuni 課程的期限尚未全部載入');
+});
+
+it.each(['nuni', 'lms'])('單一 %s 來源未連線時可重試，避免誤報沒有作業', async (source) => {
+  if (source === 'nuni') {
+    context.nuni = { session: { context: 'ctx', platformAccountId: 'pa_1' }, loading: false };
+    context.loadNuniCalendarDeadlines.mockResolvedValueOnce({ status: 'error', items: [] });
+  } else {
+    context.user = { uid: 'alice' };
+    context.loadHomeData.mockRejectedValueOnce(new Error('offline'));
+  }
+  const view = renderCalendar();
+  const dues = within(screen.getByTestId('calendar-due'));
+  expect((await dues.findByRole('alert')).textContent).toContain('目前無法確認');
+  expect(dues.queryByText(/沒有作業或測驗截止/)).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: '月格' }));
+  fireEvent.click(view.getByRole('button', { name: '2026-10-20' }));
+  expect(view.queryByText(/沒有.*作業或測驗截止/)).toBeNull();
+  fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
+  await dues.findByText(/這天沒有作業或測驗截止/);
+  expect(dues.queryByRole('alert')).toBeNull();
+});
+
+it('LMS 只回傳空的離線快取時，提醒重試以確認期限', async () => {
+  context.user = { uid: 'alice' };
+  context.loadHomeData.mockResolvedValueOnce({
+    courses: [],
+    tasks: [],
+    tasksUnconfirmed: true,
+    unreadCount: 0,
+  });
+  renderCalendar();
+  const dues = within(screen.getByTestId('calendar-due'));
+  expect((await dues.findByRole('alert')).textContent).toContain('校園 LMS／匯入');
+  expect(dues.queryByText(/沒有.*截止/)).toBeNull();
+  fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
+  await dues.findByText(/這段期間沒有.*截止/);
+});
+
+it('保留部分載入的期限直到重試完成，並補上恢復連線的測驗', async () => {
+  context.nuni = { session: { context: 'ctx', platformAccountId: 'pa_1' }, loading: false };
+  const assignment = {
+    id: 'a',
+    title: '已知的作業',
+    courseName: '程式',
+    courseId: 'cs',
+    dueDate: '2026-10-21',
+    href: '/classroom/course/cs#assignment-a',
+    kind: 'assignment' as const,
+    source: 'nuni' as const,
+    sourceLabel: 'nuni 課程',
+  };
+  const quiz = {
+    ...assignment,
+    id: 'q',
+    kind: 'quiz' as const,
+    dueTime: '09:30',
+    title: '恢復連線的測驗',
+    href: '/classroom/course/cs#quiz-q',
+  };
+  let finishRetry!: () => void;
+  context.loadNuniCalendarDeadlines
+    .mockResolvedValueOnce({ items: [assignment], status: 'partial' })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRetry = () => resolve({ items: [assignment, quiz], status: 'ready' });
+        }),
+    );
+  renderCalendar();
+  const dues = within(screen.getByTestId('calendar-due'));
+  await dues.findByText(assignment.title);
+  expect(dues.getByRole('alert').textContent).toContain('尚未全部載入');
+  fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
+  expect(dues.getByRole('status').textContent).toContain('正在讀取');
+  expect(dues.getByText(assignment.title)).toBeTruthy();
+  await act(async () => finishRetry());
+  expect(dues.getByRole('link', { name: '查看測驗' }).getAttribute('href')).toBe(quiz.href);
+  expect(dues.getByText('2026-10-21 09:30（台灣時間）').getAttribute('datetime')).toBe(
+    '2026-10-21T09:30+08:00',
+  );
+  expect(dues.getByText(quiz.title)).toBeTruthy();
+  expect(dues.queryByRole('button', { name: '重新讀取期限' })).toBeNull();
+});
+
+it('平台帳號切換後捨棄前一帳號尚未完成的重試結果', async () => {
+  context.nuni = { session: { context: 'ctx-A', platformAccountId: 'pa_A' }, loading: false };
+  const item = {
+    id: 'private',
+    title: '甲帳號作業期限',
+    courseName: '程式',
+    courseId: 'cs',
+    dueDate: '2026-10-21',
+    href: '/classroom/course/cs#assignment-a',
+    kind: 'assignment' as const,
+    source: 'nuni' as const,
+    sourceLabel: 'nuni 課程',
+  };
+  let finishRetry!: () => void;
+  context.loadNuniCalendarDeadlines
+    .mockResolvedValueOnce({ items: [item], status: 'partial' })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRetry = () => resolve({ items: [item], status: 'ready' });
+        }),
+    );
+  const view = renderCalendar();
+  const dues = within(screen.getByTestId('calendar-due'));
+  await dues.findByText(item.title);
+  fireEvent.click(dues.getByRole('button', { name: '重新讀取期限' }));
+  context.nuni = { session: { context: 'ctx-B', platformAccountId: 'pa_B' }, loading: false };
+  view.rerender(<PersonalCalendar />);
+  expect(dues.queryByText(item.title)).toBeNull();
+  await act(async () => finishRetry());
+  await dues.findByText(/這段期間沒有作業或測驗截止/);
+  expect(dues.queryByText(item.title)).toBeNull();
 });
 
 it('月格切月、選日期、編輯及回今天沿用同一份資料', async () => {

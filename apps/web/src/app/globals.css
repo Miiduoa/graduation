@@ -17,14 +17,14 @@ textarea::placeholder {
   --on-brand: #ffffff;
   --nuni-mark-filter: none;
   --page-width: 1264px;
-  --mobile-nav-height: 72px;
+  --mobile-nav-height: 64px;
   --mobile-nav-offset: var(
     --mobile-nav-measured-offset,
     calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px))
   );
   --page-padding-inline: 48px;
   --page-padding-block: 34px;
-  --page-title-size: calc(clamp(1.875rem, 2.8vw, 2.375rem) + var(--font-h1-size) - 1.5rem);
+  --page-title-size: calc(clamp(2rem, 3.1vw, 2.625rem) + var(--font-h1-size) - 1.5rem);
   --motion-fast: 140ms;
   --motion-normal: 200ms;
   --motion-enter: 220ms;

@@ -61,6 +61,7 @@ test('real dependency-only PR merges require all three suites even after main ad
     git(cwd, 'init', '-q', '-b', 'main');
     for (const path of ['package.json', 'pnpm-lock.yaml']) writeFileSync(join(cwd, path), 'old\n');
     git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'base');
+    const staleBase = git(cwd, 'rev-parse', 'HEAD');
     git(cwd, 'checkout', '-qb', 'candidate');
     for (const path of paths) writeFileSync(join(cwd, path), 'new\n');
     git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'dependency update');
@@ -71,6 +72,10 @@ test('real dependency-only PR merges require all three suites even after main ad
     const base = git(cwd, 'rev-parse', 'HEAD');
     git(cwd, 'merge', '--no-ff', '-qm', 'test merge', head);
     const merge = git(cwd, 'rev-parse', 'HEAD');
+    // An older event base must never authorize a newer merge snapshot.
+    assert.notEqual(staleBase, base);
+    assert.throws(() => readMergeDiff({ merge, base: staleBase, head }, cwd),
+      /Checkout does not match the event merge commit and both exact PR parents/);
     const changed = readMergeDiff({ merge, base, head }, cwd);
     assert.deepEqual(changed, diff(...paths));
     for (const suite of suites) assert.equal(requiresSuite(suite, changed), true, suite);

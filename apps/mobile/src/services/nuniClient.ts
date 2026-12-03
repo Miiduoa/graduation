@@ -1,5 +1,6 @@
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
+import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
 import { PERSONAL_IMPORT_SYNC_BODY_LIMIT } from '@campus/shared/src/imports/sync';
 import { tronClassCredentialFetch } from './tronClassCredentialFetch';
@@ -89,8 +90,8 @@ export const nuniPlatformRequest: NuniTransport = async (
     {
       timeoutMs: Math.max(12000, WAKE_REQUEST_TIMEOUT_MS),
       externalSignal: signal,
-      // Check-in has no idempotency contract; the caller must read sessions after an uncertain result.
-      retry: !path.endsWith('/check-in'),
+      // A lost response does not prove that a mutation failed. Replay only known safe requests.
+      retry: canWakeRetryNuniRequest(method ?? (input ? 'POST' : 'GET'), path),
     },
   );
 };
@@ -216,7 +217,7 @@ export async function nuniBffRequest(
       // A mutation may have committed before a timeout; only reads can wake-retry.
       retry: tronClass
         ? ['status', 'courses', 'sync', 'prepare', 'reconcile'].includes(String(input?.action))
-        : path !== 'assistant-permissions' || !input,
+        : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },
   );
 }
