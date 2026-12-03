@@ -1,4 +1,5 @@
 import { CLUB_PREPARATION_PLAN_PROMPT, TEACHING_REVIEW_PLAN_PROMPT } from './assistantRoleWorkflows';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT } from './assistantRoleBriefing';
 import type { AssistantServiceId } from './assistantServices';
 import { isCampusRole, type CampusRole } from './roles';
 
@@ -104,6 +105,11 @@ const schoolServices = capability('school-services', '校務核閱與各服務�
 const platformServices = capability('platform-services', '平台帳號、資格與營運管理', 'service',
   ['admin', 'merchant', 'school-account'], ['propose_open_page']);
 
+function dailyBriefing(label: string, serviceId: AssistantServiceId, tools: readonly string[]): AssistantRoleCapability {
+  return capability('daily-briefing', label, 'query', [serviceId, 'timetable', 'calendar'],
+    [...tools, 'get_schedule', 'get_calendar']);
+}
+
 const commonGuidance = [
   '這是使用者選定的任務情境，不是身分證明、授權或變更帳號角色。',
   '只使用本次實際提供的工具，保留每個來源的帳號、校園、資源權限及來源不完整狀態。',
@@ -139,12 +145,13 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '整理自己的課務、取餐與時間安排，接續完成每天的事。',
     placeholder: '想查課務、安排讀書，還是把取餐時間加進行事曆？',
     examples: [
+      { label: '整理今天要做的事', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '整理待繳作業', prompt: '查我的待繳作業', capabilityId: 'student-coursework' },
       { label: '校園資訊與聯絡', prompt: '查校園公告，查學校電話', capabilityId: 'public-campus-reading' },
       { label: '安排讀書時間', prompt: '幫我依待繳作業安排明天的讀書時間', capabilityId: 'study-plan' },
       { label: '安排取餐行程', prompt: '把我最近一筆訂單的取餐時間加入行事曆，預留15分鐘', capabilityId: 'pickup-calendar' },
     ],
-    capabilities: [studentCoursework, personalTime, importedAcademics, personalFood, clubReading, publicCampusReading, campusMap, publicCampus, publicTransit,
+    capabilities: [dailyBriefing('近期待繳、今日課表與個人行程', 'classroom', ['get_due_work']), studentCoursework, personalTime, importedAcademics, personalFood, clubReading, publicCampusReading, campusMap, publicCampus, publicTransit,
       studyPlan, pickupCalendar, personalEvent, studentServices, directory],
     // Keep the existing student tool surface intact. Notifications currently
     // returns NOT_CONNECTED; food proposals may hand off to the payment page.
@@ -159,6 +166,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '核對負責課程的首次待批與重繳待複閱份數，安排個人批改或備課時間。',
     placeholder: '例如：查我的授課概況，查近期活動',
     examples: [
+      { label: '整理今天的教學工作', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '查待批作業並安排時間', prompt: TEACHING_REVIEW_PLAN_PROMPT, capabilityId: 'work-session' },
       { label: '接續安排備課', prompt: '查我的授課概況，安排明天下午一小時備課', capabilityId: 'work-session' },
       { label: '查本人課表教室', prompt: '查下一堂課的教室位置', capabilityId: 'campus-map' },
@@ -168,7 +176,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
       { label: '開啟課程', prompt: '打開課程與作業', capabilityId: 'teaching-services' },
       { label: '開啟請假核閱', prompt: '打開請假核閱', capabilityId: 'teaching-services' },
     ],
-    capabilities: [teachingOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, teachingServices, directory],
+    capabilities: [dailyBriefing('目前待批、今日課表與個人行程', 'classroom', ['get_teaching_overview']), teachingOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, teachingServices, directory],
     guidance: '以授課概況、備課和授課工作入口為重點。get_teaching_overview 只讀已核對授權的授課概況，查待批改作業時使用專屬彙總的首次待批與重繳待複閱份數。已交數不等於待批數。學生修課 reader 不能作為授課來源；授課名單、批改、成績發布或學生請假請提供 classroom、leave-review 或 teacher 正式服務入口。個人行程不代表已替課程排課或通知學生。',
   }),
   profile({
@@ -176,6 +184,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '核對授權門市的營運概況，結合校園活動安排自己的工作時間。',
     placeholder: '例如：查我的門市營運概況，查學校電話',
     examples: [
+      { label: '整理今天的門市工作', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '接續安排盤點', prompt: '查我的門市營運概況，安排明天下午半小時盤點', capabilityId: 'work-session' },
       { label: '查門市概況', prompt: '查我的門市營運概況', capabilityId: 'merchant-overview' },
       { label: '門市與活動', prompt: '查我的門市營運概況，查近期活動', capabilityId: 'merchant-overview' },
@@ -184,7 +193,7 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
       { label: '安排盤點', prompt: '幫我新增行程明天15:00到16:00盤點', capabilityId: 'personal-event' },
       { label: '核對個人行程', prompt: '查明天的個人行程', capabilityId: 'personal-time' },
     ],
-    capabilities: [merchantOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, merchantServices, directory],
+    capabilities: [dailyBriefing('目前門市概況、今日課表與個人行程', 'merchant', ['get_merchant_overview']), merchantOverview, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, merchantServices, directory],
     guidance: '以本人已授權門市概況和個人工作時間為重點。get_merchant_overview 只讀已核對授權的門市訂單與當班概況。現有 list_food_orders/get_food_order 是買家本人訂單，不能當作門市訂單、銷售或營運來源；接單、出餐、菜單、退款、交班與營業狀態請開啟 merchant 工作區。安排個人盤點行程不代表已排員工班表或改變門市。',
   }),
   profile({
@@ -192,13 +201,14 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '查詢自己加入或管理的社團、可見動態與公開活動，安排自己的籌備行程。',
     placeholder: '想看社團動態、查活動，還是安排籌備時間？',
     examples: [
+      { label: '整理今天的社團工作', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '查看管理動態與安排籌備', prompt: CLUB_PREPARATION_PLAN_PROMPT, capabilityId: 'work-session' },
       { label: '活動與聯絡資訊', prompt: '查近期活動，查學校電話', capabilityId: 'public-campus-reading' },
       { label: '查看我的社團', prompt: '查我加入的社團', capabilityId: 'club-reading' },
       { label: '開啟校園活動', prompt: '打開校園活動', capabilityId: 'public-campus' },
       { label: '安排籌備', prompt: '幫我新增行程明天15:00到16:00社團籌備', capabilityId: 'personal-event' },
     ],
-    capabilities: [clubReading, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, clubServices, directory],
+    capabilities: [dailyBriefing('管理社團近期動態、今日課表與個人行程', 'clubs', ['list_clubs', 'get_club_feed']), clubReading, publicCampusReading, personalTime, campusMap, publicCampus, publicTransit, personalEvent, workSession, clubServices, directory],
     guidance: '可讀本人加入的社團及其動態。查管理的社團時，由社團服務核對本人的管理資格；選擇社團幹部情境不代表具有幹部資格。成員管理、審核、活動發布、群發與訊息請到 clubs、events 或 messages 服務操作。個人籌備行程不代表已建立公開活動、預約場地或通知社員。',
   }),
   profile({
@@ -206,13 +216,14 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '核對公開校園資訊與聯絡窗口，安排自己的校務工作時間。',
     placeholder: '想查校園公告、開啟核閱工作，還是安排會議？',
     examples: [
+      { label: '整理今天的校務安排', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '找時間處理校務', prompt: '安排明天下午一小時行政會議', capabilityId: 'work-session' },
       { label: '公告與聯絡窗口', prompt: '查校園公告，查學校電話', capabilityId: 'public-campus-reading' },
       { label: '開啟校園公告', prompt: '打開校園公告', capabilityId: 'public-campus' },
       { label: '開啟核閱工作', prompt: '打開請假核閱', capabilityId: 'school-services' },
       { label: '安排會議', prompt: '幫我新增行程明天15:00到16:00行政會議', capabilityId: 'personal-event' },
     ],
-    capabilities: [publicCampusReading, campusMap, publicCampus, publicTransit, personalTime, personalEvent, workSession, schoolServices, directory],
+    capabilities: [dailyBriefing('公開公告、今日課表與個人行程', 'announcements', ['get_campus_announcements']), publicCampusReading, campusMap, publicCampus, publicTransit, personalTime, personalEvent, workSession, schoolServices, directory],
     guidance: '以公開資訊、工作入口與個人安排為重點。校園角色不是 platform operator；不得把本人課務、買家訂單或公開公告推論成全校待辦、校方統計或管理權限。校籍審核、請假核閱、公告發布及宿舍管理在各正式服務重新驗證資格後處理。',
   }),
   profile({
@@ -220,13 +231,14 @@ export const ASSISTANT_ROLE_PROFILES: readonly AssistantRoleProfile[] = Object.f
     description: '核對公開服務資訊，安排自己的維護檢查並接續管理工作。',
     placeholder: '想開啟管理工作區，還是安排維護檢查？',
     examples: [
+      { label: '整理今天的維運安排', prompt: ASSISTANT_ROLE_BRIEFING_PROMPT, capabilityId: 'daily-briefing' },
       { label: '找時間維護檢查', prompt: '安排明天下午半小時維護檢查', capabilityId: 'work-session' },
       { label: '學校與公開交流', prompt: '查學校資訊，查公開交流', capabilityId: 'public-campus-reading' },
       { label: '開啟平台管理', prompt: '打開平台管理', capabilityId: 'platform-services' },
       { label: '安排維護', prompt: '幫我新增行程明天15:00到16:00維護檢查', capabilityId: 'personal-event' },
       { label: '核對個人行程', prompt: '查明天的個人行程', capabilityId: 'personal-time' },
     ],
-    capabilities: [personalTime, publicCampusReading, campusMap, publicCampus, publicTransit, personalEvent, workSession, platformServices, directory],
+    capabilities: [dailyBriefing('公開學校資訊、今日課表與個人行程', 'school-info', ['get_school_info']), personalTime, publicCampusReading, campusMap, publicCampus, publicTransit, personalEvent, workSession, platformServices, directory],
     guidance: '平台管理入口自行核對 NuniPrincipal.isPlatformOperator；情境選擇、CampusRole.admin 或校方管理角色都不能代替此來源。帳號、門市審核、權限變更與平台處置使用 admin 或 merchant 正式工作區，沒有通用管理 reader 或 writer。不得跨帳號、跨校園查詢私人來源。',
   }),
 ]);

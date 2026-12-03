@@ -16,7 +16,14 @@ const base: Props = {
 
 function Harness({ initial = '', ...props }: Partial<Props> & { initial?: string }) {
   const [question, setQuestion] = useState(initial);
-  return <AssistantThread {...base} {...props} question={question} onQuestion={setQuestion} />;
+  // Production owns both the composer and the submitted task profile. Without
+  // this binding, a displayed work preference cannot select a different role.
+  const [taskProfile, setTaskProfile] = useState(props.taskProfile ?? 'student');
+  return <AssistantThread {...base} {...props} question={question} onQuestion={setQuestion}
+    taskProfile={taskProfile} onTaskProfile={next => {
+      props.onTaskProfile?.(next);
+      setTaskProfile(next);
+    }} />;
 }
 const context = () => screen.getByLabelText('目前處理的工作') as HTMLSelectElement;
 const field = () => screen.getByLabelText('問題') as HTMLTextAreaElement;
@@ -34,10 +41,13 @@ it('shows teaching examples for an explicit teaching entry without student homew
 });
 
 it('keeps both drafts while switching roles and filling an example, without submitting a task', () => {
-  const onAsk = vi.fn(), onConfirm = vi.fn(), onCancel = vi.fn();
-  render(<Harness initial={' 原本的問題\n補充內容 '} onAsk={onAsk} onConfirm={onConfirm} onCancel={onCancel} />);
+  const onAsk = vi.fn(), onConfirm = vi.fn(), onCancel = vi.fn(), onTaskProfile = vi.fn();
+  render(<Harness initial={' 原本的問題\n補充內容 '} onAsk={onAsk} onConfirm={onConfirm} onCancel={onCancel}
+    onTaskProfile={onTaskProfile} />);
   const originalField = field();
   chooseContext('merchant');
+  expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith('merchant');
+  expect((screen.getByLabelText('目前要處理') as HTMLSelectElement).value).toBe('merchant');
   expect(field()).toBe(originalField);
   expect(field().value).toBe(' 原本的問題\n補充內容 ');
   expect(field().placeholder).toContain('門市營運概況');
@@ -50,6 +60,19 @@ it('keeps both drafts while switching roles and filling an example, without subm
   expect(onAsk).not.toHaveBeenCalled();
   expect(onConfirm).not.toHaveBeenCalled();
   expect(onCancel).not.toHaveBeenCalled();
+});
+
+it('keeps a cross-context example disabled when its submitted profile cannot be changed', () => {
+  const onQuestion = vi.fn(), onAsk = vi.fn();
+  render(<AssistantThread {...base} preferredWorkContext="merchant" taskProfile="student"
+    question="尚未送出的個人問題" onQuestion={onQuestion} onAsk={onAsk} />);
+  expect(context().value).toBe('merchant');
+  const chip = screen.getByRole('button', { name: '查我的門市營運概況，查近期活動' }) as HTMLButtonElement;
+  expect(chip.disabled).toBe(true);
+  fireEvent.click(chip);
+  expect(field().value).toBe('尚未送出的個人問題');
+  expect(onQuestion).not.toHaveBeenCalled();
+  expect(onAsk).not.toHaveBeenCalled();
 });
 
 it('uses an already-loaded teacher preference and preserves a later manual choice', () => {
@@ -66,21 +89,25 @@ it('uses an already-loaded teacher preference and preserves a later manual choic
   expect(screen.getByRole('button', { name: '查我的門市營運概況' })).toBeTruthy();
 });
 
-it('keeps an uncertain operation and its recovery action when work context changes', () => {
+it('keeps an uncertain operation and its recovery action while its work context is locked', () => {
   const card: V2Card = { tool: 'propose_personal_event', token: 'signed-previous-operation',
     mutationId: 'original-event', schoolId: 'pu', destination: '個人行事曆',
     args: { title: '先前的讀書安排', date: '2026-11-18', allDay: false, startTime: '15:00', endTime: '16:00' } };
-  const onAsk = vi.fn(), onConfirm = vi.fn(), onCancel = vi.fn(), onReconcile = vi.fn();
+  const onAsk = vi.fn(), onConfirm = vi.fn(), onCancel = vi.fn(), onReconcile = vi.fn(), onTaskProfile = vi.fn();
   const view = render(<Harness onAsk={onAsk} onConfirm={onConfirm} onCancel={onCancel} onReconcile={onReconcile}
+    taskProfileLocked onTaskProfile={onTaskProfile}
     turns={[{ question: '先前問題', reply: { answer: '已準備行程', steps: [], cards: [card] } }]}
     states={{ [card.mutationId]: { status: 'unknown', message: '需要核對先前操作結果' } }} />);
   const originalTurn = view.container.querySelector('article');
   const originalRecovery = screen.getByRole('button', { name: '重新核對結果' });
+  expect(context().disabled).toBe(true);
   chooseContext('teacher');
+  expect(context().value).toBe('student');
+  expect((screen.getByLabelText('目前要處理') as HTMLSelectElement).value).toBe('student');
   expect(view.container.querySelector('article')).toBe(originalTurn);
   expect(screen.getByRole('button', { name: '重新核對結果' })).toBe(originalRecovery);
   expect(screen.getByText('需要核對先前操作結果')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '幫我排今晚寫作業' })).toBeNull();
+  expect(onTaskProfile).not.toHaveBeenCalled();
   expect(onAsk).not.toHaveBeenCalled();
   expect(onConfirm).not.toHaveBeenCalled();
   expect(onCancel).not.toHaveBeenCalled();

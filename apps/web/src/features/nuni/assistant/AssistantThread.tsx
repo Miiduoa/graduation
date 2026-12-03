@@ -7,6 +7,7 @@ import { parseAssistantPublicCourseResults } from '@campus/shared/src/assistantP
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { assistantRoleTaskGuide } from '@campus/shared/src/assistantRoleTasks';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT, resolveAssistantRoleBriefing } from '@campus/shared/src/assistantRoleBriefing';
 import { parseImportedAcademicIntent } from '@campus/shared/src/importedAcademicSummary';
 import { resolveAssistantServiceIntent } from '@campus/shared/src/assistantServices';
 import { AssistantRoleContext } from './AssistantRoleContext';
@@ -45,6 +46,8 @@ const PICKUP_SUGGESTION = '把最近訂單的取餐時間加入行事曆';
 /** Classify before any reader runs; the composer and execution must use the same source boundary. */
 export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, question: string) {
   const query = question.trim();
+  const roleBriefing = resolveAssistantRoleBriefing(taskProfile, question);
+  if (roleBriefing) return { roleBriefing, roleGuide: null, local: false, personal: false, preferCampusReads: false };
   const personal = personalAssistantReadIntent(query);
   const schedule = parseLocalScheduleIntent(query);
   const academic = parseImportedAcademicIntent(query);
@@ -55,6 +58,7 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
   const roleGuide = restricted ? assistantRoleTaskGuide(taskProfile, '我的工作')
     : personalTime ? null : assistantRoleTaskGuide(taskProfile, query);
   return {
+    roleBriefing: null,
     roleGuide,
     local: !restricted && !roleGuide && Boolean(resolveAssistantServiceIntent(query) || schedule || academic),
     personal: !restricted && !roleGuide && personal !== null,
@@ -63,6 +67,9 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
 }
 
 function ReplyBody({ reply }: { reply: V2Turn['reply'] }) {
+  const briefing = reply.roleBriefing && resolveAssistantRoleBriefing(reply.roleBriefing.profileId, ASSISTANT_ROLE_BRIEFING_PROMPT);
+  if (briefing && parseAssistantTaskPlan(reply.taskPlan))
+    return <div className={styles.prose}><p>{briefing.title.replace(/^今天的/, '')} · {reply.roleBriefing!.date}</p><p>{briefing.scopeNote}</p></div>;
   if (parseAssistantTaskPlan(reply.taskPlan))
     return <p>已逐項整理這次任務，結果與尚待處理的項目如下。</p>;
   if (reply.local || reply.dataRead || reply.publicCourseResults !== undefined || reply.eventTargets !== undefined || reply.campusEventPreview)
@@ -194,7 +201,7 @@ export function AssistantThread({
   function chooseWorkContext(next: AssistantWorkContext) {
     // The inline workspace has one context control. Keep its displayed context
     // aligned with the current operation while signed actions are unresolved.
-    if (inline && taskProfileLocked) return;
+    if (taskProfileLocked) return;
     manuallySelectedContext.current = true;
     setWorkContext(next);
     if (!taskProfileLocked) onTaskProfile?.(assistantTaskProfileForWorkContext(next));
@@ -308,10 +315,12 @@ export function AssistantThread({
     : [...(studentWork ? [PRIORITY_SUGGESTION] : []), ...workflow.suggestions,
       ...(studentWork ? [TODAY_CONFLICT_QUESTION] : []),
       ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : [])];
+  const suggestionsLocked = assistantTaskProfileForWorkContext(workContext) !== taskProfile &&
+    (taskProfileLocked || !onTaskProfile);
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || (foodPickup ? foodPickupEnabled
+    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
         (!publicCompound && (!!publicCourseIntent || readRoute.local || readRoute.personal || courseworkFollowup)) || (consent && ready)));
@@ -325,7 +334,10 @@ export function AssistantThread({
     onAsk();
   }
   function applyChip(phrase: string) {
+    const suggestionProfile = assistantTaskProfileForWorkContext(workContext);
+    if (suggestionProfile !== taskProfile && (taskProfileLocked || !onTaskProfile)) return;
     const next = chooseComposerSuggestion(draft, question, phrase);
+    if (suggestionProfile !== taskProfile && next.question === phrase) chooseTaskProfile(suggestionProfile);
     setDraft(next.draft);
     if (next.question !== question) onQuestion(next.question);
     field.current?.focus();
@@ -349,7 +361,7 @@ export function AssistantThread({
   );
   const workContextControl = <AssistantRoleTasks context={workContext} onContext={chooseWorkContext} schoolId={schoolId}
     linkedServiceIds={turns.flatMap(turn => turn.reply.roleGuide ? turn.reply.serviceIds ?? [] : [])}
-    disabled={inline && taskProfileLocked} compact={inline || turns.length > 0} />;
+    disabled={taskProfileLocked} compact={inline || turns.length > 0} />;
   const availabilityNotice = !ready ? (
     <p className={styles.notice} role={inline ? undefined : 'status'}>
       {taskProfile === 'student'
@@ -416,7 +428,7 @@ export function AssistantThread({
             <p>{fullWorkspace ? workflow.purpose : taskProfile === 'student' ? '選一個問題後，可以在下方修改再送出。安排個人行程時，會先提供確認卡。' : profile.description}</p>
             <div className={styles.chips}>
               {(fullWorkspace ? suggestions.slice(0, 3) : suggestions).map((phrase) => (
-                <button key={phrase} type="button" className={styles.chip} onClick={() => applyChip(phrase)}>
+                <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                   {phrase}
                 </button>
               ))}
@@ -562,7 +574,7 @@ export function AssistantThread({
         {turns.length > 0 && !inline ? (
           <div className={`${styles.chips} ${styles.chipsCompact}`} aria-label="建議問題">
             {suggestions.map((phrase) => (
-              <button key={phrase} type="button" className={styles.chip} onClick={() => applyChip(phrase)}>
+              <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>
             ))}
@@ -636,10 +648,10 @@ export function AssistantThread({
         <p id={`${fieldId}-hint`} className={styles.composerHint}>
           {pending ? '正在處理上一個問題，可以先輸入下一句。' : 'Enter 送出 · Shift + Enter 換行'}
         </p>
-        {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled) && !turns.length && !question && !pending && (
+        {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">
-            {(studentWork ? [PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
-              <button type="button" key={phrase} className={styles.chip} onClick={() => applyChip(phrase)}>
+            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
+              <button type="button" key={phrase} className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>
             ))}
