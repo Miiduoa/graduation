@@ -328,6 +328,27 @@ it('clears private rows and cancels a read when the known school binding expires
   expect(screen.queryByText('待交報告')).toBeNull();
 });
 
+it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shared cache %s without rebinding or another school read', async reason => {
+  vi.useFakeTimers();
+  api.status.mockImplementation(() => Promise.resolve(connection({ expiresAt: null })));
+  render(element());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
+  await act(async () => {});
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+
+  if (reason === 'invalidation') clearTronClassSnapshotContinuity();
+  const elapsed = reason === 'expiry' ? TRONCLASS_SNAPSHOT_MAX_AGE_MS : 60_000;
+  vi.mocked(Date.now).mockReturnValue(now + elapsed);
+  act(() => vi.advanceTimersByTime(elapsed));
+  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.getByText('上次課務已過期或更新，請重新讀取。')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(api.status).toHaveBeenCalledTimes(2);
+});
+
 it('supports the existing connected status contract when the local expiry is unavailable', async () => {
   api.status.mockResolvedValue(connection({ expiresAt: null }));
   render(element());

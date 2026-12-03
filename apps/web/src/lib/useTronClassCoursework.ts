@@ -5,6 +5,7 @@ import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } f
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   invalidateTronClassSnapshot,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
   publishTronClassSnapshot,
   readTronClassSnapshot,
   type TronClassSnapshotScope,
@@ -218,6 +219,30 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [load, publish, snapshotScope]);
+  // A page left open must not keep displaying a snapshot after the shared
+  // cache expires or another mounted consumer invalidates/replaces it.
+  const displayedSnapshot = view.snapshot;
+  const displayedConnection = view.connection;
+  useEffect(() => {
+    if (!snapshotScope || !displayedSnapshot || !displayedConnection) return;
+    let timer: number | undefined;
+    const check = () => {
+      if (activeScope.current !== snapshotScope ||
+        currentView.current.snapshot !== displayedSnapshot) return;
+      const cached = readTronClassSnapshot(snapshotScope, displayedConnection);
+      if (!cached || cached.fetchedAt !== displayedSnapshot.fetchedAt) {
+        const current = currentView.current;
+        publish({ ...current, snapshot: null,
+          message: current.phase === 'ready' ? '上次課務已過期或更新，請重新讀取。' : current.message });
+        return;
+      }
+      const remaining = Date.parse(displayedSnapshot.fetchedAt) + TRONCLASS_SNAPSHOT_MAX_AGE_MS - Date.now();
+      timer = window.setTimeout(check, Math.min(60_000, Math.max(1, remaining)));
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [displayedSnapshot, displayedConnection, publish, snapshotScope]);
+
   const expiresAt = view.connection?.expiresAt;
   useEffect(() => {
     if (!expiresAt || !snapshotScope) return;
