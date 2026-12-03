@@ -361,6 +361,42 @@ it.each(['long-deadline', 'clock-rollback'] as const)(
   },
 );
 
+it.each(['renewed', 'network-error'] as const)(
+  'does not let the previous deadline interrupt a pending status verification: %s',
+  async scenario => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await act(async () => {});
+    expect(result.current.view.phase).toBe('ready');
+    const pending = deferred<TronClassConnection>();
+    api.status.mockReturnValueOnce(pending.promise);
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    const signal = api.status.mock.calls[1][0] as AbortSignal;
+    expect(result.current.view).toMatchObject({ phase: 'reading', connection: null, snapshot: null });
+
+    vi.mocked(Date.now).mockReturnValue(now + 60_000);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(signal.aborted).toBe(false);
+    expect(api.sync).not.toHaveBeenCalled();
+
+    const renewed = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    api.status.mockResolvedValue(renewed);
+    await act(async () => {
+      if (scenario === 'renewed') pending.resolve(renewed);
+      else pending.reject(new Error('status unavailable'));
+      await reading;
+    });
+    if (scenario === 'network-error') {
+      expect(result.current.view).toMatchObject({ phase: 'error', reconnect: false, connection: null, snapshot: null });
+      expect(api.sync).not.toHaveBeenCalled();
+      await act(async () => result.current.load(false));
+    }
+    expect(result.current.view).toMatchObject({ phase: 'ready', reconnect: false, connection: renewed });
+    expect(api.sync).toHaveBeenCalledTimes(scenario === 'renewed' ? 1 : 0);
+  },
+);
+
 it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as const)(
   'rechecks %s before restoring coursework after a delayed network failure',
   async scenario => {

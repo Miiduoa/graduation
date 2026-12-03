@@ -114,9 +114,11 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     let snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
     const active = () => mounted.current && activeScope.current === snapshotScope &&
       request.current === controller && !controller.signal.aborted && snapshotCurrent();
-    let connection = read ? previous.connection : null;
+    // The previous deadline is not evidence about the pending status response.
+    // Do not expose it or let its timer abort a fresh binding verification.
+    let connection: TronClassConnection | null = null;
     let bindingVerified = false;
-    publish({ ...initialView, phase: read ? 'reading' : 'checking', connection });
+    publish({ ...initialView, phase: read ? 'reading' : 'checking' });
     try {
       connection = await client.status(controller.signal);
       if (!active()) return;
@@ -180,7 +182,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         (error instanceof TronClassRequestError && (error.status === 401 || error.status === 403))) {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
-      } else if (read && connection && expired(connection)) {
+      } else if (read && bindingVerified && connection && expired(connection)) {
         // A delayed network failure can arrive before the expiry timer runs.
         invalidateTronClassSnapshot(snapshotScope);
         rejectedRevision.current = connection.revision;
