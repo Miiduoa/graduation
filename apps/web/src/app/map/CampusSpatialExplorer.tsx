@@ -2010,12 +2010,6 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       setReferenceState(null);
     };
     const visibility = () => { if (document.hidden) discard(); };
-    const timeout = window.setTimeout(() => {
-      if (!active) return;
-      active = false;
-      controller.abort();
-      setReferenceState('failed');
-    }, 15_000);
     window.addEventListener('pagehide', discard);
     document.addEventListener('visibilitychange', visibility);
     setReferenceState('loading');
@@ -2045,11 +2039,16 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       if (!active || controller.signal.aborted || !reference) throw new Error('Historical outline reference invalid');
       return reference;
     };
-    void Promise.allSettled(requested.map(readReference)).then((results) => {
+    // Preserve validated siblings even when a proxy ignores AbortSignal and
+    // one endpoint never settles. Store by request index to keep scene order
+    // independent of network timing; never publish a late or expired batch.
+    const completed: (ProvidenceHistoricalReference | undefined)[] = Array.from(
+      { length: requested.length }, () => undefined);
+    const finish = () => {
       if (!active || controller.signal.aborted) return;
       const loadedAt = Date.now();
-      const batches = results.flatMap((result) =>
-        result.status === 'fulfilled' && loadedAt < result.value.expiresAt ? [result.value] : []);
+      const batches = completed.flatMap((batch) =>
+        batch && loadedAt < batch.expiresAt ? [batch] : []);
       if (!batches.length) {
         setReferenceState('failed');
         return;
@@ -2060,9 +2059,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
         setReferenceState(batches[0]);
       }
       expiry = window.setTimeout(discard, Math.max(0, Math.max(...batches.map((batch) => batch.expiresAt)) - Date.now()));
-    }).catch(() => {
-      if (active && !controller.signal.aborted) setReferenceState('failed');
-    }).finally(() => window.clearTimeout(timeout));
+    };
+    const timeout = window.setTimeout(() => {
+      if (!active) return;
+      finish();
+      active = false;
+      controller.abort();
+    }, 15_000);
+    void Promise.allSettled(requested.map((spec, index) =>
+      readReference(spec).then((reference) => {
+        if (active && !controller.signal.aborted) completed[index] = reference;
+      }),
+    )).then(finish).finally(() => window.clearTimeout(timeout));
     return () => {
       active = false;
       controller.abort();
