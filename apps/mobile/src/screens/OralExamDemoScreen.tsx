@@ -83,7 +83,8 @@ export default function OralExamDemoScreen() {
 
   return (
     <SafeAreaView testID="oral-exam-demo" style={s.page}>
-      <ScrollView contentContainerStyle={s.content}>
+      {/* Each role is a distinct workspace; keep shared play state above the scroll view. */}
+      <ScrollView key={role} testID="oral-exam-role-scroll" contentContainerStyle={s.content}>
         <Text accessibilityRole="header" style={s.title}>
           口試示範工作區
         </Text>
@@ -104,7 +105,7 @@ export default function OralExamDemoScreen() {
             </Pressable>
           ))}
         </View>
-        <Text accessibilityRole="header" style={s.heading}>
+        <Text testID={`oral-exam-active-role-${role}`} accessibilityRole="header" style={s.heading}>
           {account.title}：{account.displayName}
         </Text>
         <Text style={s.muted}>
