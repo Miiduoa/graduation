@@ -118,6 +118,7 @@ it.each(['status', 'sync'] as const)(
     const signal = api.status.mock.calls[1][0] as AbortSignal;
     fireEvent.focus(window);
     fireEvent(window, new Event('pageshow'));
+    await act(async () => { await result.current.load(false); await result.current.load(true); });
     expect(signal.aborted).toBe(false);
     expect(result.current.view.phase).toBe('reading');
     expect(api.status).toHaveBeenCalledTimes(2);
@@ -130,6 +131,27 @@ it.each(['status', 'sync'] as const)(
     expect(api.status).toHaveBeenCalledTimes(2);
   },
 );
+
+it('defers a hidden mount until visible and rechecks before exposing remembered coursework', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const pending = deferred<TronClassConnection>();
+  api.status.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await act(async () => {});
+  expect(result.current.view).toMatchObject({ phase: 'checking', snapshot: null });
+  expect(api.status).not.toHaveBeenCalled();
+  fireEvent.focus(window);
+  expect(api.status).not.toHaveBeenCalled();
+
+  visibility.mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  expect(api.status).toHaveBeenCalledTimes(1);
+  expect(result.current.view.snapshot).toBeNull();
+  await act(async () => pending.resolve(connection()));
+  expect(result.current.view.snapshot).toEqual(snapshot());
+  expect(api.sync).not.toHaveBeenCalled();
+});
 
 it.each(boundaries)('hides the previous snapshot on the first render across a %s boundary in the same hook instance', async boundary => {
   publishTronClassSnapshot(scope, revision, snapshot(), 'all');

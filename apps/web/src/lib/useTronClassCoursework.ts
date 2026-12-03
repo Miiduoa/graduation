@@ -101,11 +101,12 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
   }, [publish, snapshotScope]);
 
   const load = useCallback(async (read: boolean) => {
-    if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || (request.current && (read || currentView.current.phase === 'checking'))) return;
+    // All callers share the same in-flight lifecycle; a passive status check
+    // must not cancel a manual refresh (including callers outside focus events).
+    if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || request.current) return;
     const previous = currentView.current;
     const expectedRevision = read ? previous.connection?.revision : null;
     if (read && (!expectedRevision || previous.phase !== 'ready')) return;
-    request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     let snapshotCurrent = captureTronClassSnapshotGuard(snapshotScope);
@@ -217,14 +218,12 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
 
   useEffect(() => {
     if (!snapshotScope) return;
-    void load(false);
     const recheck = () => {
-      // Focus/pageshow can fire while an explicit refresh is awaiting status or
-      // school data. That refresh already verifies its binding; do not abort it.
-      // Hidden-page and connection invalidation handlers still revoke access.
-      if (document.visibilityState !== 'hidden' &&
-        !(request.current && currentView.current.phase === 'reading')) void load(false);
+      if (document.visibilityState !== 'hidden') void load(false);
     };
+    // Mounting in an already hidden tab must not restore private coursework.
+    // Visibility recovery will verify the binding before displaying it.
+    recheck();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         request.current?.abort();
