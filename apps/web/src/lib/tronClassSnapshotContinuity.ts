@@ -45,11 +45,23 @@ function channelNameForKey(key: string): string {
   return JSON.stringify(['nuni-tronclass-connection', parts[0], parts[1], parts[parts.length - 1]]);
 }
 
-function invalidate(key: string, source: InvalidationSource, origin?: TronClassSnapshotScope) {
+function retire(key: string) {
   snapshots.delete(key);
   guards.delete(key);
+}
+
+function notifySubscriber(subscriber: Subscriber, source: InvalidationSource) {
+  try {
+    subscriber.notify(source);
+  } catch {
+    // A broken view must not prevent other views from dropping private data.
+  }
+}
+
+function invalidate(key: string, source: InvalidationSource, origin?: TronClassSnapshotScope) {
+  retire(key);
   for (const subscriber of subscribers.get(key) ?? []) {
-    if (subscriber.scope !== origin) subscriber.notify(source);
+    if (subscriber.scope !== origin) notifySubscriber(subscriber, source);
   }
 }
 
@@ -86,8 +98,13 @@ export function subscribeTronClassSnapshotInvalidation(
         // A retained snapshot or in-flight request can outlive its view.
         // Retire those scopes too while another view keeps this owner channel open.
         const keys = new Set([...snapshots.keys(), ...guards.keys(), ...subscribers.keys()]);
-        for (const candidate of keys) {
-          if (channelNameForKey(candidate) === name) invalidate(candidate, 'remote');
+        const matching = [...keys].filter(candidate => channelNameForKey(candidate) === name);
+        // Retire every matching scope before any view can synchronously read another.
+        for (const candidate of matching) retire(candidate);
+        for (const candidate of matching) {
+          for (const subscriber of subscribers.get(candidate) ?? []) {
+            notifySubscriber(subscriber, 'remote');
+          }
         }
       };
       shared = { channel, users: 0 };
@@ -236,6 +253,6 @@ export function clearTronClassSnapshotContinuity(): void {
   snapshots.clear();
   guards.clear();
   for (const values of subscribers.values()) {
-    for (const subscriber of values) subscriber.notify('local');
+    for (const subscriber of values) notifySubscriber(subscriber, 'local');
   }
 }

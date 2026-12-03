@@ -281,6 +281,27 @@ describe('TronClass display snapshot continuity', () => {
     }
   });
 
+  it('keeps notifying other views when one subscriber throws on local invalidation or logout', () => {
+    const broken = vi.fn(() => { throw new Error('view failed'); });
+    const healthy = vi.fn();
+    const stopBroken = subscribeTronClassSnapshotInvalidation({ ...scope }, broken);
+    const stopHealthy = subscribeTronClassSnapshotInvalidation({ ...scope }, healthy);
+    try {
+      const guard = captureTronClassSnapshotGuard(scope);
+      publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+      expect(() => invalidateTronClassSnapshot(scope)).not.toThrow();
+      expect(guard()).toBe(false);
+      expect(healthy).toHaveBeenCalledExactlyOnceWith('local');
+      const nextGuard = captureTronClassSnapshotGuard(scope);
+      expect(() => clearTronClassSnapshotContinuity()).not.toThrow();
+      expect(nextGuard()).toBe(false);
+      expect(healthy).toHaveBeenCalledTimes(2);
+    } finally {
+      stopBroken();
+      stopHealthy();
+    }
+  });
+
   it('sends only invalidation hints across tabs, scopes them to the owner, and closes unused channels', () => {
     const peers: TestChannel[] = [];
     class TestChannel {
@@ -298,7 +319,11 @@ describe('TronClass display snapshot continuity', () => {
     const nextContext = { ...scope, context: 'other-secret-session-context' };
     const otherOwner = { ...scope, accountId: 'different-platform-owner' };
     const otherProvider: TronClassSnapshotScope = { kind: 'firebase', uid: scope.accountId, schoolId: 'pu' };
-    const current = vi.fn();
+    const duringNotification = vi.fn();
+    const current = vi.fn(() => {
+      duringNotification(readTronClassSnapshot(dormant, connection), dormantGuard());
+      throw new Error('view failed');
+    });
     const sameOwner = vi.fn();
     const unrelated = vi.fn();
     const stopCurrent = subscribeTronClassSnapshotInvalidation(scope, current);
@@ -336,6 +361,7 @@ describe('TronClass display snapshot continuity', () => {
 
     remoteTab.postMessage('connection-settled');
     expect(current).toHaveBeenCalledExactlyOnceWith('remote');
+    expect(duringNotification).toHaveBeenCalledExactlyOnceWith(null, false);
     expect(sameOwner).toHaveBeenCalledExactlyOnceWith('remote');
     expect(unrelated).not.toHaveBeenCalled();
     expect(guard()).toBe(false);
