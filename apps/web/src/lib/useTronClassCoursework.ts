@@ -212,7 +212,16 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
           message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }
     } finally {
-      if (request.current === controller) request.current = null;
+      if (request.current === controller) {
+        request.current = null;
+        // The bounded shared guard map can retire a scope without a subscriber
+        // event. Never leave this still-mounted view stuck in checking/reading.
+        if (mounted.current && activeScope.current === snapshotScope &&
+          !controller.signal.aborted && !snapshotCurrent() &&
+          (currentView.current.phase === 'checking' || currentView.current.phase === 'reading')) {
+          publish({ ...initialView, phase: 'error', message: '課務連接需要重新確認，請再試一次。' });
+        }
+      }
     }
   }, [client, publish, snapshotScope]);
 
