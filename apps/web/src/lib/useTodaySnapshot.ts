@@ -18,9 +18,9 @@ import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useSchoolRole } from '@/lib/useSchoolRole';
 
-type ActiveSource = 'nuni' | 'school';
+export type ActiveSource = 'nuni' | 'school';
 
-interface SourceState {
+export interface SourceState {
   data?: HomeData;
   error: string | null;
   loading: boolean;
@@ -38,18 +38,30 @@ export interface ActiveSession {
   pendingLogout: boolean;
   error: string | null;
   isPlatformOperator: boolean;
+  rawSchoolRole: ReturnType<typeof useSchoolRole>;
   campusRole: string | null;
   activeSources: ActiveSource[];
+  refreshSession: () => Promise<void>;
+  logoutSession: () => Promise<void>;
 }
 
 export interface UseTodaySnapshotResult {
   session: ActiveSession;
   snapshot: TodaySnapshot;
+  mergedHomeData: HomeData | null;
+  sourceRows: Partial<Record<ActiveSource, SourceState>>;
   focusTasks: CanonicalTask[];
-  roleMode: 'student' | 'teacher';
   now: Date | null;
+  loading: boolean;
+  failed: boolean;
+  busy: boolean;
+  courseDataResolved: boolean;
+  lmsUnconnected: boolean;
+  updatedAt: Date | null;
+  error: string;
   refresh: () => Promise<void>;
-  retryFailedSources: () => void;
+  retrySource: (source: ActiveSource) => void;
+  retryIncompleteSources: () => void;
 }
 
 export function useTodaySnapshot(): UseTodaySnapshotResult {
@@ -61,8 +73,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const uid = hydrated ? (user?.uid ?? null) : null;
   const context = hydrated ? (nuni.session?.context ?? null) : null;
   const accountId = hydrated ? (nuni.session?.platformAccountId ?? null) : null;
-  const role = useSchoolRole(uid ?? undefined, school?.selectedSchoolId);
-  const campusRole = uid ? (toCampusRole(role) ?? null) : null;
+  const rawSchoolRole = useSchoolRole(uid ?? undefined, school?.selectedSchoolId);
+  const campusRole = uid ? (toCampusRole(rawSchoolRole) ?? null) : null;
 
   const sessionLoading = !hydrated || authLoading || nuni.loading;
   const blocked = nuni.pendingLogout || (Boolean(nuni.error) && !uid);
@@ -86,6 +98,9 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       ? undefined
       : (school?.selectedSchoolId ?? null);
 
+  const refreshSession = nuni.refresh;
+  const logoutSession = nuni.logout;
+
   const session = useMemo<ActiveSession>(
     () => ({
       ownerKey,
@@ -101,8 +116,11 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       pendingLogout: nuni.pendingLogout,
       error: nuni.error ?? null,
       isPlatformOperator: nuni.session?.isPlatformOperator === true,
+      rawSchoolRole,
       campusRole,
       activeSources,
+      refreshSession,
+      logoutSession,
     }),
     [
       ownerKey,
@@ -115,8 +133,11 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       nuni.pendingLogout,
       nuni.session?.isPlatformOperator,
       schoolId,
+      rawSchoolRole,
       campusRole,
       activeSources,
+      refreshSession,
+      logoutSession,
     ],
   );
 
@@ -129,7 +150,6 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const generationRef = useRef(0);
   const attemptsRef = useRef<Record<ActiveSource, number>>({ nuni: 0, school: 0 });
   const inFlightRef = useRef<Partial<Record<ActiveSource, number>>>({});
-  const refreshSession = nuni.refresh;
 
   const readSource = useCallback(
     async (source: ActiveSource, requestId: number) => {
@@ -258,14 +278,31 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     return () => clearInterval(timer);
   }, []);
 
-  const currentRows = useMemo(
+  const sourceRows = useMemo(
     () => (!sessionLoading && !blocked && store.ownerKey === ownerKey ? store.rows : {}),
     [sessionLoading, blocked, store, ownerKey],
   );
 
+  const mergedHomeData = useMemo<HomeData | null>(() => {
+    const books = Object.values(sourceRows).flatMap((row) => (row?.data ? [row.data] : []));
+    return books.length
+      ? {
+          ...books[0],
+          courses: books.flatMap((book) => book.courses),
+          tasks: books.flatMap((book) => book.tasks),
+          recentFeedback: books.flatMap((book) => book.recentFeedback ?? []),
+          unreadCount: books.reduce((sum, book) => sum + book.unreadCount, 0),
+          tasksError: books
+            .map((book) => book.tasksError)
+            .filter(Boolean)
+            .join('；'),
+        }
+      : null;
+  }, [sourceRows]);
+
   const snapshot = useMemo<TodaySnapshot>(() => {
     const inputs: SourceSnapshotInput[] = activeSources.map((source) => {
-      const row = currentRows[source];
+      const row = sourceRows[source];
       return {
         source,
         loading: row?.loading ?? true,
@@ -279,38 +316,57 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       };
     });
     return mergeTodaySnapshots(inputs, now?.getTime() ?? Date.now());
-  }, [activeSources, currentRows, now]);
+  }, [activeSources, sourceRows, now]);
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
+  const loading = Object.values(sourceRows).some((row) => row?.loading);
+  const failed = Object.values(sourceRows).some((row) => Boolean(row?.error));
+  const error = failed ? '部分課程資料尚未讀到，請重試。' : '';
+  const updatedAt = Object.values(sourceRows).find((row) => row?.updatedAt)?.updatedAt ?? null;
+  const busy = sessionLoading || (Boolean(ownerKey) && !mergedHomeData && !error);
+  const courseDataResolved =
+    activeSources.length > 0 && activeSources.every((source) => Boolean(sourceRows[source]?.updatedAt));
+  const lmsUnconnected =
+    session.signedIn &&
+    Boolean(mergedHomeData) &&
+    !error &&
+    !failed &&
+    courseDataResolved &&
+    mergedHomeData!.courses.length === 0;
 
-  const roleMode = useMemo<'student' | 'teacher'>(() => {
-    if (
-      snapshot.teachingCourses.length > 0 &&
-      snapshot.studyingCourses.length === 0 &&
-      snapshot.tasks.length === 0
-    ) {
-      return 'teacher';
-    }
-    return 'student';
-  }, [snapshot.teachingCourses.length, snapshot.studyingCourses.length, snapshot.tasks.length]);
+  const retrySource = useCallback(
+    (source: ActiveSource) => {
+      void readSource(source, generationRef.current);
+    },
+    [readSource],
+  );
 
-  const retryFailedSources = useCallback(() => {
+  const retryIncompleteSources = useCallback(() => {
     const requestId = generationRef.current;
     for (const source of activeSources) {
-      const row = currentRows[source];
+      const row = sourceRows[source];
       if (!row?.loading && (row?.error || row?.data?.tasksError)) {
         void readSource(source, requestId);
       }
     }
-  }, [activeSources, currentRows, readSource]);
+  }, [activeSources, sourceRows, readSource]);
 
   return {
     session,
     snapshot,
+    mergedHomeData,
+    sourceRows,
     focusTasks,
-    roleMode,
     now,
+    loading,
+    failed,
+    busy,
+    courseDataResolved,
+    lmsUnconnected,
+    updatedAt,
+    error,
     refresh,
-    retryFailedSources,
+    retrySource,
+    retryIncompleteSources,
   };
 }
