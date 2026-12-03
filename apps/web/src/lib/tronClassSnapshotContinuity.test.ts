@@ -307,6 +307,18 @@ describe('TronClass display snapshot continuity', () => {
     const remoteTab = new TestChannel(channel.name);
     const guard = captureTronClassSnapshotGuard(scope);
     const unrelatedGuard = captureTronClassSnapshotGuard(otherOwner);
+    // An earlier view can unmount while its cache and requests remain in memory.
+    const dormant = { ...scope, context: 'dormant-context' };
+    const guardOnly = { ...scope, context: 'guard-only-context' };
+    const dormantListener = vi.fn();
+    const stopDormant = subscribeTronClassSnapshotInvalidation(dormant, dormantListener);
+    const dormantGuard = captureTronClassSnapshotGuard(dormant);
+    const pendingGuard = captureTronClassSnapshotGuard(guardOnly);
+    publishTronClassSnapshot(dormant, revision, snapshot(), 'all');
+    stopDormant();
+    expect(readTronClassSnapshot(dormant, connection)).toEqual(snapshot());
+    expect(dormantGuard()).toBe(true);
+    expect(pendingGuard()).toBe(true);
     publishTronClassSnapshot(scope, revision, snapshot(), 'all');
     publishTronClassSnapshot(nextContext, revision, snapshot(), 'all');
     publishTronClassSnapshot(otherOwner, revision, snapshot(), 'all');
@@ -325,6 +337,10 @@ describe('TronClass display snapshot continuity', () => {
     expect(unrelated).not.toHaveBeenCalled();
     expect(guard()).toBe(false);
     expect(unrelatedGuard()).toBe(true);
+    expect(dormantGuard()).toBe(false);
+    expect(pendingGuard()).toBe(false);
+    expect(dormantListener).not.toHaveBeenCalled();
+    expect(readTronClassSnapshot(dormant, connection)).toBeNull();
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
     expect(readTronClassSnapshot(nextContext, connection)).toBeNull();
     expect(readTronClassSnapshot(otherOwner, connection)).toEqual(snapshot());
