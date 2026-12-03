@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2659,22 +2659,106 @@ describe('public Providence building geometry route', () => {
   it('refuses to revive historical-reference metadata as a live last-good snapshot', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
     const path = join(directory, 'last-good.json');
+    const fetchedAt = '2026-12-03T08:00:00.000Z';
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(fetchedAt));
     try {
-      writeFileSync(path, JSON.stringify({
-        schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
-        observedDate: '2026-12-01', fetchedAt: '2026-12-03T08:00:00.000Z',
-        osmBaseAt: null, buildings: JSON.parse(osmPayload).elements,
-      }));
       vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
-      const upstream = vi.fn().mockResolvedValue(new Response('at capacity', { status: 502 }));
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }))
+        .mockResolvedValue(new Response('at capacity', { status: 502 }));
+      vi.stubGlobal('fetch', upstream);
+      const first = await (await import('./route')).GET();
+      expect(first.status).toBe(200);
+      const persisted = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+      expect(persisted.buildings).toEqual((await first.json()).buildings);
+
+      writeFileSync(path, JSON.stringify({
+        ...persisted,
+        kind: 'historical-reference',
+        observedDate: '2026-12-01',
+        expiresAt: '2026-12-08T00:00:00.000Z',
+        atomicSnapshot: false,
+        fieldVerified: false,
+      }));
+
+      vi.resetModules();
+      clock.mockReturnValue(Date.parse(fetchedAt) + 2 * 60 * 1000);
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
       vi.stubGlobal('fetch', upstream);
       const { GET } = await import('./route');
       const response = await GET();
       expect(response.status).toBe(503);
       expect(await response.json()).not.toHaveProperty('buildings');
-      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(upstream).toHaveBeenCalledTimes(2);
     } finally {
+      clock.mockRestore();
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it('fails over to the next interpreter when one source hangs until its attempt budget', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    vi.useFakeTimers();
+    const upstream = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockResolvedValue(jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(4_000);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect((await response.json()).buildings).toHaveLength(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(new URL(String(upstream.mock.calls[0][0])).href).toBe(OVERPASS_INTERPRETERS[0]);
+    expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
+  });
+
+  it('does not lock other interpreters after a 406 from one endpoint', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(new Response('client blocked', { status: 406 }))
+        .mockResolvedValueOnce(new Response('at capacity', { status: 502 }))
+        .mockResolvedValueOnce(new Response('at capacity', { status: 502 }))
+        .mockResolvedValueOnce(new Response('at capacity', { status: 502 }))
+        .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const first = await GET();
+      expect(first.status).toBe(503);
+      expect(first.headers.get('Retry-After')).toBe('600');
+      expect(upstream).toHaveBeenCalledTimes(OVERPASS_INTERPRETERS.length);
+      expect(upstream.mock.calls.map(([url]) => String(url))).toEqual([...OVERPASS_INTERPRETERS]);
+
+      clock.mockReturnValue(start + 600 * 1000);
+      const recovered = await GET();
+      expect(recovered.status).toBe(200);
+      expect((await recovered.json()).buildings).toHaveLength(1);
+      expect(upstream).toHaveBeenCalledTimes(OVERPASS_INTERPRETERS.length + 1);
+      expect(new URL(String(upstream.mock.calls[OVERPASS_INTERPRETERS.length][0])).href)
+        .toBe(OVERPASS_INTERPRETERS[1]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('fails over from an HTML 200 to the next fixed Overpass interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response('<html>login required</html>', {
+        status: 200, headers: { 'Content-Type': 'text/html' },
+      }))
+      .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect((await response.json()).buildings).toHaveLength(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(new URL(String(upstream.mock.calls[0][0])).href).toBe(OVERPASS_INTERPRETERS[0]);
+    expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
   });
 });

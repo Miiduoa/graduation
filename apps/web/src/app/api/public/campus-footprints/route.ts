@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextResponse } from 'next/server';
@@ -28,6 +28,7 @@ const ERROR_COOLDOWN_MS = 10 * 60 * 1000;
 // Respect its Retry-After while bounding malformed or extreme upstream values.
 const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 const MAX_RESPONSE_BYTES = 500_000;
+const MAX_LAST_GOOD_BYTES = 2 * 1024 * 1024;
 // A misbehaving upstream can emit unlimited empty/tiny ReadableStream chunks.
 // Cap the number of reads as well as bytes so microtasks cannot indefinitely
 // starve the 12-second deadline timer or monopolize the Node event loop.
@@ -164,10 +165,6 @@ function overpassRetryAfterMs(header: string | null, now: number, serverDate: st
   return Math.max(ERROR_COOLDOWN_MS, Math.min(MAX_RETRY_AFTER_MS, requestedMs));
 }
 
-function retryAfterSeconds(): string {
-  return String(Math.max(1, Math.ceil((unavailableUntil - Date.now()) / 1000)));
-}
-
 // A shared cache must not outlive the 24-hour origin snapshot. In particular,
 // a hit just before validUntil must not advertise another full hour of freshness.
 function freshCacheControl(validUntil: number): string {
@@ -181,6 +178,45 @@ const query = '[out:json][timeout:8][maxsize:67108864];way(id:' +
 
 type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number; retryUntil: number };
 const endpointRetryUntil = new Map<string, number>();
+const endpointAssignedCooldown = new Map<string, number>();
+
+function setEndpointCooldown(endpoint: string, ms: number): void {
+  const until = Date.now() + ms;
+  if (until < (endpointRetryUntil.get(endpoint) ?? 0)) return;
+  endpointRetryUntil.set(endpoint, until);
+  endpointAssignedCooldown.set(endpoint, ms);
+}
+
+// Remaining pause while every interpreter is still cooling; 0 if any is ready.
+function sharedCooldownMs(now = Date.now()): number {
+  const interpreters = overpassInterpretersForFetch();
+  let shortest = Number.POSITIVE_INFINITY;
+  for (const endpoint of interpreters) {
+    const remaining = (endpointRetryUntil.get(endpoint) ?? 0) - now;
+    if (remaining <= 0) return 0;
+    if (remaining < shortest) shortest = remaining;
+  }
+  return Number.isFinite(shortest) ? shortest : 0;
+}
+
+// Original assigned pause (not remaining) so Retry-After starts at give-up time.
+function shortestAssignedCooldown(now = Date.now()): number {
+  const interpreters = overpassInterpretersForFetch();
+  let shortest = Number.POSITIVE_INFINITY;
+  for (const endpoint of interpreters) {
+    if ((endpointRetryUntil.get(endpoint) ?? 0) <= now) return 0;
+    const assigned = endpointAssignedCooldown.get(endpoint);
+    if (assigned === undefined) return 0;
+    if (assigned < shortest) shortest = assigned;
+  }
+  return Number.isFinite(shortest) ? shortest : 0;
+}
+
+function retryAfterSeconds(): string {
+  const now = Date.now();
+  const ms = Math.max(unavailableUntil - now, sharedCooldownMs(now));
+  return String(Math.max(1, Math.ceil(ms / 1000)));
+}
 
 function lastGoodSnapshotPath(): string | null {
   if (process.env.NUNI_FOOTPRINT_LAST_GOOD_PATH) return process.env.NUNI_FOOTPRINT_LAST_GOOD_PATH;
@@ -191,6 +227,12 @@ function lastGoodSnapshotPath(): string | null {
 function reviveLastGood(value: unknown, now: number): Snapshot | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
+  // Dated historical-reference metadata must never become a live last-good
+  // snapshot, even when the rest of the payload would otherwise parse.
+  if ('kind' in record || 'observedDate' in record || 'expiresAt' in record ||
+      'atomicSnapshot' in record || 'fieldVerified' in record) {
+    return null;
+  }
   const parsed = parseProvidenceFootprintSnapshot({
     schoolId: 'pu',
     source: 'OpenStreetMap',
@@ -220,6 +262,7 @@ function loadLastGood(now = Date.now()): Snapshot | null {
   const path = lastGoodSnapshotPath();
   if (!path) return null;
   try {
+    if (statSync(path).size > MAX_LAST_GOOD_BYTES) return null;
     return reviveLastGood(JSON.parse(readFileSync(path, 'utf8')), now);
   } catch {
     return null;
@@ -577,43 +620,70 @@ async function readOsmFrom(
   };
 }
 
-async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => void): Promise<Snapshot> {
+async function readOsm(
+  signal: AbortSignal, startedAt: number, rememberCooldown: (ms: number) => void,
+): Promise<Snapshot> {
   const interpreters = overpassInterpretersForFetch();
   let lastError: unknown = new Error('OSM service unavailable');
-  let strongestCooldown = 0;
-  const now = Date.now();
-  const attemptMs = interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS;
   for (const endpoint of interpreters) {
     if (signal.aborted) break;
-    const retryAt = endpointRetryUntil.get(endpoint) ?? 0;
-    if (retryAt > now) {
-      strongestCooldown = Math.max(strongestCooldown, retryAt - now);
-      continue;
-    }
-    const attempt = AbortSignal.any([signal, AbortSignal.timeout(attemptMs)]);
+    const now = Date.now();
+    // A cooling interpreter must be skipped without consuming the 12s budget.
+    if ((endpointRetryUntil.get(endpoint) ?? 0) > now) continue;
+    const remaining = OVERPASS_REQUEST_DEADLINE_MS - (now - startedAt);
+    if (remaining <= 0) break;
+    const attemptMs = Math.min(
+      interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS,
+      remaining,
+    );
+    const attempt = interpreters.length > 1
+      ? AbortSignal.any([signal, AbortSignal.timeout(attemptMs)])
+      : signal;
+    let attemptTimeout: ReturnType<typeof setTimeout> | undefined;
+    const recordCooldown = (ms: number) => {
+      setEndpointCooldown(endpoint, ms);
+      rememberCooldown(ms);
+    };
     try {
-      const snapshot = await readOsmFrom(endpoint, attempt, (ms) => {
-        endpointRetryUntil.set(endpoint, Date.now() + ms);
-        rememberCooldown(ms);
-      });
+      const work = readOsmFrom(endpoint, attempt, recordCooldown);
+      // A hanging origin that ignores AbortSignal must not spend the whole
+      // 12s budget when other interpreters can still be tried.
+      const snapshot = interpreters.length > 1
+        ? await Promise.race([
+          work,
+          new Promise<never>((_, reject) => {
+            attemptTimeout = setTimeout(
+              () => reject(new Error('OSM attempt deadline exceeded')),
+              attemptMs,
+            );
+          }),
+        ])
+        : await work;
       persistLastGood(snapshot);
       return snapshot;
     } catch (error) {
       lastError = error;
-      const recorded = Math.max(0, (endpointRetryUntil.get(endpoint) ?? 0) - Date.now());
-      const ms = Math.max(
-        recorded,
-        error instanceof OverpassRateLimitError ? error.cooldownMs : ERROR_COOLDOWN_MS,
-      );
-      endpointRetryUntil.set(endpoint, Date.now() + ms);
-      strongestCooldown = Math.max(strongestCooldown, ms);
+      const recordedUntil = endpointRetryUntil.get(endpoint) ?? 0;
+      if (recordedUntil <= Date.now()) {
+        setEndpointCooldown(
+          endpoint,
+          error instanceof OverpassRateLimitError ? error.cooldownMs : ERROR_COOLDOWN_MS,
+        );
+      } else if (error instanceof OverpassRateLimitError) {
+        setEndpointCooldown(endpoint, error.cooldownMs);
+      }
+    } finally {
+      if (attemptTimeout !== undefined) clearTimeout(attemptTimeout);
     }
   }
-  if (strongestCooldown > 0) {
-    rememberCooldown(strongestCooldown);
-    throw new OverpassRateLimitError(strongestCooldown);
+  const shared = shortestAssignedCooldown();
+  if (shared > 0) {
+    rememberCooldown(shared);
+    throw new OverpassRateLimitError(shared);
   }
-  throw lastError;
+  throw lastError instanceof OverpassRateLimitError
+    ? new Error('OSM service unavailable')
+    : lastError;
 }
 
 /** A stalled fetch OR response body must never hold the shared pending promise
@@ -623,31 +693,28 @@ async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => vo
  */
 async function readOsmWithDeadline(): Promise<Snapshot> {
   const controller = new AbortController();
+  const startedAt = Date.now();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let providerCooldownMs: number | null = null;
   const deadline = new Promise<never>((_, reject) => {
     timeout = setTimeout(() => {
-      controller.abort();
-      reject(providerCooldownMs === null ? new Error('OSM request deadline exceeded')
-        : new OverpassRateLimitError(providerCooldownMs));
+      try { controller.abort(); } catch { /* Cancellation may throw; the deadline still settles. */ }
+      try {
+        const shared = shortestAssignedCooldown();
+        reject(providerCooldownMs === null && shared <= 0 ? new Error('OSM request deadline exceeded')
+          : new OverpassRateLimitError(providerCooldownMs === null ? shared
+            : shared > 0 ? Math.min(providerCooldownMs, shared) : providerCooldownMs));
+      } catch {
+        reject(new Error('OSM request deadline exceeded'));
+      }
     }, OVERPASS_REQUEST_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readOsm(controller.signal, (ms) => {
-      if (!controller.signal.aborted) providerCooldownMs = ms;
-    }), deadline]);
-  } catch (error) {
-    // Every rejected response must honour an explicit provider pause, not
-    // just selected HTTP statuses or the deadline. Never shorten a stronger
-    // local policy (e.g. a full-day pause for a forbidden fixed query).
-    if (providerCooldownMs !== null) {
-      const existingCooldown = error instanceof OverpassRateLimitError
-        ? error.cooldownMs : ERROR_COOLDOWN_MS;
-      if (providerCooldownMs > existingCooldown) {
-        throw new OverpassRateLimitError(providerCooldownMs);
+    return await Promise.race([readOsm(controller.signal, startedAt, (ms) => {
+      if (!controller.signal.aborted) {
+        providerCooldownMs = providerCooldownMs === null ? ms : Math.min(providerCooldownMs, ms);
       }
-    }
-    throw error;
+    }), deadline]);
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);
   }
@@ -661,7 +728,7 @@ export async function GET() {
       stale: false, buildings: cache.buildings,
     }, { headers: { 'Cache-Control': freshCacheControl(cache.validUntil) } });
   }
-  if (unavailableUntil > now) {
+  if (unavailableUntil > now || sharedCooldownMs(now) > 0) {
     if (!cache) return NextResponse.json({ error: 'Building outlines temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': retryAfterSeconds() },
     });
@@ -672,8 +739,24 @@ export async function GET() {
       persistLastGood(cache);
       unavailableUntil = cache.retryUntil;
     } catch (error) {
-      unavailableUntil = Date.now() + (error instanceof OverpassRateLimitError
-        ? error.cooldownMs : ERROR_COOLDOWN_MS);
+      if (error instanceof OverpassRateLimitError) {
+        unavailableUntil = Date.now() + error.cooldownMs;
+      } else {
+        const assigned = shortestAssignedCooldown();
+        if (assigned > 0) {
+          unavailableUntil = Date.now() + assigned;
+        } else {
+          const interpreters = overpassInterpretersForFetch();
+          const ready = interpreters.filter(
+            (endpoint) => (endpointRetryUntil.get(endpoint) ?? 0) <= Date.now(),
+          );
+          // Leave the shared lock unset when another interpreter can still be
+          // tried; otherwise keep the default pause after a hanging origin.
+          unavailableUntil = ready.length > 0 && ready.length < interpreters.length
+            ? 0
+            : Date.now() + ERROR_COOLDOWN_MS;
+        }
+      }
     }
   }
   // Stale is an outage fallback, not an unlimited-lived source of campus geometry.
