@@ -39,6 +39,12 @@ function channelName(scope: TronClassSnapshotScope): string {
     scope.kind === 'platform' ? scope.accountId : scope.uid, scope.schoolId]);
 }
 
+/** Only keys created by scopeKey enter these maps. Never send the context. */
+function channelNameForKey(key: string): string {
+  const parts = JSON.parse(key) as string[];
+  return JSON.stringify(['nuni-tronclass-connection', parts[0], parts[1], parts[parts.length - 1]]);
+}
+
 function invalidate(key: string, source: InvalidationSource, origin?: TronClassSnapshotScope) {
   snapshots.delete(key);
   guards.delete(key);
@@ -77,8 +83,11 @@ export function subscribeTronClassSnapshotInvalidation(
       const channel = new window.BroadcastChannel(name);
       channel.onmessage = (event: MessageEvent<unknown>) => {
         if (event.data !== 'connection-settled') return;
-        for (const [candidate, values] of subscribers) {
-          if ([...values].some(value => channelName(value.scope) === name)) invalidate(candidate, 'remote');
+        // A retained snapshot or in-flight request can outlive its view.
+        // Retire those scopes too while another view keeps this owner channel open.
+        const keys = new Set([...snapshots.keys(), ...guards.keys(), ...subscribers.keys()]);
+        for (const candidate of keys) {
+          if (channelNameForKey(candidate) === name) invalidate(candidate, 'remote');
         }
       };
       shared = { channel, users: 0 };
