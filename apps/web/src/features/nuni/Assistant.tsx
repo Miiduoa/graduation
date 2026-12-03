@@ -8,7 +8,7 @@ import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { answerPublicCourseQuestion } from '@campus/shared/src/publicCourseAssistantClient';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
-import { parseAssistantTaskPlan } from '@campus/shared/src/assistantTaskPlan';
+import { parseAssistantTaskPlan, type AssistantTaskPlan } from '@campus/shared/src/assistantTaskPlan';
 import { isAssistantTaskRetryQuestion, parseAssistantTaskRetry } from '@campus/shared/src/assistantTaskRetry';
 import { parseCampusMapCommand, type CampusMapCommand } from '@/lib/nuni/assistantV2/campusMapRequest';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
@@ -71,6 +71,29 @@ type Step = {
 };
 type InlineDraft = { text: string; setText: Dispatch<SetStateAction<string>> };
 class AssistantPermissionFailure extends Error {}
+
+// The server replays only selected reads and their original dependencies.
+// Do not retire unrelated source steps or render a substituted service as a retry.
+function matchesAssistantRetryScope(source: AssistantTaskPlan | null, result: AssistantTaskPlan | null, selectedIds: readonly string[]): boolean {
+  if (!source || !result) return false;
+  const original = new Map(source.steps.map(step => [step.id, step]));
+  const expected = new Set<string>();
+  function include(id: string): boolean {
+    if (expected.has(id)) return true;
+    const step = original.get(id);
+    if (!step || step.cardIds?.length || step.status === 'ready') return false;
+    expected.add(id);
+    return step.dependsOn.every(include);
+  }
+  if (!selectedIds.every(include) || result.steps.length !== expected.size) return false;
+  return result.steps.every(step => {
+    const before = original.get(step.id);
+    return expected.has(step.id) && before !== undefined && step.serviceId === before.serviceId &&
+      step.status !== 'ready' && !step.cardIds?.length &&
+      step.dependsOn.length === before.dependsOn.length &&
+      before.dependsOn.every(id => step.dependsOn.includes(id));
+  });
+}
 export function Conversation({ context, schoolId, accountId, cloudEnabled = true, inlineDraft, onFreeformReady, initialDraft = '', preferredWorkContext, initialTaskProfile = 'student' }: {
   initialDraft?: string;
   initialTaskProfile?: AssistantRoleProfileId;
@@ -536,7 +559,7 @@ function V2Conversation({
       const taskPlan = parseAssistantTaskPlan(reply?.taskPlan);
       if (reply?.version !== 2 || typeof reply.answer !== 'string' || !Array.isArray(reply.steps) ||
           !Array.isArray(reply.cards) || reply.cards.length || !taskPlan ||
-          stepIds.some(stepId => !taskPlan.steps.some(step => step.id === stepId)) ||
+          !matchesAssistantRetryScope(parseAssistantTaskPlan(turn.reply.taskPlan), taskPlan, stepIds) ||
           (reply.taskRetry !== undefined && !parseAssistantTaskRetry(reply.taskRetry, taskPlan)))
         throw new Error('重查結果尚未通過核對，請稍後再試。');
       if (turn.reply.roleBriefing && (!isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId) ||
