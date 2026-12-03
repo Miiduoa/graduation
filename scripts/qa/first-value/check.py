@@ -40,7 +40,7 @@ def validate_sources():
     changed = [item['path'] for item in evidence['files']
                if hashlib.sha256((ROOT / item['path']).read_bytes()).hexdigest() != item['sha256']]
     assert not changed, f'Fixture must be rebuilt after source changes: {changed}'
-    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'TodayUnreadNotifications.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
+    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'SchoolSelector.tsx', 'TodayUnreadNotifications.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
         assert any(item['path'].endswith('/' + product) for item in evidence['files']), f'Missing actual product input: {product}'
     return evidence
 
@@ -49,7 +49,7 @@ async def geometry(page, report, stage):
     measurements = await page.locator('[data-product="first-value"]').evaluate('''root => {
       const rect = root.getBoundingClientRect();
       const visible = node => {const r=node.getBoundingClientRect();return r.width>0&&r.height>0;};
-      const targets = [...root.querySelectorAll('a,button')].filter(visible).map(node => {
+      const targets = [...root.querySelectorAll('a,button,input:not([type="hidden"]),select')].filter(visible).map(node => {
         const r=node.getBoundingClientRect();
         return {name:node.getAttribute('aria-label')||node.textContent.trim(),height:r.height,width:r.width};
       });
@@ -145,6 +145,7 @@ async def scenario(page, name):
 
 
 async def check_journey(page, config, report):
+    home_url = page.url
     product = page.locator('[data-product="first-value"]')
     welcome = product.get_by_role('heading', name='建立第一份課表', exact=True)
     starter = product.get_by_role('link', name='匯入我的課表', exact=True)
@@ -166,6 +167,8 @@ async def check_journey(page, config, report):
         product.get_by_role('link', name='手動建立課表', exact=True),
         product.get_by_role('link', name='加入 nuni 課程', exact=True),
         product.get_by_role('link', name='查看行事曆', exact=True),
+        product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
+        product.get_by_role('button', name='搜尋', exact=True),
         product.get_by_role('link', name=re.compile(r'^找教室\s*校園地圖$')),
         product.get_by_role('link', name=re.compile(r'^查公車\s*路線與到站時間$')),
         product.get_by_role('link', name=re.compile(r'^找餐廳\s*菜單與營業資訊$')),
@@ -174,7 +177,9 @@ async def check_journey(page, config, report):
     for target in keyboard_targets:
         await page.keyboard.press('Tab')
         await expect(target).to_be_focused()
-        handle = await target.element_handle()
+        # The service search draws its focus ring around the icon and input together.
+        indicator = target.locator('xpath=ancestor::label[1]') if await target.get_attribute('type') == 'search' else target
+        handle = await indicator.element_handle()
         try:
             await expect(target).to_be_in_viewport(ratio=1)
             # Wait for native smooth scrolling, without moving the target in JS.
@@ -184,10 +189,10 @@ async def check_journey(page, config, report):
               return r.left>=ring && r.top>=ring && r.right+ring<=innerWidth && r.bottom+ring<=innerHeight;
             }''', arg=handle, timeout=5000)
         finally:
-            focus = await target.evaluate('''node => {
+            focus = await indicator.evaluate('''node => {
               const r=node.getBoundingClientRect(); const s=getComputedStyle(node);
               const ring=parseFloat(s.outlineWidth)+Math.max(0,parseFloat(s.outlineOffset));
-              return {name:node.textContent.trim(),style:s.outlineStyle,width:parseFloat(s.outlineWidth),
+              return {name:node.textContent.trim() || node.querySelector('input')?.getAttribute('aria-label'),style:s.outlineStyle,width:parseFloat(s.outlineWidth),
                 offset:s.outlineOffset,scrollMargin:s.scrollMargin,scrollY,
                 ring,left:r.left,top:r.top,right:r.right,bottom:r.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight};
             }''')
@@ -330,13 +335,40 @@ async def check_journey(page, config, report):
     report['checks'].append('Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear')
 
     await scenario(page, '未選校園')
-    await expect(product.get_by_role('heading', name='選擇課表所屬校園', exact=True)).to_be_visible()
-    await expect(product.get_by_role('link', name='選校園、整理課表', exact=True)).to_have_attribute('href', '/timetable?campus=all')
+    picker = product.get_by_role('region', name='選擇課表所屬校園', exact=True)
+    await expect(picker.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
     await expect(product.get_by_role('link', name='登入查看作業與通知')).to_have_count(0)
     await shortcuts(page, 'all', report)
     await geometry(page, report, 'all-campuses')
 
-    await scenario(page, '切換臺大')
+    school_search = picker.get_by_role('searchbox', name='搜尋校園', exact=True)
+    await school_search.fill('NCHU')
+    result = picker.get_by_role('button', name=re.compile('合成校園 NCHU'))
+    await school_search.press('ArrowDown')
+    await expect(result).to_be_focused()
+    await geometry(page, report, 'school-search-results')
+    await result.press('Enter')
+    assert urlparse(page.url).path == '/', page.url
+    await expect(starter).to_be_focused()
+    await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
+    await expect(product.get_by_role('link', name='手動建立課表', exact=True)).to_have_attribute('href', '/timetable?campus=nchu')
+    await shortcuts(page, 'nchu', report)
+    await expect(page.get_by_test_id('today-notifications')).to_contain_text('beta 的 nchu 合成通知')
+    report['checks'].append('Selecting a school with the keyboard updates both timetable and public service links on the home page')
+
+    service_search = product.get_by_role('searchbox', name='搜尋校園服務', exact=True)
+    await service_search.press('Enter')
+    assert urlparse(page.url).path == '/', page.url
+    await service_search.fill('失物招領')
+    await service_search.press('Enter')
+    await page.wait_for_url('**/search?**')
+    assert parse_qs(urlparse(page.url).query) == {
+        'q': ['失物招領'], 'school': ['NCHU'], 'schoolId': ['nchu'], 'campus': ['nchu'],
+    }, page.url
+    report['checks'].append('Service search opens the directory with the entered text and the newly selected campus')
+
+    # Start the separate guest journey on a fresh home document after following the search form.
+    await page.goto(home_url, wait_until='networkidle')
     await scenario(page, '訪客')
     await expect(starter).to_have_count(1)
     login = product.get_by_role('link', name='登入查看作業與通知', exact=True)
