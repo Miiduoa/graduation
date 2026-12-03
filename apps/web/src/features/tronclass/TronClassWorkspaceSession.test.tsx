@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniSessionProvider } from '@/features/nuni/Session';
+import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, invalidateTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { TronClassWorkspace } from './TronClassWorkspace';
 
@@ -29,7 +30,7 @@ const COURSE = { id: 12, name: '合成課程', code: 'IM101', teachers: [], seme
 const HOMEWORK = { id: 51, courseId: 12, courseName: COURSE.name, title: '合成作業',
   deadline: null, deadlineLabel: '無截止資訊', submitted: false, description: '合成作業說明',
   href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };
-const connection = (revision = REVISION, studentKey = STUDENT_KEY) => ({
+const connection = (revision = REVISION, studentKey = STUDENT_KEY): TronClassConnection => ({
   schoolId: 'pu', connected: true, revision, studentKey, account: 'synthetic-student',
   userName: '合成同學', expiresAt: '2027-02-16T12:00:00.000Z',
 });
