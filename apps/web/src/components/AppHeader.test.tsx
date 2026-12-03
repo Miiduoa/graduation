@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
 import {
@@ -596,4 +596,33 @@ it('preserves the current service, filters and campus in the guest assistant log
   expect(destination.searchParams.get('schoolId')).toBe('pu');
   expect(destination.searchParams.get('campus')).toBe('pu');
   expect(url.searchParams.get('schoolId')).toBe('pu');
+});
+
+it('gives each global job exactly one entrance in the shell', () => {
+  // 外框的每件事只有一個入口：助理是頁首的「問 nuni」，服務搜尋是「所有服務」選單。
+  // 新增第二個入口前，先把舊的移走，否則這個測試會失敗。
+  render(<AppHeader />);
+  const banner = screen.getByRole('banner');
+  const header = within(banner);
+  const pathsIn = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('link')
+      .map((link) => new URL(link.getAttribute('href')!, window.location.origin).pathname);
+  const all = pathsIn(banner);
+
+  expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(all).not.toContain('/ai-assistant');
+  expect(all).not.toContain('/search');
+
+  const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
+  expect(new Set(primary).size).toBe(primary.length);
+
+  const tools = header.getByRole('navigation', { name: '工作工具' });
+  expect(
+    within(tools)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['校園生活']);
+  expect(pathsIn(tools)).toEqual(['/life']);
+  expect(primary).not.toContain('/life');
 });

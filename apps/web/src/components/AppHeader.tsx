@@ -275,15 +275,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
           </button>
           <CampusServiceMenu />
-          <Link
-            href={href('/search')}
-            className={headerStyles.quickSearch}
-            aria-label="搜尋服務與語音輸入"
-            title="搜尋服務與語音輸入"
-          >
-            <CampusIcon name="search" size={17} />
-            <span>搜尋</span>
-          </Link>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
               ref={accountMenu}
@@ -437,24 +428,11 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </Link>
           ))}
         </nav>
+        {/* 助理與服務搜尋各只有頁首一個入口；這裡只放沒有其他入口的生活目錄。 */}
         <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-          <Link href={href('/ai-assistant')} aria-current={pathname === '/ai-assistant' ? 'page' : undefined}
-            data-assistant-workspace-trigger={workspace ? true : undefined}
-            onClick={(event) => {
-              if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
-              event.preventDefault();
-              workspace.openWorkspace();
-            }}>
-            <CampusIcon name="social" size={18} />
-            <span>助理工作區</span>
-          </Link>
           <Link href={href('/life')}>
             <CampusIcon name="map" size={18} />
             <span>校園生活</span>
-          </Link>
-          <Link href={href('/search')}>
-            <CampusIcon name="search" size={18} />
-            <span>搜尋服務</span>
           </Link>
         </nav>
       </header>
