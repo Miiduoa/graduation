@@ -15,6 +15,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useNuniSession } from './Session';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
+import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
 import { AssistantPrecisePlanRevision, AssistantPrecisePlanComparison } from './assistant/AssistantPrecisePlanRevision';
 import { buildPrecisePlanRevision, type PrecisePlanRevisionChange } from './assistant/precisePlanRevision';
@@ -538,13 +539,15 @@ function V2Conversation({
           stepIds.some(stepId => !taskPlan.steps.some(step => step.id === stepId)) ||
           (reply.taskRetry !== undefined && !parseAssistantTaskRetry(reply.taskRetry, taskPlan)))
         throw new Error('重查結果尚未通過核對，請稍後再試。');
+      if (turn.reply.roleBriefing && !isAssistantRoleBriefingReply(reply, turn.reply.roleBriefing.profileId))
+        throw new Error('這次工作整理的情境尚未通過核對，原本的結果仍保留。');
       // This response is read-only. It cannot replace, retire or reissue any
       // signed calendar/food card from the original turn.
       const retired = new Set(retriedTaskSteps.current.get(turn));
       for (const step of taskPlan.steps)
         if (retry.stepIds.includes(step.id)) retired.add(step.id);
       retriedTaskSteps.current.set(turn, retired);
-      setTurns(previous => [...previous, { question: current, conversationId: sourceConversation,
+      setTurns(previous => [...previous, { question: current, conversationId: sourceConversation, taskProfile: turn.taskProfile,
         reply: { ...reply, taskPlan, cards: [], dataRead: true,
           eventTargets: parseAssistantCampusEventTargets(reply.eventTargets, schoolId),
           courseworkTargets: parseAssistantCourseworkTargets(reply.courseworkTargets) } }]);
@@ -871,6 +874,7 @@ function V2Conversation({
     // planner. Its account/session still comes from the authenticated route.
     const localQuestion = navigationQuestion ?? current;
     const readRoute = !tronClass && !publicCompound && !studySelection ? assistantQuestionReadRoute(taskProfile, localQuestion) : null;
+    const roleBriefing = readRoute?.roleBriefing;
     const roleGuide = readRoute?.roleGuide;
     if (roleGuide) {
       setTurns(previous => [...previous, { question: current, taskProfile,
@@ -891,7 +895,7 @@ function V2Conversation({
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
-    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup) return;
+    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing) return;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -991,8 +995,8 @@ function V2Conversation({
           return;
         }
       }
-      if ((!ready || !consent) && !studySelection && !foodPickup) return;
-      const history = studySelection || foodPickup ? [] : turns.filter((turn) => (turn.taskProfile ?? 'student') === taskProfile &&
+      if ((!ready || !consent) && !studySelection && !foodPickup && !roleBriefing) return;
+      const history = studySelection || foodPickup || roleBriefing ? [] : turns.filter((turn) => (turn.taskProfile ?? 'student') === taskProfile &&
         !turn.tronClass && !turn.publicCourse && !turn.reply.local && !turn.reply.demo && !turn.reply.dataRead && turn.reply.publicCourseResults === undefined &&
         turn.reply.eventTargets === undefined && !turn.reply.campusEventPreview &&
         !turn.reply.steps.some((step) => step.name === 'get_imported_academics')).slice(-6).flatMap((t) => [
@@ -1008,6 +1012,8 @@ function V2Conversation({
         reply = await send('ask', { question: current, history, consent, taskProfile, routeToken: routeToken.current,
           ...(studyTarget ? { studyTarget } : {}) }, pendingAsk.signal);
       }
+      if (roleBriefing && !isAssistantRoleBriefingReply(reply, taskProfile))
+        throw new Error('這次工作整理的來源或情境尚未通過核對，請重新查詢。');
       reply = { ...reply, demo: undefined, cards: reply.cards.map((card: V2Card) => ({ ...card, conversationId: conversation.current })) };
       if (publicCompound || reply.publicCourseResults !== undefined || reply.eventTargets !== undefined ||
         reply.campusEventPreview || parseAssistantTaskPlan(reply.taskPlan)) reply.dataRead = true;

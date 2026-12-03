@@ -1,6 +1,6 @@
 # 隱私與帳號操作流程續作（2026-12-03）
 
-本輪延續 PR #958 的 `e94442af5328f768d8d3ac0f33c3533de1158053`，並整合 `main` 的 `e891d74f516d3eeb2f9a154c7c128f94bb16dcfa`。保留效能追蹤修正、助理協定、共用工具型別，以及最新頁首／課表入口整理，沒有重寫其他並行分支。
+本輪延續 PR #958 的 `e94442af5328f768d8d3ac0f33c3533de1158053`，並整合 `main` 的 `7d2298ea34a05613dc3a408cd428cef07ae99559`。保留效能追蹤修正、助理協定、共用工具型別、頁首／課表入口整理，以及六種角色的今日工作整理，沒有重寫其他並行分支。
 
 ## 使用者可感受到的變更
 
@@ -34,10 +34,10 @@
 
 ## 本輪驗證
 
-本機產品程式驗證基準：`90d3ea712801b4a8061f0a76b65e2bf4815d75df`；之後產品程式未再變更，另補本文件及瀏覽器回歸腳本。執行環境是 Node 24.22.3，專案 CI 使用 Node 22，兩者不可視為相同環境。
+本機產品程式與回歸腳本驗證基準：`e389fe860ca22d179b13a56f149552ff6f222e35`；之後僅補本文件。執行環境是 Node 24.22.3，專案 CI 使用 Node 22，兩者不可視為相同環境。
 
-- Web 回歸：**22 套、610 項通過**。涵蓋登入／帳號同意、OAuth 交易與錯誤來源、申請事項的 URL 白名單、草稿與剪貼簿備援、Cookie 焦點、瀏覽器推播退訂、支援文案，以及最新 AppHeader／Calendar 與 AppFrame 整合。
-- 32 個變動 Web TypeScript／TSX 檔案 ESLint：**0 errors、4 warnings**；四則來自 `NuniApp.tsx` 原有的 effect 內狀態更新，未停用規則。
+- Web 回歸：**26 套、686 項通過**。涵蓋登入／帳號同意、OAuth 交易與錯誤來源、申請事項的 URL 白名單、草稿與剪貼簿備援、Cookie 焦點、瀏覽器推播退訂、支援文案，以及 AppHeader／Calendar、AppFrame 與新主分支助理角色／工作情境整合。
+- 44 個變動 Web TypeScript／TSX 檔案 ESLint：**0 errors、4 warnings**；四則來自 `NuniApp.tsx` 原有的 effect 內狀態更新，未停用規則。
 - Next Webpack production build **exit 0**，編譯、完整 TypeScript、15 個靜態頁面產生、路由與 build traces 完成。保留兩則既有 `todaySenseAgentRuntime.ts` 動態相依警告，沒有忽略型別錯誤或停用 tracing。本輪依賴放在專案目錄內，建置沒有再出現上一輪外部 symlink 導致的 27 個 runtime 檔遺失警告；standalone 尚未獨立啟動或部署驗收。
 - `scripts/campus-visual-smoke.py` 以 Python AST 檢查語法；這只確認修改後的腳本可解析，不代表本機已跑過瀏覽器視覺流程。
 - React 檢視確認新表單狀態採惰性初始化，新的申請事項用明確 key 重建表單，非同步複製以版本避免過期回覆；Cookie 訂閱有清理，背景儲存同步不搶焦點。沒有新增遠端資料請求或第三方 SDK。
@@ -58,7 +58,11 @@ node ../../node_modules/vitest/vitest.mjs run \
   src/components/NuniSignIn.test.tsx src/components/privacy/CookiePreferences.test.tsx \
   src/features/nuni/NuniApp.test.tsx src/lib/browserPushSubscription.test.ts \
   src/lib/cookieConsent.test.ts src/lib/loginIssue.test.ts src/lib/nuni/server.test.ts \
-  src/lib/privacyRequest.test.ts src/lib/server/accountConsent.test.ts
+  src/lib/privacyRequest.test.ts src/lib/server/accountConsent.test.ts \
+  src/features/nuni/Assistant.roleBriefing.test.tsx \
+  src/features/nuni/assistant/AssistantRoleTasks.test.tsx \
+  src/features/nuni/assistant/AssistantWorkContext.integration.test.tsx \
+  src/lib/nuni/assistantV2/roleBriefing.integration.test.ts
 NODE_OPTIONS=--max-old-space-size=6144 NEXT_TELEMETRY_DISABLED=1 \
   node ../../node_modules/next/dist/bin/next build --webpack
 ```
@@ -73,3 +77,11 @@ NODE_OPTIONS=--max-old-space-size=6144 NEXT_TELEMETRY_DISABLED=1 \
 - [Navigation, motion and feedback](https://github.com/Miiduoa/graduation/actions/runs/47139222501/job/144369801852)：三次 Playwright system dependencies 安裝均找不到七個字型套件的 candidate；apt 輸出只列 Microsoft 來源，沒有 Ubuntu archive/security 來源，也沒有提供 `/etc/apt` 設定以確證原因。畫面 build 與 UI 斷言尚未執行，後續 `source-sha256.json` 缺少是前序安裝失敗造成。已要求單獨重跑失敗 job；保留原安裝守門，不以不完整證據改寫 runner 套件來源。
 
 這些是已發布 head 的觀測結果；鍵盤腳本修正後仍須看新 head 的 CI，不能把前一版的成功或失敗直接套用。此處不宣稱整批瀏覽器驗收已完成。
+
+後續 head `6b7d9bca151259e456007ee9c54226b2d996efa0` 的 [Guest timetable interactions](https://github.com/Miiduoa/graduation/actions/runs/47143171310/job/144383930865) 已回報 **success**，包含 production build 與修正後的登入鍵盤／課表流程。這是該精確 head 的 GitHub 瀏覽器證據，不是本機瀏覽器操作，也不能取代再次整合 `main` 後的新 head CI。
+
+## 主分支前進造成的 CI 事件不一致
+
+head `6b7d9bca151259e456007ee9c54226b2d996efa0` 的 [Spatial 分類](https://github.com/Miiduoa/graduation/actions/runs/47143171299/job/144383930770) 與 [Mobile 分類](https://github.com/Miiduoa/graduation/actions/runs/47143171146/job/144383928308) 收到的 `PR_BASE_SHA` 是 `e891d74f…`，但 GitHub checkout 的合成 merge `bc762e21…` 第一父節點已是新 main `7d2298ea…`，第二父節點仍是 `6b7d9bca…`。精確父節點 guard 正確拒絕此不一致，訊息為 `Checkout does not match the event merge commit and both exact PR parents`；Mobile PR result 是前序分類失敗的連帶結果。
+
+處理方式是保留 guard，整合 `main` 的 `7d2298ea…`，重跑上述 26 套整合測試與 production build，再以新 head 發布並檢查新事件。沒有放寬 SHA 驗證、繞過合併規則或把舊 job 重跑視為必然修復。
