@@ -61,9 +61,9 @@
 }
 
 .welcome .primary {
-  border: 1px solid var(--control-border);
-  background: var(--surface-raised);
-  color: var(--text);
+  border: 1px solid var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 
 .welcome .secondary {
@@ -73,7 +73,7 @@
 }
 
 .welcome .primary:active {
-  background: var(--bg-soft);
+  background: var(--brand2);
 }
 
 .welcome .secondary:active {
@@ -161,6 +161,65 @@
   gap: 0;
 }
 
+.serviceSearch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  max-width: 32rem;
+  margin-block: 12px;
+}
+
+.searchField {
+  display: flex;
+  flex: 1 1 9rem;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.searchField svg {
+  flex: none;
+}
+
+.searchField input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: max(1rem, var(--font-body-sm-size));
+}
+
+.searchField:focus-within,
+.serviceSearch button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.serviceSearch button {
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .shortcut {
   position: relative;
   display: flex;
@@ -238,8 +297,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .welcome .primary:hover {
-    border-color: var(--brand);
-    background: var(--bg-soft);
+    background: var(--brand2);
   }
 
   .welcome .secondary:hover {
@@ -264,7 +322,7 @@
 }
 
 .welcome a,
-.shortcuts a {
+.shortcuts :is(a, input, button) {
   /* Native keyboard scrolling must leave room for the complete focus ring. */
   scroll-margin: 12px;
 }
