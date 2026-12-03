@@ -1,6 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
+import {
+  AssistantWorkspaceContext,
+  type AssistantWorkspace,
+} from './AssistantWorkspaceContext';
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   type AssistantWorkContext,
@@ -601,4 +605,63 @@ it('preserves the current service, filters and campus in the guest assistant log
   expect(destination.searchParams.get('schoolId')).toBe('pu');
   expect(destination.searchParams.get('campus')).toBe('pu');
   expect(url.searchParams.get('schoolId')).toBe('pu');
+});
+
+function sharedAssistantWorkspace(): AssistantWorkspace {
+  return {
+    open: false,
+    hasStarted: false,
+    paused: false,
+    draft: '',
+    setDraft: () => {},
+    openWorkspace: () => {},
+    requestEntry: () => false,
+    minimize: () => {},
+    scopeKey: 'workspace',
+    identityKey: 'workspace',
+  };
+}
+
+it('gives each global job exactly one entrance in the shell', () => {
+  // 外框的每件事只有一個入口：服務搜尋是「搜尋與所有服務」選單。
+  // 沒有共用工作區時，側欄「助理工作區」是通往完整 /ai-assistant 頁的唯一外框入口。
+  // 有共用工作區時，頁首「問 nuni」就是助理入口，側欄不再放同一條路。
+  const pathsIn = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('link')
+      .map((link) => new URL(link.getAttribute('href')!, window.location.origin).pathname);
+  const view = render(<AppHeader />);
+  const banner = screen.getByRole('banner');
+  const header = within(banner);
+  const all = pathsIn(banner);
+
+  expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(1);
+  expect(all).not.toContain('/search');
+
+  const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
+  expect(new Set(primary).size).toBe(primary.length);
+  expect(primary).not.toContain('/life');
+  expect(primary).not.toContain('/ai-assistant');
+
+  const tools = header.getByRole('navigation', { name: '工作工具' });
+  expect(
+    within(tools)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['助理工作區', '校園生活', '支援與回饋']);
+  expect(pathsIn(tools)).toEqual(['/ai-assistant', '/life', '/support']);
+
+  view.unmount();
+  render(
+    <AssistantWorkspaceContext.Provider value={sharedAssistantWorkspace()}>
+      <AppHeader />
+    </AssistantWorkspaceContext.Provider>,
+  );
+  expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
+  expect(
+    within(screen.getByRole('navigation', { name: '工作工具' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['校園生活', '支援與回饋']);
 });

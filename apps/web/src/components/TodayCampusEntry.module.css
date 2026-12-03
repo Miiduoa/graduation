@@ -369,6 +369,34 @@
   }
 }
 
+@media (max-width: 360px) {
+  .starter {
+    gap: 8px;
+  }
+
+  .starterHeading h2 {
+    font-size: calc(1.125rem + var(--font-body-size) - 1rem);
+  }
+
+  .starterDescription {
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  .starterComposer {
+    padding: 10px 12px;
+  }
+
+  .starterComposer textarea {
+    min-height: 2.75em;
+  }
+
+  .composerFooter {
+    margin-top: 6px;
+    gap: 8px 12px;
+  }
+}
+
 @media (forced-colors: active) {
   .openTask,
   .composerFooter button,

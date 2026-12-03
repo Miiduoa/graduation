@@ -442,6 +442,15 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
+            {!workspace && (
+              <Link
+                href={href('/ai-assistant')}
+                aria-current={pathname === '/ai-assistant' ? 'page' : undefined}
+              >
+                <CampusIcon name="social" size={18} />
+                <span>助理工作區</span>
+              </Link>
+            )}
             <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
               <CampusIcon name="map" size={18} />
               <span>校園生活</span>

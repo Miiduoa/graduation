@@ -609,7 +609,14 @@
     gap: 8px;
   }
   .header {
-    padding-block-end: 8px;
+    padding-block-end: 4px;
+    gap: 2px 12px;
+  }
+  .title {
+    font-size: calc(var(--page-title-size) + 0.15rem);
+  }
+  .taskEntry {
+    padding-block: 0 8px;
   }
   .section {
     gap: 4px;

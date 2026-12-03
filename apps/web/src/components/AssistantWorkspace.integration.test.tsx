@@ -161,7 +161,8 @@ it.each(['unselected', 'loading', 'error'])('offers direct campus recovery witho
 it('keeps the campus-scoped full-page route inside the standalone assistant', () => {
   const view = render(<AppHeader />);
   const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
-  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  const rail = sidebar().getByRole('link', { name: '助理工作區' });
+  expect(new URL(rail.getAttribute('href')!, window.location.origin).pathname).toBe('/ai-assistant');
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   const link = within(screen.getByRole('dialog', { name: '校園助理' })).getByRole('link', { name: '助理工作區' });
   const destination = new URL(link.getAttribute('href')!, window.location.origin);

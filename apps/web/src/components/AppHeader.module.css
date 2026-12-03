@@ -677,11 +677,11 @@
 
 @media (max-width: 340px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'brand campus campus'
-      'search account account';
-    row-gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-areas: 'brand campus search account';
+    row-gap: 0;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding-block: calc(6px + env(safe-area-inset-top, 0px)) 6px;
   }
 
   .header:has(.campus:empty) {
@@ -700,11 +700,16 @@
   .account {
     justify-self: stretch;
     justify-content: flex-end;
+    gap: 0;
+  }
+
+  .accountMenu > summary > span {
+    display: none;
   }
 
   .campus > details > div,
   .accountPanel {
-    top: calc(var(--navigation-header-bottom, 128px) + 8px);
+    top: calc(var(--navigation-header-bottom, 64px) + 8px);
   }
 }
 
