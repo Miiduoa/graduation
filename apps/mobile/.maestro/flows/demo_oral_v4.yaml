@@ -52,6 +52,13 @@ tags: [demo, oral, regression]
     id: oral-exam-role-teacher
 - scrollUntilVisible:
     element:
+      id: oral-exam-active-role-teacher
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: oral-exam-active-role-teacher
+- scrollUntilVisible:
+    element:
       id: oral-exam-publish-grade
     direction: DOWN
     timeout: 20000
@@ -75,6 +82,13 @@ tags: [demo, oral, regression]
     id: oral-exam-role-merchant
 - scrollUntilVisible:
     element:
+      id: oral-exam-active-role-merchant
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: oral-exam-active-role-merchant
+- scrollUntilVisible:
+    element:
       id: oral-exam-ready-order
     direction: DOWN
     timeout: 20000
@@ -87,6 +101,13 @@ tags: [demo, oral, regression]
     timeout: 20000
 - tapOn:
     id: oral-exam-role-student
+- scrollUntilVisible:
+    element:
+      id: oral-exam-active-role-student
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: oral-exam-active-role-student
 - scrollUntilVisible:
     element:
       text: '.*已繳交.*'

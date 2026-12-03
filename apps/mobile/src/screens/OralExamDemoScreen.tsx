@@ -28,13 +28,26 @@ import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 export default function OralExamDemoScreen() {
   const s = useThemeStyleSheet(createStyles);
   const [role, setRole] = useState<OralExamRole>('student');
-  const [play, setPlay] = useState<OralExamPlayState>(emptyOralExamPlayState);
+  const [state, setState] = useState(() => ({
+    play: emptyOralExamPlayState(),
+    pending: {} as Partial<OralExamPlayState>,
+    hydrated: false,
+    dirty: false,
+  }));
+  const { play, hydrated, dirty } = state;
   const account = getOralExamAccount(role);
 
   useEffect(() => {
     let active = true;
     void readOralExamPlayState().then((value) => {
-      if (active) setPlay(value);
+      if (active) {
+        setState((current) => ({
+          ...current,
+          play: { ...value, ...current.pending },
+          pending: {},
+          hydrated: true,
+        }));
+      }
     });
     return () => {
       active = false;
@@ -42,12 +55,20 @@ export default function OralExamDemoScreen() {
   }, []);
 
   const update = useCallback((patch: Partial<OralExamPlayState>) => {
-    setPlay((current) => {
-      const next = { ...current, ...patch };
-      void writeOralExamPlayState(next);
-      return next;
-    });
+    setState((current) => ({
+      ...current,
+      play: { ...current.play, ...patch },
+      pending: current.hydrated ? current.pending : { ...current.pending, ...patch },
+      dirty: true,
+    }));
   }, []);
+
+  useEffect(() => {
+    if (!hydrated || !dirty) return;
+    // The store orders reads and writes across screen instances. Enqueue immediately
+    // so a newly mounted screen cannot read before a pending snapshot is saved.
+    void writeOralExamPlayState(play).catch(() => {});
+  }, [play, hydrated, dirty]);
 
   const assistant = useMemo(() => {
     const extras = [
@@ -62,7 +83,8 @@ export default function OralExamDemoScreen() {
 
   return (
     <SafeAreaView testID="oral-exam-demo" style={s.page}>
-      <ScrollView contentContainerStyle={s.content}>
+      {/* Each role is a distinct workspace; keep shared play state above the scroll view. */}
+      <ScrollView key={role} testID="oral-exam-role-scroll" contentContainerStyle={s.content}>
         <Text accessibilityRole="header" style={s.title}>
           口試示範工作區
         </Text>
@@ -83,7 +105,7 @@ export default function OralExamDemoScreen() {
             </Pressable>
           ))}
         </View>
-        <Text accessibilityRole="header" style={s.heading}>
+        <Text testID={`oral-exam-active-role-${role}`} accessibilityRole="header" style={s.heading}>
           {account.title}：{account.displayName}
         </Text>
         <Text style={s.muted}>
@@ -118,9 +140,7 @@ export default function OralExamDemoScreen() {
             testID="oral-exam-reset"
             accessibilityRole="button"
             onPress={() => {
-              const next = emptyOralExamPlayState();
-              setPlay(next);
-              void writeOralExamPlayState(next);
+              update(emptyOralExamPlayState());
             }}
             style={s.button}
           >
