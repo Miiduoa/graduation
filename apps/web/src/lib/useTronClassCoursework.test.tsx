@@ -142,7 +142,10 @@ it('defers a hidden mount until visible and rechecks before exposing remembered 
   expect(result.current.view).toMatchObject({ phase: 'checking', snapshot: null });
   expect(api.status).not.toHaveBeenCalled();
   fireEvent.focus(window);
+  await act(async () => { await result.current.load(false); await result.current.load(true); });
   expect(api.status).not.toHaveBeenCalled();
+  expect(api.sync).not.toHaveBeenCalled();
+  expect(result.current.view.snapshot).toBeNull();
 
   visibility.mockReturnValue('visible');
   fireEvent(document, new Event('visibilitychange'));

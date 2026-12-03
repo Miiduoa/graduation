@@ -103,7 +103,9 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
   const load = useCallback(async (read: boolean) => {
     // All callers share the same in-flight lifecycle; a passive status check
     // must not cancel a manual refresh (including callers outside focus events).
-    if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || request.current) return;
+    // Direct callers must obey the same privacy boundary as visibility handlers.
+    if (!client || !snapshotScope || activeScope.current !== snapshotScope || !mounted.current || request.current ||
+      document.visibilityState === 'hidden') return;
     const previous = currentView.current;
     const expectedRevision = read ? previous.connection?.revision : null;
     if (read && (!expectedRevision || previous.phase !== 'ready')) return;
