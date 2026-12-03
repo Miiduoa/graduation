@@ -412,6 +412,9 @@ async def check_coursework_hierarchy(page, home_url, config, report):
             ('class', 'alpha 的 ntu 合成課程'),
             ('coursework', 'alpha 的 ntu 合成作業'),
         ):
+            # Each previous screenshot intentionally focuses the heading.
+            # Restore draft focus before triggering the next data-only update.
+            await draft.focus()
             await page.evaluate('(selected) => window.__firstValueQA.selectScenario(selected)', selected)
             next_action = page.get_by_test_id('next-action')
             await expect(next_action).to_have_count(1)
