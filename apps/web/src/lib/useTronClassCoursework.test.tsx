@@ -318,3 +318,29 @@ it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as co
     }
   },
 );
+
+it.each([
+  'invalid-time',
+  new Date(now - TRONCLASS_SNAPSHOT_MAX_AGE_MS).toISOString(),
+  new Date(now + 60_001).toISOString(),
+])('does not display or cache an unacceptable successful response timestamp: %s', async fetchedAt => {
+  api.sync.mockResolvedValue(snapshot({ fetchedAt }));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+  await act(async () => result.current.load(true));
+  expect(result.current.view).toMatchObject({ phase: 'ready', reconnect: false, snapshot: null });
+  expect(result.current.view.message).toContain('本次課務時間無法核對或已過期');
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it('keeps a verified shared snapshot rather than displaying an invalidly dated successful response', async () => {
+  const valid = snapshot();
+  publishTronClassSnapshot(scope, revision, valid, 'all');
+  api.sync.mockResolvedValue(snapshot({ fetchedAt: 'invalid-time', homework: [] }));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.snapshot).toEqual(valid));
+  await act(async () => result.current.load(true));
+  expect(result.current.view.snapshot).toEqual(valid);
+  expect(result.current.view.message).toContain('目前顯示上次讀取的課務');
+  expect(readTronClassSnapshot(scope, connection())).toEqual(valid);
+});
