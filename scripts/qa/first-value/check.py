@@ -399,10 +399,12 @@ async def check_journey(page, config, report):
 
 
 async def check_coursework_hierarchy(page, home_url, config, report):
-    # Use the real StudentToday layout in both priority states. The assistant
-    # remains the explicitly synthetic slot used only for child continuity.
+    # Exercise the documented single task entry -> coursework -> notifications
+    # order in the real layout. The synthetic input checks child continuity,
+    # not actual assistant behaviour.
     await page.goto(home_url, wait_until='networkidle')
     draft = page.get_by_label('合成助理草稿（僅驗證同範圍更新）', exact=True)
+    await expect(draft).to_have_count(1)
     await draft.fill('確認首頁順序後繼續這份草稿')
     original_draft = await draft.element_handle()
     try:
@@ -411,8 +413,12 @@ async def check_coursework_hierarchy(page, home_url, config, report):
             ('coursework', 'alpha 的 ntu 合成作業'),
         ):
             await page.evaluate('(selected) => window.__firstValueQA.selectScenario(selected)', selected)
-            await expect(page.get_by_test_id('next-action')).to_contain_text(title)
+            next_action = page.get_by_test_id('next-action')
+            await expect(next_action).to_have_count(1)
+            await expect(next_action).to_be_visible()
+            await expect(next_action).to_contain_text(title)
             await expect(draft).to_have_value('確認首頁順序後繼續這份草稿')
+            await expect(draft).to_be_focused()
             assert await original_draft.evaluate(
                 'node => node.isConnected && node === document.querySelector("#fixture-assistant-draft")'
             ), 'Changing the day content replaced the assistant draft node'
@@ -423,12 +429,17 @@ async def check_coursework_hierarchy(page, home_url, config, report):
               const notices=root.querySelector('[data-testid="today-notifications"]');
               const rect=node => {const r=node.getBoundingClientRect();
                 return {top:r.top+scrollY,bottom:r.bottom+scrollY,left:r.left,right:r.right};};
-              return {planner:rect(planner),nextAction:rect(next),assistant:rect(assistant),
-                follows:!!(planner.compareDocumentPosition(assistant)&Node.DOCUMENT_POSITION_FOLLOWING),
-                noticesFollowPlanner:!!(planner.compareDocumentPosition(notices)&Node.DOCUMENT_POSITION_FOLLOWING)};
+              return {planner:rect(planner),nextAction:rect(next),assistant:rect(assistant),notices:rect(notices),
+                plannerFollowsEntry:!!(assistant.compareDocumentPosition(planner)&Node.DOCUMENT_POSITION_FOLLOWING),
+                noticesFollowPlanner:!!(planner.compareDocumentPosition(notices)&Node.DOCUMENT_POSITION_FOLLOWING),
+                nextInPlanner:planner.contains(next),
+                entryCount:root.querySelectorAll('[data-testid="today-workspace-entry"]').length};
             }""")
-            assert measurements['follows'] and measurements['noticesFollowPlanner'], measurements
-            assert measurements['nextAction']['bottom'] <= measurements['assistant']['top'], measurements
+            assert measurements['entryCount'] == 1 and measurements['nextInPlanner'], measurements
+            assert measurements['plannerFollowsEntry'] and measurements['noticesFollowPlanner'], measurements
+            assert measurements['assistant']['bottom'] <= measurements['planner']['top'], measurements
+            assert measurements['assistant']['bottom'] <= measurements['nextAction']['top'], measurements
+            assert measurements['planner']['bottom'] <= measurements['notices']['top'], measurements
             report.setdefault('hierarchy', []).append({'scenario': selected, **measurements})
             await geometry(page, report, 'hierarchy-' + selected)
             # Keep screenshots at the top, independently of the earlier input
@@ -446,7 +457,7 @@ async def check_coursework_hierarchy(page, home_url, config, report):
     await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')
     state = await page.evaluate('window.__firstValueQA.snapshot()')
     assert state['navigations'][-1] == '/classroom/course/qa-alpha-ntu#assignment-qa-work', state
-    report['checks'].append('Class/work reading and visual order precede assistance; the synthetic draft keeps its DOM node and keyboard submission still follows the rendered destination')
+    report['checks'].append('Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination')
 
 
 async def capture_failure(page, config, report, error):
