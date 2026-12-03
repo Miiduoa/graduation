@@ -8,7 +8,8 @@
 | 使用者想做的事           | 唯一入口                                                     | 定義位置                                        |
 | ------------------------ | ------------------------------------------------------------ | ----------------------------------------------- |
 | 回到某個主要區域         | 側欄／底部分頁：今天、探索、課務、交流、我的                 | `packages/shared/src/primaryDestinations.ts`    |
-| 問助理                   | 頁首「問 nuni」                                              | `apps/web/src/components/AppHeader.tsx`         |
+| 問助理（當下這頁）       | 頁首「問 nuni」                                              | `apps/web/src/components/AppHeader.tsx`         |
+| 完整助理工作區頁面       | 側欄「助理工作區」（僅在沒有共用工作區時；有工作區時頁首按鈕就是入口） | `apps/web/src/components/AppHeader.tsx`         |
 | 找服務（搜尋與分類瀏覽） | 頁首「所有服務」選單；選單內的「尋找校園服務」連到 `/search` | `apps/web/src/components/CampusServiceMenu.tsx` |
 | 切換校園                 | 頁首校園選擇器                                               | `apps/web/src/components/SchoolSelector.tsx`    |
 | 帳號、登入、登出         | 頁首帳號選單或「登入」                                       | `apps/web/src/components/AppHeader.tsx`         |

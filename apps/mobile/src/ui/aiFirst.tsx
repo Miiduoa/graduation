@@ -226,7 +226,7 @@ export function AISection({
     <View style={[{ marginTop: aiTokens.space.lg, paddingHorizontal: aiTokens.space.md }, style]}>
       <View style={styles.sectionHead}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.sectionTitle}>{title}</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
           {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
         </View>
         {action}
@@ -372,6 +372,8 @@ export function AIRow({
   testID?: string;
 }) {
   const styles = useVisualStyles();
+  const { width, fontScale } = useWindowDimensions();
+  const stackMetadata = Boolean(tag || right) && width / fontScale < 360;
   const tagMap = {
     ai: { bg: aiTokens.aiSoft, color: aiTokens.ai, isStatus: true },
     success: { bg: aiTokens.successSoft, color: aiTokens.success, isStatus: true },
@@ -412,7 +414,7 @@ export function AIRow({
       disabled={!interactive}
       accessibilityRole={interactive ? 'button' : undefined}
       accessibilityState={disabled ? { disabled: true } : undefined}
-      accessibilityLabel={title}
+      accessibilityLabel={tag ? [title, tag].join('，') : title}
       accessibilityHint={subtitle}
       style={[styles.row, groupedStyle, disabled && { opacity: 0.52 }]}
     >
@@ -429,30 +431,31 @@ export function AIRow({
         style={{
           flex: 1,
           minWidth: 0,
-          flexDirection: 'row',
-          alignItems: 'center',
+          flexDirection: stackMetadata ? 'column' : 'row',
+          alignItems: stackMetadata ? 'stretch' : 'center',
+          gap: 6,
           paddingVertical: sectionCtx.inGroup ? 13 : 0,
           borderTopWidth: showTopHairline ? StyleSheet.hairlineWidth : 0,
           borderTopColor: aiTokens.border,
         }}
       >
-        <View accessible={false} style={{ flex: 1, minWidth: 0 }}>
-          <Text accessible={false} style={styles.rowTitle} numberOfLines={1}>
+        <View accessible={false} style={{ flex: stackMetadata ? undefined : 1, minWidth: 0 }}>
+          <Text accessible={false} style={styles.rowTitle}>
             {title}
           </Text>
           {subtitle ? (
-            <Text accessible={false} style={styles.rowSub} numberOfLines={1}>
+            <Text accessible={false} style={styles.rowSub}>
               {subtitle}
             </Text>
           ) : null}
         </View>
         {tag ? (
           tagStyle.isStatus ? (
-            <View accessible={false} style={[styles.rowTag, { backgroundColor: tagStyle.bg }]}>
+            <View accessible={false} style={[styles.rowTag, { backgroundColor: tagStyle.bg, alignSelf: stackMetadata ? 'flex-start' : 'center' }]}>
               <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>{tag}</Text>
             </View>
           ) : (
-            <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color, marginLeft: 8 }]}>{tag}</Text>
+            <Text accessible={false} style={[styles.rowTagText, { color: tagStyle.color }]}>{tag}</Text>
           )
         ) : null}
         {right ?? null}
@@ -742,7 +745,7 @@ const createStyles = () =>
       paddingHorizontal: 8,
       paddingVertical: 2,
       borderRadius: aiTokens.radius.sm,
-      marginLeft: 8,
+      flexShrink: 1,
     },
     rowTagText: {
       fontSize: 11,
@@ -871,11 +874,11 @@ export function AIDetailScreen({
       >
         {headingInContent ? (
           <View style={detailStyles.contentHeading}>
-            <Text style={detailStyles.title} accessibilityRole="header">
+            <Text style={detailStyles.contentTitle} accessibilityRole="header">
               {title}
             </Text>
             {subtitle ? (
-              <Text accessibilityLabel={subtitle} style={detailStyles.subtitle}>
+              <Text accessibilityLabel={subtitle} style={detailStyles.contentSubtitle}>
                 {subtitle}
               </Text>
             ) : null}
@@ -1042,6 +1045,12 @@ const createDetailStyles = () =>
       paddingHorizontal: aiTokens.space.md,
       paddingTop: 16,
       paddingBottom: 8,
+    },
+    contentTitle: {
+      color: aiTokens.text, fontFamily: pageTitleFont, ...theme.typography.h1,
+    },
+    contentSubtitle: {
+      color: aiTokens.textSecondary, ...theme.typography.bodySmall, marginTop: 4,
     },
     backBtn: {
       width: 44,
