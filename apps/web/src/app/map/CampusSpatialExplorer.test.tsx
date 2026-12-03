@@ -4914,7 +4914,10 @@ it('offers an opt-in dated outline for an empty filtered view of a partial publi
 it('does not claim stale outlines are visible when the current filter has none, including during and after a failed refresh', async () => {
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
-  const libraryOnly = parseProvidenceOsmFullWayExport(first).filter((building) => building.poiId === 'pu-library');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const libraryOnly = buildings.filter((building) => building.poiId === 'pu-library');
   expect(libraryOnly).toHaveLength(1);
   const target = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   const now = Date.parse('2026-12-02T12:00:00Z');
@@ -4924,7 +4927,14 @@ it('does not claim stale outlines are visible when the current filter has none, 
   const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
     schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
     fetchedAt: new Date(now - 25 * 60 * 60 * 1000).toISOString(), stale: true,
-  }))).mockReturnValueOnce(stalled);
+  }))).mockReturnValueOnce(stalled).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  })));
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CampusSpatialExplorer school="pu" locations={[target]} selected={target} onSelect={vi.fn()} />);
@@ -4946,6 +4956,22 @@ it('does not claim stale outlines are visible when the current filter has none, 
     expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    // A failed stale refresh now offers the independently dated reference,
+    // but never downloads it without consent or mixes it with the stale cache.
+    const historicalButton = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+    fireEvent.click(historicalButton);
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
+      .toEqual(buildings.filter((building) => building.poiId === target.id)));
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getAllByRole('button', { name: '重新讀取建築輪廓' })).toHaveLength(1);
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fireEvent.click(within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' }));
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+    expect(within(dialog).getByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', { name: '重新讀取建築輪廓' })).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   } finally {
     dateSpy.mockRestore();
   }

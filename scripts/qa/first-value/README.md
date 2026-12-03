@@ -1,6 +1,6 @@
 # 首次價值與回訪入口瀏覽器驗收
 
-此 fixture 直接使用 `StudentToday`、`TodayWelcome`、`TodayClassRows`、`TodayUnreadNotifications` 與產品 CSS。只將 Next routing、登入／校園 provider、課程與通知資料來源換成明確的合成邊界，不使用正式帳號，不呼叫正式 API。
+此 fixture 直接使用 `StudentToday`、`TodayWelcome`、`SchoolSelector`、`TodayClassRows`、`TodayUnreadNotifications` 與產品 CSS。Next routing、登入／校園 provider、課程與通知資料來源採用合成資料。
 
 ```bash
 node scripts/qa/first-value/build.mjs
@@ -10,6 +10,8 @@ python scripts/qa/first-value/check.py
 Python 使用 Playwright 1.57.0；可用 `CHROMIUM_EXECUTABLE_PATH` 指定既有 Chromium。CI 安裝鎖定依賴、Chromium 與 Noto CJK 字型，並保存實際執行版本的來源 SHA-256、JSON 結果與畫面。
 
 覆蓋 320px 淺色、390px 深色、1280px 淺色、200% 文字與兩種減少動態偏好。驗證已登入新手、已存在作業、週末已有課表、讀取與錯誤恢復、未指定校園、訪客、切校與切帳號、真實連結目的地、鍵盤焦點、44px 互動高度與無水平溢位。
+
+從未選校園的首頁輸入校名後，以方向鍵選取結果並按 Enter，核對課表和四個校園捷徑的目的地。接著在服務搜尋輸入「失物招領」，核對瀏覽器收到的目錄網址包含原查詢與剛選的校園。目錄的結果內容由服務目錄測試驗證。
 
 初次尚未完整讀取資料與已有完整結果的背景更新分開驗證。背景更新直接觸發合成資料模型，不點擊驗收控制按鈕；因此可檢查原本聚焦的行事曆／公車節點仍是同一個 DOM，焦點沒有被更新搶走。
 

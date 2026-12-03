@@ -1424,9 +1424,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   }, [school, footprintStatus, model.unavailableReason, footprints, verifiedPointIds]);
   // A valid partial public response may contain only buildings outside the
   // current filter. Allow an explicit dated reference in that empty view,
-  // never mixing sources or displacing a visible live outline. A stale or
-  // refreshing live snapshot retains its existing refresh controls.
-  const noLiveForVisibleFilter = footprintStatus === 'ready' && !footprintStale &&
+  // never mixing sources or displacing a visible live outline. Try updating
+  // a stale snapshot first; if that refresh fails, offer the dated reference
+  // as an explicit alternative without losing the public retry control.
+  const noLiveForVisibleFilter = footprintStatus === 'ready' &&
+    (!footprintStale || footprintRefreshFailed) &&
     !footprintRefreshing && liveVisibleFootprints.length === 0;
   const referenceEligible = school === 'pu' && !buildingPlanPlace && !model.unavailableReason && hasHistoricalOutlineCandidate &&
     !deferOutlinesForSaveData && (footprintStatus === 'unavailable' || noLiveForVisibleFilter) && referenceWindowOpen;
@@ -2100,13 +2102,20 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     <span>獨立 OSM 圖徵匯出，非同一時間快照；所有量體高度皆為示意，並非實際樓高、外觀、入口或室內樓層。</span>
                     <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權</a>
                   </>}
-                  {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
+                  {footprintRetryAfter !== null && (!footprintStale || historicalReference) && <span id={footprintCooldownNoteId} role="status">
                     為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                   </span>}
-                  {footprintStatus === 'unavailable' && <button className={styles.retryFootprints} type="button"
+                  {(footprintStatus === 'unavailable' || (footprintStale && historicalReference)) && <button className={styles.retryFootprints} type="button"
                     aria-describedby={footprintRetryAfter !== null ? footprintCooldownNoteId : undefined}
                     disabled={footprintRetryAfter !== null}
-                    onClick={() => setFootprintAttempt((value) => value + 1)}>
+                    onClick={() => {
+                      if (footprintStale && historicalReference) {
+                        setReferenceAttempt(0);
+                        setReferenceState(null);
+                        setFootprintRefreshFailed(false);
+                      }
+                      setFootprintAttempt((value) => value + 1);
+                    }}>
                     重新讀取建築輪廓
                   </button>}
                 </>}
