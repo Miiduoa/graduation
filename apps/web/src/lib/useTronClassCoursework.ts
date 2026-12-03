@@ -273,6 +273,26 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
     return () => window.clearTimeout(timer);
   }, [displayedSnapshot, displayedConnection, load, publish, snapshotScope]);
 
+  // A mounted view with no snapshot has no expiry timer. Check for the first
+  // same-binding snapshot from another view without polling the school or
+  // displaying anything until status has been verified again.
+  useEffect(() => {
+    if (!snapshotScope || view.phase !== 'ready' || displayedSnapshot || !displayedConnection) return;
+    let timer: number | undefined;
+    const check = () => {
+      if (activeScope.current !== snapshotScope || currentView.current.phase !== 'ready' ||
+        currentView.current.snapshot || currentView.current.connection !== displayedConnection) return;
+      if (!request.current && document.visibilityState !== 'hidden' &&
+        readTronClassSnapshot(snapshotScope, displayedConnection) !== null) {
+        void load(false);
+        return;
+      }
+      timer = window.setTimeout(check, 60_000);
+    };
+    timer = window.setTimeout(check, 60_000);
+    return () => window.clearTimeout(timer);
+  }, [displayedConnection, displayedSnapshot, load, snapshotScope, view.phase]);
+
   const expiresAt = view.connection?.expiresAt;
   useEffect(() => {
     if (!expiresAt || !snapshotScope) return;

@@ -626,3 +626,42 @@ it.each(['replacement', 'expired-cache', 'changed-binding'] as const)(
     expect(api.sync).not.toHaveBeenCalled();
   },
 );
+
+it.each(['same-scope', 'other-scope', 'revoked-binding'] as const)(
+  'checks for a first shared snapshot on a mounted empty view: %s',
+  async scenario => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const status = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    api.status.mockResolvedValue(status);
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await act(async () => {});
+    expect(result.current.view).toMatchObject({ phase: 'ready', snapshot: null });
+
+    // Empty-cache checks must not generate status or school requests.
+    vi.mocked(Date.now).mockReturnValue(now + 60_000);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(api.status).toHaveBeenCalledTimes(1);
+    const value = snapshot({ fetchedAt: new Date(now + 60_000).toISOString() });
+    expect(publishTronClassSnapshot(scenario === 'other-scope' ? otherScope : scope,
+      revision, value, 'all')).toBe(true);
+    const pending = deferred<TronClassConnection>();
+    api.status.mockReturnValueOnce(pending.promise);
+    vi.mocked(Date.now).mockReturnValue(now + 120_000);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(result.current.view.snapshot).toBeNull();
+    expect(api.sync).not.toHaveBeenCalled();
+    if (scenario === 'other-scope') {
+      expect(api.status).toHaveBeenCalledTimes(1);
+      expect(result.current.view.phase).toBe('ready');
+      return;
+    }
+    expect(api.status).toHaveBeenCalledTimes(2);
+    expect(result.current.view.phase).toBe('checking');
+    await act(async () => pending.resolve(scenario === 'revoked-binding'
+      ? { ...status, connected: false, revision: null } : status));
+    expect(result.current.view.snapshot).toEqual(scenario === 'same-scope' ? value : null);
+    expect(result.current.view.phase).toBe(scenario === 'same-scope' ? 'ready' : 'disconnected');
+    expect(api.sync).not.toHaveBeenCalled();
+  },
+);
