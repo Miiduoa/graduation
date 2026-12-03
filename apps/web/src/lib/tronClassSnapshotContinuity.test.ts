@@ -297,6 +297,7 @@ describe('TronClass display snapshot continuity', () => {
     vi.stubGlobal('BroadcastChannel', TestChannel);
     const nextContext = { ...scope, context: 'other-secret-session-context' };
     const otherOwner = { ...scope, accountId: 'different-platform-owner' };
+    const otherProvider: TronClassSnapshotScope = { kind: 'firebase', uid: scope.accountId, schoolId: 'pu' };
     const current = vi.fn();
     const sameOwner = vi.fn();
     const unrelated = vi.fn();
@@ -307,6 +308,8 @@ describe('TronClass display snapshot continuity', () => {
     const remoteTab = new TestChannel(channel.name);
     const guard = captureTronClassSnapshotGuard(scope);
     const unrelatedGuard = captureTronClassSnapshotGuard(otherOwner);
+    const otherProviderGuard = captureTronClassSnapshotGuard(otherProvider);
+    publishTronClassSnapshot(otherProvider, revision, snapshot(), 'all');
     // An earlier view can unmount while its cache and requests remain in memory.
     const dormant = { ...scope, context: 'dormant-context' };
     const guardOnly = { ...scope, context: 'guard-only-context' };
@@ -344,6 +347,11 @@ describe('TronClass display snapshot continuity', () => {
     expect(readTronClassSnapshot(scope, connection)).toBeNull();
     expect(readTronClassSnapshot(nextContext, connection)).toBeNull();
     expect(readTronClassSnapshot(otherOwner, connection)).toEqual(snapshot());
+    expect(otherProviderGuard()).toBe(true);
+    expect(readTronClassSnapshot(otherProvider, connection)).toEqual(snapshot());
+    const replacementGuard = captureTronClassSnapshotGuard(scope);
+    expect(replacementGuard()).toBe(true);
+    expect(guard()).toBe(false);
 
     stopCurrent();
     expect(channel.close).not.toHaveBeenCalled();
