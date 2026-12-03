@@ -50,6 +50,18 @@ function retire(key: string) {
   guards.delete(key);
 }
 
+/** Retire all matching scopes before notifying any view. */
+function invalidateOwnerScopes(name: string, exceptKey?: string) {
+  const keys = new Set([...snapshots.keys(), ...guards.keys(), ...subscribers.keys()]);
+  const matching = [...keys].filter(key => key !== exceptKey && channelNameForKey(key) === name);
+  for (const key of matching) retire(key);
+  for (const key of matching) {
+    for (const subscriber of [...(subscribers.get(key) ?? [])]) {
+      notifySubscriber(subscriber, 'remote');
+    }
+  }
+}
+
 function notifySubscriber(subscriber: Subscriber, source: InvalidationSource) {
   try {
     subscriber.notify(source);
@@ -97,15 +109,7 @@ export function subscribeTronClassSnapshotInvalidation(
         if (event.data !== 'connection-settled') return;
         // A retained snapshot or in-flight request can outlive its view.
         // Retire those scopes too while another view keeps this owner channel open.
-        const keys = new Set([...snapshots.keys(), ...guards.keys(), ...subscribers.keys()]);
-        const matching = [...keys].filter(candidate => channelNameForKey(candidate) === name);
-        // Retire every matching scope before any view can synchronously read another.
-        for (const candidate of matching) retire(candidate);
-        for (const candidate of matching) {
-          for (const subscriber of subscribers.get(candidate) ?? []) {
-            notifySubscriber(subscriber, 'remote');
-          }
-        }
+        invalidateOwnerScopes(name);
       };
       shared = { channel, users: 0 };
       channels.set(name, shared);
@@ -126,10 +130,16 @@ export function subscribeTronClassSnapshotInvalidation(
 
 /** A completed or uncertain mutation asks other tabs to verify their own server state. */
 export function notifyTronClassConnectionSettled(scope: TronClassSnapshotScope): void {
-  if (typeof window === 'undefined' || !scopeKey(scope) || typeof window.BroadcastChannel !== 'function') return;
+  const key = scopeKey(scope);
+  if (typeof window === 'undefined' || !key) return;
+  const name = channelName(scope);
+  // BroadcastChannel does not deliver to its own sender. Retire other local
+  // login contexts even when browser messaging is unavailable, but preserve
+  // the initiating context's freshly verified status and request guard.
+  invalidateOwnerScopes(name, key);
+  if (typeof window.BroadcastChannel !== 'function') return;
   let temporary: BroadcastChannel | undefined;
   try {
-    const name = channelName(scope);
     const channel = channels.get(name)?.channel ?? (temporary = new window.BroadcastChannel(name));
     channel.postMessage('connection-settled');
   } catch {
