@@ -330,6 +330,7 @@ it('clears private rows and cancels a read when the known school binding expires
 
 it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shared cache %s without rebinding or another school read', async reason => {
   vi.useFakeTimers();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockImplementation(() => Promise.resolve(connection({ expiresAt: null })));
   render(element());
   await act(async () => {});
@@ -337,13 +338,17 @@ it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shar
   await act(async () => {});
   expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
 
-  if (reason === 'invalidation') clearTronClassSnapshotContinuity();
-  const elapsed = reason === 'expiry' ? TRONCLASS_SNAPSHOT_MAX_AGE_MS : 60_000;
-  vi.mocked(Date.now).mockReturnValue(now + elapsed);
-  act(() => vi.advanceTimersByTime(elapsed));
+  if (reason === 'invalidation') {
+    act(() => clearTronClassSnapshotContinuity());
+    expect(screen.getByText('課務連接已更新，請重新確認後再讀取。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重新確認連接' })).toBeTruthy();
+  } else {
+    vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS);
+    act(() => vi.advanceTimersByTime(TRONCLASS_SNAPSHOT_MAX_AGE_MS));
+    expect(screen.getByText('上次課務已過期或更新，請重新讀取。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  }
   expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
-  expect(screen.getByText('上次課務已過期或更新，請重新讀取。')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(api.status).toHaveBeenCalledTimes(2);
@@ -351,6 +356,7 @@ it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shar
 
 it('retires an old displayed binding without evicting a newer binding in the shared cache', async () => {
   vi.useFakeTimers();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockImplementation(() => Promise.resolve(connection({ expiresAt: null })));
   render(element());
   await act(async () => {});
