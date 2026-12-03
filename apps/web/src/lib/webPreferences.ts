@@ -45,7 +45,7 @@ export const defaultWebPreferences: StoredWebPreferences = {
   privacy: {
     showProfile: true,
     showActivity: false,
-    analytics: true,
+    analytics: false,
   },
 };
 
@@ -215,7 +215,9 @@ export function resolveStoredWebPreferences(value: unknown): StoredWebPreference
         privacy.showActivity,
         defaultWebPreferences.privacy.showActivity,
       ),
-      analytics: normalizeBoolean(privacy.analytics, defaultWebPreferences.privacy.analytics),
+      // The website has no analytics provider. A legacy default-true preference
+      // is not evidence of consent and must not enable a future integration.
+      analytics: false,
     },
   };
 }

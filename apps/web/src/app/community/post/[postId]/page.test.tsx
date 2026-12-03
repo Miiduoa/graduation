@@ -116,6 +116,17 @@ afterEach(() => {
   document.body.style.removeProperty('overflow');
 });
 
+it('keeps content images available to assistive technology with title and order', async () => {
+  mocks.getPost.mockResolvedValue({
+    id: 'p-1', schoolId: 'pu', boardId: 'board', authorUid: 'bob',
+    anonymous: false, title: '小明的貼文', content: '一起讀書',
+    mediaUrls: ['https://example.test/photo-1.jpg', 'https://example.test/photo-2.jpg'],
+  });
+  render(<PostDetailPage />);
+  expect(await screen.findByRole('img', { name: '「小明的貼文」的第 1 張附圖' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: '「小明的貼文」的第 2 張附圖' })).toBeTruthy();
+});
+
 it('does not show a red bookmark error when reading status is permission-denied', async () => {
   mocks.isBookmarked.mockRejectedValueOnce(
     Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }),

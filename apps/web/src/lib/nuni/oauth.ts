@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
 import { platformDestination } from '../accountDestination';
+import { readAccountConsent } from '../server/accountConsent';
+import { validAccountConsentReceipt } from '../accountConsent';
 import {
   HANDLE,
   LOGIN_COOKIE,
@@ -53,6 +55,8 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
   try {
     enabled();
     requireSameOrigin(request);
+    // Reject a missing/old/unchecked confirmation before revoking sessions or contacting Google.
+    const consent = await readAccountConsent(request);
     // Account changes must finish revoking the previous handle before another login starts.
     const previous = readSession(request);
     if (previous) {
@@ -120,6 +124,7 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
         verifier,
         callback,
         returnUrl,
+        consent,
         expiresAt,
       },
       expiresAt,
@@ -143,6 +148,7 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
     const params = request.nextUrl.searchParams;
     if (
       !tx ||
+      !validAccountConsentReceipt(tx.consent) ||
       typeof tx.expiresAt !== 'number' ||
       tx.expiresAt <= Date.now() ||
       tx.expiresAt > Date.now() + 600_000 ||
@@ -199,6 +205,7 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
     const session = {
       sessionHandle: result.sessionHandle,
       expiresAt: Date.now() + result.expiresInSeconds * 1000,
+      consent: tx.consent,
     };
     const response = redirect(
       platformDestination(typeof tx.returnUrl === 'string' ? tx.returnUrl : null),

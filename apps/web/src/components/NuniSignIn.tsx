@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { platformDestination } from '@/lib/accountDestination';
+import { AccountConsent } from '@/components/legal/AccountConsent';
 import styles from '@/app/servicePages.module.css';
 
 function signInPurpose(path: string): string {
@@ -44,6 +45,7 @@ export function NuniSignIn({
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
   const [starting, setStarting] = useState(false);
+  const [consented, setConsented] = useState(false);
   const destination = platformDestination(returnUrl);
   const platformReady = !!auth.session && !auth.loading && !auth.pendingLogout && !auth.error;
   const taskUrl = new URL(destination, 'https://campus.local');
@@ -117,7 +119,7 @@ export function NuniSignIn({
           method="post"
           aria-busy={starting}
           onSubmit={(event) => {
-            if (disabled || submitting.current || onStart?.() === false) {
+            if (!consented || disabled || submitting.current || onStart?.() === false) {
               event.preventDefault();
               return;
             }
@@ -125,6 +127,7 @@ export function NuniSignIn({
             setStarting(true);
           }}
         >
+          <AccountConsent disabled={disabled} onChange={setConsented} />
           <button className="btn primary" type="submit" disabled={disabled || starting}>
             {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
           </button>

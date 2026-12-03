@@ -480,10 +480,7 @@ export default function HomePage() {
       <div className={styles.personalTools}>
         <StudentCardEntry />
       </div>
-      <details className={styles.siteInformation}>
-        <summary>關於 nuni</summary>
-        <SiteFooter />
-      </details>
+      <SiteFooter />
     </AppFrame>
   );
 }

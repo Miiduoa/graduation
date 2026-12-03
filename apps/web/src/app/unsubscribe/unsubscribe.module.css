@@ -1,0 +1,4 @@
+.controls { display: grid; justify-items: start; gap: 12px; margin-block: 20px; }
+.controls button { max-width: 100%; white-space: normal; }
+.controls p:empty { margin: 0; }
+.controls button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }

@@ -1,5 +1,7 @@
 'use client';
 
+import { AccountConsent } from '@/components/legal/AccountConsent';
+
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
@@ -88,6 +90,7 @@ function LoginForm({
   const options = useSignInOptions(selectedSchoolId, schoolDirectoryReady, 'school');
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
+  const [consented, setConsented] = useState(false);
   const busyRef = useRef<'school' | 'platform' | null>(null);
   const returning = useRef(false);
   const request = useRef<AbortController | null>(null);
@@ -189,7 +192,7 @@ function LoginForm({
   }, [hasSchoolIdentity, schoolLoading, destination, reconnect, continueSchoolSession]);
   async function login(event: FormEvent) {
     event.preventDefault();
-    if (!acceptsAccount) return;
+    if (!acceptsAccount || !consented) return;
     await runSchoolLogin(studentId.trim().toUpperCase(), password);
   }
   async function runSchoolLogin(account: string, secret: string, targetSchoolId = selectedSchoolId) {
@@ -387,6 +390,7 @@ function LoginForm({
               autoComplete="current-password"
               disabled={busy || platformBusy || schoolLoading || !acceptsAccount}
             />
+            <AccountConsent disabled={busy || platformBusy || schoolLoading} onChange={setConsented} />
             {busy && (
               <p role="status" className={styles.loginProgress}>
                 {puStudentPaused ? '正在驗證教師帳號…' : '正在驗證帳號與建立校務資料連線…'}

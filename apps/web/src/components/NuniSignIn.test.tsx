@@ -198,6 +198,8 @@ it('starts one OAuth transaction and enables retry after browser back', async ()
   render(<NuniSignIn returnUrl="/merchant" onStart={onStart} />);
   const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   const form = button.closest('form')!;
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已閱讀/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已滿 18 歲。' }));
   expect(fireEvent.submit(form)).toBe(true);
   expect(fireEvent.submit(form)).toBe(false);
   expect(onStart).toHaveBeenCalledOnce();
@@ -212,6 +214,32 @@ it('does not start OAuth while another credential flow owns the login form', asy
   const onStart = vi.fn(() => false);
   render(<NuniSignIn onStart={onStart} />);
   const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已閱讀/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已滿 18 歲。' }));
   expect(fireEvent.submit(button.closest('form')!)).toBe(false);
+  expect(onStart).toHaveBeenCalledOnce();
   expect((button as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('does not start OAuth until both confirmations are chosen and preserves the native form payload', async () => {
+  const onStart = vi.fn(() => true);
+  render(<NuniSignIn onStart={onStart} />);
+  const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  const form = button.closest('form')!;
+  const terms = screen.getByRole('checkbox', { name: /我已閱讀/ }) as HTMLInputElement;
+  const adult = screen.getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement;
+  expect(terms.checked).toBe(false);
+  expect(adult.checked).toBe(false);
+  expect(fireEvent.submit(form)).toBe(false);
+  fireEvent.click(terms);
+  expect(fireEvent.submit(form)).toBe(false);
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.click(adult);
+  expect(fireEvent.submit(form)).toBe(true);
+  expect(onStart).toHaveBeenCalledOnce();
+  // Inputs must not become disabled during onSubmit: the browser serializes after this event.
+  const payload = new FormData(form);
+  expect(payload.get('termsAccepted')).toBe('yes');
+  expect(payload.get('adultConfirmed')).toBe('yes');
+  expect([...payload.keys()].sort()).toEqual(['adultConfirmed', 'policyVersion', 'termsAccepted']);
 });
