@@ -320,7 +320,8 @@ const PARTIAL_COURSE_RETRY_MS = 60_000;
 // Earlier projections omitted source visibility flags, so their contents
 // cannot be revalidated in place after applying the current visibility policy.
 // Version 3 also excludes homework hidden by a duplicate on another page.
-const LMS_CACHE_PROJECTION_VERSION = 3;
+// Version 4 excludes notices hidden by a duplicate within the dedicated feed.
+const LMS_CACHE_PROJECTION_VERSION = 4;
 
 function validCourseErrors(value: unknown): value is LmsCourseError[] {
   return Array.isArray(value) && value.every(error => {
@@ -420,7 +421,9 @@ async function loadCourseContents(
 
   let announcements: LmsAnnouncementItem[] = [];
   if (announcementResult.ok) {
-    announcements = announcementResult.value
+    // A hidden duplicate in the dedicated notice feed overrides a visible
+    // copy regardless of order. Activity IDs are a separate source namespace.
+    announcements = visibleSourceRows(announcementResult.value)
       .map((item) => parseAnnouncement(item, 'course', course))
       .filter((item): item is LmsAnnouncementItem => Boolean(item));
     // The general activities feed can carry announcements absent from the dedicated
