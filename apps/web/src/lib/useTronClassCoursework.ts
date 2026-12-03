@@ -218,7 +218,13 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
   useEffect(() => {
     if (!snapshotScope) return;
     void load(false);
-    const recheck = () => { if (document.visibilityState !== 'hidden') void load(false); };
+    const recheck = () => {
+      // Focus/pageshow can fire while an explicit refresh is awaiting status or
+      // school data. That refresh already verifies its binding; do not abort it.
+      // Hidden-page and connection invalidation handlers still revoke access.
+      if (document.visibilityState !== 'hidden' &&
+        !(request.current && currentView.current.phase === 'reading')) void load(false);
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         request.current?.abort();

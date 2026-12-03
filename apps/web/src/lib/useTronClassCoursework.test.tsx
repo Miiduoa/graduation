@@ -101,6 +101,36 @@ it('verifies a remembered all-course snapshot without implicitly reading the sch
   expect(api.sync).not.toHaveBeenCalled();
 });
 
+it.each(['status', 'sync'] as const)(
+  'does not interrupt an explicit refresh on focus or pageshow while awaiting %s',
+  async stage => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    const pendingStatus = deferred<TronClassConnection>();
+    const pendingSync = deferred<TronClassSnapshot>();
+    if (stage === 'status') api.status.mockReturnValueOnce(pendingStatus.promise);
+    api.sync.mockReturnValueOnce(pendingSync.promise);
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.load(true); });
+    await waitFor(() => expect(api.status).toHaveBeenCalledTimes(2));
+    if (stage === 'sync') await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    const signal = api.status.mock.calls[1][0] as AbortSignal;
+    fireEvent.focus(window);
+    fireEvent(window, new Event('pageshow'));
+    expect(signal.aborted).toBe(false);
+    expect(result.current.view.phase).toBe('reading');
+    expect(api.status).toHaveBeenCalledTimes(2);
+    if (stage === 'status') await act(async () => pendingStatus.resolve(connection()));
+    await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    await act(async () => { pendingSync.resolve(snapshot()); await reading; });
+    expect(result.current.view.phase).toBe('ready');
+    expect(result.current.view.snapshot).toEqual(snapshot());
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    expect(api.status).toHaveBeenCalledTimes(2);
+  },
+);
+
 it.each(boundaries)('hides the previous snapshot on the first render across a %s boundary in the same hook instance', async boundary => {
   publishTronClassSnapshot(scope, revision, snapshot(), 'all');
   const renders: Array<ReturnType<typeof useTronClassCoursework>['view']> = [];
