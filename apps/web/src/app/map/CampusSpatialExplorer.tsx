@@ -2272,7 +2272,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {school === 'pu' && (footprintStatus === 'ready' || historicalReference) && (
                   <p className={styles.note}>
                     {sourceFootprint ? <>
-                      {historicalReference ? '建築外框：有日期的歷史參考（非即時）。' : '建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。'}
+                      {historicalReference ? '建築外框：有日期的歷史參考（非即時）。' : footprintStale
+                        ? `建築外框：暫用 ${footprintDate ?? '先前'} 的 OpenStreetMap 舊輪廓（非即時）。`
+                        : '建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。'}
                       {' '}
                       {sourceFootprint.heightBasis === 'osm-tag'
                         ? `高度：${Number(sourceFootprint.heightMeters.toFixed(2))} 公尺（OSM 使用者標註，非校方實測）。`
@@ -2283,11 +2285,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {sourceFootprint && (
                   <p className={styles.note}>
                     <a href={sourceFootprint.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      {historicalReference ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}
+                      {historicalReference || footprintStale ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}
                     </a>
                     {' '}{historicalReference
                       ? `（畫面使用 ${historicalReference.observedDate} 的歷史外框；連結指向目前圖徵，可能已變更，並非該日期的原始資料或已驗證入口）`
-                      : '（OSM 圖徵來源，非現地測繪；不代表已驗證入口）'}
+                      : footprintStale
+                        ? '（畫面使用舊輪廓；連結指向目前圖徵，可能已變更，並非畫面所用快照或已驗證入口）'
+                        : '（OSM 圖徵來源，非現地測繪；不代表已驗證入口）'}
                   </p>
                 )}
                 {sourceFootprint?.osmVersion && sourceFootprint.osmEditedAt && (
