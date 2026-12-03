@@ -1,4 +1,8 @@
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OVERPASS_INTERPRETERS } from './overpassInterpreters';
 
 const libraryOutline = [
   { lat: 24.22624, lon: 120.58131 },
@@ -45,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -73,7 +78,10 @@ describe('public Providence building geometry route', () => {
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     const called = new URL(mockedFetch.mock.calls[0][0]);
     expect(called.hostname).toBe('overpass-api.de');
-    const query = called.searchParams.get('data')!;
+    expect(mockedFetch.mock.calls[0][1]).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(called.searchParams.get('data')).toBeNull();
+    const posted = mockedFetch.mock.calls[0][1].body as URLSearchParams;
+    const query = posted.get('data')!;
     // Overpass execution and public memory budgets must remain below the
     // independent 12-second HTTP transport deadline.
     expect(query).toContain('[out:json][timeout:8][maxsize:67108864]');
@@ -2578,5 +2586,95 @@ describe('public Providence building geometry route', () => {
     }
   });
 
+  it('fails over from a capacity 502 to the next fixed Overpass interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response('# 502 Gateway Timeout', {
+        status: 502, headers: { 'Content-Type': 'text/plain' },
+      }))
+      .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect((await response.json()).buildings).toHaveLength(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(new URL(String(upstream.mock.calls[0][0])).href).toBe(OVERPASS_INTERPRETERS[0]);
+    expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
+    expect(upstream.mock.calls.every(([, init]) => init.method === 'POST')).toBe(true);
+    expect(upstream.mock.calls.every(([, init]) => init.redirect === 'error')).toBe(true);
+    expect(upstream.mock.calls[0][1].headers['User-Agent']).toContain('nuni.tw');
+  });
 
+  it('does not retry any interpreter during cooldown after every mirror fails', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    const upstream = vi.fn().mockResolvedValue(new Response('at capacity', {
+      status: 502, headers: { 'Content-Type': 'text/plain' },
+    }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const rejected = await GET();
+    expect(rejected.status).toBe(503);
+    expect(rejected.headers.get('Retry-After')).toBe('600');
+    expect((await GET()).status).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(OVERPASS_INTERPRETERS.length);
+    expect(upstream.mock.calls.map(([url]) => String(url))).toEqual([...OVERPASS_INTERPRETERS]);
+  });
+
+  it('reloads a dated last-good snapshot after the process cache is empty', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    const fetchedAt = '2026-12-03T08:00:00.000Z';
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(fetchedAt));
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }))
+        .mockResolvedValue(new Response('at capacity', { status: 502 }));
+      vi.stubGlobal('fetch', upstream);
+      const first = await (await import('./route')).GET();
+      expect(first.status).toBe(200);
+      const original = await first.json();
+      expect(original.stale).toBe(false);
+      expect(original.fetchedAt).toBe(fetchedAt);
+
+      vi.resetModules();
+      clock.mockReturnValue(Date.parse(fetchedAt) + 2 * 60 * 1000);
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const restored = await GET();
+      expect(restored.status).toBe(200);
+      expect(await restored.json()).toMatchObject({
+        stale: true, fetchedAt, buildings: original.buildings,
+      });
+      expect(restored.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to revive historical-reference metadata as a live last-good snapshot', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    try {
+      writeFileSync(path, JSON.stringify({
+        schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+        observedDate: '2026-12-01', fetchedAt: '2026-12-03T08:00:00.000Z',
+        osmBaseAt: null, buildings: JSON.parse(osmPayload).elements,
+      }));
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      const upstream = vi.fn().mockResolvedValue(new Response('at capacity', { status: 502 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const response = await GET();
+      expect(response.status).toBe(503);
+      expect(await response.json()).not.toHaveProperty('buildings');
+      expect(upstream).toHaveBeenCalledTimes(1);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });

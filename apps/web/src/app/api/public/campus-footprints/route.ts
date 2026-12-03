@@ -1,17 +1,25 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NextResponse } from 'next/server';
 import { isSupportedUtf8JsonMediaType } from '@/app/map/jsonMediaType';
 import {
+  parseProvidenceFootprintSnapshot,
   parseProvidenceOsmFootprints,
   stripOsmRevisionsAfter,
   PROVIDENCE_OSM_BUILDING_WAY_IDS,
   type ProvidenceFootprint,
 } from '@/app/map/providenceFootprints';
+import {
+  OVERPASS_USER_AGENT,
+  isFixedOverpassInterpreter,
+  overpassInterpretersForFetch,
+} from './overpassInterpreters';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // 只向固定的公開 OSM 查已校核的 way ID；沒有使用者控制的 URL／Overpass 查詢。
-const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 // A failed upstream must not leave a removed/renamed building visible forever.
 const MAX_SNAPSHOT_AGE_MS = 7 * REFRESH_MS;
@@ -27,6 +35,9 @@ const MAX_RESPONSE_STREAM_CHUNKS = 8_192;
 // AbortSignal is advisory: intermediaries and stream mocks may never settle.
 // Bound the entire upstream operation so global pending requests can recover.
 const OVERPASS_REQUEST_DEADLINE_MS = 12_000;
+// Abort a single hanging origin well before Overpass's 15s queue wait so
+// remaining mirrors still fit inside the independent 12-second budget.
+const OVERPASS_ATTEMPT_DEADLINE_MS = 4_000;
 // Overpass exposes its database replication time separately from each way's edit
 // time. A freshly fetched HTTP response can still contain days-old map state.
 const MAX_OVERPASS_REPLICATION_LAG_MS = 48 * 60 * 60 * 1000;
@@ -169,7 +180,67 @@ const query = '[out:json][timeout:8][maxsize:67108864];way(id:' +
   PROVIDENCE_OSM_BUILDING_WAY_IDS.join(',') + ');out meta geom;';
 
 type Snapshot = { buildings: ProvidenceFootprint[]; fetchedAt: string; osmBaseAt: string | null; validUntil: number; discardAfter: number; retryUntil: number };
-let cache: Snapshot | null = null;
+const endpointRetryUntil = new Map<string, number>();
+
+function lastGoodSnapshotPath(): string | null {
+  if (process.env.NUNI_FOOTPRINT_LAST_GOOD_PATH) return process.env.NUNI_FOOTPRINT_LAST_GOOD_PATH;
+  if (process.env.VITEST === 'true') return null;
+  return join(tmpdir(), 'nuni-campus-footprints-last-good.json');
+}
+
+function reviveLastGood(value: unknown, now: number): Snapshot | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const parsed = parseProvidenceFootprintSnapshot({
+    schoolId: 'pu',
+    source: 'OpenStreetMap',
+    buildings: record.buildings,
+    fetchedAt: record.fetchedAt,
+    osmBaseAt: record.osmBaseAt ?? null,
+    stale: true,
+  }, now);
+  if (!parsed) return null;
+  const discardAfter = Math.min(
+    Date.parse(parsed.fetchedAt) + MAX_SNAPSHOT_AGE_MS,
+    parsed.osmBaseAt === null ? Number.POSITIVE_INFINITY
+      : Date.parse(parsed.osmBaseAt) + MAX_SNAPSHOT_AGE_MS,
+  );
+  if (discardAfter <= now) return null;
+  return {
+    buildings: parsed.buildings,
+    fetchedAt: parsed.fetchedAt,
+    osmBaseAt: parsed.osmBaseAt,
+    validUntil: now,
+    discardAfter,
+    retryUntil: 0,
+  };
+}
+
+function loadLastGood(now = Date.now()): Snapshot | null {
+  const path = lastGoodSnapshotPath();
+  if (!path) return null;
+  try {
+    return reviveLastGood(JSON.parse(readFileSync(path, 'utf8')), now);
+  } catch {
+    return null;
+  }
+}
+
+function persistLastGood(snapshot: Snapshot): void {
+  const path = lastGoodSnapshotPath();
+  if (!path) return;
+  try {
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({
+      buildings: snapshot.buildings,
+      fetchedAt: snapshot.fetchedAt,
+      osmBaseAt: snapshot.osmBaseAt,
+    }));
+    renameSync(tmp, path);
+  } catch { /* Best-effort local last-good; memory cache still holds. */ }
+}
+
+let cache: Snapshot | null = loadLastGood();
 let pending: Promise<Snapshot> | null = null;
 let unavailableUntil = 0;
 
@@ -309,9 +380,14 @@ async function readBoundedResponse(response: Response, signal: AbortSignal): Pro
   }
 }
 
-async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => void): Promise<Snapshot> {
-  const url = OVERPASS_ENDPOINT + '?data=' + encodeURIComponent(query);
-  const response = await fetch(url, {
+async function readOsmFrom(
+  endpoint: string, signal: AbortSignal, rememberCooldown: (ms: number) => void,
+): Promise<Snapshot> {
+  if (!isFixedOverpassInterpreter(endpoint)) {
+    throw new Error('OSM interpreter is not on the fixed allowlist');
+  }
+  const response = await fetch(endpoint, {
+    method: 'POST',
     signal,
     cache: 'no-store',
     // Do not follow redirects from the fixed public Overpass origin. A 3xx
@@ -321,8 +397,9 @@ async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => vo
     headers: {
       Accept: 'application/json',
       // Identify this service to the public Overpass instance per its usage policy.
-      'User-Agent': 'nuni-campus-spatial/1.0 (https://nuni.tw)',
+      'User-Agent': OVERPASS_USER_AGENT,
     },
+    body: new URLSearchParams({ data: query }),
   });
   // Fetch implementations may resolve headers after our deadline even when
   // they ignored AbortSignal. Release the unused body before opening a reader
@@ -500,6 +577,45 @@ async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => vo
   };
 }
 
+async function readOsm(signal: AbortSignal, rememberCooldown: (ms: number) => void): Promise<Snapshot> {
+  const interpreters = overpassInterpretersForFetch();
+  let lastError: unknown = new Error('OSM service unavailable');
+  let strongestCooldown = 0;
+  const now = Date.now();
+  const attemptMs = interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS;
+  for (const endpoint of interpreters) {
+    if (signal.aborted) break;
+    const retryAt = endpointRetryUntil.get(endpoint) ?? 0;
+    if (retryAt > now) {
+      strongestCooldown = Math.max(strongestCooldown, retryAt - now);
+      continue;
+    }
+    const attempt = AbortSignal.any([signal, AbortSignal.timeout(attemptMs)]);
+    try {
+      const snapshot = await readOsmFrom(endpoint, attempt, (ms) => {
+        endpointRetryUntil.set(endpoint, Date.now() + ms);
+        rememberCooldown(ms);
+      });
+      persistLastGood(snapshot);
+      return snapshot;
+    } catch (error) {
+      lastError = error;
+      const recorded = Math.max(0, (endpointRetryUntil.get(endpoint) ?? 0) - Date.now());
+      const ms = Math.max(
+        recorded,
+        error instanceof OverpassRateLimitError ? error.cooldownMs : ERROR_COOLDOWN_MS,
+      );
+      endpointRetryUntil.set(endpoint, Date.now() + ms);
+      strongestCooldown = Math.max(strongestCooldown, ms);
+    }
+  }
+  if (strongestCooldown > 0) {
+    rememberCooldown(strongestCooldown);
+    throw new OverpassRateLimitError(strongestCooldown);
+  }
+  throw lastError;
+}
+
 /** A stalled fetch OR response body must never hold the shared pending promise
  * indefinitely. Aborting releases cooperative clients; the independent deadline
  * settles this request even if the upstream ignores AbortSignal.
@@ -553,6 +669,7 @@ export async function GET() {
     try {
       if (!pending) pending = readOsmWithDeadline().finally(() => { pending = null; });
       cache = await pending;
+      persistLastGood(cache);
       unavailableUntil = cache.retryUntil;
     } catch (error) {
       unavailableUntil = Date.now() + (error instanceof OverpassRateLimitError
