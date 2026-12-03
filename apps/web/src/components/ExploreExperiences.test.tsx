@@ -19,8 +19,8 @@ afterEach(() => cleanup());
 
 it('opens a supported question as a draft while keeping the campus and direct service available', () => {
   render(<ExploreExperiences />);
-  const card = screen.getByRole('article', { name: '下一堂課，從容出發' });
-  const ask = within(card).getByRole('link', { name: '試著問 nuni：下一堂課，從容出發' });
+  const card = screen.getByRole('article', { name: '下一堂課的教室與時間' });
+  const ask = within(card).getByRole('link', { name: '試著問 nuni：下一堂課的教室與時間' });
   const url = new URL(ask.getAttribute('href')!, 'https://nuni.tw');
   expect(url.pathname).toBe('/ai-assistant');
   expect(url.searchParams.get('q')).toBe('下一堂課在哪，幾點');
@@ -39,10 +39,10 @@ it('keeps public experiences available for a chosen role and carries that role i
   fireEvent.change(screen.getByRole('combobox', { name: '工作情境' }), {
     target: { value: 'teacher' },
   });
-  expect(screen.queryByRole('article', { name: '下一堂課，從容出發' })).toBeNull();
-  expect(screen.queryByRole('article', { name: '掌握今天的門市' })).toBeNull();
-  expect(screen.getByRole('article', { name: '掌握授課進度' })).toBeTruthy();
-  const publicCard = screen.getByRole('article', { name: '先找到地方，再出發' });
+  expect(screen.queryByRole('article', { name: '下一堂課的教室與時間' })).toBeNull();
+  expect(screen.queryByRole('article', { name: '查看門市營運' })).toBeNull();
+  expect(screen.getByRole('article', { name: '查看授課進度' })).toBeTruthy();
+  const publicCard = screen.getByRole('article', { name: '找校園地點' });
   const url = new URL(
     within(publicCard)
       .getByRole('link', { name: /試著問 nuni/ })
@@ -90,7 +90,7 @@ it('finds a task across categories and resets an empty result without losing cam
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: '尋找想做的事' });
   fireEvent.change(search, { target: { value: '午餐' } });
   expect(screen.getAllByRole('article')).toHaveLength(1);
-  expect(screen.getByRole('article', { name: '午餐，換一個選擇' })).toBeTruthy();
+  expect(screen.getByRole('article', { name: '看午餐菜單' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '處理課業' }));
   expect(screen.queryAllByRole('article')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
@@ -105,7 +105,7 @@ it('restores URL filters on a history return and maps staff and operator to actu
   window.history.replaceState({}, '', '/explore?campus=ncku&category=work&workContext=staff');
   act(() => window.dispatchEvent(new PopStateEvent('popstate')));
   expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '工作情境' }).value).toBe('staff');
-  const staff = screen.getByRole('article', { name: '找到校務的下一個窗口' });
+  const staff = screen.getByRole('article', { name: '查校務公告與聯絡電話' });
   expect(
     new URL(
       within(staff)
@@ -115,7 +115,7 @@ it('restores URL filters on a history return and maps staff and operator to actu
     ).searchParams.get('taskProfile'),
   ).toBe('school');
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'operator' } });
-  const operator = screen.getByRole('article', { name: '從公開服務檢視平台' });
+  const operator = screen.getByRole('article', { name: '查看平台公開服務' });
   expect(
     new URL(
       within(operator)
