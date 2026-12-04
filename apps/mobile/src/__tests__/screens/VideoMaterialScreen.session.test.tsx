@@ -144,6 +144,20 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('uses the material estimate when loaded status arrives without an onLoad event', () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 100 } }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', value);
+    status({ isLoaded: true, positionMillis: 25000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 50000 });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 0 });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
   it('dismisses the initial loading indicator on a loaded status without waiting for onLoad', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     const status = (value: object) =>

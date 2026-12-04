@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { playbackSessionKey, playbackSeconds, playbackProgressPercent } from '../utils/videoPlaybackState';
+import { playbackSessionKey, playbackSeconds, playbackProgressPercent, resolvePlaybackDuration } from '../utils/videoPlaybackState';
 import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
@@ -204,12 +204,7 @@ function VideoMaterialSession(props: RouteProps) {
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
-            setDuration((current) => {
-              const nativeDuration = playbackSeconds(s.durationMillis);
-              if (nativeDuration !== undefined && nativeDuration > 0) return nativeDuration;
-              // A partial or late load event must not erase valid status timing.
-              return current > 0 ? current : playbackSeconds(expectedDuration * 1000) ?? 0;
-            });
+            setDuration((current) => resolvePlaybackDuration(s.durationMillis, current, expectedDuration));
             setLoaded(true);
           }}
           onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
@@ -217,9 +212,8 @@ function VideoMaterialSession(props: RouteProps) {
               // A loaded native status is sufficient even if onLoad is delayed or omitted.
               setLoaded(true);
               const nextPosition = playbackSeconds(s.positionMillis);
-              const nextDuration = playbackSeconds(s.durationMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
-              if (nextDuration !== undefined && nextDuration > 0) setDuration(nextDuration);
+              setDuration((current) => resolvePlaybackDuration(s.durationMillis, current, expectedDuration));
             }
           }}
           style={{ flex: 1 }}
