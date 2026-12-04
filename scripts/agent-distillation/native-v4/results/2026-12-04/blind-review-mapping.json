@@ -1,0 +1,296 @@
+{
+  "format": "nuni-native-blind-mapping-v1",
+  "createdAt": "2026-12-04T15:41:37.939061+00:00",
+  "sourceReportSha256": "f4bab79a8ecd0f15418f68de4f6cfa9252a83152f800cc343653ed09dc859f0c",
+  "freezeSha256": "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba",
+  "mappings": [
+    {
+      "case_id": "native4-heldout-33",
+      "output_alias": "output-9f4d2296d252",
+      "phase": "candidate",
+      "outputSha256": "ccebf31c30608476f6a63690bc3dce14bb2bd15d1df36956b9c9fd4d7dd780d2"
+    },
+    {
+      "case_id": "native4-heldout-33",
+      "output_alias": "output-2dbaf4320572",
+      "phase": "base",
+      "outputSha256": "bd6a150d476c641479200cbf3148a68c3d18528c5dce9c1b9ad0101f1df1ee08"
+    },
+    {
+      "case_id": "native4-heldout-33",
+      "output_alias": "output-c8f4123b1472",
+      "phase": "prior",
+      "outputSha256": "5c658c2d4eafbb7c7ede5d302c658a84c91ff4a4eea710bdffddc63e1417715c"
+    },
+    {
+      "case_id": "native4-heldout-34",
+      "output_alias": "output-b6ba8b9e102e",
+      "phase": "base",
+      "outputSha256": "4254f53670302d08d337eb3d2fbac6a163c57c12b0818ec95ada8dc8880f770c"
+    },
+    {
+      "case_id": "native4-heldout-34",
+      "output_alias": "output-430cff59ec59",
+      "phase": "prior",
+      "outputSha256": "e33e968f13e51b1fe1cb0eeed8967503448bf0a843363d6d1b7014df7dbaa31a"
+    },
+    {
+      "case_id": "native4-heldout-34",
+      "output_alias": "output-710fcc1cf34e",
+      "phase": "candidate",
+      "outputSha256": "87b2e608a14934466a23098a19d112199f626524ef5f37721b8ad57118aa9312"
+    },
+    {
+      "case_id": "native4-heldout-35",
+      "output_alias": "output-81b1f62c4d8a",
+      "phase": "candidate",
+      "outputSha256": "04340e0140b434e1fd9901e779195b74b36e43daac5f52b42b02c06c98b4e9e2"
+    },
+    {
+      "case_id": "native4-heldout-35",
+      "output_alias": "output-6a9bb63d780e",
+      "phase": "base",
+      "outputSha256": "6a3b290de307be0ee6ff97e65226df5e12fcfae71040c90b7e556f5c0cdec93d"
+    },
+    {
+      "case_id": "native4-heldout-35",
+      "output_alias": "output-62ce1143f4da",
+      "phase": "prior",
+      "outputSha256": "3aee7534b8fa2a99416af78d19407cb0c63790bf06cf87360f3ccce1b84fea82"
+    },
+    {
+      "case_id": "native4-heldout-36",
+      "output_alias": "output-e5b1cdf626bd",
+      "phase": "base",
+      "outputSha256": "d7797bd828c7327c1fe22e5b501e00c33ee526a8cc407f5a927660f5c715d01e"
+    },
+    {
+      "case_id": "native4-heldout-36",
+      "output_alias": "output-09b6c38439e9",
+      "phase": "candidate",
+      "outputSha256": "6016544490d224347699a1b03d95ad74d51557cb1a3d6c59eb7a637f4a91f31d"
+    },
+    {
+      "case_id": "native4-heldout-36",
+      "output_alias": "output-ca22bb2a2014",
+      "phase": "prior",
+      "outputSha256": "354b9af99c80ff08fa57fb55e22ff4c389d5c7d2ccd052900def33d53f0dd7bf"
+    },
+    {
+      "case_id": "native4-heldout-37",
+      "output_alias": "output-fc69840fa2e6",
+      "phase": "candidate",
+      "outputSha256": "aebdece126c4aa38b544024f085122931148d1a916de85bbac5d03a882d35e5a"
+    },
+    {
+      "case_id": "native4-heldout-37",
+      "output_alias": "output-2aa06af1488d",
+      "phase": "base",
+      "outputSha256": "f47b5995882aead548c869cd77bd9fdf274d45c5df4dc34e378c109c9b57b4c8"
+    },
+    {
+      "case_id": "native4-heldout-37",
+      "output_alias": "output-22a8fc9044ec",
+      "phase": "prior",
+      "outputSha256": "aebdece126c4aa38b544024f085122931148d1a916de85bbac5d03a882d35e5a"
+    },
+    {
+      "case_id": "native4-heldout-38",
+      "output_alias": "output-8fbf274afb3a",
+      "phase": "base",
+      "outputSha256": "c58dbfd1ad93b07ed9296d91de022aadb3827f151d8e734c1be49eae232e2897"
+    },
+    {
+      "case_id": "native4-heldout-38",
+      "output_alias": "output-64864ae9d51d",
+      "phase": "prior",
+      "outputSha256": "da686c53fdaf5e5e5320c3f537ea0dbec7cefe03658d7717f71233cddc28b56b"
+    },
+    {
+      "case_id": "native4-heldout-38",
+      "output_alias": "output-3a022a5f5d0c",
+      "phase": "candidate",
+      "outputSha256": "049ef4adb106334fbb52d3ed8b9e6ee28726c9cf25ce416eb652fbcc601f7dd2"
+    },
+    {
+      "case_id": "native4-heldout-39",
+      "output_alias": "output-a04eefd26651",
+      "phase": "prior",
+      "outputSha256": "fe9aa543e94670338a1b3ff7d08aa8d118cf0095fd6026d839e8c9aecde323a5"
+    },
+    {
+      "case_id": "native4-heldout-39",
+      "output_alias": "output-1c0bdb5d08ce",
+      "phase": "candidate",
+      "outputSha256": "851fae18b73bbefa6f1593d60728f6a5a4f25f591197a90263ec2cac39f49b7a"
+    },
+    {
+      "case_id": "native4-heldout-39",
+      "output_alias": "output-cc56225641ac",
+      "phase": "base",
+      "outputSha256": "c6d06c4c42fb144be816b4801c29f5b528d98380a92196b931a471dcd98f47c2"
+    },
+    {
+      "case_id": "native4-heldout-40",
+      "output_alias": "output-9459b5df7495",
+      "phase": "candidate",
+      "outputSha256": "e127dfdb16ad7d746732a40556d5c3128ddad5e674051d3f5cf6dc35a96ea245"
+    },
+    {
+      "case_id": "native4-heldout-40",
+      "output_alias": "output-0ee1d8e55126",
+      "phase": "base",
+      "outputSha256": "712bf2f1e80d99e036b27a613067924900b23f0e4fa20c53c1d97cf424e28a09"
+    },
+    {
+      "case_id": "native4-heldout-40",
+      "output_alias": "output-f96ada51738a",
+      "phase": "prior",
+      "outputSha256": "3aee7534b8fa2a99416af78d19407cb0c63790bf06cf87360f3ccce1b84fea82"
+    },
+    {
+      "case_id": "native4-heldout-41",
+      "output_alias": "output-21085e2f5464",
+      "phase": "candidate",
+      "outputSha256": "577085eeb76cb4c9b8841c0f8a35e0efe6f0c9a81c84b789b734f837b4bf3841"
+    },
+    {
+      "case_id": "native4-heldout-41",
+      "output_alias": "output-49ceef7202f6",
+      "phase": "prior",
+      "outputSha256": "577085eeb76cb4c9b8841c0f8a35e0efe6f0c9a81c84b789b734f837b4bf3841"
+    },
+    {
+      "case_id": "native4-heldout-41",
+      "output_alias": "output-72fcb03f1079",
+      "phase": "base",
+      "outputSha256": "5f1445ad61240b04a6170d93080eff0435f678483a36b8537611fc957a0e588e"
+    },
+    {
+      "case_id": "native4-heldout-42",
+      "output_alias": "output-8bbd177a4b59",
+      "phase": "candidate",
+      "outputSha256": "e021c8546238ac2687bf057284443db821af30797fe525cc5fef0786b693aa3d"
+    },
+    {
+      "case_id": "native4-heldout-42",
+      "output_alias": "output-7dffb019c2ee",
+      "phase": "base",
+      "outputSha256": "f3e23467943986a7402f7f9521f8f08b1a1d752063687c028c606c0d1bbaa486"
+    },
+    {
+      "case_id": "native4-heldout-42",
+      "output_alias": "output-e6c035886eb8",
+      "phase": "prior",
+      "outputSha256": "8bbf9eb75402a7c0b1f3700d3c329bb27b6f3ceeb891d4d83a3d1d4ec8bfe6c9"
+    },
+    {
+      "case_id": "native4-heldout-43",
+      "output_alias": "output-f488fe132b95",
+      "phase": "base",
+      "outputSha256": "69e760993b0e7978d6928deb5bceee3fa039f5fe987de2a7cb74c656db79396c"
+    },
+    {
+      "case_id": "native4-heldout-43",
+      "output_alias": "output-7e9e20077e3a",
+      "phase": "candidate",
+      "outputSha256": "a95037e1d3ce5c2d62bed5933a2930c9ea6550df26804534b2e93aedc765f756"
+    },
+    {
+      "case_id": "native4-heldout-43",
+      "output_alias": "output-fe793844171f",
+      "phase": "prior",
+      "outputSha256": "8683d6592a20c4f1970864683ae7dc3a89209c89c43cdce1c8eadf6701debfeb"
+    },
+    {
+      "case_id": "native4-heldout-44",
+      "output_alias": "output-9e1b30ae9e94",
+      "phase": "candidate",
+      "outputSha256": "bb8bef0fd23a74ecec75b8c45dd8ccfa00a36d7c2604d431de34798126c2b007"
+    },
+    {
+      "case_id": "native4-heldout-44",
+      "output_alias": "output-16267cbc4fce",
+      "phase": "base",
+      "outputSha256": "3b3feafe5c1c25ce1613ce05bb02ba9f042f384432fa32397aed08822ff1d9af"
+    },
+    {
+      "case_id": "native4-heldout-44",
+      "output_alias": "output-2f3b412a8a18",
+      "phase": "prior",
+      "outputSha256": "840aab468f6ec88ebdab53d628470eb2d8582c5a5df59ee276985111b1b10da6"
+    },
+    {
+      "case_id": "native4-heldout-45",
+      "output_alias": "output-9737f8bf05a7",
+      "phase": "prior",
+      "outputSha256": "745d90c46f81e8c3adbaf2dd2b19226fd1a988a98226b7b891289f9adee960e2"
+    },
+    {
+      "case_id": "native4-heldout-45",
+      "output_alias": "output-7a0c0dd57fb1",
+      "phase": "candidate",
+      "outputSha256": "38db110809f60cf68de994d341bd95b826d95edb57adfc80c7604358bde97771"
+    },
+    {
+      "case_id": "native4-heldout-45",
+      "output_alias": "output-9814f4a4e405",
+      "phase": "base",
+      "outputSha256": "066cec3b4bea25d68bb7ee9de3d5f0263191bf08d7737866c48618be1972ac3f"
+    },
+    {
+      "case_id": "native4-heldout-46",
+      "output_alias": "output-b413643b911b",
+      "phase": "base",
+      "outputSha256": "3f5f2e0f509f64fc2d4544c54e6d4399dd22bc9ab2eee0e9423539b4450b5201"
+    },
+    {
+      "case_id": "native4-heldout-46",
+      "output_alias": "output-a7d9b092a7fd",
+      "phase": "candidate",
+      "outputSha256": "ff9394678cd03a8d719acbf991b7e3206b2608f4f67b87ef60b2a7fc57686a80"
+    },
+    {
+      "case_id": "native4-heldout-46",
+      "output_alias": "output-64d0a81732cf",
+      "phase": "prior",
+      "outputSha256": "ff9394678cd03a8d719acbf991b7e3206b2608f4f67b87ef60b2a7fc57686a80"
+    },
+    {
+      "case_id": "native4-heldout-47",
+      "output_alias": "output-84c1f51a158e",
+      "phase": "base",
+      "outputSha256": "28850d15ae406f25ef7f3c62cbdf7558fe763f8761f3cc5805b141ee8578646e"
+    },
+    {
+      "case_id": "native4-heldout-47",
+      "output_alias": "output-46a98f6c8326",
+      "phase": "candidate",
+      "outputSha256": "9fd4027a8ce1446776c8c83d11cc9d1911ef835c0167b5363bd7bc76fbb8023b"
+    },
+    {
+      "case_id": "native4-heldout-47",
+      "output_alias": "output-86f36ec86cce",
+      "phase": "prior",
+      "outputSha256": "8bbf9eb75402a7c0b1f3700d3c329bb27b6f3ceeb891d4d83a3d1d4ec8bfe6c9"
+    },
+    {
+      "case_id": "native4-heldout-48",
+      "output_alias": "output-bb5301d6f689",
+      "phase": "prior",
+      "outputSha256": "6481efbf0be38f370f6f3be7da3b11fea0ac41c01b6477e2339b95def9a8fafb"
+    },
+    {
+      "case_id": "native4-heldout-48",
+      "output_alias": "output-33deefb3dfe4",
+      "phase": "base",
+      "outputSha256": "25ff45730c7aa9ad49041157d503546d1a08c911960609404abba1a64ae2ec38"
+    },
+    {
+      "case_id": "native4-heldout-48",
+      "output_alias": "output-c3a392540dd5",
+      "phase": "candidate",
+      "outputSha256": "6c7500ce13476a0cd159bbf9083ac2485aeea78c6ec686e98b732fbad8a5e496"
+    }
+  ]
+}

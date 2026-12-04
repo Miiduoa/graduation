@@ -35,6 +35,41 @@ const reviewedPolicySquash = Object.freeze({
   fingerprint: '905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19',
   policyBlob: 'aebcfff0b64029a1722cf9090e7a0b7454bfcd30',
 });
+// Proposed exceptions, pending independent human review. These two SHA-256s
+// were recomputed from the pinned base tokenizer files and matched the original
+// candidate manifest. This is not a generic checksum or model-path allowlist.
+const checksumFindingPrefix = '22fe677cf17e61a4794bc2dc36afaf6c93e68c68:scripts/agent-distillation/scale-v3/results/2026-12-04/regression/';
+const proposedTokenizerChecksums = Object.freeze({
+  reviewStatus: 'pending-independent-human-review',
+  baseRepository: 'Qwen/Qwen3-0.6B',
+  baseRevision: 'c1899de289a04d12100db370d81485cdf75e47ca',
+  findings: [
+    {
+      fingerprint: checksumFindingPrefix + 'evaluation_input_manifest.json:generic-api-key:78',
+      blob: 'c0d5ad551ba2bf2926da81a5801e803641dbd822',
+      filename: 'tokenizer.json',
+      sha256: 'aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4',
+    },
+    {
+      fingerprint: checksumFindingPrefix + 'evaluation_input_manifest.json:generic-api-key:79',
+      blob: 'c0d5ad551ba2bf2926da81a5801e803641dbd822',
+      filename: 'tokenizer_config.json',
+      sha256: 'd5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101',
+    },
+    {
+      fingerprint: checksumFindingPrefix + 'report.json:generic-api-key:78',
+      blob: '8a86eb7aef00e7bec829f44eb3c0312e967286d9',
+      filename: 'tokenizer.json',
+      sha256: 'aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4',
+    },
+    {
+      fingerprint: checksumFindingPrefix + 'report.json:generic-api-key:79',
+      blob: '8a86eb7aef00e7bec829f44eb3c0312e967286d9',
+      filename: 'tokenizer_config.json',
+      sha256: 'd5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101',
+    },
+  ],
+});
 const podfilePath = 'apps/mobile/ios/Podfile.lock';
 const podfileCommits = [
   'a818d9e02eb57cadd7fe0a0041a1fedba452e8a4',
@@ -74,6 +109,11 @@ export function ignoreEntries(text) {
 export function blobSha(text) {
   const bytes = Buffer.from(text);
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+}
+export function validateProposedTokenizerChecksums(record) {
+  assert.deepEqual(record, proposedTokenizerChecksums,
+    'Only the four proposed tokenizer fingerprints, complete blobs and pinned digests are allowed; independent human review remains required');
+  return record.findings;
 }
 export function validateAliases(manifest, baseline, candidate, readHistoricalPodfile) {
   assert.equal(manifest.version, 1, 'Unsupported manifest version');
@@ -143,6 +183,12 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
       expected.add(ref.squashFingerprint);
     }
   }
+  if (manifest.proposedTokenizerChecksums !== undefined) {
+    for (const { fingerprint } of validateProposedTokenizerChecksums(manifest.proposedTokenizerChecksums)) {
+      assert.ok(!expected.has(fingerprint), 'Duplicate proposed tokenizer fingerprint');
+      expected.add(fingerprint);
+    }
+  }
   assert.deepEqual(ignoreEntries(candidate), expected, 'Candidate must preserve every original entry and add only the declared exact aliases');
   return pairs;
 }
@@ -170,6 +216,25 @@ function regularBlobAt(commit, path) {
   const match = /^100644 blob ([0-9a-f]{40})\t([^\0]+)\0$/.exec(entry);
   assert.ok(match && match[2] === path, 'Expected a regular file in the historical Git tree');
   return match[1];
+}
+export function verifyProposedTokenizerChecksums(record, resolveBlob = regularBlobAt,
+  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha], { encoding: 'utf8' })) {
+  const findings = validateProposedTokenizerChecksums(record);
+  const sources = new Map();
+  for (const finding of findings) {
+    const { commit, path, line } = parseFingerprint(finding.fingerprint);
+    assert.equal(resolveBlob(commit, path), finding.blob, 'Historical tokenizer metadata file identity changed');
+    if (!sources.has(finding.blob)) {
+      const source = readBlob(finding.blob);
+      assert.equal(blobSha(source), finding.blob, 'Historical tokenizer metadata bytes differ from the pinned complete blob');
+      sources.set(finding.blob, { lines: source.split('\n'), metadata: JSON.parse(source).baseFiles });
+    }
+    const { lines, metadata } = sources.get(finding.blob);
+    const mapping = JSON.stringify(finding.filename) + ': ' + JSON.stringify(finding.sha256) + ',';
+    assert.equal(lines[line - 1]?.trim(), mapping, 'Reported tokenizer line must contain only its pinned filename and SHA-256');
+    assert.equal(metadata?.[finding.filename], finding.sha256, 'Tokenizer SHA-256 must be baseFiles metadata');
+  }
+  return { ...record, verifiedFindingCount: findings.length, independentHumanReviewRequired: true };
 }
 export function verifyPublicWorkflowReference(ref, resolveBlob = regularBlobAt,
   readPolicy = sha => execFileSync('git', ['cat-file', 'blob', sha], { encoding: 'utf8' })) {
@@ -233,7 +298,8 @@ function positiveControl() {
     // Generated, nonfunctional test marker. Never print or upload its value.
     const marker = controlMarker('gcp-api-key', 'apps/mobile/eas.json', 55);
     writeFileSync(join(root, 'apps/mobile/eas.json'), ['{', ...Array(53).fill(''), `"apiKey": "${marker}"`, '}'].join('\n'));
-    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, publicWorkflowReference } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
+    const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, publicWorkflowReference,
+      proposedTokenizerChecksums: tokenizerProposal } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
     const fixturePositions = reviewedTestFixtures.map(({ observed }) => parseFingerprint(observed));
     if (emulatorFixture) fixturePositions.push(parseFingerprint(emulatorFixture.observed));
     const podPositions = reviewedPodspecs.map(({ line }) => ({ path: podfilePath, rule: 'generic-api-key', line }));
@@ -241,6 +307,9 @@ function positiveControl() {
     if (publicWorkflowReference) {
       positions.push(parseFingerprint(publicWorkflowReference.fingerprint));
       if (publicWorkflowReference.squashFingerprint) positions.push(parseFingerprint(publicWorkflowReference.squashFingerprint));
+    }
+    if (tokenizerProposal !== undefined) {
+      positions.push(...validateProposedTokenizerChecksums(tokenizerProposal).map(({ fingerprint }) => parseFingerprint(fingerprint)));
     }
     const files = new Map();
     for (const { path, rule, line } of positions) {
@@ -263,7 +332,7 @@ function positiveControl() {
     for (const { path, rule, line } of positions) {
       assert.ok(findings.some((item) => item.RuleID === rule && item.File === path && item.StartLine === line), 'New commit at a reviewed position must still be detected');
     }
-    console.log(`Positive control passed: default rules detected new markers at all ${positions.length + 1} reviewed positions.`);
+    console.log(`Positive control passed: default rules detected new markers at all ${positions.length + 1} exception positions.`);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 async function main() {
@@ -279,10 +348,12 @@ async function main() {
   const readHistoricalPodfile = (commit) => execFileSync('git', ['show', `${commit}:${podfilePath}`], { encoding: 'utf8' });
   const aliases = validateAliases(manifest, baseline, readFileSync('.gitleaksignore', 'utf8'), readHistoricalPodfile);
   const publicWorkflowReference = manifest.publicWorkflowReference && verifyPublicWorkflowReference(manifest.publicWorkflowReference);
+  const tokenizerChecksumEvidence = manifest.proposedTokenizerChecksums === undefined ? undefined :
+    verifyProposedTokenizerChecksums(manifest.proposedTokenizerChecksums);
   const evidence = await verifyAliases(aliases, githubBlob);
   mkdirSync('security-evidence', { recursive: true });
   writeFileSync('security-evidence/verified-podspecs.json', JSON.stringify({ commits: podfileCommits, path: podfilePath, blob: podfileBlob, podspecs: reviewedPodspecs }, null, 2) + '\n');
-  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference }, null, 2)}\n`);
+  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, proposedTokenizerChecksums: tokenizerChecksumEvidence }, null, 2)}\n`);
   console.log(`Verified ${evidence.length} exact fingerprints against their reviewed file blobs.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

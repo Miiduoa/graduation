@@ -1,0 +1,10 @@
+{
+  "format": "nuni-pre-evaluation-publication-receipt-v1",
+  "publishedCommit": "4993ce360e73a7c1ae1f955462a315ec095f2040",
+  "treeSha": "02bc1fa715ee43e3e1ee95ecacc97141f6f10b34",
+  "freezeSha256": "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba",
+  "observedAt": "2026-12-04T15:27:39.264381+00:00",
+  "generationStarted": false,
+  "publicationConfirmedBeforeGeneration": true,
+  "url": "https://github.com/Miiduoa/graduation/commit/4993ce360e73a7c1ae1f955462a315ec095f2040"
+}

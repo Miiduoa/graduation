@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { blobSha, controlMarker, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { blobSha, controlMarker, parseFingerprint, summarizeFindings, validateAliases, validateProposedTokenizerChecksums,
+  verifyAliases, verifyProposedTokenizerChecksums, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -233,4 +234,89 @@ test('the squash line must still be the reviewed workflow object ID', () => {
     (commit, path) => commit === squashCommit && path === 'scripts/merge-gate/policy.json' ? blobSha(shifted) : squashResolve(commit, path),
     (sha) => sha === blobSha(shifted) ? shifted : readPolicy(sha),
   ));
+});
+
+const tokenizerProposal = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).proposedTokenizerChecksums;
+const tokenizerIgnore = candidate + tokenizerProposal.findings.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+test('proposed tokenizer checksums extend only the exact inventory and claim no human approval', () => {
+  const m = { ...manifest(), proposedTokenizerChecksums: tokenizerProposal };
+  assert.equal(validateAliases(m, baseline, tokenizerIgnore).length, 1);
+  assert.equal(validateProposedTokenizerChecksums(tokenizerProposal).length, 4);
+  assert.equal(tokenizerProposal.reviewStatus, 'pending-independent-human-review');
+  assert.equal(new Set(tokenizerProposal.findings.map(({ blob }) => blob)).size, 2);
+  assert.equal(new Set(tokenizerProposal.findings.map(({ sha256 }) => sha256)).size, 2);
+  assert.throws(() => validateAliases(manifest(), baseline, tokenizerIgnore), /Candidate must preserve/);
+  assert.throws(() => validateAliases(m, baseline, candidate), /Candidate must preserve/);
+  for (const { fingerprint } of tokenizerProposal.findings) {
+    assert.throws(() => validateAliases(m, baseline, tokenizerIgnore.replace(fingerprint + '\n', '')), /Candidate must preserve/);
+  }
+  assert.throws(() => validateAliases(m, baseline, tokenizerIgnore.replace(reviewed + '\n', '')), /Candidate must preserve/);
+});
+test('every tokenizer fingerprint component, blob, filename and digest is immutable', () => {
+  const changes = [
+    item => { item.fingerprint = item.fingerprint.replace(/^.{40}/, newCommit); },
+    item => { item.fingerprint = item.fingerprint.replace('/regression/', '/another/'); },
+    item => { item.fingerprint = item.fingerprint.replace('generic-api-key', 'gcp-api-key'); },
+    item => { item.fingerprint = item.fingerprint.replace(/:[0-9]+$/, ':80'); },
+    item => { item.blob = 'd'.repeat(40); },
+    item => { item.filename = 'other.json'; },
+    item => { item.sha256 = 'd'.repeat(64); },
+    item => { item.extra = true; },
+  ];
+  for (let index = 0; index < tokenizerProposal.findings.length; index++) {
+    for (const change of changes) {
+      const altered = structuredClone(tokenizerProposal);
+      change(altered.findings[index]);
+      const ignore = candidate + altered.findings.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+      assert.throws(() => validateAliases({ ...manifest(), proposedTokenizerChecksums: altered }, baseline, ignore), /Only the four proposed tokenizer/);
+      assert.throws(() => verifyProposedTokenizerChecksums(altered, () => { throw new Error('must not read'); }), /Only the four proposed tokenizer/);
+    }
+  }
+});
+test('tokenizer proposal rejects extra findings, missing findings, duplicates and approval claims', () => {
+  const changes = [
+    proposal => { proposal.findings.push({ ...proposal.findings[0], fingerprint: proposal.findings[0].fingerprint.replace(':78', ':80') }); },
+    proposal => { proposal.findings.pop(); },
+    proposal => { proposal.findings[1] = { ...proposal.findings[0] }; },
+    proposal => { proposal.reviewStatus = 'approved'; },
+    proposal => { proposal.baseRepository = 'other/model'; },
+    proposal => { proposal.baseRevision = 'd'.repeat(40); },
+    proposal => { proposal.extra = true; },
+  ];
+  for (const change of changes) {
+    const altered = structuredClone(tokenizerProposal);
+    change(altered);
+    assert.throws(() => validateProposedTokenizerChecksums(altered), /Only the four proposed tokenizer/);
+  }
+  for (const malformed of [undefined, null, [], {}, 'approved']) {
+    assert.throws(() => validateProposedTokenizerChecksums(malformed), /Only the four proposed tokenizer/);
+  }
+  const fifth = tokenizerProposal.findings[0].fingerprint.replace(':78', ':80');
+  assert.throws(() => validateAliases({ ...manifest(), proposedTokenizerChecksums: tokenizerProposal }, baseline, tokenizerIgnore + fifth + '\n'), /Candidate must preserve/);
+});
+test('tokenizer checksum evidence verifies both complete historical blobs and exact metadata lines', () => {
+  // Integrity-only reads: no evaluation case, expected answer or generated text is inspected or printed.
+  const evidence = verifyProposedTokenizerChecksums(tokenizerProposal);
+  assert.equal(evidence.verifiedFindingCount, 4);
+  assert.equal(evidence.independentHumanReviewRequired, true);
+  assert.equal(evidence.reviewStatus, 'pending-independent-human-review');
+});
+test('tokenizer evidence fails closed on wrong tree identity, changed bytes or unavailable objects', () => {
+  let readWrongObject = false;
+  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, () => 'd'.repeat(40), () => {
+    readWrongObject = true;
+    return '{}';
+  }), /file identity changed/);
+  assert.equal(readWrongObject, false);
+  const resolve = (_commit, path) => tokenizerProposal.findings.find(({ fingerprint }) => parseFingerprint(fingerprint).path === path).blob;
+  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, resolve, () => '{}\n'), /pinned complete blob/);
+  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, () => undefined), /file identity changed/);
+  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, resolve, () => { throw new Error('object unavailable'); }), /object unavailable/);
+});
+test('all four tokenizer exception positions have distinct nonfunctional new-commit control markers', () => {
+  const positions = validateProposedTokenizerChecksums(tokenizerProposal).map(({ fingerprint }) => parseFingerprint(fingerprint));
+  const markers = positions.map(({ rule, path, line }) => controlMarker(rule, path, line));
+  assert.equal(new Set(positions.map(({ path, line }) => path + ':' + line)).size, 4);
+  assert.equal(new Set(markers).size, 4);
+  for (const marker of markers) assert.match(marker, /^[A-Za-z0-9_-]{43}$/);
 });

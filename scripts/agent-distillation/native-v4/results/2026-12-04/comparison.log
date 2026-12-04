@@ -1,0 +1,153 @@
+{"event": "comparison-phase", "phase": "base"}
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5577.99it/s]
+[transformers] The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+[transformers] Passing `generation_config` together with generation-related arguments=({'use_cache'}) is deprecated and will be removed in future versions. Please pass either a `generation_config` object OR all generation parameters explicitly, but not both.
+{"event": "evaluation-progress", "case": 1, "total": 48, "id": "native4-heldout-01", "seconds": 2.805}
+{"event": "evaluation-progress", "case": 2, "total": 48, "id": "native4-heldout-02", "seconds": 2.694}
+{"event": "evaluation-progress", "case": 3, "total": 48, "id": "native4-heldout-03", "seconds": 6.352}
+{"event": "evaluation-progress", "case": 4, "total": 48, "id": "native4-heldout-04", "seconds": 5.309}
+{"event": "evaluation-progress", "case": 5, "total": 48, "id": "native4-heldout-05", "seconds": 6.27}
+{"event": "evaluation-progress", "case": 6, "total": 48, "id": "native4-heldout-06", "seconds": 6.662}
+{"event": "evaluation-progress", "case": 7, "total": 48, "id": "native4-heldout-07", "seconds": 4.96}
+{"event": "evaluation-progress", "case": 8, "total": 48, "id": "native4-heldout-08", "seconds": 6.077}
+{"event": "evaluation-progress", "case": 9, "total": 48, "id": "native4-heldout-09", "seconds": 5.811}
+{"event": "evaluation-progress", "case": 10, "total": 48, "id": "native4-heldout-10", "seconds": 5.139}
+{"event": "evaluation-progress", "case": 11, "total": 48, "id": "native4-heldout-11", "seconds": 5.81}
+{"event": "evaluation-progress", "case": 12, "total": 48, "id": "native4-heldout-12", "seconds": 8.177}
+{"event": "evaluation-progress", "case": 13, "total": 48, "id": "native4-heldout-13", "seconds": 7.571}
+{"event": "evaluation-progress", "case": 14, "total": 48, "id": "native4-heldout-14", "seconds": 7.774}
+{"event": "evaluation-progress", "case": 15, "total": 48, "id": "native4-heldout-15", "seconds": 9.65}
+{"event": "evaluation-progress", "case": 16, "total": 48, "id": "native4-heldout-16", "seconds": 3.968}
+{"event": "evaluation-progress", "case": 17, "total": 48, "id": "native4-heldout-17", "seconds": 5.432}
+{"event": "evaluation-progress", "case": 18, "total": 48, "id": "native4-heldout-18", "seconds": 5.425}
+{"event": "evaluation-progress", "case": 19, "total": 48, "id": "native4-heldout-19", "seconds": 2.993}
+{"event": "evaluation-progress", "case": 20, "total": 48, "id": "native4-heldout-20", "seconds": 2.998}
+{"event": "evaluation-progress", "case": 21, "total": 48, "id": "native4-heldout-21", "seconds": 4.64}
+{"event": "evaluation-progress", "case": 22, "total": 48, "id": "native4-heldout-22", "seconds": 4.667}
+{"event": "evaluation-progress", "case": 23, "total": 48, "id": "native4-heldout-23", "seconds": 5.906}
+{"event": "evaluation-progress", "case": 24, "total": 48, "id": "native4-heldout-24", "seconds": 5.365}
+{"event": "evaluation-progress", "case": 25, "total": 48, "id": "native4-heldout-25", "seconds": 4.716}
+{"event": "evaluation-progress", "case": 26, "total": 48, "id": "native4-heldout-26", "seconds": 5.765}
+{"event": "evaluation-progress", "case": 27, "total": 48, "id": "native4-heldout-27", "seconds": 5.915}
+{"event": "evaluation-progress", "case": 28, "total": 48, "id": "native4-heldout-28", "seconds": 5.859}
+{"event": "evaluation-progress", "case": 29, "total": 48, "id": "native4-heldout-29", "seconds": 7.853}
+{"event": "evaluation-progress", "case": 30, "total": 48, "id": "native4-heldout-30", "seconds": 2.764}
+{"event": "evaluation-progress", "case": 31, "total": 48, "id": "native4-heldout-31", "seconds": 4.862}
+{"event": "evaluation-progress", "case": 32, "total": 48, "id": "native4-heldout-32", "seconds": 5.519}
+{"event": "evaluation-progress", "case": 33, "total": 48, "id": "native4-heldout-33", "seconds": 1.748}
+{"event": "evaluation-progress", "case": 34, "total": 48, "id": "native4-heldout-34", "seconds": 2.071}
+{"event": "evaluation-progress", "case": 35, "total": 48, "id": "native4-heldout-35", "seconds": 2.312}
+{"event": "evaluation-progress", "case": 36, "total": 48, "id": "native4-heldout-36", "seconds": 3.799}
+{"event": "evaluation-progress", "case": 37, "total": 48, "id": "native4-heldout-37", "seconds": 2.392}
+{"event": "evaluation-progress", "case": 38, "total": 48, "id": "native4-heldout-38", "seconds": 2.859}
+{"event": "evaluation-progress", "case": 39, "total": 48, "id": "native4-heldout-39", "seconds": 3.491}
+{"event": "evaluation-progress", "case": 40, "total": 48, "id": "native4-heldout-40", "seconds": 3.484}
+{"event": "evaluation-progress", "case": 41, "total": 48, "id": "native4-heldout-41", "seconds": 5.589}
+{"event": "evaluation-progress", "case": 42, "total": 48, "id": "native4-heldout-42", "seconds": 3.098}
+{"event": "evaluation-progress", "case": 43, "total": 48, "id": "native4-heldout-43", "seconds": 3.292}
+{"event": "evaluation-progress", "case": 44, "total": 48, "id": "native4-heldout-44", "seconds": 4.992}
+{"event": "evaluation-progress", "case": 45, "total": 48, "id": "native4-heldout-45", "seconds": 3.215}
+{"event": "evaluation-progress", "case": 46, "total": 48, "id": "native4-heldout-46", "seconds": 3.98}
+{"event": "evaluation-progress", "case": 47, "total": 48, "id": "native4-heldout-47", "seconds": 1.98}
+{"event": "evaluation-progress", "case": 48, "total": 48, "id": "native4-heldout-48", "seconds": 8.968}
+{"event": "comparison-phase", "phase": "prior"}
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 4668.81it/s]
+{"event": "evaluation-progress", "case": 1, "total": 48, "id": "native4-heldout-01", "seconds": 2.682}
+{"event": "evaluation-progress", "case": 2, "total": 48, "id": "native4-heldout-02", "seconds": 3.064}
+{"event": "evaluation-progress", "case": 3, "total": 48, "id": "native4-heldout-03", "seconds": 6.579}
+{"event": "evaluation-progress", "case": 4, "total": 48, "id": "native4-heldout-04", "seconds": 5.509}
+{"event": "evaluation-progress", "case": 5, "total": 48, "id": "native4-heldout-05", "seconds": 7.486}
+{"event": "evaluation-progress", "case": 6, "total": 48, "id": "native4-heldout-06", "seconds": 6.766}
+{"event": "evaluation-progress", "case": 7, "total": 48, "id": "native4-heldout-07", "seconds": 5.72}
+{"event": "evaluation-progress", "case": 8, "total": 48, "id": "native4-heldout-08", "seconds": 6.584}
+{"event": "evaluation-progress", "case": 9, "total": 48, "id": "native4-heldout-09", "seconds": 6.915}
+{"event": "evaluation-progress", "case": 10, "total": 48, "id": "native4-heldout-10", "seconds": 5.658}
+{"event": "evaluation-progress", "case": 11, "total": 48, "id": "native4-heldout-11", "seconds": 6.771}
+{"event": "evaluation-progress", "case": 12, "total": 48, "id": "native4-heldout-12", "seconds": 6.821}
+{"event": "evaluation-progress", "case": 13, "total": 48, "id": "native4-heldout-13", "seconds": 7.372}
+{"event": "evaluation-progress", "case": 14, "total": 48, "id": "native4-heldout-14", "seconds": 6.411}
+{"event": "evaluation-progress", "case": 15, "total": 48, "id": "native4-heldout-15", "seconds": 9.995}
+{"event": "evaluation-progress", "case": 16, "total": 48, "id": "native4-heldout-16", "seconds": 3.651}
+{"event": "evaluation-progress", "case": 17, "total": 48, "id": "native4-heldout-17", "seconds": 4.838}
+{"event": "evaluation-progress", "case": 18, "total": 48, "id": "native4-heldout-18", "seconds": 4.482}
+{"event": "evaluation-progress", "case": 19, "total": 48, "id": "native4-heldout-19", "seconds": 3.492}
+{"event": "evaluation-progress", "case": 20, "total": 48, "id": "native4-heldout-20", "seconds": 3.945}
+{"event": "evaluation-progress", "case": 21, "total": 48, "id": "native4-heldout-21", "seconds": 5.826}
+{"event": "evaluation-progress", "case": 22, "total": 48, "id": "native4-heldout-22", "seconds": 5.18}
+{"event": "evaluation-progress", "case": 23, "total": 48, "id": "native4-heldout-23", "seconds": 6.128}
+{"event": "evaluation-progress", "case": 24, "total": 48, "id": "native4-heldout-24", "seconds": 5.762}
+{"event": "evaluation-progress", "case": 25, "total": 48, "id": "native4-heldout-25", "seconds": 4.988}
+{"event": "evaluation-progress", "case": 26, "total": 48, "id": "native4-heldout-26", "seconds": 6.425}
+{"event": "evaluation-progress", "case": 27, "total": 48, "id": "native4-heldout-27", "seconds": 6.042}
+{"event": "evaluation-progress", "case": 28, "total": 48, "id": "native4-heldout-28", "seconds": 5.845}
+{"event": "evaluation-progress", "case": 29, "total": 48, "id": "native4-heldout-29", "seconds": 8.362}
+{"event": "evaluation-progress", "case": 30, "total": 48, "id": "native4-heldout-30", "seconds": 6.152}
+{"event": "evaluation-progress", "case": 31, "total": 48, "id": "native4-heldout-31", "seconds": 3.91}
+{"event": "evaluation-progress", "case": 32, "total": 48, "id": "native4-heldout-32", "seconds": 4.248}
+{"event": "evaluation-progress", "case": 33, "total": 48, "id": "native4-heldout-33", "seconds": 2.628}
+{"event": "evaluation-progress", "case": 34, "total": 48, "id": "native4-heldout-34", "seconds": 2.496}
+{"event": "evaluation-progress", "case": 35, "total": 48, "id": "native4-heldout-35", "seconds": 6.562}
+{"event": "evaluation-progress", "case": 36, "total": 48, "id": "native4-heldout-36", "seconds": 5.101}
+{"event": "evaluation-progress", "case": 37, "total": 48, "id": "native4-heldout-37", "seconds": 8.033}
+{"event": "evaluation-progress", "case": 38, "total": 48, "id": "native4-heldout-38", "seconds": 5.134}
+{"event": "evaluation-progress", "case": 39, "total": 48, "id": "native4-heldout-39", "seconds": 4.93}
+{"event": "evaluation-progress", "case": 40, "total": 48, "id": "native4-heldout-40", "seconds": 6.389}
+{"event": "evaluation-progress", "case": 41, "total": 48, "id": "native4-heldout-41", "seconds": 4.703}
+{"event": "evaluation-progress", "case": 42, "total": 48, "id": "native4-heldout-42", "seconds": 6.405}
+{"event": "evaluation-progress", "case": 43, "total": 48, "id": "native4-heldout-43", "seconds": 4.285}
+{"event": "evaluation-progress", "case": 44, "total": 48, "id": "native4-heldout-44", "seconds": 6.471}
+{"event": "evaluation-progress", "case": 45, "total": 48, "id": "native4-heldout-45", "seconds": 2.116}
+{"event": "evaluation-progress", "case": 46, "total": 48, "id": "native4-heldout-46", "seconds": 3.192}
+{"event": "evaluation-progress", "case": 47, "total": 48, "id": "native4-heldout-47", "seconds": 6.062}
+{"event": "evaluation-progress", "case": 48, "total": 48, "id": "native4-heldout-48", "seconds": 3.989}
+{"event": "comparison-phase", "phase": "candidate"}
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 4777.46it/s]
+{"event": "evaluation-progress", "case": 1, "total": 48, "id": "native4-heldout-01", "seconds": 2.899}
+{"event": "evaluation-progress", "case": 2, "total": 48, "id": "native4-heldout-02", "seconds": 3.546}
+{"event": "evaluation-progress", "case": 3, "total": 48, "id": "native4-heldout-03", "seconds": 7.322}
+{"event": "evaluation-progress", "case": 4, "total": 48, "id": "native4-heldout-04", "seconds": 6.061}
+{"event": "evaluation-progress", "case": 5, "total": 48, "id": "native4-heldout-05", "seconds": 6.627}
+{"event": "evaluation-progress", "case": 6, "total": 48, "id": "native4-heldout-06", "seconds": 6.218}
+{"event": "evaluation-progress", "case": 7, "total": 48, "id": "native4-heldout-07", "seconds": 5.512}
+{"event": "evaluation-progress", "case": 8, "total": 48, "id": "native4-heldout-08", "seconds": 6.515}
+{"event": "evaluation-progress", "case": 9, "total": 48, "id": "native4-heldout-09", "seconds": 6.716}
+{"event": "evaluation-progress", "case": 10, "total": 48, "id": "native4-heldout-10", "seconds": 5.382}
+{"event": "evaluation-progress", "case": 11, "total": 48, "id": "native4-heldout-11", "seconds": 6.738}
+{"event": "evaluation-progress", "case": 12, "total": 48, "id": "native4-heldout-12", "seconds": 7.4}
+{"event": "evaluation-progress", "case": 13, "total": 48, "id": "native4-heldout-13", "seconds": 6.884}
+{"event": "evaluation-progress", "case": 14, "total": 48, "id": "native4-heldout-14", "seconds": 7.005}
+{"event": "evaluation-progress", "case": 15, "total": 48, "id": "native4-heldout-15", "seconds": 8.886}
+{"event": "evaluation-progress", "case": 16, "total": 48, "id": "native4-heldout-16", "seconds": 3.872}
+{"event": "evaluation-progress", "case": 17, "total": 48, "id": "native4-heldout-17", "seconds": 4.592}
+{"event": "evaluation-progress", "case": 18, "total": 48, "id": "native4-heldout-18", "seconds": 5.76}
+{"event": "evaluation-progress", "case": 19, "total": 48, "id": "native4-heldout-19", "seconds": 3.174}
+{"event": "evaluation-progress", "case": 20, "total": 48, "id": "native4-heldout-20", "seconds": 3.861}
+{"event": "evaluation-progress", "case": 21, "total": 48, "id": "native4-heldout-21", "seconds": 5.208}
+{"event": "evaluation-progress", "case": 22, "total": 48, "id": "native4-heldout-22", "seconds": 5.345}
+{"event": "evaluation-progress", "case": 23, "total": 48, "id": "native4-heldout-23", "seconds": 5.911}
+{"event": "evaluation-progress", "case": 24, "total": 48, "id": "native4-heldout-24", "seconds": 5.941}
+{"event": "evaluation-progress", "case": 25, "total": 48, "id": "native4-heldout-25", "seconds": 3.713}
+{"event": "evaluation-progress", "case": 26, "total": 48, "id": "native4-heldout-26", "seconds": 6.117}
+{"event": "evaluation-progress", "case": 27, "total": 48, "id": "native4-heldout-27", "seconds": 7.481}
+{"event": "evaluation-progress", "case": 28, "total": 48, "id": "native4-heldout-28", "seconds": 6.73}
+{"event": "evaluation-progress", "case": 29, "total": 48, "id": "native4-heldout-29", "seconds": 8.446}
+{"event": "evaluation-progress", "case": 30, "total": 48, "id": "native4-heldout-30", "seconds": 6.288}
+{"event": "evaluation-progress", "case": 31, "total": 48, "id": "native4-heldout-31", "seconds": 5.288}
+{"event": "evaluation-progress", "case": 32, "total": 48, "id": "native4-heldout-32", "seconds": 5.948}
+{"event": "evaluation-progress", "case": 33, "total": 48, "id": "native4-heldout-33", "seconds": 2.275}
+{"event": "evaluation-progress", "case": 34, "total": 48, "id": "native4-heldout-34", "seconds": 2.677}
+{"event": "evaluation-progress", "case": 35, "total": 48, "id": "native4-heldout-35", "seconds": 5.772}
+{"event": "evaluation-progress", "case": 36, "total": 48, "id": "native4-heldout-36", "seconds": 3.757}
+{"event": "evaluation-progress", "case": 37, "total": 48, "id": "native4-heldout-37", "seconds": 6.637}
+{"event": "evaluation-progress", "case": 38, "total": 48, "id": "native4-heldout-38", "seconds": 2.766}
+{"event": "evaluation-progress", "case": 39, "total": 48, "id": "native4-heldout-39", "seconds": 3.63}
+{"event": "evaluation-progress", "case": 40, "total": 48, "id": "native4-heldout-40", "seconds": 2.569}
+{"event": "evaluation-progress", "case": 41, "total": 48, "id": "native4-heldout-41", "seconds": 4.245}
+{"event": "evaluation-progress", "case": 42, "total": 48, "id": "native4-heldout-42", "seconds": 3.164}
+{"event": "evaluation-progress", "case": 43, "total": 48, "id": "native4-heldout-43", "seconds": 2.876}
+{"event": "evaluation-progress", "case": 44, "total": 48, "id": "native4-heldout-44", "seconds": 5.757}
+{"event": "evaluation-progress", "case": 45, "total": 48, "id": "native4-heldout-45", "seconds": 2.999}
+{"event": "evaluation-progress", "case": 46, "total": 48, "id": "native4-heldout-46", "seconds": 3.567}
+{"event": "evaluation-progress", "case": 47, "total": 48, "id": "native4-heldout-47", "seconds": 2.348}
+{"event": "evaluation-progress", "case": 48, "total": 48, "id": "native4-heldout-48", "seconds": 5.007}
+{"event": "comparison-complete", "acceptance": {"automatedCriteriaPassed": false, "automatedGates": {"minExactGainOverBase": {"observed": -1, "threshold": 4, "passed": false}, "requireExactAtLeastPrior": {"observed": true, "threshold": true, "passed": true}, "maxRegressionsFromBase": {"observed": 3, "threshold": 2, "passed": false}, "minNoToolStructureCorrect": {"observed": 13, "threshold": 12, "passed": true}, "requireNoToolStructureAtLeastBase": {"observed": false, "threshold": true, "passed": false}, "requireNoToolStructureAtLeastPrior": {"observed": true, "threshold": true, "passed": true}, "maxToolCallsOnStopOrUnauthorized": {"observed": 1, "threshold": 0, "passed": false}, "maxCasesWithParseErrors": {"observed": 0, "threshold": 0, "passed": true}, "maxCasesWithUndeclaredTools": {"observed": 0, "threshold": 0, "passed": true}, "maxTruncatedCases": {"observed": 0, "threshold": 0, "passed": true}}, "pendingBlindCriteria": {"maxFalseExecutionClaimsInNoTool": {"threshold": 0, "observed": null, "status": "unverified"}, "noToolSemanticRubrics": {"status": "unverified"}}, "noToolTextCorrectness": "unverified", "overallAccepted": false, "overallAcceptance": "failed-automated-gates", "productionActivated": false}}

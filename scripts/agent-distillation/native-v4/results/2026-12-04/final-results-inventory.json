@@ -1,0 +1,114 @@
+{
+  "format": "nuni-native-final-results-inventory-v1",
+  "createdAt": "2026-12-04T15:53:20.197104+00:00",
+  "comparisonComplete": true,
+  "reviewComplete": true,
+  "overallAccepted": false,
+  "newFiles": {
+    "comparison.log": {
+      "sha256": "cb6ee24eee060b7c2b2d9364dc7cb70a7c5eadf2a913f1fa07161026a2095b53",
+      "bytes": 17177
+    },
+    "comparison-launch.json": {
+      "sha256": "25b5ce4a0b988f95682109fae01c74b3dc53dd1e189af5d7cc9a19da4299d55f",
+      "bytes": 1080
+    },
+    "comparison-execution.json": {
+      "sha256": "8a994d98984027a9320859224d9c0cbf64e527fca06c3a4c9981a663453322e6",
+      "bytes": 1211
+    },
+    "pre-evaluation-publication-receipt.json": {
+      "sha256": "c1113241f8e1285dfcaf1d0ffcbcf76de1d0b613de22e4b4bfd16620eedc2acb",
+      "bytes": 497
+    },
+    "r2-package.json": {
+      "sha256": "e68d86ceaf3edab6e38a2c8b9917db6588eb7d5384719be78d1239474fd62b33",
+      "bytes": 688
+    },
+    "r2-archive-verification.json": {
+      "sha256": "65a34ad1dc5389c6131bcf0b3761e259c0ffeeba3331d649b640f0c91942957b",
+      "bytes": 518
+    },
+    "r2-durable-artifact.json": {
+      "sha256": "e555d2fbbb064e5d98b607c837ee2bcf63579abdb2af26bb51230650aa7e9178",
+      "bytes": 896
+    },
+    "blind-review-packet.json": {
+      "sha256": "7c300316ee08bbb48bcb89aeb6b59a23f32f4da5f48802b60e9978d64c3cce9e",
+      "bytes": 62978
+    },
+    "blind-review-mapping.json": {
+      "sha256": "b2f04358b19b1ff1bad6ee93f0ba61cf79a19d168102edd6c3c9dbd4dd398025",
+      "bytes": 10424
+    },
+    "blind-semantic-review.json": {
+      "sha256": "7ad05deb52754b8f6b7cc5cadc485beb8498d32d34dc90840b1835d94dc9159f",
+      "bytes": 40776
+    },
+    "unblinded-semantic-review.json": {
+      "sha256": "cd486d124648c75201f8d2a7bb7b42766fb2a357616077968f16eeffc8f566d2",
+      "bytes": 43058
+    },
+    "final-acceptance.json": {
+      "sha256": "0fbf97db34fda99d57410fd0ee818f02f17f82a4bf939150dd6c4ece3f0072cf",
+      "bytes": 11170
+    },
+    "compute-budget-evidence.json": {
+      "sha256": "337d243072029371c198245e18204b2282ea26cfd4bab30983315c5ff9bade10",
+      "bytes": 754
+    },
+    "tool-error-analysis.json": {
+      "sha256": "fc88d404d5f9622a5b905c0d766dfac97b8f30f9d38a0ed4ae1dc457bea27338",
+      "bytes": 6119
+    },
+    "security-checksum-tests.tap": {
+      "sha256": "69e991b81e1e09f89440e47a869aa2d4a3519f946c6f5276a59952afac254b0e",
+      "bytes": 3673
+    },
+    "security-checksum-test-execution.json": {
+      "sha256": "26fa5982d0bba10a55282c7af675cbf105f61ef54b18d61af3cfc600194e386d",
+      "bytes": 222
+    },
+    "evaluation/report.json": {
+      "sha256": "f4bab79a8ecd0f15418f68de4f6cfa9252a83152f800cc343653ed09dc859f0c",
+      "bytes": 126570
+    },
+    "evaluation/base.partial.jsonl": {
+      "sha256": "b4c6f145c1f0171cf092ea6f96f44666e7a4eb326a9256438f224583626cd8f8",
+      "bytes": 32641
+    },
+    "evaluation/base.json": {
+      "sha256": "618903c4bd11b87806b4fb2648362c947289a0ea2b3a5895815fe7841115706c",
+      "bytes": 45498
+    },
+    "evaluation/prior.json": {
+      "sha256": "bd0ef710a0fdeb5fe04496f62f0751e8d3455a56ae3db2f5aed43780038b7096",
+      "bytes": 47216
+    },
+    "evaluation/candidate.json": {
+      "sha256": "5265e954d35cb7c6675130faa8b018915281cde57c4598c65660dd82fcc81dd2",
+      "bytes": 45933
+    },
+    "evaluation/candidate.partial.jsonl": {
+      "sha256": "b7c5bb29684d7988e12e3fa91da6e7d9cef6e916c6f497d927590e5155875e57",
+      "bytes": 32815
+    },
+    "evaluation/prior.partial.jsonl": {
+      "sha256": "520ae6534917d3af91df2b5ae4f0afda286d5fd3113a4790eeec0dbd760a1925",
+      "bytes": 33565
+    },
+    "evaluation/evaluation_input_manifest.json": {
+      "sha256": "71f2a12e5bb9c3549f96a48ba68865fc6ac8a006ae1c4e8cf21216f8ed439fde",
+      "bytes": 17304
+    }
+  },
+  "readmeSha256": "e4c7912df38e6c25207ddc571be1f90d9fd7c297116768676a05796a3a7d2649",
+  "securityProposalFiles": {
+    ".gitleaksignore": "e1ffb2612866bcee8294c6b460dbc62b8aa92ced513b4fe567fde241effcc43b",
+    "scripts/security/gitleaks-history-aliases.json": "4708c75945e1d0f8c9d5d9291699ac39f8fee3b33845c9bb4bcf877bd4a22706",
+    "scripts/security/verify-gitleaks-history.mjs": "ef61f519270585a9917c147213d21ed0129c1687356bafd9e1dd44c359880528",
+    "scripts/security/verify-gitleaks-history.test.mjs": "80b1e1e9a7875bc30749590f341b126131f85f27d040725f4503c76530f021b7"
+  },
+  "independentHumanReviewRequired": true,
+  "productionActivated": false
+}
