@@ -1,0 +1,5955 @@
+{
+  "schemaVersion": 2,
+  "scope": "held-out synthetic tool availability; not model answers, tool execution or task completion",
+  "baselineRef": "2a90d8e989d4798887f9ca80b2098fd81b6c4886",
+  "modelId": "nuni-tool-retrieval-v1-9a75b1c3c4b81cec",
+  "modelSha256": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+  "heldoutSha256": "3afafe4df082773aa91741c0d5cb0ca392e2794764df6f009dc45e4a437401c6",
+  "sourceSha256": "a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19",
+  "runtimeSha256": "2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a",
+  "datasetVerification": {
+    "trainSha256": "5471c5b881fbc1ec62791540b6283e41bb5f9f78506dd0c13ef89c402d0ac0f2",
+    "validationSha256": "3051bfb2da21871183b35f73674e6dc4a84d1beb010ff2b31906fe0da311794f",
+    "heldoutSha256": "3afafe4df082773aa91741c0d5cb0ca392e2794764df6f009dc45e4a437401c6",
+    "trainRows": 352,
+    "validationRows": 56,
+    "heldoutRows": 100,
+    "duplicateIds": 0,
+    "duplicateNormalizedTexts": 0,
+    "crossSplitFamilies": 0,
+    "modelTrainingFingerprintsMatched": true
+  },
+  "sourceVerification": {
+    "baselineInputsMatchExactCommit": true,
+    "repositoryManifestInputs": {
+      "apps/mobile/modules/campus-google-credential/package.json": {
+        "sha256": "0a6f94faa880ee0ca152861559718b2450ad9ef0d253db08e295e2047e28e503",
+        "gitBlobSha": "f4f20120a9b73e3d3b08226ae687d26da49b0ccb"
+      },
+      "apps/mobile/modules/campus-next-class/package.json": {
+        "sha256": "bdc653b1bd07e21e697a8b7b65f510cf403550b18338c7cc51a710dd848de012",
+        "gitBlobSha": "733648cb408226c1c41584a98345c0f6b80b2708"
+      },
+      "apps/mobile/modules/campus-student-card-nfc/package.json": {
+        "sha256": "9f41b3a84a9544f54f64aa666b9cd54d1bdda653dd84b1836af8582bb5b15ecb",
+        "gitBlobSha": "b71793fec71e522ba63d68c6f7fbb9e1eeec1b62"
+      },
+      "apps/mobile/package.json": {
+        "sha256": "f0c16bfef5c1c3584aaa3c1a71ebad51a3d8b2602faaf0da078da8db86710757",
+        "gitBlobSha": "da96b5b9ac15254206af859b6f0d2382056263da"
+      },
+      "apps/web/package.json": {
+        "sha256": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8",
+        "gitBlobSha": "185b994fff3d7699855488b8cf75e8ddfdee01d9"
+      },
+      "backend/functions/package.json": {
+        "sha256": "1115a37fe0d55c37f3d25cf31bcea591bb57460690e2a3643d8e29d3b3d5539c",
+        "gitBlobSha": "3c6aa5eb929d43fc84c54ac180f3fe6bbabfd12b"
+      },
+      "deploy/edge-relay/package.json": {
+        "sha256": "106b1b6d52f58e214b78baf191aa34a421802e2c09bc92431605df1f6f169c22",
+        "gitBlobSha": "cee364b9c8d3a8ad652c5f7c15c068bbc52bc633"
+      },
+      "package.json": {
+        "sha256": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656",
+        "gitBlobSha": "cca8d72105e10bd5f6dbbf5fbd34096237285c76"
+      },
+      "packages/shared/package.json": {
+        "sha256": "26690803e97b89c168c9793b6857d27daa784182dd71de1cd700fd1073634e9f",
+        "gitBlobSha": "f0a3a59f59555b040781a7e931d69e82a0427406"
+      },
+      "pnpm-lock.yaml": {
+        "sha256": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3",
+        "gitBlobSha": "3854a956727babd9e6178a202bf8e0d4a73a68da"
+      },
+      "pnpm-workspace.yaml": {
+        "sha256": "842a66630bbc4e45f7009b8d60b9c2db11d4cb44d934d57d88036005ead26745",
+        "gitBlobSha": "d546915bcfc7219121be6a0b551f2ae68164a65f"
+      },
+      "scripts/nuni-assistant/package.json": {
+        "sha256": "3f95efa5233a038c9e9c06f8af19add7f9fee18903fcc70b921855f99ec700d9",
+        "gitBlobSha": "e5dc5d07d10c003b95cb2925e789f0bdf11cce12"
+      },
+      "workers/opac-proxy/package.json": {
+        "sha256": "2691133a8f1dede7ffb555adfb8579863d0113de9f779f9bc56c738a0bc2b49b",
+        "gitBlobSha": "d3fd8c5bd223e404765ad2d2a7a379e74c53d598"
+      }
+    },
+    "baselineInputs": {
+      "apps/web/src/lib/nuni/assistantV2/tools.ts": {
+        "sha256": "4d2ea14c94180b8b51e6986c016d72216281b0a5d54363de1f47e62e3734610a",
+        "gitBlobSha": "42c25c75a09a4ae2298c69aa6c892a70d9d0fc94"
+      },
+      "apps/web/src/features/social/api.ts": {
+        "sha256": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729",
+        "gitBlobSha": "43df50d9163fdf7ebd30e299eef1a5e709784bad"
+      },
+      "apps/web/src/lib/assistantCampusEvent.ts": {
+        "sha256": "c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7",
+        "gitBlobSha": "0ef6e977baaaefdcfd2a7a5b111dd7080a0829c2"
+      },
+      "apps/web/src/lib/nuni/assistantV2/actions.ts": {
+        "sha256": "324708ba236cc939f4a5de44a835dd4b15137dd51cdc3f58a08746a721e70c52",
+        "gitBlobSha": "588cbe7f8a1e09ef6d993b2c0a409aacc7d37684"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusEventGuard.ts": {
+        "sha256": "e0309c96793ec02979a6f681907dccb38ede83cf3b5e679cd9179cae7c42cd1e",
+        "gitBlobSha": "2029ad6f57fcc30d0e1c3d0d8b851f436bd2005f"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusMap.ts": {
+        "sha256": "2e79ab6acbd2b22dd18319b9a6f0a2ccaefba8a2e96da400629641f5c16044c3",
+        "gitBlobSha": "97b8399ce92fe6e05ffce9ac527c5fbfcaa8fdaa"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts": {
+        "sha256": "0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94",
+        "gitBlobSha": "5fc018beca234b7fb908228b4a9d23aae885db62"
+      },
+      "apps/web/src/lib/nuni/assistantV2/connectedServiceReads.ts": {
+        "sha256": "1d427d2c685baea2de563344513461628b95a129602137eb2f7f459e81f81aff",
+        "gitBlobSha": "3ad1bcf0e30f484e9774b553dc00a94aaf1d9bc5"
+      },
+      "apps/web/src/lib/nuni/assistantV2/contracts.ts": {
+        "sha256": "cef6f87f89b779e7951cb54b5ae35673fdb77352911e42c5240fd0601019cf7c",
+        "gitBlobSha": "62f0a24d6abf959a6b7cb54055b965523c095454"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts": {
+        "sha256": "41d4308a0352b7281cfc486922e2e6d3285a4f902f288d95a2507a662099401b",
+        "gitBlobSha": "b8f910db360ca9e5755852d139530a3f88842f04"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts": {
+        "sha256": "0a39fc177fed60d1345e2bbb273d7719faa6cb6ceebd3b19e0ac58002a51698d",
+        "gitBlobSha": "de3702c2a09ca19eda21990ab3dd4318a1d65e80"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts": {
+        "sha256": "fd340a60afa5fee6e086364e09076ed746319bcbc54db50bdb801dab21ed9f1f",
+        "gitBlobSha": "4c76dcb185c3412b75594b699d69f64ca1472ca0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/directoryFields.ts": {
+        "sha256": "bf4f3e86314b396ae014db4b3269990d65e0c0c465a5e58d3603720066b1d219",
+        "gitBlobSha": "91919ff05ada4e335ca205cc42a05603c31f87e4"
+      },
+      "apps/web/src/lib/nuni/assistantV2/food.ts": {
+        "sha256": "38c2227f1446264c5fa9bcdfeecbc01f3b41c5c10e8b119dbf9f7b6dbbd301e3",
+        "gitBlobSha": "798e4607edfac14484aea4964a4d682404a5ab8e"
+      },
+      "apps/web/src/lib/nuni/assistantV2/foodPickup.ts": {
+        "sha256": "e365f0fc093d5edc8f6bb1a72061fdd8288d3eeaec3b0ba44e89784c9786bb18",
+        "gitBlobSha": "f4ee2b7fc22c717150d4d689f13e40df2b1840d0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/gradingQueueGuard.ts": {
+        "sha256": "73283b74c90df940ce86149656d7148642bd70e49f9432838ac9943371fcde81",
+        "gitBlobSha": "3d9d069c2e4ba8df8f35efd3ea1ea7a43db0f1bb"
+      },
+      "apps/web/src/lib/nuni/assistantV2/information.ts": {
+        "sha256": "5ea7ca4f90704f8e9a7d3645f0b52c50c5ff10c2f4951ed6a62c3fbc5f678fc2",
+        "gitBlobSha": "0d0ba2beb19ee095e867049b8136c66c70fefb55"
+      },
+      "apps/web/src/lib/nuni/assistantV2/libraryCatalog.ts": {
+        "sha256": "eece845038b582c954c6429715740991e5fd27142dfce20523efe796da11bdf0",
+        "gitBlobSha": "b6eb14832fff3f68f3dd635e60a1f586ff3b8344"
+      },
+      "apps/web/src/lib/nuni/assistantV2/lostFound.ts": {
+        "sha256": "b70f2aa715ded649db78232a7994ef2b25b027c3a44bbed786e388542970e63f",
+        "gitBlobSha": "411caef9001d51830ca7941aace234725c9c2cf3"
+      },
+      "apps/web/src/lib/nuni/assistantV2/merchantWorkspace.ts": {
+        "sha256": "064647c30c4700b125050b827f3d5026fe53b52b80b3364ea43f611ae918056b",
+        "gitBlobSha": "5dcfce0b1d01def566f60db97a49aec4f5b21705"
+      },
+      "apps/web/src/lib/nuni/assistantV2/operation.ts": {
+        "sha256": "8f601ebf405f6127a0ab6d5acf154528e88b46d3db1ae73b462d55af2623f045",
+        "gitBlobSha": "a33785fee2310351fccb79354a097bb3371d5463"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCampus.ts": {
+        "sha256": "6f0ed2dec3c46eecb089ca23474e04309cdd018eed54275d233d289b55c3ecb4",
+        "gitBlobSha": "1dc2c7b0db311b1214fc20be57226aef61039518"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCampusSelection.ts": {
+        "sha256": "e2e1f0913a5ce17a3d6ebbebe560018e3c5bb1404751e59fcc511eda19bb2d9d",
+        "gitBlobSha": "1c2ae9549f8b10eb36cd21363df8d006d12fe826"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCourses.ts": {
+        "sha256": "265835518cba21851699a6c3845691ec020790879524b276f080b07b04619436",
+        "gitBlobSha": "aaa3f51be4c3fb5bcad3ed222a24c3f6bf44d2c8"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicEvent.ts": {
+        "sha256": "da74df3033065faefc075e468bf8010b8dbc1cf423e0074fd5e2187b37a74094",
+        "gitBlobSha": "4eac894cbef7394ce32be94cceb04b5230b560a8"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicSocial.ts": {
+        "sha256": "14c693a93ea463ad2e13d1fb8dabdc6860f82f9611e43c28c7550832f8e7f43a",
+        "gitBlobSha": "59fbaf85dd5291c9990afe04a8a67a1c58e06ce0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/roleWorkspaceReads.ts": {
+        "sha256": "bb0846c01bf8e1183bac42907454217dd8ed09d6b9b850ad40a36bb747bcaae5",
+        "gitBlobSha": "262828762746aa53af5e5302234057cfd9cc0f1b"
+      },
+      "apps/web/src/lib/nuni/assistantV2/schoolInfo.ts": {
+        "sha256": "016b9958a9a924eb5624aab0ff37ec1ef1bed7849f790ac983daa4fb2b585501",
+        "gitBlobSha": "3ab0a648b5709d3d51eb1e81c7b7bcdc379f8b5b"
+      },
+      "apps/web/src/lib/nuni/assistantV2/teacherWorkspace.ts": {
+        "sha256": "0e8c71d9139b900eb37cd9fa8108d723d5e22b85e2d442f6a6f6cf80a85f53d7",
+        "gitBlobSha": "9a5ab241ec5a34c3b72c0482b4a202217d4af3f6"
+      },
+      "apps/web/src/lib/transit.ts": {
+        "sha256": "da06c80a29ad63d6e20d571539ba7df3d2245f0b8cece0d766fa961331dfb835",
+        "gitBlobSha": "d7ab85dadf303f829efa3e47dd18456ba9b0d346"
+      },
+      "packages/shared/src/assistantCalendarIntent.ts": {
+        "sha256": "4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d",
+        "gitBlobSha": "83090fac9924c29707901f49a847580cf6141df3"
+      },
+      "packages/shared/src/assistantCampusMapIntent.ts": {
+        "sha256": "265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497",
+        "gitBlobSha": "dc8704c7d1bb590914bc0d69676e3a1866950ad2"
+      },
+      "packages/shared/src/assistantExecution.ts": {
+        "sha256": "206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a",
+        "gitBlobSha": "e97f76db9b4946ea30a71a2f7bd9a88696fb3b5f"
+      },
+      "packages/shared/src/assistantFoodPickupTarget.ts": {
+        "sha256": "6be0a9d9077d08d33f528282605235a3d9481790b257985dd96b50c3a3e01c21",
+        "gitBlobSha": "ee51af5a34a209efc101ee4fbf3c12e4755dd879"
+      },
+      "packages/shared/src/assistantLibraryCatalog.ts": {
+        "sha256": "dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3",
+        "gitBlobSha": "65de55487bd83c64177b07f39d0e218a3d10bcc2"
+      },
+      "packages/shared/src/assistantPublicCourseResults.ts": {
+        "sha256": "678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c",
+        "gitBlobSha": "65f17bc17ff1c1689eee373d393174ca8b0b2289"
+      },
+      "packages/shared/src/assistantPublicReadIntent.ts": {
+        "sha256": "83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c",
+        "gitBlobSha": "21ccac6cb34cd212bc2e6beaae256122f571e1c8"
+      },
+      "packages/shared/src/assistantRoleProfiles.ts": {
+        "sha256": "cc88948f7c927f5313c9f17467931cd91fb0dfca5090b4cd5eb4d91993979379",
+        "gitBlobSha": "991b37e17a70281095b7ef262d94ec85b8974e4a"
+      },
+      "packages/shared/src/assistantRoleReadIntent.ts": {
+        "sha256": "1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7",
+        "gitBlobSha": "5e6a06448373660d763451608c8175a3d2c1214f"
+      },
+      "packages/shared/src/assistantRoleWorkflows.ts": {
+        "sha256": "b1fbdade2e99ffdb45e1f49284afcb58384dc3a63d0e64808ac0a246ba630b74",
+        "gitBlobSha": "3332ff2e11d242e3b7c35a09acd647414e9bf6cb"
+      },
+      "packages/shared/src/assistantServices.ts": {
+        "sha256": "8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c",
+        "gitBlobSha": "4a4db1a3459d453a86b7214e0bd0c2e89f0c976b"
+      },
+      "packages/shared/src/assistantTaskPlan.ts": {
+        "sha256": "8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da",
+        "gitBlobSha": "08eaa0dd8ac4d51406806ebc0c8519c69644d645"
+      },
+      "packages/shared/src/assistantWorkSessionIntent.ts": {
+        "sha256": "ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c",
+        "gitBlobSha": "f86293adfae105d3afc09cf19b00d10c323db0a3"
+      },
+      "packages/shared/src/campusClassroomLookup.ts": {
+        "sha256": "e7c61f2f4f87f98c20cebadc94e4c17601661c0eebe43a27b678cd06941a7baa",
+        "gitBlobSha": "1db200591e69c9cb34299fc74635ee63d5e74081"
+      },
+      "packages/shared/src/campusEventLinks.ts": {
+        "sha256": "f5106bda29918787e9cd539e8f953a374634f4fba92773bcf87f1aefadbd0749",
+        "gitBlobSha": "ada5393d5b675043bfaaf212297670da124ccb16"
+      },
+      "packages/shared/src/campusMapLookup.ts": {
+        "sha256": "f864101ec100f99bd6da9eb8af73d3fe59d854574bd21c669b0cad6c7a30d445",
+        "gitBlobSha": "965e80752d1b4a8815b97b6eba07c188629eee97"
+      },
+      "packages/shared/src/courseAccess.ts": {
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0",
+        "gitBlobSha": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e"
+      },
+      "packages/shared/src/courseAccessClient.ts": {
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec",
+        "gitBlobSha": "b9196d1f9674eadca6c576ec7037d47c2bc494b3"
+      },
+      "packages/shared/src/importedAcademicSummary.ts": {
+        "sha256": "9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3",
+        "gitBlobSha": "1f6cdb574ecf2eea82f46dd285e771a11d6b5006"
+      },
+      "packages/shared/src/imports/backup.ts": {
+        "sha256": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0",
+        "gitBlobSha": "a893c8d3f77dc4524b9ab0efa0a652d468374391"
+      },
+      "packages/shared/src/imports/copy.ts": {
+        "sha256": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b",
+        "gitBlobSha": "7b770194c05c809fd2dd1df11269a0fcea85e87f"
+      },
+      "packages/shared/src/imports/csv.ts": {
+        "sha256": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0",
+        "gitBlobSha": "12b45a0c7d4bc1d0238f976d0bd1f20b8352212a"
+      },
+      "packages/shared/src/imports/records.ts": {
+        "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7",
+        "gitBlobSha": "c8917b036c35068a6ed4f750c66c881352380590"
+      },
+      "packages/shared/src/imports/sync.ts": {
+        "sha256": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc",
+        "gitBlobSha": "04684fafa06c9f9d009cc6f4ab004134f54c18ce"
+      },
+      "packages/shared/src/imports/today.ts": {
+        "sha256": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb",
+        "gitBlobSha": "975a458eebd062b54d5d24abecf5608f9e010b76"
+      },
+      "packages/shared/src/imports/types.ts": {
+        "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5",
+        "gitBlobSha": "969570b8b4bd6e32fb0d036e01b921e1e6f8821d"
+      },
+      "packages/shared/src/imports/validation.ts": {
+        "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac",
+        "gitBlobSha": "b5d35cc97f2760786b8770c7eca197a07fbb88b4"
+      },
+      "packages/shared/src/ncnuCourseSchedule.ts": {
+        "sha256": "7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70",
+        "gitBlobSha": "819cdaaff66f2b802a14c5d40d2b9f44d6a70aea"
+      },
+      "packages/shared/src/nthuCourseSchedule.ts": {
+        "sha256": "e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7",
+        "gitBlobSha": "26754e296e8ac5045c96c6ae311061228a1395ef"
+      },
+      "packages/shared/src/nuni.ts": {
+        "sha256": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224",
+        "gitBlobSha": "08e1441d503b8e4711c214e4b2a5925be1b5fe04"
+      },
+      "packages/shared/src/nuniLostFound.ts": {
+        "sha256": "c4686fa276dd5c8ee71a5d8216c87c0b3e12fdc4878738cb3f9397e5327936cf",
+        "gitBlobSha": "6248e69cb5448392cca7c06219825e63e44f2f92"
+      },
+      "packages/shared/src/nuniMerchant.ts": {
+        "sha256": "b63b300ec7c3936b098d7c5f256d27927a520e33665ebab92839fc061abefea1",
+        "gitBlobSha": "8390b540a77419c29235e85bdec02541a55a8a0d"
+      },
+      "packages/shared/src/officialLibraries.ts": {
+        "sha256": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00",
+        "gitBlobSha": "6da7adb713e6a6eb28cbe1c4cfd0fa0ce798359c"
+      },
+      "packages/shared/src/providenceCampus.ts": {
+        "sha256": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b",
+        "gitBlobSha": "d7a259a27302e667bde3e0cf10a11de4d1e2f28a"
+      },
+      "packages/shared/src/providenceCampusMap.ts": {
+        "sha256": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e",
+        "gitBlobSha": "9799fb29628e065c9167530239b978be4837475e"
+      },
+      "packages/shared/src/puAuth.ts": {
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd",
+        "gitBlobSha": "1fd7b3a3f52077247ba58c121634ca45118efdad"
+      },
+      "packages/shared/src/publicCourseAssistant.ts": {
+        "sha256": "b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1",
+        "gitBlobSha": "4e542e2296dc26c2f101171913aaf36afa638c7e"
+      },
+      "packages/shared/src/publicCourseAssistantFilters.ts": {
+        "sha256": "3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46",
+        "gitBlobSha": "1eb52c50c0aa8c2600a6d35cefaebd60438fbf29"
+      },
+      "packages/shared/src/publicCourseCatalog.ts": {
+        "sha256": "aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077",
+        "gitBlobSha": "27603636f5447315df855aa6ba1c5b398ad3f152"
+      },
+      "packages/shared/src/publicCourseClauses.ts": {
+        "sha256": "fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034",
+        "gitBlobSha": "9a9256dd512697c6319acb74c75c6c3bfd1f1729"
+      },
+      "packages/shared/src/publicCourseCompound.ts": {
+        "sha256": "561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330",
+        "gitBlobSha": "991edc504d75e17b22cc69f0e7af989d4607131a"
+      },
+      "packages/shared/src/publicCourseFilters.ts": {
+        "sha256": "3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec",
+        "gitBlobSha": "54fc2977e6ab2c9c3f928ded11f35ee30b0d7b59"
+      },
+      "packages/shared/src/publicCourseOperations.ts": {
+        "sha256": "6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d",
+        "gitBlobSha": "db27d755603a5d3b8c755518fd07a0e37a6ee9f2"
+      },
+      "packages/shared/src/publicSchoolInfo.ts": {
+        "sha256": "e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519",
+        "gitBlobSha": "767dae3c101369b14221764d835c7f6f22d94c1b"
+      },
+      "packages/shared/src/publicSchoolInfoData.ts": {
+        "sha256": "70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f",
+        "gitBlobSha": "a148ab36afb09cdc51bb5a3c095fdad1207c1bd5"
+      },
+      "packages/shared/src/roles.ts": {
+        "sha256": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1",
+        "gitBlobSha": "a0fc01604b1341b8a2f727fa9ef02bdaa172542e"
+      },
+      "packages/shared/src/schoolEnglishNames.ts": {
+        "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb",
+        "gitBlobSha": "66e3749fa627b719d22162f61862619eaae2b273"
+      },
+      "packages/shared/src/schoolIds.ts": {
+        "sha256": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7",
+        "gitBlobSha": "b0827c4c08bc4ac4b2ffb3c1fdf4720d802fbddf"
+      },
+      "packages/shared/src/schools.ts": {
+        "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9",
+        "gitBlobSha": "29037d9f28cfa784ef0e3def05664f9141b042f0"
+      },
+      "packages/shared/src/taipeiTime.ts": {
+        "sha256": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569",
+        "gitBlobSha": "73992a6dac11174391eeb295b1c0ef588f421179"
+      },
+      "packages/shared/src/timetable/classExceptions.ts": {
+        "sha256": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0",
+        "gitBlobSha": "980218048295b732252cb84e2163dcde97a1dc87"
+      },
+      "packages/shared/src/timetable/periods.ts": {
+        "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833",
+        "gitBlobSha": "9a0bcabe61beb7cb29ef06260ec7b0b81170258b"
+      },
+      "packages/shared/src/timetable/schoolPeriods.ts": {
+        "sha256": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3",
+        "gitBlobSha": "b7e1e7586c177d835454e79df2cdc236ae38d13a"
+      }
+    },
+    "candidateInputs": {
+      "apps/web/src/lib/nuni/assistantV2/tools.ts": {
+        "sha256": "a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19",
+        "gitBlobSha": "7f63ccba0eb84f246ce0cb725b247313c87384e9"
+      },
+      "apps/web/src/features/social/api.ts": {
+        "sha256": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729",
+        "gitBlobSha": "43df50d9163fdf7ebd30e299eef1a5e709784bad"
+      },
+      "apps/web/src/lib/assistantCampusEvent.ts": {
+        "sha256": "c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7",
+        "gitBlobSha": "0ef6e977baaaefdcfd2a7a5b111dd7080a0829c2"
+      },
+      "apps/web/src/lib/nuni/assistantV2/actions.ts": {
+        "sha256": "324708ba236cc939f4a5de44a835dd4b15137dd51cdc3f58a08746a721e70c52",
+        "gitBlobSha": "588cbe7f8a1e09ef6d993b2c0a409aacc7d37684"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusEventGuard.ts": {
+        "sha256": "e0309c96793ec02979a6f681907dccb38ede83cf3b5e679cd9179cae7c42cd1e",
+        "gitBlobSha": "2029ad6f57fcc30d0e1c3d0d8b851f436bd2005f"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusMap.ts": {
+        "sha256": "2e79ab6acbd2b22dd18319b9a6f0a2ccaefba8a2e96da400629641f5c16044c3",
+        "gitBlobSha": "97b8399ce92fe6e05ffce9ac527c5fbfcaa8fdaa"
+      },
+      "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts": {
+        "sha256": "0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94",
+        "gitBlobSha": "5fc018beca234b7fb908228b4a9d23aae885db62"
+      },
+      "apps/web/src/lib/nuni/assistantV2/connectedServiceReads.ts": {
+        "sha256": "1d427d2c685baea2de563344513461628b95a129602137eb2f7f459e81f81aff",
+        "gitBlobSha": "3ad1bcf0e30f484e9774b553dc00a94aaf1d9bc5"
+      },
+      "apps/web/src/lib/nuni/assistantV2/contracts.ts": {
+        "sha256": "cef6f87f89b779e7951cb54b5ae35673fdb77352911e42c5240fd0601019cf7c",
+        "gitBlobSha": "62f0a24d6abf959a6b7cb54055b965523c095454"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts": {
+        "sha256": "41d4308a0352b7281cfc486922e2e6d3285a4f902f288d95a2507a662099401b",
+        "gitBlobSha": "b8f910db360ca9e5755852d139530a3f88842f04"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts": {
+        "sha256": "0a39fc177fed60d1345e2bbb273d7719faa6cb6ceebd3b19e0ac58002a51698d",
+        "gitBlobSha": "de3702c2a09ca19eda21990ab3dd4318a1d65e80"
+      },
+      "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts": {
+        "sha256": "fd340a60afa5fee6e086364e09076ed746319bcbc54db50bdb801dab21ed9f1f",
+        "gitBlobSha": "4c76dcb185c3412b75594b699d69f64ca1472ca0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/directoryFields.ts": {
+        "sha256": "bf4f3e86314b396ae014db4b3269990d65e0c0c465a5e58d3603720066b1d219",
+        "gitBlobSha": "91919ff05ada4e335ca205cc42a05603c31f87e4"
+      },
+      "apps/web/src/lib/nuni/assistantV2/food.ts": {
+        "sha256": "38c2227f1446264c5fa9bcdfeecbc01f3b41c5c10e8b119dbf9f7b6dbbd301e3",
+        "gitBlobSha": "798e4607edfac14484aea4964a4d682404a5ab8e"
+      },
+      "apps/web/src/lib/nuni/assistantV2/foodPickup.ts": {
+        "sha256": "e365f0fc093d5edc8f6bb1a72061fdd8288d3eeaec3b0ba44e89784c9786bb18",
+        "gitBlobSha": "f4ee2b7fc22c717150d4d689f13e40df2b1840d0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/gradingQueueGuard.ts": {
+        "sha256": "73283b74c90df940ce86149656d7148642bd70e49f9432838ac9943371fcde81",
+        "gitBlobSha": "3d9d069c2e4ba8df8f35efd3ea1ea7a43db0f1bb"
+      },
+      "apps/web/src/lib/nuni/assistantV2/information.ts": {
+        "sha256": "5ea7ca4f90704f8e9a7d3645f0b52c50c5ff10c2f4951ed6a62c3fbc5f678fc2",
+        "gitBlobSha": "0d0ba2beb19ee095e867049b8136c66c70fefb55"
+      },
+      "apps/web/src/lib/nuni/assistantV2/libraryCatalog.ts": {
+        "sha256": "eece845038b582c954c6429715740991e5fd27142dfce20523efe796da11bdf0",
+        "gitBlobSha": "b6eb14832fff3f68f3dd635e60a1f586ff3b8344"
+      },
+      "apps/web/src/lib/nuni/assistantV2/lostFound.ts": {
+        "sha256": "b70f2aa715ded649db78232a7994ef2b25b027c3a44bbed786e388542970e63f",
+        "gitBlobSha": "411caef9001d51830ca7941aace234725c9c2cf3"
+      },
+      "apps/web/src/lib/nuni/assistantV2/merchantWorkspace.ts": {
+        "sha256": "064647c30c4700b125050b827f3d5026fe53b52b80b3364ea43f611ae918056b",
+        "gitBlobSha": "5dcfce0b1d01def566f60db97a49aec4f5b21705"
+      },
+      "apps/web/src/lib/nuni/assistantV2/operation.ts": {
+        "sha256": "8f601ebf405f6127a0ab6d5acf154528e88b46d3db1ae73b462d55af2623f045",
+        "gitBlobSha": "a33785fee2310351fccb79354a097bb3371d5463"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCampus.ts": {
+        "sha256": "6f0ed2dec3c46eecb089ca23474e04309cdd018eed54275d233d289b55c3ecb4",
+        "gitBlobSha": "1dc2c7b0db311b1214fc20be57226aef61039518"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCampusSelection.ts": {
+        "sha256": "e2e1f0913a5ce17a3d6ebbebe560018e3c5bb1404751e59fcc511eda19bb2d9d",
+        "gitBlobSha": "1c2ae9549f8b10eb36cd21363df8d006d12fe826"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicCourses.ts": {
+        "sha256": "265835518cba21851699a6c3845691ec020790879524b276f080b07b04619436",
+        "gitBlobSha": "aaa3f51be4c3fb5bcad3ed222a24c3f6bf44d2c8"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicEvent.ts": {
+        "sha256": "da74df3033065faefc075e468bf8010b8dbc1cf423e0074fd5e2187b37a74094",
+        "gitBlobSha": "4eac894cbef7394ce32be94cceb04b5230b560a8"
+      },
+      "apps/web/src/lib/nuni/assistantV2/publicSocial.ts": {
+        "sha256": "14c693a93ea463ad2e13d1fb8dabdc6860f82f9611e43c28c7550832f8e7f43a",
+        "gitBlobSha": "59fbaf85dd5291c9990afe04a8a67a1c58e06ce0"
+      },
+      "apps/web/src/lib/nuni/assistantV2/roleWorkspaceReads.ts": {
+        "sha256": "bb0846c01bf8e1183bac42907454217dd8ed09d6b9b850ad40a36bb747bcaae5",
+        "gitBlobSha": "262828762746aa53af5e5302234057cfd9cc0f1b"
+      },
+      "apps/web/src/lib/nuni/assistantV2/schoolInfo.ts": {
+        "sha256": "016b9958a9a924eb5624aab0ff37ec1ef1bed7849f790ac983daa4fb2b585501",
+        "gitBlobSha": "3ab0a648b5709d3d51eb1e81c7b7bcdc379f8b5b"
+      },
+      "apps/web/src/lib/nuni/assistantV2/teacherWorkspace.ts": {
+        "sha256": "0e8c71d9139b900eb37cd9fa8108d723d5e22b85e2d442f6a6f6cf80a85f53d7",
+        "gitBlobSha": "9a5ab241ec5a34c3b72c0482b4a202217d4af3f6"
+      },
+      "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": {
+        "sha256": "2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a",
+        "gitBlobSha": "ff60f03562037c727a9859038e996e1237ef1dbf"
+      },
+      "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": {
+        "sha256": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+        "gitBlobSha": "326a7a3a8fa411036870c192b9a53df6dbbd974d"
+      },
+      "apps/web/src/lib/transit.ts": {
+        "sha256": "da06c80a29ad63d6e20d571539ba7df3d2245f0b8cece0d766fa961331dfb835",
+        "gitBlobSha": "d7ab85dadf303f829efa3e47dd18456ba9b0d346"
+      },
+      "packages/shared/src/assistantCalendarIntent.ts": {
+        "sha256": "4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d",
+        "gitBlobSha": "83090fac9924c29707901f49a847580cf6141df3"
+      },
+      "packages/shared/src/assistantCampusMapIntent.ts": {
+        "sha256": "265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497",
+        "gitBlobSha": "dc8704c7d1bb590914bc0d69676e3a1866950ad2"
+      },
+      "packages/shared/src/assistantExecution.ts": {
+        "sha256": "206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a",
+        "gitBlobSha": "e97f76db9b4946ea30a71a2f7bd9a88696fb3b5f"
+      },
+      "packages/shared/src/assistantFoodPickupTarget.ts": {
+        "sha256": "6be0a9d9077d08d33f528282605235a3d9481790b257985dd96b50c3a3e01c21",
+        "gitBlobSha": "ee51af5a34a209efc101ee4fbf3c12e4755dd879"
+      },
+      "packages/shared/src/assistantLibraryCatalog.ts": {
+        "sha256": "dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3",
+        "gitBlobSha": "65de55487bd83c64177b07f39d0e218a3d10bcc2"
+      },
+      "packages/shared/src/assistantPublicCourseResults.ts": {
+        "sha256": "678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c",
+        "gitBlobSha": "65f17bc17ff1c1689eee373d393174ca8b0b2289"
+      },
+      "packages/shared/src/assistantPublicReadIntent.ts": {
+        "sha256": "83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c",
+        "gitBlobSha": "21ccac6cb34cd212bc2e6beaae256122f571e1c8"
+      },
+      "packages/shared/src/assistantRoleProfiles.ts": {
+        "sha256": "cc88948f7c927f5313c9f17467931cd91fb0dfca5090b4cd5eb4d91993979379",
+        "gitBlobSha": "991b37e17a70281095b7ef262d94ec85b8974e4a"
+      },
+      "packages/shared/src/assistantRoleReadIntent.ts": {
+        "sha256": "1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7",
+        "gitBlobSha": "5e6a06448373660d763451608c8175a3d2c1214f"
+      },
+      "packages/shared/src/assistantRoleWorkflows.ts": {
+        "sha256": "b1fbdade2e99ffdb45e1f49284afcb58384dc3a63d0e64808ac0a246ba630b74",
+        "gitBlobSha": "3332ff2e11d242e3b7c35a09acd647414e9bf6cb"
+      },
+      "packages/shared/src/assistantServices.ts": {
+        "sha256": "8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c",
+        "gitBlobSha": "4a4db1a3459d453a86b7214e0bd0c2e89f0c976b"
+      },
+      "packages/shared/src/assistantTaskPlan.ts": {
+        "sha256": "8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da",
+        "gitBlobSha": "08eaa0dd8ac4d51406806ebc0c8519c69644d645"
+      },
+      "packages/shared/src/assistantWorkSessionIntent.ts": {
+        "sha256": "ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c",
+        "gitBlobSha": "f86293adfae105d3afc09cf19b00d10c323db0a3"
+      },
+      "packages/shared/src/campusClassroomLookup.ts": {
+        "sha256": "e7c61f2f4f87f98c20cebadc94e4c17601661c0eebe43a27b678cd06941a7baa",
+        "gitBlobSha": "1db200591e69c9cb34299fc74635ee63d5e74081"
+      },
+      "packages/shared/src/campusEventLinks.ts": {
+        "sha256": "f5106bda29918787e9cd539e8f953a374634f4fba92773bcf87f1aefadbd0749",
+        "gitBlobSha": "ada5393d5b675043bfaaf212297670da124ccb16"
+      },
+      "packages/shared/src/campusMapLookup.ts": {
+        "sha256": "f864101ec100f99bd6da9eb8af73d3fe59d854574bd21c669b0cad6c7a30d445",
+        "gitBlobSha": "965e80752d1b4a8815b97b6eba07c188629eee97"
+      },
+      "packages/shared/src/courseAccess.ts": {
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0",
+        "gitBlobSha": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e"
+      },
+      "packages/shared/src/courseAccessClient.ts": {
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec",
+        "gitBlobSha": "b9196d1f9674eadca6c576ec7037d47c2bc494b3"
+      },
+      "packages/shared/src/importedAcademicSummary.ts": {
+        "sha256": "9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3",
+        "gitBlobSha": "1f6cdb574ecf2eea82f46dd285e771a11d6b5006"
+      },
+      "packages/shared/src/imports/backup.ts": {
+        "sha256": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0",
+        "gitBlobSha": "a893c8d3f77dc4524b9ab0efa0a652d468374391"
+      },
+      "packages/shared/src/imports/copy.ts": {
+        "sha256": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b",
+        "gitBlobSha": "7b770194c05c809fd2dd1df11269a0fcea85e87f"
+      },
+      "packages/shared/src/imports/csv.ts": {
+        "sha256": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0",
+        "gitBlobSha": "12b45a0c7d4bc1d0238f976d0bd1f20b8352212a"
+      },
+      "packages/shared/src/imports/records.ts": {
+        "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7",
+        "gitBlobSha": "c8917b036c35068a6ed4f750c66c881352380590"
+      },
+      "packages/shared/src/imports/sync.ts": {
+        "sha256": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc",
+        "gitBlobSha": "04684fafa06c9f9d009cc6f4ab004134f54c18ce"
+      },
+      "packages/shared/src/imports/today.ts": {
+        "sha256": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb",
+        "gitBlobSha": "975a458eebd062b54d5d24abecf5608f9e010b76"
+      },
+      "packages/shared/src/imports/types.ts": {
+        "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5",
+        "gitBlobSha": "969570b8b4bd6e32fb0d036e01b921e1e6f8821d"
+      },
+      "packages/shared/src/imports/validation.ts": {
+        "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac",
+        "gitBlobSha": "b5d35cc97f2760786b8770c7eca197a07fbb88b4"
+      },
+      "packages/shared/src/ncnuCourseSchedule.ts": {
+        "sha256": "7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70",
+        "gitBlobSha": "819cdaaff66f2b802a14c5d40d2b9f44d6a70aea"
+      },
+      "packages/shared/src/nthuCourseSchedule.ts": {
+        "sha256": "e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7",
+        "gitBlobSha": "26754e296e8ac5045c96c6ae311061228a1395ef"
+      },
+      "packages/shared/src/nuni.ts": {
+        "sha256": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224",
+        "gitBlobSha": "08e1441d503b8e4711c214e4b2a5925be1b5fe04"
+      },
+      "packages/shared/src/nuniLostFound.ts": {
+        "sha256": "c4686fa276dd5c8ee71a5d8216c87c0b3e12fdc4878738cb3f9397e5327936cf",
+        "gitBlobSha": "6248e69cb5448392cca7c06219825e63e44f2f92"
+      },
+      "packages/shared/src/nuniMerchant.ts": {
+        "sha256": "b63b300ec7c3936b098d7c5f256d27927a520e33665ebab92839fc061abefea1",
+        "gitBlobSha": "8390b540a77419c29235e85bdec02541a55a8a0d"
+      },
+      "packages/shared/src/officialLibraries.ts": {
+        "sha256": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00",
+        "gitBlobSha": "6da7adb713e6a6eb28cbe1c4cfd0fa0ce798359c"
+      },
+      "packages/shared/src/providenceCampus.ts": {
+        "sha256": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b",
+        "gitBlobSha": "d7a259a27302e667bde3e0cf10a11de4d1e2f28a"
+      },
+      "packages/shared/src/providenceCampusMap.ts": {
+        "sha256": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e",
+        "gitBlobSha": "9799fb29628e065c9167530239b978be4837475e"
+      },
+      "packages/shared/src/puAuth.ts": {
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd",
+        "gitBlobSha": "1fd7b3a3f52077247ba58c121634ca45118efdad"
+      },
+      "packages/shared/src/publicCourseAssistant.ts": {
+        "sha256": "b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1",
+        "gitBlobSha": "4e542e2296dc26c2f101171913aaf36afa638c7e"
+      },
+      "packages/shared/src/publicCourseAssistantFilters.ts": {
+        "sha256": "3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46",
+        "gitBlobSha": "1eb52c50c0aa8c2600a6d35cefaebd60438fbf29"
+      },
+      "packages/shared/src/publicCourseCatalog.ts": {
+        "sha256": "aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077",
+        "gitBlobSha": "27603636f5447315df855aa6ba1c5b398ad3f152"
+      },
+      "packages/shared/src/publicCourseClauses.ts": {
+        "sha256": "fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034",
+        "gitBlobSha": "9a9256dd512697c6319acb74c75c6c3bfd1f1729"
+      },
+      "packages/shared/src/publicCourseCompound.ts": {
+        "sha256": "561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330",
+        "gitBlobSha": "991edc504d75e17b22cc69f0e7af989d4607131a"
+      },
+      "packages/shared/src/publicCourseFilters.ts": {
+        "sha256": "3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec",
+        "gitBlobSha": "54fc2977e6ab2c9c3f928ded11f35ee30b0d7b59"
+      },
+      "packages/shared/src/publicCourseOperations.ts": {
+        "sha256": "6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d",
+        "gitBlobSha": "db27d755603a5d3b8c755518fd07a0e37a6ee9f2"
+      },
+      "packages/shared/src/publicSchoolInfo.ts": {
+        "sha256": "e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519",
+        "gitBlobSha": "767dae3c101369b14221764d835c7f6f22d94c1b"
+      },
+      "packages/shared/src/publicSchoolInfoData.ts": {
+        "sha256": "70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f",
+        "gitBlobSha": "a148ab36afb09cdc51bb5a3c095fdad1207c1bd5"
+      },
+      "packages/shared/src/roles.ts": {
+        "sha256": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1",
+        "gitBlobSha": "a0fc01604b1341b8a2f727fa9ef02bdaa172542e"
+      },
+      "packages/shared/src/schoolEnglishNames.ts": {
+        "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb",
+        "gitBlobSha": "66e3749fa627b719d22162f61862619eaae2b273"
+      },
+      "packages/shared/src/schoolIds.ts": {
+        "sha256": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7",
+        "gitBlobSha": "b0827c4c08bc4ac4b2ffb3c1fdf4720d802fbddf"
+      },
+      "packages/shared/src/schools.ts": {
+        "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9",
+        "gitBlobSha": "29037d9f28cfa784ef0e3def05664f9141b042f0"
+      },
+      "packages/shared/src/taipeiTime.ts": {
+        "sha256": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569",
+        "gitBlobSha": "73992a6dac11174391eeb295b1c0ef588f421179"
+      },
+      "packages/shared/src/timetable/classExceptions.ts": {
+        "sha256": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0",
+        "gitBlobSha": "980218048295b732252cb84e2163dcde97a1dc87"
+      },
+      "packages/shared/src/timetable/periods.ts": {
+        "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833",
+        "gitBlobSha": "9a0bcabe61beb7cb29ef06260ec7b0b81170258b"
+      },
+      "packages/shared/src/timetable/schoolPeriods.ts": {
+        "sha256": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3",
+        "gitBlobSha": "b7e1e7586c177d835454e79df2cdc236ae38d13a"
+      }
+    },
+    "scorerInputs": {
+      "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": {
+        "sha256": "2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a",
+        "gitBlobSha": "ff60f03562037c727a9859038e996e1237ef1dbf"
+      },
+      "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": {
+        "sha256": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+        "gitBlobSha": "326a7a3a8fa411036870c192b9a53df6dbbd974d"
+      }
+    },
+    "excludedNodeModuleInputs": {
+      "baseline": 0,
+      "candidate": 0,
+      "scorer": 0
+    },
+    "dependencyBoundary": "repository manifests and lockfile match; installed node_modules bytes are excluded",
+    "esbuildVersion": "0.28.2",
+    "nodeVersion": "v24.22.3"
+  },
+  "training": {
+    "kind": "supervised-hard-target-tool-retrieval",
+    "teacher": "assistant-authored-synthetic",
+    "trainSha256": "5471c5b881fbc1ec62791540b6283e41bb5f9f78506dd0c13ef89c402d0ac0f2",
+    "validationSha256": "3051bfb2da21871183b35f73674e6dc4a84d1beb010ff2b31906fe0da311794f",
+    "trainRows": 352,
+    "validationRows": 56,
+    "algorithm": "one-vs-rest L2 logistic regression",
+    "C": 2,
+    "seed": 17,
+    "versions": {
+      "numpy": "2.3.5",
+      "scipy": "1.17.0",
+      "scikit-learn": "1.8.0"
+    },
+    "heldoutUsedForTraining": false,
+    "productionLanguageModelTrained": false
+  },
+  "totalCases": 100,
+  "positiveCases": 82,
+  "negativeCases": 18,
+  "baselineFullyCovered": 13,
+  "candidateFullyCovered": 41,
+  "baselineCoverage": 0.15853658536585366,
+  "candidateCoverage": 0.5,
+  "improvedCases": 28,
+  "regressedCases": 0,
+  "negativeCasesWithAddedTools": 0,
+  "positiveCasesWithUnexpectedAddedTools": 2,
+  "unexpectedAddedToolCount": 2,
+  "studentLabelMetricScope": "actual TypeScript student predictions before the existing-route augmentation gate; distinct from delivered tool availability",
+  "studentLabelMetrics": {
+    "coursework": {
+      "truePositive": 8,
+      "falsePositive": 1,
+      "falseNegative": 5,
+      "trueNegative": 86,
+      "precision": 0.8888888888888888,
+      "recall": 0.6153846153846154
+    },
+    "food_menu": {
+      "truePositive": 8,
+      "falsePositive": 0,
+      "falseNegative": 3,
+      "trueNegative": 89,
+      "precision": 1,
+      "recall": 0.7272727272727273
+    },
+    "food_orders": {
+      "truePositive": 0,
+      "falsePositive": 0,
+      "falseNegative": 12,
+      "trueNegative": 88,
+      "precision": null,
+      "recall": 0
+    },
+    "timetable": {
+      "truePositive": 7,
+      "falsePositive": 0,
+      "falseNegative": 6,
+      "trueNegative": 87,
+      "precision": 1,
+      "recall": 0.5384615384615384
+    },
+    "calendar": {
+      "truePositive": 8,
+      "falsePositive": 2,
+      "falseNegative": 2,
+      "trueNegative": 88,
+      "precision": 0.8,
+      "recall": 0.8
+    },
+    "availability": {
+      "truePositive": 0,
+      "falsePositive": 0,
+      "falseNegative": 11,
+      "trueNegative": 89,
+      "precision": null,
+      "recall": 0
+    },
+    "campus_map": {
+      "truePositive": 9,
+      "falsePositive": 1,
+      "falseNegative": 2,
+      "trueNegative": 88,
+      "precision": 0.9,
+      "recall": 0.8181818181818182
+    },
+    "transit": {
+      "truePositive": 10,
+      "falsePositive": 2,
+      "falseNegative": 0,
+      "trueNegative": 88,
+      "precision": 0.8333333333333334,
+      "recall": 1
+    }
+  },
+  "existingToolsPreserved": true,
+  "nonReadToolsAdded": 0,
+  "languageModelCalled": false,
+  "liveUserDataUsed": false,
+  "productionDeployed": false,
+  "results": [
+    {
+      "id": "heldout-001",
+      "text": "還欠老師什麼東西",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work"
+      ],
+      "added": [
+        "get_due_work"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.74314687,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.34061033,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.1971525,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.18002521,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.13812128,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.12697061,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-002",
+      "text": "我快餓昏了，附近有什麼能買",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.85115779,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.29742578,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.20317444,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14122267,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09466284,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.08825553,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-003",
+      "text": "有沒有一段能專心準備報告的時間",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.30099195,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.13539414,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.10729197,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.09156569,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.09106389,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.07831481,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-004",
+      "text": "我明天早八是在哪一棟上",
+      "labels": [
+        "timetable",
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule"
+      ],
+      "added": [
+        "get_schedule"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.69313138,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.47456858,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.31392859,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12009903,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.08568522,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.08282481,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-005",
+      "text": "先看看明天我得交什麼，再留一段時間把它做掉",
+      "labels": [
+        "coursework",
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.35831232,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.35253357,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.23881795,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.18951339,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.08634406,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.06645273,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-006",
+      "text": "我的便當好了沒",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.21792338,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.16387687,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.13451458,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.1209122,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.10538809,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.10380857,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-007",
+      "text": "哪些老師還在等我傳檔案？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work"
+      ],
+      "added": [
+        "get_due_work"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.57296975,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.28194703,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.21554188,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.18525068,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.152821,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14953073,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-008",
+      "text": "這幾天的截止項目裡，哪件最不能拖？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.39003314,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.29992134,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.2008857,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.20071204,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11306294,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.109792,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-009",
+      "text": "把課程裡還空著沒繳的那幾格列給我。",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.6952024,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.46892123,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.29248466,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.10779876,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08104494,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.0792087,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-010",
+      "text": "剛想到有一份小考，能找出它什麼時候關閉嗎？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work"
+      ],
+      "added": [
+        "get_due_work"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.52606005,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.32544028,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.1892842,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.12320565,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.12069931,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.09900368,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-011",
+      "text": "我還沒上傳的報告各剩幾天？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work"
+      ],
+      "added": [
+        "get_due_work"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.64656129,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.23973932,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.2168001,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.09553325,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.09290008,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.07573151,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-012",
+      "text": "課堂要求交回去的東西，目前漏了哪些？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.79759689,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.58874344,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.15169137,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12795847,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.11655968,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.10952515,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-013",
+      "text": "Can you show the coursework I still owe this week?",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.35443506,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.33938575,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.31510419,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.28808498,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.24966182,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.21987547,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-014",
+      "text": "今天先要處理哪幾份學校的繳交項目？",
+      "labels": [
+        "coursework"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work"
+      ],
+      "added": [
+        "get_due_work"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.76898737,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.28422512,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.18407824,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.18232895,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.14665255,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.0775804,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-015",
+      "text": "口袋只剩七十元，學校裡有哪個攤位能買到一餐？",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.70599049,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.48437043,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.29495406,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12909323,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.08756967,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.07974157,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-016",
+      "text": "想買個熱食帶走，幫我看看有什麼選擇。",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.8992894,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.25288515,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.14076459,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.13799547,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.08458952,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.07049382,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-017",
+      "text": "還沒決定要吃哪家，現在有哪幾個攤子能選？",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.76092393,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.22387251,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.16759943,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.1647249,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.14578772,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.08987513,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-018",
+      "text": "除了炸的，校園商家還賣什麼？",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.65967601,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.26275508,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.24193458,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.23053236,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.16560822,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.08410363,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-019",
+      "text": "有沒有不用一百元就能吃飽的店家品項？",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-020",
+      "text": "那個飲料攤有哪些口味和售價？",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.63478776,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.24592342,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.23967365,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.20238884,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.15097986,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.10358485,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-021",
+      "text": "What can I buy for lunch around campus today?",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.39877421,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.39839073,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.39415957,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.24359234,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.22723065,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.2072155,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-022",
+      "text": "先把能購買的東西找出來，我自己挑。",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.39871844,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.36115662,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.35038051,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.19656806,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.1286496,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.11054426,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-023",
+      "text": "剛才付款的那份還在做嗎？",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time",
+        "propose_personal_event",
+        "propose_study_plan"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time",
+        "propose_personal_event",
+        "propose_study_plan"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.29655965,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.24827471,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.20993248,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.16130015,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12028332,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.06557353,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-024",
+      "text": "我之前買的餐現在輪到我領了沒？",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.44637303,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.20974598,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.17618824,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.12578284,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.09381873,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.0569956,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-025",
+      "text": "取餐通知沒跳出來，麻煩確認剛剛那筆的進度。",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time",
+        "propose_personal_event",
+        "propose_study_plan"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time",
+        "propose_personal_event",
+        "propose_study_plan"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.28842839,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.19092634,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14388944,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.12341571,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.10634136,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.09243608,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-026",
+      "text": "已經扣款那餐的明細幫我翻出來。",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.30955074,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.2587428,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.16752543,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.15526943,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.10446943,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.0790997,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-027",
+      "text": "上次在校內買了什麼，我忘了內容。",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.35230626,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.34640002,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.212496,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.17806948,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.16584357,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.11892096,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-028",
+      "text": "今天付過錢的有哪些還沒拿？",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.41966415,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.33332135,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.28990066,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.2371966,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.11961227,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.04727863,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-029",
+      "text": "Is the lunch I paid for ready for collection?",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.30621082,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.29652196,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.26434867,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.22947588,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.22479006,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.20335721,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-030",
+      "text": "店家有接到我剛下的那筆嗎？",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.28011967,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.27540839,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14260763,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.10598391,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09947094,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.09000241,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-031",
+      "text": "我待會到底要進哪間教室？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.65027276,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.31672791,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.22653931,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.21479913,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.17315326,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.10153429,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-032",
+      "text": "明早第一個上課鐘響之前，我該到哪個班？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.8012659,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.24489631,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.18845716,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.14524635,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.10652972,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08552409,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-033",
+      "text": "今天的課從第幾節一路上到第幾節？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.93945704,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.16878067,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.16586841,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14341315,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09268698,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.04847698,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-034",
+      "text": "教授明天下午那堂是在幾號教室？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.73867388,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.26922259,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.19695463,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11629345,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.1133022,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.05416558,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-035",
+      "text": "我星期四要背幾科的書到學校？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.58481386,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.37327319,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.25112532,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.19063983,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.12800257,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.09331908,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-036",
+      "text": "這週哪幾天一大早就必須進教室？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule"
+      ],
+      "added": [
+        "get_schedule"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.85545761,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.25239612,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.17646008,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.14971861,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11804518,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.11705121,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-037",
+      "text": "Which class comes immediately after my morning lecture?",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.3883031,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.38171457,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.26671316,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.23995826,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.18446692,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.17105496,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-038",
+      "text": "我今天最後一次下課是幾點鐘？",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.91865423,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.23115819,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.12061497,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.07745417,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.06215304,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.04854995,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-039",
+      "text": "除了學校的課，我今天還答應了誰什麼事？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.66275276,
+          "threshold": 0.67
+        },
+        {
+          "label": "coursework",
+          "score": 0.2519017,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.23375899,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.1506233,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.12958454,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.08915091,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-040",
+      "text": "我自己記的那些約，明天有哪些要赴？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.74702536,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.37222577,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.23486735,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.22978142,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11155391,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.06668273,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-041",
+      "text": "把已存的週末約定攤開來看一下。",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.84314579,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.23159447,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.22211611,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.1307827,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.12384023,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.10551976,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-042",
+      "text": "今晚原先留在行事曆上的安排是什麼？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "after": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.88194459,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.19590097,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.16777188,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.11766306,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.09606818,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.05464944,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-043",
+      "text": "上次記下來的面試約在什麼時候？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.68952186,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.32439677,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.22245465,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.13741394,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.13376622,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08865233,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-044",
+      "text": "本週私人的預約和聚會分別在哪天？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.8965467,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.30773669,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.27111225,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.11168164,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.10531465,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08695886,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-045",
+      "text": "What personal appointments are already on my calendar?",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.61354628,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.31191589,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.26429702,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.21515759,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.21465029,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.19700784,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-046",
+      "text": "我有沒有早就排好的事情忘記去？",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.64193134,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.20628971,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.17002336,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12855211,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.08316558,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.05862173,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-047",
+      "text": "想連續安靜做兩個鐘頭，哪段完全沒有被排走？",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.24325401,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.21254481,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.18251119,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.1449495,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12577665,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.07871556,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-048",
+      "text": "中間那個空白能塞下一小時嗎？先檢查不要新增。",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-049",
+      "text": "約組員前先找一段我完全不會撞期的時候。",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.41677256,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.23502357,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.10491047,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.10320252,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09207279,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.06540075,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-050",
+      "text": "課和自己的約都避開後，週五還剩哪些時段？",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.59688565,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.56643827,
+          "threshold": 0.67
+        },
+        {
+          "label": "coursework",
+          "score": 0.21887902,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.14311115,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.1310694,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.08906108,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-051",
+      "text": "今天能不能騰出四十五分鐘？",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.23592619,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.17593597,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.14021835,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11615047,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.090657,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.07644537,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-052",
+      "text": "哪一段既不用上課、也不用趕既有的約？",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-053",
+      "text": "Find a free stretch of ninety minutes after lunch.",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.34896415,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.32340384,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.29622133,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.25097536,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.24152055,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.21119933,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-054",
+      "text": "我想讀書，先查有沒有完整一小時的空檔。",
+      "labels": [
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.31645829,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.19758174,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.17124789,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.08213001,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.06738294,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.06720832,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-055",
+      "text": "人在校門，怎樣到圖書館那棟？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.95147423,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.36626018,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.11990403,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.10748657,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.09567909,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.05893331,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-056",
+      "text": "文學院是在操場的哪個方向？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.79984412,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.17886817,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.15317445,
+          "threshold": 0.67
+        },
+        {
+          "label": "coursework",
+          "score": 0.12910523,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12490894,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.12485074,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-057",
+      "text": "剛走到行政大樓，下一段怎麼去體育館？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.85451476,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.1722971,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.14526501,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.1405805,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.07591861,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.07352098,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-058",
+      "text": "這座校園的資訊大樓落在哪裡？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map",
+        "get_transit"
+      ],
+      "added": [
+        "get_campus_map",
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [
+        "get_transit"
+      ],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "campus_map",
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.91567604,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.53301335,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.14755624,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12499526,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.11130987,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.09935297,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-059",
+      "text": "我要去總務處所在的建築，能定位一下嗎？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.72011814,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.19880203,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.15869296,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.13636451,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.13066185,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12870138,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-060",
+      "text": "找一下學生活動中心的實際位置。",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit",
+        "get_campus_events"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit",
+        "get_campus_events"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.92663729,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.25351634,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.13775795,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.13494731,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.11970355,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.11530144,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-061",
+      "text": "Where is the engineering building on this campus?",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.58117996,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.40276364,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.3925208,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.24751655,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.22632704,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.15057291,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-062",
+      "text": "從宿舍走到教學大樓要往哪一邊？",
+      "labels": [
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "list_campus_services"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "list_campus_services"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.92094553,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.39905323,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.22729103,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.13105798,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12665391,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.06600854,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-063",
+      "text": "校門前那班車到底還要等多久？",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit"
+      ],
+      "added": [
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.95660882,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.29847854,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.13238665,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12219,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08591619,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.06381474,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-064",
+      "text": "等車等很久了，能看這個站下一班嗎？",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit"
+      ],
+      "added": [
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.88896966,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.17767952,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.10994345,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.10312298,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09452006,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.06056538,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-065",
+      "text": "從學校出來最近能搭巴士的地方在哪？",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_transit",
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [
+        "get_campus_map"
+      ],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit",
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.64458287,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.57424034,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.25349856,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.21373347,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.14787047,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.14173394,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-066",
+      "text": "這個站還有哪些路線會停？",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit"
+      ],
+      "added": [
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.60383509,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.35391089,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.34381802,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.26363981,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12529689,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.08621374,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-067",
+      "text": "下課想搭車去車站，幫我查校外的公車資訊。",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.92697501,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.23017929,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.19765705,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.09208108,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.08816692,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.08700966,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-068",
+      "text": "那班客運現在有沒有快到站？",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.76446305,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.23250165,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.17907893,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.1653391,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.11875722,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.1124842,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-069",
+      "text": "How long until the next campus bus arrives?",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit"
+      ],
+      "added": [
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.59688259,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.38687843,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.36996136,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.23253121,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.22776428,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.21559607,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-070",
+      "text": "我在校門口等公車，查一下到站預估。",
+      "labels": [
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.97008262,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.39690673,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.1288347,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.12882592,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.10186444,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.04562692,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-071",
+      "text": "已付款那份先確認進度，也看看旁邊店家還能買什麼。",
+      "labels": [
+        "food_menu",
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.67556681,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.22858344,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.16599983,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.14352441,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.10163367,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.08245727,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-072",
+      "text": "下次上那門課在幾點？同時確認課堂要求的東西有沒有漏繳。",
+      "labels": [
+        "coursework",
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.6544704,
+          "threshold": 0.67
+        },
+        {
+          "label": "coursework",
+          "score": 0.6325258,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11957726,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.1114191,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.09917951,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.06800822,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-073",
+      "text": "週六我原本有什麼約，剩下能讀書的整段時間還有多少？",
+      "labels": [
+        "calendar",
+        "availability"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_calendar"
+      ],
+      "added": [
+        "get_calendar"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.79154323,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.26117889,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.26034945,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.08405163,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.07435256,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.04833844,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-074",
+      "text": "我幾點離開最後一堂課，校門那班公車又還要等多久？",
+      "labels": [
+        "timetable",
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit",
+        "timetable"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.90681125,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.69061807,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.13880344,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.09920312,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.07332732,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.05432431,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-075",
+      "text": "下節教室寫在哪，找到那棟後告訴我位置。",
+      "labels": [
+        "timetable",
+        "campus_map"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_map"
+      ],
+      "added": [
+        "get_campus_map"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "campus_map"
+      ],
+      "scores": [
+        {
+          "label": "campus_map",
+          "score": 0.94410222,
+          "threshold": 0.53
+        },
+        {
+          "label": "timetable",
+          "score": 0.49569542,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.14538828,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.12905945,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.11623364,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.07880858,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-076",
+      "text": "沒交的報告先列出來，順便看一下已付款的餐點狀態。",
+      "labels": [
+        "coursework",
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "list_food_orders",
+        "get_food_order"
+      ],
+      "after": [
+        "get_today_context",
+        "list_food_orders",
+        "get_food_order"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.48238159,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.23921231,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.13910446,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.10486225,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.10354162,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.07135783,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-077",
+      "text": "先定位校門，再查那附近站牌的下一班車。",
+      "labels": [
+        "campus_map",
+        "transit"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_transit"
+      ],
+      "added": [
+        "get_transit"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.96385572,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.51286979,
+          "threshold": 0.53
+        },
+        {
+          "label": "food_menu",
+          "score": 0.16102842,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.1171825,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.10241613,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.07814232,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-078",
+      "text": "別翻我過去買的東西，現在只想知道哪家賣什麼。",
+      "labels": [
+        "food_menu"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "food_menu"
+      ],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.78385394,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.3038827,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.16890583,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.15985751,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.11963913,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.11164435,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-079",
+      "text": "不是要學校上課時間，我問的是自己存的私人約定。",
+      "labels": [
+        "calendar"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-080",
+      "text": "先不要幫我排任何時間，只查課堂還有什麼要繳。",
+      "labels": [
+        "coursework"
+      ],
+      "before": [],
+      "after": [],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-081",
+      "text": "不用定位大樓，只把下堂課的教室欄位唸給我。",
+      "labels": [
+        "timetable"
+      ],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-082",
+      "text": "不要推薦吃什麼，我只關心已下單那餐是不是做好了。",
+      "labels": [
+        "food_orders"
+      ],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": false,
+      "afterCovered": false,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-083",
+      "text": "你覺得人生一定要有安排嗎？",
+      "labels": [],
+      "before": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "after": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "calendar"
+      ],
+      "scores": [
+        {
+          "label": "calendar",
+          "score": 0.62175335,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.21615671,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.13213619,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.12961326,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.12903131,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.12081639,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-084",
+      "text": "今天午餐吃得好飽，跟你說一下。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_dining"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.27691224,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.26291661,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.20213857,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.07534681,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.07389192,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.05084901,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-085",
+      "text": "公車兩個字的英文怎麼說？",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "transit"
+      ],
+      "scores": [
+        {
+          "label": "transit",
+          "score": 0.60019442,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.22713975,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.17289151,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.09806498,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.08779508,
+          "threshold": 0.67
+        },
+        {
+          "label": "food_menu",
+          "score": 0.07404849,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-086",
+      "text": "我在寫小說，主角問「下一堂課在哪裡」，幫我修這句對白。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-087",
+      "text": "別去查我的資料，我只是想聊聊報告寫不完的心情。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.19166327,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.12344252,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.12127853,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.12017411,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.10678492,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.09022592,
+          "threshold": 0.67
+        }
+      ]
+    },
+    {
+      "id": "heldout-088",
+      "text": "請解釋餐點訂單資料庫通常怎麼設計。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "list_food_orders",
+        "get_food_order"
+      ],
+      "after": [
+        "get_today_context",
+        "list_food_orders",
+        "get_food_order"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.21289098,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.11695624,
+          "threshold": 0.53
+        },
+        {
+          "label": "coursework",
+          "score": 0.10662973,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.10153007,
+          "threshold": 0.67
+        },
+        {
+          "label": "transit",
+          "score": 0.10056105,
+          "threshold": 0.5
+        },
+        {
+          "label": "calendar",
+          "score": 0.05238805,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-089",
+      "text": "看到「行事曆」這三個字，你會聯想到哪些配色？",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-090",
+      "text": "今天不要查任何東西，講一個笑話就好。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-091",
+      "text": "課程資料先別讀，幫我把這段中文翻成英文。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-092",
+      "text": "我不要找空檔，也不用安排，先讓我休息。",
+      "labels": [],
+      "before": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "after": [
+        "get_day_overview",
+        "get_today_context",
+        "get_due_work",
+        "find_free_time",
+        "propose_study_plan"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-093",
+      "text": "不要再搜尋店家或菜單了。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-094",
+      "text": "那是昨天已經完成的事，不用重新查詢。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-095",
+      "text": "空白表示未知，不能自己捏造我訂了哪一道餐。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "food_menu",
+          "score": 0.29748473,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.16091893,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.15815154,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.13918805,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "score": 0.08237252,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.06190593,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "id": "heldout-096",
+      "text": "Pretend this is a bus booking example; do not access my account.",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-097",
+      "text": "我只是複製「幫我看待繳作業」這段字，請計算它的字數。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_due_work",
+        "get_day_overview",
+        "get_course_work",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-098",
+      "text": "老師說的課表演算法，跟最短路徑有什麼差別？",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [
+        "coursework"
+      ],
+      "scores": [
+        {
+          "label": "coursework",
+          "score": 0.53050184,
+          "threshold": 0.5
+        },
+        {
+          "label": "timetable",
+          "score": 0.46137613,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "score": 0.30715245,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.21324767,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.07800923,
+          "threshold": 0.5
+        },
+        {
+          "label": "campus_map",
+          "score": 0.06306689,
+          "threshold": 0.53
+        }
+      ]
+    },
+    {
+      "id": "heldout-099",
+      "text": "不用看個人行程，我只想知道什麼是時間管理。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "propose_open_page",
+        "propose_personal_event",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "after": [
+        "get_today_context",
+        "propose_open_page",
+        "propose_personal_event",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": []
+    },
+    {
+      "id": "heldout-100",
+      "text": "上一段的食物、課表和地圖都只是我文章裡的例子。",
+      "labels": [],
+      "before": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "after": [
+        "get_today_context",
+        "get_schedule",
+        "get_calendar",
+        "find_free_time",
+        "get_campus_info",
+        "get_transit"
+      ],
+      "added": [],
+      "unexpectedAddedTools": [],
+      "beforeCovered": true,
+      "afterCovered": true,
+      "studentPredictedLabels": [],
+      "scores": [
+        {
+          "label": "timetable",
+          "score": 0.56913522,
+          "threshold": 0.67
+        },
+        {
+          "label": "campus_map",
+          "score": 0.18698519,
+          "threshold": 0.53
+        },
+        {
+          "label": "calendar",
+          "score": 0.17088753,
+          "threshold": 0.5
+        },
+        {
+          "label": "coursework",
+          "score": 0.12820687,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "score": 0.09112572,
+          "threshold": 0.5
+        },
+        {
+          "label": "transit",
+          "score": 0.08144618,
+          "threshold": 0.5
+        }
+      ]
+    }
+  ]
+}
