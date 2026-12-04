@@ -548,6 +548,40 @@ describe('independent TronClass binding', () => {
     });
   });
 
+  it('distinguishes an expired replacement from a stale device revision', async () => {
+    const { service, db, login, clock } = setup();
+    const deviceB = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    const original = await service.connect(OWNER, input());
+    const replacement = await deviceB.connect(OWNER, input(original.revision));
+    clock.value += TRONCLASS_BINDING_TTL_MS;
+    await expect(service.requireBinding(OWNER, original.revision!)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    await expect(service.requireBinding(OWNER, replacement.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: replacement.revision });
+  });
+
+  it('invalidates a stale source revision after another device disconnects without exposing another owner', async () => {
+    const { service, db, login, clock } = setup();
+    const deviceB = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    const original = await service.connect(OWNER, input());
+    const disconnected = await deviceB.disconnect(OWNER, original.revision);
+    await expect(service.requireBinding(OWNER, original.revision!)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    await expect(service.requireBinding(OWNER, disconnected.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    await expect(service.requireBinding('firebase:unbound-device', original.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    expect(await service.getStatus(OWNER)).toEqual(disconnected);
+  });
+
   it('requires reconnection for a legacy cookie jar while preserving its revision', async () => {
     const { service, docs } = setup();
     const connected = await service.connect(OWNER, input());
