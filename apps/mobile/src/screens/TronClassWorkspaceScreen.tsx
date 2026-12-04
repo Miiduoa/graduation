@@ -72,8 +72,7 @@ const homeworkLabels: Record<TronClassHomeworkState, string> = {
   pending: '待繳交', overdue: '已過截止・未繳交', unknown: '狀態待確認', submitted: '已繳交',
 };
 function isCourseAccessFailure(error: unknown): boolean {
-  return error instanceof NuniError && ([401, 403].includes(error.status) ||
-    ['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'].includes(error.code));
+  return error instanceof NuniError && error.code === 'TRONCLASS_COURSE_NOT_FOUND';
 }
 
 export function TronClassWorkspaceScreen() {
@@ -316,7 +315,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setConnection(value);
     setStatusKnown(true);
     setAwaitingBindingConsent(false);
-    if (value.connected) bindingConsent.accept(owner, value.revision);
+    if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
     setAccount(value.account || '');
     setReconnecting(!value.connected);
   }
@@ -349,12 +348,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       setQuery('');
       setHomeworkFilter('all');
       setTab('homework');
+      setSelected(null);
+      setSnapshot(null);
     }
     setCourseId(target);
-    setSelected(null);
     setCourseLoading(true);
     setError('');
-    setSnapshot(null);
     const matches = () => current() && courseRequest.current === run &&
       latestConnection.current?.revision === expectedRevision;
     try {
@@ -380,7 +379,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   }
   function lost(failure: unknown) {
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
-      bindingConsent.changed(owner, latestConnection.current?.revision ?? null);
+      bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -421,7 +420,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const value = await client.status();
       if (!current()) return;
-      if (value.connected && !bindingConsent.permits(owner, value.revision)) {
+      if (value.connected && !bindingConsent.permits(owner, value.revision, value.account)) {
         setConnection(value);
         latestConnection.current = value;
         setAccount(value.account ?? '');
@@ -558,7 +557,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const value = await client.disconnect(connection.revision);
       if (current()) {
-        bindingConsent.accept(owner, value.revision);
+        bindingConsent.accept(owner, value.revision, value.account);
         acceptConnection(value);
       }
     } catch (failure) {
