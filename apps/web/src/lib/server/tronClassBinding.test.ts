@@ -162,6 +162,46 @@ describe('independent TronClass binding', () => {
     await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
   });
 
+  it('rejects publication when the current revision no longer has usable encrypted credentials', async () => {
+    const { service, docs, db, login, clock } = setup();
+    const linked = await service.connect(OWNER, input());
+    const session = await service.requireBinding(OWNER, linked.revision!);
+    const row = docs.get(bindingPath())!;
+    const rotated = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: `${SECRET}-rotated` });
+    await expect(rotated.assertCurrent(OWNER, session.revision, session.userId))
+      .rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    const corrupt = { ...row, sealedCookies: 'v2.invalid.invalid.invalid' };
+    docs.set(bindingPath(), corrupt);
+    await expect(service.assertCurrent(OWNER, session.revision, session.userId))
+      .rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    expect(docs.get(bindingPath())).toEqual(corrupt);
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: linked.revision });
+  });
+
+  it('does not return a successful connection if the verified user changes before the final read', async () => {
+    const { db, docs, login, clock } = setup();
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath()) {
+            const row = docs.get(path);
+            if (row?.state === 'connected') docs.set(path, { ...row, userId: 999 });
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.connect(OWNER, input()))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(docs.get(bindingPath())).toMatchObject({ userId: 999 });
+  });
+
   it('replaces the cookie payload with a tombstone when disconnected', async () => {
     const { service, docs } = setup();
     const status = await service.connect(OWNER, input());
