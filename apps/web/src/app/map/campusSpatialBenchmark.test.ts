@@ -385,3 +385,62 @@ describe('campus spatial benchmark evidence gate', () => {
     expect(result.reviewableTasks).toEqual([]);
   });
 });
+
+describe('timetable-to-room benchmark', () => {
+  function roomFixture(id: string): CampusSpatialBenchmarkRow[] {
+    return fixture(id).map((row) => ({
+      ...row, task: 'timetable-to-room', groundTruthLevel: 'room',
+      destinationLevel: 'room', roomCorrect: true,
+    }));
+  }
+
+  it('does not mistake building-only results for room-level success', () => {
+    const rows = ['room-1', 'room-2', 'room-3'].flatMap(roomFixture);
+    for (const row of rows) {
+      row.destinationLevel = 'building';
+      row.roomCorrect = null;
+    }
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('room task requires room-level ground truth');
+    expect(result.completeTrials).toBe(0);
+    expect(result.reviewableTasks).toEqual([]);
+  });
+
+  it('keeps verified room failures in the comparison', () => {
+    const rows = ['room-1', 'room-2', 'room-3'].flatMap(roomFixture);
+    for (const row of rows) {
+      if (row.product === 'unitable') {
+        row.destinationLevel = 'building';
+        row.roomCorrect = false;
+        row.outcome = 'incorrect';
+      }
+    }
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(true);
+    expect(result.completeTrials).toBe(3);
+    expect(result.reviewableTasks).toEqual(['timetable-to-room']);
+  });
+
+  it.each([
+    { groundTruthLevel: 'building', destinationLevel: 'building', roomCorrect: false, outcome: 'incorrect' },
+    { destinationLevel: 'building', roomCorrect: null, outcome: 'incorrect' },
+    { destinationLevel: 'room', roomCorrect: true, outcome: 'incorrect' },
+  ])('rejects unsupported or contradictory room outcomes (%j)', (overrides) => {
+    const rows = roomFixture('room-invalid');
+    Object.assign(rows[0], overrides);
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('room task requires room-level ground truth');
+    expect(result.completeTrials).toBe(0);
+  });
+
+  it('records unverified rooms without counting them as complete observations', () => {
+    const rows = roomFixture('room-unknown');
+    rows[0] = { ...rows[0], outcome: 'unverified', destinationLevel: 'building', roomCorrect: null };
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(true);
+    expect(result.completeTrials).toBe(0);
+    expect(result.reviewableTasks).toEqual([]);
+  });
+});
