@@ -40,7 +40,7 @@ def validate_sources():
     changed = [item['path'] for item in evidence['files']
                if hashlib.sha256((ROOT / item['path']).read_bytes()).hexdigest() != item['sha256']]
     assert not changed, f'Fixture must be rebuilt after source changes: {changed}'
-    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'TodayUnreadNotifications.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
+    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'SchoolSelector.tsx', 'TodayUnreadNotifications.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
         assert any(item['path'].endswith('/' + product) for item in evidence['files']), f'Missing actual product input: {product}'
     return evidence
 
@@ -49,7 +49,7 @@ async def geometry(page, report, stage):
     measurements = await page.locator('[data-product="first-value"]').evaluate('''root => {
       const rect = root.getBoundingClientRect();
       const visible = node => {const r=node.getBoundingClientRect();return r.width>0&&r.height>0;};
-      const targets = [...root.querySelectorAll('a,button')].filter(visible).map(node => {
+      const targets = [...root.querySelectorAll('a,button,input:not([type="hidden"]),select')].filter(visible).map(node => {
         const r=node.getBoundingClientRect();
         return {name:node.getAttribute('aria-label')||node.textContent.trim(),height:r.height,width:r.width};
       });
@@ -145,6 +145,7 @@ async def scenario(page, name):
 
 
 async def check_journey(page, config, report):
+    home_url = page.url
     product = page.locator('[data-product="first-value"]')
     welcome = product.get_by_role('heading', name='建立第一份課表', exact=True)
     starter = product.get_by_role('link', name='匯入我的課表', exact=True)
@@ -164,17 +165,21 @@ async def check_journey(page, config, report):
     await starter.focus()
     keyboard_targets = [
         product.get_by_role('link', name='手動建立課表', exact=True),
-        product.get_by_role('link', name='加入 nuni 課程', exact=True),
-        product.get_by_role('link', name='查看行事曆', exact=True),
+        product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
+        product.get_by_role('button', name='搜尋', exact=True),
         product.get_by_role('link', name=re.compile(r'^找教室\s*校園地圖$')),
         product.get_by_role('link', name=re.compile(r'^查公車\s*路線與到站時間$')),
         product.get_by_role('link', name=re.compile(r'^找餐廳\s*菜單與營業資訊$')),
         product.get_by_role('link', name=re.compile(r'^查館藏\s*借閱與續借入口$')),
+        product.get_by_role('link', name='加入 nuni 課程', exact=True),
+        product.get_by_role('link', name='查看行事曆', exact=True),
     ]
     for target in keyboard_targets:
         await page.keyboard.press('Tab')
         await expect(target).to_be_focused()
-        handle = await target.element_handle()
+        # The service search draws its focus ring around the icon and input together.
+        indicator = target.locator('xpath=ancestor::label[1]') if await target.get_attribute('type') == 'search' else target
+        handle = await indicator.element_handle()
         try:
             await expect(target).to_be_in_viewport(ratio=1)
             # Wait for native smooth scrolling, without moving the target in JS.
@@ -184,10 +189,10 @@ async def check_journey(page, config, report):
               return r.left>=ring && r.top>=ring && r.right+ring<=innerWidth && r.bottom+ring<=innerHeight;
             }''', arg=handle, timeout=5000)
         finally:
-            focus = await target.evaluate('''node => {
+            focus = await indicator.evaluate('''node => {
               const r=node.getBoundingClientRect(); const s=getComputedStyle(node);
               const ring=parseFloat(s.outlineWidth)+Math.max(0,parseFloat(s.outlineOffset));
-              return {name:node.textContent.trim(),style:s.outlineStyle,width:parseFloat(s.outlineWidth),
+              return {name:node.textContent.trim() || node.querySelector('input')?.getAttribute('aria-label'),style:s.outlineStyle,width:parseFloat(s.outlineWidth),
                 offset:s.outlineOffset,scrollMargin:s.scrollMargin,scrollY,
                 ring,left:r.left,top:r.top,right:r.right,bottom:r.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight};
             }''')
@@ -224,8 +229,8 @@ async def check_journey(page, config, report):
     await scenario(page, '作業讀取中')
     await expect(welcome).to_have_count(0)
     await expect(product.get_by_role('status').filter(has_text='正在確認作業與期限…')).to_be_visible()
-    await expect(product.get_by_text('目前沒有今日或即將到期的作業。', exact=True)).to_have_count(0)
-    await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_have_count(0)
+    await expect(product.get_by_text('目前已讀取的課程中，沒有今日或即將到期的作業。', exact=True)).to_have_count(0)
+    await expect(product.get_by_text('目前已讀取的課表與課程中，沒有今天的排課或待交作業。', exact=True)).to_have_count(0)
     await expect(draft).to_have_value('合成草稿：等等再整理明天的安排。')
     await geometry(page, report, 'partial-course-read')
     report['checks'].append('Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted')
@@ -259,7 +264,8 @@ async def check_journey(page, config, report):
 
     await scenario(page, '週末已有課表')
     await expect(welcome).to_have_count(0)
-    await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_be_visible()
+    await expect(product.get_by_text('目前已讀取的課表與課程中，沒有今天的排課或待交作業。', exact=True)).to_be_visible()
+    await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_have_count(0)
     await expect(product.get_by_role('link', name='看這週', exact=True)).to_have_attribute('href', '/timetable?campus=ntu')
     await expect(starter).to_have_count(0)
     await shortcuts(page, 'ntu', report)
@@ -269,7 +275,7 @@ async def check_journey(page, config, report):
     await scenario(page, '課表讀取中')
     await expect(welcome).to_have_count(0)
     await expect(product.get_by_role('status').filter(has_text='正在確認今天的課表…')).to_be_visible()
-    await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_have_count(0)
+    await expect(product.get_by_text('目前已讀取的課表與課程中，沒有今天的排課或待交作業。', exact=True)).to_have_count(0)
     await geometry(page, report, 'loading-timetable')
 
     await scenario(page, '課表讀取失敗')
@@ -283,7 +289,7 @@ async def check_journey(page, config, report):
     await scenario(page, '作業讀取失敗')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('today-work').get_by_role('alert')).to_have_text('合成作業來源暫時讀不到，請重試。')
-    await expect(product.get_by_text('目前沒有今日或即將到期的作業。', exact=True)).to_have_count(0)
+    await expect(product.get_by_text('目前已讀取的課程中，沒有今日或即將到期的作業。', exact=True)).to_have_count(0)
     await geometry(page, report, 'coursework-error')
     await page.get_by_test_id('today-work').get_by_role('button', name='再試一次', exact=True).click()
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
@@ -330,13 +336,40 @@ async def check_journey(page, config, report):
     report['checks'].append('Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear')
 
     await scenario(page, '未選校園')
-    await expect(product.get_by_role('heading', name='選擇課表所屬校園', exact=True)).to_be_visible()
-    await expect(product.get_by_role('link', name='選校園、整理課表', exact=True)).to_have_attribute('href', '/timetable?campus=all')
+    picker = product.get_by_role('region', name='選擇課表所屬校園', exact=True)
+    await expect(picker.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
     await expect(product.get_by_role('link', name='登入查看作業與通知')).to_have_count(0)
     await shortcuts(page, 'all', report)
     await geometry(page, report, 'all-campuses')
 
-    await scenario(page, '切換臺大')
+    school_search = picker.get_by_role('searchbox', name='搜尋校園', exact=True)
+    await school_search.fill('NCHU')
+    result = picker.get_by_role('button', name=re.compile('合成校園 NCHU'))
+    await school_search.press('ArrowDown')
+    await expect(result).to_be_focused()
+    await geometry(page, report, 'school-search-results')
+    await result.press('Enter')
+    assert urlparse(page.url).path == '/', page.url
+    await expect(starter).to_be_focused()
+    await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
+    await expect(product.get_by_role('link', name='手動建立課表', exact=True)).to_have_attribute('href', '/timetable?campus=nchu')
+    await shortcuts(page, 'nchu', report)
+    await expect(page.get_by_test_id('today-notifications')).to_contain_text('beta 的 nchu 合成通知')
+    report['checks'].append('Selecting a school with the keyboard updates both timetable and public service links on the home page')
+
+    service_search = product.get_by_role('searchbox', name='搜尋校園服務', exact=True)
+    await service_search.press('Enter')
+    assert urlparse(page.url).path == '/', page.url
+    await service_search.fill('失物招領')
+    await service_search.press('Enter')
+    await page.wait_for_url('**/search?**')
+    assert parse_qs(urlparse(page.url).query) == {
+        'q': ['失物招領'], 'school': ['NCHU'], 'schoolId': ['nchu'], 'campus': ['nchu'],
+    }, page.url
+    report['checks'].append('Service search opens the directory with the entered text and the newly selected campus')
+
+    # Start the separate guest journey on a fresh home document after following the search form.
+    await page.goto(home_url, wait_until='networkidle')
     await scenario(page, '訪客')
     await expect(starter).to_have_count(1)
     login = product.get_by_role('link', name='登入查看作業與通知', exact=True)
@@ -362,6 +395,72 @@ async def check_journey(page, config, report):
     assert state['navigations'][-1] == href, state
     assert not state['requests'], state
     report['checks'].append('Keyboard activation follows the rendered campus-scoped href without external data requests')
+    await check_coursework_hierarchy(page, home_url, config, report)
+
+
+async def check_coursework_hierarchy(page, home_url, config, report):
+    # Exercise the documented single task entry -> coursework -> notifications
+    # order in the real layout. The synthetic input checks child continuity,
+    # not actual assistant behaviour.
+    await page.goto(home_url, wait_until='networkidle')
+    draft = page.get_by_label('合成助理草稿（僅驗證同範圍更新）', exact=True)
+    await expect(draft).to_have_count(1)
+    await draft.fill('確認首頁順序後繼續這份草稿')
+    original_draft = await draft.element_handle()
+    try:
+        for selected, title in (
+            ('class', 'alpha 的 ntu 合成課程'),
+            ('coursework', 'alpha 的 ntu 合成作業'),
+        ):
+            # Each previous screenshot intentionally focuses the heading.
+            # Restore draft focus before triggering the next data-only update.
+            await draft.focus()
+            await page.evaluate('(selected) => window.__firstValueQA.selectScenario(selected)', selected)
+            next_action = page.get_by_test_id('next-action')
+            await expect(next_action).to_have_count(1)
+            await expect(next_action).to_be_visible()
+            await expect(next_action).to_contain_text(title)
+            await expect(draft).to_have_value('確認首頁順序後繼續這份草稿')
+            await expect(draft).to_be_focused()
+            assert await original_draft.evaluate(
+                'node => node.isConnected && node === document.querySelector("#fixture-assistant-draft")'
+            ), 'Changing the day content replaced the assistant draft node'
+            measurements = await page.locator('[data-product="first-value"]').evaluate("""root => {
+              const planner=root.querySelector('[data-testid="today-unified-flow"]');
+              const next=root.querySelector('[data-testid="next-action"]');
+              const assistant=root.querySelector('[data-testid="today-workspace-entry"]');
+              const notices=root.querySelector('[data-testid="today-notifications"]');
+              const rect=node => {const r=node.getBoundingClientRect();
+                return {top:r.top+scrollY,bottom:r.bottom+scrollY,left:r.left,right:r.right};};
+              return {planner:rect(planner),nextAction:rect(next),assistant:rect(assistant),notices:rect(notices),
+                plannerFollowsEntry:!!(assistant.compareDocumentPosition(planner)&Node.DOCUMENT_POSITION_FOLLOWING),
+                noticesFollowPlanner:!!(planner.compareDocumentPosition(notices)&Node.DOCUMENT_POSITION_FOLLOWING),
+                nextInPlanner:planner.contains(next),
+                entryCount:root.querySelectorAll('[data-testid="today-workspace-entry"]').length};
+            }""")
+            assert measurements['entryCount'] == 1 and measurements['nextInPlanner'], measurements
+            assert measurements['plannerFollowsEntry'] and measurements['noticesFollowPlanner'], measurements
+            assert measurements['assistant']['bottom'] <= measurements['planner']['top'], measurements
+            assert measurements['assistant']['bottom'] <= measurements['nextAction']['top'], measurements
+            assert measurements['planner']['bottom'] <= measurements['notices']['top'], measurements
+            report.setdefault('hierarchy', []).append({'scenario': selected, **measurements})
+            await geometry(page, report, 'hierarchy-' + selected)
+            # Keep screenshots at the top, independently of the earlier input
+            # focus and native scrolling exercised in the journey above.
+            await page.get_by_role('heading', name='今天', exact=True).focus()
+            for suffix, full_page in (('', True), ('-viewport', False)):
+                await page.evaluate('window.scrollTo({top:0,behavior:"instant"})')
+                await capture(page, str(OUTPUT / f"{config['name']}-hierarchy-{selected}{suffix}.png"), full_page=full_page)
+    finally:
+        await original_draft.dispose()
+
+    submit = page.get_by_test_id('next-action').get_by_role('link', name='去繳交', exact=True)
+    await submit.focus()
+    await page.keyboard.press('Enter')
+    await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')
+    state = await page.evaluate('window.__firstValueQA.snapshot()')
+    assert state['navigations'][-1] == '/classroom/course/qa-alpha-ntu#assignment-qa-work', state
+    report['checks'].append('Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination')
 
 
 async def capture_failure(page, config, report, error):

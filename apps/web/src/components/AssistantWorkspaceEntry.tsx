@@ -38,6 +38,13 @@ export function AssistantWorkspaceEntry({
   const nuni = useNuniSession();
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
+  const placeholder = !personal
+    ? '例如：圖書館在哪裡？'
+    : workflow.id === 'teacher'
+      ? TEACHING_REVIEW_PLAN_PROMPT
+      : workflow.id === 'student'
+        ? '例如：這週有哪些作業？'
+        : workflow.placeholder;
   const suggestions = personal
     ? workflow.suggestions.slice(0, 3)
     : ['找圖書館', '查公車', '找校園活動'];
@@ -52,13 +59,15 @@ export function AssistantWorkspaceEntry({
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
-          <h2 id={`${id}-title`}>今天想完成什麼？</h2>
+        <h2 id={`${id}-title`}>今天想完成什麼？</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
       <p className={styles.starterDescription}>
         {personal
-          ? workflow.purpose
-          : '先找需要的服務，登入後再接上你的課表與待辦。'}
+          ? workflow.id === 'student'
+            ? '查課表與待辦，或安排接下來的時間。'
+            : workflow.purpose
+          : '查地點、公車或活動，也可以先寫下問題。'}
       </p>
       <form
         className={styles.starterComposer}
@@ -78,13 +87,8 @@ export function AssistantWorkspaceEntry({
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
-          placeholder={
-            personal
-              ? preferredWorkContext === 'teacher'
-                ? TEACHING_REVIEW_PLAN_PROMPT
-                : '例如：這週有哪些作業？幫我安排今晚的準備時間'
-              : '例如：圖書館在哪裡？'
-          }
+          placeholder={placeholder}
+          aria-describedby={`${id}-hint`}
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -100,12 +104,12 @@ export function AssistantWorkspaceEntry({
           }}
         />
         <div className={styles.composerFooter}>
-          <span>
+          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
             {workspace.paused
               ? '正在確認登入與校園…'
               : workspace.hasStarted
-                ? '目前對話與草稿會在這個分頁接續'
-                : '帶入助理後，確認內容再送出'}
+                ? '接續這個分頁的對話與草稿，確認後再送出'
+                : '先帶入助理，確認內容後再送出'}
           </span>
           <button
             type="submit"

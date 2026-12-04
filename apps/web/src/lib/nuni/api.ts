@@ -58,7 +58,9 @@ import {
 } from './assignmentFileRoutes';
 import { assignmentFileSubmitEnabled } from './assignmentFileService';
 import { isSchoolStudentIdLoginEnabled } from '@/lib/server/schoolStudentIdLoginEnabled';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isSchoolLoginOffered } from '@/lib/server/schoolLoginConfig';
+import { isTronClassIntegrationEnabled } from '@/lib/tronClassIntegrationEnabled';
 
 const SIGN_IN_OPTIONS_SCHOOL_ID = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
 
@@ -146,7 +148,12 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     // School capability comes from the local school policy, independently of
     // Google configuration or a waking/unavailable platform providers API.
     if (signInQuery?.schoolOnly) {
-      return jsonResponse({ studentId: studentIdSignInOption(signInQuery.schoolId) });
+      const tronClassWorkspace = isProvidenceSchoolId(signInQuery.schoolId) &&
+        isTronClassIntegrationEnabled();
+      return jsonResponse({
+        studentId: studentIdSignInOption(signInQuery.schoolId),
+        ...(tronClassWorkspace ? { tronClassWorkspace: true } : {}),
+      });
     }
     if (!nuniEnabled() && path !== 'session' && path !== 'logout') {
       // Existing sessions still need verification and revocation when courses are disabled.

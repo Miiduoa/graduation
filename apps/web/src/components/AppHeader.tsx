@@ -221,7 +221,14 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       restoredReturn.current = null;
       return;
     }
-    if (workspace || onOpenAssistant || checking || nuni.pendingLogout || campus.status === 'loading') return;
+    if (
+      workspace ||
+      onOpenAssistant ||
+      checking ||
+      nuni.pendingLogout ||
+      campus.status === 'loading'
+    )
+      return;
     if (restoredReturn.current === currentPage) return;
     restoredReturn.current = currentPage;
     // Resume the visible task after login, without sending a question or starting audio.
@@ -252,6 +259,9 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             <SchoolSelector compact variant="name" />
           ) : null}
         </div>
+        <div className={headerStyles.serviceSearch}>
+          <CampusServiceMenu />
+        </div>
         <div className={headerStyles.account}>
           <button
             ref={quickTrigger}
@@ -259,8 +269,16 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             className={headerStyles.voiceTrigger}
             aria-label="開啟校園助理"
             data-assistant-workspace-trigger={workspace ? true : undefined}
-            aria-controls={workspace ? 'campus-assistant-workspace' : onOpenAssistant ? 'today-voice-entry' : 'campus-assistant-entry'}
-            aria-expanded={workspace ? workspace.open : onOpenAssistant ? assistantExpanded : assistantOpen}
+            aria-controls={
+              workspace
+                ? 'campus-assistant-workspace'
+                : onOpenAssistant
+                  ? 'today-voice-entry'
+                  : 'campus-assistant-entry'
+            }
+            aria-expanded={
+              workspace ? workspace.open : onOpenAssistant ? assistantExpanded : assistantOpen
+            }
             onClick={() => {
               closeNavigationPopovers(header.current);
               if (workspace) {
@@ -274,16 +292,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             <CampusIcon name="social" size={18} />
             <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
           </button>
-          <CampusServiceMenu />
-          <Link
-            href={href('/search')}
-            className={headerStyles.quickSearch}
-            aria-label="搜尋服務與語音輸入"
-            title="搜尋服務與語音輸入"
-          >
-            <CampusIcon name="search" size={17} />
-            <span>搜尋</span>
-          </Link>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
               ref={accountMenu}
@@ -341,9 +349,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                   <Link
                     href="/profile"
                     onClick={(event) => {
-                      if (
-                        isCurrentTabNavigationClick(event, event.currentTarget)
-                      ) {
+                      if (isCurrentTabNavigationClick(event, event.currentTarget)) {
                         if (accountMenu.current) accountMenu.current.open = false;
                       }
                     }}
@@ -357,9 +363,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                   <Link
                     href="/admin"
                     onClick={(event) => {
-                      if (
-                        isCurrentTabNavigationClick(event, event.currentTarget)
-                      ) {
+                      if (isCurrentTabNavigationClick(event, event.currentTarget)) {
                         if (accountMenu.current) accountMenu.current.open = false;
                       }
                     }}
@@ -417,46 +421,40 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </LoginLink>
           ) : null}
         </div>
-        <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
-          <span className={headerStyles.navigationHeading} aria-hidden="true">你的工作空間</span>
-          {PRIMARY_DESTINATIONS.map((destination) => (
-            <Link
-              key={destination.id}
-              href={href(destination.href)}
-              aria-current={activeSection === destination.id ? 'page' : undefined}
-              title={
-                destination.id === 'study'
-                  ? '課務：課表、課程與作業、成績'
-                  : destination.id === 'life'
-                    ? '探索：發現 nuni 的用法與校園服務'
-                    : undefined
-              }
-            >
-              <CampusIcon name={destination.icon} size={17} />
-              <span className={headerStyles.navLabel}>{destination.label}</span>
+        <div className={headerStyles.navigationRail} data-campus-navigation-rail>
+          <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
+            {PRIMARY_DESTINATIONS.map((destination) => (
+              <Link
+                key={destination.id}
+                href={href(destination.href)}
+                aria-current={activeSection === destination.id ? 'page' : undefined}
+                title={
+                  destination.id === 'study'
+                    ? '課務：課表、課程與作業、成績'
+                    : destination.id === 'life'
+                      ? '探索：發現 nuni 的用法與校園服務'
+                      : undefined
+                }
+              >
+                <CampusIcon name={destination.icon} size={17} />
+                <span className={headerStyles.navLabel}>{destination.label}</span>
+              </Link>
+            ))}
+          </nav>
+          <nav className={headerStyles.workspaceTools} aria-label="工作工具">
+            <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
+              <CampusIcon name="map" size={18} />
+              <span>校園生活</span>
             </Link>
-          ))}
-        </nav>
-        <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-          <Link href={href('/ai-assistant')} aria-current={pathname === '/ai-assistant' ? 'page' : undefined}
-            data-assistant-workspace-trigger={workspace ? true : undefined}
-            onClick={(event) => {
-              if (!workspace || !isCurrentTabNavigationClick(event, event.currentTarget)) return;
-              event.preventDefault();
-              workspace.openWorkspace();
-            }}>
-            <CampusIcon name="social" size={18} />
-            <span>助理工作區</span>
-          </Link>
-          <Link href={href('/life')}>
-            <CampusIcon name="map" size={18} />
-            <span>校園生活</span>
-          </Link>
-          <Link href={href('/search')}>
-            <CampusIcon name="search" size={18} />
-            <span>搜尋服務</span>
-          </Link>
-        </nav>
+            <Link
+              href={href('/support')}
+              aria-current={pathname === '/support' ? 'page' : undefined}
+            >
+              <CampusIcon name="support" size={18} />
+              <span>支援與回饋</span>
+            </Link>
+          </nav>
+        </div>
       </header>
       {panel && !onOpenAssistant && !workspace && (
         <section
@@ -487,7 +485,9 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </button>
           </div>
           <p className={headerStyles.voiceContext}>
-            在這裡接著處理眼前的事，也可以<Link href={href('/explore')}>探索更多用法</Link>。
+            <Link href={href('/ai-assistant')}>助理工作區</Link>
+            {' · '}
+            <Link href={href('/explore')}>探索更多用法</Link>
           </p>
           <Suspense fallback={<p role="status">正在開啟校園助理…</p>}>
             <CampusAssistantEntry

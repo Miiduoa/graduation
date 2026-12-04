@@ -4,6 +4,7 @@ import CampusSpatialExplorer from './CampusSpatialExplorer';
 import type { MapLocation } from './mapService';
 import { PROVIDENCE_BUS_STOPS, PROVIDENCE_CAMPUS_PLACES } from './providenceCampus';
 import { MAX_VERTICES, parseProvidenceFootprintSnapshot, parseProvidenceOsmFootprints } from './providenceFootprints';
+import { hasProvidenceRemainingOutline } from './providenceRemainingReference';
 import { DEFAULT_SPATIAL_BEARING, MAX_SPATIAL_ZOOM, MIN_SPATIAL_ZOOM } from './campusSpatialCamera';
 
 const scene = vi.hoisted(() => ({
@@ -106,6 +107,46 @@ async function open() {
   await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(1));
   return screen.getByRole('dialog', { name: '校園空間導覽' });
 }
+
+it('arms dated Providence clocks only in Providence dialogs and disposes them on school change', async () => {
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  const timeoutSpy = vi.spyOn(window, 'setTimeout');
+  const clearSpy = vi.spyOn(window, 'clearTimeout');
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="other-school" {...props} />);
+  const clockCalls = () => timeoutSpy.mock.calls.filter(([, delay]) => delay === 30_000);
+  try {
+    await open();
+    expect(clockCalls()).toHaveLength(0);
+    fireEvent(window, new Event('focus'));
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(clockCalls()).toHaveLength(0);
+
+    // No audited OSM candidates: opening this school starts only the two
+    // dated-window subscriptions, not a public outline request.
+    view.rerender(<CampusSpatialExplorer school="pu" {...props} />);
+    await waitFor(() => expect(clockCalls()).toHaveLength(2));
+    const handles = timeoutSpy.mock.calls.flatMap(([, delay], index) =>
+      delay === 30_000 ? [timeoutSpy.mock.results[index].value] : []);
+
+    view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+    for (const handle of handles) expect(clearSpy).toHaveBeenCalledWith(handle);
+    const count = clockCalls().length;
+    fireEvent(window, new Event('focus'));
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(clockCalls()).toHaveLength(count);
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    clearSpy.mockRestore();
+    timeoutSpy.mockRestore();
+    dateSpy.mockRestore();
+  }
+});
 
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
@@ -484,6 +525,11 @@ it('confirms a unique search destination with Enter but not during IME or ambigu
   fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
   fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
   fireEvent.keyDown(search, { key: 'Enter', repeat: true });
+  for (const modifiers of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    fireEvent.keyDown(search, { key: 'Enter', ...modifiers });
+    expect(picker.value).toBe('a');
+    expect(document.activeElement).toBe(search);
+  }
   expect(picker.value).toBe('a');
   expect(document.activeElement).toBe(search);
   fireEvent.keyDown(search, { key: 'Enter' });
@@ -720,6 +766,38 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   expect(origin()).toEqual([null, null]);
   expect(dialog.getByText(/目前未指定起點/).textContent).toContain('請在外部地圖確認起點後再出發');
   expect(dialog.queryByText(/未沿用原起點/)).toBeNull();
+});
+
+it('does not hand off zero-distance walking routes between distinct co-located POIs', async () => {
+  const nearby: MapLocation = {
+    ...places[0], id: 'shared-marker', name: '同座標的另一個地點',
+    lat: places[1].lat, lng: places[1].lng,
+  };
+  // Keep another distinct coordinate so the spatial model is projectable.
+  const locations = [...places, nearby];
+  const props = { school: 'other-school', locations, selected: places[1], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} mapRoute={[nearby, places[1]]} />);
+  const dialog = within(await open());
+  const links = () => [
+    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!),
+  ];
+  const [google, apple] = links();
+  expect(google.searchParams.get('origin')).toBeNull();
+  expect(apple.searchParams.get('saddr')).toBeNull();
+  expect(google.searchParams.get('destination')).toBe('24.228,120.582');
+  expect(apple.searchParams.get('daddr')).toBe('24.228,120.582');
+  const note = dialog.getByText(/原平面地圖起訖標記座標相同，未沿用原起點/);
+  expect(note.textContent).toContain('請在外部地圖確認起點後再出發');
+  expect(dialog.queryByText(/沿用平面地圖設定的起點/)).toBeNull();
+  for (const name of ['開啟步行導航', '開啟 Apple 地圖步行導航']) {
+    expect(dialog.getByRole('link', { name }).getAttribute('aria-describedby')).toBe(note.id);
+  }
+  view.rerender(<CampusSpatialExplorer {...props} mapRoute={[places[0], places[1]]} />);
+  const [googleAfter, appleAfter] = links();
+  expect(googleAfter.searchParams.get('origin')).toBe('24.226,120.58');
+  expect(appleAfter.searchParams.get('saddr')).toBe('24.226,120.58');
+  expect(dialog.queryByText(/起訖標記座標相同/)).toBeNull();
 });
 
 it('keeps the selected destination and valid route usable beside null cached rows', async () => {
@@ -4844,6 +4922,337 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+
+it('offers an opt-in dated outline for an empty filtered view of a partial public snapshot without mixing sources', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const liveBuildings = buildings.filter((building) => building.poiId === library.id);
+  const datedBuildings = buildings.filter((building) => building.poiId === zhugu.id);
+  expect(liveBuildings).toHaveLength(1);
+  expect(datedBuildings).toHaveLength(1);
+  const now = Date.parse('2026-12-02T00:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: liveBuildings,
+    fetchedAt: new Date(now).toISOString(), stale: false,
+  }))).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const onSelect = vi.fn();
+    const { rerender } = render(<CampusSpatialExplorer school="pu" locations={[zhugu]} selected={zhugu} onSelect={onSelect} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    const button = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(datedBuildings));
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Adding a live-covered POI revokes the dated view, even though a second
+    // historical-only POI remains visible. Never combine their geometries.
+    rerender(<CampusSpatialExplorer school="pu" locations={[library, zhugu]} selected={zhugu} onSelect={onSelect} />);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(liveBuildings));
+    expect(within(dialog).getByText('1 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    // Returning to the empty view requires renewed consent, not a cached
+    // historical download or a new Overpass request.
+    rerender(<CampusSpatialExplorer school="pu" locations={[zhugu]} selected={zhugu} onSelect={onSelect} />);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+    expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
+it('does not claim stale outlines are visible when the current filter has none, including during and after a failed refresh', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const libraryOnly = buildings.filter((building) => building.poiId === 'pu-library');
+  expect(libraryOnly).toHaveLength(1);
+  const target = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  let rejectRefresh!: (reason: Error) => void;
+  const stalled = new Promise<Response>((_, reject) => { rejectRefresh = reject; });
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
+    fetchedAt: new Date(now - 25 * 60 * 60 * 1000).toISOString(), stale: true,
+  }))).mockReturnValueOnce(stalled).mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[target]} selected={target} onSelect={vi.fn()} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getByText(/暫存的舊快照沒有目前篩選範圍的有效外框/)).toBeTruthy();
+    expect(within(dialog).queryByText(/目前使用有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const status = within(dialog).getByText('正在檢查更新，目前範圍仍無可顯示的公開輪廓。');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(retry.getAttribute('aria-describedby')).toBe(status.id);
+    expect(within(dialog).queryByText(/暫時保留舊輪廓/)).toBeNull();
+    await act(async () => { rejectRefresh(new Error('offline during refresh')); });
+    expect(await within(dialog).findByText(/更新未成功，目前範圍仍無可顯示的公開輪廓/)).toBeTruthy();
+    expect(within(dialog).queryByText(/仍顯示先前有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // A failed stale refresh now offers the independently dated reference,
+    // but never downloads it without consent or mixes it with the stale cache.
+    const historicalButton = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+    fireEvent.click(historicalButton);
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
+      .toEqual(buildings.filter((building) => building.poiId === target.id)));
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(within(dialog).getAllByRole('button', { name: '重新讀取建築輪廓' })).toHaveLength(1);
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fireEvent.click(within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' }));
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+    expect(within(dialog).getByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', { name: '重新讀取建築輪廓' })).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
+it.each(['expired', 'east-before-window', 'east-expired', 'remaining-before-window', 'remaining-expired'] as const)('explains an empty public view when dated outlines are %s without another request', async (reason) => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const libraryOnly = parseProvidenceOsmFullWayExport(first).filter((building) => building.poiId === 'pu-library');
+  expect(libraryOnly).toHaveLength(1);
+  const target = reason === 'expired'
+    ? PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!
+    : reason.startsWith('east-')
+      ? PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!
+      : PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
+      /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
+      hasProvidenceRemainingOutline(place.id))!;
+  expect(target).toBeTruthy();
+  const now = Date.parse(reason === 'expired' ? '2026-12-08T00:00:00Z'
+    : reason === 'east-expired' || reason === 'remaining-expired' ? '2026-12-10T00:00:00Z'
+      : '2026-12-02T00:00:00Z');
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', buildings: libraryOnly,
+    fetchedAt: new Date(now).toISOString(), stale: false,
+  })));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[target]} selected={target} onSelect={vi.fn()} />);
+    const dialog = await open();
+    expect(await within(dialog).findByText('0 棟公開建築輪廓')).toBeTruthy();
+    expect(within(dialog).getByText('目前篩選範圍沒有可顯示的公開建築輪廓。')).toBeTruthy();
+    expect(within(dialog).getByText('歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。')).toBeTruthy();
+    expect(within(dialog).queryByText(/可選擇有日期的歷史外框參考/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看 12/03 歷史建築外框' })).toBeNull();
+    expect(within(dialog).queryByText('目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: '查看全部可用歷史建築外框' })).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
+it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual-dismiss', 'building-plan', 'building-plan-pending', 'manual-cancel-pending'] as const)('offers dated outlines only on explicit request during live OSM cooldown and removes them on %s', async (reason) => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const buildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  expect(buildings).toHaveLength(6);
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const uncovered = PROVIDENCE_CAMPUS_PLACES.find((place) => place.verification === 'cross-checked' &&
+    /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d*$/.test(place.sourceUrl) &&
+    hasProvidenceRemainingOutline(place.id))!;
+  expect(uncovered).toBeTruthy();
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', {
+    status: 503, headers: { 'Retry-After': '60' },
+  }));
+  const referenceResponse = jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference',
+    observedDate: '2026-12-01', expiresAt: '2026-12-08T00:00:00.000Z',
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/',
+    buildings,
+  }));
+  let resolveReference: ((response: Response) => void) | undefined;
+  if (reason === 'building-plan-pending' || reason === 'manual-cancel-pending') {
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveReference = resolve; }));
+    if (reason === 'manual-cancel-pending') fetchMock.mockResolvedValueOnce(referenceResponse.clone());
+  } else {
+    fetchMock.mockResolvedValueOnce(referenceResponse);
+  }
+  vi.stubGlobal('fetch', fetchMock);
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+  try {
+    const onSelect = vi.fn();
+    const { rerender } = render(<CampusSpatialExplorer school="pu" locations={reason === 'mixed-filter' ? [library, uncovered] : [library]} selected={library} onSelect={onSelect} />);
+    let dialog = await open();
+    const referenceButton = await within(dialog).findByRole('button', { name: '查看有日期的建築外框參考' });
+    const coverage = within(dialog).getByText(new RegExp(`歷史參考涵蓋目前範圍 1 / ${reason === 'mixed-filter' ? 2 : 1} 筆建築候選：${library.name}`));
+    expect(referenceButton.getAttribute('aria-describedby')).toBe(coverage.id);
+    expect(coverage.id).not.toBe('');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    referenceButton.focus();
+    fireEvent.click(referenceButton);
+    if (reason === 'manual-cancel-pending') {
+      const cancel = await within(dialog).findByRole('button', { name: '取消讀取歷史外框參考' });
+      expect(cancel).toBe(referenceButton);
+      expect(document.activeElement).toBe(cancel);
+      expect(cancel.getAttribute('aria-expanded')).toBe('false');
+      expect(cancel.getAttribute('aria-disabled')).not.toBe('true');
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const signal = fetchMock.mock.calls[1][1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fireEvent.click(cancel);
+      await waitFor(() => expect(signal.aborted).toBe(true));
+      const reopen = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+      expect(reopen).toBe(cancel);
+      expect(document.activeElement).toBe(reopen);
+      expect(within(dialog).queryByText(/正在讀取歷史外框參考/)).toBeNull();
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(retry.hasAttribute('disabled')).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      fireEvent.click(reopen);
+      expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+      const hide = within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' });
+      fireEvent.click(hide);
+      await act(async () => { resolveReference!(referenceResponse); });
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBe(referenceButton);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      return;
+    }
+    if (reason === 'building-plan-pending') {
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      const signal = fetchMock.mock.calls[1][1].signal as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fireEvent.click(within(dialog).getByRole('button', { name: '平面圖建模預覽' }));
+      const plan = await screen.findByRole('dialog', { name: '平面圖建模預覽' });
+      expect(signal.aborted).toBe(true);
+      await act(async () => { resolveReference!(referenceResponse); });
+      fireEvent.click(within(plan).getByRole('button', { name: '關閉視窗' }));
+      dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+      expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      return;
+    }
+    expect(await within(dialog).findByText('1 棟歷史建築外框參考')).toBeTruthy();
+    const dismiss = within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' });
+    expect(dismiss).toBe(referenceButton);
+    expect(document.activeElement).toBe(dismiss);
+    expect(dismiss.getAttribute('aria-expanded')).toBe('true');
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-footprint-reference',
+      expect.objectContaining({ redirect: 'error', cache: 'no-store', signal: expect.anything() }));
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
+      .toEqual(buildings.filter((building) => building.poiId === library.id)));
+    expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    if (reason === 'mixed-filter') {
+      expect(within(dialog).getByText(new RegExp(`此歷史參考未涵蓋：${uncovered.name}`))).toBeTruthy();
+      expect(within(dialog).getByText(/外框涵蓋 1 \/ 2 筆目前範圍候選/)).toBeTruthy();
+    } else {
+      expect(within(dialog).queryByText(/此歷史參考未涵蓋/)).toBeNull();
+    }
+    expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    if (reason === 'expiry-focus') {
+      dateSpy.mockReturnValue(Date.parse('2026-12-08T00:00:00Z'));
+      fireEvent(window, new Event('focus'));
+      expect(within(dialog).getByText(/歷史建築外框參考不在有效期限內/)).toBeTruthy();
+      expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+    } else if (reason === 'uncovered-filter') {
+      rerender(<CampusSpatialExplorer school="pu" locations={[uncovered]} selected={uncovered} onSelect={onSelect} />);
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      expect(within(dialog).queryByRole('button', { name: '查看有日期的建築外框參考' })).toBeNull();
+      expect(within(dialog).getByText('歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。')).toBeTruthy();
+      // Changing the map filter revokes the previous destination. Do not
+      // implicitly navigate to the newly inherited marker.
+      const picker = within(dialog).getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+      expect(picker.value).toBe('');
+      expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+      expect(within(dialog).getByText(/已停用導航。請重新選擇地點/)).toBeTruthy();
+      fireEvent.change(picker, { target: { value: uncovered.id } });
+      expect(picker.value).toBe(uncovered.id);
+      const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+      expect(google.searchParams.get('destination')).toBe(`${uncovered.lat},${uncovered.lng}`);
+      const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+      expect(apple.searchParams.get('daddr')).toBe(`${uncovered.lat},${uncovered.lng}`);
+      expect(onSelect).not.toHaveBeenCalled();
+    } else if (reason === 'building-plan') {
+      fireEvent.click(within(dialog).getByRole('button', { name: '平面圖建模預覽' }));
+      const plan = await screen.findByRole('dialog', { name: '平面圖建模預覽' });
+      fireEvent.click(within(plan).getByRole('button', { name: '關閉視窗' }));
+      dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
+    } else if (reason === 'manual-dismiss') {
+      fireEvent.click(dismiss);
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+      const reopenedControl = within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' });
+      expect(reopenedControl).toBe(referenceButton);
+      expect(document.activeElement).toBe(reopenedControl);
+      expect(reopenedControl.getAttribute('aria-expanded')).toBe('false');
+      expect(retry.hasAttribute('disabled')).toBe(true);
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    } else {
+      fireEvent(window, new Event('pagehide'));
+    }
+    expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+    expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
 it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores late success', async () => {
   const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
   let signal: AbortSignal | undefined;
@@ -6759,7 +7168,7 @@ it('allows a single retry when an unlabelled 503 gateway cooldown expires', asyn
   vi.stubGlobal('fetch', fetchMock);
   // The scheduled callback must run after the absolute wall-clock deadline.
   // Invoking a timer early must never bypass a server cooldown.
-  let now = Date.now();
+  let now = Date.parse('2026-12-03T00:00:00Z');
   const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
   const timeoutSpy = vi.spyOn(window, 'setTimeout');
   try {
@@ -6767,12 +7176,25 @@ it('allows a single retry when an unlabelled 503 gateway cooldown expires', asyn
     const dialog = await open();
     const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
-    const release = timeoutSpy.mock.calls.find(([, delay]) =>
-      typeof delay === 'number' && delay >= 59_000 && delay <= 60_000)?.[0];
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // The dated-reference subscriber mounts first at 30s. Use the live
+    // cooldown armed after the 503 fetch settled, not that earlier timer.
+    const referenceTick = timeoutSpy.mock.calls.find(([, delay]) => delay === 30_000)?.[0];
+    expect(typeof referenceTick).toBe('function');
+    const release = timeoutSpy.mock.calls.filter(([, delay]) =>
+      typeof delay === 'number' && delay >= 59_000 && delay <= 60_000).at(-1)?.[0];
     expect(typeof release).toBe('function');
-    now += 60_001;
+    expect(release).not.toBe(referenceTick);
+    now += 59_000;
+    await act(async () => { (release as () => void)(); });
+    expect(retry.hasAttribute('disabled')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    now += 1_001;
+    await act(async () => { (referenceTick as () => void)(); });
+    expect(retry.hasAttribute('disabled')).toBe(true);
     await act(async () => { (release as () => void)(); });
     expect(retry.hasAttribute('disabled')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(retry);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   } finally {
@@ -6861,6 +7283,10 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(within(dialog).getByText(/暫用舊快照/)).toBeTruthy();
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
+    expect(within(dialog).getByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓（非即時）/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '查看 OpenStreetMap 目前的建築圖徵' }).getAttribute('href')).toBe(library.sourceUrl);
+    expect(within(dialog).getByText(/畫面使用舊輪廓；連結指向目前圖徵，可能已變更/)).toBeTruthy();
+    expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' })).toBeNull();
     const staleCooldownNotice = within(dialog).getByText(/約 10 分鐘冷卻/);
     expect(staleCooldownNotice.getAttribute('role')).toBe('status');
     expect(staleCooldownNotice.id).toBeTruthy();
@@ -6900,6 +7326,8 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
     expect(within(dialog).queryByText(/暫用舊快照/)).toBeNull();
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前有日期標註的舊輪廓/)).toBeNull();
+    expect(within(dialog).queryByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓/)).toBeNull();
+    expect(within(dialog).getByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' }).getAttribute('href')).toBe(library.sourceUrl);
   } finally {
     timeoutSpy.mockRestore();
     nowSpy.mockRestore();
@@ -7371,7 +7799,8 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
   }] });
   expect(buildings).toHaveLength(1);
   const day = 24 * 60 * 60 * 1000;
-  let clock = Date.now();
+  // Keep the dated-reference window open so its 30s tick is also armed.
+  let clock = Date.parse('2026-12-03T00:00:00Z');
   const fetchedAt = new Date(clock - day + 60_000).toISOString();
   const fetchMock = vi.fn().mockResolvedValueOnce({
     ok: true, status: 200, headers: { get: () => null },
@@ -7384,11 +7813,17 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
     render(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={vi.fn()} />);
     const dialog = await open();
     expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     // Simulate the real timeout callback while the browser is backgrounded.
     // No visibilitychange event should be needed to enforce hard retention.
-    const softTimer = timerSpy.mock.calls.find(([, delay]) => delay === 60_000);
+    // The dated-reference subscriber arms 30s; the live soft-deadline is 60s
+    // and is scheduled after the public snapshot fetch completed.
+    const referenceTick = timerSpy.mock.calls.find(([, delay]) => delay === 30_000);
+    const softTimer = timerSpy.mock.calls.filter(([, delay]) => delay === 60_000).at(-1);
+    expect(referenceTick).toBeTruthy();
     expect(softTimer).toBeTruthy();
+    expect(softTimer![0]).not.toBe(referenceTick![0]);
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     const originalClock = clock;
     // An extreme wall-clock correction must not schedule a timeout larger
@@ -7664,6 +8099,107 @@ it.each([
   expect(notice.getAttribute('role')).toBe('status');
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
   expect(within(dialog).queryByRole('link', { name: '查看地點資料來源 ↗' })).toBeNull();
+});
+
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Boduo room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const boduo = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-boduo')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...boduo, name: '伯鐸樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...boduo, lat: boduo.lat + 0.004 } : boduo;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('伯鐸樓 · 校方公開門牌參考'))).toBe(visible);
+  const foreign = dialog.queryByRole('link', { name: '查看外語學院辦公室位置' });
+  const chinese = dialog.queryByRole('link', { name: '查看中文系公布的教室位置' });
+  expect(Boolean(foreign)).toBe(visible);
+  expect(Boolean(chinese)).toBe(visible);
+  for (const label of [
+    '205 室：外語學院辦公室。',
+    '1 樓：127 辦公室、121 階梯教室、122 書法教室、132 多功能教室。',
+    '2 樓：227 多功能專業教室。',
+    '3 樓：331 錄音教室。',
+    '4 樓：433 研究生教室與研討室。',
+  ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  if (visible) {
+    expect(foreign?.getAttribute('href')).toBe('https://foreign.pu.edu.tw/p/412-1016-1153.php');
+    expect(chinese?.getAttribute('href')).toBe('https://c088.pu.edu.tw/p/412-1158-699.php');
+    expect(foreign?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(chinese?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/未查證室內座標、入口、開放時段或通行路線/)).toBeTruthy();
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Gelun room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const gelun = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...gelun, name: '格倫樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...gelun, lat: gelun.lat + 0.004 } : gelun;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('格倫樓 · 校方公開門牌參考'))).toBe(visible);
+  expect(Boolean(dialog.queryByText('1 樓 102 室：食品營養學系。'))).toBe(visible);
+  expect(Boolean(dialog.queryByText('603 室：觀光事業學系辦公室。'))).toBe(visible);
+  const food = dialog.queryByRole('link', { name: '查看食品營養學系公布地址' });
+  const tourism = dialog.queryByRole('link', { name: '查看觀光事業學系公布地址' });
+  expect(Boolean(food)).toBe(visible);
+  expect(Boolean(tourism)).toBe(visible);
+  if (visible) {
+    expect(food?.getAttribute('href')).toBe('https://fn.pu.edu.tw/');
+    expect(tourism?.getAttribute('href')).toBe('https://tourism.pu.edu.tw/');
+    expect(food?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(tourism?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/603 室樓層未核實/)).toBeTruthy();
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official Renyuan room references to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const renyuan = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...renyuan, name: '任垣樓（位置待查）' }
+    : mismatch === 'coordinates' ? { ...renyuan, lat: renyuan.lat + 0.004 } : renyuan;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  expect(Boolean(dialog.queryByText('任垣樓 · 校方公開門牌參考'))).toBe(visible);
+  for (const label of ['208 室：推廣教育處。', '218 室：社會科學院。', '546 室：社會工作與兒童少年福利學系。']) {
+    expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  }
+  for (const [name, href] of [
+    ['查看推廣教育處公布地址', 'https://dpcd.pu.edu.tw/p/412-1047-2298.php'],
+    ['查看社會科學院公布地址', 'https://huso.pu.edu.tw/app/index.php'],
+    ['查看社工系公布地址', 'https://swcw.pu.edu.tw/index.php'],
+  ]) {
+    const link = dialog.queryByRole('link', { name });
+    expect(Boolean(link)).toBe(visible);
+    if (visible) {
+      expect(link?.getAttribute('href')).toBe(href);
+      expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+  }
+  if (visible) expect(dialog.getByText(/樓層未核實，請以最新公告為準/)).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
 it('withdraws filtered-out Providence volumes and counts only buildings in the current map', async () => {
@@ -8052,4 +8588,162 @@ it.each(['older fetch', 'older replication', 'missing replication'])('retains th
   expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
   await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
+it('renders December 3 reference only on explicit consent and never mixes dated batches', async () => {
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: east } = await import('./fixtures/providence-east-teaching-osm-reference-20261203.json');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const eastBuildings = parseProvidenceOsmFullWayExport(east);
+  const originalBuildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const gelun = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const payload = (observedDate: string, expiresAt: string, buildings: typeof eastBuildings) => jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference', observedDate, expiresAt,
+    atomicSnapshot: false, fieldVerified: false, attribution: '© OpenStreetMap contributors',
+    attributionUrl: 'https://www.openstreetmap.org/copyright', license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  }));
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', { status: 503, headers: { 'Retry-After': '60' } }))
+    .mockResolvedValueOnce(payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings))
+    .mockResolvedValueOnce(payload('2026-12-01', '2026-12-08T00:00:00.000Z', originalBuildings));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={[library, gelun]} selected={gelun} onSelect={vi.fn()} />);
+    const dialog = await open();
+    const disclosure = (await within(dialog).findByText('分批查看歷史外框')).closest('details')!;
+    expect(disclosure.open).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The native disclosure is exercised by keyboard in the browser suite.
+    disclosure.open = true;
+    const eastButton = await within(dialog).findByRole('button', { name: '查看 12/03 歷史建築外框' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(eastButton);
+    expect(await within(dialog).findByText(/資料日期：2026-12-03/)).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-east-teaching-reference', expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' }));
+    expect(await within(dialog).findByText(/資料日期：2026-12-01/)).toBeTruthy();
+    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    dateSpy.mockRestore();
+  }
+});
+
+it.each(['success', 'http-failure', 'timeout', 'conflict', 'all-conflict'] as const)('composes explicitly requested dated batches, preserving per-building dates and expiry (%s)', async (outcome) => {
+  const partialFailure = outcome === 'http-failure' || outcome === 'timeout';
+  const conflict = outcome === 'conflict' || outcome === 'all-conflict';
+  const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
+  const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
+  const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
+  const { default: east } = await import('./fixtures/providence-east-teaching-osm-reference-20261203.json');
+  const { default: remaining } = await import('./fixtures/providence-remaining-osm-reference-20261203.json');
+  const originalBuildings = [...parseProvidenceOsmFullWayExport(first), ...parseProvidenceOsmFullWayExport(second)];
+  const eastBuildings = parseProvidenceOsmFullWayExport(east);
+  const remainingBuildings = parseProvidenceOsmFullWayExport(remaining);
+  expect([originalBuildings.length, eastBuildings.length, remainingBuildings.length]).toEqual([6, 3, 8]);
+  const ids = new Set([...originalBuildings, ...eastBuildings, ...remainingBuildings].map(b => b.poiId));
+  const locations = PROVIDENCE_CAMPUS_PLACES.filter(place => ids.has(place.id));
+  expect(locations).toHaveLength(17);
+  const library = locations.find(place => place.id === 'pu-library')!;
+  const payload = (observedDate: string, expiresAt: string, buildings: typeof eastBuildings) => jsonResponse(JSON.stringify({
+    schoolId: 'pu', source: 'OpenStreetMap', kind: 'historical-reference', observedDate, expiresAt,
+    atomicSnapshot: false, fieldVerified: false,
+    attribution: '© OpenStreetMap contributors', attributionUrl: 'https://www.openstreetmap.org/copyright',
+    license: 'https://opendatacommons.org/licenses/odbl/1-0/', buildings,
+  }));
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  let resolveLate!: (response: Response) => void;
+  const late = new Promise<Response>((resolve) => { resolveLate = resolve; });
+  const originalResponse = payload('2026-12-01', '2026-12-08T00:00:00.000Z', originalBuildings);
+  const remainingResponse = payload('2026-12-03', '2026-12-10T00:00:00.000Z', remainingBuildings);
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse('{}', { status: 503, headers: { 'Retry-After': '60' } }))
+    .mockResolvedValueOnce(originalResponse)
+    .mockImplementationOnce(() => outcome === 'timeout' ? late : Promise.resolve(
+      partialFailure ? jsonResponse('{}', { status: 503 }) : payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings)))
+    .mockResolvedValueOnce(remainingResponse);
+  const timeoutSpy = vi.spyOn(window, 'setTimeout');
+  // Pinned payload parsers deliberately reject tampered fixtures. Exercise the
+  // presentation boundary with a controlled composer result instead.
+  const composer = await import('./providenceReferenceScene');
+  const realCompose = composer.composeProvidenceReferenceScene;
+  const composerSpy = conflict ? vi.spyOn(composer, 'composeProvidenceReferenceScene')
+    .mockImplementation((...args) => {
+      const result = realCompose(...args);
+      const withheld = outcome === 'all-conflict' ? result.outlines : result.outlines.slice(0, 1);
+      const conflictingPoiIds = withheld.map(x => x.footprint.poiId);
+      return { outlines: result.outlines.filter(x => !conflictingPoiIds.includes(x.footprint.poiId)), conflictingPoiIds };
+    }) : undefined;
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CampusSpatialExplorer school="pu" locations={locations} selected={library} onSelect={vi.fn()} />);
+    const dialog = await open();
+    const button = await within(dialog).findByRole('button', { name: '查看全部可用歷史建築外框' });
+    const disclosure = within(dialog).getByText('分批查看歷史外框').closest('details')!;
+    expect(disclosure.open).toBe(false);
+    expect(button.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(button); });
+    if (outcome === 'timeout') {
+      // The second endpoint ignores abort; both successful siblings are read
+      // before invoking the actual registered deadline, without waiting 15s.
+      await waitFor(() => {
+        expect(originalResponse.bodyUsed).toBe(true);
+        expect(remainingResponse.bodyUsed).toBe(true);
+      });
+      const timer = timeoutSpy.mock.calls.filter(([, delay]) => delay === 15_000).at(-1);
+      expect(timer).toBeTruthy();
+      await act(async () => { (timer![0] as () => void)(); });
+      expect(fetchMock.mock.calls[2]?.[1]?.signal.aborted).toBe(true);
+    }
+    const expected = [...originalBuildings, ...(partialFailure ? [] : eastBuildings), ...remainingBuildings];
+    if (conflict) {
+      const count = outcome === 'all-conflict' ? expected.length : 1;
+      expect(await within(dialog).findByText(`${count} 筆目前範圍的歷史建築外框有來源衝突，已隱藏其量體；地點標記與導航仍可使用。`)).toBeTruthy();
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected.slice(count)));
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      const hide = within(dialog).getByRole('button', { name: '隱藏全部歷史外框' });
+      expect(hide.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(hide);
+      expect(within(dialog).queryByText(/歷史建築外框有來源衝突/)).toBeNull();
+      expect(within(dialog).getByRole('button', { name: '查看全部可用歷史建築外框' }).getAttribute('aria-expanded')).toBe('false');
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      return;
+    }
+    expect(await within(dialog).findByText(`${expected.length} 棟歷史建築外框參考`)).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected));
+    expect(within(dialog).getByText(/資料日期：2026-12-01、2026-12-03/)).toBeTruthy();
+    expect(within(dialog).getByText(/畫面使用 2026-12-01 的歷史外框/)).toBeTruthy();
+    if (partialFailure) expect(within(dialog).getByText(/部分歷史圖資未取得或已失效/)).toBeTruthy();
+    if (outcome === 'timeout') {
+      // A late 200 must neither add an outline nor overwrite the partial result.
+      await act(async () => { resolveLate(payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings)); });
+      expect(within(dialog).getByText('14 棟歷史建築外框參考')).toBeTruthy();
+      expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    for (const [index, endpoint] of ['/api/public/providence-footprint-reference', '/api/public/providence-east-teaching-reference', '/api/public/providence-remaining-reference'].entries()) {
+      expect(fetchMock).toHaveBeenNthCalledWith(index + 2, endpoint, expect.objectContaining({ redirect: 'error', cache: 'no-store' }));
+    }
+    fireEvent.change(within(dialog).getByRole('combobox', { name: '想去哪裡' }), { target: { value: 'pu-zhishan' } });
+    expect(within(dialog).getByText(/畫面使用 2026-12-03 的歷史外框/)).toBeTruthy();
+    dateSpy.mockReturnValue(Date.parse('2026-12-08T00:00:00Z'));
+    fireEvent(window, new Event('focus'));
+    const afterExpiry = [...(partialFailure ? [] : eastBuildings), ...remainingBuildings];
+    expect(await within(dialog).findByText(`${afterExpiry.length} 棟歷史建築外框參考`)).toBeTruthy();
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(afterExpiry));
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    dateSpy.mockReturnValue(Date.parse('2026-12-10T00:00:00Z'));
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
+    expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  } finally {
+    composerSpy?.mockRestore();
+    timeoutSpy.mockRestore();
+    dateSpy.mockRestore();
+  }
 });

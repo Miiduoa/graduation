@@ -1,5 +1,7 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { emptyOralExamPlayState, type OralExamPlayState } from '@campus/shared/src/oralExamDemo';
+import * as oralExamStore from '../services/oralExamDemoStore';
 import OralExamDemoScreen from '../screens/OralExamDemoScreen';
 import LoginLandingScreen from '../screens/LoginLandingScreen';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -81,4 +83,106 @@ test('ops view does not claim access to other tenants', () => {
   expect(view.getAllByText(/示範營運吳平台/).length).toBeGreaterThan(0);
   expect(view.getByText(/其他租戶可見：否/)).toBeTruthy();
   expect(view.getByText(/學號登入：關/)).toBeTruthy();
+});
+
+
+test('late demo hydration preserves early user actions and untouched stored fields', async () => {
+  let resolveRead!: (value: OralExamPlayState) => void;
+  const read = jest.spyOn(oralExamStore, 'readOralExamPlayState').mockImplementation(
+    () => new Promise((resolve) => { resolveRead = resolve; }),
+  );
+  const write = jest.spyOn(oralExamStore, 'writeOralExamPlayState').mockResolvedValue(undefined);
+  try {
+    const view = render(<OralExamDemoScreen />);
+    fireEvent.press(view.getByTestId('oral-exam-submit-hw'));
+    expect(view.getAllByText(/已繳交/).length).toBeGreaterThan(0);
+    expect(write).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveRead({ ...emptyOralExamPlayState(), attendanceCheckedIn: true });
+    });
+
+    expect(view.getAllByText(/已繳交/).length).toBeGreaterThan(0);
+    expect(view.getAllByText(/已簽到/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(write).toHaveBeenCalledWith({
+      ...emptyOralExamPlayState(), assignmentSubmitted: true, attendanceCheckedIn: true,
+    }));
+    expect(write).toHaveBeenCalledTimes(1);
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+  }
+});
+
+test('reset before demo hydration does not restore stale stored actions', async () => {
+  let resolveRead!: (value: OralExamPlayState) => void;
+  const read = jest.spyOn(oralExamStore, 'readOralExamPlayState').mockImplementation(
+    () => new Promise((resolve) => { resolveRead = resolve; }),
+  );
+  const write = jest.spyOn(oralExamStore, 'writeOralExamPlayState').mockResolvedValue(undefined);
+  try {
+    const view = render(<OralExamDemoScreen />);
+    fireEvent.press(view.getByTestId('oral-exam-submit-hw'));
+    fireEvent.press(view.getByTestId('oral-exam-reset'));
+    await act(async () => {
+      resolveRead({ ...emptyOralExamPlayState(), assignmentSubmitted: true, orderReady: true });
+    });
+    expect(view.queryAllByText(/已繳交/)).toHaveLength(0);
+    await waitFor(() => expect(write).toHaveBeenCalledWith(emptyOralExamPlayState()));
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+  }
+});
+
+test('demo forwards committed snapshots immediately and handles a rejected write', async () => {
+  let rejectWrite!: (reason: Error) => void;
+  const read = jest.spyOn(oralExamStore, 'readOralExamPlayState')
+    .mockResolvedValue(emptyOralExamPlayState());
+  const write = jest.spyOn(oralExamStore, 'writeOralExamPlayState')
+    .mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectWrite = reject; }))
+    .mockResolvedValue(undefined);
+  try {
+    const view = render(<OralExamDemoScreen />);
+    await act(async () => {});
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.press(view.getByTestId('oral-exam-submit-hw'));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    fireEvent.press(view.getByTestId('oral-exam-check-in'));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    await act(async () => { rejectWrite(new Error('storage unavailable')); });
+    expect(write).toHaveBeenLastCalledWith({
+      ...emptyOralExamPlayState(), assignmentSubmitted: true, attendanceCheckedIn: true,
+    });
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+  }
+});
+
+
+test('switching demo roles resets the scroll workspace without losing shared actions', async () => {
+  const read = jest.spyOn(oralExamStore, 'readOralExamPlayState').mockResolvedValue(emptyOralExamPlayState());
+  const write = jest.spyOn(oralExamStore, 'writeOralExamPlayState').mockResolvedValue(undefined);
+  try {
+    const view = render(<OralExamDemoScreen />);
+    await act(async () => {});
+    const studentScroll = view.getByTestId('oral-exam-role-scroll');
+    fireEvent.press(view.getByTestId('oral-exam-request-leave'));
+    fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
+    expect(view.getByTestId('oral-exam-active-role-teacher')).toBeTruthy();
+    expect(view.queryByTestId('oral-exam-active-role-student')).toBeNull();
+    const teacherScroll = view.getByTestId('oral-exam-role-scroll');
+    expect(teacherScroll).not.toBe(studentScroll);
+    fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
+    expect(view.getByTestId('oral-exam-role-scroll')).toBe(teacherScroll);
+    fireEvent.press(view.getByTestId('oral-exam-approve-leave'));
+    fireEvent.press(view.getByTestId('oral-exam-role-student'));
+    expect(view.getByTestId('oral-exam-active-role-student')).toBeTruthy();
+    expect(view.getByTestId('oral-exam-role-scroll')).not.toBe(teacherScroll);
+    expect(view.getAllByText(/已核准/).length).toBeGreaterThan(0);
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+  }
 });

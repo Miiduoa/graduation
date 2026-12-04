@@ -20,9 +20,24 @@ import { PROVIDENCE_CAMPUS_PLACES, PROVIDENCE_CAMPUS_SOURCE } from '@campus/shar
 import { resolveCampusClassroom } from '@campus/shared/src/campusClassroomLookup';
 import { canReplaceProvidenceSnapshot, parseProvidenceFootprintSnapshot, type ProvidenceFootprint } from './providenceFootprints';
 import { reuseUnchangedProvidenceFootprints } from './footprintSnapshotEquality';
+import { hasProvidenceEastOutline, isProvidenceEastReferenceAvailable, parseProvidenceEastReference, subscribeProvidenceEastReferenceAvailability } from './providenceEastReference';
+import { hasProvidenceHistoricalOutline, isProvidenceReferenceAvailable, parseProvidenceHistoricalReference, subscribeProvidenceReferenceAvailability, type ProvidenceHistoricalReference } from './providenceHistoricalReference';
+import { hasProvidenceRemainingOutline, isProvidenceRemainingReferenceAvailable, parseProvidenceRemainingReference } from './providenceRemainingReference';
+import { composeProvidenceReferenceScene } from './providenceReferenceScene';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import styles from './CampusSpatialExplorer.module.css';
+
+type CombinedDatedReference = {
+  batches: ProvidenceHistoricalReference[];
+  loadedAt: number;
+  failedCount: number;
+};
+type ExplorerDatedReference = ProvidenceHistoricalReference | CombinedDatedReference;
+type VisibleDatedReference = ProvidenceHistoricalReference & {
+  datesByPoi?: ReadonlyMap<string, string>;
+  failedCount?: number;
+};
 
 type Props = {
   school: string;
@@ -39,6 +54,9 @@ const VIEWPORT_THRESHOLDS = [0, 1e-9, 0.01];
 // Reuse a single empty array to avoid recreating a WebGL context whenever
 // the footprint status or the visible map selection changes.
 const NO_VISIBLE_FOOTPRINTS: readonly ProvidenceFootprint[] = [];
+// Non-Providence dialogs must not arm this campus's dated-data timers/listeners.
+const subscribeUnavailableReference = () => () => {};
+const unavailableReferenceSnapshot = () => false;
 // The 3D overlay is scoped to the *filtered* map. When the view contains
 // only transit stops (official transit feed), OSM nodes or other non-outline
 // POIs, downloading every campus building wastes bandwidth on mobile.
@@ -1144,6 +1162,9 @@ function spatialRouteOrigin(
   destination: MapLocation | undefined,
 ): MapLocation | undefined {
   if (!route || !destination || route[0].id === route[1].id ||
+      // Distinct campus POIs can share a building's marker. Do not send a
+      // zero-distance route to an external walking-directions provider.
+      (route[0].lat === route[1].lat && route[0].lng === route[1].lng) ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
   const confirmed = (endpoint: MapLocation) => {
     const matches = locations.filter((location) => location?.id === endpoint.id);
@@ -1278,6 +1299,11 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const [buildingPlanChoice, setBuildingPlanChoice] = useState<{ id: string; identity: string } | 'revoked' | null>(null);
   const [footprints, setFootprints] = useState<ProvidenceFootprint[]>([]);
   const [footprintAttempt, setFootprintAttempt] = useState(0);
+  const [referenceAttempt, setReferenceAttempt] = useState(0);
+  const [referenceBatch, setReferenceBatch] = useState<'original' | 'east' | 'all'>('original');
+  // Capture the request mask on consent; filtering must not silently fetch more.
+  const [referenceBatchMask, setReferenceBatchMask] = useState(0);
+  const [referenceState, setReferenceState] = useState<ExplorerDatedReference | 'loading' | 'failed' | null>(null);
   const [footprintStatus, setFootprintStatus] = useState<'loading' | 'ready' | 'unavailable' | 'deferred'>(
     school === 'pu' ? 'loading' : 'unavailable',
   );
@@ -1394,6 +1420,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const progressId = useId();
   const directionsNoteId = useId();
   const footprintCooldownNoteId = useId();
+  const historicalCoverageNoteId = useId();
+  const eastCoverageNoteId = useId();
+  const allCoverageNoteId = useId();
   const footprintRefreshingNoteId = useId();
   const selectPlace = useCallback((id: string) => {
     const point = model.points.find((candidate) => candidate.id === id);
@@ -1405,25 +1434,88 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const source = place ? providencePlaceSourceUrl(school, place) : null;
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
-  const visibleFootprints = useMemo(() => {
-    if (school !== 'pu' || footprintStatus !== 'ready' || model.unavailableReason) {
-      return NO_VISIBLE_FOOTPRINTS;
-    }
-    // A source-checked OSM outline belongs to the bundled, audited POI
-    // identity, not merely an ID string. Firestore or filtered map data may
-    // reuse the same ID at a different name/position; never attach that real
-    // building geometry to a displaced marker or advertise the wrong source.
-    const verifiedPointIds = new Set(model.points
-      .filter((point) => providencePlaceSourceUrl(school, point.location) !== null)
-      .map((point) => point.id));
+  const referenceWindowOpen = useSyncExternalStore(
+    school === 'pu' ? subscribeProvidenceReferenceAvailability : subscribeUnavailableReference,
+    school === 'pu' ? isProvidenceReferenceAvailable : unavailableReferenceSnapshot,
+    unavailableReferenceSnapshot,
+  );
+  const historicalOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceHistoricalOutline(point.id));
+  const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
+  const eastWindowOpen = useSyncExternalStore(
+    school === 'pu' ? subscribeProvidenceEastReferenceAvailability : subscribeUnavailableReference,
+    school === 'pu' ? isProvidenceEastReferenceAvailable : unavailableReferenceSnapshot,
+    unavailableReferenceSnapshot,
+  );
+  const eastOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceEastOutline(point.id));
+  const hasEastOutlineCandidate = eastOutlineCandidates.length > 0;
+  // Both December 3 batches share the same pinned seven-day window.
+  const remainingOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceRemainingOutline(point.id));
+  const hasRemainingOutlineCandidate = remainingOutlineCandidates.length > 0;
+  const hasDatedOutlineCandidate = hasHistoricalOutlineCandidate || hasEastOutlineCandidate || hasRemainingOutlineCandidate;
+  const hasAvailableDatedOutlineCandidate = (hasHistoricalOutlineCandidate && referenceWindowOpen) ||
+    ((hasEastOutlineCandidate || hasRemainingOutlineCandidate) && eastWindowOpen);
+  // Match the audited identity, not merely a reused POI ID. Keep live and
+  // historical source selections separate, including after a filter change.
+  const verifiedPointIds = useMemo(() => new Set(model.points
+    .filter((point) => providencePlaceSourceUrl(school, point.location) !== null)
+    .map((point) => point.id)), [school, model.points]);
+  const liveVisibleFootprints = useMemo(() => {
+    if (school !== 'pu' || footprintStatus !== 'ready' || model.unavailableReason) return NO_VISIBLE_FOOTPRINTS;
     const matching = footprints.filter((footprint) => verifiedPointIds.has(footprint.poiId));
     return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
-  }, [school, footprintStatus, model.unavailableReason, model.points, footprints]);
+  }, [school, footprintStatus, model.unavailableReason, footprints, verifiedPointIds]);
+  // A valid partial public response may contain only buildings outside the
+  // current filter. Allow an explicit dated reference in that empty view,
+  // never mixing sources or displacing a visible live outline. Try updating
+  // a stale snapshot first; if that refresh fails, offer the dated reference
+  // as an explicit alternative without losing the public retry control.
+  const noLiveForVisibleFilter = footprintStatus === 'ready' &&
+    (!footprintStale || footprintRefreshFailed) &&
+    !footprintRefreshing && liveVisibleFootprints.length === 0;
+  const referenceContextEligible = school === 'pu' && !buildingPlanPlace && !model.unavailableReason &&
+    !deferOutlinesForSaveData && (footprintStatus === 'unavailable' || noLiveForVisibleFilter);
+  const originalEligible = referenceContextEligible && hasHistoricalOutlineCandidate && referenceWindowOpen;
+  const eastEligible = referenceContextEligible && hasEastOutlineCandidate && eastWindowOpen;
+  const remainingEligible = referenceContextEligible && hasRemainingOutlineCandidate && eastWindowOpen;
+  const eligibleMask = (originalEligible ? 1 : 0) | (eastEligible ? 2 : 0) | (remainingEligible ? 4 : 0);
+  const allEligible = referenceContextEligible && (eligibleMask & referenceBatchMask) !== 0;
+  const referenceEligible = referenceBatch === 'all' ? allEligible : referenceBatch === 'east' ? eastEligible : originalEligible;
+  const composedReferenceScene = useMemo(() => {
+    if (!referenceEligible || !referenceState || typeof referenceState !== 'object' ||
+        !('batches' in referenceState)) return null;
+    // Current availability snapshots revoke each dated batch independently.
+    // The timestamp was captured after parsing, not read during render.
+    const batches = referenceState.batches.filter((batch) =>
+      batch.observedDate === '2026-12-01' ? referenceWindowOpen : eastWindowOpen);
+    return composeProvidenceReferenceScene(school, batches, verifiedPointIds, referenceState.loadedAt);
+  }, [referenceEligible, referenceState, school, verifiedPointIds, referenceWindowOpen, eastWindowOpen]);
+  const historicalConflictCount = composedReferenceScene?.conflictingPoiIds.length ?? 0;
+  const historicalReference = useMemo<VisibleDatedReference | null>(() => {
+    if (!referenceEligible || !referenceState || typeof referenceState !== 'object') return null;
+    if (!('batches' in referenceState)) return referenceState;
+    const scene = composedReferenceScene;
+    if (!scene?.outlines.length) return null;
+    const datesByPoi = new Map(scene.outlines.map((outline) => [outline.footprint.poiId, outline.observedDate]));
+    return {
+      observedDate: [...new Set(scene.outlines.map((outline) => outline.observedDate))].sort().join('、'),
+      expiresAt: Math.max(...scene.outlines.map((outline) => outline.expiresAt)),
+      buildings: scene.outlines.map((outline) => outline.footprint),
+      datesByPoi,
+      failedCount: referenceState.failedCount,
+    };
+  }, [referenceEligible, referenceState, composedReferenceScene]);
+  const combinedReferenceActive = referenceBatch === 'all' && (Boolean(historicalReference) || historicalConflictCount > 0);
+  const visibleFootprints = useMemo(() => {
+    if (!historicalReference) return liveVisibleFootprints;
+    const matching = historicalReference.buildings.filter((footprint) => verifiedPointIds.has(footprint.poiId));
+    return matching.length ? matching : NO_VISIBLE_FOOTPRINTS;
+  }, [liveVisibleFootprints, historicalReference, verifiedPointIds]);
   const visibleFootprintIds = new Set(visibleFootprints.map((footprint) => footprint.poiId));
   const missingOutlineCandidates = auditedWayCandidates.filter((point) => !visibleFootprintIds.has(point.id));
   const sourcedHeightCount = visibleFootprints.filter((footprint) => footprint.heightBasis === 'osm-tag').length;
   const sourceFootprint = place
     ? visibleFootprints.find((footprint) => footprint.poiId === place.id) : null;
+  const sourceReferenceDate = historicalReference?.datesByPoi?.get(place?.id ?? '') ?? historicalReference?.observedDate;
 
   useEffect(() => {
     const onPageHide = () => { pageSuspendedRef.current = true; };
@@ -1915,6 +2007,151 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
     };
   }, [school, model.unavailableReason, hasOutlineCandidate, footprintAttempt, deferOutlinesForSaveData]);
 
+  // Historical data is explicitly requested, never written to the live cache,
+  // and never used to reset the Overpass cooldown or claim a fresh snapshot.
+  useEffect(() => {
+    if (!referenceEligible) {
+      setReferenceAttempt(0);
+      setReferenceState(null);
+      return;
+    }
+    if (!referenceAttempt) return;
+    if (document.hidden || pageSuspendedRef.current) {
+      setReferenceAttempt(0);
+      setReferenceState(null);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    let expiry: number | undefined;
+    const discard = () => {
+      active = false;
+      controller.abort();
+      setReferenceAttempt(0);
+      setReferenceState(null);
+    };
+    const visibility = () => { if (document.hidden) discard(); };
+    window.addEventListener('pagehide', discard);
+    document.addEventListener('visibilitychange', visibility);
+    setReferenceState('loading');
+    const specs = [
+      { bit: 1, path: '/api/public/providence-footprint-reference', available: isProvidenceReferenceAvailable, parse: parseProvidenceHistoricalReference },
+      { bit: 2, path: '/api/public/providence-east-teaching-reference', available: isProvidenceEastReferenceAvailable, parse: parseProvidenceEastReference },
+      { bit: 4, path: '/api/public/providence-remaining-reference', available: isProvidenceRemainingReferenceAvailable, parse: parseProvidenceRemainingReference },
+    ];
+    const mask = referenceBatch === 'all' ? referenceBatchMask : referenceBatch === 'east' ? 2 : 1;
+    const requested = specs.filter((spec) => (mask & spec.bit) !== 0 && spec.available());
+    const readReference = async (spec: typeof specs[number]): Promise<ProvidenceHistoricalReference> => {
+      const response = await fetch(spec.path, {
+        signal: controller.signal, redirect: 'error', cache: 'no-store',
+      });
+      const length = response.headers.get('content-length');
+      if (!active || controller.signal.aborted || response.status !== 200 || response.redirected ||
+          response.headers.has('content-range') ||
+          (length !== null && (response.headers.has('transfer-encoding') ||
+            !/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)) ||
+            Number(length) <= 0 || Number(length) > MAX_DECLARED_FOOTPRINT_BYTES)) ||
+          !isSupportedUtf8JsonMediaType(response.headers.get('content-type'))) {
+        cancelUnreadFootprintBody(response);
+        throw new Error('Historical outline response unavailable');
+      }
+      const payload = await readBoundedFootprintJson(response, controller.signal);
+      const reference = spec.parse(payload);
+      if (!active || controller.signal.aborted || !reference) throw new Error('Historical outline reference invalid');
+      return reference;
+    };
+    // Preserve validated siblings even when a proxy ignores AbortSignal and
+    // one endpoint never settles. Store by request index to keep scene order
+    // independent of network timing; never publish a late or expired batch.
+    const completed: (ProvidenceHistoricalReference | undefined)[] = Array.from(
+      { length: requested.length }, () => undefined);
+    const finish = () => {
+      if (!active || controller.signal.aborted) return;
+      const loadedAt = Date.now();
+      const batches = completed.flatMap((batch) =>
+        batch && loadedAt < batch.expiresAt ? [batch] : []);
+      if (!batches.length) {
+        setReferenceState('failed');
+        return;
+      }
+      if (referenceBatch === 'all') {
+        setReferenceState({ batches, loadedAt, failedCount: requested.length - batches.length });
+      } else {
+        setReferenceState(batches[0]);
+      }
+      expiry = window.setTimeout(discard, Math.max(0, Math.max(...batches.map((batch) => batch.expiresAt)) - Date.now()));
+    };
+    const timeout = window.setTimeout(() => {
+      if (!active) return;
+      finish();
+      active = false;
+      controller.abort();
+    }, 15_000);
+    void Promise.allSettled(requested.map((spec, index) =>
+      readReference(spec).then((reference) => {
+        if (active && !controller.signal.aborted) completed[index] = reference;
+      }),
+    )).then(finish).finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timeout);
+      if (expiry !== undefined) window.clearTimeout(expiry);
+      window.removeEventListener('pagehide', discard);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [referenceEligible, referenceAttempt, referenceBatch, referenceBatchMask]);
+
+  // Present the combined download first; the individual batches remain optional.
+  const showCombinedReferenceControl = remainingEligible || (originalEligible && eastEligible) ||
+    (referenceBatch === 'all' && allEligible);
+  const individualReferenceControls = <>
+    {originalEligible && <>
+      <small id={historicalCoverageNoteId}>
+        歷史參考涵蓋目前範圍 {historicalOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{historicalOutlineCandidates.map((point) => point.name).join('、')}。非即時，非全校建築總數。
+      </small>
+      {/* Keep one focused control throughout the optional download.
+          While loading, let the student cancel instead of waiting for the timeout. */}
+      <button className={styles.retryFootprints} type="button" aria-describedby={historicalCoverageNoteId}
+        aria-expanded={referenceBatch === 'original' && Boolean(historicalReference)}
+        onClick={() => {
+          if (referenceBatch === 'original' && (referenceState === 'loading' || historicalReference)) {
+            setReferenceAttempt(0);
+            setReferenceState(null);
+            return;
+          }
+          if (isProvidenceReferenceAvailable()) {
+            setReferenceBatch('original');
+            setReferenceState(null);
+            setReferenceAttempt((value) => value + 1);
+          }
+        }}>{referenceBatch === 'original' && referenceState === 'loading' ? '取消讀取歷史外框參考' :
+          referenceBatch === 'original' && historicalReference ? '隱藏歷史建築外框參考' : '查看有日期的建築外框參考'}</button>
+      {referenceBatch === 'original' && referenceState === 'loading' && <span role="status">正在讀取歷史外框參考。</span>}
+      {referenceBatch === 'original' && referenceState === 'failed' && <span role="status">歷史外框參考無法使用；地點標記與導航仍可使用。</span>}
+    </>}
+    {eastEligible && <>
+      <small id={eastCoverageNoteId}>12/03 歷史參考涵蓋目前範圍 {eastOutlineCandidates.length} / {auditedWayCandidates.length} 筆建築候選：{eastOutlineCandidates.map((point) => point.name).join('、')}。單獨顯示，不與其他日期混合。</small>
+      <button className={styles.retryFootprints} type="button" aria-describedby={eastCoverageNoteId}
+        aria-expanded={referenceBatch === 'east' && Boolean(historicalReference)}
+        onClick={() => {
+          if (referenceBatch === 'east' && (referenceState === 'loading' || historicalReference)) {
+            setReferenceAttempt(0);
+            setReferenceState(null);
+            return;
+          }
+          if (isProvidenceEastReferenceAvailable()) {
+            setReferenceBatch('east');
+            setReferenceState(null);
+            setReferenceAttempt((value) => value + 1);
+          }
+        }}>{referenceBatch === 'east' && referenceState === 'loading' ? '取消讀取 12/03 歷史外框' :
+          referenceBatch === 'east' && historicalReference ? '隱藏 12/03 歷史外框' : '查看 12/03 歷史建築外框'}</button>
+      {referenceBatch === 'east' && referenceState === 'loading' && <span role="status">正在讀取 12/03 歷史外框。</span>}
+      {referenceBatch === 'east' && referenceState === 'failed' && <span role="status">12/03 歷史外框無法使用；地點標記與導航仍可使用。</span>}
+    </>}
+  </>;
+
   // Replace the spatial modal so there is only one focus trap and graphics context.
   // The key prevents a late local-file read from crossing a school/building boundary.
   if (buildingPlanPlace) {
@@ -1984,19 +2221,67 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {!hasOutlineCandidate && <span role="status">
                   目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源，不下載整座校園的建築資料；地點標記與步行導航仍可使用。
                 </span>}
-                {hasOutlineCandidate && footprintStatus === 'unavailable' && <>
-                  <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>
-                  {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
+                {hasOutlineCandidate && (footprintStatus === 'unavailable' || noLiveForVisibleFilter) && <>
+                  {!historicalReference && footprintStatus === 'unavailable' && <span role="status">公開建築輪廓目前無法取得，保留地點標記與導航，不顯示臆測建築。</span>}
+                  {noLiveForVisibleFilter && <span>目前篩選範圍沒有可顯示的公開建築輪廓。{(originalEligible || eastEligible || remainingEligible) && !historicalReference && '可選擇有日期的歷史外框參考，不混合即時與歷史來源。'}</span>}
+                  {!hasDatedOutlineCandidate && <span>目前篩選的地點沒有已收錄的歷史建築外框參考。</span>}
+                  {hasDatedOutlineCandidate && !hasAvailableDatedOutlineCandidate && <span>歷史建築外框參考不在有效期限內；地點標記與導航仍可使用。</span>}
+                  {showCombinedReferenceControl && <>
+                    <small id={allCoverageNoteId}>目前可查看 {(originalEligible ? historicalOutlineCandidates.length : 0) + (eastEligible ? eastOutlineCandidates.length : 0) + (remainingEligible ? remainingOutlineCandidates.length : 0)} 筆有日期的建築候選。各批資料保留原觀測日期及期限，非即時或同一時間快照。</small>
+                    <button className={styles.retryFootprints} type="button" aria-describedby={allCoverageNoteId}
+                      aria-expanded={combinedReferenceActive}
+                      onClick={() => {
+                        if (referenceBatch === 'all' && (referenceState === 'loading' || combinedReferenceActive)) {
+                          setReferenceAttempt(0);
+                          setReferenceState(null);
+                          return;
+                        }
+                        setReferenceBatchMask(eligibleMask);
+                        setReferenceBatch('all');
+                        setReferenceState(null);
+                        setReferenceAttempt((value) => value + 1);
+                      }}>{referenceBatch === 'all' && referenceState === 'loading' ? '取消讀取全部歷史外框' :
+                        combinedReferenceActive ? '隱藏全部歷史外框' : '查看全部可用歷史建築外框'}</button>
+                    {referenceBatch === 'all' && referenceState === 'loading' && <span role="status">正在讀取各批歷史外框。</span>}
+                    {referenceBatch === 'all' && referenceState === 'failed' && <span role="status">歷史外框無法使用；地點標記與導航仍可使用。</span>}
+                  </>}
+                  {showCombinedReferenceControl && (originalEligible || eastEligible) ? (
+                    <details className={styles.referenceOptions}>
+                      <summary>分批查看歷史外框</summary>
+                      <div>{individualReferenceControls}</div>
+                    </details>
+                  ) : individualReferenceControls}
+                  {historicalConflictCount > 0 && <span role="status">
+                    {historicalConflictCount} 筆目前範圍的歷史建築外框有來源衝突，已隱藏其量體；地點標記與導航仍可使用。
+                  </span>}
+                  {historicalReference && <>
+                    <strong role="status">{visibleFootprints.length} 棟歷史建築外框參考</strong>
+                    {Boolean(historicalReference.failedCount) && <span role="status">部分歷史圖資未取得或已失效；僅顯示通過核對的外框。</span>}
+                    <small>資料日期：{historicalReference.observedDate}（非即時、非現地查證）；外框涵蓋 {visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍候選，非全校建築總數。</small>
+                    {missingOutlineCandidates.length > 0 && <span>
+                      此歷史參考未涵蓋：{missingOutlineCandidates.map((point) => point.name).join('、')}。仍顯示地點標記，不代表建築不存在或已核實入口。
+                    </span>}
+                    <span>獨立 OSM 圖徵匯出，非同一時間快照；所有量體高度皆為示意，並非實際樓高、外觀、入口或室內樓層。</span>
+                    <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權</a>
+                  </>}
+                  {footprintRetryAfter !== null && (!footprintStale || historicalReference) && <span id={footprintCooldownNoteId} role="status">
                     為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                   </span>}
-                  <button className={styles.retryFootprints} type="button"
+                  {(footprintStatus === 'unavailable' || (footprintStale && historicalReference)) && <button className={styles.retryFootprints} type="button"
                     aria-describedby={footprintRetryAfter !== null ? footprintCooldownNoteId : undefined}
                     disabled={footprintRetryAfter !== null}
-                    onClick={() => setFootprintAttempt((value) => value + 1)}>
+                    onClick={() => {
+                      if (footprintStale && historicalReference) {
+                        setReferenceAttempt(0);
+                        setReferenceState(null);
+                        setFootprintRefreshFailed(false);
+                      }
+                      setFootprintAttempt((value) => value + 1);
+                    }}>
                     重新讀取建築輪廓
-                  </button>
+                  </button>}
                 </>}
-                {hasOutlineCandidate && footprintStatus === 'ready' && (
+                {hasOutlineCandidate && footprintStatus === 'ready' && !historicalReference && (
                   <>
                     <strong role="status">{visibleFootprints.length} 棟公開建築輪廓</strong>
                     <small>外框涵蓋：{visibleFootprints.length} / {auditedWayCandidates.length} 筆目前範圍內已核對的 OSM 建築 way 候選（非全校建築總數）。</small>
@@ -2011,12 +2296,14 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                     {footprintDate && <small>資料讀取：{footprintDate}{footprintStale ? '（暫用舊快照）' : ''}</small>}
                     {footprintBaseDate && <small>OSM 資料庫同步：{footprintBaseDate}（非現地查證）</small>}
                     {footprintStale && <>
-                      <span>目前使用有日期標註的舊輪廓，可手動檢查是否已有更新；原始地點與步行導航不受影響。</span>
+                      <span>{visibleFootprints.length > 0
+                        ? '目前使用有日期標註的舊輪廓，可手動檢查是否已有更新；原始地點與步行導航不受影響。'
+                        : '暫存的舊快照沒有目前篩選範圍的有效外框。可手動檢查更新；地點標記與步行導航仍可使用。'}</span>
                       {footprintRetryAfter !== null && <span id={footprintCooldownNoteId} role="status">
                         為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
                       </span>}
-                      {footprintRefreshing && <span id={footprintRefreshingNoteId} role="status">正在檢查更新，暫時保留舊輪廓。</span>}
-                      {footprintRefreshFailed && !footprintRefreshing && <span role="status">更新未成功，仍顯示先前有日期標註的舊輪廓；資料日期沒有更新。</span>}
+                      {footprintRefreshing && <span id={footprintRefreshingNoteId} role="status">{visibleFootprints.length > 0 ? '正在檢查更新，暫時保留舊輪廓。' : '正在檢查更新，目前範圍仍無可顯示的公開輪廓。'}</span>}
+                      {footprintRefreshFailed && !footprintRefreshing && <span role="status">{visibleFootprints.length > 0 ? '更新未成功，仍顯示先前有日期標註的舊輪廓；資料日期沒有更新。' : '更新未成功，目前範圍仍無可顯示的公開輪廓；資料日期沒有更新。'}</span>}
                       <button className={styles.retryFootprints} type="button"
                         aria-describedby={[
                           footprintRetryAfter !== null ? footprintCooldownNoteId : '',
@@ -2051,8 +2338,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       onKeyDown={(event) => {
                         // Enter confirms a unique visible result; it never chooses
                         // between ambiguous destinations or commits an IME candidate.
-                        if (event.key !== 'Enter' || event.nativeEvent.isComposing ||
-                            event.nativeEvent.keyCode === 229 || event.repeat ||
+                        if (event.key !== 'Enter' || event.defaultPrevented ||
+                            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+                            event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat ||
                             searchTerms.length === 0 || matchingPoints.length !== 1) return;
                         event.preventDefault();
                         selectPlace(matchingPoints[0].id);
@@ -2152,10 +2440,12 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 )}
                 {(place.building || place.floor) && <p>{[place.building, place.floor && `樓層：${place.floor}`].filter(Boolean).join(' · ')}</p>}
                 {Boolean(place.facilities?.length) && <p>設施：{place.facilities!.join('、')}</p>}
-                {school === 'pu' && footprintStatus === 'ready' && (
+                {school === 'pu' && (footprintStatus === 'ready' || historicalReference) && (
                   <p className={styles.note}>
                     {sourceFootprint ? <>
-                      建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。
+                      {historicalReference ? '建築外框：有日期的歷史參考（非即時）。' : footprintStale
+                        ? `建築外框：暫用 ${footprintDate ?? '先前'} 的 OpenStreetMap 舊輪廓（非即時）。`
+                        : '建築外框：OpenStreetMap 來源，經校園地點與外框對位檢查。'}
                       {' '}
                       {sourceFootprint.heightBasis === 'osm-tag'
                         ? `高度：${Number(sourceFootprint.heightMeters.toFixed(2))} 公尺（OSM 使用者標註，非校方實測）。`
@@ -2166,9 +2456,13 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 {sourceFootprint && (
                   <p className={styles.note}>
                     <a href={sourceFootprint.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      查看此棟建築的 OpenStreetMap 原始輪廓
+                      {historicalReference || footprintStale ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}
                     </a>
-                    {' '}（OSM 圖徵來源，非現地測繪；不代表已驗證入口）
+                    {' '}{historicalReference
+                      ? `（畫面使用 ${sourceReferenceDate} 的歷史外框；連結指向目前圖徵，可能已變更，並非該日期的原始資料或已驗證入口）`
+                      : footprintStale
+                        ? '（畫面使用舊輪廓；連結指向目前圖徵，可能已變更，並非畫面所用快照或已驗證入口）'
+                        : '（OSM 圖徵來源，非現地測繪；不代表已驗證入口）'}
                   </p>
                 )}
                 {sourceFootprint?.osmVersion && sourceFootprint.osmEditedAt && (
@@ -2195,6 +2489,56 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   <p className={styles.pending} role="status">
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
+                )}
+                {school === 'pu' && source !== null && place.id === 'pu-boduo' && (
+                  <div className={styles.officialFloors}>
+                    <strong>伯鐸樓 · 校方公開門牌參考</strong>
+                    <p>205 室：外語學院辦公室。</p>
+                    <a href="https://foreign.pu.edu.tw/p/412-1016-1153.php" target="_blank" rel="noopener noreferrer">
+                      查看外語學院辦公室位置
+                    </a>
+                    <p>中文系公布的空間：</p>
+                    <p>1 樓：127 辦公室、121 階梯教室、122 書法教室、132 多功能教室。</p>
+                    <p>2 樓：227 多功能專業教室。</p>
+                    <p>3 樓：331 錄音教室。</p>
+                    <p>4 樓：433 研究生教室與研討室。</p>
+                    <a href="https://c088.pu.edu.tw/p/412-1158-699.php" target="_blank" rel="noopener noreferrer">
+                      查看中文系公布的教室位置
+                    </a>
+                    <small>門牌及樓層依校方公開資料整理，非完整教室清單；請核對最新公告。未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
+                )}
+                {school === 'pu' && source !== null && place.id === 'pu-renyuan' && (
+                  <div className={styles.officialFloors}>
+                    <strong>任垣樓 · 校方公開門牌參考</strong>
+                    <p>208 室：推廣教育處。</p>
+                    <a href="https://dpcd.pu.edu.tw/p/412-1047-2298.php" target="_blank" rel="noopener noreferrer">
+                      查看推廣教育處公布地址
+                    </a>
+                    <p>218 室：社會科學院。</p>
+                    <a href="https://huso.pu.edu.tw/app/index.php" target="_blank" rel="noopener noreferrer">
+                      查看社會科學院公布地址
+                    </a>
+                    <p>546 室：社會工作與兒童少年福利學系。</p>
+                    <a href="https://swcw.pu.edu.tw/index.php" target="_blank" rel="noopener noreferrer">
+                      查看社工系公布地址
+                    </a>
+                    <small>依校方公開地址整理，非完整門牌清單；樓層未核實，請以最新公告為準。未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
+                )}
+                {school === 'pu' && source !== null && place.id === 'pu-gelun' && (
+                  <div className={styles.officialFloors}>
+                    <strong>格倫樓 · 校方公開門牌參考</strong>
+                    <p>1 樓 102 室：食品營養學系。</p>
+                    <a href="https://fn.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看食品營養學系公布地址
+                    </a>
+                    <p>603 室：觀光事業學系辦公室。</p>
+                    <a href="https://tourism.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
+                      查看觀光事業學系公布地址
+                    </a>
+                    <small>依校方系所網站公布地址整理，非完整教室清單；603 室樓層未核實。請以校方最新公告為準，未查證室內座標、入口、開放時段或通行路線。</small>
+                  </div>
                 )}
                 {school === 'pu' && source !== null && place.id === 'pu-wenxing' && (
                   <div className={styles.officialFloors}>
@@ -2234,7 +2578,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {routeOrigin ? <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</> : <>
                     {mapRoute
                       ? mapRoute[1].id === place.id
-                        ? '原平面地圖路線的起訖地點已無法確認，未沿用原起點。'
+                        ? (mapRoute[0].lat === mapRoute[1].lat && mapRoute[0].lng === mapRoute[1].lng
+                          ? '原平面地圖起訖標記座標相同，未沿用原起點。'
+                          : '原平面地圖路線的起訖地點已無法確認，未沿用原起點。')
                         : '目前目的地與平面地圖路線不同，未沿用原起點。'
                       : '目前未指定起點。'}
                     {' '}請在外部地圖確認起點後再出發。{' '}

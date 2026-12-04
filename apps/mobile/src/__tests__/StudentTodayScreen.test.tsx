@@ -180,6 +180,7 @@ test('keeps one inline workspace with supported examples and a separate explorat
   await view.findAllByText('繳交期末報告');
   expect(view.getAllByLabelText('說出或輸入想做的事')).toHaveLength(1);
   expect(view.queryByLabelText('想交給 nuni 的事')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '問題範例' }));
   fireEvent.press(view.getByRole('button', { name: '填入需求：這禮拜有哪些待交作業' }));
   expect(view.getByDisplayValue('這禮拜有哪些待交作業')).toBeTruthy();
   expect(askCampusAssistant).not.toHaveBeenCalled();

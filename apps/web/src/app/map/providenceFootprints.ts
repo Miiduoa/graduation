@@ -254,6 +254,13 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
   const record = object(tags);
   if (!record) return false;
   const primary = record.name;
+  // The audited OSM full-way exports retrieved 2026-12-03 use these
+  // two short names. Match only the expected canonical POI, never any
+  // other building; the known-way ID and geometry checks still apply.
+  const primaryIsAuditedShortName = typeof primary === 'string' && (
+    (expectedName === '宜園餐廳' && primary.trim() === '宜園') ||
+    (expectedName === '溫水游泳池' && primary.trim() === '游泳池')
+  );
   if (primary !== undefined && (typeof primary !== 'string' || !primary.trim())) return false;
   // A known official English name can anchor identity without name:zh.
   // Conversely, an English name of another audited building is contradictory,
@@ -283,7 +290,7 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
     // anchors identity. An explicitly different Han-script primary still
     // contradicts that identity, regardless of which locale supplied it.
     if (typeof primary === 'string' && /[\u3400-\u9FFF\uF900-\uFAFF]/u.test(primary) &&
-        primary.trim() !== expectedName) return false;
+        primary.trim() !== expectedName && !primaryIsAuditedShortName) return false;
     return true;
   }
   if (primary !== undefined) {
@@ -292,7 +299,7 @@ function matchesAuditedOsmName(tags: unknown, expectedName: string): boolean {
     // cannot validate a different, unchecked name:en on the same way.
     if (primaryAlias === expectedName && english !== undefined &&
         englishAlias !== expectedName) return false;
-    return primary.trim() === expectedName || primaryAlias === expectedName;
+    return primary.trim() === expectedName || primaryAlias === expectedName || primaryIsAuditedShortName;
   }
   // Unnamed OSM ways remain supported, but an explicit English-only name
   // needs to be one of the independently checked official names.
@@ -467,7 +474,7 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
  * cyclic start and winding. Preserve independent outlines; keep the ambiguous
  * POIs as markers without claiming two verified building volumes.
  */
-function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
+export function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
   const keys = buildings.map(({ outline: original }) => {
     // A mapper may subdivide an edge with extra nodes without
     // changing the occupied area. Remove only provably collinear intermediate
@@ -513,7 +520,9 @@ function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceF
 /** Overpass JSON：不接收動態 way ID、不猜位置、不補無來源的建築。 */
 export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
-  if (!Array.isArray(data?.elements) || data.elements.length > MAX_WAYS) return [];
+  // Overpass may emit valid-looking elements alongside a partial-result remark.
+  // The HTTP route rejects these; direct/offline consumers must do so too.
+  if (!data || 'remark' in data || !Array.isArray(data.elements) || data.elements.length > MAX_WAYS) return [];
   if (!hasConsistentAuditedNodePositions(data.elements)) return [];
   // A single OSM way cannot have two simultaneous outlines in one Overpass reply.
   // Failing closed avoids a forged/partial first entry winning merely by order,
@@ -565,7 +574,9 @@ export function parseProvidenceOsmFootprints(value: unknown): ProvidenceFootprin
  */
 export function parseProvidenceOsmFullWayExport(value: unknown): ProvidenceFootprint[] {
   const data = object(value);
-  if (!Array.isArray(data?.elements) || data.elements.length > 4096) return [];
+  // Saved exports may have come from an intermediary or Overpass. Never
+  // discard a partial-result warning when reconstructing the geometry.
+  if (!data || 'remark' in data || !Array.isArray(data.elements) || data.elements.length > 4096) return [];
   const nodes = new Map<number, [number, number]>();
   const ways: Record<string, unknown>[] = [];
   const seenWays = new Set<number>();
@@ -674,7 +685,12 @@ export function parseProvidenceFootprintSnapshot(value: unknown, now = Date.now(
   buildings: ProvidenceFootprint[]; fetchedAt: string; stale: boolean; osmBaseAt: string | null;
 } | null {
   const data = object(value);
-  if (!data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+  // A partial-result warning is not a valid live snapshot, even if an
+  // intermediary supplies otherwise valid geometry and freshness clocks.
+  if (!data || 'remark' in data || data.schoolId !== 'pu' || data.source !== 'OpenStreetMap' ||
+      // Dated reference metadata must never enter the live snapshot path.
+      'kind' in data || 'observedDate' in data || 'expiresAt' in data ||
+      'atomicSnapshot' in data || 'fieldVerified' in data ||
       typeof data.fetchedAt !== 'string' || typeof data.stale !== 'boolean' ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.fetchedAt) ||
       !Number.isFinite(now)) return null;

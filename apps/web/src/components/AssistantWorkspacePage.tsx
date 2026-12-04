@@ -1,20 +1,27 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getAssistantRoleProfile } from '@campus/shared/src/assistantRoleProfiles';
 import { assistantWorkContextForTaskProfile } from '@campus/shared/src/assistantRoleWorkflows';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
-import { acceptsAssistantWorkspaceRoute, useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
-import { SiteShell } from './SiteShell';
+import { AssistantWorkspacePageHostContext, acceptsAssistantWorkspaceRoute, useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { AppFrame } from './AppFrame';
 import { SchoolSelector } from './SchoolSelector';
 import { useOptionalSelectedSchool } from './SelectedSchoolProvider';
 import styles from '@/app/home.module.css';
+import workspaceStyles from './AssistantWorkspace.module.css';
 
 /** Direct links and new tabs enter the same workspace as the home and header.
  * Course-specific legacy links retain their explicitly scoped reader. */
 export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
   const workspace = useOptionalAssistantWorkspace();
+  const registerHost = useContext(AssistantWorkspacePageHostContext);
+  const stage = useRef<HTMLDivElement>(null);
+  const attachHost = useCallback((host: HTMLDivElement | null) => {
+    stage.current = host;
+    registerHost?.(host);
+  }, [registerHost]);
   const search = useSearchParams();
   const campus = useCampusBrowseContext({ schoolId: search?.get('schoolId') ?? undefined,
     campus: search?.get('campus') ?? undefined, school: search?.get('school') ?? undefined });
@@ -35,6 +42,20 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
   else if (seed.identity !== null && identity !== null && seed.identity !== identity && !seed.invalidated)
     setSeed({ ...seed, invalidated: true });
   const sameIdentity = seed.identity === null || seed.identity === identity;
+  useLayoutEffect(() => {
+    const node = stage.current;
+    if (!node) return;
+    // The real shell can grow with notices, translated text or larger fonts.
+    // Size the conversation from that measured layout, without guessing a header height.
+    const update = () => node.style.setProperty('--assistant-stage-top',
+      `${Math.max(0, Math.round(node.getBoundingClientRect().top + window.scrollY))}px`);
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    const frame = node.closest('[data-workspace-shell]');
+    if (frame) observer?.observe(frame);
+    window.addEventListener('resize', update);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
+  }, [scopedCourse, workspace?.open, workspace?.paused]);
   useEffect(() => {
     if (!workspace || scopedCourse || seed.entryKey !== entryKey) return;
     if (workspace.paused || seed.identity === null || seed.identity !== identity || seed.consumed || seed.invalidated) return;
@@ -50,26 +71,44 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
 
   if (!workspace || scopedCourse) return children;
   return (
-    <SiteShell title="助理" subtitle="接續目前的對話，查資料或安排下一步。">
+    <AppFrame mainClassName={workspaceStyles.wsPageMain}>
+      <div ref={attachHost} className={workspaceStyles.wsPageStage} data-assistant-workspace-stage />
+      {!workspace.open && (
+        <header className={workspaceStyles.wsPageRecovery}>
+          <p className={workspaceStyles.wsEyebrow}>{campus.schoolName || 'nuni'}</p>
+          <h1>{workspace.hasStarted ? '接續剛才的任務' : '校園助理'}</h1>
+          <p>{workspace.hasStarted ? '對話與草稿都留在這個分頁。' : '從一件想完成的事開始，查資料、整理內容或安排時間。'}</p>
+        </header>
+      )}
       {prompt && sameIdentity && !seed.consumed && !seed.invalidated && campus.status !== 'ready' && (
         <section aria-label="保留的助理問題">
           <label htmlFor="workspace-entry-question">保留的問題</label>
           <textarea id="workspace-entry-question" readOnly value={prompt} rows={3}
             aria-describedby="workspace-entry-help" style={{ width: '100%', maxWidth: '40rem' }} />
           <p id="workspace-entry-help">問題尚未送出。確認校園後會帶入助理，再由你決定送出。</p>
-          {campus.status === 'unselected' && <SchoolSelector />}
-          {campus.status === 'error' && <p role="alert">目前無法確認校園，問題已保留。</p>}
-          {campus.status === 'error' && selection?.onRetryCatalog && (
-            <button type="button" className={styles.secondary} onClick={() => void selection.onRetryCatalog?.()}>重新讀取校園</button>
-          )}
         </section>
       )}
-      <p>目前對話會在這個分頁接續。開啟服務後，也可以隨時回來。</p>
+      {!workspace.open && campus.status !== 'ready' && (
+        <section className={workspaceStyles.wsPageSetup} aria-label="選擇助理使用的校園">
+          {campus.status === 'loading' && <p role="status">正在確認校園，完成後就能接著開始。</p>}
+          {campus.status === 'unselected' && <>
+            <p>先選擇校園，助理才能找到對應的課程與服務。</p>
+            <SchoolSelector />
+          </>}
+          {campus.status === 'error' && <>
+            <p role="alert">目前無法確認校園{prompt && sameIdentity && !seed.invalidated ? '，問題已保留' : ''}。</p>
+            {selection?.onRetryCatalog && <button type="button" className={styles.secondary}
+              onClick={() => void selection.onRetryCatalog?.()}>重新讀取校園</button>}
+          </>}
+        </section>
+      )}
+      {!workspace.open && campus.status === 'ready' && (
       <button type="button" className={styles.primary} disabled={workspace.paused}
         data-assistant-workspace-trigger aria-controls="campus-assistant-workspace"
         aria-expanded={workspace.open} onClick={() => workspace.openWorkspace()}>
         {workspace.paused ? '正在確認登入與校園…' : '開啟目前任務'}
       </button>
-    </SiteShell>
+      )}
+    </AppFrame>
   );
 }

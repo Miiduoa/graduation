@@ -6,10 +6,15 @@
   display: grid;
   gap: 24px;
 }
+.workspaceLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 24px;
+}
 .back {
   display: inline-block;
   color: var(--muted);
-  margin: 0 0 24px;
   text-underline-offset: 4px;
 }
 .panel {
@@ -42,6 +47,116 @@
   align-items: flex-start;
   gap: 20px;
   margin-bottom: 20px;
+}
+.connectionPanel {
+  padding-block: 20px;
+}
+.connectionPanel .heading {
+  margin-bottom: 0;
+}
+.connectionPanel h2 {
+  font-size: 18px;
+}
+.connectionPanel .actions {
+  margin-top: 10px;
+}
+.agentSettings {
+  min-width: 0;
+  border-block: 1px solid var(--border);
+}
+.agentSettings > summary {
+  min-height: 48px;
+  padding: 16px 4px;
+  box-sizing: border-box;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.agentSettings > .panel {
+  border: 0;
+  padding-top: 8px;
+}
+.directoryActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.courseMeta,
+.sourceStamp {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.sourceStamp {
+  font-size: 12px;
+}
+.directory {
+  border-top: 1px solid var(--border);
+  margin-top: 24px;
+  padding-top: 24px;
+}
+.courseDirectory {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.courseDirectory > li {
+  min-width: 0;
+}
+.courseCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-align: start;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+}
+.courseCard:hover {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 3%, var(--surface));
+}
+.courseCard:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.courseCardTop {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.courseCardTop strong {
+  flex: 1 1 160px;
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.courseCardAction {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 .eyebrow {
   font-size: 12px;
@@ -470,9 +585,13 @@
     font-size: 21px;
   }
   .credentials,
-  .filters {
+  .filters,
+  .courseDirectory {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+  }
+  .courseCard {
+    padding: 16px;
   }
   .homeworkRow {
     align-items: flex-start;

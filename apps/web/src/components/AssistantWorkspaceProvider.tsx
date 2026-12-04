@@ -13,17 +13,21 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useLocationHash } from '@/lib/useLocationHash';
+import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
   AssistantWorkspaceContext,
   AssistantWorkspaceHandoffContext,
+  AssistantWorkspacePageHostContext,
   acceptsAssistantWorkspaceRoute,
   type AssistantWorkspace,
   type AssistantWorkspaceEntryRequest,
@@ -71,6 +75,13 @@ function emptyWorkspace(
 
 function isAssistantAnchor(hash: string): boolean {
   return hash === '#campus-assistant-entry' || hash === '#today-voice-entry';
+}
+
+function taskRouteWithoutCampus(route: string): string {
+  const url = new URL(route, 'https://campus.local');
+  for (const key of ['campus', 'schoolId', 'school']) url.searchParams.delete(key);
+  url.searchParams.sort();
+  return url.pathname + url.search;
 }
 
 function clearAssistantAnchor() {
@@ -140,15 +151,26 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       ? saved.schoolName
       : campus.schoolName;
   const ownerKey = JSON.stringify([identityKey, schoolId, failureKey]);
+  const unselectedOwnerKey = JSON.stringify([identityKey, null, failureKey]);
   // Reset before committing children. An effect-only reset could briefly show
   // another account's draft or allow an old async callback to restore it.
+  let state = saved;
   if (saved.ownerKey !== ownerKey) {
-    setSaved(emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1));
+    state = emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1);
+    if (!failed && schoolId !== null && saved.schoolId === null && saved.ownerKey === unselectedOwnerKey) {
+      // A question typed before choosing any campus has no prior school owner.
+      // Bind only that same identity's unsent text and presentation state. The
+      // new generation still replaces the engine and invalidates old callbacks.
+      state = {
+        ...state,
+        draft: saved.draft,
+        open: saved.open,
+        hasStarted: saved.hasStarted,
+        workContext: saved.workContext,
+      };
+    }
+    setSaved(state);
   }
-  const state =
-    saved.ownerKey === ownerKey
-      ? saved
-      : emptyWorkspace(ownerKey, identityKey, schoolId, schoolName, saved.generation + 1);
   const generation = state.generation;
   // The epoch prevents Alice → Bob → Alice from reviving a callback belonging
   // to the first Alice session, even if all supplied identity strings repeat.
@@ -165,6 +187,52 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const receiver = useRef<AssistantWorkspaceEntryHandler | null>(null);
   const [receiverVersion, setReceiverVersion] = useState(0);
   const panel = useRef<HTMLElement>(null);
+  const companionHost = useRef<HTMLDivElement>(null);
+  const [pageHost, setPageHost] = useState<HTMLDivElement | null>(null);
+  const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+  const pagePresentation = pathname === '/ai-assistant' && acceptsAssistantWorkspaceRoute(params) && pageHost !== null;
+  const presentation = pagePresentation ? 'workspace' : 'companion';
+  const [previousPage, setPreviousPage] = useState<{ scopeKey: string; href: string } | null>(null);
+  const query = params?.toString();
+  const currentPage = pathname && pathname !== '/ai-assistant'
+    ? pathname + (query ? '?' + query : '') + (isAssistantAnchor(hash) ? '' : hash) : null;
+  if (currentPage && (previousPage?.scopeKey !== scopeKey || previousPage.href !== currentPage))
+    setPreviousPage({ scopeKey, href: currentPage });
+  const assistantHref = '/ai-assistant' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
+  const returnHref = previousPage?.scopeKey === scopeKey
+    ? previousPage.href : '/' + (schoolId ? '?campus=' + encodeURIComponent(schoolId) : '');
+  // The target passed to createPortal never changes. Moving this host changes
+  // layout without resetting the conversation, consent, requests or journals.
+  const attachCompanionHost = useCallback((element: HTMLDivElement | null) => {
+    companionHost.current = element;
+    if (element) setPortalHost(previous => {
+      if (previous) return previous;
+      const host = element.ownerDocument.createElement('div');
+      host.className = styles.wsPortal;
+      return host;
+    });
+  }, []);
+  useLayoutEffect(() => () => portalHost?.remove(), [portalHost]);
+  useLayoutEffect(() => {
+    if (!portalHost) return;
+    const destination = pagePresentation && pageHost?.isConnected ? pageHost : companionHost.current;
+    if (!destination || portalHost.parentNode === destination) return;
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && portalHost.contains(active) ? active : null;
+    const selection = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement
+      ? { start: focused.selectionStart, end: focused.selectionEnd, direction: focused.selectionDirection }
+      : null;
+    destination.appendChild(portalHost);
+    // Reparenting can blur a focused editor. Restore only that lost focus;
+    // an intentional focus in the destination page always takes precedence.
+    if (focused && state.open && !paused && focused.isConnected &&
+        !focused.closest('[hidden], [inert]') && document.activeElement === document.body) {
+      focused.focus({ preventScroll: true });
+      if (selection?.start != null && selection.end != null &&
+          (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement))
+        focused.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined);
+    }
+  }, [portalHost, pageHost, pagePresentation, state.open, paused]);
   const openingTrigger = useRef<HTMLElement | null>(null);
   const activeScope = useRef({ ownerKey, generation, paused });
   useLayoutEffect(() => {
@@ -304,7 +372,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const focusedRequest = useRef('');
   useLayoutEffect(() => {
     const request = `${scopeKey}:${state.focusRequest}`;
-    if (!state.open || paused || focusedRequest.current === request) return;
+    if (!state.open || !state.focusRequest || paused || focusedRequest.current === request) return;
     focusedRequest.current = request;
     panel.current?.focus({ preventScroll: true });
   }, [scopeKey, state.open, state.focusRequest, paused]);
@@ -313,14 +381,19 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const workspaceRoute = pathname === '/ai-assistant' && campus.status === 'ready' && acceptsAssistantWorkspaceRoute(params);
   const routeReady = pathname !== '/ai-assistant' || campus.status === 'ready';
   const scopedAssistantRoute = pathname === '/ai-assistant' && !acceptsAssistantWorkspaceRoute(params);
-  const lastLocation = useRef<{ routeKey: string; hash: string; scopeKey: string } | null>(null);
+  const lastLocation = useRef<{ routeKey: string; hash: string; scopeKey: string; ownerKey: string } | null>(null);
   useEffect(() => {
     // App Router may commit pushState after this render's hash snapshot. Read
     // the committed destination before deciding to collapse, or a login-return
     // anchor can be mistaken for a normal route change and cleared by minimize.
     const committedHash = window.location.hash;
     const previous = lastLocation.current;
-    lastLocation.current = { routeKey, hash: committedHash, scopeKey };
+    lastLocation.current = { routeKey, hash: committedHash, scopeKey, ownerKey };
+    // Preference hydration and the router's campus aliases can commit on
+    // separate renders. Neither changes the task within this exact owner.
+    const campusAliasRewrite = previous && !failed && schoolId !== null &&
+      (previous.ownerKey === unselectedOwnerKey || previous.ownerKey === ownerKey) &&
+      taskRouteWithoutCampus(previous.routeKey) === taskRouteWithoutCampus(routeKey);
     const changed =
       !previous ||
       previous.routeKey !== routeKey ||
@@ -329,10 +402,10 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     if (routeReady && !scopedAssistantRoute && (isAssistantAnchor(committedHash) || workspaceRoute)) {
       // Returning from login only opens the composer. It never submits a draft.
       if (!paused && (changed || !state.hasStarted)) openWorkspace();
-    } else if (changed && previous && previous.routeKey !== routeKey) {
+    } else if (changed && previous && previous.routeKey !== routeKey && !campusAliasRewrite) {
       minimize(false);
     }
-  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, paused, state.hasStarted, openWorkspace, minimize]);
+  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, ownerKey, unselectedOwnerKey, failed, schoolId, paused, state.hasStarted, openWorkspace, minimize]);
 
   const value = useMemo<AssistantWorkspace>(
     () => ({
@@ -346,6 +419,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       minimize,
       scopeKey,
       identityKey: observableIdentity,
+      presentation,
     }),
     [
       state.open,
@@ -358,17 +432,21 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       minimize,
       scopeKey,
       observableIdentity,
+      presentation,
     ],
   );
 
   return (
     <AssistantWorkspaceContext.Provider value={value}>
+      <AssistantWorkspacePageHostContext.Provider value={setPageHost}>
       {children}
-      {state.hasStarted && (
+      <div ref={attachCompanionHost} className={styles.wsPortal} />
+      {state.hasStarted && portalHost && createPortal((
         <section
           ref={panel}
           id={ASSISTANT_WORKSPACE_ID}
-          className={styles.wsPanel}
+          className={`${styles.wsPanel} ${pagePresentation ? styles.wsPagePanel : ''}`}
+          data-assistant-presentation={presentation}
           hidden={!state.open}
           role="region"
           aria-labelledby="campus-assistant-workspace-title"
@@ -389,9 +467,24 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           <header className={styles.wsHeader}>
             <div className={styles.wsHeading}>
               <span className={styles.wsEyebrow}>{schoolName || 'nuni'}</span>
-              <h2 id="campus-assistant-workspace-title">校園助理</h2>
+              {pagePresentation ? <h1 id="campus-assistant-workspace-title">校園助理</h1>
+                : <h2 id="campus-assistant-workspace-title">校園助理</h2>}
             </div>
-            <button type="button" className={styles.wsClose} onClick={() => minimize()}>
+            <div className={styles.wsHeaderActions}>
+              {pagePresentation ? (
+                <Link className={styles.wsExpand} href={returnHref} aria-label="回到剛才頁面" title="回到剛才頁面" onClick={event => {
+                  if (isCurrentTabNavigationClick(event, event.currentTarget)) minimize(false);
+                }}>
+                  <span aria-hidden="true">←</span><span>返回</span>
+                </Link>
+              ) : (
+                <Link className={styles.wsExpand} href={assistantHref} aria-label="展開助理工作區">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg><span>展開</span>
+                </Link>
+              )}
+            <button type="button" className={styles.wsClose} aria-label="收合" title="收合" onClick={() => minimize()}>
               <svg
                 viewBox="0 0 24 24"
                 width="20"
@@ -405,8 +498,12 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
               </svg>
               <span>收合</span>
             </button>
+            </div>
           </header>
-          <div className={styles.wsBody}>
+          <div className={styles.wsBody} data-assistant-scroll-root
+            tabIndex={pagePresentation ? 0 : undefined}
+            role={pagePresentation ? 'group' : undefined}
+            aria-label={pagePresentation ? '助理工作內容' : undefined}>
             {!paused && pendingEntry && (replacesDraft || pendingEntry.error) && (
               <section className={styles.wsHandoff} aria-label="帶入新的問題" data-workspace-entry-review>
                 <h3>{replacesDraft ? '目前還有未送出的草稿' : '目前任務尚未完成'}</h3>
@@ -451,8 +548,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
             </div>
           </div>
         </section>
-      )}
-      {state.hasStarted && !state.open && (
+      ), portalHost)}
+      {state.hasStarted && !state.open && !pagePresentation && (
         <button
           type="button"
           className={styles.wsResume}
@@ -466,6 +563,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           <span>接續任務</span>
         </button>
       )}
+      </AssistantWorkspacePageHostContext.Provider>
     </AssistantWorkspaceContext.Provider>
   );
 }

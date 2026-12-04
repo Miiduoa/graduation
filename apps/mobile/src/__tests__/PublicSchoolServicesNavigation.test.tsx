@@ -1,10 +1,13 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
+import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Linking } from 'react-native';
 import { resolveDormRepairRoute } from '@campus/shared/src/dormRepairRoutes';
 import { DORM_REPAIR_COPY, DORM_REPAIR_DISALLOWED_COPY, dormStorageKey, normalizeDormWorkspace } from '@campus/shared/src/dormitory';
+import { publicLinkingForHandoff } from '../app/preAuthLinking';
+import { GuestCampusHandoffProvider, useGuestCampusHandoff } from '../app/guestCampusHandoff';
+import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import { PreAuthStack } from '../screens/PreAuthStack';
 import { getDefaultCatalogFilter } from '../data/courseCatalogConstants';
 import { CourseCatalogScreen } from '../screens/CourseCatalogScreen';
@@ -94,6 +97,11 @@ jest.mock('../ui/navigationTheme', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 jest.unmock('@react-navigation/native');
+jest.mock('expo-linking', () => ({
+  createURL: () => 'campus://',
+  getInitialURL: async () => 'campus://library',
+  addEventListener: () => ({ remove: jest.fn() }),
+}));
 
 jest.mock('../screens/NuniWorkspaceScreen', () => ({
   NuniWorkspaceScreen: () => {
@@ -140,9 +148,14 @@ jest.mock('../screens/CampusContentScreens', () => {
 });
 jest.mock('../components/TodayTimetablePanel', () => ({ TodayTimetablePanel: () => null }));
 jest.mock('../components/SchoolBrowsingControl', () => ({
-  SchoolBrowsingControl: ({ destination }: { destination?: { title: string; onCancel: () => void } }) => {
+  SchoolBrowsingControl: ({ destination }: { destination?: { title: string; onCancel: () => void; onChoose: (id: string) => void } }) => {
     const { Button, Text } = require('react-native');
-    if (destination) return <Button title={`取消開啟${destination.title}`} onPress={destination.onCancel} />;
+    if (destination) return (
+      <>
+        <Button title={`取消開啟${destination.title}`} onPress={destination.onCancel} />
+        <Button title="選擇清大" onPress={() => destination.onChoose('nthu')} />
+      </>
+    );
     return <Text testID="school-browsing-control">瀏覽校園</Text>;
   },
 }));
@@ -669,4 +682,42 @@ test('the platform workspace remains available without choosing any university',
   await view.findByTestId('platform-workspace');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
   expect(view.queryByText('先選擇要瀏覽的學校')).toBeNull();
+});
+
+
+test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the same announcement over a stale launch URL', async (identity) => {
+  setBrowsingSchoolId('');
+  const navigation = createNavigationContainerRef<PreAuthStackParamList>();
+  const params = { id: 'public-1' };
+  function PublicNavigator({ schoolId }: { schoolId: string }) {
+    const handoff = useGuestCampusHandoff();
+    const linking = React.useMemo(() => publicLinkingForHandoff(handoff), [handoff]);
+    return (
+      <NavigationContainer ref={navigation} linking={linking} onReady={() => {
+        const route = handoff?.consume(schoolId, navigation.getCurrentRoute()?.name);
+        if (route) navigation.dispatch(CommonActions.navigate(route));
+      }}>
+        <PreAuthStack />
+      </NavigationContainer>
+    );
+  }
+  const tree = (schoolId: string, identity = 'guest') => (
+    <GuestCampusHandoffProvider identity={identity} enabled>
+      <PublicNavigator key={schoolId} schoolId={schoolId} />
+    </GuestCampusHandoffProvider>
+  );
+  const view = render(tree(''));
+  fireEvent.press(await view.findByText('取消開啟圖書館'));
+  await view.findByTestId('login-landing');
+  view.rerender(tree('', identity));
+  act(() => navigation.navigate('公告詳情', params));
+  fireEvent.press(await view.findByText('選擇清大'));
+  act(() => {
+    mockBrowsingSchoolId = 'nthu';
+    view.rerender(tree('nthu', identity));
+  });
+  await view.findByTestId('public-announcement-screen');
+  expect(navigation.getCurrentRoute()).toMatchObject({ name: '公告詳情', params });
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('login-landing')).toBeTruthy();
 });

@@ -54,6 +54,7 @@ beforeEach(() => {
   vi.stubEnv('PLATFORM_GOOGLE_CLIENT_SECRET', 'test-client-secret');
   vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
   vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', '');
+  vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', '');
   vi.stubGlobal('fetch', fetcher.mockReset());
 });
 afterEach(() => {
@@ -262,6 +263,22 @@ describe('Nuni additive classroom configuration', () => {
 });
 
 describe('independent school sign-in capability', () => {
+  it.each([
+    { flag: 'true', schoolId: 'pu', available: true },
+    { flag: 'true', schoolId: 'tw-pu', available: true },
+    { flag: 'false', schoolId: 'pu', available: false },
+    { flag: 'true', schoolId: 'fju', available: false },
+    { flag: 'true', schoolId: '', available: false },
+  ])('exposes the configured TronClass workspace only for explicit Providence ($schoolId, $flag)', async ({ flag, schoolId, available }) => {
+    vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', flag);
+    vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', 'false');
+    const query = 'scope=school' + (schoolId ? `&schoolId=${schoolId}` : '');
+    const result = await handleNuni(request(`api/nuni/sign-in-options?${query}`), ['sign-in-options']);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual(available ? { studentId: false, tronClassWorkspace: true } : { studentId: false });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it.each(['pending', 'rejected'] as const)(
     'answers locally without waiting for a %s platform providers request',
     async (transport) => {
@@ -659,6 +676,7 @@ describe('Nuni Google authorization code flow', () => {
     '/lost-found/platform/plf_11111111-1111-4111-8111-111111111111?schoolId=pu#contact',
     '/grades',
     '/classroom/material-bookmarks?campus=pu',
+    '/tronclass',
     '/map?school=pu&focus=library#route',
     '/bus?school=pu',
     '/announcements/news-123?schoolId=tw-pu',

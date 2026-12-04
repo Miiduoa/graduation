@@ -8,6 +8,8 @@ import { TodayAssistantDisclosure, type TodayAssistantHandle } from './TodayCamp
 import { ExploreExperiences } from './ExploreExperiences';
 import { AssistantWorkspacePage } from './AssistantWorkspacePage';
 import LegacyAssistant from '@/app/ai-assistant/LegacyAssistant';
+import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
+import type { V2Card } from '@/features/nuni/assistant/types';
 
 const state = vi.hoisted(() => ({
   account: 'alpha',
@@ -20,9 +22,11 @@ const state = vi.hoisted(() => ({
   campusLoading: false,
   campusError: false,
   schoolUid: null as string | null,
+  retryCatalog: vi.fn(),
 }));
 vi.mock('./AuthGuard', () => ({ useAuth: () => ({ user: state.schoolUid ? { uid: state.schoolUid } : null, loading: false, error: null }) }));
-vi.mock('./SchoolSelector', () => ({ SchoolSelector: () => null }));
+vi.mock('./SchoolSelector', () => ({ SchoolSelector: ({ compact = false }: { compact?: boolean }) =>
+  compact ? null : <button type="button">選擇校園</button> }));
 vi.mock('./CampusServiceMenu', () => ({ CampusServiceMenu: () => null }));
 vi.mock('@/features/nuni/Session', () => {
   const session = () => ({
@@ -42,6 +46,7 @@ vi.mock('./SelectedSchoolProvider', () => ({
     selectedSchoolId: state.campusLoading ? null : state.school || null,
     catalogStatus: state.campusError ? 'error' : 'ready',
     loading: state.campusLoading,
+    onRetryCatalog: state.retryCatalog,
   }),
 }));
 vi.mock('next/navigation', () => ({
@@ -54,6 +59,7 @@ vi.mock('@/lib/functionsUrl', async (original) => ({
 }));
 
 const fetcher = vi.fn();
+const originalLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks');
 // Compile the large, lazy assistant module before timing its user interactions.
 beforeAll(async () => {
   await import('@/features/nuni/Assistant');
@@ -104,6 +110,7 @@ beforeEach(() => {
   });
   localStorage.clear();
   sessionStorage.clear();
+  state.retryCatalog.mockReset();
   window.history.replaceState({}, '', '/');
   fetcher.mockReset().mockImplementation((url) => {
     if (url === '/api/nuni/assistant/capability')
@@ -119,6 +126,62 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  if (originalLockDescriptor) Object.defineProperty(navigator, 'locks', originalLockDescriptor);
+  else Reflect.deleteProperty(navigator, 'locks');
+});
+
+it.each(['unselected', 'loading', 'error'])('offers direct campus recovery without an extra open step on an empty assistant URL (%s)', async (status) => {
+  state.pathname = '/ai-assistant';
+  state.search = 'campus=all';
+  state.school = '';
+  state.campusLoading = status === 'loading';
+  state.campusError = status === 'error';
+  const view = render(<Fixture />);
+  const setup = screen.getByRole('region', { name: '選擇助理使用的校園' });
+  expect(screen.queryByRole('button', { name: '開啟目前任務' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();
+  if (status === 'unselected') expect(within(setup).getByRole('button', { name: '選擇校園' })).toBeTruthy();
+  if (status === 'loading') expect(within(setup).getByRole('status').textContent).toContain('正在確認校園');
+  if (status === 'error') {
+    expect(within(setup).getByRole('alert').textContent).toBe('目前無法確認校園。');
+    fireEvent.click(within(setup).getByRole('button', { name: '重新讀取校園' }));
+    expect(state.retryCatalog).toHaveBeenCalledTimes(1);
+  }
+  state.school = 'pu';
+  state.search = 'campus=pu';
+  state.campusLoading = false;
+  state.campusError = false;
+  view.rerender(<Fixture />);
+  const panel = await screen.findByRole('region', { name: '校園助理' });
+  expect(await within(panel).findByRole('textbox', { name: '問題' })).toHaveProperty('value', '');
+  expect(panel.closest('[data-assistant-workspace-stage]')).not.toBeNull();
+  expect(askRequests()).toHaveLength(0);
+});
+
+it('keeps the campus-scoped full-page route inside the standalone assistant', () => {
+  const view = render(<AppHeader />);
+  const sidebar = () => within(screen.getByRole('navigation', { name: '工作工具' }));
+  // The standalone header still uses the same single assistant entry as the shared workspace.
+  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  const trigger = screen.getByRole('button', { name: '開啟校園助理' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
+  expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
+  const link = panel.getByRole('link', { name: '助理工作區' });
+  const destination = new URL(link.getAttribute('href')!, window.location.origin);
+  expect(destination.pathname).toBe('/ai-assistant');
+  expect(destination.searchParams.get('campus')).toBe('pu');
+  expect(destination.searchParams.get('schoolId')).toBe('pu');
+  expect(askRequests()).toHaveLength(0);
+
+  view.rerender(<Fixture />);
+  expect(sidebar().queryByRole('link', { name: '助理工作區' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
+  expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
+  expect(askRequests()).toHaveLength(0);
 });
 
 it('carries the real conversation, consent and draft through page navigation without repeating a request', async () => {
@@ -224,6 +287,40 @@ it('clears drafts when the campus changes and shares a guest request with local 
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   expect((screen.getByLabelText('想完成的事') as HTMLTextAreaElement).value).toBe('公車');
   expect(askRequests()).toHaveLength(0);
+});
+
+it.each(['signed-in', 'guest'])('keeps the $audience home question when choosing the first school without submitting it', async (audience) => {
+  if (audience === 'guest') state.context = null;
+  state.school = '';
+  state.search = 'campus=all';
+  window.history.replaceState({}, '', '/?campus=all');
+  const view = render(<Fixture />);
+  fireEvent.change(screen.getByLabelText('想完成的事'), {
+    target: { value: '今天想找地方讀書，接著查公車' },
+  });
+  fireEvent.submit(screen.getByRole('form', { name: '開始校園任務' }));
+  const beforeSelection = await screen.findByRole('region', { name: '校園助理' });
+  expect(await within(beforeSelection).findByRole('searchbox', { name: '想做什麼？' })).toHaveProperty(
+    'value', '今天想找地方讀書，接著查公車',
+  );
+  const selectionControl = screen.getByLabelText('頁面筆記');
+  selectionControl.focus();
+  state.campusLoading = true;
+  view.rerender(<Fixture />);
+  state.campusLoading = false;
+  state.school = 'pu';
+  state.search = 'schoolId=pu&campus=pu';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(<Fixture />);
+  const panel = await screen.findByRole('region', { name: '校園助理' });
+  const input = audience === 'guest'
+    ? await within(panel).findByRole('searchbox', { name: '想做什麼？' })
+    : await within(panel).findByRole('textbox', { name: '問題' });
+  expect(input).toHaveProperty('value', '今天想找地方讀書，接著查公車');
+  expect(screen.getByLabelText('想完成的事')).toHaveProperty('value', '今天想找地方讀書，接著查公車');
+  expect(document.activeElement).toBe(selectionControl);
+  expect(askRequests()).toHaveLength(0);
+  if (audience === 'signed-in') expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', false);
 });
 
 it.each([
@@ -388,6 +485,12 @@ it('keeps an unconfirmed action visible across navigation without confirming or 
   fireEvent.click(within(panel).getByRole('checkbox'));
   fireEvent.submit(within(panel).getByRole('form', { name: '傳送問題' }));
   const confirmation = await within(panel).findByRole('button', { name: '確認' });
+  state.pathname = '/ai-assistant';
+  view.rerender(<Fixture />);
+  await waitFor(() => expect(panel.closest('[data-assistant-workspace-stage]')).not.toBeNull());
+  expect(within(panel).getByRole('button', { name: '確認' })).toBe(confirmation);
+  expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', true);
+  expect(screen.queryByRole('button', { name: '開啟目前任務' })).toBeNull();
   state.pathname = '/calendar';
   view.rerender(<Fixture />);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
@@ -401,7 +504,7 @@ it('keeps an unconfirmed action visible across navigation without confirming or 
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' }));
+  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：查看授課進度' }));
   fireEvent.click(screen.getByRole('button', { name: '取代草稿並帶入' }));
   await screen.findByText(/先完成、取消或核對目前的安排/);
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '尚未送出的後續問題');
@@ -410,6 +513,56 @@ it('keeps an unconfirmed action visible across navigation without confirming or 
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     '/api/nuni/assistant/capability', '/api/nuni/assistant/ask',
   ]);
+});
+
+it('keeps one confirmed calendar request running when the companion expands into the main workspace', async () => {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+    request: (_key: string, action: () => unknown) => Promise.resolve().then(action),
+  } });
+  const card: V2Card = {
+    tool: 'propose_personal_event', token: 'workspace-pending-token', mutationId: 'workspace-event-pending',
+    schoolId: 'pu', destination: '個人行事曆',
+    args: { title: '同一筆報告安排', date: '2030-11-04', allDay: false, startTime: '20:00', endTime: '21:00' },
+  };
+  let finish!: (response: Response) => void;
+  let mutationSignal: AbortSignal | undefined;
+  fetcher.mockImplementation((url, init?: RequestInit) => {
+    if (url === '/api/nuni/assistant/capability')
+      return Promise.resolve(Response.json({ version: 2, enabled: true, ready: true }));
+    if (url === '/api/nuni/assistant/ask')
+      return Promise.resolve(Response.json({ answer: '先核對安排。', steps: [], cards: [card] }));
+    if (url === '/api/nuni/assistant/confirm') {
+      mutationSignal = init?.signal ?? undefined;
+      return new Promise<Response>(resolve => { finish = resolve; });
+    }
+    throw new Error('Unexpected replay or request: ' + url);
+  });
+  const view = render(<Fixture />);
+  const panel = await openQuestion('幫我排作業');
+  const field = within(panel).getByRole('textbox', { name: '問題' });
+  fireEvent.click(within(panel).getByRole('checkbox'));
+  fireEvent.submit(within(panel).getByRole('form', { name: '傳送問題' }));
+  fireEvent.click(await within(panel).findByRole('button', { name: '確認' }));
+  await waitFor(() => expect(typeof finish).toBe('function'));
+  state.pathname = '/ai-assistant';
+  view.rerender(<Fixture />);
+  await waitFor(() => expect(panel.closest('[data-assistant-workspace-stage]')).not.toBeNull());
+  expect(within(panel).getByRole('textbox', { name: '問題' })).toBe(field);
+  expect(mutationSignal?.aborted).toBe(false);
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/nuni/assistant/confirm')).toHaveLength(1);
+  const receipt = createAssistantCalendarReceipt({
+    schoolId: 'pu', mutationId: card.mutationId, event: card.args, storage: 'synced', revision: 1,
+    verifiedAt: '2026-12-03T04:00:00.000Z', replay: false,
+    record: { ...card.args, id: card.mutationId, batchId: card.mutationId, kind: 'events', schoolId: 'pu',
+      academicYear: '', semester: '', importedAt: '2026-12-03T04:00:00.000Z',
+      source: { type: 'paste', line: 1, rawText: '', name: '助理確認' } },
+  });
+  await act(async () => { finish(Response.json(receipt)); });
+  await within(panel).findByText('已核對並加入個人行事曆');
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    '/api/nuni/assistant/capability', '/api/nuni/assistant/ask', '/api/nuni/assistant/confirm',
+  ]);
+  expect(within(panel).getByRole('checkbox')).toHaveProperty('checked', true);
 });
 
 it('brings an exploration into the existing conversation with its explicit task profile and no automatic request', async () => {
@@ -421,7 +574,7 @@ it('brings an exploration into the existing conversation with its explicit task 
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' }));
+  fireEvent.click(screen.getByRole('link', { name: '試著問 nuni：查看授課進度' }));
   await waitFor(() => expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '查我的授課概況'));
   expect(screen.getByRole('region', { name: '校園助理' })).toBe(panel);
   expect(within(panel).getByRole('combobox', { name: '目前處理的工作' })).toHaveProperty('value', 'teacher');
@@ -439,7 +592,7 @@ it('keeps an unsent draft until replacement is explicit and discards an outstand
   state.pathname = '/explore';
   state.search = 'campus=pu&workContext=teacher';
   view.rerender(<Fixture />);
-  const entry = screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' });
+  const entry = screen.getByRole('link', { name: '試著問 nuni：查看授課進度' });
   fireEvent.click(entry);
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '我還沒寫完的問題');
   fireEvent.click(screen.getByRole('button', { name: '保留目前任務' }));
@@ -530,7 +683,7 @@ it('follows the exploration URL when no school can receive the question, then re
   state.search = 'campus=all&workContext=teacher';
   state.school = '';
   const view = render(<Fixture />);
-  const link = screen.getByRole('link', { name: '試著問 nuni：掌握授課進度' });
+  const link = screen.getByRole('link', { name: '試著問 nuni：查看授課進度' });
   const destination = new URL(link.getAttribute('href')!, 'http://localhost');
   expect(fireEvent.click(link)).toBe(true);
   expect(screen.queryByRole('region', { name: '校園助理' })).toBeNull();

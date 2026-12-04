@@ -357,11 +357,14 @@ class PerformanceService {
   setPerformanceCollectionEnabled(enabled: boolean): void {
     if (this.enabled !== enabled) this.collectionEpoch++;
     this.enabled = enabled;
+    // Opt-out also removes previously retained in-memory telemetry.
+    if (!enabled) performanceDataStore.clear();
   }
 
   setDataCollectionEnabled(enabled: boolean): void {
     if (this.dataCollectionEnabled !== enabled) this.collectionEpoch++;
     this.dataCollectionEnabled = enabled;
+    if (!enabled) performanceDataStore.clear();
   }
 
   // A pending trace must not become recordable again after collection is disabled
@@ -402,6 +405,45 @@ class PerformanceService {
     return trace;
   }
 
+  // Optional instrumentation must never change the outcome of application work.
+  private beginMeasurement(
+    traceName: string,
+    attributes?: Record<string, string>,
+  ): PerformanceTrace | undefined {
+    let trace: PerformanceTrace;
+    try {
+      trace = this.startTrace(traceName);
+    } catch {
+      return undefined;
+    }
+    try {
+      if (attributes) {
+        Object.entries(attributes).forEach(([key, value]) => trace.putAttribute(key, value));
+      }
+    } catch {
+      // Attribute access or recording can fail; still run the application work.
+    }
+    return trace;
+  }
+
+  private finishMeasurement(
+    trace: PerformanceTrace | undefined,
+    outcome: { success: true } | { success: false; error: unknown },
+  ): void {
+    if (!trace) return;
+    try {
+      trace.putAttribute('success', String(outcome.success));
+      if (outcome.success === false) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+    } catch {
+      // Failed annotation must not prevent a trace from being stopped.
+    }
+    try {
+      trace.stop();
+    } catch {
+      // Recording failures must not replace the return value or original error.
+    }
+  }
+
   /**
    * Measure async function execution time
    */
@@ -410,24 +452,15 @@ class PerformanceService {
     fn: () => Promise<T>,
     attributes?: Record<string, string>,
   ): Promise<T> {
-    const trace = this.startTrace(traceName);
-
-    if (attributes) {
-      Object.entries(attributes).forEach(([key, value]) => {
-        trace.putAttribute(key, value);
-      });
-    }
-
+    if (!this.isCollectionAllowed()) return fn();
+    const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = await fn();
-      trace.putAttribute('success', 'true');
+      this.finishMeasurement(trace, { success: true });
       return result;
     } catch (error) {
-      trace.putAttribute('success', 'false');
-      trace.putAttribute('error_kind', httpErrorKind(error));
+      this.finishMeasurement(trace, { success: false, error });
       throw error;
-    } finally {
-      trace.stop();
     }
   }
 
@@ -435,24 +468,15 @@ class PerformanceService {
    * Measure sync function execution time
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
-    const trace = this.startTrace(traceName);
-
-    if (attributes) {
-      Object.entries(attributes).forEach(([key, value]) => {
-        trace.putAttribute(key, value);
-      });
-    }
-
+    if (!this.isCollectionAllowed()) return fn();
+    const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = fn();
-      trace.putAttribute('success', 'true');
+      this.finishMeasurement(trace, { success: true });
       return result;
     } catch (error) {
-      trace.putAttribute('success', 'false');
-      trace.putAttribute('error_kind', httpErrorKind(error));
+      this.finishMeasurement(trace, { success: false, error });
       throw error;
-    } finally {
-      trace.stop();
     }
   }
 
@@ -511,6 +535,24 @@ export const TraceNames = {
   APP_WARM_START: 'app_warm_start',
 } as const;
 
+// Component telemetry is optional, including its commit and cleanup callbacks.
+function startComponentTrace(traceName: string): PerformanceTrace | undefined {
+  if (!performance.isCollectionAllowed()) return undefined;
+  try {
+    return performance.startTrace(traceName);
+  } catch {
+    return undefined;
+  }
+}
+
+function safelyUpdateComponentTrace(update: () => void): void {
+  try {
+    update();
+  } catch {
+    // Optional instrumentation must not disrupt component lifecycle or user actions.
+  }
+}
+
 // Performance hooks for React components
 export function usePerformanceTrace(traceName: string, deps: React.DependencyList = []) {
   const traceRef = React.useRef<{ scope: object; trace: PerformanceTrace } | null>(null);
@@ -529,11 +571,12 @@ export function usePerformanceTrace(traceName: string, deps: React.DependencyLis
     const trace = getTrace();
     if (!trace) return;
     traceRef.current = null;
-    trace.stop();
+    safelyUpdateComponentTrace(() => trace.stop());
   }, [getTrace]);
 
   React.useEffect(() => {
-    const trace = performance.startTrace(traceName);
+    const trace = startComponentTrace(traceName);
+    if (!trace) return;
     traceRef.current = { scope, trace };
     return stopTrace;
   }, [traceName, scope, stopTrace]);
@@ -546,10 +589,10 @@ export function usePerformanceTrace(traceName: string, deps: React.DependencyLis
       },
       stopTrace,
       addAttribute: (name: string, value: string) => {
-        getTrace()?.putAttribute(name, value);
+        safelyUpdateComponentTrace(() => getTrace()?.putAttribute(name, value));
       },
       addMetric: (name: string, value: number) => {
-        getTrace()?.putMetric(name, value);
+        safelyUpdateComponentTrace(() => getTrace()?.putMetric(name, value));
       },
     }),
     [getTrace, stopTrace],
@@ -563,13 +606,14 @@ export function withScreenPerformance<P extends object>(
 ): React.ComponentType<P> {
   return function PerformanceTrackedComponent(props: P) {
     React.useEffect(() => {
-      const trace = performance.startTrace(`screen_render_${screenName}`);
-      trace.putAttribute('platform', Platform.OS);
+      const trace = startComponentTrace(`screen_render_${screenName}`);
+      if (!trace) return;
+      safelyUpdateComponentTrace(() => trace.putAttribute('platform', Platform.OS));
       let stopped = false;
       const stop = () => {
         if (stopped) return;
         stopped = true;
-        trace.stop();
+        safelyUpdateComponentTrace(() => trace.stop());
       };
       const timer = setTimeout(stop, 0);
       return () => {

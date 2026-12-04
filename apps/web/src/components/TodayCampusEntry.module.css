@@ -8,7 +8,7 @@
 .starterHeading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 4px 20px;
 }
@@ -24,13 +24,14 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--brand);
+  color: var(--muted);
   font-size: var(--font-body-sm-size);
   text-underline-offset: 4px;
 }
 
 .starterDescription {
   margin: -6px 0 0;
+  max-width: 60ch;
   color: var(--muted);
   font-size: var(--font-body-size);
   line-height: 1.6;
@@ -39,37 +40,49 @@
 .starterComposer {
   display: grid;
   min-width: 0;
-  padding: 18px;
+  padding: clamp(16px, 2.2vw, 22px);
   border: 1px solid var(--control-border);
-  border-radius: 20px;
-  background: var(--surface-raised);
+  border-radius: 22px;
+  background: var(--surface);
   transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 .starterComposer:focus-within {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
+  border-color: var(--text);
 }
 
 .starterComposer textarea {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 62px;
-  max-height: 240px;
+  min-height: 3.3em;
+  max-height: 14rem;
+  field-sizing: content;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: var(--font-body-size);
+  font-size: max(1rem, var(--font-body-size));
   line-height: 1.65;
   resize: vertical;
 }
 
 .starterComposer textarea:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 5px;
+  border-radius: 3px;
+}
+
+.starterComposer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.starterComposer textarea:disabled {
+  color: var(--muted);
+  cursor: wait;
 }
 
 .composerFooter {
@@ -82,30 +95,79 @@
 }
 
 .composerFooter > span {
+  flex: 1 1 14rem;
+  min-width: 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.5;
 }
 
 .composerFooter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-width: 76px;
   min-height: 44px;
+  max-width: 100%;
   margin-inline-start: auto;
   padding: 10px 18px;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--brand);
-  color: var(--on-brand);
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
+  line-height: 1.5;
   cursor: pointer;
+}
+
+.composerFooter button svg {
+  flex: none;
 }
 
 .composerFooter button:disabled {
   background: var(--bg-soft);
   color: var(--muted);
   cursor: default;
+}
+
+/* The standalone disclosure retains its existing task button and draft hint. */
+.openTask {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: var(--bg-soft);
+  color: var(--brand);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.openTask svg {
+  flex: none;
+}
+
+.openTask:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.draftHint {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
 }
 
 .suggestions {
@@ -120,7 +182,7 @@
   max-width: 100%;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -272,13 +334,22 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .openTask:not(:disabled):hover {
+    background: var(--accent-soft);
+  }
+
+  .exploreLink:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
   .suggestions button:hover {
     background: var(--bg-soft);
     border-color: var(--control-border);
   }
 
   .composerFooter button:not(:disabled):hover {
-    background: var(--brand2);
+    background: color-mix(in srgb, var(--text) 88%, var(--bg));
   }
 }
 
@@ -289,12 +360,48 @@
   }
 
   .composerFooter > span {
-    flex: 1 1 120px;
+    flex-basis: 10rem;
   }
 
   .suggestions button {
     flex: 1 1 140px;
     border-radius: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .starter {
+    gap: 8px;
+  }
+
+  .starterHeading h2 {
+    font-size: calc(1.125rem + var(--font-body-size) - 1rem);
+  }
+
+  .starterDescription {
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  .starterComposer {
+    padding: 10px 12px;
+  }
+
+  .starterComposer textarea {
+    min-height: 2.75em;
+  }
+
+  .composerFooter {
+    margin-top: 6px;
+    gap: 8px 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  .openTask,
+  .composerFooter button,
+  .suggestions button {
+    border-color: ButtonText;
   }
 }
 

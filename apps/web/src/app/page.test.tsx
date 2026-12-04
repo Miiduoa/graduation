@@ -4,6 +4,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
+import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { FirebaseError } from 'firebase/app';
@@ -67,6 +68,9 @@ vi.mock('@/components/AppHeader', () => ({
 }));
 vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/features/nuni/TodayAgent', () => ({ TodayAgent: vi.fn(() => null) }));
+vi.mock('@/components/today/TodaySchoolCoursework', () => ({
+  TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
+}));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
   usePersonalTodayRecords: () => state.timetable,
 }));
@@ -99,13 +103,15 @@ vi.mock('@/components/AuthGuard', () => ({
     signOutUser: vi.fn(),
   }),
 }));
-vi.mock('@/components/SelectedSchoolProvider', () => ({
-  useOptionalSelectedSchool: () => ({
+vi.mock('@/components/SelectedSchoolProvider', () => {
+  const useSelection = () => ({
     selectedSchoolId: state.selectedSchoolId,
+    schools: [{ id: 'pu', name: '靜宜大學' }],
     loading: state.campusLoading,
     catalogStatus: state.campusCatalogStatus,
-  }),
-}));
+  });
+  return { useSelectedSchool: useSelection, useOptionalSelectedSchool: useSelection };
+});
 vi.mock('@/lib/useSchoolRole', async (original) => {
   const actual = await original<typeof import('@/lib/useSchoolRole')>();
   return {
@@ -175,6 +181,60 @@ beforeEach(() => {
     return {};
   });
 });
+
+it('connects home coursework only to the confirmed platform account and selected campus', async () => {
+  state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+  state.campusCatalogStatus = 'ready';
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  const view = render(<HomePage />);
+  await screen.findByRole('region', { name: '測試校方作業來源' });
+  const props = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
+  expect(props.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(props.schoolId).toBe('pu');
+  expect(props.onSessionInvalidated).toBeTypeOf('function');
+  act(() => props.onSessionInvalidated?.());
+  expect(state.refresh).toHaveBeenCalledTimes(1);
+  state.session = null;
+  await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+  expect(state.uid).toBe('alice');
+});
+
+it.each(['campus', 'selection-loading', 'catalog-loading', 'catalog-unconfirmed', 'session-loading', 'session-error', 'logout'])(
+  'removes platform coursework immediately at the %s boundary without falling back to Firebase', async boundary => {
+    state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+    state.campusCatalogStatus = 'ready';
+    vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+    const view = render(<HomePage />);
+    await screen.findByRole('region', { name: '測試校方作業來源' });
+    if (boundary === 'campus') state.selectedSchoolId = 'nchu';
+    if (boundary === 'selection-loading') state.campusLoading = true;
+    if (boundary === 'catalog-loading') state.campusCatalogStatus = 'loading';
+    if (boundary === 'catalog-unconfirmed') state.campusCatalogStatus = undefined;
+    if (boundary === 'session-loading') state.sessionLoading = true;
+    if (boundary === 'session-error') state.sessionError = '暫時無法確認帳號';
+    if (boundary === 'logout') state.pendingLogout = true;
+    await act(async () => view.rerender(<HomePage />));
+    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+    expect(state.uid).toBe('alice');
+  },
+);
+
+it.each(['session-error', 'catalog-loading'])(
+  'qualifies Firebase coursework emptiness when the school source is unavailable because of %s', async boundary => {
+    state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+    state.sessionError = boundary === 'session-error' ? '暫時無法確認帳號' : '';
+    state.campusCatalogStatus = boundary === 'catalog-loading' ? 'loading' : 'ready';
+    vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+    vi.mocked(loadHomeData).mockResolvedValue(data('已讀取校園課程', { tasks: [] }));
+    render(<HomePage />);
+    expect(await screen.findByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeTruthy();
+    expect(loadHomeData).toHaveBeenCalledWith('alice');
+    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+    expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+    expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  },
+);
 
 it('keeps Firebase tasks and published feedback available alongside the nuni entry', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(
@@ -460,8 +520,9 @@ it('keeps all-campuses navigation out of the private personal-storage namespace'
   }
   const map = destinations.find((destination) => destination.pathname === '/map');
   expect(map?.searchParams.get('campus')).toBe('all');
-  const timetable = destinations.find((destination) => destination.pathname === '/timetable');
-  expect(timetable?.searchParams.get('campus')).toBe('all');
+  const setup = within(screen.getByRole('region', { name: '選擇課表所屬校園' }));
+  expect(setup.getByRole('searchbox', { name: '搜尋校園' })).toBeTruthy();
+  expect(setup.queryByRole('link', { name: '選校園、整理課表' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
 });
 
@@ -630,7 +691,7 @@ it('waits for the assignment response after courses arrive before choosing an em
   render(<HomePage />);
   expect(await screen.findByText('正在確認作業與期限…')).toBeTruthy();
   expect(screen.queryByRole('region', { name: '建立第一份課表' })).toBeNull();
-  expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(data('剛讀到的課程')));
   expect(screen.getByTestId('next-action').textContent).toContain('剛讀到的課程 作業');
   expect(screen.queryByText('正在確認作業與期限…')).toBeNull();
@@ -658,7 +719,7 @@ it('keeps confirmed setup and service links focused while a complete account sna
   expect(screen.getByRole('link', { name: '查看行事曆' })).toBe(calendar);
   expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(document.activeElement).toBe(calendar);
-  expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
   expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
@@ -993,7 +1054,7 @@ it('shows refreshed assignment links when an open conversation keeps the teacher
   render(<HomePage />);
   await screen.findByTestId('teacher-today');
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const question = await screen.findByRole('searchbox');
+  const question = await screen.findByRole('searchbox', { name: '想做什麼？' });
 
   await act(async () => window.dispatchEvent(new Event('pageshow')));
 
@@ -1002,7 +1063,7 @@ it('shows refreshed assignment links when an open conversation keeps the teacher
   expect(due.getByRole('link', { name: /教學實習作業/ }).getAttribute('href')).toBe(
     '/course/teach#assignment-hw-1',
   );
-  expect(screen.getByRole('searchbox')).toBe(question);
+  expect(screen.getByRole('searchbox', { name: '想做什麼？' })).toBe(question);
 });
 
 it.each(['teacher', 'student'])(
@@ -1127,7 +1188,7 @@ it('opens the Today text input from the header and starts recording only from it
     const shortcut = screen.getByRole('button', { name: '頁首助理' });
     fireEvent.click(shortcut);
     expect(panel.open).toBe(true);
-    const input = await screen.findByRole('searchbox');
+    const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
     expect(document.activeElement).toBe(input);
     expect(start).not.toHaveBeenCalled();
     const mic = await screen.findByRole('button', { name: '使用語音輸入' });
@@ -1145,7 +1206,7 @@ it('focuses the Today input from the header when the browser lacks speech recogn
   state.uid = null;
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const input = await screen.findByRole('searchbox');
+  const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
   expect(document.activeElement).toBe(input);
 });
 
@@ -1166,11 +1227,11 @@ it('keeps the requested Today disclosure open through the first campus resolutio
     const panel = screen.getByText('打字或語音詢問').closest('details')!;
     expect(panel.open).toBe(true);
     await screen.findByText('正在確認瀏覽校園…');
-    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: '想做什麼？' })).toBeNull();
     state.campusLoading = false;
     state.selectedSchoolId = 'pu';
     view.rerender(<HomePage />);
-    const field = await screen.findByRole('searchbox');
+    const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
     expect(screen.getByText('打字或語音詢問').closest('details')).toBe(panel);
     expect(panel.open).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(field));
@@ -1204,7 +1265,7 @@ it('does not revive the confirmed Today draft after PU reloads as the same campu
   const view = render(<HomePage />);
   const trigger = screen.getByRole('button', { name: '頁首助理' });
   fireEvent.click(trigger);
-  const field = await screen.findByRole('searchbox');
+  const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(field, { target: { value: '已確認 PU 的舊問題' } });
   state.campusLoading = true;
   state.selectedSchoolId = null;
@@ -1215,7 +1276,7 @@ it('does not revive the confirmed Today draft after PU reloads as the same campu
   view.rerender(<HomePage />);
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
   fireEvent.click(trigger);
-  expect((await screen.findByRole<HTMLInputElement>('searchbox')).value).toBe('');
+  expect((await screen.findByRole<HTMLInputElement>('searchbox', { name: '想做什麼？' })).value).toBe('');
 });
 
 it.each(['account', 'campus'] as const)(
@@ -1224,7 +1285,7 @@ it.each(['account', 'campus'] as const)(
     state.selectedSchoolId = null;
     const view = render(<HomePage />);
     fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-    const field = await screen.findByRole('searchbox');
+    const field = await screen.findByRole('searchbox', { name: '想做什麼？' });
     fireEvent.change(field, { target: { value: '不限校園的問題' } });
     if (changed === 'account') state.uid = 'bob';
     else state.selectedSchoolId = 'pu';
@@ -1243,7 +1304,7 @@ it('keeps the active question on screen while a late course load resolves the te
   );
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const question = await screen.findByRole('searchbox');
+  const question = await screen.findByRole('searchbox', { name: '想做什麼？' });
   fireEvent.change(question, { target: { value: '我今天要去哪間教室？' } });
   await act(async () =>
     finish(
@@ -1253,7 +1314,7 @@ it('keeps the active question on screen while a late course load resolves the te
       }),
     ),
   );
-  expect(screen.getByRole('searchbox')).toBe(question);
+  expect(screen.getByRole('searchbox', { name: '想做什麼？' })).toBe(question);
   expect((question as HTMLInputElement).value).toBe('我今天要去哪間教室？');
   const summary = screen.getByText('打字或語音詢問').closest('summary')!;
   fireEvent.click(summary);

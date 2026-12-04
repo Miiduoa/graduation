@@ -103,7 +103,7 @@ function readCourseError(value: unknown): LmsCourseError {
 
 export async function loadTronClassLms(
   uid: string,
-  options: { refresh?: boolean; courseId?: number; expectedSchool?: string } = {},
+  options: { refresh?: boolean; courseId?: number; expectedSchool?: string; signal?: AbortSignal } = {},
 ): Promise<LmsReadonlySnapshot> {
   const expectedSchool = options.expectedSchool ?? 'pu';
   const user = getAuth()?.currentUser;
@@ -111,7 +111,9 @@ export async function loadTronClassLms(
     throw new AcademicConnectionError('unavailable');
   }
   try {
-    return await withSchoolDataDeadline(async (signal): Promise<LmsReadonlySnapshot> => {
+    return await withSchoolDataDeadline(async (deadlineSignal): Promise<LmsReadonlySnapshot> => {
+      const signal = options.signal ? AbortSignal.any([options.signal, deadlineSignal]) : deadlineSignal;
+      if (signal.aborted) throw new AcademicConnectionError('unavailable');
       const token = await user.getIdToken();
       if (getAuth()?.currentUser !== user) throw new AcademicConnectionError('reconnect');
       if (signal.aborted) throw new AcademicConnectionError('unavailable');
@@ -168,7 +170,7 @@ export async function loadTronClassLms(
         schoolId: 'pu',
         source: 'pu-tronclass',
         fetchedAt: row.fetchedAt,
-        cache: { hit: cache.hit, expiresAt: cache.expiresAt },
+        cache: { hit: cache.hit, expiresAt: cache.expiresAt, ...(cache.stale === true ? { stale: true } : {}) },
         courses: row.courses.map(readCourse),
         contentsLoadedFor: row.contentsLoadedFor.map((value) => {
           const id = positiveId(value);

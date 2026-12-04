@@ -59,7 +59,7 @@ export type LmsReadonlySnapshot = {
   schoolId: 'pu';
   source: 'pu-tronclass';
   fetchedAt: string;
-  cache: { hit: boolean; expiresAt: string };
+  cache: { hit: boolean; expiresAt: string; stale?: boolean };
   courses: LmsCourseSummary[];
   contentsLoadedFor: number[];
   homework: LmsHomeworkItem[];

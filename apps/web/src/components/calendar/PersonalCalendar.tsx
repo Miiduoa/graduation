@@ -57,14 +57,19 @@ import {
   type PersonalImportScope,
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
+  CALENDAR_DEADLINE_SOURCE_LMS,
+  CALENDAR_DEADLINE_SOURCE_NUNI,
+  calendarDeadlineStatus,
   calendarCourseDeadlinesInMonth,
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
+  calendarDeadlinesFromTronClassSnapshot,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
-  type CalendarCourseDeadline,
+  type CalendarDeadlineRead,
 } from '@/lib/calendarCourseDeadlines';
 import {
   CALENDAR_DUE_EMPTY,
@@ -340,6 +345,57 @@ function ownsLinkedFocus(origin: LinkedFocusOrigin) {
   );
 }
 
+const schoolReadTime = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function TronClassCalendarSource({ coursework, undated }: {
+  coursework: ReturnType<typeof useTronClassCoursework>;
+  undated: number;
+}) {
+  const { view, load } = coursework;
+  const busy = view.phase === 'checking' || view.phase === 'reading';
+  const snapshot = view.snapshot;
+  const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
+  if (view.phase === 'disabled') return null;
+  return (
+    <div className={styles.source} role="region" aria-label="靜宜玩課雲期限" aria-busy={busy}>
+      <h3>靜宜玩課雲</h3>
+      {view.connection && <p className={styles.note}>已連接：{view.connection.userName || view.connection.account}
+        {view.connection.userName && view.connection.account ? `（${view.connection.account}）` : ''}</p>}
+      {view.message && <p className={styles.note} role={view.phase === 'error' ? 'alert' : undefined}>{view.message}</p>}
+      {busy && <p role="status">{view.phase === 'checking' ? '正在確認玩課雲連接…' : '正在讀取玩課雲期限…'}</p>}
+      {view.phase === 'ready' && !snapshot && (
+        <p className={styles.note}>尚未讀取玩課雲期限，請按下「讀取玩課雲期限」。首頁或課程頁已讀取的資料，也會在確認同一帳號後顯示。</p>
+      )}
+      {snapshot && <>
+        <p className={styles.note}>來源：靜宜大學玩課雲 · 擷取於{' '}
+          <time dateTime={snapshot.fetchedAt}>{Number.isFinite(readTime) ? schoolReadTime.format(readTime) : '時間待確認'}</time>（台灣時間）
+          · 涵蓋這次回傳的 {snapshot.courses.length} 門課程</p>
+        {(snapshot.partial || snapshot.errors.length > 0) && (
+          <p role="status">玩課雲只讀到部分課程資料，目前無法確認所有校方期限。請重新讀取或前往原始課程核對。</p>
+        )}
+        {undated > 0 && <p className={styles.note}>另有 {undated} 份作業的截止日期尚未確認，未列入日期清單；請到玩課雲課程核對。</p>}
+        <p className={styles.note}>以下保留校方作業的繳交狀態；已繳交的作業也會顯示原截止日期。</p>
+      </>}
+      <div className={styles.actions}>
+        {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void load(true)}>
+            {view.phase === 'reading' ? '正在讀取玩課雲期限…' : snapshot ? '更新玩課雲期限' : '讀取玩課雲期限'}
+          </button>
+        )}
+        {view.phase === 'error' && (
+          <button type="button" className="btn" onClick={() => void load(false)}>重新確認玩課雲連接</button>
+        )}
+        <Link className="btn" href="/tronclass?campus=pu">
+          {view.phase === 'disconnected' ? view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲' : '前往玩課雲課程'}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function PersonalCalendarWorkspace({
   context,
   paused,
@@ -361,6 +417,26 @@ function PersonalCalendarWorkspace({
   const signedIn = Boolean(user?.uid || nuniAccountId);
   const scope = context.scope;
   const scopeKey = context.scopeKey;
+  const tronClassSession = useMemo(() =>
+    nuniAccountId && nuniContext && scope.owner === `platform:${nuniAccountId}`
+      ? { accountId: nuniAccountId, context: nuniContext } : null,
+  [nuniAccountId, nuniContext, scope.owner]);
+  const refreshSession = nuni?.refresh;
+  const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
+  const tronClass = useTronClassCoursework({
+    session: tronClassSession,
+    schoolId: scope.schoolId,
+    paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,
+    onSessionInvalidated: refreshInvalidatedSession,
+  });
+  const tronClassEnabled = !!tronClassSession && scope.schoolId === 'pu' && !paused && !nuniLoading &&
+    !nuni?.error && !nuni?.pendingLogout && tronClass.view.phase !== 'disabled';
+  const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
+  const tronClassDeadlines = useMemo(() =>
+    calendarDeadlinesFromTronClassSnapshot(tronClassSnapshot), [tronClassSnapshot]);
+  const tronClassUndated = Math.max(0, (tronClassSnapshot?.homework.length ?? 0) - tronClassDeadlines.length);
+  const tronClassComplete = !tronClassEnabled || !!tronClassSnapshot &&
+    !tronClassSnapshot.partial && tronClassSnapshot.errors.length === 0 && tronClassUndated === 0;
   const schoolSearch = buildCampusNavigationSearch(
     null,
     scope.schoolId === 'personal' ? null : { id: scope.schoolId },
@@ -377,63 +453,79 @@ function PersonalCalendarWorkspace({
   }));
   const { month, calendarView, selectedDate } = navigation;
   const [dateSelectionRevision, setDateSelectionRevision] = useState(0);
-  const [dues, setDues] = useState<{
-    uid: string | null;
-    items: CalendarCourseDeadline[];
-    status: 'idle' | 'loading' | 'ready' | 'error';
-  }>({ uid: null, items: [], status: 'idle' });
-  const dueUid = user?.uid ?? null;
-  const dueStatus = dues.uid === dueUid ? dues.status : 'idle';
+  const uid = user?.uid;
   const [dueRetry, setDueRetry] = useState(0);
-  useEffect(() => {
-    if (authLoading || nuniLoading || (!user?.uid && !nuniAccountId)) return;
-    let active = true;
-    const uid = user?.uid;
-    const accountId = nuniAccountId;
-    const sessionContext = nuniContext;
-    void Promise.resolve()
-      .then(async () => {
-        if (active) setDues({ uid: uid ?? null, items: [], status: 'loading' });
-        const [lmsResult, nuniResult] = await Promise.allSettled([
-          uid ? loadHomeData(uid) : Promise.resolve(null),
-          accountId && sessionContext
-            ? loadNuniCalendarDeadlines(
-                (path, input) => browserRequest(path, sessionContext, input),
-                accountId,
-                { cancelled: () => !active },
-              )
-            : Promise.resolve([] as CalendarCourseDeadline[]),
-        ]);
-        if (!active) return;
-        if (nuniResult.status === 'fulfilled' && nuniResult.value === 'cancelled') return;
-        const lms =
-          lmsResult.status === 'fulfilled' && lmsResult.value
-            ? calendarDeadlinesFromLmsTasks(lmsResult.value.tasks)
-            : [];
-        const classroom =
-          nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled'
-            ? nuniResult.value
-            : [];
-        const lmsOk = lmsResult.status === 'fulfilled';
-        const nuniOk = nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled';
-        if (!lmsOk && !nuniOk) {
-          setDues({ uid: uid ?? null, items: [], status: 'error' });
-          return;
-        }
-        setDues({
-          uid: uid ?? null,
-          items: mergeCalendarCourseDeadlines(classroom, lms),
-          status: 'ready',
-        });
+  const [dues, setDues] = useState<
+    | (CalendarDeadlineRead & {
+        uid?: string;
+        accountId?: string;
+        sessionContext?: string;
+        attempt: number;
+        unavailable: string[];
       })
-      .catch(() => {
-        if (!active) return;
-        setDues({ uid: uid ?? null, items: [], status: 'error' });
+    | null
+  >(null);
+  const currentDues =
+    !paused &&
+    !authLoading &&
+    !nuniLoading &&
+    dues &&
+    dues.uid === uid &&
+    dues.accountId === nuniAccountId &&
+    dues.sessionContext === nuniContext
+      ? dues
+      : null;
+  const dueStatus = currentDues?.attempt === dueRetry ? currentDues.status : 'loading';
+  useEffect(() => {
+    if (paused || authLoading || nuniLoading || (!uid && !nuniAccountId)) return;
+    let active = true;
+    async function loadDeadlines() {
+      const [lmsResult, nuniResult] = await Promise.allSettled([
+        uid ? loadHomeData(uid, { forCalendar: true }) : null,
+        nuniAccountId && nuniContext
+          ? loadNuniCalendarDeadlines(
+              (path, input) => browserRequest(path, nuniContext, input),
+              nuniAccountId,
+              { cancelled: () => !active },
+            )
+          : null,
+      ]);
+      if (!active || (nuniResult.status === 'fulfilled' && nuniResult.value === 'cancelled'))
+        return;
+      const lms = lmsResult.status === 'fulfilled' ? lmsResult.value : null;
+      const classroom =
+        nuniResult.status === 'fulfilled' && nuniResult.value !== 'cancelled'
+          ? nuniResult.value
+          : null;
+      const statuses: CalendarDeadlineRead['status'][] = [];
+      const unavailable: string[] = [];
+      if (uid) {
+        const status = !lms ? 'error' : lms.tasksUnconfirmed || lms.tasksError ? 'partial' : 'ready';
+        statuses.push(status);
+        if (status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_LMS);
+      }
+      if (nuniAccountId) {
+        statuses.push(classroom?.status ?? 'error');
+        if (classroom?.status !== 'ready') unavailable.push(CALENDAR_DEADLINE_SOURCE_NUNI);
+      }
+      setDues({
+        uid,
+        accountId: nuniAccountId,
+        sessionContext: nuniContext,
+        attempt: dueRetry,
+        items: mergeCalendarCourseDeadlines(
+          classroom?.items ?? [],
+          calendarDeadlinesFromLmsTasks(lms?.tasks ?? []),
+        ),
+        status: calendarDeadlineStatus(statuses),
+        unavailable,
       });
+    }
+    void loadDeadlines();
     return () => {
       active = false;
     };
-  }, [authLoading, nuniLoading, user?.uid, nuniAccountId, nuniContext, dueRetry]);
+  }, [paused, authLoading, nuniLoading, uid, nuniAccountId, nuniContext, dueRetry]);
   const [mode, setMode] = useState<'idle' | 'create' | 'edit'>('idle');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PersonalEventDraft>(() => emptyPersonalEventDraft());
@@ -799,12 +891,15 @@ function PersonalCalendarWorkspace({
     [ledger.records, month],
   );
   const events = selectedDate ? personalEventsOnDate(monthEvents, selectedDate) : monthEvents;
+  const allDues = useMemo(() =>
+    mergeCalendarCourseDeadlines(currentDues?.items ?? [], [], tronClassDeadlines),
+  [currentDues, tronClassDeadlines]);
   const monthDues = useMemo(
-    () => calendarCourseDeadlinesInMonth(dues.uid === dueUid ? dues.items : [], month),
-    [dues, dueUid, month],
+    () => calendarCourseDeadlinesInMonth(allDues, month),
+    [allDues, month],
   );
   const visibleDues = selectedDate
-    ? calendarCourseDeadlinesOnDate(dues.uid === dueUid ? dues.items : [], selectedDate)
+    ? calendarCourseDeadlinesOnDate(allDues, selectedDate)
     : monthDues;
   const draftRow = personalEventRowFromDraft(
     draft,
@@ -1320,14 +1415,9 @@ function PersonalCalendarWorkspace({
             <p role="status">正在讀取行程…</p>
           ) : ledger.error ? null : !events.length ? (
             <p className={styles.empty}>
-              {selectedDate
-                ? visibleDues.length
-                  ? '這一天還沒有行程；下方仍可查看作業截止。'
-                  : CALENDAR_DUE_EMPTY_DAY
-                : '這個月還沒有行程。'}
-              {!selectedDate && (
+              {selectedDate ? '按「新增行程」即可安排這一天。' : (
                 <>
-                  按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
+                  這個月還沒有行程。按「新增行程」直接建立，或<Link href={importHref}>從截圖或檔案匯入</Link>。
                 </>
               )}
             </p>
@@ -1386,44 +1476,58 @@ function PersonalCalendarWorkspace({
             回今天看期限
           </Link>
         </div>
+        {tronClassEnabled && <TronClassCalendarSource coursework={tronClass}
+          undated={tronClassUndated} />}
+        {scope.schoolId === 'pu' && !nuniAccountId && user?.uid && (
+          <p className={styles.note}>此頁目前顯示校園 LMS／匯入的期限；玩課雲期限需以 nuni 帳號連接後讀取。{' '}
+            <Link href="/tronclass?campus=pu">前往玩課雲課程</Link>
+          </p>
+        )}
         {!signedIn && !authLoading && !nuniLoading ? (
           <p className={styles.empty}>
             {CALENDAR_DUE_UNSIGNED} <Link href={todayHref}>前往今天</Link>
           </p>
-        ) : !signedIn ||
-          dueStatus === 'loading' ||
-          dueStatus === 'idle' ||
-          authLoading ||
-          nuniLoading ? (
-          <p role="status">正在讀取作業截止…</p>
-        ) : dueStatus === 'error' && visibleDues.length === 0 ? (
+        ) : dueStatus === 'loading' ? (
+          <p role="status">正在讀取課程期限…</p>
+        ) : dueStatus === 'partial' || dueStatus === 'error' ? (
           <>
             <p className={styles.empty} role="alert">
-              {CALENDAR_DUE_LOAD_ERROR}
+              {dueStatus === 'error'
+                ? CALENDAR_DUE_LOAD_ERROR
+                : `${currentDues?.unavailable.join('、')}的期限尚未全部載入。`}
             </p>
             <button type="button" className="btn" onClick={() => setDueRetry((n) => n + 1)}>
-              重試作業
+              重新讀取期限
             </button>
           </>
-        ) : visibleDues.length === 0 ? (
+        ) : visibleDues.length === 0 && tronClassComplete ? (
           <p className={styles.empty}>
             {selectedDate ? CALENDAR_DUE_EMPTY_DAY : CALENDAR_DUE_EMPTY}{' '}
             <Link href={todayHref}>回今天</Link>
           </p>
-        ) : (
+        ) : null}
+        {signedIn && visibleDues.length > 0 && (
           <ul className={styles.saved} data-testid="calendar-due-list">
             {visibleDues.map((item) => (
-              <li key={item.id}>
+              <li key={`${item.source}:${item.id}`}>
                 <div>
-                  <time dateTime={item.dueDate}>{item.dueDate}</time>
+                  <time
+                    dateTime={item.dueTime ? `${item.dueDate}T${item.dueTime}+08:00` : item.dueDate}
+                  >
+                    {item.dueDate}
+                    {item.dueTime && ` ${item.dueTime}（台灣時間）`}
+                  </time>
                   <h3>{item.title}</h3>
                   <p>
-                    {item.courseName} · 作業截止 · {item.sourceLabel}
+                    {item.courseName} · {item.kind === 'quiz' ? '測驗' : '作業'} · {item.sourceLabel}
                   </p>
+                  {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
+                    ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                <Link className="btn primary" href={item.href}>
-                  查看作業
-                </Link>
+                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
+                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                  {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
+                </Link>}
               </li>
             ))}
           </ul>
