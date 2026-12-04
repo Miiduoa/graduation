@@ -147,6 +147,45 @@ describe('TronClass Agent grants', () => {
     expect(rows.get(bindingPath())).toEqual(closed);
   });
 
+  it.each(['disconnect', 'expired replacement', 'active replacement', 'foreign owner'] as const)(
+    'rechecks a %s after the initial Agent session check for both reads and writes',
+    async (change) => {
+      for (const operation of ['get', 'set'] as const) {
+        const { grants, bindings, db, rows, clock, revision } = await setup();
+        const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+        let afterChange: Record<string, unknown> | undefined;
+        const racing = createTronClassAgentGrantService({
+          db, now: () => clock.now,
+          bindings: { requireBinding: async (...args) => {
+            const session = await bindings.requireBinding(...args);
+            if (change === 'disconnect') {
+              await bindings.disconnect(OWNER, revision);
+            } else if (change === 'foreign owner') {
+              rows.set(bindingPath(), { ...rows.get(bindingPath())!, ownerKey: 'firebase:foreign-fixture' });
+            } else {
+              await bindings.connect(OWNER, {
+                schoolId: 'pu', account: '410123456', password: 'synthetic-password', expectedRevision: revision,
+              });
+              if (change === 'expired replacement') clock.now += 12 * 3600_000;
+            }
+            afterChange = structuredClone(rows.get(bindingPath()));
+            return session;
+          } },
+        });
+        const inactive = change === 'disconnect' || change === 'expired replacement';
+        await expect(operation === 'get'
+          ? racing.get(OWNER, revision)
+          : racing.set(OWNER, { revision, expectedVersion: first.version, permissions: NONE })
+        ).rejects.toMatchObject({
+          status: inactive ? 401 : 409,
+          code: inactive ? 'TRONCLASS_RECONNECT_REQUIRED' : 'TRONCLASS_BINDING_CHANGED',
+        });
+        expect(afterChange).toBeDefined();
+        expect(rows.get(bindingPath())).toEqual(afterChange);
+      }
+    },
+  );
+
   it('rejects expired or disconnected bindings without extending their lifetime', async () => {
     const { grants, bindings, clock, revision } = await setup();
     const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
