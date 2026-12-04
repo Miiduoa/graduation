@@ -1,7 +1,7 @@
 import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food';
 import { operationSignal, withOperationSignal } from './operation';
 import { informationKinds } from './information';
-import { augmentRefinedToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
+import { augmentReadToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
@@ -562,7 +562,7 @@ export function selectTools(question: string, simulation: boolean, schoolId = ''
   // reader (for example notifications) is not an invitation to guess a new domain.
   if (requestedToolDomains(question, true, schoolId).some(([, name]) => !retrievalTools.has(name)))
     return existing;
-  return augmentRefinedToolSelection(question, existing);
+  return augmentReadToolSelection(question, existing);
 }
 
 function selectRuleTools(question: string, simulation: boolean, schoolId = ''): string[] {

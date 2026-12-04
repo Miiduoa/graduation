@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { augmentRefinedToolSelection, augmentToolSelection, type ToolRetrievalLabel, type ToolRetrievalModel } from './toolRetrieval';
+import { augmentReadToolSelection, augmentRefinedToolSelection, augmentToolSelection, type ToolRetrievalLabel, type ToolRetrievalModel } from './toolRetrieval';
 
 const fallback = ['get_today_context', 'propose_open_page'];
 const fixture = (labels: ToolRetrievalLabel[]): ToolRetrievalModel => ({
@@ -48,5 +48,28 @@ describe('additive retrieval refinement', () => {
   it('keeps public restaurant queries eligible when a classmate is mentioned', () => {
     expect(augmentRefinedToolSelection('同學經營的店有哪些餐點 QA', fallback, fixture(['food_menu']), fixture([])))
       .toContain('get_food_menu');
+  });
+
+  it('supplements a read route with a learned missing domain while keeping its original order', () => {
+    const existing = ['get_today_context', 'get_schedule', 'get_calendar', 'find_free_time'];
+    expect(augmentReadToolSelection('QA', existing, fixture(['coursework']), fixture([])))
+      .toEqual([...existing, 'get_due_work']);
+  });
+
+  it.each([
+    ['get_today_context', 'get_teaching_overview'],
+    ['get_today_context', 'get_notifications'],
+    ['get_today_context', 'propose_personal_event'],
+    ['get_today_context', 'reorder_last_food_order'],
+  ])('does not expand an unsupported or mutation route: %j', (...existing) => {
+    expect(augmentReadToolSelection('QA', existing, fixture(['food_orders']), fixture([]))).toEqual(existing);
+  });
+
+  it('keeps course names eligible while excluding unrelated shopping providers', () => {
+    expect(augmentReadToolSelection('我的演算法課有哪些待交作業 QA', fallback, fixture(['coursework']), fixture([])))
+      .toContain('get_due_work');
+    expect(augmentReadToolSelection('查我買書的物流 QA', fallback, fixture(['food_orders']), fixture([]))).toEqual(fallback);
+    expect(augmentReadToolSelection('我要領包裹，查我的空檔 QA', fallback, fixture(['availability', 'food_orders']), fixture([])))
+      .toEqual([...fallback, 'find_free_time', 'get_schedule', 'get_calendar']);
   });
 });

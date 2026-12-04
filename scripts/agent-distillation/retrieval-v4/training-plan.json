@@ -1,0 +1,39 @@
+{
+  "format": "nuni-retrieval-round4-training-plan-v1",
+  "frozenAt": "2026-12-04T13:42:23.246306+00:00",
+  "baseCommit": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "inputs": {
+    "scripts/agent-distillation/train.py": "33ae91266538b5bc4062064f9c7ced31cd3cb5a4f41d2472dacd2216222d9f24",
+    "scripts/agent-distillation/dataset.py": "f3e4a11c961739cde79bb5171231ea29c1d707fc2e6e9485512fb94104119adc",
+    "scripts/agent-distillation/retrieval-v4/build_corpus.py": "48cf1d82e8a1fdf3fba0fd0488cf8ddab447374a543d7f3c127c16a84bc7c84c",
+    "scripts/agent-distillation/retrieval-v4/data/train.jsonl": "189664ee6366b800723154473aebd813e5e610b78da3d43b7533da787f6b3b5b",
+    "scripts/agent-distillation/retrieval-v4/data/validation.jsonl": "96c7755bd71d61c4cbb8adf62b1ab2ee56a5ce4c7a600205af8809f8b3ee71b7",
+    "scripts/agent-distillation/retrieval-v3/data/train.jsonl": "f6e97c734258bfdbaad20ee4d7999e6bbd6899003e009c91042781b002ae5f9e",
+    "scripts/agent-distillation/retrieval-v3/data/validation.jsonl": "c65db8a44027506d1fedd73843c7b6627f307c78ea70a43cd5a8a20f7897a481",
+    "scripts/agent-distillation/retrieval-v2/data/train.jsonl": "8debebff026103314a2986c7a010634e4de0bce1a6f650066ea2c5d27c7586e2",
+    "scripts/agent-distillation/retrieval-v2/data/validation.jsonl": "f09dbbf1c1a1b2e2fd75cf0d85eb8a1e741fdd52378ac45fc68823b040ef71dd"
+  },
+  "trainerChanges": false,
+  "algorithm": "one-vs-rest L2 logistic regression",
+  "selection": "Same fixed C/coverage/threshold search, validation only; no acceptance inputs",
+  "configuration": {
+    "C": [
+      2.0,
+      8.0,
+      32.0
+    ],
+    "minimumCoverage": [
+      0.15,
+      0.25,
+      0.35
+    ],
+    "thresholds": "0.50..0.97 by 0.01, disabled=1.01",
+    "minimumCalibrationPrecision": 0.9,
+    "minimumCalibrationTP": 3,
+    "seed": 17,
+    "maxVocabulary": 3000
+  },
+  "developmentContext": "Previous candidate rejected independently; corpus author receives only broad error categories and may read development validation/scorer outputs. No previous or fresh acceptance contents read.",
+  "heldoutRead": false,
+  "productionActivated": false
+}
