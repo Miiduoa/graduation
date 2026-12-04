@@ -108,6 +108,37 @@ describe('todaySnapshot canonical model', () => {
     }
   });
 
+  it('keeps assignments and quizzes with the same source ID distinct while deduplicating repeated records', () => {
+    const task = { id: 'shared-id', courseId: 'c1', courseName: 'Course', title: 'Work', dueAt: null };
+    const quiz = { ...task, kind: 'quiz' as const, href: '/course/c1#quiz-shared-id' };
+    const assignment = { ...task, kind: 'assignment' as const, href: '/course/c1#assignment-shared-id' };
+    const legacyAssignment = { ...task, href: assignment.href };
+    const snapshot = mergeTodaySnapshots([
+      { source: 'nuni', loading: false, tasks: [legacyAssignment, assignment, quiz, quiz] },
+      { source: 'school', loading: false, tasks: [assignment] },
+    ], nowMs);
+
+    expect(snapshot.tasks).toHaveLength(3);
+    expect(new Set(snapshot.tasks.map((item) => item.canonicalId)).size).toBe(3);
+    expect(snapshot.tasks.find((item) => item.source === 'nuni' && item.kind === 'quiz')?.href).toBe(quiz.href);
+    expect(snapshot.tasks.find((item) => item.source === 'nuni' && item.kind === 'assignment')?.href).toBe(assignment.href);
+  });
+
+  it('preserves feedback for distinct assignment and quiz records with the same source ID', () => {
+    const common = { id: 'shared-id', courseId: 'c1', courseName: 'Course', title: 'Work', reviewedAt: null, score: 90 };
+    const assignment = { ...common, kind: 'assignment' as const, feedback: 'Assignment feedback', href: '/course/c1#assignment-shared-id' };
+    const quiz = { ...common, kind: 'quiz' as const, feedback: 'Quiz feedback', href: '/course/c1#quiz-shared-id' };
+    const snapshot = mergeTodaySnapshots([
+      { source: 'nuni', loading: false, recentFeedback: [assignment, quiz, quiz] },
+      { source: 'school', loading: false, recentFeedback: [assignment] },
+    ], nowMs);
+
+    expect(snapshot.recentFeedback).toHaveLength(3);
+    expect(new Set(snapshot.recentFeedback.map((item) => item.canonicalId)).size).toBe(3);
+    expect(snapshot.recentFeedback.find((item) => item.source === 'nuni' && item.kind === 'quiz')?.feedback).toBe(quiz.feedback);
+    expect(snapshot.recentFeedback.find((item) => item.source === 'nuni' && item.kind === 'assignment')?.href).toBe(assignment.href);
+  });
+
   it('reports partial and degraded sync health cleanly', () => {
     expect(
       computeSyncHealth([
