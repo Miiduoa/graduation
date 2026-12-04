@@ -1,6 +1,7 @@
 import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food';
 import { operationSignal, withOperationSignal } from './operation';
 import { informationKinds } from './information';
+import { augmentToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
@@ -555,12 +556,22 @@ export function toolSelectionNotice(question: string, simulation: boolean, compl
     : '';
 }
 export function selectTools(question: string, simulation: boolean, schoolId = ''): string[] {
+  const existing = selectRuleTools(question, simulation, schoolId);
+  const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
+  // Include known simulation-only domains in this scope check. A missing live
+  // reader (for example notifications) is not an invitation to guess a new domain.
+  if (requestedToolDomains(question, true, schoolId).some(([, name]) => !retrievalTools.has(name)))
+    return existing;
+  return augmentToolSelection(question, existing);
+}
+
+function selectRuleTools(question: string, simulation: boolean, schoolId = ''): string[] {
   const connected = connectedServiceReads(question);
   const dedicated = connected.filter(read => dedicatedRead(read.tool));
   if (dedicated.length) {
     const remaining = connectedServiceClauses(question).filter(clause =>
       !dedicatedRead(connectedServiceRead(clause)?.tool || '')).join('，');
-    const other = remaining ? selectTools(remaining, simulation, schoolId)
+    const other = remaining ? selectRuleTools(remaining, simulation, schoolId)
       .filter(name => !['get_today_context', 'propose_open_page'].includes(name)) : [];
     return [...new Set([...dedicated.map(read => read.tool), ...other])].slice(0, 8);
   }
@@ -573,7 +584,7 @@ export function selectTools(question: string, simulation: boolean, schoolId = ''
   if (publicCampus) return [publicCampus.tool];
   const other = taskQuestionOutsidePublicCourses(question, schoolId);
   if (other !== question) {
-    const names = selectTools(other, simulation, schoolId)
+    const names = selectRuleTools(other, simulation, schoolId)
       .filter(name => name !== 'get_today_context' && name !== 'propose_open_page');
     const publicNames = publicCourseSearches(question, schoolId).length ? ['get_public_courses'] : [];
     return [...new Set([...publicNames, ...names])].slice(0, 8);

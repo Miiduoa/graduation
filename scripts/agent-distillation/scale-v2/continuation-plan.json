@@ -1,0 +1,53 @@
+{
+  "format": "nuni-distillation-continuation-plan-v1",
+  "declaredAt": "2026-12-03T15:14:00.649013+00:00",
+  "declaredBeforeFirstHeldoutGeneration": true,
+  "sourceTrainingPlan": "training-plan.json",
+  "contractFingerprint": "bf56377177db33c7bae56ed6d8da8af463679bb599ec6f4684b02d2c14963ccd",
+  "firstPhase": {
+    "targetCumulativeOptimizerSteps": 4755,
+    "targetUniqueTrainPrefixes": 4755,
+    "interpretation": "one complete deterministic pass through the already-frozen train split, not 4755 independent tasks",
+    "maxAdditionalStepsPerRun": 800,
+    "lastRunUsesOnlyRemainingSteps": true,
+    "maxSecondsPerRun": 3600,
+    "resumeFrom": "latest fully verified optimizer checkpoint",
+    "selection": "retain the global minimum on the same frozen 32-row family-balanced validation sample",
+    "retainPreviousBestEvenWhenResumingLatest": true,
+    "changeTrainingInputsOrHyperparametersFromHeldout": false
+  },
+  "scheduling": {
+    "requested": "continue training",
+    "executionCadenceHours": 6,
+    "timezone": "Asia/Taipei",
+    "oneActiveFitAtATime": true,
+    "automationCreatedAtDeclaration": false
+  },
+  "acceptance": {
+    "currentHeldoutManifestSha256": "5e83036cc632c65c93ca7dc4045c0df8325ac1b91757126af72fab6177c2918f",
+    "currentHeldoutUseAfterFirstEvaluation": "regression evidence; never training or validation selection",
+    "newIndependentAcceptanceRequiredForClaimsAfterModelInformedTrainingChanges": true,
+    "noToolTextCorrectness": "unverified",
+    "taskCompletionScored": false
+  },
+  "persistence": {
+    "saveAdapterAndOptimizerAndRng": true,
+    "includeFrozenInputsAndSourceBytes": true,
+    "verifyEveryResume": true,
+    "saveLatestAndBestSeparately": true,
+    "baseWeightsRebuiltFromPinnedPublicHashes": true
+  },
+  "afterFirstPhase": "Report actual unique rows and validation/independent evaluation. Preserve the best verified checkpoint. Further data or curriculum changes require a new versioned pretraining plan and independent acceptance frozen before model outputs. Do not repeat the same synthetic epoch indefinitely or treat template variants as new semantic tasks.",
+  "productionActivated": false,
+  "executionRecovery": {
+    "observedExitCode": 137,
+    "observedCause": "unknown",
+    "updatedBeforeHeldoutGenerationAt": "2026-12-03T15:25:40.010266+00:00",
+    "futureProcessMaxSeconds": 1200,
+    "totalScheduledBatchComputeBudgetSeconds": 3600,
+    "resumeAdditionalProcessesWithinBudget": true,
+    "retainLatestAfterEveryBoundedProcess": true,
+    "effectiveStepAccounting": "resume from complete optimizer checkpoint; report discarded work separately",
+    "changesTrainingInputsOrHyperparameters": false
+  }
+}

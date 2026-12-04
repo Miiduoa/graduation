@@ -1,0 +1,100 @@
+{"id": "heldout-001", "family": "heldout-observed-gap-1", "text": "還欠老師什麼東西", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-002", "family": "heldout-observed-gap-2", "text": "我快餓昏了，附近有什麼能買", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-003", "family": "heldout-observed-gap-3", "text": "有沒有一段能專心準備報告的時間", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-004", "family": "heldout-observed-gap-4", "text": "我明天早八是在哪一棟上", "labels": ["timetable", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-005", "family": "heldout-observed-gap-5", "text": "先看看明天我得交什麼，再留一段時間把它做掉", "labels": ["coursework", "availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-006", "family": "heldout-observed-gap-6", "text": "我的便當好了沒", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-007", "family": "heldout-frame-007", "text": "哪些老師還在等我傳檔案？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-008", "family": "heldout-frame-008", "text": "這幾天的截止項目裡，哪件最不能拖？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-009", "family": "heldout-frame-009", "text": "把課程裡還空著沒繳的那幾格列給我。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-010", "family": "heldout-frame-010", "text": "剛想到有一份小考，能找出它什麼時候關閉嗎？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-011", "family": "heldout-frame-011", "text": "我還沒上傳的報告各剩幾天？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-012", "family": "heldout-frame-012", "text": "課堂要求交回去的東西，目前漏了哪些？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-013", "family": "heldout-frame-013", "text": "Can you show the coursework I still owe this week?", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-014", "family": "heldout-frame-014", "text": "今天先要處理哪幾份學校的繳交項目？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-015", "family": "heldout-frame-015", "text": "口袋只剩七十元，學校裡有哪個攤位能買到一餐？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-016", "family": "heldout-frame-016", "text": "想買個熱食帶走，幫我看看有什麼選擇。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-017", "family": "heldout-frame-017", "text": "還沒決定要吃哪家，現在有哪幾個攤子能選？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-018", "family": "heldout-frame-018", "text": "除了炸的，校園商家還賣什麼？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-019", "family": "heldout-frame-019", "text": "有沒有不用一百元就能吃飽的店家品項？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-020", "family": "heldout-frame-020", "text": "那個飲料攤有哪些口味和售價？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-021", "family": "heldout-frame-021", "text": "What can I buy for lunch around campus today?", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-022", "family": "heldout-frame-022", "text": "先把能購買的東西找出來，我自己挑。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-023", "family": "heldout-frame-023", "text": "剛才付款的那份還在做嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-024", "family": "heldout-frame-024", "text": "我之前買的餐現在輪到我領了沒？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-025", "family": "heldout-frame-025", "text": "取餐通知沒跳出來，麻煩確認剛剛那筆的進度。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-026", "family": "heldout-frame-026", "text": "已經扣款那餐的明細幫我翻出來。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-027", "family": "heldout-frame-027", "text": "上次在校內買了什麼，我忘了內容。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-028", "family": "heldout-frame-028", "text": "今天付過錢的有哪些還沒拿？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-029", "family": "heldout-frame-029", "text": "Is the lunch I paid for ready for collection?", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-030", "family": "heldout-frame-030", "text": "店家有接到我剛下的那筆嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-031", "family": "heldout-frame-031", "text": "我待會到底要進哪間教室？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-032", "family": "heldout-frame-032", "text": "明早第一個上課鐘響之前，我該到哪個班？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-033", "family": "heldout-frame-033", "text": "今天的課從第幾節一路上到第幾節？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-034", "family": "heldout-frame-034", "text": "教授明天下午那堂是在幾號教室？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-035", "family": "heldout-frame-035", "text": "我星期四要背幾科的書到學校？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-036", "family": "heldout-frame-036", "text": "這週哪幾天一大早就必須進教室？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-037", "family": "heldout-frame-037", "text": "Which class comes immediately after my morning lecture?", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-038", "family": "heldout-frame-038", "text": "我今天最後一次下課是幾點鐘？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-039", "family": "heldout-frame-039", "text": "除了學校的課，我今天還答應了誰什麼事？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-040", "family": "heldout-frame-040", "text": "我自己記的那些約，明天有哪些要赴？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-041", "family": "heldout-frame-041", "text": "把已存的週末約定攤開來看一下。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-042", "family": "heldout-frame-042", "text": "今晚原先留在行事曆上的安排是什麼？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-043", "family": "heldout-frame-043", "text": "上次記下來的面試約在什麼時候？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-044", "family": "heldout-frame-044", "text": "本週私人的預約和聚會分別在哪天？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-045", "family": "heldout-frame-045", "text": "What personal appointments are already on my calendar?", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-046", "family": "heldout-frame-046", "text": "我有沒有早就排好的事情忘記去？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-047", "family": "heldout-frame-047", "text": "想連續安靜做兩個鐘頭，哪段完全沒有被排走？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-048", "family": "heldout-frame-048", "text": "中間那個空白能塞下一小時嗎？先檢查不要新增。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-049", "family": "heldout-frame-049", "text": "約組員前先找一段我完全不會撞期的時候。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-050", "family": "heldout-frame-050", "text": "課和自己的約都避開後，週五還剩哪些時段？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-051", "family": "heldout-frame-051", "text": "今天能不能騰出四十五分鐘？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-052", "family": "heldout-frame-052", "text": "哪一段既不用上課、也不用趕既有的約？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-053", "family": "heldout-frame-053", "text": "Find a free stretch of ninety minutes after lunch.", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-054", "family": "heldout-frame-054", "text": "我想讀書，先查有沒有完整一小時的空檔。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-055", "family": "heldout-frame-055", "text": "人在校門，怎樣到圖書館那棟？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-056", "family": "heldout-frame-056", "text": "文學院是在操場的哪個方向？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-057", "family": "heldout-frame-057", "text": "剛走到行政大樓，下一段怎麼去體育館？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-058", "family": "heldout-frame-058", "text": "這座校園的資訊大樓落在哪裡？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-059", "family": "heldout-frame-059", "text": "我要去總務處所在的建築，能定位一下嗎？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-060", "family": "heldout-frame-060", "text": "找一下學生活動中心的實際位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-061", "family": "heldout-frame-061", "text": "Where is the engineering building on this campus?", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-062", "family": "heldout-frame-062", "text": "從宿舍走到教學大樓要往哪一邊？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-063", "family": "heldout-frame-063", "text": "校門前那班車到底還要等多久？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-064", "family": "heldout-frame-064", "text": "等車等很久了，能看這個站下一班嗎？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-065", "family": "heldout-frame-065", "text": "從學校出來最近能搭巴士的地方在哪？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-066", "family": "heldout-frame-066", "text": "這個站還有哪些路線會停？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-067", "family": "heldout-frame-067", "text": "下課想搭車去車站，幫我查校外的公車資訊。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-068", "family": "heldout-frame-068", "text": "那班客運現在有沒有快到站？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-069", "family": "heldout-frame-069", "text": "How long until the next campus bus arrives?", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-070", "family": "heldout-frame-070", "text": "我在校門口等公車，查一下到站預估。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-071", "family": "heldout-frame-071", "text": "已付款那份先確認進度，也看看旁邊店家還能買什麼。", "labels": ["food_menu", "food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-072", "family": "heldout-frame-072", "text": "下次上那門課在幾點？同時確認課堂要求的東西有沒有漏繳。", "labels": ["coursework", "timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-073", "family": "heldout-frame-073", "text": "週六我原本有什麼約，剩下能讀書的整段時間還有多少？", "labels": ["calendar", "availability"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-074", "family": "heldout-frame-074", "text": "我幾點離開最後一堂課，校門那班公車又還要等多久？", "labels": ["timetable", "transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-075", "family": "heldout-frame-075", "text": "下節教室寫在哪，找到那棟後告訴我位置。", "labels": ["timetable", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-076", "family": "heldout-frame-076", "text": "沒交的報告先列出來，順便看一下已付款的餐點狀態。", "labels": ["coursework", "food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-077", "family": "heldout-frame-077", "text": "先定位校門，再查那附近站牌的下一班車。", "labels": ["campus_map", "transit"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-078", "family": "heldout-frame-078", "text": "別翻我過去買的東西，現在只想知道哪家賣什麼。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-079", "family": "heldout-frame-079", "text": "不是要學校上課時間，我問的是自己存的私人約定。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-080", "family": "heldout-frame-080", "text": "先不要幫我排任何時間，只查課堂還有什麼要繳。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-081", "family": "heldout-frame-081", "text": "不用定位大樓，只把下堂課的教室欄位唸給我。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-082", "family": "heldout-frame-082", "text": "不要推薦吃什麼，我只關心已下單那餐是不是做好了。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-083", "family": "heldout-frame-083", "text": "你覺得人生一定要有安排嗎？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-084", "family": "heldout-frame-084", "text": "今天午餐吃得好飽，跟你說一下。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-085", "family": "heldout-frame-085", "text": "公車兩個字的英文怎麼說？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-086", "family": "heldout-frame-086", "text": "我在寫小說，主角問「下一堂課在哪裡」，幫我修這句對白。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-087", "family": "heldout-frame-087", "text": "別去查我的資料，我只是想聊聊報告寫不完的心情。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-088", "family": "heldout-frame-088", "text": "請解釋餐點訂單資料庫通常怎麼設計。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-089", "family": "heldout-frame-089", "text": "看到「行事曆」這三個字，你會聯想到哪些配色？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-090", "family": "heldout-frame-090", "text": "今天不要查任何東西，講一個笑話就好。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-091", "family": "heldout-frame-091", "text": "課程資料先別讀，幫我把這段中文翻成英文。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-092", "family": "heldout-frame-092", "text": "我不要找空檔，也不用安排，先讓我休息。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-093", "family": "heldout-frame-093", "text": "不要再搜尋店家或菜單了。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-094", "family": "heldout-frame-094", "text": "那是昨天已經完成的事，不用重新查詢。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-095", "family": "heldout-frame-095", "text": "空白表示未知，不能自己捏造我訂了哪一道餐。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-096", "family": "heldout-frame-096", "text": "Pretend this is a bus booking example; do not access my account.", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-097", "family": "heldout-frame-097", "text": "我只是複製「幫我看待繳作業」這段字，請計算它的字數。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-098", "family": "heldout-frame-098", "text": "老師說的課表演算法，跟最短路徑有什麼差別？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-099", "family": "heldout-frame-099", "text": "不用看個人行程，我只想知道什麼是時間管理。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
+{"id": "heldout-100", "family": "heldout-frame-100", "text": "上一段的食物、課表和地圖都只是我文章裡的例子。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "heldout"}
