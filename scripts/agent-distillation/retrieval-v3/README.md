@@ -88,3 +88,9 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 scripts/agent-distillation/trai
 
 本目錄中資料、計畫與候選為本輪凍結證據。若之後依獨立驗收失敗繼續開發，
 應另立下一輪資料與新的獨立驗收集，保留本輪原始結果。
+
+## 第二次獨立驗收：未採用
+
+候選與runtime在 commit `cc06174dbfb8d4dbeaedc9787cafde43e55b32a5` 凍結後，執行全新128題（100正例、28負例）。完整工具覆蓋55/100→63/100，8題改善、0退步、0原工具移除、0新寫入工具、0正例不相關新增。但改善未達預先固定的10題，且1/28負例將外部購書物流誤判為餐點訂單，因此未採用。
+
+完整原始輸出保留於 `reports/independent-acceptance.json`。這批題目與前輪不同，不能把63/100與前輪70/100直接當作模型退步幅度。後續診斷只用來形成新的retrieval-v4實驗，不改本輪門檻或題目。原runtime重現請checkout上述commit並使用新的輸出路徑，保留原始失敗證據。
