@@ -1940,7 +1940,7 @@ describe('TronClass coursework continuity', () => {
     fetchMock.mockImplementation((url, init) => {
       if (body(init).action === 'sync') return late.promise;
       if (body(init).action === 'courses' && calls('courses').length > 1) {
-        return Promise.resolve(json({ error: 'SIGN_IN_REQUIRED' }, 401));
+        return Promise.resolve(json({ error: 'FORBIDDEN' }, 401));
       }
       return defaultResponse(url, init);
     });
@@ -1955,6 +1955,31 @@ describe('TronClass coursework continuity', () => {
     await act(async () => late.resolve(json(snapshot)));
     await screen.findByRole('heading', { name: homework.title });
     expect(screen.getByRole('list', { name: '作業清單' })).toBeTruthy();
+  });
+
+  it('retires the editor after a typed session revocation and ignores a late success', async () => {
+    const late = deferred<Response>();
+    let revoke = false;
+    fetchMock.mockImplementation((url, init) => {
+      if (revoke && body(init).action === 'sync') return late.promise;
+      if (revoke && body(init).action === 'courses') {
+        return Promise.resolve(json({ error: 'TRONCLASS_RECONNECT_REQUIRED', message: '學校登入已到期。' }, 401));
+      }
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '撤銷後不可恢復' } });
+    revoke = true;
+    fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
+    await waitFor(() => expect(calls('sync').length).toBeGreaterThan(1));
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取課程清單' }));
+    await screen.findByText('TronClass 登入已失效，請重新連接後繼續。');
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
+    await act(async () => late.resolve(json(snapshot)));
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   });
 
   it('labels the retained snapshot after a temporary refresh failure', async () => {

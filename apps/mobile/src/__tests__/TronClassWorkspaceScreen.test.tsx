@@ -541,8 +541,8 @@ it.each([401, 403])('keeps last-good coursework after sync fails with %s', async
   });
   fireEvent.press(view.getByRole('button', { name: '重新讀取跨課程作業' }));
   await act(async () => rejectSync(new NuniError(status,
-    status === 401 ? 'SESSION_EXPIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
-  await view.findByText(status === 401 ? 'nuni 登入已到期，請重新登入。' : '目前無法完成這項操作，請稍後重試。');
+    status === 401 ? 'FORBIDDEN' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法完成這項操作，請稍後重試。');
   expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
   expect(view.getByText('已連接 同學 A')).toBeTruthy();
 });
@@ -558,13 +558,38 @@ it.each([401, 403])('lets a late course success recover after directory %s', asy
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
   await act(async () => rejectIndex(new NuniError(status,
-    status === 401 ? 'SESSION_EXPIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
-  await view.findByText(status === 401 ? 'nuni 登入已到期，請重新登入。' : '目前無法完成這項操作，請稍後重試。');
+    status === 401 ? 'FORBIDDEN' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法完成這項操作，請稍後重試。');
   expect(view.getByText('已連接 同學 A')).toBeTruthy();
   expect(view.getByRole('button', { name: '解除 TronClass 連接' })).toBeTruthy();
   await act(async () => finishSync(snapshot));
   await view.findByRole('button', { name: homework.title });
   expect(view.getByText('已連接 同學 A')).toBeTruthy();
+});
+
+it('retires the editor after SESSION_EXPIRED and ignores a late course success', async () => {
+  let rejectIndex!: (error: unknown) => void;
+  let finishSync!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') return new Promise((_resolve, reject) => { rejectIndex = reject; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await openAssignment(view);
+  fireEvent.changeText(view.getByLabelText('作業內容'), '撤銷後不可恢復');
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'sync') return new Promise((resolve) => { finishSync = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  await act(async () => rejectIndex(new NuniError(401, 'SESSION_EXPIRED')));
+  await view.findByText('nuni 登入已到期，請重新登入。');
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  await act(async () => {
+    finishSync?.(snapshot);
+  });
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
 });
 
 it('keeps an open editor when a concurrent directory read returns a feed 403', async () => {

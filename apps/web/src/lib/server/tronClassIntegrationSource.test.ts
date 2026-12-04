@@ -362,6 +362,14 @@ describe('independent TronClass source', () => {
     await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 409 });
   });
 
+  it('fails closed when homework reports a typed school-session rejection', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchHomeworkPage).mockRejectedValue(new Error('TronClass session 已失效，請重新登入'));
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+  });
+
   it.each(['homework', 'courseware', 'announcements'] as const)('keeps a partial snapshot after %s reports an expired session', async (area) => {
     const { reader, source } = setup();
     if (area === 'homework') vi.mocked(source.fetchHomeworkPage).mockResolvedValue({ ok: false, status: 401 });

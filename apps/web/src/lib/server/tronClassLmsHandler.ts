@@ -58,9 +58,10 @@ function reconnect(): never {
 }
 
 function schoolFeedAuthStatus(error: unknown): number | null {
+  // A typed school-session rejection is not a per-feed 401.
+  if (classifySchoolReadError(error) === 'session') return null;
   const status = schoolHttpStatus(error);
-  if (status === 401 || classifySchoolReadError(error) === 'session') return status ?? 401;
-  return null;
+  return status === 401 ? 401 : null;
 }
 
 // Distinguish a school's explicit rejection from a local relink or membership
@@ -69,6 +70,10 @@ class RejectedTronClassSession extends HttpsError {
   constructor() {
     super('failed-precondition', 'WOW Class 尚未連線或登入已到期，請重新連線學校帳號。');
   }
+}
+
+function isSchoolSessionRevoked(error: unknown): boolean {
+  return error instanceof RejectedTronClassSession || classifySchoolReadError(error) === 'session';
 }
 
 function connecting(): never {
@@ -243,7 +248,7 @@ async function mapPool<T, R>(
         // A single course feed 401 is a per-course miss, not proof the linked
         // session is dead. Stop only on local/transport failures that cannot
         // produce a partial snapshot.
-        if (error instanceof RejectedTronClassSession) {
+        if (error instanceof RejectedTronClassSession || classifySchoolReadError(error) === 'session') {
           sessionError ??= { error };
         } else {
           failure ??= { error };
@@ -331,6 +336,7 @@ type CachedCourseContents = CourseContents & {
 // Partial source failures must not stay cached for the full 10-minute window.
 // A short backoff avoids repeatedly hitting an unavailable school endpoint.
 const PARTIAL_COURSE_RETRY_MS = 60_000;
+const LMS_STALE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Earlier projections omitted source visibility flags, so their contents
 // cannot be revalidated in place after applying the current visibility policy.
 // Version 3 also excludes homework hidden by a duplicate on another page.
@@ -367,10 +373,10 @@ async function loadCourseContents(
     source.fetchActivities(cookies, course.id, ''),
     // TronClass can keep courseware in a separately filtered activity feed.
     // Read both rather than mistaking the unfiltered feed for a complete list.
-    source.fetchActivities(cookies, course.id, 'type=courseware_activity').catch((error) => ({
-      ok: false as const,
-      status: schoolHttpStatus(error) ?? (classifySchoolReadError(error) === 'session' ? 401 : null),
-    })),
+    source.fetchActivities(cookies, course.id, 'type=courseware_activity').catch((error) => {
+      if (isSchoolSessionRevoked(error)) throw error;
+      return { ok: false as const, status: schoolHttpStatus(error) };
+    }),
     source.fetchCourseAnnouncements(cookies, course.id),
   ]);
 
@@ -576,6 +582,7 @@ function publicSnapshot(
     row.upcomingCoursesError as LmsReadonlySnapshot['upcomingCoursesError'],
   ));
   if (fetchedAtMs > nowMs || (!allowStale && effectiveExpiresAtMs <= nowMs)) return null;
+  if (allowStale && nowMs - fetchedAtMs > LMS_STALE_MAX_AGE_MS) return null;
   // Return the same freshness boundary used by the server, so another client
   // cannot mistake a legacy partial snapshot for a full-length fresh result.
   return { ...row, courses, ...decoded, cache: { ...cache, expiresAt: new Date(effectiveExpiresAtMs).toISOString() } } as LmsReadonlySnapshot;
@@ -719,9 +726,31 @@ export function createTronClassLmsHandler({
           )).toISOString() },
         });
 
-      // School feed failures stay on that feed. Do not expire the linked
-      // session from a single 401; last-good cache remains eligible.
-      const readSchool = async <T>(operation: () => Promise<T>): Promise<T> => operation();
+      // Per-feed HTTP 401 stays on that feed. A typed school-session rejection
+      // expires this linked document so other devices cannot keep reading it.
+      const readSchool = async <T>(operation: () => Promise<T>): Promise<T> => {
+        try {
+          return await operation();
+        } catch (error) {
+          if (!isSchoolSessionRevoked(error)) throw error;
+          if (sessionVersion && db.runTransaction) {
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              try {
+                await db.runTransaction(async (tx) => {
+                  await verifyLinkedSession(tx);
+                  tx.set(sessionRef, { expiresAt: new Date(now()) }, { merge: true });
+                });
+                break;
+              } catch (transactionError) {
+                const code = record(transactionError).code;
+                if (transactionError instanceof HttpsError ||
+                  ![4, 10, 14, 'deadline-exceeded', 'aborted', 'unavailable'].includes(code as string | number)) break;
+              }
+            }
+          }
+          throw error instanceof RejectedTronClassSession ? error : new RejectedTronClassSession();
+        }
+      };
 
       const cacheRef = db.doc(`${LMS_CACHE_COLLECTION}/${uid}`);
       let extras: Record<string, CachedCourseContents> = {};
@@ -800,9 +829,14 @@ export function createTronClassLmsHandler({
           ? publicSnapshot(data.snapshot, uid, cacheReadTime, allowStale) : null;
       // Versionless caches cannot prove which identity populated their contents.
       const verifiedCache = ownedCache(cacheData, false);
-      const staleSource = cached.data() ?? retryData;
-      const staleFallback = refresh ? null : ownedCache(staleSource, true)
-        ?? ownedCache(cached.data(), true) ?? ownedCache(retryData, true);
+      const ownedStale = (data: Record<string, unknown> | undefined) => {
+        const snapshot = ownedCache(data, true);
+        return snapshot && data ? { snapshot, data } : null;
+      };
+      // Snapshot and extras must come from the same owned document. Course IDs
+      // in an unowned colliding row are not proof that its extras belong here.
+      const staleOwned = refresh ? null : ownedStale(cached.data()) ?? ownedStale(retryData);
+      const staleFallback = staleOwned?.snapshot ?? null;
       if (verifiedCache && cacheData) {
         // Cached extras must belong to a course in this verified snapshot;
         // the cache key alone is not evidence that the owner is enrolled.
@@ -813,9 +847,9 @@ export function createTronClassLmsHandler({
         shouldPruneExtras = !refresh && pruned.pruned;
       }
       let staleExtras: Record<string, CachedCourseContents> = {};
-      if (!cachedHomework && staleFallback && staleSource) {
-        const allowedCourseIds = new Set(staleFallback.courses.map(course => course.id));
-        staleExtras = readCachedExtras(staleSource.extras, cacheReadTime, allowedCourseIds, true).extras;
+      if (!cachedHomework && staleOwned) {
+        const allowedCourseIds = new Set(staleOwned.snapshot.courses.map(course => course.id));
+        staleExtras = readCachedExtras(staleOwned.data.extras, cacheReadTime, allowedCourseIds, true).extras;
       }
 
       if (cachedHomework && !refresh && (!courseId || extras[String(courseId)])) {
@@ -834,7 +868,7 @@ export function createTronClassLmsHandler({
       let fetchedFromSchool = !cachedHomework;
       let servedStale = false;
       const useStaleFallback = (reason?: unknown) => {
-        if (!staleFallback || refresh) return false;
+        if (!staleFallback || refresh || isSchoolSessionRevoked(reason)) return false;
         snapshot = homeworkOnlySnapshot({
           ...staleFallback,
           cache: { ...staleFallback.cache, hit: true, stale: true },
@@ -854,10 +888,11 @@ export function createTronClassLmsHandler({
             status: 'ongoing',
           })));
         } catch (error) {
+          if (isSchoolSessionRevoked(error)) throw error;
           if (useStaleFallback(error)) {
             // Keep last-good cache, including an older projection, when a live
             // school re-read fails after a cache version bump.
-          } else if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
+          } else if (schoolHttpStatus(error) === 401) {
             reconnect();
           } else {
             throw error;
@@ -874,15 +909,14 @@ export function createTronClassLmsHandler({
               if (!seen.has(course.id)) courses.push(course);
             }
           } catch (error) {
-            if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
+            if (isSchoolSessionRevoked(error)) throw error;
+            if (schoolHttpStatus(error) === 401) {
               if (useStaleFallback(error)) {
                 // Upcoming-list 401 must not hide already-read ongoing courses
                 // when a last-good snapshot exists.
               } else {
                 upcomingCoursesError = { status: 401 };
               }
-            } else if (error instanceof RejectedTronClassSession) {
-              throw error;
             } else {
               upcomingCoursesError = { status: null };
             }

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
+import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import {
   compareTronClassHomework,
   tronClassCourseLabel,
@@ -726,11 +727,15 @@ function ConnectedWorkspace({
       }
     } catch (reason) {
       if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
-      if (reason instanceof TronClassRequestError &&
-        ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
+      if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) {
         invalidateTronClassSnapshot(snapshotScope);
         ++generation.current;
+        ++indexGeneration.current;
+        syncController.current?.abort();
+        indexController.current?.abort();
         setSnapshot(null);
+        setSelected(null);
+        setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
       } else setSyncError(tronClassErrorMessage(reason));
     } finally {
@@ -785,8 +790,15 @@ function ConnectedWorkspace({
       }
     } catch (reason) {
       if (!alive.current || request !== indexGeneration.current || !snapshotCurrent()) return;
-      if (reason instanceof TronClassRequestError &&
-        ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
+      if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) {
+        invalidateTronClassSnapshot(snapshotScope);
+        ++generation.current;
+        ++indexGeneration.current;
+        syncController.current?.abort();
+        indexController.current?.abort();
+        setSnapshot(null);
+        setSelected(null);
+        setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
       } else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(tronClassErrorMessage(reason));
     } finally {

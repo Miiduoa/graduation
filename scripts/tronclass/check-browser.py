@@ -88,7 +88,7 @@ class Fixture:
     async def respond_read(self, route, result, status):
         if status != 200:
             await route.fulfill(status=status, json=dict(
-                error='SIGN_IN_REQUIRED' if status == 401 else 'TRONCLASS_COURSE_ACCESS_DENIED',
+                error='FORBIDDEN' if status == 401 else 'TRONCLASS_COURSE_ACCESS_DENIED',
                 message=f'合成驗收：{status} 課務權限已失效。'))
         else:
             await route.fulfill(json=result)
