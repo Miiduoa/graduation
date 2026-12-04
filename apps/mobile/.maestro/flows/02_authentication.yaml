@@ -80,6 +80,13 @@ tags: [smoke, auth]
     timeout: 30000
 - assertNotVisible:
     id: tab-Today
+- assertNotVisible:
+    id: student-today
+- assertNotVisible: '群組加入碼'
+# Distinguish a logout transition failure from a subsequent stale-link failure
+# in the preserved Maestro screenshots. Capture only after the private shell
+# and its content are absent; this does not replace either landing assertion.
+- takeScreenshot: signed_out_before_private_link
 # A stale school deep link after logout must not restore private navigation.
 - runFlow:
     file: ../helpers/open-campus-link.yaml
@@ -91,5 +98,7 @@ tags: [smoke, auth]
     timeout: 20000
 - assertNotVisible:
     id: tab-Today
+- assertNotVisible:
+    id: student-today
 - assertNotVisible: '群組加入碼'
 - takeScreenshot: signed_out_private_route_blocked

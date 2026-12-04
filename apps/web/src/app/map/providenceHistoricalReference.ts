@@ -40,7 +40,7 @@ export function isProvidenceReferenceAvailable(now = Date.now()): boolean {
 // arm exactly one minute, and this subscription must not collide with them.
 // Pause timers in hidden tabs; visibility/focus/pageshow reconcile on return.
 const VISIBLE_CLOCK_RECHECK_MS = 30_000;
-export function subscribeProvidenceReferenceAvailability(notify: () => void): () => void {
+export function subscribeProvidenceReferenceAvailability(notify: () => void, start = START, expires = EXPIRES): () => void {
   let timer: number | undefined;
   let suspended = false;
   let disposed = false;
@@ -54,9 +54,9 @@ export function subscribeProvidenceReferenceAvailability(notify: () => void): ()
     if (disposed || suspended) return;
     cancelTimer();
     const now = Date.now();
-    const boundary = now < START ? START : now < EXPIRES ? EXPIRES : null;
+    const boundary = now < start ? start : now < expires ? expires : null;
     if (boundary !== null && !document.hidden) {
-      const maxDelay = now >= START ? VISIBLE_CLOCK_RECHECK_MS : 24 * 60 * 60 * 1000;
+      const maxDelay = now >= start ? VISIBLE_CLOCK_RECHECK_MS : 24 * 60 * 60 * 1000;
       timer = window.setTimeout(synchronize, Math.min(maxDelay, Math.max(1, boundary - now)));
     }
     notify();
