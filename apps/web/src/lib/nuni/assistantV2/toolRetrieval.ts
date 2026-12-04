@@ -1,0 +1,103 @@
+import artifact from './toolRetrievalModel.json';
+
+/** A trained retrieval hint, never an execution plan or authorization decision. */
+export const TOOL_RETRIEVAL_DOMAINS = {
+  coursework: ['get_due_work'],
+  food_menu: ['get_food_locations', 'get_food_menu'],
+  food_orders: ['list_food_orders', 'get_food_order'],
+  timetable: ['get_schedule'],
+  calendar: ['get_calendar'],
+  availability: ['find_free_time', 'get_schedule', 'get_calendar'],
+  campus_map: ['get_campus_map'],
+  transit: ['get_transit'],
+} as const;
+
+export type ToolRetrievalLabel = keyof typeof TOOL_RETRIEVAL_DOMAINS;
+export type ToolRetrievalModel = {
+  schemaVersion: 1;
+  modelId: string;
+  featureVersion: 'nfkc_lower_alnum_char_1_3_binary_l2_v1';
+  vocabulary: string[];
+  minimumCoverage: number;
+  maxLabels: number;
+  labels: {
+    id: ToolRetrievalLabel;
+    bias: number;
+    threshold: number;
+    weights: Record<string, number>;
+  }[];
+};
+export type ToolLabelScore = { label: ToolRetrievalLabel; score: number; threshold: number };
+
+const model = artifact as ToolRetrievalModel;
+const FEATURE_VERSION = 'nfkc_lower_alnum_char_1_3_binary_l2_v1';
+const MAX_TOOLS = 8;
+const FALLBACK_TOOLS = new Set(['get_today_context', 'propose_open_page', 'get_food_locations', 'get_food_menu']);
+
+function eligibleQuestion(question: string): boolean {
+  return question.length > 0 && question.length <= 1000 &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
+    !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
+    !/\b(?:don't|do not|no need|translate|example)\b/i.test(question);
+}
+
+/** Kept identical to the trainer: NFKC, lowercase, Unicode letters/numbers. */
+export function toolRetrievalFeatures(question: string): Set<string> {
+  const characters = Array.from(question.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
+  const features = new Set<string>();
+  for (let size = 1; size <= 3; size++) {
+    for (let index = 0; index + size <= characters.length; index++) {
+      features.add(characters.slice(index, index + size).join(''));
+    }
+  }
+  return features;
+}
+
+/** All scores above the coverage floor, for reproducible Python/TS parity checks. */
+export function scoreToolLabels(question: string, candidate: ToolRetrievalModel = model): ToolLabelScore[] {
+  if (!eligibleQuestion(question) || candidate.schemaVersion !== 1 ||
+      candidate.featureVersion !== FEATURE_VERSION ||
+      !Number.isFinite(candidate.minimumCoverage) || candidate.minimumCoverage < 0 || candidate.minimumCoverage > 1)
+    return [];
+  const features = toolRetrievalFeatures(question);
+  const active = candidate.vocabulary.filter(feature => features.has(feature));
+  if (active.length < 2 || active.length / features.size < candidate.minimumCoverage) return [];
+  const scale = 1 / Math.sqrt(active.length);
+  const scores: ToolLabelScore[] = [];
+  for (const label of candidate.labels) {
+    if (!Object.hasOwn(TOOL_RETRIEVAL_DOMAINS, label.id) || !Number.isFinite(label.bias) ||
+        !Number.isFinite(label.threshold) || label.threshold < 0 || label.threshold > 1) continue;
+    let logit = label.bias;
+    for (const feature of active) logit += (label.weights[feature] ?? 0) * scale;
+    if (!Number.isFinite(logit)) continue;
+    const score = logit >= 0 ? 1 / (1 + Math.exp(-logit)) : Math.exp(logit) / (1 + Math.exp(logit));
+    scores.push({ label: label.id, score, threshold: label.threshold });
+  }
+  return scores.sort((left, right) => right.score - left.score ||
+    (left.label < right.label ? -1 : left.label > right.label ? 1 : 0));
+}
+
+export function retrieveToolCandidates(question: string, candidate: ToolRetrievalModel = model): string[] {
+  if (!Number.isInteger(candidate.maxLabels) || candidate.maxLabels < 1 || candidate.maxLabels > 8) return [];
+  const labels = scoreToolLabels(question, candidate)
+    .filter(result => result.score >= result.threshold)
+    .slice(0, candidate.maxLabels);
+  return [...new Set(labels.flatMap(result => [...TOOL_RETRIEVAL_DOMAINS[result.label]]))];
+}
+
+/** Preserve successful exact routing, its ordering, and the existing eight-tool budget. */
+export function augmentToolSelection(
+  question: string,
+  existing: readonly string[],
+  candidate: ToolRetrievalModel = model,
+): string[] {
+  if (existing.length >= MAX_TOOLS || !existing.includes('get_today_context') ||
+      !existing.includes('propose_open_page') || existing.some(name => !FALLBACK_TOOLS.has(name)))
+    return [...existing];
+  const selected = new Set(existing);
+  for (const name of retrieveToolCandidates(question, candidate)) {
+    if (selected.size >= MAX_TOOLS) break;
+    selected.add(name);
+  }
+  return [...selected];
+}

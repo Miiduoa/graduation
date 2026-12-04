@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useContext, useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
+  AssistantWorkspacePageHostContext,
   useOptionalAssistantWorkspace,
   type AssistantWorkspace,
 } from './AssistantWorkspaceContext';
@@ -202,6 +203,18 @@ function tree(showOriginal = true) {
   );
 }
 
+function WorkspaceStage() {
+  const registerHost = useContext(AssistantWorkspacePageHostContext);
+  return <div ref={registerHost} data-testid="workspace-stage" />;
+}
+
+function workspaceTree() {
+  return <AssistantWorkspaceProvider>
+    <Page />
+    {state.pathname === '/ai-assistant' && <WorkspaceStage />}
+  </AssistantWorkspaceProvider>;
+}
+
 // Next commits navigation with History during the layout phase. It does not
 // emit hashchange before parent passive effects inspect the new pathname.
 function NextLocationCommit({ href }: { href: string }) {
@@ -280,6 +293,233 @@ it('loads one nonmodal workspace on demand and shares the entry draft without su
   expect((screen.getByRole('textbox', { name: '入口草稿' }) as HTMLInputElement).value).toBe(
     '幫我找圖書館',
   );
+});
+
+it.each([
+  { audience: 'signed-in', opened: true },
+  { audience: 'signed-in', opened: false },
+  { audience: 'guest', opened: true },
+  { audience: 'guest', opened: false },
+])('keeps an unsent $audience draft through the first campus selection, opened=$opened', async ({ audience, opened }) => {
+  if (audience === 'guest') {
+    state.uid = null;
+    state.context = null;
+  }
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  window.history.replaceState({}, '', '/?campus=all');
+  const view = render(tree());
+  fireEvent.change(screen.getByRole('textbox', { name: '入口草稿' }), {
+    target: { value: '請幫我找今天開放的圖書館' },
+  });
+  if (opened) await openWorkspace();
+  const oldDraftSetter = state.workspace!.setDraft;
+  const oldScope = state.workspace!.scopeKey;
+  const selectionControl = screen.getByRole('textbox', { name: '頁面編輯' });
+  selectionControl.focus();
+  state.campusStatus = 'loading';
+  view.rerender(tree());
+  expect(state.workspace!.paused).toBe(true);
+  state.campusStatus = 'ready';
+  state.schoolId = 'pu';
+  state.search = 'schoolId=pu&campus=pu';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+  expect(state.workspace!.scopeKey).not.toBe(oldScope);
+  expect(state.workspace!.open).toBe(opened);
+  expect(state.workspace!.hasStarted).toBe(opened);
+  expect(document.activeElement).toBe(selectionControl);
+  act(() => oldDraftSetter('前一個未選校工作區的遲來修改'));
+  expect(state.workspace!.draft).toBe('請幫我找今天開放的圖書館');
+  expect(state.resolveReplies).toHaveLength(0);
+  expect(state.mounts).toBe(opened ? 2 : 0);
+  expect(state.unmounts).toBe(opened ? 1 : 0);
+  if (opened) {
+    expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe(
+      '請幫我找今天開放的圖書館',
+    );
+  }
+});
+
+it('replaces the unselected engine and rejects its late reply when the first campus is chosen', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '選校後再查詢的問題' } });
+  fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  state.search = 'campus=pu';
+  view.rerender(tree());
+  await act(async () => state.resolveReplies[0]('尚未選校時的遲來結果'));
+  expect(state.workspace!.draft).toBe('選校後再查詢的問題');
+  expect(screen.queryByText('尚未選校時的遲來結果')).toBeNull();
+  expect(state.mounts).toBe(2);
+  expect(state.unmounts).toBe(1);
+  expect(state.resolveReplies).toHaveLength(1);
+});
+
+it('keeps the selected draft open when the router commits the campus aliases after the preference', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = '';
+  window.history.replaceState({}, '', '/');
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '選校後繼續的問題' } });
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  view.rerender(tree());
+  expect(state.workspace!.open).toBe(true);
+  state.search = 'schoolId=pu&campus=pu&school=PU';
+  window.history.replaceState({}, '', '/?' + state.search);
+  view.rerender(tree());
+  expect(state.workspace!.open).toBe(true);
+  expect(state.workspace!.draft).toBe('選校後繼續的問題');
+  expect(state.resolveReplies).toHaveLength(0);
+});
+
+it('still collapses the retained first-campus draft when selection also navigates to another task', async () => {
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '稍後繼續的問題' } });
+  state.schoolId = 'pu';
+  state.campusStatus = 'ready';
+  state.pathname = '/map';
+  state.search = 'campus=pu';
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('稍後繼續的問題');
+  expect(state.workspace!.open).toBe(false);
+  expect(state.workspace!.hasStarted).toBe(true);
+});
+
+it.each(['account', 'error', 'logout'])(
+  'does not carry a first-campus draft across an intervening %s boundary',
+  async (boundary) => {
+    state.schoolId = null;
+    state.campusStatus = 'unselected';
+    state.search = 'campus=all';
+    const view = render(tree());
+    const field = await openWorkspace();
+    fireEvent.change(field, { target: { value: '上一個身分尚未送出的問題' } });
+    const oldDraftSetter = state.workspace!.setDraft;
+    if (boundary === 'account') state.accountId = 'another-account';
+    if (boundary === 'error') state.nuniError = true;
+    if (boundary === 'logout') state.pendingLogout = true;
+    view.rerender(tree());
+    state.nuniError = false;
+    state.pendingLogout = false;
+    state.schoolId = 'pu';
+    state.campusStatus = 'ready';
+    state.search = 'campus=pu';
+    view.rerender(tree());
+    act(() => oldDraftSetter('失效身分的遲來修改'));
+    expect(state.workspace!.draft).toBe('');
+    expect(state.workspace!.open).toBe(false);
+    expect(state.workspace!.hasStarted).toBe(false);
+  },
+);
+
+it('does not revive a scoped draft when switching campuses through the unselected state', async () => {
+  const view = render(tree());
+  const field = await openWorkspace();
+  fireEvent.change(field, { target: { value: '原校園的私人課務草稿' } });
+  const oldDraftSetter = state.workspace!.setDraft;
+  state.schoolId = null;
+  state.campusStatus = 'unselected';
+  state.search = 'campus=all';
+  view.rerender(tree());
+  expect(state.workspace!.draft).toBe('');
+  act(() => oldDraftSetter('原校園的遲來內容'));
+  state.schoolId = 'another-campus';
+  state.campusStatus = 'ready';
+  state.search = 'campus=another-campus';
+  view.rerender(tree());
+  act(() => oldDraftSetter('再次回寫原校園內容'));
+  expect(state.workspace!.draft).toBe('');
+  expect(state.workspace!.open).toBe(false);
+  expect(state.workspace!.hasStarted).toBe(false);
+  expect(state.resolveReplies).toHaveLength(0);
+});
+
+it('moves one mounted conversation into the main page and back while its read is running', async () => {
+  state.pathname = '/classroom';
+  state.search = 'campus=pu&tab=assignments';
+  const view = render(workspaceTree());
+  const field = await openWorkspace();
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  fireEvent.change(field, { target: { value: '保留這一份草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '開始模擬查詢' }));
+  const expand = screen.getByRole('link', { name: '展開助理工作區' });
+  expect(expand.getAttribute('href')).toBe('/ai-assistant?campus=pu');
+
+  state.pathname = '/ai-assistant';
+  state.search = 'campus=pu';
+  view.rerender(workspaceTree());
+  await waitFor(() => expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true));
+  expect(panel.getAttribute('data-assistant-presentation')).toBe('workspace');
+  expect(state.workspace?.presentation).toBe('workspace');
+  expect(screen.getByRole('textbox', { name: '助理輸入' })).toBe(field);
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/classroom?campus=pu&tab=assignments');
+  expect(state.mounts).toBe(1);
+  expect(state.unmounts).toBe(0);
+
+  await act(async () => { state.resolveReplies[0]('展開前啟動的查詢已完成'); });
+  expect(screen.getByText('展開前啟動的查詢已完成')).toBeTruthy();
+  state.pathname = '/classroom';
+  state.search = 'campus=pu&tab=assignments';
+  view.rerender(workspaceTree());
+  expect(screen.queryByTestId('workspace-stage')).toBeNull();
+  expect(panel.isConnected).toBe(true);
+  expect(panel.hidden).toBe(true);
+  await openWorkspace();
+  expect(screen.getByRole('textbox', { name: '助理輸入' })).toBe(field);
+  expect(field).toHaveProperty('value', '保留這一份草稿');
+  expect(panel.getAttribute('data-assistant-presentation')).toBe('companion');
+  expect(screen.getByText('展開前啟動的查詢已完成')).toBeTruthy();
+  expect(state.mounts).toBe(1);
+  expect(state.unmounts).toBe(0);
+});
+
+it('keeps the page presentation during a same-owner pause and clears the old engine on account change', async () => {
+  state.pathname = '/ai-assistant';
+  const view = render(workspaceTree());
+  const field = await screen.findByRole('textbox', { name: '助理輸入' });
+  fireEvent.change(field, { target: { value: '原帳號的私人草稿' } });
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  state.nuniLoading = true;
+  view.rerender(workspaceTree());
+  expect(state.workspace?.presentation).toBe('workspace');
+  expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
+  expect(screen.queryByRole('textbox', { name: '助理輸入' })).toBeNull();
+  state.nuniLoading = false;
+  state.accountId = 'another-platform-user';
+  state.context = 'context-b';
+  view.rerender(workspaceTree());
+  const next = await screen.findByRole('textbox', { name: '助理輸入' });
+  expect(next).not.toBe(field);
+  expect(next).toHaveProperty('value', '');
+  expect(screen.getByRole('link', { name: '回到剛才頁面' }).getAttribute('href')).toBe('/?campus=pu');
+  expect(state.unmounts).toBe(1);
+});
+
+it('removes the retained portal and engine when the page provider unmounts', async () => {
+  state.pathname = '/ai-assistant';
+  const view = render(workspaceTree());
+  await screen.findByRole('textbox', { name: '助理輸入' });
+  const panel = screen.getByRole('region', { name: '校園助理' });
+  expect(screen.getByTestId('workspace-stage').contains(panel)).toBe(true);
+  view.unmount();
+  expect(panel.isConnected).toBe(false);
+  expect(document.getElementById(ASSISTANT_WORKSPACE_ID)).toBeNull();
+  expect(state.unmounts).toBe(1);
 });
 
 it('keeps the running conversation and draft across route and filter changes', async () => {

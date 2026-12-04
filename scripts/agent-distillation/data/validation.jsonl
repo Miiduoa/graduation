@@ -1,0 +1,56 @@
+{"id": "validation-001", "family": "validation-frame-001", "text": "開學到現在，哪幾項課程要求我尚未繳回？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-002", "family": "validation-frame-002", "text": "我記得有份要交的文件快截止了，能幫我找出那份嗎？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-003", "family": "validation-frame-003", "text": "哪些課程的線上小考還開放作答？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-004", "family": "validation-frame-004", "text": "最需要先交出去的那份，什麼時候到期？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-005", "family": "validation-frame-005", "text": "老師還在等我補繳的東西列一下。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-006", "family": "validation-frame-006", "text": "還沒吃東西，校園裡有什麼好買的？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-007", "family": "validation-frame-007", "text": "想用學生預算買一餐，先看看選擇與售價。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-008", "family": "validation-frame-008", "text": "附近攤位有哪些熱食供應？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-009", "family": "validation-frame-009", "text": "可以購買的餐點裡，有哪道是清淡的？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-010", "family": "validation-frame-010", "text": "Open the food choices available at my campus.", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-011", "family": "validation-frame-011", "text": "前面那筆餐費付了之後，商家進行到哪個階段？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-012", "family": "validation-frame-012", "text": "我的外帶餐現在能過去領了嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-013", "family": "validation-frame-013", "text": "幫我翻最近買飯的交易細節。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-014", "family": "validation-frame-014", "text": "我不是在等出餐嗎，現在有變化了沒有？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-015", "family": "validation-frame-015", "text": "Check whether the meal I ordered has been accepted.", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-016", "family": "validation-frame-016", "text": "我上午排到哪幾位老師的課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-017", "family": "validation-frame-017", "text": "下午第一個要去的教室和科目是什麼？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-018", "family": "validation-frame-018", "text": "哪天需要一早到學校上課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-019", "family": "validation-frame-019", "text": "今日上課的最後一節是哪門？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-020", "family": "validation-frame-020", "text": "On which day do I attend my programming lecture?", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-021", "family": "validation-frame-021", "text": "我自己排好的事，今天有哪些還沒到時間？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-022", "family": "validation-frame-022", "text": "之前約的看牙齒時間有記在日曆嗎？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-023", "family": "validation-frame-023", "text": "幫我核對下個星期的私人約定。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-024", "family": "validation-frame-024", "text": "要出門前先讓我看看已保存的活動安排。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-025", "family": "validation-frame-025", "text": "List the appointments I already made for the weekend.", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-026", "family": "validation-frame-026", "text": "明天下午有沒有完整九十分鐘不受打擾？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-027", "family": "validation-frame-027", "text": "接下來哪個空白區段夠我練一輪簡報？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-028", "family": "validation-frame-028", "text": "扣掉那些已排好的事情，我何時可以處理報告？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-029", "family": "validation-frame-029", "text": "能找一段和課程、預約都不重疊的時間嗎？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-030", "family": "validation-frame-030", "text": "Look for an uninterrupted slot for revision.", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-031", "family": "validation-frame-031", "text": "學校行政中心的方位能幫我指出來嗎？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-032", "family": "validation-frame-032", "text": "我想步行到商學院，路要怎樣走？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-033", "family": "validation-frame-033", "text": "用校園地圖找到服務中心這棟。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-034", "family": "validation-frame-034", "text": "教學大樓旁邊的體育館是在什麼位置？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-035", "family": "validation-frame-035", "text": "Point me towards the student services building.", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-036", "family": "validation-frame-036", "text": "這個校門站下一輛車的抵達預估是多少？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-037", "family": "validation-frame-037", "text": "等巴士的站點在學校哪側？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-038", "family": "validation-frame-038", "text": "查附近站牌目前有哪些路線快要進站。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-039", "family": "validation-frame-039", "text": "從學校搭客運的即時資訊顯示一下。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-040", "family": "validation-frame-040", "text": "Check arrival predictions for buses near the university.", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-041", "family": "validation-frame-041", "text": "我有幾份還沒繳？看看今晚哪段空白能拿來做。", "labels": ["coursework", "availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-042", "family": "validation-frame-042", "text": "已買的那餐何時能拿？另外看看這家賣什麼甜點。", "labels": ["food_orders", "food_menu"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-043", "family": "validation-frame-043", "text": "先確認週一上課地點，再定位那座建築。", "labels": ["timetable", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-044", "family": "validation-frame-044", "text": "週三自己的約有幾個，還能擠出一整個鐘頭嗎？", "labels": ["calendar", "availability"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-045", "family": "validation-frame-045", "text": "早上的課幾點開始，公車還要幾分鐘進站？", "labels": ["timetable", "transit"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-046", "family": "validation-frame-046", "text": "查課程的繳交期限，也看看我原本記下的會議日期。", "labels": ["coursework", "calendar"], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-047", "family": "validation-frame-047", "text": "請把「找一個空堂」改成比較禮貌的說法。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-048", "family": "validation-frame-048", "text": "不需要讀任何訂單，我正在練習客服回話。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-049", "family": "validation-frame-049", "text": "先不要找餐廳，肚子餓只是隨口一說。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-050", "family": "validation-frame-050", "text": "圖書館離宿舍很近，這是我自己的感想。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-051", "family": "validation-frame-051", "text": "我正在設計課表介面，給我排版建議。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-052", "family": "validation-frame-052", "text": "可以先陪我聊聊嗎？我沒有要查資料。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-053", "family": "validation-frame-053", "text": "不用看公交動態了，我改搭朋友的車。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-054", "family": "validation-frame-054", "text": "那份功課昨天交了，先不用再核對。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-055", "family": "validation-frame-055", "text": "把對話中的日期全部改為英文格式。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}
+{"id": "validation-056", "family": "validation-frame-056", "text": "我只是在文章中引用「我的行程」，不用取得日曆內容。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "validation"}

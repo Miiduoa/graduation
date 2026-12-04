@@ -188,12 +188,32 @@
   min-width: 0;
 }
 
+.support {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
 .assistance {
   display: grid;
   gap: 16px;
   min-width: 0;
 }
 
+.taskEntry {
+  min-width: 0;
+  padding-block: 4px clamp(16px, 2vw, 24px);
+  border-bottom: 1px solid var(--border);
+}
+
+.continuation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 32px);
+  min-width: 0;
+}
+
+.taskEntry:empty,
 .assistance:empty {
   display: none;
 }
@@ -580,9 +600,31 @@
   }
 }
 
+/* Keep the day plan first on compact phones, but spend less of the first
+   screen on whitespace before the assistant. Preserve minimum control sizes
+   and normal text wrapping, including the enlarged-text layout. */
 @media (max-width: 360px) {
+  .screen,
+  .flow {
+    gap: 8px;
+  }
+  .header {
+    padding-block-end: 4px;
+    gap: 2px 12px;
+  }
+  .title {
+    font-size: calc(var(--page-title-size) + 0.15rem);
+  }
+  .taskEntry {
+    padding-block: 0 8px;
+  }
+  .section {
+    gap: 4px;
+    padding-block: 4px;
+  }
   .row {
     gap: 12px;
+    padding-block: 6px;
   }
   .time {
     flex-basis: 3.8rem;

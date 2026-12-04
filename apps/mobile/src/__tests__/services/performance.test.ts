@@ -205,6 +205,49 @@ describe('fetchWithPerformance', () => {
     expect(JSON.stringify(metric)).not.toMatch(/secret|private/);
   });
 
+  it('snapshots the transport error kind before delayed telemetry and caller mutation', async () => {
+    const metric = mockMetric();
+    let finishStart!: () => void;
+    metric.start.mockReturnValue(new Promise<void>((resolve) => {
+      finishStart = resolve;
+    }));
+    const error = new TypeError('private request details');
+    mockFetch.mockRejectedValueOnce(error);
+
+    await expect(fetchWithPerformance('https://example.test/offline')).rejects.toBe(error);
+    expect(metric.stop).not.toHaveBeenCalled();
+    error.name = 'AbortError';
+
+    finishStart();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(metric.putAttribute).toHaveBeenCalledWith('error_kind', 'TypeError');
+    expect(metric.putAttribute).not.toHaveBeenCalledWith('error_kind', 'AbortError');
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a safe error category when reading the original error name throws', async () => {
+    const metric = mockMetric();
+    let finishStart!: () => void;
+    metric.start.mockReturnValue(new Promise<void>((resolve) => {
+      finishStart = resolve;
+    }));
+    const error = new Error('original transport failure');
+    Object.defineProperty(error, 'name', {
+      get() {
+        throw new Error('unavailable error name');
+      },
+    });
+    mockFetch.mockRejectedValueOnce(error);
+
+    await expect(fetchWithPerformance('https://example.test/offline')).rejects.toBe(error);
+    finishStart();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(metric.putAttribute).toHaveBeenCalledWith('error_kind', 'UnknownError');
+    expect(metric.stop).toHaveBeenCalledTimes(1);
+  });
+
   it('starts the fetch and returns its response while metric startup is pending', async () => {
     const metric = mockMetric();
     let finishStart!: () => void;

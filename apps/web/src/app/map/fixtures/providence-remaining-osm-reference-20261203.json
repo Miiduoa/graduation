@@ -1,0 +1,714 @@
+{
+  "copyright": "© OpenStreetMap contributors",
+  "attribution": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "observedDate": "2026-12-03",
+  "scope": "Eight separately retrieved full-way responses, selected fields only; not an atomic snapshot, runtime fallback, or field survey. Editor/changeset identifiers omitted. Markdown transport escaped underscores restored. No inferred heights, entrances or floors.",
+  "sources": [
+    {
+      "wayId": 255784219,
+      "poiId": "pu-zhishan",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784219/full.json",
+      "version": 3,
+      "editedAt": "2018-04-02T09:27:18Z",
+      "vertexCount": 8
+    },
+    {
+      "wayId": 665651135,
+      "poiId": "pu-chapel",
+      "url": "https://api.openstreetmap.org/api/0.6/way/665651135/full.json",
+      "version": 3,
+      "editedAt": "2020-08-27T14:23:14Z",
+      "vertexCount": 8
+    },
+    {
+      "wayId": 255784429,
+      "poiId": "pu-monastery",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784429/full.json",
+      "version": 2,
+      "editedAt": "2020-08-27T14:23:14Z",
+      "vertexCount": 4
+    },
+    {
+      "wayId": 255784235,
+      "poiId": "pu-jingyuan",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784235/full.json",
+      "version": 3,
+      "editedAt": "2019-03-07T11:59:21Z",
+      "vertexCount": 4
+    },
+    {
+      "wayId": 255784490,
+      "poiId": "pu-yiyuan",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784490/full.json",
+      "version": 2,
+      "editedAt": "2019-03-07T11:59:22Z",
+      "vertexCount": 4
+    },
+    {
+      "wayId": 255784179,
+      "poiId": "pu-sigao",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784179/full.json",
+      "version": 3,
+      "editedAt": "2021-07-01T10:08:45Z",
+      "vertexCount": 18
+    },
+    {
+      "wayId": 255784165,
+      "poiId": "pu-gym",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784165/full.json",
+      "version": 3,
+      "editedAt": "2019-01-23T17:44:38Z",
+      "vertexCount": 8
+    },
+    {
+      "wayId": 255784072,
+      "poiId": "pu-pool",
+      "url": "https://api.openstreetmap.org/api/0.6/way/255784072/full.json",
+      "version": 4,
+      "editedAt": "2019-01-23T17:44:38Z",
+      "vertexCount": 4
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 2614700085,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2285958,
+      "lon": 120.5796448
+    },
+    {
+      "type": "node",
+      "id": 2614700086,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2282216,
+      "lon": 120.5795054
+    },
+    {
+      "type": "node",
+      "id": 2614700087,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2276973,
+      "lon": 120.5798463
+    },
+    {
+      "type": "node",
+      "id": 2614700088,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2284468,
+      "lon": 120.5801256
+    },
+    {
+      "type": "node",
+      "id": 4081222058,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2281874,
+      "lon": 120.579616
+    },
+    {
+      "type": "node",
+      "id": 4081222059,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2280957,
+      "lon": 120.5795819
+    },
+    {
+      "type": "node",
+      "id": 4081222060,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2281132,
+      "lon": 120.5795257
+    },
+    {
+      "type": "node",
+      "id": 4081222061,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:10Z",
+      "lat": 24.2278294,
+      "lon": 120.57942
+    },
+    {
+      "type": "way",
+      "id": 255784219,
+      "version": 3,
+      "timestamp": "2018-04-02T09:27:18Z",
+      "nodes": [
+        2614700085,
+        2614700086,
+        4081222058,
+        4081222059,
+        4081222060,
+        4081222061,
+        2614700087,
+        2614700088,
+        2614700085
+      ],
+      "tags": {
+        "building": "university",
+        "building:levels": "5",
+        "name": "至善樓"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6230820410,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2283747,
+      "lon": 120.5814814
+    },
+    {
+      "type": "node",
+      "id": 6230820411,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2283125,
+      "lon": 120.5817304
+    },
+    {
+      "type": "node",
+      "id": 6230820412,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2281758,
+      "lon": 120.5816893
+    },
+    {
+      "type": "node",
+      "id": 6230820413,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2281995,
+      "lon": 120.5815947
+    },
+    {
+      "type": "node",
+      "id": 6230820414,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2279528,
+      "lon": 120.5815206
+    },
+    {
+      "type": "node",
+      "id": 6230820415,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2280081,
+      "lon": 120.5812992
+    },
+    {
+      "type": "node",
+      "id": 6230820416,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2283136,
+      "lon": 120.5813909
+    },
+    {
+      "type": "node",
+      "id": 6230820417,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2282969,
+      "lon": 120.5814581
+    },
+    {
+      "type": "way",
+      "id": 665651135,
+      "version": 3,
+      "timestamp": "2020-08-27T14:23:14Z",
+      "nodes": [
+        6230820417,
+        6230820416,
+        6230820415,
+        6230820414,
+        6230820413,
+        6230820412,
+        6230820411,
+        6230820410,
+        6230820417
+      ],
+      "tags": {
+        "amenity": "place_of_worship",
+        "building": "church",
+        "denomination": "catholic",
+        "name": "主顧聖母堂",
+        "religion": "christian",
+        "website": "https://chapel.pu.edu.tw/"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614701730,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2280199,
+      "lon": 120.5822372
+    },
+    {
+      "type": "node",
+      "id": 2614701731,
+      "version": 3,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2276256,
+      "lon": 120.5822576
+    },
+    {
+      "type": "node",
+      "id": 2614701732,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2276471,
+      "lon": 120.5827584
+    },
+    {
+      "type": "node",
+      "id": 2614701733,
+      "version": 2,
+      "timestamp": "2016-03-27T14:27:09Z",
+      "lat": 24.2280414,
+      "lon": 120.582738
+    },
+    {
+      "type": "way",
+      "id": 255784429,
+      "version": 2,
+      "timestamp": "2020-08-27T14:23:14Z",
+      "nodes": [
+        2614701730,
+        2614701731,
+        2614701732,
+        2614701733,
+        2614701730
+      ],
+      "tags": {
+        "amenity": "place_of_worship",
+        "building": "church",
+        "name": "修院",
+        "religion": "christian"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614700232,
+      "version": 2,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2276318,
+      "lon": 120.5813626
+    },
+    {
+      "type": "node",
+      "id": 2614700233,
+      "version": 2,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2273855,
+      "lon": 120.5813745
+    },
+    {
+      "type": "node",
+      "id": 2614700235,
+      "version": 2,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2274017,
+      "lon": 120.5817772
+    },
+    {
+      "type": "node",
+      "id": 2614700236,
+      "version": 2,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.227648,
+      "lon": 120.5817653
+    },
+    {
+      "type": "way",
+      "id": 255784235,
+      "version": 3,
+      "timestamp": "2019-03-07T11:59:21Z",
+      "nodes": [
+        2614700232,
+        2614700233,
+        2614700235,
+        2614700236,
+        2614700232
+      ],
+      "tags": {
+        "amenity": "restaurant",
+        "building": "yes",
+        "name": "靜園餐廳"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614702125,
+      "version": 2,
+      "timestamp": "2016-03-27T13:34:27Z",
+      "lat": 24.2273079,
+      "lon": 120.5794481
+    },
+    {
+      "type": "node",
+      "id": 2614702126,
+      "version": 2,
+      "timestamp": "2016-03-27T13:34:27Z",
+      "lat": 24.2270669,
+      "lon": 120.579372
+    },
+    {
+      "type": "node",
+      "id": 2614702127,
+      "version": 2,
+      "timestamp": "2016-03-27T13:34:27Z",
+      "lat": 24.226997,
+      "lon": 120.5796381
+    },
+    {
+      "type": "node",
+      "id": 2614702128,
+      "version": 2,
+      "timestamp": "2016-03-27T13:34:27Z",
+      "lat": 24.2272381,
+      "lon": 120.5797142
+    },
+    {
+      "type": "way",
+      "id": 255784490,
+      "version": 2,
+      "timestamp": "2019-03-07T11:59:22Z",
+      "nodes": [
+        2614702125,
+        2614702126,
+        2614702127,
+        2614702128,
+        2614702125
+      ],
+      "tags": {
+        "amenity": "restaurant",
+        "building": "yes",
+        "name": "宜園"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614699882,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2291642,
+      "lon": 120.5820928
+    },
+    {
+      "type": "node",
+      "id": 2614699883,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2290355,
+      "lon": 120.5817179
+    },
+    {
+      "type": "node",
+      "id": 2614699884,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2289901,
+      "lon": 120.5820626
+    },
+    {
+      "type": "node",
+      "id": 2614699885,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2290352,
+      "lon": 120.5824449
+    },
+    {
+      "type": "node",
+      "id": 6230819184,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2291858,
+      "lon": 120.581774
+    },
+    {
+      "type": "node",
+      "id": 6230820385,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2292077,
+      "lon": 120.5816984
+    },
+    {
+      "type": "node",
+      "id": 6230820386,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2291436,
+      "lon": 120.581676
+    },
+    {
+      "type": "node",
+      "id": 6230820387,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.229208,
+      "lon": 120.5817818
+    },
+    {
+      "type": "node",
+      "id": 6230820388,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2291555,
+      "lon": 120.5819626
+    },
+    {
+      "type": "node",
+      "id": 6230820389,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.229178,
+      "lon": 120.5819704
+    },
+    {
+      "type": "node",
+      "id": 6230820390,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2291445,
+      "lon": 120.5820859
+    },
+    {
+      "type": "node",
+      "id": 6230820391,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2291226,
+      "lon": 120.5817483
+    },
+    {
+      "type": "node",
+      "id": 6230820392,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2289404,
+      "lon": 120.5820452
+    },
+    {
+      "type": "node",
+      "id": 6230820393,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2290708,
+      "lon": 120.5824147
+    },
+    {
+      "type": "node",
+      "id": 6230820394,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2290464,
+      "lon": 120.5824062
+    },
+    {
+      "type": "node",
+      "id": 6230820395,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2289366,
+      "lon": 120.5823379
+    },
+    {
+      "type": "node",
+      "id": 6230820396,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2289126,
+      "lon": 120.5823295
+    },
+    {
+      "type": "node",
+      "id": 6230820397,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2289175,
+      "lon": 120.5824037
+    },
+    {
+      "type": "way",
+      "id": 255784179,
+      "version": 3,
+      "timestamp": "2021-07-01T10:08:45Z",
+      "nodes": [
+        2614699882,
+        6230820390,
+        6230820389,
+        6230820388,
+        6230820387,
+        6230819184,
+        6230820385,
+        6230820386,
+        6230820391,
+        2614699883,
+        6230820392,
+        2614699884,
+        6230820396,
+        6230820395,
+        6230820397,
+        2614699885,
+        6230820394,
+        6230820393,
+        2614699882
+      ],
+      "tags": {
+        "building": "dormitory",
+        "name": "思高學苑"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614699761,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2295787,
+      "lon": 120.5806955
+    },
+    {
+      "type": "node",
+      "id": 2614699762,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2293432,
+      "lon": 120.5816128
+    },
+    {
+      "type": "node",
+      "id": 2614699763,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.228878,
+      "lon": 120.5814692
+    },
+    {
+      "type": "node",
+      "id": 2614699764,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:37Z",
+      "lat": 24.2289842,
+      "lon": 120.580512
+    },
+    {
+      "type": "node",
+      "id": 6230820418,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2288452,
+      "lon": 120.5810531
+    },
+    {
+      "type": "node",
+      "id": 6230820419,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2288715,
+      "lon": 120.5810612
+    },
+    {
+      "type": "node",
+      "id": 6230820420,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2288082,
+      "lon": 120.5813078
+    },
+    {
+      "type": "node",
+      "id": 6230820421,
+      "version": 1,
+      "timestamp": "2019-01-23T17:44:36Z",
+      "lat": 24.2289113,
+      "lon": 120.5813396
+    },
+    {
+      "type": "way",
+      "id": 255784165,
+      "version": 3,
+      "timestamp": "2019-01-23T17:44:38Z",
+      "nodes": [
+        2614699761,
+        2614699762,
+        2614699763,
+        6230820421,
+        6230820420,
+        6230820419,
+        6230820418,
+        2614699764,
+        2614699761
+      ],
+      "tags": {
+        "building": "stadium",
+        "building:levels": "3",
+        "leisure": "sports_centre",
+        "name": "若望保祿二世體育館"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2614699260,
+      "version": 1,
+      "timestamp": "2014-01-08T13:02:52Z",
+      "lat": 24.2297487,
+      "lon": 120.5801828
+    },
+    {
+      "type": "node",
+      "id": 2614699261,
+      "version": 1,
+      "timestamp": "2014-01-08T13:02:52Z",
+      "lat": 24.2291874,
+      "lon": 120.580021
+    },
+    {
+      "type": "node",
+      "id": 2614699262,
+      "version": 1,
+      "timestamp": "2014-01-08T13:02:52Z",
+      "lat": 24.2290902,
+      "lon": 120.5803525
+    },
+    {
+      "type": "node",
+      "id": 2614699263,
+      "version": 1,
+      "timestamp": "2014-01-08T13:02:52Z",
+      "lat": 24.2296624,
+      "lon": 120.5805222
+    },
+    {
+      "type": "way",
+      "id": 255784072,
+      "version": 4,
+      "timestamp": "2019-01-23T17:44:38Z",
+      "nodes": [
+        2614699260,
+        2614699261,
+        2614699262,
+        2614699263,
+        2614699260
+      ],
+      "tags": {
+        "building": "yes",
+        "leisure": "sports_centre",
+        "name": "游泳池",
+        "sport": "swimming"
+      }
+    }
+  ]
+}

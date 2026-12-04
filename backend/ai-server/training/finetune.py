@@ -15,6 +15,10 @@ import sys
 from pathlib import Path
 
 from config import TRAINING_DIR, LORA_OUTPUT_DIR
+from training.distillation_data import export_native_distillation, is_native_dataset, load_training_source
+from training.candidate_artifacts import (
+    TRAINING_INPUT_MANIFEST, file_sha256, verify_training_inputs, write_training_input_manifest,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +28,9 @@ _ALLOWED_ROLES = frozenset({"system", "user", "assistant"})
 
 
 def _normalize_chat_messages(raw: list) -> list[dict[str, str]] | None:
-    """將資料集中的 messages 轉成 MLX 可吃的對話（tool 角色改為 user 承載結果）。"""
+    """Legacy text traces only; native calls must use the strict converter."""
+    if is_native_dataset([{"messages": raw}]):
+        raise ValueError("Native tool fields require the strict distillation converter")
     out: list[dict[str, str]] = []
     for m in raw:
         if not isinstance(m, dict):
@@ -64,17 +70,25 @@ def _dedupe_mlx_chat_rows(mlx_data: list[dict]) -> list[dict]:
     return unique
 
 
-def _convert_jsonl_to_mlx_format(input_path: Path, output_dir: Path) -> tuple[Path, Path, Path]:
+def _convert_jsonl_to_mlx_format(
+    input_path: Path, output_dir: Path, *, records: list[dict] | None = None,
+    source_sha256: str | None = None,
+) -> tuple[Path, Path, Path]:
     """Convert JSONL into MLX-LM chat format (train/valid/test splits).
 
-    支援兩種列格式：
+    支援舊文字資料與嚴格 native-tool 資料；兩者不得混用：
     - Alpaca：{instruction, input?, output} → 單輪 user/assistant
     - 代理軌跡：{messages:[{role,content}, ...]} → 多輪（含工具往返模擬）
+    - Native tools：保留工具定義／呼叫／結果，依情境族群分割，逐 assistant 決策監督
     """
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if records is None:
+        data, source_sha256 = load_training_source(input_path)
+    else:
+        data = records
+    if is_native_dataset(data):
+        return export_native_distillation(data, output_dir, source_sha256=source_sha256 or file_sha256(input_path))
 
-    with open(input_path, encoding="utf-8") as f:
-        data = [json.loads(line) for line in f if line.strip()]
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     mlx_data: list[dict] = []
     for item in data:
@@ -123,9 +137,9 @@ def _convert_jsonl_to_mlx_format(input_path: Path, output_dir: Path) -> tuple[Pa
 _THIS_DIR = Path(__file__).resolve().parent
 
 
-def _write_mlx_lora_yaml(rank: int) -> Path:
+def _write_mlx_lora_yaml(rank: int, *, directory: Path | None = None) -> Path:
     """mlx_lm>=0.21 以 YAML 設定 LoRA rank（CLI 已無 --lora-rank）。"""
-    path = _THIS_DIR / "_mlx_lora_runtime.yaml"
+    path = (directory if directory is not None else _THIS_DIR) / "_mlx_lora_runtime.yaml"
     path.write_text(
         "lora_parameters:\n"
         f"  rank: {int(rank)}\n"
@@ -149,18 +163,31 @@ def run_finetune(
     max_seq_length: int = 2048,
     save_every: int | None = None,
     steps_per_eval: int | None = None,
+    isolate_data: bool = False,
 ) -> Path:
     """Launch MLX-LM LoRA fine-tuning."""
     data_path = Path(data_path) if data_path else TRAINING_DIR / "campus_instruct.jsonl"
     output_path = Path(output_dir) if output_dir else LORA_OUTPUT_DIR / "campus_lora"
+    if output_path.is_symlink():
+        raise ValueError("Training output cannot be a symbolic link")
     output_path.mkdir(parents=True, exist_ok=True)
+    input_manifest = output_path / TRAINING_INPUT_MANIFEST
+    if input_manifest.exists() or input_manifest.is_symlink():
+        raise ValueError("Training output already contains input evidence. Use a new --output directory.")
 
-    mlx_data_dir = TRAINING_DIR / "mlx_format"
+    records, source_sha256 = load_training_source(data_path)
+    native = is_native_dataset(records)
+    # Native datasets and configs belong to this candidate; concurrent runs
+    # must not overwrite the data associated with another adapter.
+    isolated = native or isolate_data
+    mlx_data_dir = (
+        output_path / ("distillation_data" if native else "mlx_format")
+        if isolated else TRAINING_DIR / "mlx_format"
+    )
     logger.info("Converting training data to MLX format...")
-    _convert_jsonl_to_mlx_format(data_path, mlx_data_dir)
+    _convert_jsonl_to_mlx_format(data_path, mlx_data_dir, records=records, source_sha256=source_sha256)
 
-    _write_mlx_lora_yaml(lora_rank)
-    lora_cfg = _THIS_DIR / "_mlx_lora_runtime.yaml"
+    lora_cfg = _write_mlx_lora_yaml(lora_rank, directory=output_path if isolated else None)
 
     train_iters = int(iters) if iters is not None else int(epochs) * 1000
 
@@ -172,9 +199,9 @@ def run_finetune(
         "--model",
         model,
         "--data",
-        str(mlx_data_dir),
+        str(mlx_data_dir.resolve()),
         "--adapter-path",
-        str(output_path),
+        str(output_path.resolve()),
         "--train",
         "--fine-tune-type",
         "lora",
@@ -189,8 +216,10 @@ def run_finetune(
         "--num-layers",
         "8",
         "-c",
-        str(lora_cfg),
+        str(lora_cfg.resolve()),
     ]
+    if native:
+        cmd.append("--mask-prompt")
     if save_every is not None:
         cmd.extend(["--save-every", str(int(save_every))])
     if steps_per_eval is not None:
@@ -205,12 +234,18 @@ def run_finetune(
         learning_rate,
     )
 
+    input_digest = write_training_input_manifest(
+        adapter_path=output_path, model=model, source_sha256=source_sha256,
+        data_directory=mlx_data_dir, lora_config=lora_cfg, command=cmd,
+        native=native, isolated=isolated,
+    )
     result = subprocess.run(cmd, capture_output=False, text=True)
 
     if result.returncode != 0:
         logger.error("Training failed with exit code %d", result.returncode)
         raise RuntimeError(f"MLX-LM training failed (exit code {result.returncode})")
 
+    verify_training_inputs(output_path, expected_manifest_sha256=input_digest)
     logger.info("Training complete. Adapters saved to: %s", output_path)
     return output_path
 

@@ -274,6 +274,49 @@ it('resolves verified PH303 to the existing PU building without inferring a room
   expect(destination.searchParams.get('destination')).toBe(`${map.selected.lat},${map.selected.lng}`);
 });
 
+it.each(['pu', 'tw-pu'] as const)('allows correction and official map verification after a successful classroom match (%s)', async (school) => {
+  vi.mocked(loadMapLocations).mockResolvedValue([]);
+  render(<MapClient school={school} query="PH303" route="pu-library,pu-gate-osm" />);
+  await sourceSettled();
+  const card = () => within(screen.getByRole('region', { name: '教室定位結果' }));
+  const map = () => JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
+  const originalRoute = map().route.map((place: MapLocation) => place.id);
+  expect(originalRoute).toEqual(['pu-library', 'pu-gate-osm']);
+  expect(map().selected.id).toBe('pu-zhugu');
+  const official = card().getByRole('link', { name: '核對校方地圖' });
+  expect(official.getAttribute('href')).toBe('https://gnl.pu.edu.tw/p/426-1007-8.php?Lang=zh-tw');
+  expect(official.getAttribute('rel')).toContain('noreferrer');
+  fireEvent.click(card().getByRole('button', { name: '修改教室名稱' }));
+  const input = screen.getByRole('searchbox', { name: '搜尋地點' }) as HTMLInputElement;
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'PH303'.length]);
+  fireEvent.change(input, { target: { value: 'AK303' } });
+  expect(screen.queryByRole('region', { name: '教室定位結果' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '取消修改教室' }));
+  expect(card().getByRole('heading', { name: 'PH303' })).toBeTruthy();
+  expect(map().selected.id).toBe('pu-zhugu');
+  fireEvent.click(card().getByRole('button', { name: '修改教室名稱' }));
+  fireEvent.change(input, { target: { value: 'AK303' } });
+  fireEvent.click(screen.getByRole('button', { name: '確認教室名稱' }));
+  expect(card().getByRole('heading', { name: 'AK303' })).toBeTruthy();
+  expect(map().selected.id).toBe('pu-renyuan');
+  expect(card().queryByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeNull();
+  expect(card().getByRole('link', { name: '使用 Google 地圖前往任垣樓' })).toBeTruthy();
+  expect(map().route.map((place: MapLocation) => place.id)).toEqual(originalRoute);
+  expect(loadMapLocations).toHaveBeenCalledWith(school);
+});
+
+it('does not borrow Providence official links after a different campus matches a classroom', async () => {
+  vi.mocked(loadMapLocations).mockResolvedValue([
+    { ...library, id: 'synthetic-hall', name: '教學大樓', category: '教學' },
+  ]);
+  render(<MapClient school="another-school" query="教學大樓" />);
+  const result = within(await screen.findByRole('region', { name: '教室定位結果' }));
+  expect(await result.findByText(/可對應「教學大樓」的位置/)).toBeTruthy();
+  expect(result.getByRole('button', { name: '修改教室名稱' })).toBeTruthy();
+  expect(result.queryByRole('link', { name: '核對校方地圖' })).toBeNull();
+});
+
 it('requires a choice between ambiguous same-school buildings and never selects the first by default', async () => {
   const candidates = [
     { ...library, id: 'east', name: '教學大樓', description: '東側', lat: 25.01 },

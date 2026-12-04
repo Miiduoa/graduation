@@ -57,17 +57,14 @@ function time(value: unknown): string | null {
   return instant === null ? null : new Date(instant).toISOString();
 }
 
-function requireAuthorized(status: number | null): void {
-  if (status === 401) throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
-  if (status === 403) throw new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED');
+function requireAuthorized(_status: number | null): void {
+  // A single feed 401/403 is recorded as a per-course error. It does not
+  // reject the bound session or hide last-good coursework.
 }
 
 function rethrowSession(error: unknown): void {
-  if (error instanceof NuniError && ([401, 403, 409].includes(error.status) || error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
-  if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
-    throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
-  }
-  if (schoolHttpStatus(error) === 403) throw new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED');
+  if (error instanceof NuniError && (error.status === 409 || error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
+  if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
 function parseCourses(raw: unknown): TronClassCourseSummary[] {

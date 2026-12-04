@@ -1,3 +1,7 @@
+.wsPortal {
+  display: contents;
+}
+
 .wsPanel {
   position: fixed;
   z-index: 65;
@@ -17,6 +21,11 @@
   animation: wsAppear var(--motion-normal, 220ms) var(--ease-out, ease-out);
 }
 
+.wsPanel,
+.wsPanel * {
+  box-sizing: border-box;
+}
+
 .wsPanel[hidden] {
   display: none;
 }
@@ -27,6 +36,7 @@
 
 .wsHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -41,7 +51,7 @@
   min-width: 0;
 }
 
-.wsHeading h2 {
+.wsHeading :is(h1, h2) {
   margin: 0;
   font-size: var(--font-h2-size, 1.25rem);
   line-height: 1.3;
@@ -55,7 +65,8 @@
   font-size: var(--font-body-sm-size, 13px);
 }
 
-.wsClose {
+.wsClose,
+.wsExpand {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -71,17 +82,32 @@
   font: inherit;
   font-size: var(--font-body-sm-size, 13px);
   cursor: pointer;
+  text-decoration: none;
 }
 
-.wsClose:hover {
+.wsClose:hover,
+.wsExpand:hover {
   color: var(--text);
   background: var(--panel2);
 }
 
 .wsClose:focus-visible,
+.wsExpand:focus-visible,
 .wsResume:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
+}
+
+.wsHeaderActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.wsExpand svg {
+  flex: none;
 }
 
 .wsBody {
@@ -192,4 +218,127 @@
 
 :global(html[data-reduced-motion='true']) .wsPanel {
   animation: none;
+}
+
+/* A direct assistant visit is a real page region. The portal host moves here;
+   the conversation, request lifecycle and confirmation state stay mounted. */
+.wsPageMain {
+  min-width: 0;
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: 20px var(--page-padding-inline) 20px;
+}
+
+.wsPageStage {
+  --assistant-page-clearance: 20px;
+  min-width: 0;
+}
+
+.wsPagePanel {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  width: 100%;
+  height: max(240px, calc(100dvh - var(--assistant-stage-top, 104px) - var(--assistant-page-clearance)));
+  max-height: none;
+  margin: 0;
+  border-radius: 20px;
+  box-shadow: none;
+  animation: none;
+  padding-bottom: 0;
+}
+
+.wsPagePanel .wsHeader {
+  padding: 18px 24px;
+  gap: 8px 16px;
+}
+
+.wsPagePanel .wsHeaderActions {
+  flex-wrap: nowrap;
+}
+
+.wsPagePanel .wsClose span {
+  display: none;
+}
+
+.wsPagePanel .wsBody {
+  flex: 1;
+  min-height: 0;
+  padding: 20px clamp(16px, 4vw, 64px) 0;
+}
+
+.wsPagePanel .wsBody:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.wsPageRecovery {
+  padding-block: 20px 12px;
+  max-width: 44rem;
+}
+
+.wsPageRecovery h1 {
+  margin: 8px 0;
+  font-size: var(--font-h1-size, 2rem);
+  line-height: 1.3;
+}
+
+.wsPageRecovery p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.wsPageSetup {
+  max-width: 44rem;
+  line-height: 1.65;
+}
+
+.wsPageSetup > p {
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .wsPageMain {
+    padding: 12px 12px calc(var(--mobile-nav-offset, 76px) + 12px);
+  }
+
+  .wsPageStage {
+    --assistant-page-clearance: calc(var(--mobile-nav-offset, 76px) + 12px);
+  }
+
+  .wsPagePanel {
+    border-radius: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .wsPagePanel .wsHeader {
+    padding: 12px;
+  }
+
+  .wsPagePanel .wsBody {
+    padding: 16px 12px 0;
+  }
+}
+
+@media print {
+  .wsPagePanel {
+    height: auto;
+    overflow: visible;
+  }
+
+  .wsPagePanel .wsBody {
+    overflow: visible;
+  }
+
+  .wsHeaderActions,
+  .wsResume {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .wsPagePanel .wsExpand span:last-child {
+    display: none;
+  }
 }

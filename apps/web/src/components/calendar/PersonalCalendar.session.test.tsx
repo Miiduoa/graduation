@@ -32,6 +32,14 @@ vi.mock('@/components/imports/PersonalImportSync', () => ({
   PersonalImportSyncBridge: () => null,
 }));
 vi.mock('@/lib/homeOverview', () => ({ loadHomeData: vi.fn() }));
+// This suite isolates account/ledger continuity; the real school source is covered
+// by PersonalCalendar.tronclass.test.tsx.
+vi.mock('@/lib/useTronClassCoursework', () => ({
+  useTronClassCoursework: () => ({
+    view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false },
+    load: vi.fn(),
+  }),
+}));
 vi.mock('@/lib/calendarCourseDeadlines', async (actual) => ({
   ...(await actual<typeof import('@/lib/calendarCourseDeadlines')>()),
   loadNuniCalendarDeadlines: vi.fn(),

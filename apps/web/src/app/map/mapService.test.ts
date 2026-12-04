@@ -5,6 +5,7 @@ import {
   walkingDirectionsUrl,
   appleWalkingDirectionsUrl,
   isUsableMapCoordinate,
+  isSameWalkingPoint,
   loadMapFavorites,
   loadMapLocations,
   MapSourceTimeoutError,
@@ -135,6 +136,143 @@ it('uses school-filtered legacy data only after a confirmed empty canonical sour
     [{ path: 'pois', constraints: [['schoolId', '==', 'pu']] }],
   ]);
 });
+
+// These official alternate names identify existing outdoor markers only.
+// Room numbers below are synthetic input, not a room directory.
+it.each([
+  ['pu-gelun', '格倫大樓'],
+  ['pu-gelun', '格倫大樓303'],
+  ['pu-gelun', '格倫大樓３Ｆ３０３'],
+  ['pu-boduo', 'St Peter Hall'],
+  ['pu-boduo', 'St Peter Hall 303'],
+  ['pu-boduo', 'ST PETER HALL 3F303'],
+])('resolves the registrar spelling %s / %s to the existing marker only', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matches).toEqual([hall]);
+  expect(result.matches[0]).toBe(hall);
+  expect(result.matchKind).toBe('alias');
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it.each([
+  ['pu-gelun', '格倫大樓3F'],
+  ['pu-boduo', 'St Peter Hall 3F'],
+])('does not treat a floor-only alternate spelling as a classroom (%s / %s)', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it('does not let an official alternate name override an exact public POI or changed marker identity', () => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const query = '格倫大樓303';
+  const conflicting = { ...hall, id: 'synthetic-public-name', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [hall], publicNameLocations: [hall, conflicting],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [{ ...hall, lat: hall.lat + 1 }],
+  }).status).toBe('unmatched');
+});
+
+// Official campus directory lists the venue in the containing building.
+it.each([
+  ['pu-renyuan', '國際會議廳', '任垣樓'],
+  ['pu-boduo', '小劇場', '伯鐸樓'],
+  ['pu-library', '蓋夏廳', '蓋夏圖書館'],
+  ['pu-fangji', '惠三廳', '方濟樓'],
+])('locates %s venue %s without inferring an indoor room', (id, venue, building) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  for (const query of [venue, building + venue, building + '　' + venue]) {
+    const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+    expect(result.status).toBe('matched');
+    expect(result.matches).toEqual([hall]);
+    expect(result.matches[0]).toBe(hall);
+    expect(result.matchKind).toBe('alias');
+    expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+      .toBe('unmatched');
+  }
+  for (const query of [venue + '303', venue + '3F', building + venue + '303']) {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).status)
+      .toBe('unmatched');
+  }
+  // A venue name alone must never authorize a relabelled or moved marker.
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [{ ...hall, name: venue }],
+  }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [{ ...hall, lat: hall.lat + 1 }],
+  }).status).toBe('unmatched');
+  const conflicting = { ...hall, id: 'synthetic-venue-conflict', name: venue, category: '公車站' };
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query: venue, locations: [hall], publicNameLocations: [hall, conflicting],
+  }).status).toBe('unmatched');
+});
+
+it.each(['國際會議廳', '任垣樓303', 'AK303'])(
+  'rejects duplicate destination IDs in the full school batch for %s', (query) => {
+    const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+    const resolve = (publicNameLocations: readonly (typeof hall & { schoolId?: string })[]) =>
+      resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall], publicNameLocations });
+    expect(resolve([hall]).matches).toEqual([hall]);
+    expect(resolve([hall, { ...hall, lat: hall.lat + 1 }]).status).toBe('unmatched');
+    expect(resolve([hall, { ...hall, schoolId: ' pu ' }]).status).toBe('unmatched');
+    expect(resolve([hall, { ...hall, schoolId: 'other-campus' }]).matches).toEqual([hall]);
+    const padded = { ...hall, id: ` ${hall.id} `, lat: hall.lat + 1 };
+    expect(resolve([hall, padded]).status).toBe('unmatched');
+    expect(resolve([padded, hall]).status).toBe('unmatched');
+    expect(resolve([hall, { ...padded, schoolId: 'other-campus' }]).matches).toEqual([hall]);
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall, padded] }).status)
+      .toBe('unmatched');
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [padded, hall] }).status)
+      .toBe('unmatched');
+  },
+);
+
+
+it.each([' ', '\t', '\u3000'])('rejects a solitary padded published ID (%j) rather than bypassing its sourced identity', (padding) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const resolve = (candidate: typeof hall) => resolveCampusClassroom({
+    schoolId: 'pu', query: '任垣樓303', locations: [candidate],
+  });
+  expect(resolve(hall).matches).toEqual([hall]);
+  for (const id of [padding + hall.id, hall.id + padding]) {
+    // A malformed import must not escape the published hall's coordinate
+    // and category checks simply because its ID no longer matches the catalog.
+    expect(resolve({ ...hall, id, lat: hall.lat + 1 }).status).toBe('unmatched');
+    expect(resolve({ ...hall, id }).status).toBe('unmatched');
+  }
+  expect(resolve({ ...hall, lat: hall.lat + 1 }).status).toBe('unmatched');
+});
+
+// Synthetic room strings exercise copied timetable punctuation, not room locations.
+it.each([
+  ['pu-renyuan', 'AK／３０３'],
+  ['pu-renyuan', 'AK#303'],
+  ['pu-renyuan', 'AK—303'],
+  ['pu-renyuan', 'AK·303'],
+  ['pu-renyuan', 'AK，303'],
+  ['pu-renyuan', 'AK / 3F303'],
+  ['pu-renyuan', 'AK/3樓303'],
+  ['pu-zhugu', 'PH／３０３'],
+])('accepts a separated verified building code %s / %s', (id, query) => {
+  const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [hall] }).matches).toEqual([hall]);
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [hall] }).status)
+    .toBe('unmatched');
+});
+
+it.each(['AK/3F', 'AK#B1F', 'AK—3樓', 'AK/3F-4F', 'AK/XYZ303',
+  'AK/303/404', 'AK/', 'AK/3F4F', 'PH/3F'])(
+  'does not convert an ambiguous or floor-only separated code into a room: %s', (query) => {
+    expect(resolveCampusClassroom({
+      schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES,
+    }).status).toBe('unmatched');
+  },
+);
 
 const providenceHall = PROVIDENCE_CAMPUS_PLACES.find(({ id }) => id === 'pu-zhugu')!;
 const resolvePH303 = (locations: readonly MapLocation[]) =>
@@ -446,4 +584,43 @@ it('does not parse a legacy POI response that arrives after the shared deadline'
 it('passes through a source answer that arrives before the timeout', async () => {
   await expect(withTimeout(Promise.resolve(['ok']), 1000)).resolves.toEqual(['ok']);
   await expect(withTimeout(Promise.reject(new Error('denied')), 1000)).rejects.toThrow('denied');
+});
+
+it.each([
+  ['same coordinates', { lat: 24.2275, lng: 120.5635 }, null],
+  ['same coordinate object', location, null],
+  ['nearby latitude', { lat: 24.2275001, lng: 120.5635 }, '24.2275001,120.5635'],
+  ['nearby longitude', { lat: 24.2275, lng: 120.5635001 }, '24.2275,120.5635001'],
+  ['missing origin', undefined, null],
+  ['invalid origin', { lat: 0, lng: 0 }, null],
+] as const)('keeps walking handoff safe for %s', (_label, start, expected) => {
+  const google = new URL(walkingDirectionsUrl(location, start));
+  const apple = new URL(appleWalkingDirectionsUrl(location, start));
+  expect(google.searchParams.get('origin')).toBe(expected);
+  expect(apple.searchParams.get('saddr')).toBe(expected);
+  expect(google.searchParams.get('destination')).toBe('24.2275,120.5635');
+  expect(apple.searchParams.get('daddr')).toBe('24.2275,120.5635');
+  expect(google.searchParams.get('travelmode')).toBe('walking');
+  expect(apple.searchParams.get('dirflg')).toBe('w');
+});
+
+// Synthetic global coordinates exercise the shared contract, not campus POIs.
+it.each([
+  ['east/west longitude aliases', { lat: 10, lng: 180 }, { lat: 10, lng: -180 }, true],
+  ['reversed longitude aliases', { lat: 10, lng: -180 }, { lat: 10, lng: 180 }, true],
+  ['north pole', { lat: 90, lng: 30 }, { lat: 90, lng: 120 }, true],
+  ['south pole', { lat: -90, lng: 30 }, { lat: -90, lng: -120 }, true],
+  ['near the dateline', { lat: 10, lng: 179.99999999999997 }, { lat: 10, lng: -180 }, false],
+  ['near a pole', { lat: 89.999999, lng: 30 }, { lat: 89.999999, lng: 120 }, false],
+  ['distinct local markers', { lat: 24.2275, lng: 120.5635 }, { lat: 24.2275001, lng: 120.5635 }, false],
+] as const)('uses the same physical point rule for both walking providers: %s', (_label, destination, origin, same) => {
+  expect(isSameWalkingPoint(destination, origin)).toBe(same);
+  expect(isSameWalkingPoint(origin, destination)).toBe(same);
+  const google = new URL(walkingDirectionsUrl(destination, origin));
+  const apple = new URL(appleWalkingDirectionsUrl(destination, origin));
+  const expected = same ? null : `${origin.lat},${origin.lng}`;
+  expect(google.searchParams.get('origin')).toBe(expected);
+  expect(apple.searchParams.get('saddr')).toBe(expected);
+  expect(google.searchParams.get('destination')).toBe(`${destination.lat},${destination.lng}`);
+  expect(apple.searchParams.get('daddr')).toBe(`${destination.lat},${destination.lng}`);
 });

@@ -92,6 +92,39 @@ it('keeps the original briefing date visible when a read is retried after midnig
   expect(requests[1].body).not.toHaveProperty('taskProfile');
 });
 
+it('rejects a different valid briefing date on retry and keeps the original step retryable', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-02T23:59:50+08:00'));
+  let retries = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/capability')) return json({ enabled: true, ready: false, version: 2 });
+    const reply = result('teacher');
+    reply.roleBriefing.date = '2026-12-02';
+    if (url.endsWith('/retry')) {
+      if (++retries === 1) reply.roleBriefing.date = '2026-12-03';
+      return json(reply);
+    }
+    reply.taskPlan.steps[0].status = 'blocked';
+    reply.taskPlan.steps[0].summary = '本人行程來源暫時無法讀取';
+    return json({ ...reply, taskRetry: { version: 1, token: 'task_read_retry.' + 'A'.repeat(43),
+      stepIds: ['calendar'], expiresAt: Date.now() + 60_000 } });
+  }));
+  await mount('teacher');
+  submit();
+  await screen.findByText('本人行程來源暫時無法讀取');
+  vi.setSystemTime(new Date('2026-12-03T00:00:05+08:00'));
+  fireEvent.click(screen.getByRole('button', { name: '重查未完成項目' }));
+  await screen.findByText('這次工作整理的情境或日期尚未通過核對，原本的結果仍保留。');
+  expect(screen.getByText('本人行程來源暫時無法讀取')).toBeTruthy();
+  expect(screen.queryByText('本人今日行程摘要')).toBeNull();
+  expect(screen.queryByText('教學工作 · 2026-12-03')).toBeNull();
+  await waitFor(() => expect((screen.getByRole('button', { name: '重查未完成項目' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '重查未完成項目' }));
+  await screen.findByText('本人今日行程摘要');
+  expect(screen.getAllByText('教學工作 · 2026-12-02')).toHaveLength(2);
+  expect(retries).toBe(2);
+});
+
 it.each(profiles)('%s briefings reach the authenticated task graph without a model or consent', async profileId => {
   const requests: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {

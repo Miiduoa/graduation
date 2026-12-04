@@ -1,5 +1,5 @@
 import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
-import { courseHrefFromData, courseWorkHrefFromData } from './courseWorkLanding';
+import { courseHrefFromData, courseWorkHrefFromData, parseCourseWorkHash } from './courseWorkLanding';
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
 
@@ -65,7 +65,11 @@ export function courseTaskHref(task: HomeTask): string {
     const url = new URL(safe, 'https://campus.local');
     const coursePath =
       /^\/course\/[^/]+$/.test(url.pathname) || /^\/classroom\/course\/[^/]+$/.test(url.pathname);
-    return coursePath && /^#(assignment|quiz)-.+/.test(url.hash) ? safe : fallback;
+    const work = parseCourseWorkHash(url.hash);
+    // A valid-looking link can still point to a different assignment or quiz.
+    return coursePath && work?.kind === (task.kind ?? 'assignment') && work.id === task.id
+      ? safe
+      : fallback;
   } catch {
     return fallback;
   }
