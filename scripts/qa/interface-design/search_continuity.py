@@ -122,7 +122,7 @@ async def check_directory_submit(page, config, report, capture):
 
 async def check_search_return(page, config, report, capture):
     await page.get_by_role('button', name='返回今天', exact=True).click()
-    trigger = page.locator('summary[aria-label="所有服務"]')
+    trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
     if await trigger.locator('..').get_attribute('open') is None:
         await trigger.click()
     menu = page.locator('header details[name="campus-navigation-popover"][open]').filter(has=trigger)
@@ -180,7 +180,7 @@ async def check_search_return(page, config, report, capture):
 
     # New-tab activation must preserve the current source, not replay a return.
     async with page.context.expect_page() as opened:
-        await library.click(modifiers=['Control'])
+        await library.click(modifiers=['ControlOrMeta'])
     other = await opened.value
     await other.wait_for_url(target_url)
     await other.close()

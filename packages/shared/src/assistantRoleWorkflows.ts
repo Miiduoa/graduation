@@ -1,5 +1,6 @@
 import type { AssistantRoleProfileId } from './assistantRoleProfiles';
 import type { AssistantServiceId } from './assistantServices';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT } from './assistantRoleBriefing';
 
 /** Presentation and task intent only. A selected context never grants a role,
  * school membership, course access or merchant workspace access. */
@@ -22,7 +23,7 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     id: 'student', label: '學生與個人',
     purpose: '把作業、課表、個人行程與校園生活接起來。',
     placeholder: '輸入問題',
-    suggestions: ['這禮拜有什麼要交的', '下一堂課在哪，幾點', '中午吃什麼', '幫我排今晚寫作業'],
+    suggestions: [ASSISTANT_ROLE_BRIEFING_PROMPT, '這禮拜有什麼要交的', '下一堂課在哪，幾點', '中午吃什麼', '幫我排今晚寫作業'],
     services: [],
   },
   {
@@ -30,6 +31,7 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     purpose: '查自己負責課程的作業、測驗與待批份數，並安排個人備課或批改時間。',
     placeholder: '例如：查我的授課概況，查近期活動',
     suggestions: [
+      ASSISTANT_ROLE_BRIEFING_PROMPT,
       '查我的授課概況',
       TEACHING_REVIEW_PLAN_PROMPT,
       '查我的授課概況，安排明天下午一小時備課',
@@ -42,6 +44,7 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     purpose: '核對授權門市的訂單與當班概況，也可一起查校園活動及聯絡資訊。',
     placeholder: '例如：查我的門市營運概況，查近期活動',
     suggestions: [
+      ASSISTANT_ROLE_BRIEFING_PROMPT,
       '查我的門市營運概況',
       '查我的門市營運概況，查近期活動',
       '查我的門市營運概況，查學校電話',
@@ -53,21 +56,21 @@ const workflows: readonly AssistantRoleWorkflow[] = [
     id: 'club', label: '社團幹部',
     purpose: '查詢社團與校園活動；成員管理與活動發布請到社團工作區處理。',
     placeholder: '例如：查我的社團，查近期活動',
-    suggestions: [CLUB_PREPARATION_PLAN_PROMPT, '查我的社團，查近期活動', '查近期活動，查學校電話', '安排明天下午一小時社團籌備'],
+    suggestions: [ASSISTANT_ROLE_BRIEFING_PROMPT, CLUB_PREPARATION_PLAN_PROMPT, '查我的社團，查近期活動', '查近期活動，查學校電話', '安排明天下午一小時社團籌備'],
     services: [{ id: 'clubs', label: '開啟社團工作區' }],
   },
   {
     id: 'staff', label: '校務與課務',
     purpose: '查校園公告與聯絡資訊；請假核閱、課務申訴依原工作區的指派資格辦理。',
     placeholder: '例如：查校園公告，查學校電話',
-    suggestions: ['查校園公告，查學校電話', '安排明天下午一小時行政會議'],
+    suggestions: [ASSISTANT_ROLE_BRIEFING_PROMPT, '查校園公告，查學校電話', '安排明天下午一小時行政會議'],
     services: [{ id: 'leave-review', label: '開啟請假核閱' }, { id: 'teacher', label: '開啟課務申訴審核' }],
   },
   {
     id: 'operator', label: '平台管理',
     purpose: '查詢公開服務資訊；平台審核與管理操作請到管理工作區處理。',
     placeholder: '例如：查學校資訊，查公開交流',
-    suggestions: ['查學校資訊，查公開交流', '安排明天下午半小時維護檢查'],
+    suggestions: [ASSISTANT_ROLE_BRIEFING_PROMPT, '查學校資訊，查公開交流', '安排明天下午半小時維護檢查'],
     services: [{ id: 'admin', label: '開啟平台管理' }],
   },
 ];

@@ -11,18 +11,76 @@ const { selection } = vi.hoisted(() => {
   return {
     selection: {
       schools,
-      selectedSchool: schools[0],
-      selectedSchoolId: 'pu',
+      selectedSchool: schools[0] as (typeof schools)[number] | null,
+      selectedSchoolId: 'pu' as string | null,
       selectSchool: vi.fn(),
       loading: false,
       catalogStatus: 'ready',
       selectionError: null,
+      requestedUnavailable: false,
     },
   };
 });
 vi.mock('./SelectedSchoolProvider', () => ({ useSelectedSchool: () => selection }));
 beforeEach(() => {
   selection.selectSchool.mockClear();
+  selection.selectedSchool = selection.schools[0];
+  selection.selectedSchoolId = 'pu';
+  selection.loading = false;
+  selection.catalogStatus = 'ready';
+  selection.requestedUnavailable = false;
+});
+
+it.each(['browse', 'name'] as const)('keeps an unconfirmed campus distinct from all-campus browsing (%s)', (variant) => {
+  selection.selectedSchool = null;
+  selection.selectedSchoolId = null;
+  selection.loading = true;
+  const { container, rerender } = render(<SchoolSelector compact variant={variant} />);
+  const summary = () => container.querySelector('summary')!;
+  expect(summary().textContent).toContain('確認校園中…');
+  expect(summary().textContent).not.toContain('不限校園');
+  expect(summary().getAttribute('aria-busy')).toBe('true');
+
+  selection.loading = false;
+  selection.catalogStatus = 'loading';
+  rerender(<SchoolSelector compact variant={variant} />);
+  expect(summary().textContent).toContain('確認校園中…');
+
+  selection.catalogStatus = 'error';
+  rerender(<SchoolSelector compact variant={variant} />);
+  expect(summary().textContent).toContain('校園暫時無法讀取');
+  expect(summary().textContent).not.toContain('不限校園');
+
+  selection.catalogStatus = 'ready';
+  selection.selectedSchool = selection.schools[0];
+  selection.selectedSchoolId = 'pu';
+  rerender(<SchoolSelector compact variant={variant} />);
+  expect(summary().textContent).toContain('靜宜');
+  expect(summary().hasAttribute('aria-busy')).toBe(false);
+  expect(selection.selectSchool).not.toHaveBeenCalled();
+});
+
+it('uses all-campus wording only after a confirmed empty selection', () => {
+  selection.selectedSchool = null;
+  selection.selectedSchoolId = null;
+  const { container } = render(<SchoolSelector compact variant="name" />);
+  expect(container.querySelector('summary')?.textContent).toBe('不限校園');
+  expect(container.querySelector('summary')?.getAttribute('aria-label')).toBe('切換校園：不限校園');
+});
+
+it('keeps an unavailable URL campus visibly unresolved until the visitor makes a choice', () => {
+  selection.selectedSchool = null;
+  selection.selectedSchoolId = null;
+  selection.requestedUnavailable = true;
+  const { container } = render(<SchoolSelector compact variant="name" />);
+  const details = container.querySelector('details')!;
+  expect(details.querySelector('summary')?.textContent).toBe('重新選擇校園');
+  details.open = true;
+  expect((screen.getByRole('combobox', { name: '瀏覽校園' }) as HTMLSelectElement).value).toBe('__unavailable');
+  expect((screen.getByRole('option', { name: '請重新選擇校園' }) as HTMLOptionElement).disabled).toBe(true);
+  expect(selection.selectSchool).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('combobox', { name: '瀏覽校園' }), { target: { value: '' } });
+  expect(selection.selectSchool).toHaveBeenCalledWith(null);
 });
 
 describe('school selector usability', () => {

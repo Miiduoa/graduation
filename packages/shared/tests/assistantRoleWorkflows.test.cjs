@@ -5,16 +5,16 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const ts = require('typescript');
 
-const source = ts.transpileModule(fs.readFileSync(require.resolve('../src/assistantRoleWorkflows.ts'), 'utf8'), {
+const original = require.extensions['.ts'];
+require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const loaded = { exports: {} };
-new Function('exports', 'require', 'module', source)(loaded.exports, require, loaded);
-const { ASSISTANT_ROLE_WORKFLOWS, assistantWorkContextFromQuestion, getAssistantRoleWorkflow } = loaded.exports;
+}).outputText, filename);
+const { ASSISTANT_ROLE_WORKFLOWS, assistantWorkContextFromQuestion, getAssistantRoleWorkflow, CLUB_PREPARATION_PLAN_PROMPT } = require('../src/assistantRoleWorkflows.ts');
+require.extensions['.ts'] = original;
 
 test('prefilled teacher and merchant tasks choose examples without interpreting a role claim as authority', () => {
   assert.equal(assistantWorkContextFromQuestion('查我的授課概況，查近期活動'), 'teacher');
-  assert.equal(assistantWorkContextFromQuestion(getAssistantRoleWorkflow('club').suggestions[0]), 'club');
+  assert.equal(assistantWorkContextFromQuestion(CLUB_PREPARATION_PLAN_PROMPT), 'club');
   assert.equal(assistantWorkContextFromQuestion('查我的門市營運概況，查學校電話'), 'merchant');
   for (const question of ['我是管理員', '我的角色是教師', '我是店家', '查我的授課概況，查我的門市營運概況',
     '不要查我的授課概況', '翻譯「查我的門市營運概況」', '如果查我的授課概況會怎樣', '',
