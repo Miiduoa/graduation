@@ -120,14 +120,20 @@ function httpMetricOrigin(rawUrl: string): string {
 }
 
 function httpErrorKind(error: unknown): string {
-  if (!(error instanceof Error)) return 'UnknownError';
-  switch (error.name) {
-    case 'AbortError':
-    case 'TimeoutError':
-    case 'TypeError':
-      return error.name;
-    default:
-      return 'Error';
+  try {
+    if (!(error instanceof Error)) return 'UnknownError';
+    const name = error.name;
+    switch (name) {
+      case 'AbortError':
+      case 'TimeoutError':
+      case 'TypeError':
+        return name;
+      default:
+        return 'Error';
+    }
+  } catch {
+    // Error subclasses and proxies may expose a throwing name accessor.
+    return 'UnknownError';
   }
 }
 
@@ -686,6 +692,21 @@ function finishHttpMetric(
     });
 }
 
+function recordHttpFailure(
+  started: Promise<HttpMetric | undefined>,
+  durationMs: number,
+  errorKind: string,
+): void {
+  // Snapshot the allowlisted category at rejection; pending telemetry must not
+  // retain the original error (which may reference a response or request data).
+  finishHttpMetric(started, durationMs, (metric) => {
+    metric.setHttpResponseCode(0);
+    metric.putAttribute('duration_scope', 'transport_failure');
+    metric.putAttribute('transport_error', 'true');
+    metric.putAttribute('error_kind', errorKind);
+  });
+}
+
 function recordHttpResponse(
   started: Promise<HttpMetric | undefined>,
   durationMs: number,
@@ -728,12 +749,11 @@ export async function fetchWithPerformance(
   try {
     response = await fetch(url, options);
   } catch (error) {
-    finishHttpMetric(started, Math.max(0, Date.now() - requestStartedAt), (metric) => {
-      metric.setHttpResponseCode(0);
-      metric.putAttribute('duration_scope', 'transport_failure');
-      metric.putAttribute('transport_error', 'true');
-      metric.putAttribute('error_kind', httpErrorKind(error));
-    });
+    recordHttpFailure(
+      started,
+      Math.max(0, Date.now() - requestStartedAt),
+      httpErrorKind(error),
+    );
     throw error;
   }
 
