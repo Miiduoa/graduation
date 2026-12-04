@@ -64,8 +64,13 @@ function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'
 function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 
 function sameBoundAccount(row: StoredBinding | null, account: string, userId?: number): boolean {
-  return row?.state === 'connected' && row.account === account &&
-    (userId === undefined || row.userId === userId);
+  if (row?.state !== 'connected' || (userId !== undefined && row.userId !== userId)) return false;
+  if (row.account === account) return true;
+  // A student may enter the same school identity as digits, s-prefixed digits,
+  // or a school email on another device. Keep the verified LMS userId and
+  // revision/time checks at commit; do not infer equivalence for teacher aliases.
+  const studentId = canonicalizePuStudentId(account);
+  return studentId !== null && canonicalizePuStudentId(row.account) === studentId;
 }
 
 function isControlCharacter(character: string): boolean {
