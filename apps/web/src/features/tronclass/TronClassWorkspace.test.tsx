@@ -1982,6 +1982,59 @@ describe('TronClass coursework continuity', () => {
     expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   });
 
+  it.each([
+    { code: 'SESSION_EXPIRED', status: 401, message: 'nuni 登入已到期。', action: 'sync', trigger: '讀取跨課程作業' },
+    { code: 'SESSION_CHANGED', status: 409, message: '登入帳號已變更。', action: 'sync', trigger: '讀取跨課程作業' },
+    { code: 'SIGN_IN_REQUIRED', status: 401, message: '請先登入 nuni。', action: 'sync', trigger: '讀取跨課程作業' },
+    { code: 'TRONCLASS_RECONNECT_REQUIRED', status: 401, message: '學校登入已到期。', action: 'sync', trigger: '讀取跨課程作業' },
+    { code: 'SESSION_EXPIRED', status: 401, message: 'nuni 登入已到期。', action: 'courses', trigger: '重新讀取課程清單' },
+    { code: 'SESSION_CHANGED', status: 409, message: '登入帳號已變更。', action: 'courses', trigger: '重新讀取課程清單' },
+    { code: 'SIGN_IN_REQUIRED', status: 401, message: '請先登入 nuni。', action: 'courses', trigger: '重新讀取課程清單' },
+    { code: 'TRONCLASS_RECONNECT_REQUIRED', status: 401, message: '學校登入已到期。', action: 'courses', trigger: '重新讀取課程清單' },
+  ] as const)('keeps the connect form reachable after $code on $action', async ({ code, status, message, action, trigger }) => {
+    let failed = false;
+    fetchMock.mockImplementation((url, init) => failed && body(init).action === action
+      ? Promise.resolve(json({ error: code, message }, status))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    await screen.findByLabelText('課程');
+    failed = true;
+    fireEvent.click(screen.getByRole('button', { name: trigger }));
+    const account = await screen.findByLabelText('學校帳號') as HTMLInputElement;
+    expect(account.value).toBe('student-a');
+    expect(screen.getByLabelText('學校密碼')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '連接 TronClass' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重新確認連接' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('學校密碼'), { target: { value: 'school-password' } });
+    expect((screen.getByLabelText('學校密碼') as HTMLInputElement).value).toBe('school-password');
+  });
+
+  it('rechecks status after a true binding revocation so reconnect stays possible', async () => {
+    let revoked = false;
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'sync') {
+        return Promise.resolve(json({ error: 'TRONCLASS_BINDING_CHANGED', message: '連接已變更。' }, 409));
+      }
+      if (input.action === 'status' && revoked) {
+        return Promise.resolve(json({ ...unconnected, account: 'student-a', revision }));
+      }
+      if (input.action === 'courses' && revoked) {
+        return Promise.resolve(json({ error: 'TRONCLASS_NOT_CONNECTED' }, 401));
+      }
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await screen.findByLabelText('課程');
+    revoked = true;
+    fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
+    const account = await screen.findByLabelText('學校帳號') as HTMLInputElement;
+    expect(account.value).toBe('student-a');
+    expect(screen.getByLabelText('學校密碼')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '連接 TronClass' })).toBeTruthy();
+    expect(calls('status').length).toBeGreaterThan(1);
+  });
+
   it('labels the retained snapshot after a temporary refresh failure', async () => {
     let unavailable = false;
     fetchMock.mockImplementation((url, init) => unavailable && body(init).action === 'sync'
