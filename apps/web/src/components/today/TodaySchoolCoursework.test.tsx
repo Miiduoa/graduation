@@ -84,7 +84,7 @@ it('restores the same dated overview after focus verification without another sc
   expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
 });
 
-it('keeps a dated overview on transient sync failure and retires it when access is denied', async () => {
+it('keeps a dated overview on transient sync failure and on a single feed 403', async () => {
   render(element());
   await read();
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時忙碌。', 503));
@@ -94,9 +94,9 @@ it('keeps a dated overview on transient sync failure and retires it when access 
   expect(api.sync).toHaveBeenCalledTimes(2);
   api.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '目前無權限讀取課務。', 403));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
-  await screen.findByRole('alert');
-  expect(screen.queryByText('待交報告')).toBeNull();
-  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
+  await screen.findByText('目前無權限讀取課務。 目前顯示上次讀取的課務，請依下方時間核對。');
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).not.toBeNull();
 });
 
 it('does not roll a confirmed submitted state back when a later read carries an older snapshot', async () => {
@@ -383,16 +383,32 @@ it('supports the existing connected status contract when the local expiry is una
   expect(await read()).toBeTruthy();
 });
 
-it('requests app session recovery without reading another identity after a revoked session', async () => {
+it.each([
+  { code: 'SESSION_EXPIRED', status: 401, recoverSession: true },
+  { code: 'SESSION_CHANGED', status: 409, recoverSession: true },
+  { code: 'SIGN_IN_REQUIRED', status: 401, recoverSession: true },
+  { code: 'TRONCLASS_RECONNECT_REQUIRED', status: 401, recoverSession: false },
+] as const)('keeps the reconnect link after $code', async ({ code, status, recoverSession }) => {
   const onSessionInvalidated = vi.fn();
-  api.sync.mockRejectedValue(new TronClassRequestError('SESSION_CHANGED', '登入已變更', 409));
+  api.sync.mockRejectedValue(new TronClassRequestError(code, '登入狀態已變更', status));
   render(element({ onSessionInvalidated }));
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByText('登入狀態已變更，請重新確認帳號。');
-  expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
+  await screen.findByRole('link', { name: '重新連接玩課雲' });
+  expect(screen.queryByRole('button', { name: '重新確認連接' })).toBeNull();
   expect(screen.queryByText('待交報告')).toBeNull();
+  expect(onSessionInvalidated).toHaveBeenCalledTimes(recoverSession ? 1 : 0);
   expect(createTronClassClient).toHaveBeenCalledTimes(1);
   expect(createTronClassClient).toHaveBeenCalledWith({ kind: 'platform', context: session.context });
+});
+
+it('keeps a reconfirm action after a true binding revocation', async () => {
+  api.sync.mockRejectedValue(new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更', 409));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByRole('button', { name: '重新確認連接' });
+  expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByText('待交報告')).toBeNull();
 });
 
 it('shows one row for duplicated homework and rejects conflicting or foreign course rows', async () => {
