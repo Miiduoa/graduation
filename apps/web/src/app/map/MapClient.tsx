@@ -859,8 +859,9 @@ function MapContent({
             <p>目前地點資料無法確認這間教室的位置。請改用建築全名搜尋，或核對校方地圖。</p>
           )}
 
-          {(placeState.source === 'error' || (placeState.source === 'ready' && (classroom.status !== 'matched' || !classroomPlace))) && (
-
+          {/* A building match is not proof of the intended room. Keep correction
+              and the school's own map available even after a successful match. */}
+          {!sourcePending && (
             <div className={styles.actions}>
               <button className="btn" type="button" onClick={() => {
                 setEditingClassroom(true);

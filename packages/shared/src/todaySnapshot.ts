@@ -197,7 +197,8 @@ export function mergeTodaySnapshots(
     }
 
     for (const raw of input.tasks ?? []) {
-      const canonicalId = `${input.source}:task:${raw.courseId}:${raw.id}`;
+      const kind = raw.kind ?? 'assignment';
+      const canonicalId = `${input.source}:task:${kind}:${raw.courseId}:${raw.id}`;
       if (taskMap.has(canonicalId)) continue;
       const { dueMs, urgency } = classifyTaskUrgency(raw.dueAt, nowMs);
       taskMap.set(canonicalId, {
@@ -207,7 +208,7 @@ export function mergeTodaySnapshots(
         courseId: raw.courseId,
         courseName: raw.courseName,
         schoolId: raw.schoolId,
-        kind: raw.kind ?? 'assignment',
+        kind,
         title: raw.title,
         dueAt: raw.dueAt,
         dueMs,
@@ -218,7 +219,7 @@ export function mergeTodaySnapshots(
     }
 
     for (const raw of input.recentFeedback ?? []) {
-      const canonicalId = `${input.source}:feedback:${raw.courseId}:${raw.id}`;
+      const canonicalId = `${input.source}:feedback:${raw.kind}:${raw.courseId}:${raw.id}`;
       if (feedbackMap.has(canonicalId)) continue;
       feedbackMap.set(canonicalId, {
         canonicalId,
