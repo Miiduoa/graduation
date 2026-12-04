@@ -374,8 +374,22 @@ const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
 // Keep them separate from building aliases so arbitrary appended room/floor
 // strings and Firestore identity overrides cannot be authorized by a venue.
 const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
-  ['pu-renyuan', ['國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳']],
-  ['pu-boduo', ['小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場']],
+  // Official venue equipment list, revision 2026-09-02, p.3:
+  // https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+  // Exact venue labels/room code only; the marker is still the outdoor hall.
+  ['pu-renyuan', [
+    '國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳',
+    '任垣講堂', '任垣樓441創客工作室', '任垣樓 441 創客工作室',
+    '3C-308', '任垣樓3C-308創新學習教室', '任垣樓 3C-308 創新學習教室',
+  ]],
+  ['pu-boduo', [
+    '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
+    '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
+  ]],
+  ['pu-zhugu', ['主顧樓115演講廳', '主顧樓 115 演講廳']],
+  ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
+  ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
+  ['pu-wenxing', ['文興樓一樓會議廳']],
   ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
   ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
   // Exact published teaching-space identifiers, not a general G/格 prefix.
