@@ -833,7 +833,7 @@ async def check_merchant_entry_links(page):
 
 async def check_progressive_service_menu(page):
     """Keep every task reachable behind a compact first level and through Back."""
-    menu = page.locator('header details:has(> summary[aria-label="所有服務"])')
+    menu = page.locator('header details:has(> summary[aria-label="搜尋與所有服務"])')
     await expect(menu).to_have_js_property('open', True)
     primary = {
         '學習與課務': ['/timetable', '/classroom', '/calendar', '/import'],
@@ -1891,7 +1891,7 @@ async def main():
             await check_home_personalization(page)
             results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            services = page.locator('header summary[aria-label="所有服務"]')
+            services = page.locator('header summary[aria-label="搜尋與所有服務"]')
             await services.click()
             await check_progressive_service_menu(page)
             results.append('global menu keeps 16 everyday entries, expands all 40 available services and restores secondary work on Back')
@@ -2001,7 +2001,7 @@ async def main():
             await page.screenshot(path=str(OUT / 'home-oled-desktop.png'), full_page=True, animations='disabled')
             await page.set_viewport_size({'width': 390, 'height': 844})
             await wait_for_campus_header(page, 'pu', '靜宜大學')
-            await page.locator('header summary[aria-label="所有服務"]').click()
+            await page.locator('header summary[aria-label="搜尋與所有服務"]').click()
             await page.screenshot(path=str(OUT / 'services-oled-mobile.png'), animations='disabled')
             await page.get_by_role('button', name='關閉所有服務').click()
 
@@ -2071,7 +2071,7 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google primary and reveals school and work entries by keyboard at {width}px')
+                results.append(f'login selects the official campus course entry, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})

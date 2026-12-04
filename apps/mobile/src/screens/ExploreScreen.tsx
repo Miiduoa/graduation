@@ -84,7 +84,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
             {!nativeHeaderShown && <Text accessibilityRole="header" style={s.title}>探索</Text>}
-            <Text style={s.lead}>點選主題可將問題帶進 nuni，也可以直接開啟校園服務。</Text>
+            <Text style={s.lead}>找校園服務，也可以問 nuni。</Text>
           </View>
           <HeaderAvatarButton />
         </View>
@@ -152,9 +152,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
           </Pressable>
         ))}
       </View>
-      {results.length > 0 && (
-        <Text style={s.note}>先帶入問題，再由你送出。服務會依帳號與學校提供可使用的內容。</Text>
-      )}
       {openError ? <Text accessibilityRole="alert" style={s.error}>{openError}</Text> : null}
       {!results.length && services.length > 0 ? (
         <Text style={s.description}>目前的篩選沒有相符的助理用法。</Text>
@@ -226,7 +223,6 @@ const createStyles = () => StyleSheet.create({
   activeCategory: { borderBottomColor: theme.colors.accent },
   categoryText: { color: theme.colors.textSecondary, fontSize: 15 },
   activeCategoryText: { color: theme.colors.text, fontWeight: '600' },
-  note: { color: theme.colors.muted, fontSize: 14, lineHeight: 22 },
   directory: { maxWidth: '100%', minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' },
   section: { gap: 7, paddingTop: 12 },
   sectionTitle: { color: theme.colors.text, fontSize: 23, fontWeight: '600', lineHeight: 31 },

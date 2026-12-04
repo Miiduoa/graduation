@@ -80,6 +80,12 @@ nuni 課程與 Google 登入的伺服器設定另見 [nuni.env.example](nuni.env
 
 `dev`、`build` 與相關檢查會先準備必要的共用模組；`dev`／`build` 也會準備匯入所需資產。請使用 package scripts，保留這些前置步驟。
 
+### 正式建置與完整型別檢查
+
+`pnpm --filter web typecheck` 仍使用 `tsconfig.json`，包含應用程式、測試與工具設定。CI 的 `Build Web` 依賴這個完整型別檢查，不可用單獨 build 的結果取代。
+
+正式模式下，Next.js 透過 [`typescript.tsconfigPath`](https://nextjs.org/docs/app/api-reference/config/typescript#custom-tsconfig-path) 使用 `tsconfig.build.json`，避免在產物建置時再把所有測試與 fixture 當成 root inputs。這份設定繼承原本全部編譯選項及 include，保留 `strict`、`next-env.d.ts`、應用程式與 `.next` 產生的路由型別。測試與 fixture 若被正式程式 import，TypeScript 仍會檢查它們。開發模式與 IDE 繼續使用原本設定；未啟用 `ignoreBuildErrors`。
+
 ## 維護時從哪裡找
 
 | 位置                                                                           | 負責內容                                  |

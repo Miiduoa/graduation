@@ -1,5 +1,5 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
-import { useAssistantWorkspaceHandoff } from '@/components/AssistantWorkspaceContext';
+import { useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
 import type { ReactNode } from 'react';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
@@ -7,11 +7,12 @@ import { parseAssistantPublicCourseResults } from '@campus/shared/src/assistantP
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import { getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
 import { assistantRoleTaskGuide } from '@campus/shared/src/assistantRoleTasks';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT, resolveAssistantRoleBriefing } from '@campus/shared/src/assistantRoleBriefing';
 import { parseImportedAcademicIntent } from '@campus/shared/src/importedAcademicSummary';
 import { resolveAssistantServiceIntent } from '@campus/shared/src/assistantServices';
 import { AssistantRoleContext } from './AssistantRoleContext';
 import { PublicCourseAssistantResult } from '@/components/PublicCourseAssistantResult';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
@@ -45,6 +46,8 @@ const PICKUP_SUGGESTION = '把最近訂單的取餐時間加入行事曆';
 /** Classify before any reader runs; the composer and execution must use the same source boundary. */
 export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, question: string) {
   const query = question.trim();
+  const roleBriefing = resolveAssistantRoleBriefing(taskProfile, question);
+  if (roleBriefing) return { roleBriefing, roleGuide: null, local: false, personal: false, preferCampusReads: false };
   const personal = personalAssistantReadIntent(query);
   const schedule = parseLocalScheduleIntent(query);
   const academic = parseImportedAcademicIntent(query);
@@ -55,6 +58,7 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
   const roleGuide = restricted ? assistantRoleTaskGuide(taskProfile, '我的工作')
     : personalTime ? null : assistantRoleTaskGuide(taskProfile, query);
   return {
+    roleBriefing: null,
     roleGuide,
     local: !restricted && !roleGuide && Boolean(resolveAssistantServiceIntent(query) || schedule || academic),
     personal: !restricted && !roleGuide && personal !== null,
@@ -63,6 +67,9 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
 }
 
 function ReplyBody({ reply }: { reply: V2Turn['reply'] }) {
+  const briefing = reply.roleBriefing && resolveAssistantRoleBriefing(reply.roleBriefing.profileId, ASSISTANT_ROLE_BRIEFING_PROMPT);
+  if (briefing && parseAssistantTaskPlan(reply.taskPlan))
+    return <div className={styles.prose}><p>{briefing.title.replace(/^今天的/, '')} · {reply.roleBriefing!.date}</p><p>{briefing.scopeNote}</p></div>;
   if (parseAssistantTaskPlan(reply.taskPlan))
     return <p>已逐項整理這次任務，結果與尚待處理的項目如下。</p>;
   if (reply.local || reply.dataRead || reply.publicCourseResults !== undefined || reply.eventTargets !== undefined || reply.campusEventPreview)
@@ -155,6 +162,10 @@ export function AssistantThread({
   /** Display preference from an already-loaded workspace, never authorization. */
   preferredWorkContext?: AssistantWorkContext;
 }) {
+  const workspace = useOptionalAssistantWorkspace();
+  // Presentation is independent of the engine's inline draft and handoff contract.
+  // The full workspace owns one scroll area; its log must not become a second one.
+  const fullWorkspace = inline && workspace?.presentation === 'workspace';
   const fieldId = useId();
   const log = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLElement>(null);
@@ -165,6 +176,9 @@ export function AssistantThread({
   const revisionFocus = useRef(false);
   const [showJump, setShowJump] = useState(false);
   const [draft, setDraft] = useState(EMPTY_COMPOSER_DRAFT);
+  const scrollContainer = useCallback(() => fullWorkspace
+    ? shell.current?.closest<HTMLElement>('[data-assistant-scroll-root]') ?? null
+    : inline ? log.current : null, [fullWorkspace, inline]);
   const [chosenWorkContext, setWorkContext] = useState<AssistantWorkContext | null>(null);
   const [initialWorkContext] = useState(() => assistantWorkContextFromQuestion(question));
   const manuallySelectedContext = useRef(false);
@@ -187,7 +201,7 @@ export function AssistantThread({
   function chooseWorkContext(next: AssistantWorkContext) {
     // The inline workspace has one context control. Keep its displayed context
     // aligned with the current operation while signed actions are unresolved.
-    if (inline && taskProfileLocked) return;
+    if (taskProfileLocked) return;
     manuallySelectedContext.current = true;
     setWorkContext(next);
     if (!taskProfileLocked) onTaskProfile?.(assistantTaskProfileForWorkContext(next));
@@ -205,22 +219,34 @@ export function AssistantThread({
   useEffect(() => {
     const root = shell.current;
     const node = dock.current;
-    if (inline || !root || !node) return;
+    if ((inline && !fullWorkspace) || !root || !node) return;
+    const scrollRoot = fullWorkspace ? scrollContainer() : null;
     const apply = () => {
       const height = Math.ceil(node.getBoundingClientRect().height);
       if (height > 0) root.style.setProperty('--assistant-dock-height', `${height}px`);
+      if (scrollRoot && height > 0) {
+        const top = root.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop;
+        root.style.setProperty('--assistant-workspace-min-height', `${Math.max(0, scrollRoot.clientHeight - top)}px`);
+        // Large text and short windows must leave room to read and confirm
+        // results. In that case the composer remains in the same scroll flow.
+        const readingRoom = Math.max(160, parseFloat(getComputedStyle(root).fontSize) * 5);
+        root.style.setProperty('--assistant-workspace-dock-position',
+          scrollRoot.clientHeight - height >= readingRoom ? 'sticky' : 'static');
+      }
     };
     apply();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(apply);
     observer.observe(node);
+    if (scrollRoot) observer.observe(scrollRoot);
     return () => observer.disconnect();
-  }, [inline, turns.length, question, pending, draft]);
+  }, [inline, fullWorkspace, scrollContainer, turns.length, question, pending, draft]);
   useEffect(() => {
-    const node = log.current;
+    const node = scrollContainer();
     const scrollTarget = inline ? node : window;
     if (!scrollTarget) return;
-    // The inline thread owns its scroll position; outer page scrolling must not change it.
+    // Listen only to this presentation's actual scroller. Page scrolling must
+    // not move a companion conversation or a bounded primary workspace.
     const trackScroll = () => {
       if (!end.current || turns.length === 0) return;
       const nearLatest = inline && node
@@ -231,7 +257,7 @@ export function AssistantThread({
     };
     scrollTarget.addEventListener('scroll', trackScroll, { passive: true });
     return () => scrollTarget.removeEventListener('scroll', trackScroll);
-  }, [inline, turns.length]);
+  }, [inline, scrollContainer, turns.length]);
   useEffect(() => {
     if (!followLatest.current || (!turns.length && !pending && !error)) return;
     const active = document.activeElement;
@@ -247,20 +273,34 @@ export function AssistantThread({
       return;
     }
     if (inline) {
-      if (log.current) log.current.scrollTop = log.current.scrollHeight;
+      const node = scrollContainer();
+      if (node) node.scrollTop = node.scrollHeight;
       return;
     }
     // Automatic updates must finish before the next keyboard interaction. An
     // in-flight smooth scroll can outlive a later focus({ preventScroll: true }).
     // Only the explicit jump action below requests animated scrolling.
     end.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [inline, turns, pending, error]);
+  }, [inline, scrollContainer, turns, pending, error]);
   useEffect(() => {
     const node = field.current;
     if (!node) return;
-    node.style.height = '0px';
-    node.style.height = Math.min(node.scrollHeight, 132) + 'px';
-  }, [question]);
+    const resize = () => {
+      node.style.height = '0px';
+      node.style.height = Math.min(node.scrollHeight, 132) + 'px';
+    };
+    resize();
+    if (typeof ResizeObserver === 'undefined') return;
+    let width = node.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = node.getBoundingClientRect().width;
+      if (Math.abs(nextWidth - width) < 1) return;
+      width = nextWidth;
+      resize();
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [question, fullWorkspace]);
   const schoolQuery = '?schoolId=' + encodeURIComponent(schoolId);
   const navigation = taskProfile === 'student' && !!tronClassExplicitNavigationQuestion(question);
   const tronClass = taskProfile === 'student' && canAnswerTronClassQuestion(question);
@@ -275,10 +315,12 @@ export function AssistantThread({
     : [...(studentWork ? [PRIORITY_SUGGESTION] : []), ...workflow.suggestions,
       ...(studentWork ? [TODAY_CONFLICT_QUESTION] : []),
       ...(foodPickupEnabled && taskProfile === 'student' ? [PICKUP_SUGGESTION] : [])];
+  const suggestionsLocked = assistantTaskProfileForWorkContext(workContext) !== taskProfile &&
+    (taskProfileLocked || !onTaskProfile);
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || (foodPickup ? foodPickupEnabled
+    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
         (!publicCompound && (!!publicCourseIntent || readRoute.local || readRoute.personal || courseworkFollowup)) || (consent && ready)));
@@ -292,7 +334,10 @@ export function AssistantThread({
     onAsk();
   }
   function applyChip(phrase: string) {
+    const suggestionProfile = assistantTaskProfileForWorkContext(workContext);
+    if (suggestionProfile !== taskProfile && (taskProfileLocked || !onTaskProfile)) return;
     const next = chooseComposerSuggestion(draft, question, phrase);
+    if (suggestionProfile !== taskProfile && next.question === phrase) chooseTaskProfile(suggestionProfile);
     setDraft(next.draft);
     if (next.question !== question) onQuestion(next.question);
     field.current?.focus();
@@ -316,7 +361,7 @@ export function AssistantThread({
   );
   const workContextControl = <AssistantRoleTasks context={workContext} onContext={chooseWorkContext} schoolId={schoolId}
     linkedServiceIds={turns.flatMap(turn => turn.reply.roleGuide ? turn.reply.serviceIds ?? [] : [])}
-    disabled={inline && taskProfileLocked} compact={inline || turns.length > 0} />;
+    disabled={taskProfileLocked} compact={inline || turns.length > 0} />;
   const availabilityNotice = !ready ? (
     <p className={styles.notice} role={inline ? undefined : 'status'}>
       {taskProfile === 'student'
@@ -325,8 +370,28 @@ export function AssistantThread({
       {foodPickupEnabled && taskProfile === 'student' ? '也能把最近訂單的取餐時間排入個人行事曆，確認後才會儲存。' : ''}
     </p>
   ) : null;
+  const inlinePreferences = inline ? (
+        <div className={styles.workspacePreferences}>
+          {workContextControl}
+          {taskProfileLocked && <p className={styles.workspaceHint}>先完成或取消目前的安排，再切換工作情境。</p>}
+          {!ready && <p className={styles.workspaceHint} role="status">雲端回答暫時無法使用，仍可查已接通的資料與校園服務。</p>}
+          <div className={styles.inlineSettings}>
+            <label className={styles.inlineConsent}>
+              <input type="checkbox" checked={consent} aria-describedby={`${fieldId}-data-use`}
+                onChange={(event) => onConsent(event.target.checked)} />
+              同意在本次對話使用 Groq 雲端回答
+            </label>
+            <details className={styles.consentSettings}>
+              <summary>本次對話的資料使用設定</summary>
+              <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>{consentDescription}</p>
+              <p className={styles.workspaceHint}>工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。可隨時取消上方同意。</p>
+              {availabilityNotice}
+            </details>
+          </div>
+        </div>
+  ) : null;
   return (
-    <section ref={shell} className={inline ? styles.inlineShell : styles.shell} aria-label="情境助理 v2"
+    <section ref={shell} className={inline ? [styles.inlineShell, fullWorkspace && styles.workspaceThread].filter(Boolean).join(' ') : styles.shell} aria-label="任務對話"
       onFocusCapture={event => {
         const target = event.target;
         // Keep this intent if pending disables the editor and the browser blurs it.
@@ -354,15 +419,16 @@ export function AssistantThread({
       {!inline && workContextControl}
       {!inline && availabilityNotice}
       {!inline && consentControl}
+      {fullWorkspace && inlinePreferences}
       <div ref={log} className={styles.log} role="log" aria-label="對話紀錄"
-        tabIndex={inline ? 0 : undefined} aria-busy={pending || undefined}>
-        {!inline && turns.length === 0 && !pending ? (
+        tabIndex={inline && !fullWorkspace ? 0 : undefined} aria-busy={pending || undefined}>
+        {(!inline || fullWorkspace) && turns.length === 0 && !pending ? (
           <div className={styles.empty}>
-            <h2>{taskProfile === 'student' ? '今天想問什麼？' : profile.title}</h2>
-            <p>{taskProfile === 'student' ? '選一個問題後，可以在下方修改再送出。安排個人行程時，會先提供確認卡。' : profile.description}</p>
+            <h2>{taskProfile === 'student' ? fullWorkspace ? '今天想完成什麼？' : '今天想問什麼？' : profile.title}</h2>
+            <p>{fullWorkspace ? workflow.purpose : taskProfile === 'student' ? '選一個問題後，可以在下方修改再送出。安排個人行程時，會先提供確認卡。' : profile.description}</p>
             <div className={styles.chips}>
-              {suggestions.map((phrase) => (
-                <button key={phrase} type="button" className={styles.chip} onClick={() => applyChip(phrase)}>
+              {(fullWorkspace ? suggestions.slice(0, 3) : suggestions).map((phrase) => (
+                <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                   {phrase}
                 </button>
               ))}
@@ -489,8 +555,9 @@ export function AssistantThread({
               followLatest.current = true;
               setShowJump(false);
               if (inline) {
-                // Keep the homepage in place and leave keyboard focus on a persistent target.
-                const node = log.current;
+                // Keep the surrounding page in place and focus the real scroller,
+                // which survives presentation changes with the same conversation.
+                const node = scrollContainer();
                 if (node) {
                   node.focus({ preventScroll: true });
                   node.scrollTop = node.scrollHeight;
@@ -507,7 +574,7 @@ export function AssistantThread({
         {turns.length > 0 && !inline ? (
           <div className={`${styles.chips} ${styles.chipsCompact}`} aria-label="建議問題">
             {suggestions.map((phrase) => (
-              <button key={phrase} type="button" className={styles.chip} onClick={() => applyChip(phrase)}>
+              <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>
             ))}
@@ -581,10 +648,10 @@ export function AssistantThread({
         <p id={`${fieldId}-hint`} className={styles.composerHint}>
           {pending ? '正在處理上一個問題，可以先輸入下一句。' : 'Enter 送出 · Shift + Enter 換行'}
         </p>
-        {inline && (studentWork || ready || foodPickupEnabled) && !turns.length && !question && !pending && (
+        {inline && !fullWorkspace && (studentWork || ready || foodPickupEnabled || onTaskProfile) && !turns.length && !question && !pending && (
           <div className={styles.chips} aria-label="試著問">
-            {(studentWork ? [PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
-              <button type="button" key={phrase} className={styles.chip} onClick={() => applyChip(phrase)}>
+            {(studentWork ? [ASSISTANT_ROLE_BRIEFING_PROMPT, PRIORITY_SUGGESTION, '下一堂課在哪裡？', '這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, ...(foodPickupEnabled ? [PICKUP_SUGGESTION] : [])] : suggestions).map((phrase) => (
+              <button type="button" key={phrase} className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
                 {phrase}
               </button>
             ))}
@@ -592,26 +659,7 @@ export function AssistantThread({
         )}
         {publicCourseIntent && <p className={styles.muted}>直接查詢校方公開資料；到查課頁核對後再匯入課表。</p>}
       </div>
-      {inline && (
-        <div className={styles.workspacePreferences}>
-          {workContextControl}
-          {taskProfileLocked && <p className={styles.workspaceHint}>先完成或取消目前的安排，再切換工作情境。</p>}
-          {!ready && <p className={styles.workspaceHint} role="status">雲端回答暫時無法使用，仍可查已接通的資料與校園服務。</p>}
-          <div className={styles.inlineSettings}>
-            <label className={styles.inlineConsent}>
-              <input type="checkbox" checked={consent} aria-describedby={`${fieldId}-data-use`}
-                onChange={(event) => onConsent(event.target.checked)} />
-              同意在本次對話使用 Groq 雲端回答
-            </label>
-            <details className={styles.consentSettings}>
-              <summary>本次對話的資料使用設定</summary>
-              <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>{consentDescription}</p>
-              <p className={styles.workspaceHint}>工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。可隨時取消上方同意。</p>
-              {availabilityNotice}
-            </details>
-          </div>
-        </div>
-      )}
+      {!fullWorkspace && inlinePreferences}
     </section>
   );
 }

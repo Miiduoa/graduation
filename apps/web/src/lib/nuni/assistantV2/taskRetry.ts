@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { parseAssistantTaskPlan, type AssistantTaskPlan } from '@campus/shared/src/assistantTaskPlan';
 import { parseAssistantTaskRetry, type AssistantTaskRetry } from '@campus/shared/src/assistantTaskRetry';
 import { ASSISTANT_ROLE_PROFILES, assistantRoleToolAllowed, getAssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
-import { canonical, hash, V2Error, type Adapter, type Binding, type Obj } from './contracts';
+import { ASSISTANT_ROLE_BRIEFING_PROMPT, resolveAssistantRoleBriefing } from '@campus/shared/src/assistantRoleBriefing';
+import { canonical, hash, taipeiDate, V2Error, type Adapter, type Binding, type Obj } from './contracts';
 import { crossServiceRequest, type CrossServiceOperation, type CrossServiceRequest } from './crossServiceRequest';
 import { runCrossService, type EventMapSelections, type MerchantSelections } from './crossService';
 import { createTools } from './tools';
@@ -123,6 +124,8 @@ export function issueTaskRetry(input: {
   parsedAt?: number;
   /** Fixed task vocabulary, signed with the retry; never an account-role grant. */
   taskProfile?: AssistantRoleProfileId;
+  /** Application-owned briefing marker, signed together with its fixed request. */
+  roleBriefing?: boolean;
   /** Produced by the server's verified event selection, never a client hint. */
   eventMapSelections?: EventMapSelections;
   merchantSelections?: MerchantSelections;
@@ -131,6 +134,9 @@ export function issueTaskRetry(input: {
   if (!plan) return undefined;
   const profile = getAssistantRoleProfile(input.taskProfile ?? 'student');
   if (!profile) return undefined;
+  const briefing = input.roleBriefing
+    ? resolveAssistantRoleBriefing(profile.id, ASSISTANT_ROLE_BRIEFING_PROMPT) : null;
+  if (input.roleBriefing && (!briefing || briefing.request !== input.question)) return undefined;
   let eventMapSelections: Record<string, PublicEventTarget>;
   let merchantSelections: Record<string, MerchantTarget>;
   try { eventMapSelections = verifiedEventMapSelections(input.eventMapSelections ?? {}, input.request, input.binding.schoolId); }
@@ -149,7 +155,8 @@ export function issueTaskRetry(input: {
   const expiresAt = parsedAt + RETRY_TTL_MS;
   if (!Number.isSafeInteger(parsedAt) || !Number.isSafeInteger(expiresAt) || input.now < parsedAt || input.now >= expiresAt)
     return undefined;
-  const payload = { version: 4, binding: hash(input.binding), question: input.question, taskProfile: profile.id,
+  const payload = { version: briefing ? 5 : 4, binding: hash(input.binding), question: input.question, taskProfile: profile.id,
+    ...(briefing ? { roleBriefing: true } : {}),
     parsedAt, expiresAt, requestHash: hash(input.request), stepIds,
     eventMapSelections: selectedEvents, merchantSelections: selectedMerchants };
   const body = Buffer.from(canonical(payload)).toString('base64url');
@@ -172,7 +179,8 @@ function retryProof(input: { token: unknown; stepIds: unknown; binding: Binding;
   const versioned = proof.version === 1 ? keys === 'binding,expiresAt,parsedAt,question,requestHash,stepIds,version'
     : proof.version === 2 ? keys === 'binding,eventMapSelections,expiresAt,parsedAt,question,requestHash,stepIds,version'
       : proof.version === 3 ? keys === 'binding,eventMapSelections,expiresAt,merchantSelections,parsedAt,question,requestHash,stepIds,version'
-        : proof.version === 4 && keys === 'binding,eventMapSelections,expiresAt,merchantSelections,parsedAt,question,requestHash,stepIds,taskProfile,version';
+        : proof.version === 4 ? keys === 'binding,eventMapSelections,expiresAt,merchantSelections,parsedAt,question,requestHash,stepIds,taskProfile,version'
+          : proof.version === 5 && keys === 'binding,eventMapSelections,expiresAt,merchantSelections,parsedAt,question,requestHash,roleBriefing,stepIds,taskProfile,version' && proof.roleBriefing === true;
   if (!versioned || proof.binding !== hash(input.binding) ||
       typeof proof.question !== 'string' || proof.question.length > 1000 ||
       !Number.isSafeInteger(proof.parsedAt) || !Number.isSafeInteger(proof.expiresAt) ||
@@ -181,8 +189,11 @@ function retryProof(input: { token: unknown; stepIds: unknown; binding: Binding;
   if (input.now >= (proof.expiresAt as number)) throw new V2Error(409, 'TASK_RETRY_EXPIRED');
   // Older proofs did not bind a context, even when issued in a professional
   // profile. Their closure is restricted below to reads shared by all profiles.
-  const profile = getAssistantRoleProfile(proof.version === 4 ? proof.taskProfile : 'student');
+  const profileBound = proof.version === 4 || proof.version === 5;
+  const profile = getAssistantRoleProfile(profileBound ? proof.taskProfile : 'student');
   if (!profile) return invalid();
+  const briefing = proof.version === 5 ? resolveAssistantRoleBriefing(profile.id, ASSISTANT_ROLE_BRIEFING_PROMPT) : null;
+  if (proof.version === 5 && (!briefing || briefing.request !== proof.question)) return invalid();
   const issued = parseAssistantTaskRetry({ version: 1, token: input.token, stepIds: proof.stepIds, expiresAt: proof.expiresAt });
   const selected = parseAssistantTaskRetry({ version: 1, token: input.token, stepIds: input.stepIds, expiresAt: proof.expiresAt });
   if (!issued || !selected || selected.stepIds.some(id => !issued.stepIds.includes(id))) return invalid();
@@ -191,15 +202,15 @@ function retryProof(input: { token: unknown; stepIds: unknown; binding: Binding;
   const request = crossServiceRequest(proof.question, proof.parsedAt as number, input.binding.schoolId);
   if (!request || hash(request) !== proof.requestHash) return invalid();
   const eventMapSelections = verifiedEventMapSelections(proof.version !== 1 ? proof.eventMapSelections : {}, request, input.binding.schoolId);
-  const merchantSelections = verifiedMerchantSelections(proof.version === 3 || proof.version === 4 ? proof.merchantSelections : {}, request);
+  const merchantSelections = verifiedMerchantSelections(proof.version === 3 || profileBound ? proof.merchantSelections : {}, request);
   if (proof.version === 2 && !Object.keys(eventMapSelections).length) return invalid();
   if (proof.version === 3 && !Object.keys(merchantSelections).length) return invalid();
   const subset = readClosure(request, selected.stepIds, eventMapSelections, merchantSelections, profile.id);
   if (!subset) return invalid();
-  if (proof.version !== 4 && ASSISTANT_ROLE_PROFILES.some(candidate =>
+  if (!profileBound && ASSISTANT_ROLE_PROFILES.some(candidate =>
     !readClosure(request, selected.stepIds, eventMapSelections, merchantSelections, candidate.id))) return invalid();
   return { request, subset, question: proof.question, parsedAt: proof.parsedAt as number,
-    taskProfile: profile.id, eventMapSelections, merchantSelections };
+    taskProfile: profile.id, eventMapSelections, merchantSelections, briefing };
 }
 
 /** No model, proposals, writes, or proposal-generation reset. Replays are fresh reads only. */
@@ -226,8 +237,12 @@ export async function retryTaskReads(input: {
   if (result.cards.length) throw new V2Error(503, 'TASK_RETRY_UNSAFE');
   const taskRetry = issueTaskRetry({ question: proof.question, request: proof.request, plan: result.taskPlan,
     binding: input.binding, secret: input.secret, now: input.now + Math.max(0, Date.now() - started), parsedAt: proof.parsedAt,
-    taskProfile: proof.taskProfile, eventMapSelections: proof.eventMapSelections, merchantSelections: proof.merchantSelections });
+    taskProfile: proof.taskProfile, eventMapSelections: proof.eventMapSelections, merchantSelections: proof.merchantSelections,
+    roleBriefing: Boolean(proof.briefing) });
+  const answer = result.answer.replace('已依這次需求逐項處理：', '已重新核對選取的項目與必要來源；其他結果及待確認內容保留在原處：');
   return { version: 2, ...result, ...(taskRetry ? { taskRetry } : {}),
-    answer: result.answer.replace('已依這次需求逐項處理：', '已重新核對選取的項目與必要來源；其他結果及待確認內容保留在原處：'),
+    answer: proof.briefing ? `${proof.briefing.title}（原查詢日期：${taipeiDate(proof.parsedAt)}）\n${proof.briefing.scopeNote}\n\n${answer}` : answer,
+    ...(proof.briefing ? { roleBriefing: { version: 1 as const, profileId: proof.taskProfile,
+      date: taipeiDate(proof.parsedAt) } } : {}),
     modelCalls: 0, usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, simulation: input.adapter.simulation };
 }

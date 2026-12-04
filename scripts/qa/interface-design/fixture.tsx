@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppHeader } from '../../../apps/web/src/components/AppHeader';
+import { AppFrame } from '../../../apps/web/src/components/AppFrame';
 import { AcademicNavigation } from '../../../apps/web/src/components/academic/AcademicNavigation';
 import { StudentToday } from '../../../apps/web/src/components/today/StudentToday';
 import { todayTodosFromHomeTasks } from '../../../apps/web/src/lib/todayScreen';
@@ -262,9 +262,7 @@ function Fixture() {
   return (
     <SchoolLmsReadonlyProvider enabled>
       <ToastProvider position="bottom-right">
-        <div className={pathname === '/' ? `${home.page} ${home.todayPage}` : home.page}>
-          <AppHeader />
-          <main className={home.main} id="page-content" tabIndex={-1}>
+        <AppFrame pageClassName={pathname === '/' ? home.todayPage : undefined}>
             {pathname === '/' ? (
               <StudentToday
                 now={now}
@@ -371,8 +369,7 @@ function Fixture() {
             )}
             <Controls />
             {pathname !== '/' && <div className="fixture-reading-space" aria-hidden="true" />}
-          </main>
-        </div>
+        </AppFrame>
       </ToastProvider>
     </SchoolLmsReadonlyProvider>
   );

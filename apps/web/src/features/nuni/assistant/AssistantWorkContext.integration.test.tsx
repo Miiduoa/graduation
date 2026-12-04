@@ -49,9 +49,9 @@ it.each([['teacher', 'teacher'], ['merchant', 'merchant'], ['school', 'staff'], 
   },
 );
 
-it.each(['teacher', 'merchant'] as const)('uses the %s workspace preference only for examples and preserves manual selection', preferredWorkContext => {
+it.each(['teacher', 'merchant'] as const)('selecting a %s workspace suggestion explicitly aligns the submitted profile', preferredWorkContext => {
   const onTaskProfile = vi.fn();
-  const onAsk = vi.fn(() => expect(profile().value).toBe('student'));
+  const onAsk = vi.fn(() => expect(profile().value).toBe(preferredWorkContext));
   const view = render(<Harness preferredWorkContext={preferredWorkContext} onTaskProfile={onTaskProfile} onAsk={onAsk} />);
   expect(profile().value).toBe('student');
   expect(work().value).toBe(preferredWorkContext);
@@ -59,9 +59,9 @@ it.each(['teacher', 'merchant'] as const)('uses the %s workspace preference only
   fireEvent.click(screen.getByRole('button', { name: preferredWorkContext === 'teacher' ? '查我的授課概況' : '查我的門市營運概況' }));
   fireEvent.click(screen.getByRole('button', { name: '送出' }));
   expect(onAsk).toHaveBeenCalledOnce();
-  expect(onTaskProfile).not.toHaveBeenCalled();
+  expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith(preferredWorkContext);
   fireEvent.change(work(), { target: { value: 'merchant' } });
-  expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith('merchant');
+  expect(onTaskProfile).toHaveBeenLastCalledWith('merchant');
   view.rerender(<Harness preferredWorkContext="student" />);
   expect(profile().value).toBe('merchant');
   expect(work().value).toBe('merchant');
@@ -74,6 +74,58 @@ it('shows the loaded workspace preference on the first render without changing t
   expect(selects.map(select => select.value)).toEqual(['student', 'teacher']);
 });
 
+it('a generic daily briefing suggestion carries the explicitly chosen workspace without sending it', () => {
+  const onTaskProfile = vi.fn();
+  const onAsk = vi.fn();
+  render(<Harness preferredWorkContext="teacher" ready={false} consent={false}
+    onTaskProfile={onTaskProfile} onAsk={onAsk} />);
+  expect(profile().value).toBe('student');
+  fireEvent.click(screen.getByRole('button', { name: '整理今天的工作' }));
+  expect(profile().value).toBe('teacher');
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('整理今天的工作');
+  expect(onTaskProfile).toHaveBeenCalledExactlyOnceWith('teacher');
+  expect(onAsk).not.toHaveBeenCalled();
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  expect(onAsk).toHaveBeenCalledOnce();
+});
+
+it('the inline student entrance exposes the briefing without requiring model consent', () => {
+  const onAsk = vi.fn();
+  render(<Harness inline ready={false} consent={false} onAsk={onAsk} />);
+  fireEvent.click(screen.getByRole('button', { name: '整理今天的工作' }));
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('整理今天的工作');
+  expect(onAsk).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '送出' }));
+  expect(onAsk).toHaveBeenCalledOnce();
+});
+
+it('a rejected third draft does not silently switch the original question into another context', () => {
+  const onTaskProfile = vi.fn();
+  const view = render(<Harness question="第一份手寫內容" onTaskProfile={onTaskProfile} />);
+  fireEvent.click(screen.getByRole('button', { name: '這禮拜有什麼要交的' }));
+  fireEvent.change(screen.getByLabelText('問題'), { target: { value: '第二份手寫內容' } });
+  view.rerender(<Harness preferredWorkContext="teacher" onTaskProfile={onTaskProfile} />);
+  expect(work().value).toBe('teacher');
+  fireEvent.click(screen.getByRole('button', { name: '整理今天的工作' }));
+  expect(profile().value).toBe('student');
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('第二份手寫內容');
+  expect(screen.getByRole('status').textContent).toContain('兩份草稿都已保留');
+  expect(onTaskProfile).not.toHaveBeenCalled();
+});
+
+it('locks a suggested context that differs from the pending task, including direct handler events', () => {
+  const onTaskProfile = vi.fn();
+  render(<Harness preferredWorkContext="teacher" taskProfileLocked onTaskProfile={onTaskProfile} />);
+  const chip = screen.getByRole('button', { name: '整理今天的工作' }) as HTMLButtonElement;
+  expect(chip.disabled).toBe(true);
+  fireEvent.click(chip);
+  fireEvent.change(work(), { target: { value: 'teacher' } });
+  expect(profile().value).toBe('student');
+  expect((screen.getByLabelText('問題') as HTMLTextAreaElement).value).toBe('');
+  expect(onTaskProfile).not.toHaveBeenCalled();
+});
+
 it('initializes explicit overview entries and respects an existing nonstudent task profile', () => {
   const view = render(<Harness question="查我的授課概況" />);
   expect(profile().value).toBe('teacher');
@@ -83,17 +135,17 @@ it('initializes explicit overview entries and respects an existing nonstudent ta
   expect(work().value).toBe('merchant');
 });
 
-it('locks only the profile while work context changes examples without changing the existing operation', () => {
+it('locks both context controls while an existing operation is unresolved', () => {
   const onTaskProfile = vi.fn();
   const onAsk = vi.fn();
   const view = render(<Harness initialProfile="teacher" taskProfileLocked onTaskProfile={onTaskProfile} onAsk={onAsk} />);
   const conversation = screen.getByRole('log');
   expect(profile().disabled).toBe(true);
-  expect(work().disabled).toBe(false);
+  expect(work().disabled).toBe(true);
   fireEvent.change(work(), { target: { value: 'merchant' } });
   expect(profile().value).toBe('teacher');
-  expect(work().value).toBe('merchant');
-  expect(screen.getByRole('button', { name: '查我的門市營運概況' })).toBeTruthy();
+  expect(work().value).toBe('teacher');
+  expect(screen.queryByRole('button', { name: '查我的門市營運概況' })).toBeNull();
   expect(screen.getByRole('log')).toBe(conversation);
   expect(onTaskProfile).not.toHaveBeenCalled();
   expect(onAsk).not.toHaveBeenCalled();

@@ -44,7 +44,15 @@ export interface AssistantWorkspace {
   /** Identity without route/campus; null only while initial identity is unknown.
    * A retained identity remains observable during a paused refresh. */
   identityKey: string | null;
+  /** Presentation only. Both surfaces use the same mounted conversation. */
+  presentation?: 'workspace' | 'companion';
 }
+
+/** A page supplies a destination for the provider's existing portal container.
+ * The page never owns or recreates the conversation. */
+export const AssistantWorkspacePageHostContext = createContext<
+  ((host: HTMLDivElement | null) => void) | null
+>(null);
 
 export const ASSISTANT_WORKSPACE_ID = 'campus-assistant-workspace';
 export const AssistantWorkspaceContext = createContext<AssistantWorkspace | null>(null);

@@ -969,3 +969,122 @@
 .empty .chip:hover {
   background: var(--accent-soft);
 }
+
+/* The primary workspace scrolls as one surface. The same inline engine keeps
+   its draft, consent and pending operations when moved back to the companion. */
+.workspaceThread {
+  --assistant-dock-height: 104px;
+  display: flex;
+  flex-direction: column;
+  min-height: var(--assistant-workspace-min-height, 0px);
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  gap: 20px;
+}
+
+.workspaceThread .log {
+  flex: 1;
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+  padding-block-end: 12px;
+}
+
+.workspaceThread .composerDock {
+  position: var(--assistant-workspace-dock-position, sticky);
+  bottom: 0;
+  z-index: 3;
+  padding: 14px 4px 4px;
+  background: var(--bg);
+  border-block-start: 1px solid var(--border);
+}
+
+.workspaceThread .composer {
+  container: assistant-composer / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 10px 10px 10px 18px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.workspaceThread .composer textarea {
+  width: 100%;
+  font: inherit;
+  font-size: max(16px, var(--font-body-size));
+  line-height: 1.6;
+}
+
+.workspaceThread .send {
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+}
+
+.workspaceThread .send:disabled {
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.workspaceThread .empty {
+  border: 0;
+  padding-block: clamp(20px, 5dvh, 56px);
+  gap: 16px;
+}
+
+.workspaceThread .empty h2 {
+  font-size: calc(clamp(1.5rem, 3vw, 2rem) + var(--font-h2-size, 1.25rem) - 1.25rem);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.workspaceThread .empty .chips {
+  margin-block-start: 4px;
+}
+
+.workspaceThread .workspacePreferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 24px;
+}
+
+.workspaceThread .inlineSettings {
+  flex: 1 1 260px;
+}
+
+.workspaceThread .workspaceHint {
+  flex-basis: 100%;
+}
+
+/* Respond to the text size as well as the screen width. Enlarged text needs
+   the whole writing line; controls can occupy their own row below it. */
+@container assistant-composer (max-width: 22em) {
+  .workspaceThread .composer textarea {
+    grid-column: 1 / -1;
+  }
+  .workspaceThread .composer > div {
+    grid-column: 2;
+  }
+  .workspaceThread .composer .send {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 420px) {
+  .workspaceThread {
+    gap: 14px;
+  }
+  .workspaceThread .composer {
+    padding-inline: 12px;
+  }
+  .workspaceThread .composer textarea {
+    min-width: 0;
+  }
+  .workspaceThread .send {
+    padding-inline: 10px;
+  }
+}
