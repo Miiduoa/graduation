@@ -73,13 +73,26 @@ async function main() {
     const initial = await request({ action: 'status' }, firstToken);
     assert.equal(initial.status, 200);
     assert.equal(initial.value.connected, false, 'Refusing to disturb an existing emulator school binding.');
+    // Expired or undecryptable bindings also report connected:false. Do not
+    // overwrite a real school connection merely because it cannot be used.
+    assert.ok(initial.value.account === null, 'Refusing to disturb a retained emulator school account.');
+    const ownerHash = createHash('sha256').update('firebase:test-student-a').digest('hex');
+    const secondOwnerHash = createHash('sha256').update('firebase:test-student-b').digest('hex');
+    const ownerRef = db.doc(`_tronClassBindings/${ownerHash}`);
+    const secondRef = db.doc(`_tronClassBindings/${secondOwnerHash}`);
+    const before = await ownerRef.get();
+    assert.ok(!before.exists || before.data()?.state === 'disconnected',
+      'Refusing to replace a non-tombstone emulator binding.');
+    const secondInitial = await request({ action: 'status' }, secondToken);
+    assert.equal(secondInitial.status, 200);
+    assert.ok(secondInitial.value.revision === null && !(await secondRef.get()).exists,
+      'Second emulator fixture must be unbound before any mutation.');
     const disconnected = await request({ action: 'disconnect', expectedRevision: initial.value.revision }, firstToken);
     assert.equal(disconnected.status, 200);
     const reread = await request({ action: 'status' }, firstToken);
     assert.equal(reread.status, 200);
     assert.equal(reread.value.revision, disconnected.value.revision);
-    const ownerHash = createHash('sha256').update('firebase:test-student-a').digest('hex');
-    const stored = (await db.doc(`_tronClassBindings/${ownerHash}`).get()).data();
+    const stored = (await ownerRef.get()).data();
     assert.equal(stored.state, 'disconnected');
     assert.equal(stored.revision, disconnected.value.revision);
     const other = await request({ action: 'status' }, secondToken);
@@ -97,12 +110,28 @@ async function main() {
     assert.equal(firstAfterConflicts.status, 200);
     assert.equal(firstAfterConflicts.value.connected, false);
     assert.equal(firstAfterConflicts.value.revision, disconnected.value.revision);
-    assert.deepEqual((await db.doc(`_tronClassBindings/${ownerHash}`).get()).data(), stored);
+    assert.deepEqual((await ownerRef.get()).data(), stored);
     const secondAfterConflict = await request({ action: 'status' }, secondToken);
     assert.equal(secondAfterConflict.status, 200);
     assert.equal(secondAfterConflict.value.revision, null);
-    const secondOwnerHash = createHash('sha256').update('firebase:test-student-b').digest('hex');
-    assert.equal((await db.doc(`_tronClassBindings/${secondOwnerHash}`).get()).exists, false);
+    assert.equal((await secondRef.get()).exists, false);
+
+    // Two devices may submit the same disconnect revision simultaneously.
+    // Firestore's transaction must admit exactly one and persist its revision.
+    const competing = await Promise.all([firstToken, firstToken].map((token) =>
+      request({ action: 'disconnect', expectedRevision: disconnected.value.revision }, token)));
+    assert.deepEqual(competing.map((result) => result.status).sort((a, b) => a - b), [200, 409]);
+    const winner = competing.find((result) => result.status === 200);
+    assert.match(winner.value.revision, /^[a-f0-9]{32}$/);
+    assert.notEqual(winner.value.revision, disconnected.value.revision);
+    const afterRace = await request({ action: 'status' }, firstToken);
+    assert.equal(afterRace.status, 200);
+    assert.equal(afterRace.value.connected, false);
+    assert.equal(afterRace.value.revision, winner.value.revision);
+    const persisted = (await ownerRef.get()).data();
+    assert.equal(persisted.state, 'disconnected');
+    assert.equal(persisted.revision, winner.value.revision);
+    assert.equal((await secondRef.get()).exists, false);
     await auth.updateUser('test-student-b', { disabled: true });
     secondDisabled = true;
     assert.equal((await request({ action: 'status' }, secondToken)).status, 401);
@@ -111,6 +140,7 @@ async function main() {
       invalidTokenRejected: true, disabledAccountRejected: true, bindingStatePersisted: true,
       accountIsolationVerified: true, crossOwnerRevisionRejected: true,
       staleDisconnectRejected: true, rejectedDisconnectsDidNotMutateBindings: true,
+      concurrentDisconnectSingleWinner: true,
       productionWorkersDisabled: true,
       productionStoresAbsent: true, schoolLoginPerformed: false, schoolWritesPerformed: false };
     if (process.env.TRONCLASS_RUNTIME_DIR) {
