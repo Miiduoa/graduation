@@ -156,3 +156,22 @@ it('preserves valid legacy and aliased links without accepting malformed hashes'
     href: '/course/cs101#assignment-%ZZ',
   }, 'assignment')).toBeNull();
 });
+
+it('honors explicit quiz and material hints even without structured work IDs', () => {
+  expect(courseWorkHrefFromData({ href: '/course/cs101#assignment-q' }, 'quiz')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#quiz-q' }, 'material')).toBeNull();
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-q',
+    url: '/course/cs101?campus=pu#quiz-q',
+  }, 'quiz')).toBe('/course/cs101?campus=pu#quiz-q');
+  expect(courseWorkHrefFromData({
+    isQuiz: true, href: '/course/cs101#assignment-q',
+  }, 'assignment')).toBeNull();
+  expect(courseWorkHrefFromData({
+    kind: 'material', href: '/course/cs101#assignment-m',
+  }, 'feedback')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#quiz-legacy' }, 'assignment'))
+    .toBe('/course/cs101#quiz-legacy');
+  expect(courseWorkHrefFromData({ href: '/course/cs101#material-m' }, 'material'))
+    .toBe('/course/cs101#material-m');
+});

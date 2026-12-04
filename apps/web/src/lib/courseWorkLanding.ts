@@ -126,13 +126,16 @@ export function courseWorkHrefFromData(
       : kind === 'quiz'
         ? quizId || assignmentId
         : assignmentId || quizId;
-  // A syntactically valid saved link may refer to a different piece of work.
-  // Keep legacy explicit-only notices, but reconcile links with known work IDs.
+  // Strong kind hints still matter when a legacy notice has no structured work ID.
+  // Do not infer assignment from its default: older feedback may link to a quiz.
+  const knownKind = Boolean(workId || materialNotice || type === 'quiz' || isQuizFlag(row));
   for (const value of [row.href, row.url]) {
     const candidate = safeCourseWorkHref(value);
     if (!candidate) continue;
     const work = parseCourseWorkHash(new URL(candidate, 'https://campus.local').hash);
-    if (work && (!workId || (work.kind === kind && work.id === workId))) return candidate;
+    if (work && (!knownKind || work.kind === kind) && (!workId || work.id === workId)) {
+      return candidate;
+    }
   }
   if (!courseId || !workId) return null;
   const path = coursePathFromId(courseId);
