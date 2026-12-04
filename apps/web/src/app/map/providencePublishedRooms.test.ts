@@ -95,3 +95,48 @@ it('retains source identity and the public-name collision guard for 3C-308', () 
     schoolId: 'pu', query, locations: [expected], publicNameLocations: [expected, collision],
   }).status).toBe('unmatched');
 });
+
+/** OITS room booking/hardware lists and the 2026-09-02 venue rules.
+ * These are exact public search labels, not an indoor room catalog. */
+const oitsCodes = [
+  ['計107', 'pu-renyuan'], ['計201', 'pu-renyuan'], ['計203', 'pu-renyuan'],
+  ['計205', 'pu-renyuan'], ['計206', 'pu-renyuan'], ['計208', 'pu-renyuan'],
+  ['計301', 'pu-renyuan'], ['計303', 'pu-renyuan'], ['計306', 'pu-renyuan'],
+  ['計308', 'pu-renyuan'], ['計310', 'pu-renyuan'],
+  ['主316', 'pu-zhugu'], ['主320', 'pu-zhugu'], ['主322', 'pu-zhugu'], ['主324', 'pu-zhugu'],
+  ['計２０１', 'pu-renyuan'], [' 主３２０ ', 'pu-zhugu'],
+] as const;
+
+it.each(oitsCodes)('resolves the published OITS label %s to the original hall only', (query, id) => {
+  const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([expected]);
+  expect(result.matches[0]).toBe(expected);
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [expected] }).status)
+    .toBe('unmatched');
+});
+
+it.each(['計202', '計302', '計308A', '計201/計203', '計3F', '主317', '主320A', '320'])(
+  'does not extrapolate an unknown OITS label %s',
+  (query) => {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status)
+      .toBe('unmatched');
+  },
+);
+
+it.each([['計201', 'pu-renyuan'], ['主316', 'pu-zhugu']] as const)(
+  'retains duplicate, coordinate and public-name guards for %s',
+  (query, id) => {
+    const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+    const resolve = (locations: readonly (typeof expected)[]) =>
+      resolveCampusClassroom({ schoolId: 'pu', query, locations });
+    expect(resolve([{ ...expected, lat: expected.lat + 1 }]).status).toBe('unmatched');
+    expect(resolve([expected, { ...expected }]).status).toBe('unmatched');
+    expect(resolveCampusClassroom({
+      schoolId: 'pu', query, locations: [expected],
+      publicNameLocations: [expected, { ...expected, id: 'synthetic-oits-collision', name: query, category: '公車站' }],
+    }).status).toBe('unmatched');
+  },
+);
