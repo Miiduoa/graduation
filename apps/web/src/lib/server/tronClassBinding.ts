@@ -63,6 +63,11 @@ function unavailable(): never { throw new NuniError(503, 'TRONCLASS_UNAVAILABLE'
 function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'); }
 function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 
+function sameBoundAccount(row: StoredBinding | null, account: string, userId?: number): boolean {
+  return row?.state === 'connected' && row.account === account &&
+    (userId === undefined || row.userId === userId);
+}
+
 function isControlCharacter(character: string): boolean {
   const code = character.charCodeAt(0);
   return code < 32 || code === 127;
@@ -312,7 +317,9 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
         transaction.get(ref), ...budgets.map((budget) => transaction.get(budget.ref)),
       ]);
       check();
-      if ((stored(binding, ownerKey)?.revision ?? null) !== expectedRevision) changed();
+      const currentBinding = stored(binding, ownerKey);
+      if ((currentBinding?.revision ?? null) !== expectedRevision &&
+        !sameBoundAccount(currentBinding, account)) changed();
       const timestamp = now();
       const attemptsByBudget = budgets.map(({ limit }, index) => {
         const attempts = recentAttempts(snapshots[index], timestamp, limit);
@@ -370,7 +377,8 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       // Re-check inside every Firestore transaction attempt after its read;
       // abort before this write must not replace or establish a connection.
       check();
-      if ((current?.revision ?? null) !== expectedRevision) changed();
+      if ((current?.revision ?? null) !== expectedRevision &&
+        !sameBoundAccount(current, account, session.userId ?? undefined)) changed();
       assertRetentionEnabled(isTronClassRetentionSchedulerReady(), closureReady());
       transaction.set(ref, row);
     });

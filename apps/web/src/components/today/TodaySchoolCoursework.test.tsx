@@ -84,7 +84,7 @@ it('restores the same dated overview after focus verification without another sc
   expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
 });
 
-it('keeps a dated overview on transient sync failure and retires it when access is denied', async () => {
+it('keeps a dated overview on transient sync failure and on a single feed 403', async () => {
   render(element());
   await read();
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時忙碌。', 503));
@@ -94,9 +94,9 @@ it('keeps a dated overview on transient sync failure and retires it when access 
   expect(api.sync).toHaveBeenCalledTimes(2);
   api.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '目前無權限讀取課務。', 403));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
-  await screen.findByRole('alert');
-  expect(screen.queryByText('待交報告')).toBeNull();
-  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
+  await screen.findByText('目前無權限讀取課務。 目前顯示上次讀取的課務，請依下方時間核對。');
+  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).not.toBeNull();
 });
 
 it('does not roll a confirmed submitted state back when a later read carries an older snapshot', async () => {

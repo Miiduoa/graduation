@@ -5,6 +5,7 @@ import { boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassAgentGrantService, type TronClassAgentGrantService } from './tronClassAgentGrants';
 import { createUidRateLimiter } from './uidRateLimit';
+import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 
 const limiter = createUidRateLimiter({ requestsPerMinute: 30 });
 const messages: Record<string, string> = {
@@ -35,7 +36,7 @@ export async function handleTronClassAgentPermissions(request: NextRequest, depe
   rateLimit?: (ownerKey: string) => void;
 } = {}): Promise<Response> {
   try {
-    if (process.env.TRONCLASS_INTEGRATION_ENABLED !== 'true') throw new NuniError(503, 'TRONCLASS_DISABLED');
+    if (!isTronClassIntegrationEnabled()) throw new NuniError(503, 'TRONCLASS_DISABLED');
     if (request.method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);

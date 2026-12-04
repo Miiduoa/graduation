@@ -178,8 +178,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '登入狀態已變更，請重新確認帳號。' });
         invalidated.current?.();
-      } else if (code === 'TRONCLASS_SOURCE_MISMATCH' ||
-        (error instanceof TronClassRequestError && (error.status === 401 || error.status === 403))) {
+      } else if (code === 'TRONCLASS_SOURCE_MISMATCH') {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
       } else if (read && bindingVerified && connection && expired(connection)) {
