@@ -1602,6 +1602,59 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     source_url = "https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3"
     suffix = "320-dark-200" if large_text else str(page.viewport_size["width"])
 
+    async def check_navigation_order(container, google_name, apple_name, mode):
+        google = container.get_by_role("link", name=google_name, exact=True)
+        apple = container.get_by_role("link", name=apple_name, exact=True)
+        card = container.get_by_role("region", name="校方出入口參考", exact=True)
+        note_id = await google.get_attribute("aria-describedby")
+        assert note_id and await apple.get_attribute("aria-describedby") == note_id
+        note_element = container.locator(f'[id="{note_id}"]')
+        await expect(note_element).to_be_visible()
+        await expect(note_element).to_contain_text("並非已核實的校舍入口")
+        await expect(note_element).to_contain_text("請依現場指標確認")
+        note = await container.evaluate("""(root, id) => {
+          const note = document.getElementById(id);
+          const matches = [...document.querySelectorAll('[id]')].filter(el => el.id === id);
+          if (!note) return null;
+          return { unique: matches.length === 1, withinDetail: root.contains(note),
+            fontSize: parseFloat(getComputedStyle(note).fontSize),
+            rootFontSize: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+        }""", note_id)
+        assert note and note["unique"] and note["withinDetail"], note
+        assert note["fontSize"] >= note["rootFontSize"], note
+        assert await google.evaluate("""el => Boolean(
+          document.getElementById(el.getAttribute('aria-describedby'))
+            .compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+        before = "(first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)"
+        assert await google.evaluate(before, await apple.element_handle())
+        assert await apple.evaluate(before, await card.element_handle())
+        controls = [google, apple]
+        return_to_map = None
+        if mode == "spatial":
+            return_to_map = container.get_by_role("button", name="在平面地圖查看", exact=True)
+            assert await apple.evaluate(before, await return_to_map.element_handle())
+            assert await return_to_map.evaluate(before, await card.element_handle())
+            controls.append(return_to_map)
+        note_box, card_box = await note_element.bounding_box(), await card.bounding_box()
+        assert note_box and card_box
+        for control in controls:
+            box = await control.bounding_box()
+            assert box and note_box["y"] + note_box["height"] <= box["y"] + 1
+            assert box["y"] + box["height"] <= card_box["y"] + 1
+        await google.focus()
+        await google.scroll_into_view_if_needed()
+        await expect(google).to_be_in_viewport()
+        await page.screenshot(path=str(OUT / f"navigation-{mode}-{suffix}.png"))
+        await page.keyboard.press("Tab")
+        await expect(apple).to_be_focused()
+        keyboard_order = ["Google", "Apple"]
+        if return_to_map is not None:
+            await page.keyboard.press("Tab")
+            await expect(return_to_map).to_be_focused()
+            keyboard_order.append("平面地圖")
+        return {"note": note, "keyboardOrder": keyboard_order,
+                "navigationBeforeReference": True}
+
     async def check_reference(container, heading_level, mode):
         card = container.get_by_role("region", name="校方出入口參考", exact=True)
         heading = card.get_by_role("heading", name="校方出入口參考", level=heading_level)
@@ -1674,6 +1727,8 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         return card, measurements
 
     detail = page.get_by_role("region", name="地點詳情", exact=True)
+    flat_navigation = await check_navigation_order(
+        detail, "從目前位置導航", "使用 Apple 地圖從目前位置導航", "map")
     _card, flat_layout = await check_reference(detail, 3, "map")
     navigation = await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall)
     apple = detail.get_by_role("link", name="使用 Apple 地圖從目前位置導航", exact=True)
@@ -1690,6 +1745,8 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     await page.locator(SCENE).scroll_into_view_if_needed()
     await ready(page)
     graphics = await assert_webgl(page)
+    spatial_navigation = await check_navigation_order(
+        dialog, "開啟步行導航", "開啟 Apple 地圖步行導航", "spatial")
     _spatial_card, spatial_layout = await check_reference(dialog, 4, "spatial")
     assert await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航", exact=True), hall) == navigation
     await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_attribute("href", apple_href)
@@ -1704,6 +1761,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     return {"publishedColumn": "避難層出入口", "source": source_url,
             "positions": ["1 樓南側", "3 樓東側"], "sourceUpdateDate": None,
             "navigationDestinationUnchanged": True, "foreignCampusReferenceAbsent": True,
+            "flatNavigation": flat_navigation, "spatialNavigation": spatial_navigation,
             "flatLayout": flat_layout, "spatialLayout": spatial_layout, "webgl": graphics}
 
 

@@ -74,7 +74,7 @@ python scripts/qa/campus-spatial/check.py
 | `camera-touch` | Chromium 原生觸控輸入產生可信的 touch PointerEvent；橫拖旋轉且不捲動，直滑真的改變對話框 `scrollTop` 且不旋轉。 |
 | `mobile-320`、`mobile-390` | 320／390 CSS px 沒有橫向溢出，操作目標至少 44px，關閉與回平面地圖可操作。 |
 | `dark-large-text` | 深色與 200% 根字級仍可讀、可操作，沒有橫向溢出。 |
-| `official-entrance-reference-390`、`official-entrance-reference-320-dark-200` | 2D 與真實 WebGL 保留入口位置與開放狀態未核實提示，來源細節預設收合。空白鍵展開、Tab 移到原表連結、Enter 收合且焦點保留；展開後的 PDF 頁碼與日期正確。320px 深色與 200% 根字級不溢出，收合控制與來源連結具可見鍵盤焦點及至少 44px 高度；Google／Apple 目的地不變，切換其他學校後撤下參考。 |
+| `official-entrance-reference-390`、`official-entrance-reference-320-dark-200` | 2D 與真實 WebGL 的 Google／Apple 導航在入口資料前，導航說明先呈現且不小於根字級；實際 Tab 順序為 Google、Apple，3D 接著回平面地圖。保留入口位置與開放狀態未核實提示，來源細節預設收合。空白鍵展開、Tab 移到原表連結、Enter 收合且焦點保留；展開後的 PDF 頁碼與日期正確。320px 深色與 200% 根字級不溢出，收合控制與來源連結具可見鍵盤焦點及至少 44px 高度；Google／Apple 目的地不變，切換其他學校後撤下參考。 |
 | `motion-visibility` | 切換減少動態後不持續播放相機動畫；真實離屏停止繪圖，回到可視範圍再更新。 |
 | `context-loss` | 真正的 `WEBGL_lose_context` 可信事件觸發備援；地點、來源與導航仍可用，重試建立新的有效 WebGL2 canvas。 |
 | `map-classroom-unique` | `pu`／`主顧303` 對應主顧樓，導航座標精確符合快照，3D 接續該選取；解除篩選後可改選圖書館並帶回正式 MapClient。 |

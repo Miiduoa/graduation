@@ -64,14 +64,23 @@ async function openExplorer() {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '空間導覽' })); });
 }
 
+function expectBefore(first: Element, second: Element) {
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+}
+
 it('shows the same sourced reference in the alias-campus map and 3D while preserving both walking destinations', async () => {
   render(<MapClient school="tw-pu" focus={hall.id} />);
   await waitFor(() => expect(screen.queryByText(/正在同步校方地點資料/)).toBeNull());
   const detail = within(screen.getByRole('region', { name: '地點詳情' }));
   expect(detail.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
   expect(loadMapLocations).toHaveBeenCalledWith('tw-pu');
-  const google = new URL(detail.getByRole('link', { name: /^從目前位置導航$/ }).getAttribute('href')!);
-  const apple = new URL(detail.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
+  const googleLink = detail.getByRole('link', { name: /^從目前位置導航$/ });
+  const appleLink = detail.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' });
+  const google = new URL(googleLink.getAttribute('href')!);
+  const apple = new URL(appleLink.getAttribute('href')!);
+  expectBefore(document.getElementById(googleLink.getAttribute('aria-describedby')!)!, googleLink);
+  expectBefore(googleLink, appleLink);
+  expectBefore(appleLink, detail.getByRole('region', { name: '校方出入口參考' }));
   expect(google.searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
   expect(apple.searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
 
@@ -83,8 +92,15 @@ it('shows the same sourced reference in the alias-campus map and 3D while preser
   fireEvent.click(card.getByText('來源與說明'));
   expect(card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）' }).getAttribute('href'))
     .toBe('https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3');
-  const spatialGoogle = new URL(dialog.getByRole('link', { name: /^開啟步行導航$/ }).getAttribute('href')!);
-  const spatialApple = new URL(dialog.getByRole('link', { name: /^開啟 Apple 地圖步行導航$/ }).getAttribute('href')!);
+  const spatialGoogleLink = dialog.getByRole('link', { name: /^開啟步行導航$/ });
+  const spatialAppleLink = dialog.getByRole('link', { name: /^開啟 Apple 地圖步行導航$/ });
+  const spatialGoogle = new URL(spatialGoogleLink.getAttribute('href')!);
+  const spatialApple = new URL(spatialAppleLink.getAttribute('href')!);
+  const returnToMap = dialog.getByRole('button', { name: '在平面地圖查看' });
+  expectBefore(document.getElementById(spatialGoogleLink.getAttribute('aria-describedby')!)!, spatialGoogleLink);
+  expectBefore(spatialGoogleLink, spatialAppleLink);
+  expectBefore(spatialAppleLink, returnToMap);
+  expectBefore(returnToMap, dialog.getByRole('region', { name: '校方出入口參考' }));
   expect(spatialGoogle.searchParams.get('destination')).toBe(google.searchParams.get('destination'));
   expect(spatialApple.searchParams.get('daddr')).toBe(apple.searchParams.get('daddr'));
 });

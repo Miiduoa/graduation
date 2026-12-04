@@ -2431,8 +2431,6 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               <section className={styles.place} aria-label="導覽地點資訊">
                 <p className={styles.category}>{place.category}</p>
                 <h3 aria-live="polite" aria-atomic="true">{place.name}</h3>
-                {place.description && <p>{place.description}</p>}
-                <p className={styles.note}>地圖標記座標：{place.lat}, {place.lng}（非建築入口）</p>
                 {/* A changing live status distinguishes same-name scene markers even when the heading stays identical. */}
                 {repeatedNames.has(place.name) && (
                   <p className={styles.note} role="status" aria-live="polite" aria-atomic="true">
@@ -2441,6 +2439,31 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     這是地點標記，不代表已核實的建築入口；請核對位置再開啟導航。
                   </p>
                 )}
+                {isProvidencePendingVerification(school, place) && (
+                  <p className={styles.pending} role="status">此地點僅有單一資料來源，位置待再次確認。</p>
+                )}
+                <div className={styles.actions}>
+                  <p id={directionsNoteId} className={styles.navigationNote}>
+                    {routeOrigin ? <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</> : <>
+                      {mapRoute
+                        ? mapRoute[1].id === place.id
+                          ? (isSameWalkingPoint(mapRoute[0], mapRoute[1])
+                            ? '原平面地圖起訖標記座標相同，未沿用原起點。'
+                            : '原平面地圖路線的起訖地點已無法確認，未沿用原起點。')
+                          : '目前目的地與平面地圖路線不同，未沿用原起點。'
+                        : '目前未指定起點。'}
+                      {' '}請在外部地圖確認起點後再出發。{' '}
+                    </>}
+                    導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
+                  </p>
+                  <a className="btn" href={walkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟步行導航</a>
+                  <a className="btn" href={appleWalkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟 Apple 地圖步行導航</a>
+                  <button className="btn primary" type="button" onClick={() => { onSelect(place); onClose(); }}>
+                    在平面地圖查看
+                  </button>
+                </div>
+                {place.description && <p>{place.description}</p>}
+                <p className={styles.note}>地圖標記座標：{place.lat}, {place.lng}（非建築入口）</p>
                 {(place.building || place.floor) && <p>{[place.building, place.floor && `樓層：${place.floor}`].filter(Boolean).join(' · ')}</p>}
                 {Boolean(place.facilities?.length) && <p>設施：{place.facilities!.join('、')}</p>}
                 <OfficialEntranceReference schoolId={school} location={place} locations={sourceLocations} headingLevel={4} />
@@ -2568,29 +2591,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <small>公開辦公室門牌僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
                   </div>
                 )}
-                {isProvidencePendingVerification(school, place) && (
-                  <p className={styles.pending} role="status">此地點僅有單一資料來源，位置待再次確認。</p>
-                )}
               </section>
               <div className={styles.actions}>
-                <button className="btn primary" type="button" onClick={() => { onSelect(place); onClose(); }}>
-                  在平面地圖查看
-                </button>
-                <a className="btn" href={walkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟步行導航</a>
-                <a className="btn" href={appleWalkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟 Apple 地圖步行導航</a>
-                <p id={directionsNoteId} className={styles.note}>
-                  {routeOrigin ? <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</> : <>
-                    {mapRoute
-                      ? mapRoute[1].id === place.id
-                        ? (isSameWalkingPoint(mapRoute[0], mapRoute[1])
-                          ? '原平面地圖起訖標記座標相同，未沿用原起點。'
-                          : '原平面地圖路線的起訖地點已無法確認，未沿用原起點。')
-                        : '目前目的地與平面地圖路線不同，未沿用原起點。'
-                      : '目前未指定起點。'}
-                    {' '}請在外部地圖確認起點後再出發。{' '}
-                  </>}
-                  導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
-                </p>
                 {school === 'pu' && (
                   <p className={styles.note}>
                     <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
