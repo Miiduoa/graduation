@@ -261,6 +261,17 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
         typeof input.revision === 'string' ? input.revision : undefined);
     }
     const courses = new Set(snapshot.courses.map((course) => course.id));
+    // Scoped reads keep the complete course index, but the returned private
+    // coursework must belong to the requested course, just as on native.
+    const requestedCourse = input.courseId;
+    if (
+      requestedCourse !== undefined &&
+      (!isId(requestedCourse) || !courses.has(requestedCourse) ||
+        [...snapshot.homework, ...snapshot.announcements, ...snapshot.materials].some(
+          (row) => row.courseId !== requestedCourse,
+        ))
+    )
+      return invalidResponse();
     const homework = new Set(snapshot.homework.map((row) => `${row.courseId}:${row.id}`));
     // Match native: partial sync may report missing courses as errors, but
     // their private content must not cross the response boundary.
