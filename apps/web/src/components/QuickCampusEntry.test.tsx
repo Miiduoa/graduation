@@ -181,7 +181,7 @@ it('keeps labels and submitted result focus local when two quick entries are mou
       <QuickCampusEntry compact />
     </>,
   );
-  const first = screen.getByRole('region', { name: '想做什麼？從這裡開始。' });
+  const first = screen.getByRole('region', { name: '校園服務' });
   const second = screen.getByRole('region', { name: '搜尋服務' });
   const firstInput = within(first).getByRole('searchbox', {
     name: '想做什麼？',
@@ -215,7 +215,7 @@ it('offers an explicit private-message destination without sending the instructi
   fireEvent.change(screen.getByRole('searchbox', { name: '想做什麼？' }), {
     target: { value: '開啟私人訊息' },
   });
-  expect(screen.getByRole('link', { name: /^訊息查看自己的私人對話/ }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '訊息' }).getAttribute('href')).toBe(
     '/dms',
   );
   expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();

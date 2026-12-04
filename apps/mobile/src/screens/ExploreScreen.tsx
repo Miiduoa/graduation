@@ -83,12 +83,13 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
       <View style={[s.masthead, nativeHeaderShown && s.compactMasthead]}>
         <View style={s.titleRow}>
           <View style={s.titleBlock}>
-            {!nativeHeaderShown && <Text accessibilityRole="header" style={s.title}>探索</Text>}
-            <Text style={s.lead}>找校園服務，也可以問 nuni。</Text>
+            {nativeHeaderShown
+              ? <SchoolBrowsingControl compact />
+              : <Text accessibilityRole="header" style={s.title}>探索</Text>}
           </View>
           <HeaderAvatarButton />
         </View>
-        <SchoolBrowsingControl compact />
+        {!nativeHeaderShown && <SchoolBrowsingControl compact />}
       </View>
       <View style={s.search}>
         <Ionicons name="search-outline" size={20} color={theme.colors.muted} />
@@ -132,7 +133,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
       )}
       <View style={s.contextSection}>
         <Text accessibilityRole="header" style={s.sectionTitle}>問 nuni</Text>
-        <Text style={s.filterLabel}>依你的情境</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.contexts}>
           {[{ id: 'all' as const, label: '全部情境' }, ...ASSISTANT_ROLE_WORKFLOWS].map((context) => (
             <Pressable key={context.id} accessibilityRole="button" accessibilityLabel={`用法情境：${context.label}`}
@@ -176,7 +176,6 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
                   <Text style={s.experienceTitle}>{experience.title}</Text>
                   <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
                 </Pressable>
-                <Text style={s.description}>{experience.description}</Text>
                 {service && destination ? (
                   <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}
                     accessibilityLabel={`開啟${service.label}${destination.kind === 'web' ? '網頁' : ''}，${experience.title}`}
@@ -198,10 +197,9 @@ const createStyles = () => StyleSheet.create({
   belowNativeHeader: { paddingTop: 0 },
   masthead: { paddingTop: 24, gap: 16 },
   compactMasthead: { paddingTop: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  titleBlock: { flex: 1, minWidth: 0, gap: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titleBlock: { flex: 1, minWidth: 0 },
   title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 34, lineHeight: 42, fontWeight: '700' },
-  lead: { color: theme.colors.textSecondary, fontSize: 17, lineHeight: 26 },
   serviceSection: { gap: 10, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
   serviceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   shortcut: { minHeight: 52, minWidth: '30%', flexGrow: 1, flexBasis: '30%', paddingHorizontal: 8, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, backgroundColor: theme.colors.surfaceInteractive },
@@ -212,7 +210,6 @@ const createStyles = () => StyleSheet.create({
   clear: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   clearText: { color: theme.colors.accent, fontSize: 14 },
   contextSection: { gap: 10 },
-  filterLabel: { color: theme.colors.textSecondary, fontSize: 14, fontWeight: '600' },
   contexts: { gap: 8, paddingBottom: 2 },
   context: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: theme.colors.border },
   selectedContext: { backgroundColor: theme.colors.text, borderColor: theme.colors.text },

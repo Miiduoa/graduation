@@ -54,14 +54,12 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
     expect(href.searchParams.get('schoolId')).toBe('nthu');
     expect(href.searchParams.get('campus')).toBe('nthu');
   }
-  expect(screen.getByText('接續已建立的對話')).toBeTruthy();
-  expect(screen.getByText('查看本人收到的服務通知')).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('共 6 項服務');
 });
 
 it('訪客能直接選公開公告，校內與跨校交流清楚標示各自帳號需求', () => {
   render(<ConnectPage />);
-  expect(within(screen.getByRole('link', { name: '公告' })).getByText('可直接瀏覽')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '公告' })).toBeTruthy();
   expect(
     within(screen.getByRole('link', { name: '跨校公開交流' })).getByText('Google 帳號'),
   ).toBeTruthy();

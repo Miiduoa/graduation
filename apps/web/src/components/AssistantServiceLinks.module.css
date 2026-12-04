@@ -10,9 +10,8 @@
   display: flex;
   min-height: 44px;
   min-width: 0;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.85rem 1rem;
+  align-items: center;
+  padding: 0.65rem 1rem;
   border: 1px solid currentColor;
   border-color: color-mix(in srgb, currentColor 18%, transparent);
   border-radius: 12px;
@@ -28,12 +27,6 @@
 .link:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
-}
-
-.link span, .catalog > p {
-  font-size: 0.86rem;
-  line-height: 1.6;
-  opacity: 0.8;
 }
 
 .catalog > summary {

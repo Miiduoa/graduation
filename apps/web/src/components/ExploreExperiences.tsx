@@ -277,8 +277,7 @@ export function ExploreExperiences() {
                   onClick={(event) => rememberService(event, service.href)}
                 >
                   <strong>{service.name}</strong>
-                  <small>{SERVICE_ACCESS[service.access]}</small>
-                  <p>{service.text}</p>
+                  <small>{service.note ?? SERVICE_ACCESS[service.access]}</small>
                 </Link>
               </li>
             ))}
@@ -337,7 +336,6 @@ export function ExploreExperiences() {
                             <CampusIcon name="arrow" size={16} />
                           </Link>
                         </h3>
-                        <p className={styles.description}>{experience.description}</p>
                       </div>
                       {availableService && (
                         <div className={styles.destination}>
@@ -350,7 +348,9 @@ export function ExploreExperiences() {
                           >
                             {availableService.name}
                           </Link>
-                          <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                          <p className={styles.access}>
+                            {availableService.note ?? SERVICE_ACCESS[availableService.access]}
+                          </p>
                         </div>
                       )}
                     </article>

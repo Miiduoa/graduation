@@ -19,21 +19,10 @@ import {
   type JourneyFilters,
   type ServiceJourney,
 } from '@/lib/serviceJourneys';
+import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from '@/lib/onlineOrdering';
 import styles from './ServiceDirectory.module.css';
 
 const DIRECTORY_RETURN_STATE = '__campusServiceDirectoryReturn';
-const GROUP_DESCRIPTIONS: Record<ServiceJourney, Record<string, string>> = {
-  life: {
-    travel: '找教室、確認路線與公車。',
-    daily: '找餐廳，接續用餐與住宿的事。',
-    resources: '查館藏、活動與校園資訊。',
-  },
-  connect: {
-    topics: '看看校園近況，接續感興趣的話題。',
-    people: '找朋友，開啟自己的對話。',
-    updates: '追蹤學校公告與自己的通知。',
-  },
-};
 type DirectoryReturn = {
   token: string;
   journey: ServiceJourney;
@@ -134,6 +123,12 @@ function ServiceRow({
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
+  const access =
+    service.href === '/food' && !isWebOnlineOrderingEnabled()
+      ? ONLINE_ORDERING_OFF_TEXT
+      : service.access === 'public'
+        ? undefined
+        : SERVICE_ACCESS[service.access];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
@@ -147,7 +142,7 @@ function ServiceRow({
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-description ${id}-access`}
+        aria-describedby={access ? `${id}-access` : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -157,15 +152,12 @@ function ServiceRow({
             <Heading id={`${id}-name`}>{service.name}</Heading>
             {recommended && <span className={styles.recommended}>從這裡開始</span>}
           </div>
-          <p id={`${id}-description`}>{service.text}</p>
         </div>
-        <span
-          id={`${id}-access`}
-          className={styles.access}
-          data-direct-access={isDirectlyAvailable(service) || undefined}
-        >
-          {SERVICE_ACCESS[service.access]}
-        </span>
+        {access && (
+          <span id={`${id}-access`} className={styles.access}>
+            {access}
+          </span>
+        )}
         <CampusIcon name="arrow" size={18} />
       </Link>
       {children.length > 0 && (
@@ -181,10 +173,14 @@ function ServiceRow({
                   data-service-href={child.href}
                   onClick={(event) => onVisit(event, child.href)}
                   aria-label={child.name}
-                  aria-describedby={`${id}-child-${index}`}
+                  aria-describedby={
+                    child.access === 'public' ? undefined : `${id}-child-${index}`
+                  }
                 >
                   <span>{child.name}</span>
-                  <small id={`${id}-child-${index}`}>{SERVICE_ACCESS[child.access]}</small>
+                  {child.access !== 'public' && (
+                    <small id={`${id}-child-${index}`}>{SERVICE_ACCESS[child.access]}</small>
+                  )}
                   <CampusIcon name="arrow" size={16} />
                 </Link>
               </li>
@@ -428,10 +424,6 @@ export function ServiceDirectory({
     <div ref={directory} className={styles.directory}>
       {introduction && <p className={styles.introduction}>{introduction}</p>}
       <div className={styles.finder}>
-        <div className={styles.finderHeading}>
-          <p>{journey === 'life' ? '今天在校園，想先做什麼？' : '找到你關心的人與消息。'}</p>
-          <span>選個分類，或直接搜尋。</span>
-        </div>
         <form
           role="search"
           aria-label={journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
@@ -608,10 +600,7 @@ export function ServiceDirectory({
                   aria-labelledby={`${id}-${group.id}`}
                 >
                   <div className={`${styles.sectionHeading} ${styles.groupHeading}`}>
-                    <div>
-                      <h3 id={`${id}-${group.id}`}>{group.label}</h3>
-                      <p>{GROUP_DESCRIPTIONS[journey][group.id]}</p>
-                    </div>
+                    <h3 id={`${id}-${group.id}`}>{group.label}</h3>
                   </div>
                   {renderServices(services, true)}
                 </section>
