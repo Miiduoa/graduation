@@ -567,9 +567,8 @@ it.each([401, 403])('lets a late course success recover after directory %s', asy
   expect(view.getByText('已連接 同學 A')).toBeTruthy();
 });
 
-it('retires the editor after SESSION_EXPIRED and ignores a late course success', async () => {
+it('retires the editor after SESSION_EXPIRED', async () => {
   let rejectIndex!: (error: unknown) => void;
-  let finishSync!: (value: unknown) => void;
   mockBffRequest.mockImplementation((path, context, input) => {
     if (input.action === 'courses') return new Promise((_resolve, reject) => { rejectIndex = reject; });
     return defaultRequest(path, context, input);
@@ -577,20 +576,49 @@ it('retires the editor after SESSION_EXPIRED and ignores a late course success',
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
   fireEvent.changeText(view.getByLabelText('作業內容'), '撤銷後不可恢復');
-  mockBffRequest.mockImplementation((path, context, input) => {
-    if (input.action === 'sync') return new Promise((resolve) => { finishSync = resolve; });
-    return defaultRequest(path, context, input);
-  });
   await act(async () => rejectIndex(new NuniError(401, 'SESSION_EXPIRED')));
   await view.findByText('nuni 登入已到期，請重新登入。');
   expect(view.queryByLabelText('作業內容')).toBeNull();
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-  await act(async () => {
-    finishSync?.(snapshot);
-  });
-  expect(view.queryByLabelText('作業內容')).toBeNull();
-  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
 });
+
+it.each(['success', 'failure'] as const)(
+  'ignores a late course %s after a concurrent directory SESSION_EXPIRED',
+  async outcome => {
+    let rejectIndex!: (error: unknown) => void;
+    let finishSync!: (value: unknown) => void;
+    let rejectSync!: (error: unknown) => void;
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'courses') return new Promise((_resolve, reject) => { rejectIndex = reject; });
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    await loadOverview(view);
+    await view.findByRole('button', { name: homework.title });
+    expect(actions('sync')).toHaveLength(1);
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'sync') return new Promise((resolve, reject) => {
+        finishSync = resolve;
+        rejectSync = reject;
+      });
+      return defaultRequest(path, context, input);
+    });
+    fireEvent.press(view.getByRole('button', { name: '重新讀取跨課程作業' }));
+    await waitFor(() => expect(actions('sync')).toHaveLength(2));
+    expect(typeof finishSync).toBe('function');
+    expect(typeof rejectSync).toBe('function');
+    await act(async () => rejectIndex(new NuniError(401, 'SESSION_EXPIRED')));
+    await view.findByText('nuni 登入已到期，請重新登入。');
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    await act(async () => {
+      if (outcome === 'success') finishSync(snapshot);
+      else rejectSync(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED'));
+    });
+    expect(view.getByText('nuni 登入已到期，請重新登入。')).toBeTruthy();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+  },
+);
 
 it('keeps an open editor when a concurrent directory read returns a feed 403', async () => {
   let rejectIndex!: (error: unknown) => void;
