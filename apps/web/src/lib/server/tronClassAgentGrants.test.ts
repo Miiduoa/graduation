@@ -157,6 +157,36 @@ describe('TronClass Agent grants', () => {
     await expect(grants.assertCurrent(OWNER, first, 'readCourseData')).rejects.toMatchObject({ status: 401 });
   });
 
+  it('rejects stale Agent grants against an expired replacement or disconnected binding without writes', async () => {
+    const { grants, bindings, clock, revision, rows } = await setup();
+    const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+    const replacement = await bindings.connect(OWNER, {
+      schoolId: 'pu', account: '410123456', password: 'synthetic-password', expectedRevision: revision,
+    });
+    const fresh = await grants.set(OWNER, { revision: replacement.revision!, expectedVersion: null, permissions: ALL });
+    // A live replacement is a revision conflict, never implicit consent.
+    await expect(grants.assertCurrent(OWNER, first, 'readCourseData')).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    const rejectedOperations = async () => {
+      const before = structuredClone([...rows]);
+      for (const operation of [
+        () => grants.get(OWNER, revision),
+        () => grants.require(OWNER, 'readCourseData', revision),
+        () => grants.set(OWNER, { revision, expectedVersion: first.version, permissions: ALL }),
+        () => grants.assertCurrent(OWNER, fresh, 'readCourseData'),
+      ]) {
+        await expect(operation()).rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+      }
+      expect([...rows]).toEqual(before);
+    };
+    clock.now += 12 * 3600_000;
+    await rejectedOperations();
+    clock.now = NOW;
+    await bindings.disconnect(OWNER, replacement.revision);
+    await rejectedOperations();
+  });
+
   it.each([
     { readCourseData: false, downloadMaterials: true, prepareHomework: false },
     { readCourseData: false, downloadMaterials: false, prepareHomework: true },
