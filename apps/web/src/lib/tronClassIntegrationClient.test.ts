@@ -145,6 +145,32 @@ describe('TronClass client response boundary', () => {
     expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
   });
 
+  it.each([101, 102])('enforces scoped coursework for Firebase authentication: response course %s', async (responseCourse) => {
+    const value = { ...multiCourseSnapshot,
+      homework: [{ ...snapshot.homework[0], courseId: responseCourse }] };
+    const getIdToken = vi.fn(async () => 'synthetic-token');
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(value));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = createTronClassClient({ kind: 'firebase', getIdToken })
+      .sync(101, undefined, snapshot.revision);
+    if (responseCourse === 101) {
+      await expect(result).resolves.toEqual(value);
+    } else {
+      await expect(result).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+    expect(getIdToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tronclass');
+    expect(JSON.parse(String(init.body))).toEqual({
+      action: 'sync', courseId: 101, revision: snapshot.revision,
+    });
+    const headers = new Headers(init.headers);
+    expect(headers.get('Authorization')).toBe('Bearer synthetic-token');
+    expect(headers.has('X-Campus-Session')).toBe(false);
+    expect(init.cache).toBe('no-store');
+  });
+
   it('keeps a scoped partial failure explicit without requiring private coursework', () => {
     const value = { ...multiCourseSnapshot, homework: [], announcements: [], materials: [],
       errors: [{ courseId: 101, area: 'homework', message: '未完成' }], partial: true };
