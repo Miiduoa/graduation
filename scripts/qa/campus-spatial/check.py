@@ -641,6 +641,11 @@ async def classroom_destination_first(page, _requests, _resources):
     details = page.get_by_role("region", name="地點詳情", exact=True)
     route_card = page.get_by_role("region", name="步行導航", exact=True)
     await expect(pending).to_contain_text("已設定「主顧樓」為終點")
+    pending_reference = pending.get_by_role("region", name="校方出入口參考", exact=True)
+    await expect(pending_reference).to_be_visible()
+    assert await pending_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
+    await expect(pending_reference).to_contain_text("開放狀態未核實")
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
     await expect(route_card).to_have_count(0)
     await expect(details.get_by_role("button", name="設為起點", exact=True)).to_be_disabled()
     google = await assert_walking_link(
@@ -659,6 +664,8 @@ async def classroom_destination_first(page, _requests, _resources):
     await expect(pending).to_contain_text("已設定「主顧樓」為終點")
     await page.screenshot(path=str(OUT / "map-classroom-destination-first.png"), full_page=True)
     await page.get_by_role("button", name="查看蓋夏圖書館", exact=True).click()
+    await expect(pending_reference).to_be_visible()
+    await expect(details.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
     await details.get_by_role("button", name="設為起點", exact=True).click()
     await expect(pending).to_have_count(0)
     heading = route_card.get_by_role("heading", name="蓋夏圖書館 → 主顧樓", exact=True)
@@ -670,14 +677,36 @@ async def classroom_destination_first(page, _requests, _resources):
     assert [float(v) for v in route_params["destination"][0].split(",")] == [ZHUGU["lat"], ZHUGU["lng"]], route_href
     await expect(route_card).to_contain_text("直線距離")
     await expect(route_card).to_contain_text("不代表已核實的建築入口")
+    confirmed_reference = route_card.get_by_role("region", name="校方出入口參考", exact=True)
+    await expect(confirmed_reference).to_be_visible()
+    assert await confirmed_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
+    confirmed_apple_link = route_card.get_by_role("link", name="使用 Apple 地圖規劃路線", exact=True)
+    confirmed_apple = await confirmed_apple_link.get_attribute("href")
+    confirmed_params = parse_qs(urlparse(confirmed_apple).query)
+    assert confirmed_params.get("dirflg") == ["w"], confirmed_apple
+    assert [float(v) for v in confirmed_params["saddr"][0].split(",")] == [LIBRARY["lat"], LIBRARY["lng"]], confirmed_apple
+    assert [float(v) for v in confirmed_params["daddr"][0].split(",")] == [ZHUGU["lat"], ZHUGU["lng"]], confirmed_apple
     await page.screenshot(path=str(OUT / "map-classroom-confirmed-route.png"), full_page=True)
+    swap = route_card.get_by_role("button", name="交換起點與終點", exact=True)
+    await swap.click()
+    await expect(route_card.get_by_role("heading", name="主顧樓 → 蓋夏圖書館", exact=True)).to_be_visible()
+    await expect(confirmed_reference).to_have_count(0)
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
+    swapped_apple = parse_qs(urlparse(await confirmed_apple_link.get_attribute("href")).query)
+    assert [float(v) for v in swapped_apple["daddr"][0].split(",")] == [LIBRARY["lat"], LIBRARY["lng"]], swapped_apple
+    await swap.click()
+    await expect(confirmed_reference).to_be_visible()
+    assert await confirmed_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
     await route_card.get_by_role("button", name="清除路線", exact=True).click()
     await expect(route_card).to_have_count(0)
     await expect(search).to_be_focused()
     assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     return {"query": "PH303", "destination": ZHUGU["id"], "origin": LIBRARY["id"],
             "pendingGoogleHref": google, "pendingAppleHref": apple, "confirmedGoogleHref": route_href,
-            "sameEndpointBlocked": True, "focusRestored": True, "externalServiceOpened": False}
+            "sameEndpointBlocked": True, "focusRestored": True, "externalServiceOpened": False,
+            "destinationEntranceReference": ["1 樓西側"], "referenceUnique": True,
+            "referenceRemovedForUnsourcedDestination": True, "confirmedAppleHref": confirmed_apple}
 
 
 async def classroom_ambiguous(page, _requests, _resources):
