@@ -5,6 +5,7 @@ import {
   walkingDirectionsUrl,
   appleWalkingDirectionsUrl,
   isUsableMapCoordinate,
+  isSameWalkingPoint,
   loadMapFavorites,
   loadMapLocations,
   MapSourceTimeoutError,
@@ -601,4 +602,25 @@ it.each([
   expect(apple.searchParams.get('daddr')).toBe('24.2275,120.5635');
   expect(google.searchParams.get('travelmode')).toBe('walking');
   expect(apple.searchParams.get('dirflg')).toBe('w');
+});
+
+// Synthetic global coordinates exercise the shared contract, not campus POIs.
+it.each([
+  ['east/west longitude aliases', { lat: 10, lng: 180 }, { lat: 10, lng: -180 }, true],
+  ['reversed longitude aliases', { lat: 10, lng: -180 }, { lat: 10, lng: 180 }, true],
+  ['north pole', { lat: 90, lng: 30 }, { lat: 90, lng: 120 }, true],
+  ['south pole', { lat: -90, lng: 30 }, { lat: -90, lng: -120 }, true],
+  ['near the dateline', { lat: 10, lng: 179.99999999999997 }, { lat: 10, lng: -180 }, false],
+  ['near a pole', { lat: 89.999999, lng: 30 }, { lat: 89.999999, lng: 120 }, false],
+  ['distinct local markers', { lat: 24.2275, lng: 120.5635 }, { lat: 24.2275001, lng: 120.5635 }, false],
+] as const)('uses the same physical point rule for both walking providers: %s', (_label, destination, origin, same) => {
+  expect(isSameWalkingPoint(destination, origin)).toBe(same);
+  expect(isSameWalkingPoint(origin, destination)).toBe(same);
+  const google = new URL(walkingDirectionsUrl(destination, origin));
+  const apple = new URL(appleWalkingDirectionsUrl(destination, origin));
+  const expected = same ? null : `${origin.lat},${origin.lng}`;
+  expect(google.searchParams.get('origin')).toBe(expected);
+  expect(apple.searchParams.get('saddr')).toBe(expected);
+  expect(google.searchParams.get('destination')).toBe(`${destination.lat},${destination.lng}`);
+  expect(apple.searchParams.get('daddr')).toBe(`${destination.lat},${destination.lng}`);
 });
