@@ -5,9 +5,11 @@ const prefix = "/v1/auth/platform/campus-login/";
 export function isCampusLoginRoute(method, path) {
   return method === "POST" && ["start", "complete", "cancel", "deliver"].some(action => path === prefix + action);
 }
-export function registerCampusLoginRoutes(app, { enabled = false, accounts, service } = {}) {
+export function registerCampusLoginRoutes(app, { enabled = false, accounts, service, rateLimit, isAvailable = () => true } = {}) {
   if (enabled !== true) return false;
-  if (typeof accounts?.resolveSession !== "function" || ["start", "complete", "cancel", "deliver"].some(action => typeof service?.[action] !== "function"))
+  if (typeof accounts?.resolveSession !== "function" || typeof isAvailable !== "function" ||
+      rateLimit !== undefined && typeof rateLimit !== "function" ||
+      ["start", "complete", "cancel", "deliver"].some(action => typeof service?.[action] !== "function"))
     throw new Error("Campus login candidate dependencies missing");
   const exact = (body, keys) => body && typeof body === "object" && !Array.isArray(body) &&
     [Object.prototype, null].includes(Object.getPrototypeOf(body)) && Reflect.ownKeys(body).length === keys.length &&
@@ -15,13 +17,35 @@ export function registerCampusLoginRoutes(app, { enabled = false, accounts, serv
   const fail = (reply, status, code, message) => reply.code(status).send({ error: { code, message } });
   for (const [action, keys] of [["start", []], ["complete", ["transactionId", "nonce", "assertion"]], ["cancel", ["transactionId", "nonce"]], ["deliver", []]]) {
     const path = prefix + action;
-    app.post(path, { bodyLimit: action === "complete" ? 12000 : 4096, config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    app.post(path, { bodyLimit: action === "complete" ? 12000 : 4096,
+      // An explicit host hook replaces the config-only candidate limiter. All
+      // actions, including recovery cancellation and paused admission, use it.
+      config: { rateLimit: rateLimit ? false : { max: 10, timeWindow: "1 minute" } },
+      ...(rateLimit ? { preHandler: rateLimit } : {}),
+      errorHandler: (error, _request, reply) => {
+        // Hooks/body parsers execute outside the handler's try/catch. Project
+        // their failures here too, without copying a limiter/store exception.
+        reply.header("Cache-Control", "private, no-store"); reply.header("Referrer-Policy", "no-referrer");
+        if (error?.statusCode === 429)
+          return fail(reply, 429, "RATE_LIMITED", "操作太頻繁，請稍後再試。");
+        if (error?.statusCode === 413 && error?.code === "FST_ERR_CTP_BODY_TOO_LARGE")
+          return fail(reply, 413, "CAMPUS_LOGIN_INPUT_INVALID", "登入資料超過限制，請重新開始。");
+        if (error?.statusCode === 400 && ["FST_ERR_CTP_INVALID_JSON_BODY", "FST_ERR_CTP_EMPTY_JSON_BODY"].includes(error?.code))
+          return fail(reply, 400, "CAMPUS_LOGIN_INPUT_INVALID", "登入資料不完整，請重新開始。");
+        if (error?.statusCode === 415 && error?.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE")
+          return fail(reply, 415, "CAMPUS_LOGIN_INPUT_INVALID", "登入資料格式不正確，請重新開始。");
+        return fail(reply, 503, "CAMPUS_LOGIN_UNAVAILABLE", "目前無法完成校園登入，請稍後再試。");
+      },
       onRequest: async (_request, reply) => { reply.header("Cache-Control", "private, no-store"); reply.header("Referrer-Policy", "no-referrer"); }
     }, async (request, reply) => {
       reply.header("Cache-Control", "private, no-store"); reply.header("Referrer-Policy", "no-referrer");
       if (request.url !== path || !exact(request.body, keys))
         return fail(reply, 422, "CAMPUS_LOGIN_INPUT_INVALID", "登入資料不完整，請重新開始。");
       try {
+        // An in-flight BFF that receives 503 can still cancel its exact staged
+        // session. Pausing admission must not strand that recovery operation.
+        if (action !== "cancel" && isAvailable() !== true)
+          return fail(reply, 503, "CAMPUS_LOGIN_UNAVAILABLE", "目前無法完成校園登入，請稍後再試。");
         let actor = null;
         const authorization = request.headers.authorization;
         if (authorization !== undefined) {
