@@ -1553,12 +1553,40 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     source_url = "https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3"
     suffix = "320-dark-200" if large_text else str(page.viewport_size["width"])
 
-    async def check_reference(container, heading_level):
+    async def check_reference(container, heading_level, mode):
         card = container.get_by_role("region", name="校方出入口參考", exact=True)
-        await expect(card.get_by_role("heading", name="校方出入口參考", level=heading_level)).to_be_visible()
-        await expect(card).to_contain_text("食營實習大樓(格倫樓)")
+        heading = card.get_by_role("heading", name="校方出入口參考", level=heading_level)
+        await expect(heading).to_be_visible()
         await expect(card).to_contain_text("避難層出入口")
         assert await card.get_by_role("listitem").all_text_contents() == ["1 樓南側", "3 樓東側"]
+        await expect(card.get_by_text("開放狀態未核實，請依現場標示確認。", exact=True)).to_be_visible()
+        details = card.locator("details")
+        summary = details.locator("summary")
+        await expect(summary).to_have_text("來源與說明")
+        assert await details.evaluate("el => el.open") is False
+        await expect(card.get_by_text("食營實習大樓(格倫樓)", exact=True)).to_be_hidden()
+        await expect(card.get_by_role("link")).to_have_count(0)
+        collapsed_height = await card.evaluate("el => el.getBoundingClientRect().height")
+        await heading.scroll_into_view_if_needed()
+        # A tall element inside the modal scrollport cannot be captured by an
+        # element screenshot without including clipped background content.
+        await page.screenshot(path=str(OUT / f"official-entrance-{mode}-{suffix}-collapsed.png"))
+        await page.keyboard.press("Tab")
+        await summary.focus()
+        await summary.scroll_into_view_if_needed()
+        await expect(summary).to_be_in_viewport()
+        summary_focus = await summary.evaluate("""el => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return { width: rect.width, height: rect.height,
+            focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle,
+            outlineWidth: parseFloat(style.outlineWidth) };
+        }""")
+        assert summary_focus["width"] >= 43.5 and summary_focus["height"] >= 43.5, summary_focus
+        assert summary_focus["focusVisible"] and summary_focus["outline"] != "none" and summary_focus["outlineWidth"] >= 3, summary_focus
+        await summary.press("Space")
+        assert await details.evaluate("el => el.open") is True
+        await expect(card.get_by_text("食營實習大樓(格倫樓)", exact=True)).to_be_visible()
         await expect(card).to_contain_text("入口座標與當日開放狀態尚未核實")
         await expect(card).to_contain_text("原表未註明更新日期")
         await expect(card.locator("time")).to_have_attribute("datetime", "2026-12-04")
@@ -1567,7 +1595,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         await expect(link).to_have_attribute("target", "_blank")
         assert {"noopener", "noreferrer"} <= set((await link.get_attribute("rel")).split())
         await page.keyboard.press("Tab")
-        await link.focus()
+        await expect(link).to_be_focused()
         await link.scroll_into_view_if_needed()
         await expect(link).to_be_in_viewport()
         measurements = await link.evaluate("""el => {
@@ -1584,17 +1612,26 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         assert measurements["left"] >= -1 and measurements["right"] <= measurements["viewport"] + 1, measurements
         assert not measurements["cardOverflow"] and not measurements["pageOverflow"], measurements
         assert measurements["focusVisible"] and measurements["outline"] != "none" and measurements["outlineWidth"] >= 3, measurements
+        expanded_height = await card.evaluate("el => el.getBoundingClientRect().height")
+        assert expanded_height > collapsed_height, {"collapsed": collapsed_height, "expanded": expanded_height}
+        await page.screenshot(path=str(OUT / f"official-entrance-{mode}-{suffix}-source.png"))
+        await summary.focus()
+        await summary.press("Enter")
+        assert await details.evaluate("el => el.open") is False
+        await expect(summary).to_be_focused()
+        await expect(card.get_by_role("link")).to_have_count(0)
+        measurements.update({"summaryFocus": summary_focus, "collapsedHeight": collapsed_height,
+                             "expandedHeight": expanded_height, "keyboardToggle": True})
         return card, measurements
 
     detail = page.get_by_role("region", name="地點詳情", exact=True)
-    card, flat_layout = await check_reference(detail, 3)
+    _card, flat_layout = await check_reference(detail, 3, "map")
     navigation = await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall)
     apple = detail.get_by_role("link", name="使用 Apple 地圖從目前位置導航", exact=True)
     apple_href = await apple.get_attribute("href")
     apple_query = parse_qs(urlparse(apple_href).query)
     assert apple_query.get("daddr") == [f"{hall['lat']},{hall['lng']}"] and apple_query.get("dirflg") == ["w"], apple_href
     assert "saddr" not in apple_query, apple_href
-    await card.screenshot(path=str(OUT / f"official-entrance-map-{suffix}.png"))
 
     await page.get_by_role("button", name="空間導覽", exact=True).click()
     dialog = dialog_for(page)
@@ -1604,8 +1641,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     await page.locator(SCENE).scroll_into_view_if_needed()
     await ready(page)
     graphics = await assert_webgl(page)
-    spatial_card, spatial_layout = await check_reference(dialog, 4)
-    await spatial_card.screenshot(path=str(OUT / f"official-entrance-spatial-{suffix}.png"))
+    _spatial_card, spatial_layout = await check_reference(dialog, 4, "spatial")
     assert await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航", exact=True), hall) == navigation
     await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_attribute("href", apple_href)
     await assert_layout(page)

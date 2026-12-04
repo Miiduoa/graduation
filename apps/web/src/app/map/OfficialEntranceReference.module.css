@@ -16,17 +16,10 @@
   line-height: 1.5;
 }
 
-.reference .building {
-  margin: 0.35rem 0 0;
-  color: var(--text);
-  font-size: 0.9375rem;
-  line-height: 1.6;
-}
-
 .reference .label {
-  margin: 0.75rem 0 0.25rem;
-  color: var(--muted);
-  font-size: 0.875rem;
+  margin: 0.35rem 0 0.25rem;
+  color: var(--text);
+  font-size: 1rem;
   line-height: 1.6;
 }
 
@@ -38,12 +31,29 @@
   line-height: 1.8;
 }
 
-.reference .note,
-.metadata {
-  margin: 0.75rem 0 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.7;
+.reference .status,
+.reference .building,
+.reference .metadata,
+.reference .note {
+  margin: 0.5rem 0 0;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.details {
+  min-width: 0;
+  margin-top: 0.35rem;
+}
+
+.summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.6;
+  cursor: pointer;
 }
 
 .source {
@@ -51,24 +61,21 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  min-width: 44px;
   max-width: 100%;
   margin-top: 0.35rem;
   padding-block: 0.4rem;
   color: var(--brand);
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.6;
   white-space: normal;
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
 
-.source:focus-visible {
+.source:focus-visible,
+.summary:focus-visible {
   outline: 3px solid var(--focus-ring, var(--brand));
   outline-offset: 3px;
   border-radius: 2px;
-}
-
-.metadata {
-  display: block;
-  margin-top: 0.25rem;
 }
