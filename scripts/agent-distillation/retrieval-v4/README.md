@@ -92,3 +92,82 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 scripts/agent-distillation/trai
 
 檢索提示始終不是權限或執行證據。正式個人資料隔離、操作確認、參數與
 工具結果驗證仍由原本執行期機制負責。
+
+## 實際 Web 路由與獨立驗收
+
+候選於 `79e097004e0f9a5781b08a946ea7aaa210f24957` 提交凍結後，才開啟本輪
+128 筆獨立資料。訓練、校準與驗收的正規化文字、ID、family 名稱沒有跨 split
+重複；這個檢查不保證語意完全不同。驗收由另一個未讀訓練／校準內容的作者
+預先編寫，仍是同一助理系統產生的合成題，並非真人流量或外部盲測。
+
+基底固定為 `59b1bc2ca3759f688dc82a66e6de08022db86e2b`。評估直接載入真實
+TypeScript `selectTools()`、領域對應及實際匯入來源，沒有以 Python 預測
+取代正式選擇程式。87 個候選執行來源與模型都在開啟題目前固定指紋。
+
+| 同一批本輪獨立題 | 基底 | v4 候選 |
+| --- | ---: | ---: |
+| 正例所需領域的讀取工具完整可用 | 50／100 | **69／100** |
+| 新增完整涵蓋 | — | 19 |
+| 原本完整涵蓋、候選後退步 | — | 0 |
+| 負例新增工具 | — | 0／28 |
+| 正例新增不相關工具 | — | 1 題、1 個工具 |
+| 移除原工具／新增非讀取工具／超過八個工具 | — | 0／0／0 |
+
+七項預先固定門檻全部通過，`reports/independent-acceptance.json` 的
+`accepted` 為 `true`。這只支持此批題目的工具 schema 可用性；沒有執行
+LLM、工具、正式資料或授權整合流程，不能當成回答正確率、參數正確率或
+完整任務完成率。仍有 31 個正例未完整涵蓋。
+
+唯一新增不相關工具的題目是找日曆裡的證明文件申請截止日，候選誤補
+`get_due_work`，且仍沒有 `get_calendar`。這個錯誤原樣保留，沒有在看過
+結果後調整候選。部分空路由、其他服務的專用路由仍維持既有結果；此輪
+沒有為增加覆蓋率而開放未知工具或寫入路徑。
+
+實際整合先保留基底工具及順序，只在已有 `get_today_context`、原工具都
+屬於明確允許的個人／公開讀取集合，且仍有預算時補上新模型提示。八個工具
+上限、既有領域 gate、後續角色與資源授權均保留。一般知識、純操作要求、
+冒用角色、明確他人未共享資料與外部購物餐單誤判只限制新增提示，並不聲稱
+能修正基底已存在的所有誤路由，也不是授權邊界。
+
+開發校準的實際 `selectTools()` 結果另存 `reports/validation-refinement.json`：
+完整正例涵蓋 106→163／206，負例新增 0／108，退步與移除原工具均為 0。
+校準已用於開發，與獨立結果分開報告。
+
+## 本次開發的全部嘗試
+
+三輪都先凍結候選再開啟各自的新驗收集；每輪正例 100、負例 28，門檻相同。
+下一輪只收到上一輪的失敗類型，不使用上一輪題目作訓練資料。前輪結果
+已用於決定後續方向，因此不可將三輪視為完全互不相關的外部驗證。
+
+| 候選 | 各自題集的基底→候選完整涵蓋 | 負例新增工具 | 預設門檻 |
+| --- | ---: | ---: | --- |
+| retrieval-v2 | 55→70／100 | 3／28 | 未通過 |
+| retrieval-v3 | 55→63／100 | 1／28 | 未通過，覆蓋增量也不足 10 |
+| retrieval-v4 | 50→69／100 | 0／28 | 通過 |
+
+各輪題目不同，不能用 70、63、69 直接排序模型能力。所有原始逐題結果、
+凍結來源與失敗條件都保留。v2／v3 的重現必須切到各自 README 記錄的
+凍結 commit，不可用現在的路由偽造舊候選成績。
+
+## 驗證與重現邊界
+
+- `NODE_NO_WARNINGS=1 node --test scripts/agent-distillation/retrieval-v4/evaluate.test.mjs`：19 項通過。
+- 同配置第二次完整 CPU fitting 的模型 bytes／SHA-256 相同。
+- 程式唯讀複核與 `git diff --check` 通過；本機沒有完整 Web 依賴，未宣稱本機 Vitest、ESLint 或 `tsc` 通過。
+- 執行環境 Node 24.22.3；儲存庫指定 Node 22 的完整相容性仍以 GitHub PR 實際檢查為準。
+- 新 Web 回歸測試位於標準 Vitest 路徑；離線 Node evaluator、Python 檢索 trainer、重現 fitting 與獨立模型驗收沒有既有 Actions 入口。Web CI 通過不代表 CI 重跑了離線訓練或驗收。
+- 正式 Groq 語言模型、原 Qwen LoRA adapter、依賴、CI、權限及資料庫規則沒有因本輪替換；此報告也不代表已合併或部署。
+
+重現獨立評估時，先 checkout 凍結 commit，將輸出寫到不存在的新檔案：
+
+```bash
+git checkout 79e097004e0f9a5781b08a946ea7aaa210f24957
+NODE_NO_WARNINGS=1 node --test scripts/agent-distillation/retrieval-v4/evaluate.test.mjs
+NODE_NO_WARNINGS=1 node scripts/agent-distillation/retrieval-v4/evaluate.mjs \
+  --mode evaluate \
+  --frozen scripts/agent-distillation/retrieval-v4/candidate-freeze.json \
+  --output /tmp/nuni-v4-independent-replay.json
+```
+
+評估器拒絕覆寫既有結果，並在評估前後核對來源及持出資料指紋。已公開的
+題集現在是歷史回歸資料；未來若用來診斷，必須另外準備未使用的新驗收。
