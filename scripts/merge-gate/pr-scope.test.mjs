@@ -26,15 +26,73 @@ test('retains previous path selection and tests classifier and workflow edits', 
     ['packages/shared/src/campusGeo.test.ts', ['spatial']], ['packages/shared/src/providenceCampus.ts', ['spatial']],
     ['packages/shared/src/campusMapRecords.ts', ['spatial']], ['packages/shared/src/campusClassroomLookup.ts', ['spatial']],
     ['packages/shared/src/campusMapLookup.ts', ['spatial']], ['scripts/qa/browser/nested/check.sh', ['spatial']],
-    ['scripts/qa/campus-spatial/test.py', ['spatial']], ['pnpm-lock.yaml', ['spatial']],
-    ['pnpm-workspace.yaml', ['spatial']], ['apps/web/tsconfig.json', ['spatial']],
-    ['package.json', ['spatial']], ['apps/web/package.json', ['spatial']],
+    ['scripts/qa/campus-spatial/test.py', ['spatial']], ['pnpm-lock.yaml', suites],
+    ['pnpm-workspace.yaml', suites], ['apps/web/tsconfig.json', ['spatial']],
+    ['package.json', suites], ['apps/web/package.json', ['spatial']],
     ['.github/workflows/mobile-agent-regression.yml', ['mobile']], ['.github/workflows/maestro-e2e.yml', ['maestro']],
     ['.github/workflows/campus-spatial-browser.yml', ['spatial']], ['scripts/merge-gate/maestro-reports.py', ['maestro']],
     ['.github/workflows/nuni-merge-gate-tests.yml', suites], ['scripts/merge-gate/maestro-reports.test.py', ['maestro']],
     ['scripts/merge-gate/pr-scope.mjs', suites], ['scripts/merge-gate/pr-scope.test.mjs', suites],
   ]) assert.deepEqual(forPath(path), expected, path);
   assert.throws(() => requiresSuite('missing', diff()));
+});
+
+test('dependency-only changes require relevant native and browser verification', () => {
+  for (const path of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    '.npmrc', 'packages/shared/package.json', 'patches/@expo__cli@54.0.23.patch']) {
+    assert.deepEqual(forPath(path), suites, path);
+  }
+  assert.deepEqual(forPath('apps/mobile/package.json'), ['maestro', 'mobile']);
+  assert.deepEqual(forPath('apps/web/package.json'), ['spatial']);
+  assert.deepEqual(forPath('docs/patches/example.patch'), []);
+  assert.deepEqual(forPath('patches-notes.md'), []);
+});
+
+
+test('real dependency-only PR merges require all three suites even after main advances', t => {
+  const root = mkdtempSync(join(tmpdir(), 'nuni-dependency-scope-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test',
+    '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgSign=false', ...args],
+  { cwd, encoding: 'utf8' }).trim();
+  const cases = [
+    { name: 'lockfile-only', paths: ['pnpm-lock.yaml'], operation: 'edit' },
+    { name: 'manifest-and-lockfile', paths: ['package.json', 'pnpm-lock.yaml'], operation: 'edit' },
+    { name: 'remove-lockfile', paths: ['pnpm-lock.yaml'], operation: 'delete' },
+    { name: 'move-lockfile-out-of-scope', paths: ['docs/moved-lockfile.yaml', 'pnpm-lock.yaml'], operation: 'rename' },
+  ];
+  for (const { name, paths, operation } of cases) {
+    const cwd = join(root, name);
+    mkdirSync(cwd);
+    git(cwd, 'init', '-q', '-b', 'main');
+    for (const path of ['package.json', 'pnpm-lock.yaml']) writeFileSync(join(cwd, path), 'old\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'base');
+    const staleBase = git(cwd, 'rev-parse', 'HEAD');
+    git(cwd, 'checkout', '-qb', 'candidate');
+    if (operation === 'delete') {
+      rmSync(join(cwd, 'pnpm-lock.yaml'));
+    } else if (operation === 'rename') {
+      mkdirSync(join(cwd, 'docs'));
+      renameSync(join(cwd, 'pnpm-lock.yaml'), join(cwd, 'docs/moved-lockfile.yaml'));
+    } else {
+      for (const path of paths) writeFileSync(join(cwd, path), 'new\n');
+    }
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'dependency update');
+    const head = git(cwd, 'rev-parse', 'HEAD');
+    git(cwd, 'checkout', '-q', 'main');
+    writeFileSync(join(cwd, 'README.md'), 'unrelated main change\n');
+    git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'advance main');
+    const base = git(cwd, 'rev-parse', 'HEAD');
+    git(cwd, 'merge', '--no-ff', '-qm', 'test merge', head);
+    const merge = git(cwd, 'rev-parse', 'HEAD');
+    // An older event base must never authorize a newer merge snapshot.
+    assert.notEqual(staleBase, base);
+    assert.throws(() => readMergeDiff({ merge, base: staleBase, head }, cwd),
+      /Checkout does not match the event merge commit and both exact PR parents/);
+    const changed = readMergeDiff({ merge, base, head }, cwd);
+    assert.deepEqual(changed, diff(...paths));
+    for (const suite of suites) assert.equal(requiresSuite(suite, changed), true, suite);
+  }
 });
 
 test('does not truncate the changed paths at an API page or interpret filenames as lines', () => {
@@ -93,6 +151,7 @@ test('all three native verdicts reject missing, failed, cancelled or skipped app
       ['failure', 'false', 'skipped', false], ['cancelled', 'true', 'skipped', false],
       ['skipped', 'false', 'skipped', false], ['success', '', 'skipped', false],
       ['success', 'true', 'failure', false], ['success', 'true', 'cancelled', false],
+      ['success', 'true', 'abandoned', false], ['success', 'false', 'abandoned', false],
       ['success', 'true', 'skipped', false], ['success', 'true', '', false],
     ]) {
       const { status } = spawnSync('bash', ['-c', shell], { env: { SCOPE: scope, REQUIRED: required, TEST: result } });
