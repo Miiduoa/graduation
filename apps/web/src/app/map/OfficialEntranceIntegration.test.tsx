@@ -70,7 +70,7 @@ it('shows the same sourced reference in the alias-campus map and 3D while preser
   const detail = within(screen.getByRole('region', { name: '地點詳情' }));
   expect(detail.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
   expect(loadMapLocations).toHaveBeenCalledWith('tw-pu');
-  const google = new URL(detail.getByRole('link', { name: '從目前位置導航', exact: true }).getAttribute('href')!);
+  const google = new URL(detail.getByRole('link', { name: /^從目前位置導航$/ }).getAttribute('href')!);
   const apple = new URL(detail.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
   expect(google.searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
   expect(apple.searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
@@ -82,8 +82,8 @@ it('shows the same sourced reference in the alias-campus map and 3D while preser
   expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
   expect(card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）' }).getAttribute('href'))
     .toBe('https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3');
-  const spatialGoogle = new URL(dialog.getByRole('link', { name: '開啟步行導航', exact: true }).getAttribute('href')!);
-  const spatialApple = new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航', exact: true }).getAttribute('href')!);
+  const spatialGoogle = new URL(dialog.getByRole('link', { name: /^開啟步行導航$/ }).getAttribute('href')!);
+  const spatialApple = new URL(dialog.getByRole('link', { name: /^開啟 Apple 地圖步行導航$/ }).getAttribute('href')!);
   expect(spatialGoogle.searchParams.get('destination')).toBe(google.searchParams.get('destination'));
   expect(spatialApple.searchParams.get('daddr')).toBe(apple.searchParams.get('daddr'));
 });
