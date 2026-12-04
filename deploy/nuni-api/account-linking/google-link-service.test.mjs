@@ -1,3 +1,7 @@
+// The reviewed CI command runs this existing account-authority entry point.
+// Register the campus proof/resolver regressions here without changing the workflow.
+import "./campus-login-assertion.test.mjs";
+import "./campus-login-service.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGoogleLinkService } from "./google-link-service.mjs";

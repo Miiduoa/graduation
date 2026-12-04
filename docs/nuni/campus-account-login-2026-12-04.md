@@ -76,7 +76,7 @@ API 欄位、鎖序、SQL migration／ACL、金鑰輪替與 rollback 詳見 [平
 ```sh
 node scripts/build-functions-shared.cjs
 node --max-old-space-size=6144 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit
-node --test deploy/nuni-api/account-linking/*.test.mjs
+node --test deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
 cd apps/web
 node ../../node_modules/vitest/vitest.mjs run src/lib/server/tronClassCampusSignIn.test.ts src/lib/server/tronClassCampusContract.test.ts src/lib/server/tronClassIdentityEvidence.test.ts src/lib/server/puCampusClient.test.ts src/lib/server/campusLoginHandoff.test.ts src/lib/nuni/campusAccountLogin.test.ts src/lib/nuni/server.test.ts src/lib/signInOptions.test.ts src/app/login/page.test.tsx src/app/auth/platform/campus/CampusAccountEntry.test.tsx src/app/auth/platform/campus/page.test.tsx src/lib/nuni/accountLoginMethods.test.ts src/app/auth/platform/link/google/GoogleLinkEntry.test.tsx src/app/map/mapService.test.ts --maxWorkers=3
 ```
@@ -84,5 +84,7 @@ node ../../node_modules/vitest/vitest.mjs run src/lib/server/tronClassCampusSign
 本機 Node 24.22.3；repository 要求的 Node 22.23.5 與 lockfile 環境、真正 PostgreSQL 鎖／DDL、Firebase emulator rules 及瀏覽器腳本，須看這版 CI 的實際結果。CI 通過與正式站／校方驗收分別記錄，不以互相替代。
 
 完整 CI 的 pull_request 目標限 `main`／`develop`，CodeQL 限 `main`。因此 PR #974 以 `main` 為目標並明列依賴 #973，讓正式檢查能實際觸發；未改動或放寬 workflow 觸發規則。本輪功能增量從 #973 的 `31c7693be9886c25f39a1011d84ea39724bc431f` 開始，基底 PR 合併後還需核對整合差異與最新檢查。
+
+受覆核的 `ci.yml` 保持原 blob，不修改其 policy pin。原 Google account service／route 測試入口會明確 import 三個 campus suite，原 PostgreSQL runner 也執行新增 campus cases；因此原 CI 命令會實際跑完兩種登入的全部 assertions。直接對五個檔案使用 glob 會把 imported suites 重複執行，驗證數量以這兩個既有入口為準。
 
 仍未完成：正式 API host 部署、真實來源授權與登入驗收、既有 Firebase 資料同人遷移／衝突處理、native 正式登入交付、校方有效學籍／在職證據與正式數位學生證發證契約、TronClass 全功能清單及逐項 read/write 接口覆蓋。

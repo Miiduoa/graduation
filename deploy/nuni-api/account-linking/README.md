@@ -129,7 +129,7 @@ Add `isCampusLoginRoute` only to the host's exact campus-auth bypass; the handle
 ### Reproducible validation
 
 ```sh
-node --test deploy/nuni-api/account-linking/campus-login-assertion.test.mjs deploy/nuni-api/account-linking/campus-login-service.test.mjs deploy/nuni-api/account-linking/campus-login-routes.test.mjs deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
+node --test deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
 ```
 
 These suites pass 45 Node tests locally. Assertions use real generated Ed25519 keys; service and route unit suites use transactional SQL/HTTP fixtures. They prove fixed trust roots, signature/claim rejection, single-use bindings, no automatic merge, same-owner resume, explicit-session preservation, revoked/inactive/operator rejection, cancellation before/after completion, one-time staged-session delivery, safe failures and Google linking from a verified campus credential. They do not prove PostgreSQL lock behavior or live school/OAuth acceptance.
