@@ -719,9 +719,12 @@ it.each(['same-scope', 'other-scope', 'revoked-binding'] as const)(
   },
 );
 
-it.each(['status', 'sync'] as const)(
-  'recovers a mounted view when guard capacity retires an in-flight %s without a notification',
-  async stage => {
+it.each([
+  ['status', 'resolve'], ['status', 'reject'],
+  ['sync', 'resolve'], ['sync', 'reject'],
+] as const)(
+  'recovers a mounted view when guard capacity retires an in-flight %s (%s) without a notification',
+  async (stage, outcome) => {
     const pendingStatus = deferred<TronClassConnection>();
     const pendingSync = deferred<TronClassSnapshot>();
     if (stage === 'status') api.status.mockReturnValueOnce(pendingStatus.promise);
@@ -739,7 +742,11 @@ it.each(['status', 'sync'] as const)(
       captureTronClassSnapshotGuard({ ...scope, context: `capacity-scope-${i}` });
     }
     await act(async () => {
-      if (stage === 'status') pendingStatus.resolve(connection());
+      if (outcome === 'reject') {
+        const error = new Error('retired request failed');
+        if (stage === 'status') pendingStatus.reject(error);
+        else pendingSync.reject(error);
+      } else if (stage === 'status') pendingStatus.resolve(connection());
       else pendingSync.resolve(snapshot());
       await reading;
     });
