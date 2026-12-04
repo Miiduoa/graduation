@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
+import { isTronClassActorRevoked, keepsTronClassConnectEntry } from '@campus/shared/src/tronClassIntegration';
 import {
   compareTronClassHomework,
   tronClassCourseLabel,
@@ -325,13 +326,15 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     setDisconnecting(false);
     if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, sourceRevision ?? null, connection?.account);
-    if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_RECONNECT_REQUIRED') {
-      // The local binding TTL may still be valid after the school has rejected
-      // its session. Keep the CAS revision, but retire every dependent view.
+    if (reason instanceof TronClassRequestError && keepsTronClassConnectEntry(reason.code)) {
+      // Keep compare-and-set revision and the account/password form. School
+      // session expiry and nuni session codes are not a binding wipe.
       setConnection((value) => value ? { ...value, connected: false } : value);
       setEditing(true);
       setLoading(false);
-      setError('TronClass 登入已失效，請重新連接後繼續。');
+      setError(reason.code === 'TRONCLASS_RECONNECT_REQUIRED'
+        ? 'TronClass 登入已失效，請重新連接後繼續。'
+        : tronClassErrorMessage(reason));
       return;
     }
     setConnection(null);
@@ -726,11 +729,15 @@ function ConnectedWorkspace({
       }
     } catch (reason) {
       if (!alive.current || request !== generation.current || !snapshotCurrent()) return;
-      if (reason instanceof TronClassRequestError &&
-        ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
+      if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) {
         invalidateTronClassSnapshot(snapshotScope);
         ++generation.current;
+        ++indexGeneration.current;
+        syncController.current?.abort();
+        indexController.current?.abort();
         setSnapshot(null);
+        setSelected(null);
+        setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
       } else setSyncError(tronClassErrorMessage(reason));
     } finally {
@@ -785,8 +792,15 @@ function ConnectedWorkspace({
       }
     } catch (reason) {
       if (!alive.current || request !== indexGeneration.current || !snapshotCurrent()) return;
-      if (reason instanceof TronClassRequestError &&
-        ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
+      if (reason instanceof TronClassRequestError && isTronClassActorRevoked(reason.code)) {
+        invalidateTronClassSnapshot(snapshotScope);
+        ++generation.current;
+        ++indexGeneration.current;
+        syncController.current?.abort();
+        indexController.current?.abort();
+        setSnapshot(null);
+        setSelected(null);
+        setSelectedDraft(undefined);
         currentConnectionChanged.current(reason);
       } else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(tronClassErrorMessage(reason));
     } finally {

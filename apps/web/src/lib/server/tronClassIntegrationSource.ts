@@ -64,6 +64,7 @@ function requireAuthorized(_status: number | null): void {
 
 function rethrowSession(error: unknown): void {
   if (error instanceof NuniError && (error.status === 409 || error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
+  if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
 function parseCourses(raw: unknown): TronClassCourseSummary[] {
