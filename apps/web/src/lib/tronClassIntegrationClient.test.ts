@@ -120,6 +120,39 @@ describe('TronClass client response boundary', () => {
       .sync(courseId, undefined, snapshot.revision)).resolves.toEqual(snapshot);
   });
 
+  const multiCourseSnapshot = {
+    ...snapshot,
+    courses: [...snapshot.courses, { ...snapshot.courses[0], id: 102, name: '另一門課' }],
+  };
+
+  it('keeps the full course index when the scoped coursework belongs only to the requested course', () => {
+    expect(parseTronClassResult('sync', multiCourseSnapshot, {
+      courseId: 101, revision: snapshot.revision,
+    })).toEqual(multiCourseSnapshot);
+  });
+
+  it.each([
+    { homework: [{ ...snapshot.homework[0], courseId: 102 }] },
+    { announcements: [{ ...snapshot.announcements[0], courseId: 102 }] },
+    { materials: [{ ...snapshot.materials[0], courseId: 102 }] },
+    { announcements: [{ ...snapshot.announcements[0], courseId: null }] },
+    { materials: [{ ...snapshot.materials[0], courseId: null }] },
+  ])('rejects out-of-scope coursework even when the response contains a valid full index: %j', async (change) => {
+    const value = { ...multiCourseSnapshot, ...change };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(value)));
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync(101, undefined, snapshot.revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    // All-course reads retain their existing contract.
+    expect(parseTronClassResult('sync', value, { revision: snapshot.revision })).toEqual(value);
+  });
+
+  it('rejects a scoped response without the requested course even if coursework is empty', () => {
+    const value = { ...multiCourseSnapshot, courses: [multiCourseSnapshot.courses[1]],
+      homework: [], announcements: [], materials: [] };
+    expect(() => parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }))
+      .toThrowError('尚未收到可確認的回覆');
+  });
+
   it('preserves the existing sync contract when the caller does not provide a binding revision', async () => {
     const returned = { ...snapshot, revision: 'b'.repeat(32) };
     const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
