@@ -347,6 +347,9 @@ async function readBoundedResponse(response: Response, signal: AbortSignal): Pro
   if (!response.body) {
     // Covers non-streaming fetch mocks; production Node fetch supplies a stream.
     const raw = await response.text();
+    // Non-streaming adapters can ignore AbortSignal while resolving text().
+    // An expired attempt must never supply geometry to the snapshot cache.
+    if (signal.aborted) throw new Error('OSM response aborted');
     const byteLength = new TextEncoder().encode(raw).byteLength;
     if (byteLength > MAX_RESPONSE_BYTES) throw new Error('OSM response too large');
     if (verifyIdentityLength && byteLength !== declared) {
@@ -659,9 +662,12 @@ async function readOsm(
           }),
         ])
         : await work;
-      persistLastGood(snapshot);
       return snapshot;
     } catch (error) {
+      // Work that settles after the shared deadline cannot change cooldowns
+      // belonging to a newer request. A per-mirror timeout still cools only
+      // that mirror while the shared signal remains active.
+      if (signal.aborted) throw error;
       lastError = error;
       const recordedUntil = endpointRetryUntil.get(endpoint) ?? 0;
       if (recordedUntil <= Date.now()) {
@@ -734,10 +740,17 @@ export async function GET() {
     });
   } else {
     try {
-      if (!pending) pending = readOsmWithDeadline().finally(() => { pending = null; });
-      cache = await pending;
-      persistLastGood(cache);
-      unavailableUntil = cache.retryUntil;
+      if (!pending) {
+        // Only the winning, deadline-bounded request may publish or persist a
+        // snapshot. All concurrent callers share this single disk write.
+        pending = readOsmWithDeadline().then((snapshot) => {
+          cache = snapshot;
+          persistLastGood(snapshot);
+          unavailableUntil = snapshot.retryUntil;
+          return snapshot;
+        }).finally(() => { pending = null; });
+      }
+      await pending;
     } catch (error) {
       if (error instanceof OverpassRateLimitError) {
         unavailableUntil = Date.now() + error.cooldownMs;
