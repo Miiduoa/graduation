@@ -139,4 +139,46 @@ describe('one-time campus login delivery ledger', () => {
     await f.store.consume(later, handle, now, browserFlow);
     await expect(f.store.claimDelivery(browserFlow, later, now + 60_000)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
   });
+
+  it('keeps two independent browser handoffs isolated through concurrent delivery', async () => {
+    const f = fixture();
+    const otherBrowser = 'g'.repeat(43);
+    const otherState = 'z'.repeat(43);
+    const otherHandle = 'ps_' + 'c'.repeat(43);
+    await Promise.all([
+      f.store.begin(browserFlow, state, now),
+      f.store.begin(otherBrowser, otherState, now),
+    ]);
+    await Promise.all([
+      f.store.create(state, handle, now + 60_000, browserFlow),
+      f.store.create(otherState, otherHandle, now + 60_000, otherBrowser),
+    ]);
+    await Promise.all([
+      f.store.consume(state, handle, now, browserFlow),
+      f.store.consume(otherState, otherHandle, now, otherBrowser),
+    ]);
+    await expect(f.store.claimDelivery(otherBrowser, state, now)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    await expect(f.store.claimDelivery(browserFlow, otherState, now)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    await Promise.all([
+      f.store.claimDelivery(browserFlow, state, now),
+      f.store.claimDelivery(otherBrowser, otherState, now),
+    ]);
+    await expect(f.store.claimDelivery(browserFlow, state, now)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    await expect(f.store.claimDelivery(otherBrowser, otherState, now)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  });
+
+  it('allows exactly one simultaneous delivery claim after consumption', async () => {
+    const f = fixture();
+    await f.store.begin(browserFlow, state, now);
+    await f.store.create(state, handle, now + 60_000, browserFlow);
+    await f.store.consume(state, handle, now, browserFlow);
+    const claims = await Promise.allSettled([
+      f.store.claimDelivery(browserFlow, state, now),
+      f.store.claimDelivery(browserFlow, state, now),
+    ]);
+    expect(claims.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(claims.filter(result => result.status === 'rejected')).toEqual([
+      expect.objectContaining({ reason: expect.objectContaining({ code: 'SESSION_CHANGED' }) }),
+    ]);
+  });
 });
