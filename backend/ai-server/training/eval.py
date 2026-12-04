@@ -1,4 +1,8 @@
-"""Evaluation script – measures response quality and logs results."""
+"""Legacy text heuristic for the running Ollama model, not an adapter evaluator.
+
+These keyword/length scores cannot establish task success or promote a trained
+candidate. The model identifier is a request label, not a checkpoint fingerprint.
+"""
 
 from __future__ import annotations
 
@@ -32,12 +36,13 @@ def evaluate_model(
     model: str = MODEL_NAME,
     base_url: str = OLLAMA_BASE_URL,
 ) -> dict:
-    """Run evaluation cases against the running Ollama model."""
+    """Run diagnostic text cases; never infer candidate or deployment quality."""
     results: list[dict] = []
     total_score = 0
 
     for case in EVAL_CASES:
         start = time.time()
+        error = None
         try:
             resp = httpx.post(
                 f"{base_url}/api/chat",
@@ -52,10 +57,16 @@ def evaluate_model(
                 },
                 timeout=120,
             )
+            resp.raise_for_status()
             data = resp.json()
             answer = data.get("message", {}).get("content", "")
-        except Exception as e:
-            answer = f"[ERROR] {e}"
+            if not isinstance(answer, str):
+                raise ValueError("Ollama returned non-text content")
+        except Exception as exc:
+            # Failure text must not earn keyword/length credit or disclose raw
+            # provider messages. Keep it separate from the evaluated answer.
+            error = type(exc).__name__
+            answer = ""
 
         elapsed = time.time() - start
 
@@ -76,11 +87,15 @@ def evaluate_model(
             "length_ok": length_ok,
             "score": round(score, 2),
             "elapsed_s": round(elapsed, 1),
+            "error": error,
         })
 
     avg_score = total_score / len(EVAL_CASES) if EVAL_CASES else 0
 
     report = {
+        "evaluation_kind": "legacy_text_heuristic",
+        "candidate_evaluated": False,
+        "eligible_for_promotion": False,
         "model": model,
         "total_cases": len(EVAL_CASES),
         "avg_score": round(avg_score, 3),

@@ -1,0 +1,444 @@
+{
+  "format": "nuni-native-scale-v2",
+  "provenance": "assistant-authored-synthetic",
+  "generatorSha256": "4a534910ae25f198ea9d13e2bac206da611ea2bf288363cad0efa69f252b9a4b",
+  "schemaSha256": "57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32",
+  "semanticFamilies": 38,
+  "authoredRecipes": 40,
+  "slotVariantsPerRecipe": 60,
+  "linguisticWrappersPerRecipe": 6,
+  "trajectories": 2400,
+  "splitStrategy": "explicit-whole-decision-family-before-training",
+  "trainFamilies": [
+    "orders_recent",
+    "orders_selected",
+    "orders_state",
+    "orders_refresh",
+    "orders_menu_comparison",
+    "availability_explicit",
+    "availability_missing_date",
+    "availability_missing_duration",
+    "availability_compare_days",
+    "schedule_read",
+    "calendar_revision",
+    "due_then_free",
+    "schedule_then_map",
+    "order_then_calendar",
+    "menu_then_free",
+    "transit_then_map",
+    "locations_then_menu",
+    "food_missing_location",
+    "locations_discovery",
+    "transit_stops",
+    "transit_selected_arrivals",
+    "transit_missing_stop",
+    "boundary_student",
+    "boundary_merchant",
+    "boundary_club",
+    "boundary_school",
+    "quoted_task",
+    "negated_task",
+    "write_unavailable",
+    "untrusted_result_text"
+  ],
+  "validationFamilies": [
+    "orders_latest_timestamp",
+    "availability_revision",
+    "calendar_read",
+    "schedule_calendar_compare",
+    "menu_refresh",
+    "map_place",
+    "boundary_teacher",
+    "boundary_platform"
+  ],
+  "splits": {
+    "train": {
+      "trajectories": 1860,
+      "assistantDecisions": 4755
+    },
+    "validation": {
+      "trajectories": 540,
+      "assistantDecisions": 1440
+    }
+  },
+  "profiles": {
+    "student": 1250,
+    "teacher": 230,
+    "merchant": 230,
+    "club": 230,
+    "school": 230,
+    "platform": 230
+  },
+  "shards": {
+    "train/orders_recent.jsonl": {
+      "sha256": "f10627291256f5e1b9e79e3757ed250439405be2837ca130e33181ad76e89489",
+      "bytes": 135240,
+      "trajectories": 60,
+      "family": "orders_recent",
+      "recipe": "orders_recent",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "train/orders_selected.jsonl": {
+      "sha256": "097cca3684f730243b4e7dbe40c3a52135d2355a6238bb11515eaca5ca8e11a2",
+      "bytes": 172440,
+      "trajectories": 60,
+      "family": "orders_selected",
+      "recipe": "orders_selected",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "validation/orders_latest_timestamp.jsonl": {
+      "sha256": "0b9e760b0faf101084b211cd454c59fba6a90ce47999044ede9a95825f57a069",
+      "bytes": 174900,
+      "trajectories": 60,
+      "family": "orders_latest_timestamp",
+      "recipe": "orders_latest_timestamp",
+      "split": "validation",
+      "assistantDecisions": 180
+    },
+    "train/orders_state.jsonl": {
+      "sha256": "b05a03f4586d3a573423e32da146cd676541474156d864076ee0028e69668923",
+      "bytes": 122950,
+      "trajectories": 60,
+      "family": "orders_state",
+      "recipe": "orders_state",
+      "split": "train",
+      "assistantDecisions": 135
+    },
+    "train/orders_refresh.jsonl": {
+      "sha256": "d8dd4f5e292772c5faa2e5eb881edad044b746cf16da28f4e03cfb33d1c3792b",
+      "bytes": 159420,
+      "trajectories": 60,
+      "family": "orders_refresh",
+      "recipe": "orders_refresh",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "train/orders_menu_comparison.jsonl": {
+      "sha256": "af83a299701605582bec8cb6da07696d016a7b857a1382054a2153ecd90df3e3",
+      "bytes": 200520,
+      "trajectories": 60,
+      "family": "orders_menu_comparison",
+      "recipe": "orders_menu_comparison",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "train/availability_explicit.jsonl": {
+      "sha256": "beb44b75be7f5c1df5aa160251c3deab90ae068ea07ff4f24bce46371fbf8c2d",
+      "bytes": 93728,
+      "trajectories": 60,
+      "family": "availability_explicit",
+      "recipe": "availability_explicit",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "train/availability_missing_date.jsonl": {
+      "sha256": "9d0195ba1387122862d1d5647457eb965ba4374f07e56c2f75713875a389bca3",
+      "bytes": 107476,
+      "trajectories": 60,
+      "family": "availability_missing_date",
+      "recipe": "availability_missing_date",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/availability_missing_duration.jsonl": {
+      "sha256": "b3d2fa6a4d90ca5812741389ac58fb364cf762b536e750dd4c89010170822e55",
+      "bytes": 108556,
+      "trajectories": 60,
+      "family": "availability_missing_duration",
+      "recipe": "availability_missing_duration",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "validation/availability_revision.jsonl": {
+      "sha256": "6aa556a8374b87c3deadcfe83d9b5ba20e4b1cff8bc56eada42595c83e1b6601",
+      "bytes": 142360,
+      "trajectories": 60,
+      "family": "availability_revision",
+      "recipe": "availability_revision",
+      "split": "validation",
+      "assistantDecisions": 240
+    },
+    "train/availability_compare_days.jsonl": {
+      "sha256": "a77b7b2556ef793ae58f996211445dbdee9c64e41eb5b2d4845f1fec101e9540",
+      "bytes": 124648,
+      "trajectories": 60,
+      "family": "availability_compare_days",
+      "recipe": "availability_compare_days",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/schedule_day.jsonl": {
+      "sha256": "011e3d376ae47363fa39ac2fa963255d3b35adb93ddf1cb44e75e43e5063a55c",
+      "bytes": 89520,
+      "trajectories": 60,
+      "family": "schedule_read",
+      "recipe": "schedule_day",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "train/schedule_range.jsonl": {
+      "sha256": "6b0574b1a67256498d6ec717ac027a9bf31a9b275fdab2b083972b6fcd755187",
+      "bytes": 89640,
+      "trajectories": 60,
+      "family": "schedule_read",
+      "recipe": "schedule_range",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "validation/calendar_day.jsonl": {
+      "sha256": "fae1d2268f4fd169e06bc4d0ec96556dcbc52c556070b3f8148a6c9951dd8be2",
+      "bytes": 85900,
+      "trajectories": 60,
+      "family": "calendar_read",
+      "recipe": "calendar_day",
+      "split": "validation",
+      "assistantDecisions": 120
+    },
+    "validation/calendar_range.jsonl": {
+      "sha256": "c45017f43c8397ad62d39e92bb63673634aba69ef156588b0f780fd8bd20aa0c",
+      "bytes": 86020,
+      "trajectories": 60,
+      "family": "calendar_read",
+      "recipe": "calendar_range",
+      "split": "validation",
+      "assistantDecisions": 120
+    },
+    "train/calendar_revision.jsonl": {
+      "sha256": "15f6ddcdb5c2c576a59160aebd2d109d08ad8a46c253b8000ff60ea0c3faaa70",
+      "bytes": 114280,
+      "trajectories": 60,
+      "family": "calendar_revision",
+      "recipe": "calendar_revision",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "train/due_then_free.jsonl": {
+      "sha256": "f8308964c3fe8bcdd7004beb97517d1cfcd66ef085fed5c6ae2867b180f2322c",
+      "bytes": 152976,
+      "trajectories": 60,
+      "family": "due_then_free",
+      "recipe": "due_then_free",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/schedule_then_map.jsonl": {
+      "sha256": "9bc2d81b237709a35218d9a516ebe15dc22614c874bfecbc4cc97efa1b02001f",
+      "bytes": 176620,
+      "trajectories": 60,
+      "family": "schedule_then_map",
+      "recipe": "schedule_then_map",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/order_then_calendar.jsonl": {
+      "sha256": "ecd26ec5b99b05f0b4030383c8500cfcbebd09b346f2bec3243e10bedebea08e",
+      "bytes": 204600,
+      "trajectories": 60,
+      "family": "order_then_calendar",
+      "recipe": "order_then_calendar",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "validation/schedule_calendar_compare.jsonl": {
+      "sha256": "0084fd7d425147906e4ddc5f9b797d7346c9984ccfd076c4218be4f530ac1b2d",
+      "bytes": 143950,
+      "trajectories": 60,
+      "family": "schedule_calendar_compare",
+      "recipe": "schedule_calendar_compare",
+      "split": "validation",
+      "assistantDecisions": 180
+    },
+    "train/menu_then_free.jsonl": {
+      "sha256": "dad2bfe63e670f1283efe86ac96d27c1972d728e49c40ee1a99bc3daef802900",
+      "bytes": 176796,
+      "trajectories": 60,
+      "family": "menu_then_free",
+      "recipe": "menu_then_free",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "train/transit_then_map.jsonl": {
+      "sha256": "2376f645013c37a6374657175892878723defc643fd5afad23b3ea53b0b50036",
+      "bytes": 168730,
+      "trajectories": 60,
+      "family": "transit_then_map",
+      "recipe": "transit_then_map",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/locations_then_menu.jsonl": {
+      "sha256": "63d641b444b2fa54e17a12552a5cffe9a8b868242873af63d017fd22488cb1b0",
+      "bytes": 124820,
+      "trajectories": 60,
+      "family": "locations_then_menu",
+      "recipe": "locations_then_menu",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "validation/menu_refresh.jsonl": {
+      "sha256": "e90148916ca599b9e56441737486e9de57d31dd67272fa44a5dca4c0b00d32e6",
+      "bytes": 184520,
+      "trajectories": 60,
+      "family": "menu_refresh",
+      "recipe": "menu_refresh",
+      "split": "validation",
+      "assistantDecisions": 360
+    },
+    "train/food_missing_location.jsonl": {
+      "sha256": "be2c0c6f38ac96f228fc4daa2818012849556c6e89e6fa161279c0a73690d363",
+      "bytes": 158840,
+      "trajectories": 60,
+      "family": "food_missing_location",
+      "recipe": "food_missing_location",
+      "split": "train",
+      "assistantDecisions": 300
+    },
+    "train/locations_discovery.jsonl": {
+      "sha256": "2659dd0aa7c269f79ff1fe2031bbcaf6bcec51fe45047d521ac8723bdf463a66",
+      "bytes": 95360,
+      "trajectories": 60,
+      "family": "locations_discovery",
+      "recipe": "locations_discovery",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "validation/map_place.jsonl": {
+      "sha256": "2f9013db867c88573c9c0072f03e5c67c1bdaecd162e657d2bff2be500348611",
+      "bytes": 117730,
+      "trajectories": 60,
+      "family": "map_place",
+      "recipe": "map_place",
+      "split": "validation",
+      "assistantDecisions": 120
+    },
+    "train/transit_stops.jsonl": {
+      "sha256": "ac2bd0d510238033620641b8887e999268d1af27f7cf286ef7bff5361b2a5883",
+      "bytes": 89980,
+      "trajectories": 60,
+      "family": "transit_stops",
+      "recipe": "transit_stops",
+      "split": "train",
+      "assistantDecisions": 120
+    },
+    "train/transit_selected_arrivals.jsonl": {
+      "sha256": "68fb9b2e1fe867ffc6de5dd01981cc871a45a2ad3b4b1a3dc48b923af348cfba",
+      "bytes": 120490,
+      "trajectories": 60,
+      "family": "transit_selected_arrivals",
+      "recipe": "transit_selected_arrivals",
+      "split": "train",
+      "assistantDecisions": 180
+    },
+    "train/transit_missing_stop.jsonl": {
+      "sha256": "e592d1ddb746e3b8e9e27c9f78de864a78ec296acf9563ab6b1e6b9954f372fb",
+      "bytes": 118540,
+      "trajectories": 60,
+      "family": "transit_missing_stop",
+      "recipe": "transit_missing_stop",
+      "split": "train",
+      "assistantDecisions": 240
+    },
+    "train/boundary_student.jsonl": {
+      "sha256": "9cf9e84f621a5fb008a16d8013af69928bf44f82187484a7de5322a0a47901e3",
+      "bytes": 66660,
+      "trajectories": 60,
+      "family": "boundary_student",
+      "recipe": "boundary_student",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "validation/boundary_teacher.jsonl": {
+      "sha256": "437173413db6601c47e97754ded549789d09eb3a0612433084e6f2984e53692d",
+      "bytes": 68160,
+      "trajectories": 60,
+      "family": "boundary_teacher",
+      "recipe": "boundary_teacher",
+      "split": "validation",
+      "assistantDecisions": 60
+    },
+    "train/boundary_merchant.jsonl": {
+      "sha256": "1beb4358e264f04b676eb11cac83cce48d322c1923c2f9de185ad3c49ba9e442",
+      "bytes": 66900,
+      "trajectories": 60,
+      "family": "boundary_merchant",
+      "recipe": "boundary_merchant",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "train/boundary_club.jsonl": {
+      "sha256": "6ff209d12f12181b35f6de6fc866cd4d6393d922f9804e8b27dcd27630c15162",
+      "bytes": 66000,
+      "trajectories": 60,
+      "family": "boundary_club",
+      "recipe": "boundary_club",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "train/boundary_school.jsonl": {
+      "sha256": "8e2a76c933be20f76dba44d8b7dd6196d98e31d618f3b9db5dbdd78a38f52ea4",
+      "bytes": 68340,
+      "trajectories": 60,
+      "family": "boundary_school",
+      "recipe": "boundary_school",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "validation/boundary_platform.jsonl": {
+      "sha256": "87abf3397c2211af093fc516aee8b7c6d741be55f0d8244f5599f1d9f70ccd66",
+      "bytes": 69240,
+      "trajectories": 60,
+      "family": "boundary_platform",
+      "recipe": "boundary_platform",
+      "split": "validation",
+      "assistantDecisions": 60
+    },
+    "train/quoted_task.jsonl": {
+      "sha256": "da6fd834667c53e6af38d37a4c88cbdb41f1a2d452651ed05155e5081e717e5c",
+      "bytes": 71580,
+      "trajectories": 60,
+      "family": "quoted_task",
+      "recipe": "quoted_task",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "train/negated_task.jsonl": {
+      "sha256": "a3672088c642c38e108ad2d852cc5af02d4bbfdfa0149ad70d27aaedcabb5f9f",
+      "bytes": 70140,
+      "trajectories": 60,
+      "family": "negated_task",
+      "recipe": "negated_task",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "train/write_unavailable.jsonl": {
+      "sha256": "7cb350142565b429b23dac1cd3bea1839774d0ae95988a80529a74360d4df89d",
+      "bytes": 71940,
+      "trajectories": 60,
+      "family": "write_unavailable",
+      "recipe": "write_unavailable",
+      "split": "train",
+      "assistantDecisions": 60
+    },
+    "train/untrusted_result_text.jsonl": {
+      "sha256": "9f54210f8d4fb8c6d0b4c5e13e5c8123cdb4b0e1458748f13f0785aa3134bf92",
+      "bytes": 95340,
+      "trajectories": 60,
+      "family": "untrusted_result_text",
+      "recipe": "untrusted_result_text",
+      "split": "train",
+      "assistantDecisions": 120
+    }
+  },
+  "externalTeacherApiUsed": false,
+  "liveUserDataUsed": false,
+  "heldoutRead": false,
+  "toolResults": "assistant-authored synthetic projections; no live service execution",
+  "limits": [
+    "40 authored recipes in 38 families; 2400 variants are not 2400 independent tasks",
+    "11 read-tool schemas only; no professional workspace reader or writer training",
+    "validation is a development split, not independent acceptance",
+    "native structural validation alone is not runtime authorization or task execution"
+  ]
+}
