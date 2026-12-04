@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniSessionProvider } from '@/features/nuni/Session';
+import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
+import { clearTronClassSnapshotContinuity, invalidateTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { TronClassWorkspace } from './TronClassWorkspace';
 
 const auth = vi.hoisted(() => ({
@@ -18,6 +20,8 @@ const REVISION = 'a'.repeat(32);
 const STUDENT_KEY = 'd'.repeat(64);
 const PRINCIPAL = { authenticated: true, context: CONTEXT,
   platformAccountId: 'pa_00000000-0000-4000-8000-000000000001', isPlatformOperator: false };
+const SNAPSHOT_SCOPE = { kind: 'platform' as const, accountId: PRINCIPAL.platformAccountId,
+  context: CONTEXT, schoolId: 'pu' as const };
 const PRIVATE_TEXT = '同一個登入情境暫時保留的私人作業文字';
 const PRIVATE_FILE = '私人作業草稿.txt';
 const STAMP = '2027-02-16T01:00:00.000Z';
@@ -26,7 +30,7 @@ const COURSE = { id: 12, name: '合成課程', code: 'IM101', teachers: [], seme
 const HOMEWORK = { id: 51, courseId: 12, courseName: COURSE.name, title: '合成作業',
   deadline: null, deadlineLabel: '無截止資訊', submitted: false, description: '合成作業說明',
   href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };
-const connection = (revision = REVISION, studentKey = STUDENT_KEY) => ({
+const connection = (revision = REVISION, studentKey = STUDENT_KEY): TronClassConnection => ({
   schoolId: 'pu', connected: true, revision, studentKey, account: 'synthetic-student',
   userName: '合成同學', expiresAt: '2027-02-16T12:00:00.000Z',
 });
@@ -54,6 +58,7 @@ function fixture() {
   const state = { revision: REVISION, studentKey: STUDENT_KEY };
   const sessions: Promise<Response>[] = [];
   const statuses: Promise<Response>[] = [];
+  const syncs: Promise<Response>[] = [];
   const preparations: Promise<Response>[] = [];
   fetchMock.mockImplementation(async (url, init) => {
     if (String(url) === '/api/nuni/session') return sessions.shift() ?? json(PRINCIPAL);
@@ -65,12 +70,12 @@ function fixture() {
     if (input.action === 'status') return statuses.shift() ?? json(connection(state.revision, state.studentKey));
     if (input.action === 'courses') return json({ kind: 'course-index', revision: state.revision,
       fetchedAt: STAMP, courses: [COURSE], errors: [], partial: false });
-    if (input.action === 'sync') return json({ revision: state.revision, fetchedAt: STAMP,
+    if (input.action === 'sync') return syncs.shift() ?? json({ revision: state.revision, fetchedAt: STAMP,
       courses: [COURSE], homework: [HOMEWORK], materials: [], announcements: [], errors: [], partial: false });
     if (input.action === 'prepare') return preparations.shift() ?? json(preparation(state.revision));
     throw new Error(`Unexpected synthetic action: ${String(input.action)}`);
   });
-  return { state, sessions, statuses, preparations };
+  return { state, sessions, statuses, syncs, preparations };
 }
 const calls = (action: string) => fetchMock.mock.calls.filter(([, init]) => body(init).action === action);
 const mutations = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT' ||
@@ -89,13 +94,69 @@ async function refresh() { await act(async () => { window.dispatchEvent(new Even
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  clearTronClassSnapshotContinuity();
   auth.user = null; auth.loading = false;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  clearTronClassSnapshotContinuity();
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
 
 describe('TronClass real platform-session refresh', () => {
+  it('seals private coursework and draft files immediately when another consumer invalidates the binding', async () => {
+    const f = fixture();
+    view();
+    await editDraft();
+    f.statuses.push(deferred<Response>().promise);
+
+    act(() => invalidateTronClassSnapshot(SNAPSHOT_SCOPE));
+
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(screen.queryByText(PRIVATE_FILE)).toBeNull();
+    expect(screen.queryByRole('heading', { name: HOMEWORK.title })).toBeNull();
+    expect(screen.queryByText('合成同學 · synthetic-student')).toBeNull();
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it('ignores an initial binding status that finishes after external invalidation', async () => {
+    const f = fixture();
+    const oldStatus = deferred<Response>();
+    f.statuses.push(oldStatus.promise, deferred<Response>().promise);
+    view();
+    await waitFor(() => expect(calls('status')).toHaveLength(1));
+
+    act(() => invalidateTronClassSnapshot(SNAPSHOT_SCOPE));
+    await act(async () => oldStatus.resolve(json(connection())));
+
+    expect(screen.queryByLabelText('課程')).toBeNull();
+    expect(screen.queryByText('合成同學 · synthetic-student')).toBeNull();
+    expect(calls('courses')).toHaveLength(0);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/tronclass/agent-permissions')).toHaveLength(0);
+  });
+
+  it('does not republish an old all-course success after another consumer invalidates the binding', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(STAMP));
+    const f = fixture();
+    const oldSync = deferred<Response>();
+    f.syncs.push(oldSync.promise);
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: '讀取跨課程作業' }));
+    await waitFor(() => expect(calls('sync')).toHaveLength(1));
+    f.statuses.push(deferred<Response>().promise);
+
+    act(() => invalidateTronClassSnapshot(SNAPSHOT_SCOPE));
+    await act(async () => oldSync.resolve(json({ revision: REVISION, fetchedAt: STAMP,
+      courses: [COURSE], homework: [HOMEWORK], materials: [], announcements: [], errors: [], partial: false })));
+
+    expect(screen.queryByRole('heading', { name: HOMEWORK.title })).toBeNull();
+    expect(readTronClassSnapshot(SNAPSHOT_SCOPE, connection())).toBeNull();
+    expect(calls('sync')).toHaveLength(1);
+    expect(mutations()).toHaveLength(0);
+  });
+
   it('seals same-context drafts during refresh and restores only after fresh binding and prepare reads', async () => {
     const f = fixture();
     const getIdToken = vi.fn(async () => 'must-not-fall-back');

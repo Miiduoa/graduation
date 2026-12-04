@@ -3,6 +3,8 @@ import functools
 import hashlib
 import http.server
 import json
+import os
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +20,9 @@ SCENARIOS = [
     {'name': 'mobile-dark', 'width': 390, 'height': 844, 'theme': 'dark'},
     {'name': 'compact-large-reduced', 'width': 320, 'height': 740, 'theme': 'dark',
      'text': '200', 'motion': 'reduce', 'system_motion': 'reduce'},
+    {'name': 'tronclass-mobile', 'width': 390, 'height': 844, 'theme': 'dark', 'tronclass': '1'},
+    {'name': 'tronclass-compact-large', 'width': 320, 'height': 740, 'theme': 'light',
+     'text': '200', 'tronclass': '1'},
 ]
 
 
@@ -327,6 +332,77 @@ async def inspect_layout(page, stage, report):
     for field in layout['fields']:
         assert field['width'] > 0 and field['left'] >= -1 and field['right'] <= layout['viewport'] + 1, (
             f'Field outside viewport at {stage}: {field}')
+    dates = await page.locator('button[aria-label]').evaluate_all('''buttons => buttons
+      .filter(button => /^\\d{4}-\\d{2}-\\d{2}$/.test(button.getAttribute('aria-label')) && button.getClientRects().length)
+      .map(button => {
+        const range = document.createRange(); range.selectNodeContents(button.firstElementChild);
+        const text = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+        const box = button.getBoundingClientRect();
+        return {date: button.getAttribute('aria-label'), width: box.width,
+          lines: new Set(text.map(rect => Math.round(rect.top))).size,
+          fits: text.every(rect => rect.left >= box.left - 1 && rect.right <= box.right + 1)};
+      })''')
+    report.setdefault('dateNumberLayouts', []).append({'stage': stage, 'dates': dates})
+    assert all(row['lines'] == 1 and row['fits'] for row in dates), (
+        f'Calendar date numbers wrap or clip at {stage}: {dates}')
+
+
+async def check_tronclass(page, report, capture):
+    due = page.get_by_test_id('calendar-due')
+    source = page.get_by_role('region', name='靜宜玩課雲期限', exact=True)
+    title = 'synthetic-calendar-one 的合成校方作業'
+    row = due.locator('li').filter(has=page.get_by_role('heading', name=title, exact=True))
+    empty = due.get_by_text(re.compile(r'這(?:段期間|天)沒有作業或測驗截止'))
+    await expect(source.get_by_role('button', name='讀取玩課雲期限', exact=True)).to_be_enabled()
+    await expect(source).to_contain_text('尚未讀取玩課雲期限')
+    await expect(empty).to_have_count(0)
+    assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 0
+    report['checks'].append('A real hook status check does not sync school data or claim there are no deadlines before explicit read')
+    await choose_date(page, '2028-01-18')
+    await source.get_by_role('button', name='讀取玩課雲期限', exact=True).click()
+    await expect(row).to_have_count(1)
+    await expect(row).to_contain_text('尚未繳交')
+    await expect(row).to_contain_text('靜宜玩課雲')
+    await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
+    await expect(source.locator('time')).to_have_attribute('datetime', '2028-01-01T04:00:00.000Z')
+    await expect(row.get_by_role('link', name=f'查看原作業：{title}', exact=True)).to_have_attribute(
+        'href', 'https://tronclass.pu.edu.tw/course/81/content#/activity/91')
+    report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state, source read time and canonical original-assignment URL')
+    await capture('school-deadline')
+
+    await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:01:00+08:00'))
+    await page.evaluate('window.__calendarQA.setTronClassPartial(true)')
+    await source.get_by_role('button', name='更新玩課雲期限', exact=True).click()
+    await expect(source).to_contain_text('玩課雲只讀到部分課程資料')
+    await expect(row).to_have_count(0)
+    await expect(empty).to_have_count(0)
+    report['checks'].append('A newer partial response retains an explicit incompleteness warning and never becomes a no-deadlines claim')
+    await capture('partial-school-read')
+    await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:02:00+08:00'))
+    await page.evaluate('window.__calendarQA.setTronClassPartial(false)')
+    await source.get_by_role('button', name='更新玩課雲期限', exact=True).click()
+    await expect(row).to_have_count(1)
+    await page.get_by_role('button', name='切換合成校園', exact=True).click()
+    await expect(source).to_have_count(0)
+    await expect(page.get_by_role('heading', name=title, exact=True)).to_have_count(0)
+    await page.get_by_role('button', name='切換合成校園', exact=True).click()
+    await choose_date(page, '2028-01-18')
+    await expect(row).to_have_count(1)
+    assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 3
+    report['checks'].append('Leaving the school hides private rows; returning restores the same verified cached snapshot without another school sync')
+    await page.get_by_role('button', name='切換合成帳號', exact=True).click()
+    await expect(source.get_by_role('button', name='讀取玩課雲期限', exact=True)).to_be_enabled()
+    await expect(page.get_by_role('heading', name=title, exact=True)).to_have_count(0)
+    await expect(empty).to_have_count(0)
+    assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 3
+    report['checks'].append('Switching platform accounts clears private deadlines and requires a new explicit read without crossing identity or binding scope')
+    await capture('school-account-isolation')
+    report['ledger'] = await page.evaluate('window.__calendarQA.snapshot()')
+    assert report['ledger']['requests'] == [], 'Unexpected transport boundary call'
+    assert report['blockedRequests'] == [], 'Unexpected external request'
+    assert report['pageErrors'] == [], report['pageErrors']
+    assert report['consoleErrors'] == [], report['consoleErrors']
+    report['success'] = True
 
 
 async def run_scenario(browser, server_url, config):
@@ -371,9 +447,12 @@ async def run_scenario(browser, server_url, config):
         return seen
 
     try:
-        query = urlencode({key: config[key] for key in ('theme', 'text', 'motion') if key in config})
+        query = urlencode({key: config[key] for key in ('theme', 'text', 'motion', 'tronclass') if key in config})
         await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:00:00+08:00'))
         await page.goto(server_url + '/?' + query)
+        if config.get('tronclass'):
+            await check_tronclass(page, report, capture)
+            return report
         await expect(page.get_by_role('button', name='新增行程', exact=True)).to_be_enabled()
         await set_month(page, '2027-12')
         previous_grid = page.get_by_role('region', name='2027-12 月格，週日起始')
@@ -652,10 +731,12 @@ async def main():
     reports = []
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch()
+            browser = await playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE_PATH'))
+            browser_version = browser.version
             try:
                 for config in SCENARIOS:
                     reports.append(await run_scenario(browser, f'http://127.0.0.1:{server.server_port}', config))
+                verify_source_hashes()
             finally:
                 await browser.close()
     finally:
@@ -663,6 +744,7 @@ async def main():
         summary = {
             **provenance,
             'synthetic': True,
+            'browserVersion': locals().get('browser_version'),
             'scenariosCompleted': len(reports),
             'expectedScenarios': len(SCENARIOS),
             'checksPassed': sum(len(report['checks']) for report in reports),

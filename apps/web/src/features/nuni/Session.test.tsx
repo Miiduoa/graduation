@@ -4,11 +4,28 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
 import { browserRequest, NuniSessionProvider, useNuniSession } from './Session';
+import {
+  clearTronClassSnapshotContinuity,
+  publishTronClassSnapshot,
+  readTronClassSnapshot,
+} from '@/lib/tronClassSnapshotContinuity';
+import type { TronClassConnection } from '@/lib/tronClassIntegrationTypes';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
 const accountB = 'pa_22222222-2222-4222-8222-222222222222';
 const contextA = 'a'.repeat(43);
 const contextB = 'b'.repeat(43);
+const snapshotScope = { kind: 'platform' as const, accountId: accountA, context: contextA, schoolId: 'pu' as const };
+const schoolConnection: TronClassConnection = {
+  schoolId: 'pu', connected: true, revision: 'a'.repeat(32),
+  account: 'student-a', userName: '同學', expiresAt: null,
+};
+function rememberSchoolWork() {
+  expect(publishTronClassSnapshot(snapshotScope, schoolConnection.revision!, {
+    revision: schoolConnection.revision!, fetchedAt: new Date().toISOString(),
+    courses: [], homework: [], announcements: [], materials: [], errors: [], partial: false,
+  }, 'all')).toBe(true);
+}
 const signed = (account = accountA, context = contextA) => ({
   authenticated: true,
   platformAccountId: account,
@@ -32,8 +49,12 @@ function View() {
     </>
   );
 }
-beforeEach(() => vi.stubGlobal('fetch', fetcher.mockReset()));
+beforeEach(() => {
+  clearTronClassSnapshotContinuity();
+  vi.stubGlobal('fetch', fetcher.mockReset());
+});
 afterEach(() => {
+  clearTronClassSnapshotContinuity();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -155,6 +176,7 @@ it('discards a delayed session read after logout has started', async () => {
     </NuniSessionProvider>,
   );
   await screen.findByText(accountA);
+  rememberSchoolWork();
   fetcher.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -166,6 +188,7 @@ it('discards a delayed session read after logout has started', async () => {
     .mockResolvedValueOnce(response(signed()))
     .mockResolvedValueOnce(response({ authenticated: false }));
   fireEvent.click(screen.getByText('logout'));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
   await waitFor(() => expect(screen.getByText('settled')).toBeTruthy());
   await act(async () => {
     finishRead(response(signed()));
@@ -270,4 +293,64 @@ it('hydrates against the server loading markup after a restored session', async 
     await act(async () => root?.unmount());
     container.remove();
   }
+});
+
+it('keeps school snapshots through initial restoration, same-session checks and a temporary network failure', async () => {
+  rememberSchoolWork();
+  fetcher.mockResolvedValueOnce(response(signed()));
+  render(<NuniSessionProvider><View /></NuniSessionProvider>);
+  await screen.findByText(accountA);
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  let finishRead!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  fireEvent.click(screen.getByText('refresh'));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  await act(async () => finishRead(response(signed())));
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  fetcher.mockRejectedValueOnce(new TypeError('offline'));
+  fireEvent.click(screen.getByText('refresh'));
+  await screen.findByText('無法確認登入狀態，請重新連線後再試。');
+  expect(screen.queryByText(accountA)).toBeNull();
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+  fetcher.mockResolvedValueOnce(response(signed()));
+  fireEvent.click(screen.getByText('refresh'));
+  await screen.findByText(accountA);
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).not.toBeNull();
+});
+
+it.each([
+  { account: accountB, context: contextA },
+  { account: accountA, context: contextB },
+])('forgets school snapshots after a verified identity or context change: %j', async next => {
+  fetcher.mockResolvedValueOnce(response(signed()));
+  render(<NuniSessionProvider><View /></NuniSessionProvider>);
+  await screen.findByText(accountA);
+  rememberSchoolWork();
+  fetcher.mockResolvedValueOnce(response(signed(next.account, next.context)));
+  fireEvent.click(screen.getByText('refresh'));
+  await waitFor(() => expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull());
+});
+
+it.each([
+  { status: 200, body: { authenticated: false } },
+  { status: 200, body: { ...signed(), pendingLogout: true } },
+  { status: 401, body: { error: 'SIGN_IN_REQUIRED' } },
+  { status: 403, body: { error: 'SESSION_REVOKED' } },
+])('forgets school snapshots when the session is rejected or revoked: %j', async next => {
+  fetcher.mockResolvedValueOnce(response(signed()));
+  render(<NuniSessionProvider><View /></NuniSessionProvider>);
+  await screen.findByText(accountA);
+  rememberSchoolWork();
+  fetcher.mockResolvedValueOnce(response(next.body, next.status));
+  fireEvent.click(screen.getByText('refresh'));
+  await waitFor(() => expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull());
+});
+
+it('forgets private school snapshots when the platform auth provider is removed', async () => {
+  fetcher.mockResolvedValueOnce(response(signed()));
+  const view = render(<NuniSessionProvider><View /></NuniSessionProvider>);
+  await screen.findByText(accountA);
+  rememberSchoolWork();
+  view.unmount();
+  expect(readTronClassSnapshot(snapshotScope, schoolConnection)).toBeNull();
 });

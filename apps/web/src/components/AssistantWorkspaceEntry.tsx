@@ -38,6 +38,13 @@ export function AssistantWorkspaceEntry({
   const nuni = useNuniSession();
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
+  const placeholder = !personal
+    ? '例如：圖書館在哪裡？'
+    : workflow.id === 'teacher'
+      ? TEACHING_REVIEW_PLAN_PROMPT
+      : workflow.id === 'student'
+        ? '例如：這週有哪些作業？'
+        : workflow.placeholder;
   const suggestions = personal
     ? workflow.suggestions.slice(0, 3)
     : ['找圖書館', '查公車', '找校園活動'];
@@ -52,9 +59,16 @@ export function AssistantWorkspaceEntry({
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
-        <h2 id={`${id}-title`}>問 nuni</h2>
+        <h2 id={`${id}-title`}>今天想完成什麼？</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
+      <p className={styles.starterDescription}>
+        {personal
+          ? workflow.id === 'student'
+            ? '查課表與待辦，或安排接下來的時間。'
+            : workflow.purpose
+          : '查地點、公車或活動，也可以先寫下問題。'}
+      </p>
       <form
         className={styles.starterComposer}
         aria-label="開始校園任務"
@@ -69,19 +83,12 @@ export function AssistantWorkspaceEntry({
         <textarea
           ref={field}
           id={`${id}-draft`}
-          rows={1}
+          rows={2}
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
-          placeholder={
-            personal
-              ? workflow.id === 'teacher'
-                ? TEACHING_REVIEW_PLAN_PROMPT
-                : workflow.id === 'student'
-                  ? '這週有哪些作業？'
-                  : workflow.placeholder
-              : '圖書館在哪裡？'
-          }
+          placeholder={placeholder}
+          aria-describedby={`${id}-hint`}
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -96,27 +103,26 @@ export function AssistantWorkspaceEntry({
             open();
           }}
         />
-        <button
-          className={styles.openTask}
-          type="submit"
-          disabled={workspace.paused}
-          data-assistant-workspace-trigger="true"
-          aria-controls="campus-assistant-workspace"
-          aria-expanded={workspace.open}
-        >
-          {workspace.hasStarted ? '接續任務' : '開啟任務'}
-          <CampusIcon name="arrow" size={17} />
-        </button>
+        <div className={styles.composerFooter}>
+          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
+            {workspace.paused
+              ? '正在確認登入與校園…'
+              : workspace.hasStarted
+                ? '接續這個分頁的對話與草稿，確認後再送出'
+                : '先帶入助理，確認內容後再送出'}
+          </span>
+          <button
+            type="submit"
+            disabled={workspace.paused}
+            data-assistant-workspace-trigger="true"
+            aria-controls="campus-assistant-workspace"
+            aria-expanded={workspace.open}
+          >
+            {workspace.hasStarted ? '接續任務' : '開啟任務'}
+            <CampusIcon name="arrow" size={17} />
+          </button>
+        </div>
       </form>
-      {workspace.paused ? (
-        <p className={styles.draftHint} role="status">正在確認登入與校園…</p>
-      ) : workspace.hasStarted || workspace.draft ? (
-        <p className={styles.draftHint}>
-          {workspace.hasStarted ? '可接續這個分頁的對話' : '開啟後可編輯，再送出問題。'}
-        </p>
-      ) : personal && workflow.id !== 'student' ? (
-        <p className={styles.draftHint}>{workflow.purpose}</p>
-      ) : null}
       {!workspace.paused && !workspace.draft && (
         <div className={styles.suggestions} role="group" aria-label="可以從這些事情開始">
           {suggestions.map((text) => (

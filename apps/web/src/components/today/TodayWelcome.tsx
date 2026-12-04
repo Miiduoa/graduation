@@ -54,7 +54,12 @@ export function TodayWelcome({
 
   return (
     <section className={styles.welcome} aria-labelledby="today-welcome-title">
-      <div className={[styles.intro, !hasTimetable && styles.setup].filter(Boolean).join(' ')}>
+      <div
+        className={[styles.intro, !hasTimetable && !needsSchool && styles.setup]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <p className={styles.eyebrow}>{hasTimetable ? '接著安排這一週' : '從自己的課表開始'}</p>
         <h2 id="today-welcome-title">{title}</h2>
         {showPicker ? (
           <SchoolSelector variant="timetable" onChoose={onSchoolChoose} />
@@ -91,21 +96,28 @@ export function TodayWelcome({
             {needsSchool ? '先看生活服務' : hasTimetable ? '更新匯入紀錄' : '手動建立課表'}
           </Link>
         </div>
-        {unsigned ? (
-          <p className={styles.signIn}>
-            <Link href={loginHref(campusServiceHref('/', campusSearch))}>登入查看作業與通知</Link>
-          </p>
-        ) : needsCourse ? (
-          <div className={styles.courseEntry}>
-            <p>加入 nuni 課程後，可在首頁與行事曆查看作業期限。</p>
-            <div className={styles.courseActions}>
-              <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
-              <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
-            </div>
-          </div>
-        ) : null}
       </div>
       <TodayServiceShortcuts campusSearch={campusSearch} />
+      {unsigned ? (
+        <div className={styles.accountStep}>
+          <div className={styles.accountCopy}>
+            <CampusIcon name="course" size={20} />
+            <p>課表與公開資訊可以先用；登入後再查看自己的作業與通知。</p>
+          </div>
+          <Link href={loginHref(campusServiceHref('/', campusSearch))}>登入查看作業與通知</Link>
+        </div>
+      ) : needsCourse ? (
+        <div className={styles.accountStep}>
+          <div className={styles.accountCopy}>
+            <CampusIcon name="course" size={20} />
+            <p>加入 nuni 課程後，作業期限也會出現在首頁與行事曆。</p>
+          </div>
+          <div className={styles.courseActions}>
+            <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
+            <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -126,6 +138,7 @@ export function TodayServiceShortcuts({
     >
       <div className={styles.shortcutHeading}>
         <Heading>校園服務</Heading>
+        {!standalone && <p>先查公開資訊，也能開始使用。</p>}
       </div>
       <Form
         key={campusSearch}

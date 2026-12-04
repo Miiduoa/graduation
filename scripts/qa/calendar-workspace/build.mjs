@@ -80,7 +80,7 @@ await writeFile(
       synthetic: true,
       replacedImportBoundaries: [...replaced].sort(),
       scope:
-        'Actual PersonalCalendar, MonthCalendar, personalImports, usePersonalImports and CSS; synthetic session/school/LMS/router boundaries, isolated local storage and no external writes. Minimal fixture shell.',
+        'Actual PersonalCalendar, MonthCalendar, personalImports, usePersonalImports, useTronClassCoursework, TronClass client/decoder/cache and CSS; synthetic session/school/LMS/router and transport responses, isolated local storage and no external writes. Minimal fixture shell.',
       files,
     },
     null,

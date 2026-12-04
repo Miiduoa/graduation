@@ -352,3 +352,60 @@ it('composition keeps Enter and Escape with the input method and does not submit
   fireEvent.submit(form);
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '搜尋結果', level: 2 }));
 });
+
+it('a search in the wrong category can expand without discarding the query, visitor filter or campus', () => {
+  location('/life?school=PU&schoolId=pu&campus=pu&group=travel&access=public&q=借書#services');
+  render(<ServiceDirectory journey="life" />);
+  expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '圖書館' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: '搜尋所有分類' }));
+
+  const url = new URL(window.location.href);
+  expect(url.searchParams.get('q')).toBe('借書');
+  expect(url.searchParams.has('group')).toBe(false);
+  expect(url.searchParams.get('access')).toBe('public');
+  expect(url.searchParams.get('school')).toBe('PU');
+  expect(url.searchParams.get('schoolId')).toBe('pu');
+  expect(url.searchParams.get('campus')).toBe('pu');
+  expect(url.hash).toBe('#services');
+  expect(screen.getByRole('link', { name: '圖書館' }).getAttribute('href')).toBe(
+    '/library?school=PU&schoolId=pu&campus=pu',
+  );
+  expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+});
+
+it('empty-query recovery clears only the search term and keeps account-required services filtered out', () => {
+  location('/life?campus=pu&access=public&q=沒有這個服務xyz');
+  render(<ServiceDirectory journey="life" />);
+
+  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
+
+  const url = new URL(window.location.href);
+  expect(url.searchParams.has('q')).toBe(false);
+  expect(url.searchParams.get('access')).toBe('public');
+  expect(url.searchParams.get('campus')).toBe('pu');
+  expect(
+    (screen.getByRole('checkbox', { name: '只看免登入服務' }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(screen.queryByRole('link', { name: '點餐與取餐' })).toBeNull();
+  expect(screen.getByRole('link', { name: '餐廳' })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+});
+
+it('category result counts reflect the current query while keeping each category keyboard accessible', () => {
+  render(<ServiceDirectory journey="life" />);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '借書' } });
+
+  const travel = screen.getByRole('button', { name: '出門與交通' });
+  const resources = screen.getByRole('button', { name: '校園資源' });
+  expect(travel.textContent).toBe('出門與交通0');
+  expect(resources.textContent).toBe('校園資源1');
+  expect(screen.getByRole('button', { name: '全部' }).textContent).toBe('全部1');
+  travel.focus();
+  expect(document.activeElement).toBe(travel);
+  fireEvent.click(travel);
+  expect(resources.textContent).toBe('校園資源1');
+  fireEvent.click(resources);
+  expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
+});

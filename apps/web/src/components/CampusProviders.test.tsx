@@ -9,13 +9,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CampusProviders } from './CampusProviders';
 import { SchoolSelector } from './SchoolSelector';
 import { schoolPreferenceKey, useSelectedSchool } from './SelectedSchoolProvider';
-const navigation = vi.hoisted(() => ({ search: '' }));
+import { useNuniSession } from '@/features/nuni/Session';
+import { useClientHydrated } from '@/lib/useClientHydrated';
+const navigation = vi.hoisted(() => ({ pathname: '/', search: '' }));
 const user = vi.hoisted(() => ({ uid: 'alice' as string | null }));
 vi.mock('./AuthGuard', () => ({
   useAuth: () => ({ user: user.uid ? { uid: user.uid } : null, loading: false }),
 }));
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
+  usePathname: () => navigation.pathname,
   useSearchParams: () => new URLSearchParams(navigation.search),
   useRouter: () => ({ replace: vi.fn() }),
 }));
@@ -25,6 +27,7 @@ const response = (value: unknown, status = 200) =>
 beforeEach(() => {
   profileRead.mockReset().mockResolvedValue({ get: () => undefined });
   user.uid = 'alice';
+  navigation.pathname = '/';
   navigation.search = '';
   localStorage.clear();
   vi.stubGlobal('fetch', fetcher.mockReset());
@@ -42,6 +45,34 @@ function View() {
     </>
   );
 }
+
+it('keeps a resolved session and campus when route content remounts inside the shared providers', async () => {
+  navigation.search = '?campus=pu';
+  fetcher.mockImplementation((url: string) => Promise.resolve(response(
+    url === '/api/schools'
+      ? { schools: [{ id: 'pu', name: '靜宜大學', status: 'open' }] }
+      : { authenticated: false },
+  )));
+  const snapshots: Array<{ school: string | null; loading: boolean; hydrated: boolean }> = [];
+  function RouteContent() {
+    const school = useSelectedSchool();
+    const session = useNuniSession();
+    const hydrated = useClientHydrated();
+    const loading = school.loading || school.catalogStatus !== 'ready' || session.loading;
+    snapshots.push({ school: school.selectedSchoolId, loading, hydrated });
+    return <output data-testid="navigation-context">{loading ? 'checking' : school.selectedSchoolId}</output>;
+  }
+  const { rerender } = render(<CampusProviders><RouteContent key="today" /></CampusProviders>);
+  await waitFor(() => expect(screen.getByTestId('navigation-context').textContent).toBe('pu'));
+  snapshots.length = 0;
+
+  navigation.pathname = '/library';
+  rerender(<CampusProviders><RouteContent key="library" /></CampusProviders>);
+  expect(snapshots.length).toBeGreaterThan(0);
+  expect(snapshots.every((snapshot) => snapshot.school === 'pu' && !snapshot.loading && snapshot.hydrated)).toBe(true);
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/nuni/session')).toHaveLength(1);
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/schools')).toHaveLength(1);
+});
 it('keeps existing page content and unsaved edits when the directory cannot load or is retried', async () => {
   fetcher.mockImplementation((url: string) =>
     url === '/api/nuni/session'
@@ -164,10 +195,10 @@ it('uses bundled ambiguous codes only as search hints until a campus is chosen',
     </CampusProviders>,
   );
   const field = await screen.findByRole('searchbox');
-  expect(screen.getByRole('combobox', { name: '瀏覽校園' })).toHaveProperty('value', '');
+  expect(screen.getByRole('combobox', { name: '瀏覽校園' })).toHaveProperty('value', '__unavailable');
   fireEvent.change(field, { target: { value: 'TCU' } });
   expect(screen.getByRole('button', { name: /校園甲.*TCU/ })).toBeTruthy();
-  expect(screen.getByText('目前瀏覽：不限校園')).toBeTruthy();
+  expect(screen.getByText('目前瀏覽：重新選擇校園')).toBeTruthy();
 });
 
 it('uses real directory state and does not transfer an account school choice to another account', async () => {
