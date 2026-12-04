@@ -1,0 +1,33 @@
+{
+  "sourceCommit": "aca59aace6c41e97bffc3f590f1245281a9ff950",
+  "sourceTree": "1da1b6b9f687e1e4b5022f88d255c9537cb6cc34",
+  "testSuites": [
+    {
+      "suite": "test_package_torch.py",
+      "passed": 16
+    },
+    {
+      "suite": "test_evaluate_torch.py",
+      "passed": 12
+    },
+    {
+      "suite": "test_torch_distill.py",
+      "passed": 18,
+      "environment": "exact frozen Torch 2.15.0+cpu; includes target-only projection loss/gradient equivalence"
+    },
+    {
+      "suite": "test_download_base.py",
+      "passed": 5
+    },
+    {
+      "suite": "test_reserved48_recovery.py",
+      "passed": 5
+    }
+  ],
+  "uniquePassed": 56,
+  "skippedInReportedTotal": 0,
+  "scope": "Local regression tests; not live agent task completion, not remote CI or device acceptance",
+  "frozenTrainerChanged": false,
+  "sourceDiffCheck": "passed",
+  "modelUsedForTests": "opaque fixtures except tiny synthetic tensors; no pretrained model fitting in tests"
+}

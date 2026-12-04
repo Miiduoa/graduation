@@ -1,0 +1,165 @@
+{
+  "format": "nuni-exact-head-ci-observation-v1",
+  "observedAt": "2026-12-04T13:51:34.378Z",
+  "head": "aca59aace6c41e97bffc3f590f1245281a9ff950",
+  "base": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "draft": true,
+  "mergeableState": "blocked",
+  "designatedAppApprovalObserved": false,
+  "reviewSubmissions": 0,
+  "checks": [
+    {
+      "name": "CodeQL",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/runs/145086013159"
+    },
+    {
+      "name": "Build Web",
+      "status": "queued",
+      "conclusion": null,
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145085105821"
+    },
+    {
+      "name": "MLX tensor / LoRA training and fuse on Apple Silicon",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802926/job/145084629137"
+    },
+    {
+      "name": "Notify Results",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802955/job/145084233541"
+    },
+    {
+      "name": "Maestro E2E Tests",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802955/job/145084233294"
+    },
+    {
+      "name": "Maestro PR result",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802955/job/145084231225"
+    },
+    {
+      "name": "Spatial explorer browser checks",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802993/job/145080589569"
+    },
+    {
+      "name": "Spatial browser PR result",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802993/job/145080588121"
+    },
+    {
+      "name": "Mobile Agent Checks",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803015/job/145080526256"
+    },
+    {
+      "name": "Mobile agent PR result",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803015/job/145080524716"
+    },
+    {
+      "name": "EAS Update (Preview)",
+      "status": "completed",
+      "conclusion": "skipped",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803120/job/145078135673"
+    },
+    {
+      "name": "Lint & Type Check",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133945"
+    },
+    {
+      "name": "Firestore Rules Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133831"
+    },
+    {
+      "name": "Mobile Tests",
+      "status": "in_progress",
+      "conclusion": null,
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133817"
+    },
+    {
+      "name": "Assistant Integration Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133765"
+    },
+    {
+      "name": "Security Gates",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133746"
+    },
+    {
+      "name": "Web Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133561"
+    },
+    {
+      "name": "Functions Tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803113/job/145078133314"
+    },
+    {
+      "name": "Classify mobile PR paths",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803015/job/145078133126"
+    },
+    {
+      "name": "Cloud lock pip-audit + boundary tests",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803013/job/145078132537"
+    },
+    {
+      "name": "Classify maestro PR paths",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802955/job/145078132406"
+    },
+    {
+      "name": "Analyze (javascript-typescript)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803065/job/145078132366"
+    },
+    {
+      "name": "policy-and-postgres",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343803176/job/145078132314"
+    },
+    {
+      "name": "Classify spatial PR paths",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Miiduoa/graduation/actions/runs/47343802993/job/145078132207"
+    }
+  ],
+  "mlxRetry": {
+    "runId": 47343802926,
+    "attempt": 2,
+    "status": "completed",
+    "conclusion": "success",
+    "firstAttempt": "checkout github.com:443 timed out three times; no MLX tensor/training/fuse test executed",
+    "rerunsRequestedByThisRound": 1
+  },
+  "scope": "Snapshot for the code commit only. Later report commits require their own current-head checks. Skipped jobs are not passed acceptance."
+}

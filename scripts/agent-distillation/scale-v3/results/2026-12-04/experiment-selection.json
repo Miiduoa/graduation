@@ -1,0 +1,42 @@
+{
+  "format": "nuni-scale-v3-final-selection-record-v1",
+  "frozenBeforeRegressionAt": "2026-12-04T13:55:55.909855+00:00",
+  "contractFingerprint": "e2254de375159145f568bc8a72da4e3bca61e63d817f3d890b4403312e125bb9",
+  "allowedCalibrationSteps": [
+    100,
+    200,
+    300
+  ],
+  "calibrationRows": 32,
+  "criterion": "minimum token-weighted assistant NLL; earliest step wins exact ties",
+  "calibrationPoints": [
+    {
+      "step": 100,
+      "validationNll": 1.2549189908858962,
+      "checkpointManifestSha256": "29e7ee8bd32804cec2266786f0190d784b362fbd3cb3ee280593e9bcb899d644"
+    },
+    {
+      "step": 200,
+      "validationNll": 1.217511250923985,
+      "checkpointManifestSha256": "43279bc38c7d012a3ad7105c44b864a24ea76a83681cd69607dfe0d88d6274b9"
+    },
+    {
+      "step": 300,
+      "validationNll": 1.192126762362647,
+      "checkpointManifestSha256": "f451039168659bf747479f86fa0765ab8d97139a7496e70c435d02bf1832d95a"
+    }
+  ],
+  "selectedStep": 300,
+  "selectedValidationNll": 1.192126762362647,
+  "candidateManifestSha256": "e18459bd2afdb30f582b8e99c40b54538d6178ad2991785d9200118e0279fc1c",
+  "candidateFingerprint": "d5d0cc375d3097a6e84a7b0b3b365c0409932d0960295ca51dbdb564964ee986",
+  "newRetainedUpdatesThisRound": 200,
+  "latestDurableStep": 300,
+  "uniqueTrainRowsSeen": 300,
+  "trainFamiliesSeen": 30,
+  "inputTokensSeen": 167553,
+  "targetTokensSeen": 10153,
+  "selectionUsesHeldout": false,
+  "independentAcceptanceComplete": false,
+  "productionActivated": false
+}

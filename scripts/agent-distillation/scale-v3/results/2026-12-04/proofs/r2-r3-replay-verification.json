@@ -1,0 +1,20 @@
+{
+  "recordedAt": "2026-12-04T13:47:01.598528+00:00",
+  "format": "nuni-execution-replay-verification-v1",
+  "failedReportSha256": "e9f16618643f0981c31f85038f9a29b88bbf0f3e80e8d3fd76f72e22db34467b",
+  "successfulReportSha256": "1094878ec81545c147e2810791d821cbca70748728656057fa7c045db053bb6d",
+  "firstStep": 101,
+  "lastStep": 190,
+  "comparedUpdates": 90,
+  "comparedFields": [
+    "step",
+    "train_row",
+    "loss",
+    "gradient_norm",
+    "input_tokens",
+    "target_tokens"
+  ],
+  "allExactlyEqual": true,
+  "executionTimesExcluded": true,
+  "claim": "Observed numerical replay equivalence for recorded steps only; not proof of the exit137 cause or unrecorded steps."
+}

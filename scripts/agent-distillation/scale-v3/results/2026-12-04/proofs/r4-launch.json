@@ -1,0 +1,16 @@
+{
+  "recordedAt": "2026-12-04T13:41:28.432390+00:00",
+  "attempt": "scale-v3-r4",
+  "resumeRun": "scale-v3-r3",
+  "resumeStep": 200,
+  "additionalStepBudget": 100,
+  "terminalStep": 300,
+  "maxSeconds": 1200,
+  "allocatorEnvironment": {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072"
+  },
+  "frozenContract": "e2254de375159145f568bc8a72da4e3bca61e63d817f3d890b4403312e125bb9",
+  "originalReservedEvaluationManifestStillMissing": true,
+  "productionActivated": false
+}

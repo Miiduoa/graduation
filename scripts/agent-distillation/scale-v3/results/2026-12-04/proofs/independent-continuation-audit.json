@@ -1,0 +1,276 @@
+{
+  "approvedCalibrationSelection": {
+    "allowedSteps": [
+      100,
+      200,
+      300
+    ],
+    "calibrationRows": 32,
+    "candidateFingerprint": "d5d0cc375d3097a6e84a7b0b3b365c0409932d0960295ca51dbdb564964ee986",
+    "candidateManifestSha256": "e18459bd2afdb30f582b8e99c40b54538d6178ad2991785d9200118e0279fc1c",
+    "criterion": "minimum token-weighted assistant NLL; earliest step wins exact ties",
+    "points": [
+      {
+        "checkpointManifestSha256": "29e7ee8bd32804cec2266786f0190d784b362fbd3cb3ee280593e9bcb899d644",
+        "step": 100,
+        "validationNll": 1.2549189908858962
+      },
+      {
+        "checkpointManifestSha256": "43279bc38c7d012a3ad7105c44b864a24ea76a83681cd69607dfe0d88d6274b9",
+        "step": 200,
+        "validationNll": 1.217511250923985
+      },
+      {
+        "checkpointManifestSha256": "f451039168659bf747479f86fa0765ab8d97139a7496e70c435d02bf1832d95a",
+        "step": 300,
+        "validationNll": 1.192126762362647
+      }
+    ],
+    "selectedStep": 300,
+    "selectedValidationNll": 1.192126762362647,
+    "selectionRecordSha256": "431d1fee8e428d7cbc7f35e48bbbb96135f26762443934d0b50e61f6f44afbe8",
+    "selectionUsesHeldout": false,
+    "usesExistingVerifiedCandidate": true
+  },
+  "baseModel": {
+    "fingerprint": "a5c8c6690a74d3526235dccd808f649ec4a2fc670766afa585564e994bbbcad0",
+    "repository": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca"
+  },
+  "batchBudgetAudit": {
+    "ceilingSeconds": 3600,
+    "conservativeProcessChargesSeconds": {
+      "r2": 958,
+      "r3": 1008,
+      "r4": 834
+    },
+    "evaluationTimeoutSeconds": 770,
+    "guardMarginSeconds": 30,
+    "interpretation": "Whole-process interval upper charges include preprocessing and idle padding; they are not exact CPU-time measurements. The independent arithmetic audit does not itself verify execution of a later evaluation timeout.",
+    "r2ExactKillTimeKnown": false,
+    "r4ExitObservedAt": "2026-12-04T13:55:20.781262+00:00",
+    "r4LogBirthAt": "2026-12-04T13:41:27.105529+00:00",
+    "r4ObservedIntervalSeconds": 833.675733,
+    "r4TrainerReportedSeconds": 806.3651203059999,
+    "recordSha256": "1772adbf67ed0221d61e42449dd3e61c9821e086902bf4052cbf17b2516f42fe",
+    "remainingEvaluationSeconds": 800,
+    "totalConservativeTrainingChargeSeconds": 2800
+  },
+  "checkedRepository": {
+    "headScope": "Local checked repository head; not a claim that historical checkpoints were originally produced at this Git commit.",
+    "headSha": "aca59aace6c41e97bffc3f590f1245281a9ff950",
+    "repository": "Miiduoa/graduation"
+  },
+  "checksCompleted": {
+    "checkpointAndReportCumulativeAccountingAgree": true,
+    "checkpointInputManifestShaBindings": true,
+    "combinedTrainingHistoryExactlySteps1Through300": true,
+    "finalR4VerifyCandidateIncludingBaseAndSelectedAdapter": true,
+    "identicalFrozenBaseDataSourcesConfigAndVersionsAcrossRuns": true,
+    "noTrainingOrInferencePerformedByThisAudit": true,
+    "r4InitialAdapterFingerprintEqualsR3Final": true,
+    "resumeManifestShaChain100To200To300": true,
+    "sampleOrderExactlyFirst300IndicesOfSeed17Shuffle": true,
+    "selectionRecordCheckpointAndCandidateHashesMatch": true,
+    "verifyInputManifestAllThreeRuns": true,
+    "verifyResumeAllThreeDurableCheckpoints": true
+  },
+  "cumulativeTraining": {
+    "durableOptimizerStep": 300,
+    "inputTokensSeen": 167553,
+    "targetTokensSeen": 10153,
+    "tokenCountBasis": "Sum of all 300 original100+r3+r4 per-step history records, matching final report and checkpoint progress; tokenizer was not rerun in this audit.",
+    "trainFamiliesSeen": 30,
+    "uniqueTrainRowsSeen": 300
+  },
+  "format": "nuni-independent-continuation-audit-v1",
+  "frozenContractFingerprint": "e2254de375159145f568bc8a72da4e3bca61e63d817f3d890b4403312e125bb9",
+  "independentAcceptanceComplete": false,
+  "liveTaskCompletionVerified": false,
+  "productionActivated": false,
+  "recordedAt": "2026-12-04T14:00:02.506798+00:00",
+  "recordingMethod": "Persists the completed independent audit. Only small metadata/source files were read to record exact hashes; no repeated model-weight verification, model loading, inference, or fitting was performed while writing this record.",
+  "runs": [
+    {
+      "candidate": null,
+      "checkpoint": {
+        "fileSha256": {
+          "adapter_config.json": "8ecf23136592e65691ebe5fc4f256c6b90ac9897ac8c452ad7f5f88db39c56fe",
+          "adapter_model.safetensors": "82311436078fc7bd90606855fb0c268d2ff0f6624cc9fb5397665c44e7bf0978",
+          "optimizer.pt": "5131dfa9123ce25c38770ce8a7128d2373916ff4b204d00387d088a1a5f97b98"
+        },
+        "fingerprint": "1eb316bec02a04cc1d8fe60d9777584c0369a84d28197b85b828b7aa185f0595",
+        "inputManifestSha256": "56601e690559eae4372c066b1b6e6f4cf694bfdad87224bcf257b8afc075ee1e",
+        "manifestSha256": "29e7ee8bd32804cec2266786f0190d784b362fbd3cb3ee280593e9bcb899d644",
+        "progress": {
+          "inputTokensSeen": 53651,
+          "targetTokensSeen": 3376,
+          "uniqueTrainRowIndices": 100
+        },
+        "step": 100,
+        "validationNll": 1.2549189908858962
+      },
+      "completedSteps": 100,
+      "finalAdapterTensorFingerprint": null,
+      "id": "original-v3-step100",
+      "initialAdapterTensorFingerprint": "1012f78102af29be19a20f813a08cc9c9e23c5a17c12e319c44efd5e2ec1895d",
+      "inputManifestSha256": "56601e690559eae4372c066b1b6e6f4cf694bfdad87224bcf257b8afc075ee1e",
+      "reportSha256": "559440512bb5551c7d51cf54d2576af3209f19c75e7913afd6a3be2fdebab820",
+      "reportStatus": "training",
+      "resumeCheckpointManifestSha256": null,
+      "stepsBeforeRun": 0,
+      "stepsThisRun": 100,
+      "validationHistory": [
+        {
+          "kind": "starting_model",
+          "nll": 1.834016022653429,
+          "step": 0
+        },
+        {
+          "kind": "trained_checkpoint",
+          "nll": 1.2549189908858962,
+          "step": 100
+        }
+      ]
+    },
+    {
+      "candidate": {
+        "adapterFileSha256": {
+          "adapter_config.json": "785e073747bbd7b2724e1946c61922a61fe69188f11b31b47932af31c57c51e3",
+          "adapter_model.safetensors": "6ea446d0f48471b945a8a5490a4f1121538aef019d65f0220d289d141e3865bb"
+        },
+        "fingerprint": "6a35908c4ac5cba488cb77de36ea6153bd6be551050a011a011f7d538aa328c3",
+        "manifestSha256": "da55888a62d17ce677b6a609d446495d1e43b690638d0f6b81c747fde5a751e2",
+        "selectedCheckpoint": {
+          "relative_path": "checkpoints/step-000200",
+          "step": 200,
+          "validation_nll": 1.217511250923985
+        }
+      },
+      "checkpoint": {
+        "fileSha256": {
+          "adapter_config.json": "785e073747bbd7b2724e1946c61922a61fe69188f11b31b47932af31c57c51e3",
+          "adapter_model.safetensors": "6ea446d0f48471b945a8a5490a4f1121538aef019d65f0220d289d141e3865bb",
+          "optimizer.pt": "5d54d0d7432d628359ab3f82f75df8c77ae792fe4482f6dce0be3bc8a3b7b3e3"
+        },
+        "fingerprint": "2f701c1bdc9a2710b1f738c7d64ef2d6cb3328e6ab1e05844691847e53a93380",
+        "inputManifestSha256": "96ea5f139dff00f41b237aea8c59f6759244ff0dd7eabbf259ea3bed231faf32",
+        "manifestSha256": "43279bc38c7d012a3ad7105c44b864a24ea76a83681cd69607dfe0d88d6274b9",
+        "progress": {
+          "inputTokensSeen": 109830,
+          "targetTokensSeen": 6661,
+          "uniqueTrainRowIndices": 200
+        },
+        "step": 200,
+        "validationNll": 1.217511250923985
+      },
+      "completedSteps": 200,
+      "finalAdapterTensorFingerprint": "99dc88b88a8d80dc51ac273139fb8d875002950b545e6bfe369fa2c4cbff8ba3",
+      "id": "scale-v3-r3",
+      "initialAdapterTensorFingerprint": "60f8ef31b4ea7115f27eb1fcd62880f48aaa09f00b7bae4838a272d92f96a4fc",
+      "inputManifestSha256": "96ea5f139dff00f41b237aea8c59f6759244ff0dd7eabbf259ea3bed231faf32",
+      "reportSha256": "1094878ec81545c147e2810791d821cbca70748728656057fa7c045db053bb6d",
+      "reportStatus": "completed",
+      "resumeCheckpointManifestSha256": "29e7ee8bd32804cec2266786f0190d784b362fbd3cb3ee280593e9bcb899d644",
+      "stepsBeforeRun": 100,
+      "stepsThisRun": 100,
+      "validationHistory": [
+        {
+          "kind": "starting_model",
+          "nll": 1.2549189908858962,
+          "step": 100
+        },
+        {
+          "kind": "trained_checkpoint",
+          "nll": 1.217511250923985,
+          "step": 200
+        }
+      ]
+    },
+    {
+      "candidate": {
+        "adapterFileSha256": {
+          "adapter_config.json": "785e073747bbd7b2724e1946c61922a61fe69188f11b31b47932af31c57c51e3",
+          "adapter_model.safetensors": "10ec21e5c7b206147acac3ea995778ca0e1f9376de54d4f97bc71f81bbe2513a"
+        },
+        "fingerprint": "d5d0cc375d3097a6e84a7b0b3b365c0409932d0960295ca51dbdb564964ee986",
+        "manifestSha256": "e18459bd2afdb30f582b8e99c40b54538d6178ad2991785d9200118e0279fc1c",
+        "selectedCheckpoint": {
+          "relative_path": "checkpoints/step-000300",
+          "step": 300,
+          "validation_nll": 1.192126762362647
+        }
+      },
+      "checkpoint": {
+        "fileSha256": {
+          "adapter_config.json": "785e073747bbd7b2724e1946c61922a61fe69188f11b31b47932af31c57c51e3",
+          "adapter_model.safetensors": "10ec21e5c7b206147acac3ea995778ca0e1f9376de54d4f97bc71f81bbe2513a",
+          "optimizer.pt": "34ebbb48bebe9c346df170d6b90f2b558a2f7448434db2d7bcec171481f0a396"
+        },
+        "fingerprint": "6724e851f09f25262dc47ad62144d39f50e452135d1cf1922be95e81d0a08d8f",
+        "inputManifestSha256": "1ff3510b177bf78eeb350fce5ac732e923ede7890b7becc2bef20e7cbc3b87e9",
+        "manifestSha256": "f451039168659bf747479f86fa0765ab8d97139a7496e70c435d02bf1832d95a",
+        "progress": {
+          "inputTokensSeen": 167553,
+          "targetTokensSeen": 10153,
+          "uniqueTrainRowIndices": 300
+        },
+        "step": 300,
+        "validationNll": 1.192126762362647
+      },
+      "completedSteps": 300,
+      "finalAdapterTensorFingerprint": "307ada9cc57c7c28360f1ff6940df02acd5791b69b50d14a9b861d3cbfa2324c",
+      "id": "scale-v3-r4",
+      "initialAdapterTensorFingerprint": "99dc88b88a8d80dc51ac273139fb8d875002950b545e6bfe369fa2c4cbff8ba3",
+      "inputManifestSha256": "1ff3510b177bf78eeb350fce5ac732e923ede7890b7becc2bef20e7cbc3b87e9",
+      "reportSha256": "e2e0751fec74fc8d7135761029d63497dc4df6688415a5558505aa972ec146c0",
+      "reportStatus": "completed",
+      "resumeCheckpointManifestSha256": "43279bc38c7d012a3ad7105c44b864a24ea76a83681cd69607dfe0d88d6274b9",
+      "stepsBeforeRun": 200,
+      "stepsThisRun": 100,
+      "validationHistory": [
+        {
+          "kind": "starting_model",
+          "nll": 1.217511250923985,
+          "step": 200
+        },
+        {
+          "kind": "trained_checkpoint",
+          "nll": 1.192126762362647,
+          "step": 300
+        }
+      ]
+    }
+  ],
+  "sampler": {
+    "distinctTrainRows": 300,
+    "familiesRepresented": 30,
+    "observedOptimizerStepsInclusive": [
+      1,
+      300
+    ],
+    "observedSequenceEqualsFrozenSamplerFirstRows": 300,
+    "seed": 17,
+    "trainingPrefixRows": 4755
+  },
+  "scope": "Independent read-only audit of the completed frozen v3 continuation, checkpoint integrity, cumulative sample accounting, validation-only global selection, and conservative batch budget.",
+  "status": "verified-continuation-and-calibration-selection-only",
+  "thisRoundRetainedTraining": {
+    "additionalInputTokens": 113902,
+    "additionalTargetTokens": 6777,
+    "endingDurableStep": 300,
+    "newRetainedUniqueRows": 200,
+    "newRetainedUpdates": 200,
+    "r2ExactTotalExecutedUpdatesBeforeExit": "unknown",
+    "r2FailedAttemptUpdatesIncluded": false,
+    "r2LastRecordedUnretainedUpdates": 90,
+    "startingDurableStep": 100
+  },
+  "verificationSource": {
+    "distillationDataSha256": "f6d2c8ad5b2f24b67f595ac321f3ec15ff5b8699c8ce4427fd64926d8f0be30e",
+    "historicalCheckpointSourceGitHead": null,
+    "historicalCheckpointSourceGitHeadStatus": "not established",
+    "kind": "archived original v3 training.torch_distill pure-stdlib verifier",
+    "torchDistillSha256": "d595638d5236fc7f389fb8b062a35a8f381a27a62dec14f80c25cb96bb061f42"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "versions": {
+    "accelerate": "1.16.0",
+    "huggingface-hub": "2.5.0",
+    "numpy": "2.5.5",
+    "peft": "0.22.0",
+    "safetensors": "0.8.0",
+    "tokenizers": "0.23.3",
+    "torch": "2.15.0+cpu",
+    "transformers": "5.25.1"
+  },
+  "exact_manifest_match": true,
+  "imports_succeeded": true,
+  "python": "3.12.16",
+  "torch_cpu_capability": "AVX512",
+  "cuda_available": false,
+  "fitting_started": false
+}

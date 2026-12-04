@@ -1,5 +1,7 @@
 # Scale-v3 recovery and acceptance status
 
+This file preserves the earlier recovery snapshot. Later on 2026-12-04, the exact environment was restored and the frozen v3 continuation completed at durable step 300. See the [actual continuation results and evidence](results/2026-12-04/README.md). Statements below about zero new updates, missing reserved data, and download failures describe the earlier attempt; the original reserved manifest remains missing.
+
 Recorded 2026-12-04, after #956 merged. This is a recovery record, not a new pretraining declaration or final training report. No new optimizer updates or model generations were performed in this round.
 
 ## Superseding the historical v2 continuation target
