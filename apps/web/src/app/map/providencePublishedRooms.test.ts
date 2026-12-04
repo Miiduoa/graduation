@@ -140,3 +140,49 @@ it.each([['計201', 'pu-renyuan'], ['主316', 'pu-zhugu']] as const)(
     }).status).toBe('unmatched');
   },
 );
+
+/** IM department's published lab directory; names identify only the outdoor hall. */
+const publishedImLabs = [
+  ['APP與人機互動實驗室', '主顧403'],
+  ['企業資源規劃實驗室', '主顧405'],
+  ['物聯網與行動裝置應用實驗室', '主顧407'],
+  ['資料庫與資料探勘實驗室', '主顧409'],
+  ['資訊安全與網路管理實驗室', '主顧411'],
+  ['多媒體技術與應用實驗室', '主顧413'],
+  ['人工智慧應用實驗室', '主顧415'],
+] as const;
+
+it.each(publishedImLabs)('resolves the published IM lab %s and its full heading', (name, code) => {
+  const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  for (const query of [name, `${name}(${code})`, `${name}（${code}）`]) {
+    const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+    expect(result.status).toBe('matched');
+    expect(result.matchKind).toBe('alias');
+    expect(result.matches).toEqual([expected]);
+    expect(result.matches[0]).toBe(expected);
+    expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [expected] }).status)
+      .toBe('unmatched');
+  }
+});
+
+it.each(['實驗室', '人工智慧實驗室', '人工智慧應用實驗室(主顧416)', 'APP與人機互動實驗室 999', '主415'])(
+  'does not extrapolate an unverified IM lab alias %s',
+  (query) => {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status)
+      .toBe('unmatched');
+  },
+);
+
+it('rejects replacement, duplicate and conflicting public name for a published IM lab', () => {
+  const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+  const query = '人工智慧應用實驗室';
+  const resolve = (locations: readonly (typeof expected)[]) =>
+    resolveCampusClassroom({ schoolId: 'pu', query, locations });
+  expect(resolve([{ ...expected, lat: expected.lat + 1 }]).status).toBe('unmatched');
+  expect(resolve([{ ...expected, name: '其他校舍' }]).status).toBe('unmatched');
+  expect(resolve([expected, { ...expected }]).status).toBe('unmatched');
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [expected],
+    publicNameLocations: [expected, { ...expected, id: 'synthetic-im-lab-collision', name: query, category: '公車站' }],
+  }).status).toBe('unmatched');
+});
