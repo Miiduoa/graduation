@@ -85,6 +85,29 @@ describe('todaySnapshot canonical model', () => {
     expect(selectFocusTasks(snapshot.tasks, 3)).toHaveLength(3);
   });
 
+  it('does not confirm cached coursework while refreshing or partially unavailable', () => {
+    const source = { source: 'nuni' as const, loading: false, updatedAt: new Date(nowMs) };
+    expect(mergeTodaySnapshots([source], nowMs).hasConfirmedAllSources).toBe(true);
+    const refreshing = mergeTodaySnapshots([{ ...source, loading: true }], nowMs);
+    expect(refreshing.syncStatus).toBe('loading');
+    expect(refreshing.hasConfirmedAllSources).toBe(false);
+    const partial = mergeTodaySnapshots([{ ...source, partialError: 'tasks unavailable' }], nowMs);
+    expect(partial.syncStatus).toBe('partial');
+    expect(partial.hasConfirmedAllSources).toBe(false);
+    expect(mergeTodaySnapshots([source, { source: 'school', loading: true }], nowMs).hasConfirmedAllSources).toBe(false);
+  });
+
+  it('orders undated tasks by title regardless of source input order', () => {
+    const task = { courseId: 'c1', courseName: 'Course', dueAt: null };
+    const first = { source: 'nuni' as const, loading: false, tasks: [{ ...task, id: 'b', title: 'B' }] };
+    const second = { source: 'school' as const, loading: false, tasks: [{ ...task, id: 'a', title: 'A' }] };
+    for (const inputs of [[first, second], [second, first]]) {
+      const snapshot = mergeTodaySnapshots(inputs, nowMs);
+      expect(snapshot.tasks.map((t) => t.sourceId)).toEqual(['a', 'b']);
+      expect(selectFocusTasks(snapshot.tasks, 1)[0]?.sourceId).toBe('a');
+    }
+  });
+
   it('reports partial and degraded sync health cleanly', () => {
     expect(
       computeSyncHealth([

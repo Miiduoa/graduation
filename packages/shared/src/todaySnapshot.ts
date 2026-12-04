@@ -244,7 +244,7 @@ export function mergeTodaySnapshots(
     const rankDiff = URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency];
     if (rankDiff !== 0) return rankDiff;
     const dueDiff = (a.dueMs ?? Number.POSITIVE_INFINITY) - (b.dueMs ?? Number.POSITIVE_INFINITY);
-    if (dueDiff !== 0) return dueDiff;
+    if (a.dueMs !== b.dueMs) return dueDiff;
     return a.title.localeCompare(b.title, 'zh-TW');
   });
 
@@ -261,7 +261,8 @@ export function mergeTodaySnapshots(
     : null;
 
   const hasConfirmedAllSources =
-    sources.length > 0 && sources.every((s) => Boolean(s.updatedAt) && !s.error);
+    sources.length > 0 &&
+    sources.every((s) => Boolean(s.updatedAt) && !s.loading && !s.error && !s.partialError);
 
   return {
     courses,
