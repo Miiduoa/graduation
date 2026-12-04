@@ -2766,6 +2766,51 @@ describe('public Providence building geometry route', () => {
     expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
   });
 
+  it('aborts the timed-out mirror before failover and ignores its late rate-limit headers', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T00:00:00Z');
+    vi.setSystemTime(start);
+    let release!: (response: Response) => void;
+    const late = new Promise<Response>((resolve) => { release = resolve; });
+    const cancel = vi.fn(async () => {});
+    const datedPayload = (time: number) => JSON.stringify({
+      ...JSON.parse(osmPayload),
+      osm3s: { timestamp_osm_base: new Date(time).toISOString().replace('.000Z', 'Z') },
+    });
+    const upstream = vi.fn()
+      .mockReturnValueOnce(late)
+      .mockResolvedValueOnce(jsonResponse(datedPayload(start - (48 * 60 - 1) * 60_000)))
+      .mockResolvedValueOnce(jsonResponse(datedPayload(start)));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect((await pending).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    // The independent timer, not a second native timer, owns cancellation.
+    expect((upstream.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
+    expect((upstream.mock.calls[1][1] as RequestInit).signal?.aborted).toBe(false);
+
+    release({
+      status: 429,
+      headers: new Headers({ 'Retry-After': '86400' }),
+      body: { cancel },
+    } as unknown as Response);
+    await Promise.resolve();
+    expect(cancel).toHaveBeenCalledOnce();
+
+    // The healthy mirror's replication timestamp expires after one minute.
+    // The first mirror may retry after its original ten-minute cooldown;
+    // the abandoned response must not extend that pause to a whole day.
+    vi.setSystemTime(start + 11 * 60_000);
+    const refreshed = await GET();
+    expect(refreshed.status).toBe(200);
+    expect(await refreshed.json()).toMatchObject({ stale: false });
+    expect(upstream).toHaveBeenCalledTimes(3);
+    expect(String(upstream.mock.calls[2][0])).toBe(OVERPASS_INTERPRETERS[0]);
+  });
+
   it('does not lock other interpreters after a 406 from one endpoint', async () => {
     vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
     const start = Date.now();
