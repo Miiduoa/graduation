@@ -120,6 +120,86 @@ describe('TronClass client response boundary', () => {
       .sync(courseId, undefined, snapshot.revision)).resolves.toEqual(snapshot);
   });
 
+  const multiCourseSnapshot = {
+    ...snapshot,
+    courses: [...snapshot.courses, { ...snapshot.courses[0], id: 102, name: '另一門課' }],
+  };
+
+  it('keeps the full course index when the scoped coursework belongs only to the requested course', () => {
+    expect(parseTronClassResult('sync', multiCourseSnapshot, {
+      courseId: 101, revision: snapshot.revision,
+    })).toEqual(multiCourseSnapshot);
+  });
+
+  it('sends the requested course and binding revision and accepts its scoped response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(multiCourseSnapshot));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync(101, undefined, snapshot.revision)).resolves.toEqual(multiCourseSnapshot);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tronclass');
+    expect(JSON.parse(String(init.body))).toEqual({
+      action: 'sync', courseId: 101, revision: snapshot.revision, courseContextVersion: 1,
+    });
+    expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
+  });
+
+  it.each([101, 102])('enforces scoped coursework for Firebase authentication: response course %s', async (responseCourse) => {
+    const value = { ...multiCourseSnapshot,
+      homework: [{ ...snapshot.homework[0], courseId: responseCourse }] };
+    const getIdToken = vi.fn(async () => 'synthetic-token');
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(value));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = createTronClassClient({ kind: 'firebase', getIdToken })
+      .sync(101, undefined, snapshot.revision);
+    if (responseCourse === 101) {
+      await expect(result).resolves.toEqual(value);
+    } else {
+      await expect(result).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+    expect(getIdToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tronclass');
+    expect(JSON.parse(String(init.body))).toEqual({
+      action: 'sync', courseId: 101, revision: snapshot.revision, courseContextVersion: 1,
+    });
+    const headers = new Headers(init.headers);
+    expect(headers.get('Authorization')).toBe('Bearer synthetic-token');
+    expect(headers.has('X-Campus-Session')).toBe(false);
+    expect(init.cache).toBe('no-store');
+  });
+
+  it('keeps a scoped partial failure explicit without requiring private coursework', () => {
+    const value = { ...multiCourseSnapshot, homework: [], announcements: [], materials: [],
+      errors: [{ courseId: 101, area: 'homework', message: '未完成' }], partial: true };
+    expect(parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }))
+      .toEqual(value);
+  });
+
+  it.each([
+    { homework: [{ ...snapshot.homework[0], courseId: 102 }] },
+    { announcements: [{ ...snapshot.announcements[0], courseId: 102 }] },
+    { materials: [{ ...snapshot.materials[0], courseId: 102 }] },
+    { announcements: [{ ...snapshot.announcements[0], courseId: null }] },
+    { materials: [{ ...snapshot.materials[0], courseId: null }] },
+  ])('rejects out-of-scope coursework even when the response contains a valid full index: %j', async (change) => {
+    const value = { ...multiCourseSnapshot, ...change };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(value)));
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync(101, undefined, snapshot.revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    // All-course reads retain their existing contract.
+    expect(parseTronClassResult('sync', value, { revision: snapshot.revision })).toEqual(value);
+  });
+
+  it('rejects a scoped response without the requested course even if coursework is empty', () => {
+    const value = { ...multiCourseSnapshot, courses: [multiCourseSnapshot.courses[1]],
+      homework: [], announcements: [], materials: [] };
+    expect(() => parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }))
+      .toThrowError('尚未收到可確認的回覆');
+  });
+
   it('preserves the existing sync contract when the caller does not provide a binding revision', async () => {
     const returned = { ...snapshot, revision: 'b'.repeat(32) };
     const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
