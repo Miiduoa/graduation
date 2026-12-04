@@ -381,12 +381,26 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳',
     '任垣講堂', '任垣樓441創客工作室', '任垣樓 441 創客工作室',
     '3C-308', '任垣樓3C-308創新學習教室', '任垣樓 3C-308 創新學習教室',
+    // OITS computer-room booking list and office footer (checked 2026-12-04):
+    // https://oits.pu.edu.tw/p/406-1002-2650,r207.php?Lang=zh-tw
+    // The venue management rules (2026-09-02, art. 2, p. 1) place OITS
+    // computer rooms in Renyuan and separately list Zhu Gu third-floor rooms:
+    // https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-1.pdf
+    // Cross-referenced building lookup only; no entrance or access claim.
+    '計107', '計201', '計203', '計205', '計206', '計208',
+    '計301', '計303', '計306', '計308', '計310',
   ]],
   ['pu-boduo', [
     '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
     '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
   ]],
-  ['pu-zhugu', ['主顧樓115演講廳', '主顧樓 115 演講廳']],
+  ['pu-zhugu', [
+    '主顧樓115演講廳', '主顧樓 115 演講廳',
+    // OITS hardware list explicitly uses these shortened classroom codes:
+    // https://oits.pu.edu.tw/p/406-1002-2653,r207.php?Lang=zh-tw
+    // The booking list uses 主顧316 etc.; existing full-name matching remains.
+    '主316', '主320', '主322', '主324',
+  ]],
   ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
   ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
   ['pu-wenxing', ['文興樓一樓會議廳']],
