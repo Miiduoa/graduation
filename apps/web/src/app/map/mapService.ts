@@ -180,6 +180,18 @@ export function isUsableMapCoordinate(
     !(place.lat === 0 && place.lng === 0);
 }
 
+/** Exact physical equivalence for valid outdoor markers. Do not use a distance
+ * tolerance: nearby but distinct points must remain selectable. */
+export function isSameWalkingPoint(a: MapCoordinate, b: MapCoordinate): boolean {
+  return isUsableMapCoordinate(a) && isUsableMapCoordinate(b) &&
+    a.lat === b.lat && (
+      a.lng === b.lng ||
+      (a.lng === -180 && b.lng === 180) ||
+      (a.lng === 180 && b.lng === -180) ||
+      Math.abs(a.lat) === 90
+    );
+}
+
 /** A map marker is not an entrance. Never hand a zero-distance explicit
  * origin to either external walking provider; let the provider choose or
  * confirm the actual start instead. Keep distinct nearby markers unchanged.
@@ -189,7 +201,7 @@ function isDistinctWalkingOrigin(
   origin: MapCoordinate | undefined,
 ): origin is MapCoordinate {
   return isUsableMapCoordinate(origin) &&
-    (origin.lat !== destination.lat || origin.lng !== destination.lng);
+    !isSameWalkingPoint(origin, destination);
 }
 
 export function walkingDirectionsUrl(destination: MapCoordinate, origin?: MapCoordinate): string {
