@@ -229,7 +229,8 @@
   .viewTools > span { flex: 1 1 100%; margin: 4px 0 0; }
   /* Keep enough room for a classroom code when text is enlarged. Wrap the
      clear button instead of compressing the editable field into a sliver. */
-  .searchRow { display: flex; flex-wrap: wrap; }
+  .selectField { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .searchRow { display: flex; flex-wrap: wrap; min-width: 0; }
   .selectField .searchRow input[type='search'] {
     flex: 1 1 10rem;
     width: auto;
