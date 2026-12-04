@@ -3,6 +3,36 @@
   "reviewBase": "b94f1ea4ec0962bb655deef95ea356afc85a7a35",
   "reviewedIgnoreBlob": "848dc8304adb2ec8db2b534ae36f9b042ede2b30",
   "sourceRun": 41307842834,
+  "proposedSourceInputChecksums": {
+    "reviewStatus": "pending-independent-human-review",
+    "reportBlob": "acca90d06aa7c768f516261f6907332ac16c0697",
+    "findings": [
+      {
+        "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:123",
+        "sourcePath": "apps/web/src/features/social/api.ts",
+        "sourceBlob": "43df50d9163fdf7ebd30e299eef1a5e709784bad",
+        "sha256": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729"
+      },
+      {
+        "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:146",
+        "sourcePath": "packages/shared/src/courseAccessClient.ts",
+        "sourceBlob": "b9196d1f9674eadca6c576ec7037d47c2bc494b3",
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+      },
+      {
+        "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:147",
+        "sourcePath": "packages/shared/src/courseAccess.ts",
+        "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+      },
+      {
+        "fingerprint": "f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:150",
+        "sourcePath": "packages/shared/src/puAuth.ts",
+        "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+      }
+    ]
+  },
   "proposedTokenizerChecksums": {
     "reviewStatus": "pending-independent-human-review",
     "baseRepository": "Qwen/Qwen3-0.6B",

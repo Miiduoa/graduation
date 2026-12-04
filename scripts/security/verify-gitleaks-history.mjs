@@ -70,6 +70,39 @@ const proposedTokenizerChecksums = Object.freeze({
     },
   ],
 });
+// Separate proposed exceptions, pending independent human review. Each value
+// must be recomputed from the exact source Git blob at the report's commit.
+const sourceInputFindingPrefix = 'f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:';
+const proposedSourceInputChecksums = Object.freeze({
+  reviewStatus: 'pending-independent-human-review',
+  reportBlob: 'acca90d06aa7c768f516261f6907332ac16c0697',
+  findings: [
+    {
+      fingerprint: sourceInputFindingPrefix + '123',
+      sourcePath: 'apps/web/src/features/social/api.ts',
+      sourceBlob: '43df50d9163fdf7ebd30e299eef1a5e709784bad',
+      sha256: 'daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729',
+    },
+    {
+      fingerprint: sourceInputFindingPrefix + '146',
+      sourcePath: 'packages/shared/src/courseAccessClient.ts',
+      sourceBlob: 'b9196d1f9674eadca6c576ec7037d47c2bc494b3',
+      sha256: '9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec',
+    },
+    {
+      fingerprint: sourceInputFindingPrefix + '147',
+      sourcePath: 'packages/shared/src/courseAccess.ts',
+      sourceBlob: '97cf8a1a18eebc7689e9f7904e813ce70fdf913e',
+      sha256: '122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0',
+    },
+    {
+      fingerprint: sourceInputFindingPrefix + '150',
+      sourcePath: 'packages/shared/src/puAuth.ts',
+      sourceBlob: '1fd7b3a3f52077247ba58c121634ca45118efdad',
+      sha256: '7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd',
+    },
+  ],
+});
 const podfilePath = 'apps/mobile/ios/Podfile.lock';
 const podfileCommits = [
   'a818d9e02eb57cadd7fe0a0041a1fedba452e8a4',
@@ -113,6 +146,11 @@ export function blobSha(text) {
 export function validateProposedTokenizerChecksums(record) {
   assert.deepEqual(record, proposedTokenizerChecksums,
     'Only the four proposed tokenizer fingerprints, complete blobs and pinned digests are allowed; independent human review remains required');
+  return record.findings;
+}
+export function validateProposedSourceInputChecksums(record) {
+  assert.deepEqual(record, proposedSourceInputChecksums,
+    'Only the four proposed source-input fingerprints, report blob, source blobs and digests are allowed; independent human review remains required');
   return record.findings;
 }
 export function validateAliases(manifest, baseline, candidate, readHistoricalPodfile) {
@@ -186,6 +224,12 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
   if (manifest.proposedTokenizerChecksums !== undefined) {
     for (const { fingerprint } of validateProposedTokenizerChecksums(manifest.proposedTokenizerChecksums)) {
       assert.ok(!expected.has(fingerprint), 'Duplicate proposed tokenizer fingerprint');
+      expected.add(fingerprint);
+    }
+  }
+  if (manifest.proposedSourceInputChecksums !== undefined) {
+    for (const { fingerprint } of validateProposedSourceInputChecksums(manifest.proposedSourceInputChecksums)) {
+      assert.ok(!expected.has(fingerprint), 'Duplicate proposed source-input fingerprint');
       expected.add(fingerprint);
     }
   }
@@ -281,24 +325,58 @@ export async function loadHistoricalFile(commit, path, expectedBlob, {
   const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   return { blob: expectedBlob, source };
 }
-export function verifyProposedTokenizerChecksums(record, resolveBlob = regularBlobAt,
-  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha], { encoding: 'utf8' })) {
-  const findings = validateProposedTokenizerChecksums(record);
+// Pure metadata-content checking. Only the strict wrapper below can validate
+// the proposed exception inventory before requesting historical content.
+export async function verifyTokenizerContent({ findings }, load) {
   const sources = new Map();
   for (const finding of findings) {
     const { commit, path, line } = parseFingerprint(finding.fingerprint);
-    assert.equal(resolveBlob(commit, path), finding.blob, 'Historical tokenizer metadata file identity changed');
-    if (!sources.has(finding.blob)) {
-      const source = readBlob(finding.blob);
-      assert.equal(blobSha(source), finding.blob, 'Historical tokenizer metadata bytes differ from the pinned complete blob');
-      sources.set(finding.blob, { lines: source.split('\n'), metadata: JSON.parse(source).baseFiles });
+    const key = commit + ':' + path;
+    if (!sources.has(key)) {
+      const file = await load(commit, path, finding.blob);
+      assert.equal(file.blob, finding.blob, 'Historical tokenizer metadata file identity changed');
+      assert.equal(blobSha(file.source), finding.blob, 'Historical tokenizer metadata bytes differ from the pinned complete blob');
+      sources.set(key, { blob: file.blob, lines: file.source.split('\n'), metadata: JSON.parse(file.source).baseFiles });
     }
-    const { lines, metadata } = sources.get(finding.blob);
+    const { blob, lines, metadata } = sources.get(key);
+    assert.equal(blob, finding.blob, 'Historical tokenizer metadata file identity changed');
     const mapping = JSON.stringify(finding.filename) + ': ' + JSON.stringify(finding.sha256) + ',';
     assert.equal(lines[line - 1]?.trim(), mapping, 'Reported tokenizer line must contain only its pinned filename and SHA-256');
     assert.equal(metadata?.[finding.filename], finding.sha256, 'Tokenizer SHA-256 must be baseFiles metadata');
   }
-  return { ...record, verifiedFindingCount: findings.length, independentHumanReviewRequired: true };
+  return { verifiedFindingCount: findings.length };
+}
+export async function verifyProposedTokenizerChecksums(record, load = loadHistoricalFile) {
+  const findings = validateProposedTokenizerChecksums(record);
+  const evidence = await verifyTokenizerContent({ findings }, load);
+  return { ...record, ...evidence, independentHumanReviewRequired: true };
+}
+// Pure content checking only: this helper does not authorize an ignore entry or
+// approve a proposal. The production wrapper validates all fixed pins first.
+export async function verifySourceInputContent({ reportBlob, findings }, load) {
+  const original = parseFingerprint(findings[0].fingerprint);
+  const report = await load(original.commit, original.path, reportBlob);
+  assert.equal(report.blob, reportBlob, 'Source-input report file identity changed');
+  assert.equal(blobSha(report.source), reportBlob, 'Source-input report bytes differ from the pinned complete blob');
+  const lines = report.source.split('\n'), metadata = JSON.parse(report.source).sourceInputs;
+  for (const finding of findings) {
+    const { commit, line } = parseFingerprint(finding.fingerprint);
+    const mapping = JSON.stringify(finding.sourcePath) + ': ' + JSON.stringify(finding.sha256);
+    const actualLine = lines[line - 1]?.trim();
+    assert.ok(actualLine === mapping || actualLine === mapping + ',', 'Reported source-input line must contain only the fixed path and digest');
+    assert.equal(metadata?.[finding.sourcePath], finding.sha256, 'Source-input digest must be sourceInputs metadata');
+    const source = await load(commit, finding.sourcePath, finding.sourceBlob);
+    assert.equal(source.blob, finding.sourceBlob, 'Source-input original file identity changed');
+    assert.equal(blobSha(source.source), finding.sourceBlob, 'Source-input original bytes differ from the pinned complete blob');
+    assert.equal(createHash('sha256').update(source.source).digest('hex'), finding.sha256,
+      'Source-input SHA-256 must be independently recomputed from the pinned source bytes');
+  }
+  return { verifiedFindingCount: findings.length };
+}
+export async function verifyProposedSourceInputChecksums(record, load = loadHistoricalFile) {
+  const findings = validateProposedSourceInputChecksums(record);
+  const evidence = await verifySourceInputContent({ reportBlob: record.reportBlob, findings }, load);
+  return { ...record, ...evidence, independentHumanReviewRequired: true };
 }
 export function verifyPublicWorkflowReference(ref, resolveBlob = regularBlobAt,
   readPolicy = sha => execFileSync('git', ['cat-file', 'blob', sha], { encoding: 'utf8' })) {
@@ -391,7 +469,8 @@ function positiveControl() {
     const marker = controlMarker('gcp-api-key', 'apps/mobile/eas.json', 55);
     writeFileSync(join(root, 'apps/mobile/eas.json'), ['{', ...Array(53).fill(''), `"apiKey": "${marker}"`, '}'].join('\n'));
     const { reviewedTestFixtures, reviewedTronclassEmulatorFixture: emulatorFixture, publicWorkflowReference,
-      proposedTokenizerChecksums: tokenizerProposal } = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
+      proposedTokenizerChecksums: tokenizerProposal, proposedSourceInputChecksums: sourceInputProposal } =
+      JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
     const fixturePositions = reviewedTestFixtures.map(({ observed }) => parseFingerprint(observed));
     if (emulatorFixture) fixturePositions.push(parseFingerprint(emulatorFixture.observed));
     const podPositions = reviewedPodspecs.map(({ line }) => ({ path: podfilePath, rule: 'generic-api-key', line }));
@@ -402,6 +481,9 @@ function positiveControl() {
     }
     if (tokenizerProposal !== undefined) {
       positions.push(...validateProposedTokenizerChecksums(tokenizerProposal).map(({ fingerprint }) => parseFingerprint(fingerprint)));
+    }
+    if (sourceInputProposal !== undefined) {
+      positions.push(...validateProposedSourceInputChecksums(sourceInputProposal).map(({ fingerprint }) => parseFingerprint(fingerprint)));
     }
     const files = new Map();
     for (const { path, rule, line } of positions) {
@@ -443,11 +525,13 @@ async function main() {
   const aliases = validateAliases(manifest, baseline, readFileSync('.gitleaksignore', 'utf8'), readHistoricalPodfile);
   const publicWorkflowReference = manifest.publicWorkflowReference && await verifyHistoricalPublicWorkflowReference(manifest.publicWorkflowReference);
   const tokenizerChecksumEvidence = manifest.proposedTokenizerChecksums === undefined ? undefined :
-    verifyProposedTokenizerChecksums(manifest.proposedTokenizerChecksums);
+    await verifyProposedTokenizerChecksums(manifest.proposedTokenizerChecksums);
+  const sourceInputChecksumEvidence = manifest.proposedSourceInputChecksums === undefined ? undefined :
+    await verifyProposedSourceInputChecksums(manifest.proposedSourceInputChecksums);
   const evidence = await verifyAliases(aliases, githubBlob);
   mkdirSync('security-evidence', { recursive: true });
   writeFileSync('security-evidence/verified-podspecs.json', JSON.stringify({ commits: podfileCommits, path: podfilePath, blob: podfileBlob, podspecs: reviewedPodspecs }, null, 2) + '\n');
-  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, proposedTokenizerChecksums: tokenizerChecksumEvidence }, null, 2)}\n`);
+  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, proposedTokenizerChecksums: tokenizerChecksumEvidence, proposedSourceInputChecksums: sourceInputChecksumEvidence }, null, 2)}\n`);
   console.log(`Verified ${evidence.length} exact fingerprints against their reviewed file blobs.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

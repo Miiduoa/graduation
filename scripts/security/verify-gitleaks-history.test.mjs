@@ -4,9 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { blobSha, controlMarker, loadHistoricalFile, parseFingerprint, readLocalHistoricalFile, summarizeFindings,
   validateAliases, validateProposedTokenizerChecksums, verifyAliases, verifyHistoricalPublicWorkflowReference,
-  verifyProposedTokenizerChecksums, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+  validateProposedSourceInputChecksums, verifyProposedSourceInputChecksums, verifySourceInputContent,
+  verifyProposedTokenizerChecksums, verifyPublicWorkflowReference, verifyTokenizerContent } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -256,7 +258,7 @@ test('proposed tokenizer checksums extend only the exact inventory and claim no 
   }
   assert.throws(() => validateAliases(m, baseline, tokenizerIgnore.replace(reviewed + '\n', '')), /Candidate must preserve/);
 });
-test('every tokenizer fingerprint component, blob, filename and digest is immutable', () => {
+test('every tokenizer fingerprint component, blob, filename and digest is immutable', async () => {
   const changes = [
     item => { item.fingerprint = item.fingerprint.replace(/^.{40}/, newCommit); },
     item => { item.fingerprint = item.fingerprint.replace('/regression/', '/another/'); },
@@ -273,7 +275,7 @@ test('every tokenizer fingerprint component, blob, filename and digest is immuta
       change(altered.findings[index]);
       const ignore = candidate + altered.findings.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
       assert.throws(() => validateAliases({ ...manifest(), proposedTokenizerChecksums: altered }, baseline, ignore), /Only the four proposed tokenizer/);
-      assert.throws(() => verifyProposedTokenizerChecksums(altered, () => { throw new Error('must not read'); }), /Only the four proposed tokenizer/);
+      await assert.rejects(verifyProposedTokenizerChecksums(altered, async () => { throw new Error('must not read'); }), /Only the four proposed tokenizer/);
     }
   }
 });
@@ -298,24 +300,63 @@ test('tokenizer proposal rejects extra findings, missing findings, duplicates an
   const fifth = tokenizerProposal.findings[0].fingerprint.replace(':78', ':80');
   assert.throws(() => validateAliases({ ...manifest(), proposedTokenizerChecksums: tokenizerProposal }, baseline, tokenizerIgnore + fifth + '\n'), /Candidate must preserve/);
 });
-test('tokenizer checksum evidence verifies both complete historical blobs and exact metadata lines', () => {
-  // Integrity-only reads: no evaluation case, expected answer or generated text is inspected or printed.
-  const evidence = verifyProposedTokenizerChecksums(tokenizerProposal);
-  assert.equal(evidence.verifiedFindingCount, 4);
-  assert.equal(evidence.independentHumanReviewRequired, true);
-  assert.equal(evidence.reviewStatus, 'pending-independent-human-review');
+function tokenizerContentFixture() {
+  const names = ['tokenizer.json', 'tokenizer_config.json'];
+  const digests = Object.fromEntries(names.map((name, index) =>
+    [name, createHash('sha256').update('synthetic metadata ' + index).digest('hex')]));
+  const reports = new Map(['fixtures/input.json', 'fixtures/output.json'].map(path =>
+    [path, JSON.stringify({ format: path, baseFiles: { ...digests, 'vocab.json': 'synthetic-other-file' } }, null, 2) + '\n']));
+  const findings = [...reports].flatMap(([path, source]) => names.map(filename => ({
+    fingerprint: `${oldCommit}:${path}:generic-api-key:${source.split('\n').findIndex(line => line.includes(JSON.stringify(filename))) + 1}`,
+    blob: blobSha(source), filename, sha256: digests[filename],
+  })));
+  const record = { findings }, reads = [];
+  const load = async (commit, path, blob) => {
+    assert.equal(commit, oldCommit);
+    assert.ok(reports.has(path));
+    const source = reports.get(path);
+    reads.push([commit, path, blob]);
+    return { blob: blobSha(source), source };
+  };
+  return { record, reports, reads, load };
+}
+test('pure tokenizer checking verifies two synthetic reports but cannot authorize their proposal', async () => {
+  const f = tokenizerContentFixture();
+  assert.deepEqual(await verifyTokenizerContent(f.record, f.load), { verifiedFindingCount: 4 });
+  assert.equal(f.reads.length, 2);
+  let readUnapprovedData = false;
+  await assert.rejects(verifyProposedTokenizerChecksums(f.record, async () => { readUnapprovedData = true; }), /Only the four proposed tokenizer/);
+  assert.equal(readUnapprovedData, false);
 });
-test('tokenizer evidence fails closed on wrong tree identity, changed bytes or unavailable objects', () => {
-  let readWrongObject = false;
-  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, () => 'd'.repeat(40), () => {
-    readWrongObject = true;
-    return '{}';
-  }), /file identity changed/);
-  assert.equal(readWrongObject, false);
-  const resolve = (_commit, path) => tokenizerProposal.findings.find(({ fingerprint }) => parseFingerprint(fingerprint).path === path).blob;
-  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, resolve, () => '{}\n'), /pinned complete blob/);
-  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, () => undefined), /file identity changed/);
-  assert.throws(() => verifyProposedTokenizerChecksums(tokenizerProposal, resolve, () => { throw new Error('object unavailable'); }), /object unavailable/);
+test('tokenizer content rejects changed file identities, bytes and unavailable content', async () => {
+  for (const path of tokenizerContentFixture().reports.keys()) {
+    for (const corruptBlob of [true, false]) {
+      const f = tokenizerContentFixture();
+      await assert.rejects(verifyTokenizerContent(f.record, async (...args) => {
+        const file = await f.load(...args);
+        if (args[1] !== path) return file;
+        return corruptBlob ? { ...file, blob: 'd'.repeat(40) } : { ...file, source: file.source + '\n' };
+      }), /file identity changed|pinned complete blob/);
+    }
+  }
+  const f = tokenizerContentFixture();
+  await assert.rejects(verifyTokenizerContent(f.record, async () => { throw new Error('object unavailable'); }), /object unavailable/);
+});
+test('tokenizer content enforces exact lines, metadata context, digests and every cached blob pin', async () => {
+  const shifted = tokenizerContentFixture();
+  shifted.record.findings[0].fingerprint = shifted.record.findings[0].fingerprint.replace(/:[0-9]+$/, ':1');
+  await assert.rejects(verifyTokenizerContent(shifted.record, shifted.load), /Reported tokenizer line/);
+  const wrongDigest = tokenizerContentFixture();
+  wrongDigest.record.findings[0].sha256 = 'd'.repeat(64);
+  await assert.rejects(verifyTokenizerContent(wrongDigest.record, wrongDigest.load), /Reported tokenizer line/);
+  const wrongContext = tokenizerContentFixture(), path = wrongContext.reports.keys().next().value;
+  const changedSource = wrongContext.reports.get(path).replace('"baseFiles"', '"differentField"');
+  wrongContext.reports.set(path, changedSource);
+  for (const finding of wrongContext.record.findings.filter(item => parseFingerprint(item.fingerprint).path === path)) finding.blob = blobSha(changedSource);
+  await assert.rejects(verifyTokenizerContent(wrongContext.record, wrongContext.load), /baseFiles metadata/);
+  const changedCachedPin = tokenizerContentFixture();
+  changedCachedPin.record.findings[1].blob = 'd'.repeat(40);
+  await assert.rejects(verifyTokenizerContent(changedCachedPin.record, changedCachedPin.load), /file identity changed/);
 });
 test('all four tokenizer exception positions have distinct nonfunctional new-commit control markers', () => {
   const positions = validateProposedTokenizerChecksums(tokenizerProposal).map(({ fingerprint }) => parseFingerprint(fingerprint));
@@ -493,4 +534,120 @@ test('the workflow wrapper preserves original, baseline and squash relationships
       return load(...args);
     }), /fixed workflow unavailable/);
   }
+});
+
+const sourceInputProposal = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).proposedSourceInputChecksums;
+const sourceInputIgnore = sourceInputProposal.findings.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+test('proposed source-input checksums add exactly four entries while preserving all prior exceptions', () => {
+  const m = { ...manifest(), proposedTokenizerChecksums: tokenizerProposal, proposedSourceInputChecksums: sourceInputProposal };
+  const ignore = tokenizerIgnore + sourceInputIgnore;
+  assert.equal(validateAliases(m, baseline, ignore).length, 1);
+  assert.equal(validateProposedSourceInputChecksums(sourceInputProposal).length, 4);
+  assert.equal(sourceInputProposal.reviewStatus, 'pending-independent-human-review');
+  for (const fingerprint of [reviewed, ...tokenizerProposal.findings.map(f => f.fingerprint), ...sourceInputProposal.findings.map(f => f.fingerprint)]) {
+    assert.throws(() => validateAliases(m, baseline, ignore.replace(fingerprint + '\n', '')), /Candidate must preserve/);
+  }
+  assert.throws(() => validateAliases({ ...m, proposedSourceInputChecksums: undefined }, baseline, ignore), /Candidate must preserve/);
+  const fifth = sourceInputProposal.findings[0].fingerprint.replace(':123', ':124');
+  assert.throws(() => validateAliases(m, baseline, ignore + fifth + '\n'), /Candidate must preserve/);
+});
+test('every source-input fingerprint component, source path, source blob and digest is fixed', async () => {
+  const changes = [
+    item => { item.fingerprint = item.fingerprint.replace(/^.{40}/, newCommit); },
+    item => { item.fingerprint = item.fingerprint.replace('web-contract.json', 'other.json'); },
+    item => { item.fingerprint = item.fingerprint.replace('generic-api-key', 'gcp-api-key'); },
+    item => { item.fingerprint = item.fingerprint.replace(/:[0-9]+$/, ':124'); },
+    item => { item.sourcePath = 'other.ts'; },
+    item => { item.sourceBlob = 'd'.repeat(40); },
+    item => { item.sha256 = 'd'.repeat(64); },
+    item => { item.extra = true; },
+  ];
+  for (let index = 0; index < sourceInputProposal.findings.length; index++) {
+    for (const change of changes) {
+      const altered = structuredClone(sourceInputProposal);
+      change(altered.findings[index]);
+      assert.throws(() => validateProposedSourceInputChecksums(altered), /Only the four proposed source-input/);
+      await assert.rejects(verifyProposedSourceInputChecksums(altered, async () => { throw new Error('must not read'); }), /Only the four proposed source-input/);
+    }
+  }
+});
+test('source-input proposals reject changed report pins, extra or missing findings and approval claims', () => {
+  for (const change of [
+    p => { p.reportBlob = 'd'.repeat(40); }, p => { p.reviewStatus = 'approved'; }, p => { p.extra = true; },
+    p => { p.findings.pop(); }, p => { p.findings.push({ ...p.findings[0] }); }, p => { p.findings[1] = { ...p.findings[0] }; },
+  ]) {
+    const changed = structuredClone(sourceInputProposal); change(changed);
+    assert.throws(() => validateProposedSourceInputChecksums(changed), /Only the four proposed source-input/);
+  }
+  for (const malformed of [undefined, null, [], {}, 'approved']) {
+    assert.throws(() => validateProposedSourceInputChecksums(malformed), /Only the four proposed source-input/);
+  }
+});
+function sourceInputFixture() {
+  // Fully synthetic bytes: unit tests never require old reports, source Git
+  // objects or a network lookup, including after the PR is squash-merged.
+  const commit = oldCommit, reportPath = 'fixtures/source-report.json';
+  const sources = new Map(Array.from({ length: 4 }, (_, index) =>
+    [`fixtures/source-${index}.ts`, `export const example${index} = ${index};\n`]));
+  const hashes = Object.fromEntries([...sources].map(([path, source]) =>
+    [path, createHash('sha256').update(source).digest('hex')]));
+  const fixture = { reportPath, sources, reportSource: JSON.stringify({ sourceInputs: hashes }, null, 2) + '\n' };
+  fixture.record = {
+    reportBlob: blobSha(fixture.reportSource),
+    findings: [...sources].map(([sourcePath, source]) => ({
+      fingerprint: `${commit}:${reportPath}:generic-api-key:${fixture.reportSource.split('\n').findIndex(line => line.includes(JSON.stringify(sourcePath))) + 1}`,
+      sourcePath, sourceBlob: blobSha(source), sha256: hashes[sourcePath],
+    })),
+  };
+  fixture.load = async (requestedCommit, path, blob) => {
+    assert.equal(requestedCommit, commit);
+    if (path === reportPath) {
+      assert.equal(blob, fixture.record.reportBlob);
+      return { blob, source: fixture.reportSource };
+    }
+    const finding = fixture.record.findings.find(f => f.sourcePath === path);
+    assert.ok(finding, 'Only declared synthetic sources may be read');
+    assert.equal(blob, finding.sourceBlob);
+    return { blob, source: fixture.sources.get(path) };
+  };
+  return fixture;
+}
+test('pure source-input checking verifies four synthetic files but cannot authorize their proposal', async () => {
+  const f = sourceInputFixture();
+  assert.deepEqual(await verifySourceInputContent(f.record, f.load), { verifiedFindingCount: 4 });
+  let readUnapprovedData = false;
+  await assert.rejects(verifyProposedSourceInputChecksums(f.record, async () => { readUnapprovedData = true; }), /Only the four proposed source-input/);
+  assert.equal(readUnapprovedData, false);
+});
+test('source-input verification rejects changed report bytes and each changed source file identity or bytes', async () => {
+  const f = sourceInputFixture();
+  for (const path of [f.reportPath, ...f.record.findings.map(item => item.sourcePath)]) {
+    for (const corruptBlob of [true, false]) {
+      await assert.rejects(verifySourceInputContent(f.record, async (...args) => {
+        const file = await f.load(...args);
+        if (args[1] !== path) return file;
+        return corruptBlob ? { ...file, blob: 'd'.repeat(40) } : { ...file, source: file.source + '\n' };
+      }), /identity changed|bytes differ/);
+    }
+  }
+  await assert.rejects(verifySourceInputContent(f.record, async () => { throw new Error('source unavailable'); }), /source unavailable/);
+});
+test('pure source-input checking rejects wrong lines, wrong metadata context and unrecomputed SHA-256', async () => {
+  const shifted = sourceInputFixture();
+  shifted.record.findings[0].fingerprint = shifted.record.findings[0].fingerprint.replace(/:[0-9]+$/, ':1');
+  await assert.rejects(verifySourceInputContent(shifted.record, shifted.load), /Reported source-input line/);
+  const wrongContext = sourceInputFixture();
+  wrongContext.reportSource = wrongContext.reportSource.replace('"sourceInputs"', '"differentField"');
+  wrongContext.record.reportBlob = blobSha(wrongContext.reportSource);
+  await assert.rejects(verifySourceInputContent(wrongContext.record, wrongContext.load), /sourceInputs metadata/);
+  const changedSource = sourceInputFixture(), finding = changedSource.record.findings[0];
+  changedSource.sources.set(finding.sourcePath, 'export const changedExample = 10;\n');
+  finding.sourceBlob = blobSha(changedSource.sources.get(finding.sourcePath));
+  await assert.rejects(verifySourceInputContent(changedSource.record, changedSource.load), /independently recomputed/);
+});
+test('the four new source-input control positions are distinct from all tokenizer positions', () => {
+  const sourcePositions = validateProposedSourceInputChecksums(sourceInputProposal).map(f => parseFingerprint(f.fingerprint));
+  const positions = [...sourcePositions, ...validateProposedTokenizerChecksums(tokenizerProposal).map(f => parseFingerprint(f.fingerprint))];
+  assert.equal(new Set(positions.map(p => p.path + ':' + p.line)).size, 8);
+  assert.equal(new Set(sourcePositions.map(p => controlMarker(p.rule, p.path, p.line))).size, 4);
 });
