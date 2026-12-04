@@ -639,11 +639,16 @@ async function readOsm(
       interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS,
       remaining,
     );
-    const attempt = interpreters.length > 1
-      ? AbortSignal.any([signal, AbortSignal.timeout(attemptMs)])
+    // Use the same timer for the independent race and its abort signal.
+    // Separate native timeout and race timers can settle out of order,
+    // leaving a timed-out mirror able to read late headers or set cooldowns.
+    const attemptController = interpreters.length > 1 ? new AbortController() : null;
+    const attempt = attemptController
+      ? AbortSignal.any([signal, attemptController.signal])
       : signal;
     let attemptTimeout: ReturnType<typeof setTimeout> | undefined;
     const recordCooldown = (ms: number) => {
+      if (attempt.aborted) return;
       setEndpointCooldown(endpoint, ms);
       rememberCooldown(ms);
     };
@@ -655,10 +660,10 @@ async function readOsm(
         ? await Promise.race([
           work,
           new Promise<never>((_, reject) => {
-            attemptTimeout = setTimeout(
-              () => reject(new Error('OSM attempt deadline exceeded')),
-              attemptMs,
-            );
+            attemptTimeout = setTimeout(() => {
+              try { attemptController?.abort(); }
+              finally { reject(new Error('OSM attempt deadline exceeded')); }
+            }, attemptMs);
           }),
         ])
         : await work;
