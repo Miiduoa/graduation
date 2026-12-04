@@ -500,52 +500,99 @@ it('does not reopen a course when its response arrives after returning to the di
   expect(view.queryByRole('button', { name: '返回課程清單' })).toBeNull();
 });
 
-it.each(['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'])(
-  'clears private course content and stale choices when a same-course refresh returns %s', async (code) => {
-    const view = render(<TronClassWorkspaceScreen />);
-    await chooseCourse(view);
-    await view.findByRole('button', { name: homework.title });
-    mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync'
-      ? Promise.reject(new NuniError(code.endsWith('NOT_FOUND') ? 404 : 403, code))
-      : defaultRequest(path, context, input));
-    fireEvent.press(view.getByRole('button', { name: '重新讀取這門課' }));
-    await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
-    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
-    expect(view.queryByLabelText('作業內容')).toBeNull();
-    expect(view.getByText('已連接 同學 A')).toBeTruthy();
-    expect(actions('status')).toHaveLength(1);
-  },
-);
+it('keeps last-good coursework after a course access denial without treating it as a disconnect', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync'
+    ? Promise.reject(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED'))
+    : defaultRequest(path, context, input));
+  fireEvent.press(view.getByRole('button', { name: '重新讀取這門課' }));
+  await view.findByText('目前無法完成這項操作，請稍後重試。');
+  expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(actions('status')).toHaveLength(1);
+});
 
-it.each([
-  ['courses', 401], ['courses', 403], ['sync', 401], ['sync', 403],
-] as const)('retires both reads after %s fails with %s so a late response cannot restore private data', async (failed, status) => {
-  let rejectIndex!: (error: unknown) => void;
-  let finishIndex!: (value: unknown) => void;
+it('clears private course content and stale choices when a same-course refresh returns TRONCLASS_COURSE_NOT_FOUND', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'sync'
+    ? Promise.reject(new NuniError(404, 'TRONCLASS_COURSE_NOT_FOUND'))
+    : defaultRequest(path, context, input));
+  fireEvent.press(view.getByRole('button', { name: '重新讀取這門課' }));
+  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(actions('status')).toHaveLength(1);
+});
+
+it.each([401, 403])('keeps last-good coursework after sync fails with %s', async (status) => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await view.findByRole('button', { name: homework.title });
   let rejectSync!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'sync') return new Promise((_resolve, reject) => { rejectSync = reject; });
+    return defaultRequest(path, context, input);
+  });
+  fireEvent.press(view.getByRole('button', { name: '重新讀取跨課程作業' }));
+  await act(async () => rejectSync(new NuniError(status,
+    status === 401 ? 'FORBIDDEN' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法完成這項操作，請稍後重試。');
+  expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+});
+
+it.each([401, 403])('lets a late course success recover after directory %s', async (status) => {
+  let rejectIndex!: (error: unknown) => void;
   let finishSync!: (value: unknown) => void;
   mockBffRequest.mockImplementation((path, context, input) => {
-    if (input.action === 'courses') return new Promise((resolve, reject) => { finishIndex = resolve; rejectIndex = reject; });
-    if (input.action === 'sync') return new Promise((resolve, reject) => { finishSync = resolve; rejectSync = reject; });
+    if (input.action === 'courses') return new Promise((_resolve, reject) => { rejectIndex = reject; });
+    if (input.action === 'sync') return new Promise((resolve) => { finishSync = resolve; });
     return defaultRequest(path, context, input);
   });
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
-  await act(async () => (failed === 'courses' ? rejectIndex : rejectSync)(new NuniError(status,
-    status === 401 ? 'SESSION_EXPIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
-  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
-  await act(async () => {
-    if (failed === 'courses') finishSync(snapshot);
-    else finishIndex({ kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
-      courses: snapshot.courses, errors: [], partial: false });
-  });
-  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
-  expect(view.queryByRole('button', { name: '返回課程清單' })).toBeNull();
+  await act(async () => rejectIndex(new NuniError(status,
+    status === 401 ? 'FORBIDDEN' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  await view.findByText('目前無法完成這項操作，請稍後重試。');
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(view.getByRole('button', { name: '解除 TronClass 連接' })).toBeTruthy();
+  await act(async () => finishSync(snapshot));
+  await view.findByRole('button', { name: homework.title });
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
 });
 
-it('closes an open editor when a concurrent directory read loses permission', async () => {
+it('retires the editor after SESSION_EXPIRED and ignores a late course success', async () => {
+  let rejectIndex!: (error: unknown) => void;
+  let finishSync!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') return new Promise((_resolve, reject) => { rejectIndex = reject; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await openAssignment(view);
+  fireEvent.changeText(view.getByLabelText('作業內容'), '撤銷後不可恢復');
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'sync') return new Promise((resolve) => { finishSync = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  await act(async () => rejectIndex(new NuniError(401, 'SESSION_EXPIRED')));
+  await view.findByText('nuni 登入已到期，請重新登入。');
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  await act(async () => {
+    finishSync?.(snapshot);
+  });
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+});
+
+it('keeps an open editor when a concurrent directory read returns a feed 403', async () => {
   let rejectIndex!: (error: unknown) => void;
   mockBffRequest.mockImplementation((path, context, input) => input.action === 'courses'
     ? new Promise((_resolve, reject) => { rejectIndex = reject; }) : defaultRequest(path, context, input));
@@ -553,11 +600,8 @@ it('closes an open editor when a concurrent directory read loses permission', as
   await openAssignment(view);
   fireEvent.changeText(view.getByLabelText('作業內容'), '保留在本頁的草稿');
   await act(async () => rejectIndex(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
-  await view.findByText('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
-  expect(view.queryByLabelText('作業內容')).toBeNull();
-  expect(view.queryByText(homework.description)).toBeNull();
-  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
-  expect(view.getByText('本頁草稿等待恢復')).toBeTruthy();
+  expect(view.getByLabelText('作業內容')).toBeTruthy();
+  expect(view.getByLabelText('作業內容').props.value).toBe('保留在本頁的草稿');
 });
 
 it('loads courses, distinguishes unknown submitted state and permits a read-only local preview without writes', async () => {

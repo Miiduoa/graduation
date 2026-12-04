@@ -225,7 +225,7 @@ it('keeps the focused personal draft while a school read completes and the sourc
   expect((title as HTMLInputElement).value).toBe('尚未儲存的約定');
 });
 
-it('clears school rows and cached data on denied access without removing independently loaded nuni rows', async () => {
+it('keeps school rows on a single feed 403 without removing independently loaded nuni rows', async () => {
   vi.mocked(loadNuniCalendarDeadlines).mockResolvedValue({ items: [{ id: 'cw_1:a', title: '平台報告',
     courseName: '專題', courseId: 'cw_1', kind: 'assignment', source: 'nuni', sourceLabel: 'nuni 課程',
     dueDate: '2026-12-05', href: '/classroom/course/cw_1?view=assignments#assignment-a' }], status: 'ready' });
@@ -233,10 +233,10 @@ it('clears school rows and cached data on denied access without removing indepen
   await readSchool();
   state.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '無法讀取校方資料。', 403));
   fireEvent.click(screen.getByRole('button', { name: '更新玩課雲期限' }));
-  await screen.findByText('無法讀取校方資料。');
-  expect(screen.queryByText('校方報告')).toBeNull();
+  await screen.findByText(/無法讀取校方資料/);
+  expect(screen.getByText('校方報告')).toBeTruthy();
   expect(screen.getByText('平台報告')).toBeTruthy();
-  expect(readTronClassSnapshot(schoolScope(), connection())).toBeNull();
+  expect(readTronClassSnapshot(schoolScope(), connection())).not.toBeNull();
 });
 
 it('does not mix a remembered binding with a newly connected school account', async () => {

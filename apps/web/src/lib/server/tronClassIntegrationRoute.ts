@@ -7,6 +7,7 @@ import { createTronClassCourseIndexReader, createTronClassIntegrationReader } fr
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
 import { createUidRateLimiter } from './uidRateLimit';
+import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 
 type Bindings = ReturnType<typeof createTronClassBindingService>;
 type Submissions = TronClassPublicSubmissionService;
@@ -116,7 +117,7 @@ export async function handleTronClassIntegration(
   dependencies: TronClassRouteDependencies = {},
 ): Promise<Response> {
   try {
-    if (process.env.TRONCLASS_INTEGRATION_ENABLED !== 'true') throw new NuniError(503, 'TRONCLASS_DISABLED');
+    if (!isTronClassIntegrationEnabled()) throw new NuniError(503, 'TRONCLASS_DISABLED');
     if (!['POST', 'PUT'].includes(request.method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
