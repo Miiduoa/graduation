@@ -57,4 +57,38 @@ describe('composition of already validated dated Providence outlines', () => {
       expect(result.outlines.map(x => x.footprint.poiId)).toEqual(remaining.buildings.map(b => b.poiId));
     }
   });
+  it('withholds identical geometry across batches even with different POIs, winding or edge subdivision', () => {
+    const copied: ProvidenceFootprint = {
+      ...older, poiId: 'test-copy',
+      outline: [[1, 0], [0.5, 0], [0, 0], [0, 1]],
+    };
+    const next = { ...remaining, buildings: [copied, ...remaining.buildings] };
+    const all = new Set([...visible, copied.poiId]);
+    for (const batches of [[first, next], [next, first]]) {
+      const result = composeProvidenceReferenceScene('pu', batches, all, now);
+      expect(new Set(result.conflictingPoiIds)).toEqual(new Set([older.poiId, copied.poiId]));
+      expect(result.outlines.map(x => x.footprint.poiId)).toEqual(remaining.buildings.map(b => b.poiId));
+      const filtered = composeProvidenceReferenceScene('pu', batches, visible, now);
+      expect(filtered.conflictingPoiIds).toEqual([older.poiId]);
+      expect(filtered.outlines.map(x => x.footprint.poiId)).toEqual(remaining.buildings.map(b => b.poiId));
+    }
+    // Once the competing batch is no longer eligible, its geometry does not
+    // suppress the remaining independently checked source.
+    expect(composeProvidenceReferenceScene('pu', [first, next], all, first.expiresAt)
+      .outlines.map(x => x.footprint.poiId)).toContain(copied.poiId);
+  });
+
+  it('does not suppress distinct adjacent outlines or round small bends away', () => {
+    const adjacent: ProvidenceFootprint = {
+      ...older, poiId: 'test-adjacent', outline: [[1, 0], [2, 0], [1, 1]],
+    };
+    const bent: ProvidenceFootprint = {
+      ...older, poiId: 'test-bend', outline: [[0, 0], [0.5, 0.0000001], [1, 0], [0, 1]],
+    };
+    const next = { ...remaining, buildings: [adjacent, bent] };
+    const all = new Set([older.poiId, adjacent.poiId, bent.poiId]);
+    const result = composeProvidenceReferenceScene('pu', [first, next], all, now);
+    expect(result.conflictingPoiIds).toEqual([]);
+    expect(result.outlines.map(x => x.footprint.poiId)).toEqual([...all]);
+  });
 });
