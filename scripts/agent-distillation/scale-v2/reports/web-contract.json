@@ -66,97 +66,359 @@
     "heldoutSha256": "904548475e7d1431fd09789939ae9c383c380ae28ecba967eb18dd648a36a7ef",
     "heldoutManifestSha256": "5e83036cc632c65c93ca7dc4045c0df8325ac1b91757126af72fab6177c2918f"
   },
-  "sourceInputs": {
-    "apps/web/src/lib/nuni/assistantV2/tools.ts": "a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19",
-    "packages/shared/src/assistantPublicCourseResults.ts": "678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c",
-    "apps/web/src/lib/nuni/assistantV2/information.ts": "5ea7ca4f90704f8e9a7d3645f0b52c50c5ff10c2f4951ed6a62c3fbc5f678fc2",
-    "packages/shared/src/assistantServices.ts": "8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c",
-    "packages/shared/src/assistantTaskPlan.ts": "8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da",
-    "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts": "2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a",
-    "apps/web/src/lib/nuni/assistantV2/connectedServiceReads.ts": "1d427d2c685baea2de563344513461628b95a129602137eb2f7f459e81f81aff",
-    "packages/shared/src/assistantCalendarIntent.ts": "4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d",
-    "apps/web/src/lib/nuni/assistantV2/operation.ts": "8f601ebf405f6127a0ab6d5acf154528e88b46d3db1ae73b462d55af2623f045",
-    "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts": "0a39fc177fed60d1345e2bbb273d7719faa6cb6ceebd3b19e0ac58002a51698d",
-    "apps/web/src/lib/nuni/assistantV2/publicCampus.ts": "6f0ed2dec3c46eecb089ca23474e04309cdd018eed54275d233d289b55c3ecb4",
-    "apps/web/src/lib/nuni/assistantV2/publicCourses.ts": "265835518cba21851699a6c3845691ec020790879524b276f080b07b04619436",
-    "apps/web/src/lib/nuni/assistantV2/lostFound.ts": "b70f2aa715ded649db78232a7994ef2b25b027c3a44bbed786e388542970e63f",
-    "apps/web/src/lib/nuni/assistantV2/publicCampusSelection.ts": "e2e1f0913a5ce17a3d6ebbebe560018e3c5bb1404751e59fcc511eda19bb2d9d",
-    "packages/shared/src/campusMapLookup.ts": "f864101ec100f99bd6da9eb8af73d3fe59d854574bd21c669b0cad6c7a30d445",
-    "apps/web/src/lib/nuni/assistantV2/roleWorkspaceReads.ts": "bb0846c01bf8e1183bac42907454217dd8ed09d6b9b850ad40a36bb747bcaae5",
-    "packages/shared/src/assistantRoleProfiles.ts": "cc88948f7c927f5313c9f17467931cd91fb0dfca5090b4cd5eb4d91993979379",
-    "apps/web/src/lib/nuni/assistantV2/actions.ts": "324708ba236cc939f4a5de44a835dd4b15137dd51cdc3f58a08746a721e70c52",
-    "packages/shared/src/importedAcademicSummary.ts": "9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3",
-    "apps/web/src/lib/nuni/assistantV2/food.ts": "38c2227f1446264c5fa9bcdfeecbc01f3b41c5c10e8b119dbf9f7b6dbbd301e3",
-    "apps/web/src/lib/nuni/assistantV2/libraryCatalog.ts": "eece845038b582c954c6429715740991e5fd27142dfce20523efe796da11bdf0",
-    "packages/shared/src/imports/today.ts": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb",
-    "apps/web/src/lib/nuni/assistantV2/publicSocial.ts": "14c693a93ea463ad2e13d1fb8dabdc6860f82f9611e43c28c7550832f8e7f43a",
-    "packages/shared/src/assistantRoleReadIntent.ts": "1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7",
-    "apps/web/src/lib/nuni/assistantV2/schoolInfo.ts": "016b9958a9a924eb5624aab0ff37ec1ef1bed7849f790ac983daa4fb2b585501",
-    "apps/web/src/lib/nuni/assistantV2/contracts.ts": "cef6f87f89b779e7951cb54b5ae35673fdb77352911e42c5240fd0601019cf7c",
-    "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts": "0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94",
-    "apps/web/src/lib/nuni/assistantV2/campusMap.ts": "2e79ab6acbd2b22dd18319b9a6f0a2ccaefba8a2e96da400629641f5c16044c3",
-    "apps/web/src/lib/nuni/assistantV2/teacherWorkspace.ts": "0e8c71d9139b900eb37cd9fa8108d723d5e22b85e2d442f6a6f6cf80a85f53d7",
-    "apps/web/src/lib/transit.ts": "da06c80a29ad63d6e20d571539ba7df3d2245f0b8cece0d766fa961331dfb835",
-    "packages/shared/src/publicCourseAssistant.ts": "b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1",
-    "packages/shared/src/publicCourseOperations.ts": "6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d",
-    "packages/shared/src/publicCourseFilters.ts": "3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec",
-    "packages/shared/src/assistantLibraryCatalog.ts": "dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3",
-    "packages/shared/src/taipeiTime.ts": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569",
-    "packages/shared/src/imports/sync.ts": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc",
-    "packages/shared/src/assistantExecution.ts": "206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a",
-    "packages/shared/src/assistantPublicReadIntent.ts": "83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c",
-    "packages/shared/src/schools.ts": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9",
-    "packages/shared/src/publicCourseCompound.ts": "561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330",
-    "apps/web/src/lib/assistantCampusEvent.ts": "c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7",
-    "packages/shared/src/nuniLostFound.ts": "c4686fa276dd5c8ee71a5d8216c87c0b3e12fdc4878738cb3f9397e5327936cf",
-    "apps/web/src/lib/nuni/assistantV2/merchantWorkspace.ts": "064647c30c4700b125050b827f3d5026fe53b52b80b3364ea43f611ae918056b",
-    "packages/shared/src/timetable/classExceptions.ts": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0",
-    "apps/web/src/lib/nuni/assistantV2/directoryFields.ts": "bf4f3e86314b396ae014db4b3269990d65e0c0c465a5e58d3603720066b1d219",
-    "packages/shared/src/roles.ts": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1",
-    "packages/shared/src/imports/records.ts": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7",
-    "packages/shared/src/imports/validation.ts": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac",
-    "packages/shared/src/imports/types.ts": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5",
-    "packages/shared/src/assistantCampusMapIntent.ts": "265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497",
-    "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
-    "packages/shared/src/publicSchoolInfo.ts": "e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519",
-    "apps/web/src/lib/nuni/assistantV2/gradingQueueGuard.ts": "73283b74c90df940ce86149656d7148642bd70e49f9432838ac9943371fcde81",
-    "apps/web/src/features/social/api.ts": "daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729",
-    "apps/web/src/lib/nuni/assistantV2/publicEvent.ts": "da74df3033065faefc075e468bf8010b8dbc1cf423e0074fd5e2187b37a74094",
-    "apps/web/src/lib/nuni/assistantV2/campusEventGuard.ts": "e0309c96793ec02979a6f681907dccb38ede83cf3b5e679cd9179cae7c42cd1e",
-    "apps/web/src/lib/nuni/assistantV2/foodPickup.ts": "e365f0fc093d5edc8f6bb1a72061fdd8288d3eeaec3b0ba44e89784c9786bb18",
-    "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts": "41d4308a0352b7281cfc486922e2e6d3285a4f902f288d95a2507a662099401b",
-    "packages/shared/src/providenceCampus.ts": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b",
-    "packages/shared/src/schoolIds.ts": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7",
-    "packages/shared/src/campusClassroomLookup.ts": "e7c61f2f4f87f98c20cebadc94e4c17601661c0eebe43a27b678cd06941a7baa",
-    "packages/shared/src/assistantRoleWorkflows.ts": "b1fbdade2e99ffdb45e1f49284afcb58384dc3a63d0e64808ac0a246ba630b74",
-    "packages/shared/src/officialLibraries.ts": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00",
-    "packages/shared/src/ncnuCourseSchedule.ts": "7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70",
-    "packages/shared/src/publicCourseClauses.ts": "fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034",
-    "packages/shared/src/imports/backup.ts": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0",
-    "packages/shared/src/schoolEnglishNames.ts": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb",
-    "packages/shared/src/imports/copy.ts": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b",
-    "packages/shared/src/nthuCourseSchedule.ts": "e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7",
-    "packages/shared/src/timetable/schoolPeriods.ts": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3",
-    "packages/shared/src/publicCourseCatalog.ts": "aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077",
-    "packages/shared/src/timetable/periods.ts": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833",
-    "packages/shared/src/nuniMerchant.ts": "b63b300ec7c3936b098d7c5f256d27927a520e33665ebab92839fc061abefea1",
-    "packages/shared/src/assistantWorkSessionIntent.ts": "ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c",
-    "packages/shared/src/nuni.ts": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224",
-    "packages/shared/src/publicCourseAssistantFilters.ts": "3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46",
-    "packages/shared/src/courseAccessClient.ts": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec",
-    "packages/shared/src/courseAccess.ts": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0",
-    "packages/shared/src/assistantFoodPickupTarget.ts": "6be0a9d9077d08d33f528282605235a3d9481790b257985dd96b50c3a3e01c21",
-    "packages/shared/src/publicSchoolInfoData.ts": "70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f",
-    "packages/shared/src/puAuth.ts": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd",
-    "packages/shared/src/campusEventLinks.ts": "f5106bda29918787e9cd539e8f953a374634f4fba92773bcf87f1aefadbd0749",
-    "packages/shared/src/providenceCampusMap.ts": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e",
-    "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts": "fd340a60afa5fee6e086364e09076ed746319bcbc54db50bdb801dab21ed9f1f",
-    "packages/shared/src/imports/csv.ts": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0",
-    "backend/ai-server/training/native_read_tools.json": "57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32"
-  },
-  "evaluatorSha256": "2adf38e3632895f7abb64854462641aeda280832b054ec8c6811b28b235a17eb",
+  "sourceInputs": [
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/tools.ts",
+      "digest": "sha256:a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/teacherWorkspace.ts",
+      "digest": "sha256:0e8c71d9139b900eb37cd9fa8108d723d5e22b85e2d442f6a6f6cf80a85f53d7"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/roleWorkspaceReads.ts",
+      "digest": "sha256:bb0846c01bf8e1183bac42907454217dd8ed09d6b9b850ad40a36bb747bcaae5"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/publicCampus.ts",
+      "digest": "sha256:6f0ed2dec3c46eecb089ca23474e04309cdd018eed54275d233d289b55c3ecb4"
+    },
+    {
+      "path": "apps/web/src/lib/transit.ts",
+      "digest": "sha256:da06c80a29ad63d6e20d571539ba7df3d2245f0b8cece0d766fa961331dfb835"
+    },
+    {
+      "path": "packages/shared/src/importedAcademicSummary.ts",
+      "digest": "sha256:9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3"
+    },
+    {
+      "path": "packages/shared/src/assistantCalendarIntent.ts",
+      "digest": "sha256:4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/connectedServiceReads.ts",
+      "digest": "sha256:1d427d2c685baea2de563344513461628b95a129602137eb2f7f459e81f81aff"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/food.ts",
+      "digest": "sha256:38c2227f1446264c5fa9bcdfeecbc01f3b41c5c10e8b119dbf9f7b6dbbd301e3"
+    },
+    {
+      "path": "packages/shared/src/assistantRoleReadIntent.ts",
+      "digest": "sha256:1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/operation.ts",
+      "digest": "sha256:8f601ebf405f6127a0ab6d5acf154528e88b46d3db1ae73b462d55af2623f045"
+    },
+    {
+      "path": "packages/shared/src/assistantRoleProfiles.ts",
+      "digest": "sha256:1916df103b495622e302b5d56579359cffc3b2c66b97b5ef322c5f78d7a5ac5f"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/publicCampusSelection.ts",
+      "digest": "sha256:e2e1f0913a5ce17a3d6ebbebe560018e3c5bb1404751e59fcc511eda19bb2d9d"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/lostFound.ts",
+      "digest": "sha256:b70f2aa715ded649db78232a7994ef2b25b027c3a44bbed786e388542970e63f"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/campusMap.ts",
+      "digest": "sha256:2e79ab6acbd2b22dd18319b9a6f0a2ccaefba8a2e96da400629641f5c16044c3"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts",
+      "digest": "sha256:0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkStudy.ts",
+      "digest": "sha256:0a39fc177fed60d1345e2bbb273d7719faa6cb6ceebd3b19e0ac58002a51698d"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts",
+      "digest": "sha256:2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a"
+    },
+    {
+      "path": "packages/shared/src/assistantPublicCourseResults.ts",
+      "digest": "sha256:678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c"
+    },
+    {
+      "path": "packages/shared/src/assistantServices.ts",
+      "digest": "sha256:8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/publicCourses.ts",
+      "digest": "sha256:265835518cba21851699a6c3845691ec020790879524b276f080b07b04619436"
+    },
+    {
+      "path": "packages/shared/src/assistantTaskPlan.ts",
+      "digest": "sha256:8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/libraryCatalog.ts",
+      "digest": "sha256:eece845038b582c954c6429715740991e5fd27142dfce20523efe796da11bdf0"
+    },
+    {
+      "path": "packages/shared/src/campusMapLookup.ts",
+      "digest": "sha256:f864101ec100f99bd6da9eb8af73d3fe59d854574bd21c669b0cad6c7a30d445"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/contracts.ts",
+      "digest": "sha256:cef6f87f89b779e7951cb54b5ae35673fdb77352911e42c5240fd0601019cf7c"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/publicSocial.ts",
+      "digest": "sha256:14c693a93ea463ad2e13d1fb8dabdc6860f82f9611e43c28c7550832f8e7f43a"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/actions.ts",
+      "digest": "sha256:324708ba236cc939f4a5de44a835dd4b15137dd51cdc3f58a08746a721e70c52"
+    },
+    {
+      "path": "packages/shared/src/imports/today.ts",
+      "digest": "sha256:c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/schoolInfo.ts",
+      "digest": "sha256:016b9958a9a924eb5624aab0ff37ec1ef1bed7849f790ac983daa4fb2b585501"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/information.ts",
+      "digest": "sha256:5ea7ca4f90704f8e9a7d3645f0b52c50c5ff10c2f4951ed6a62c3fbc5f678fc2"
+    },
+    {
+      "path": "packages/shared/src/schools.ts",
+      "digest": "sha256:994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+    },
+    {
+      "path": "packages/shared/src/assistantPublicReadIntent.ts",
+      "digest": "sha256:83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c"
+    },
+    {
+      "path": "packages/shared/src/taipeiTime.ts",
+      "digest": "sha256:40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569"
+    },
+    {
+      "path": "packages/shared/src/assistantExecution.ts",
+      "digest": "sha256:206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/merchantWorkspace.ts",
+      "digest": "sha256:064647c30c4700b125050b827f3d5026fe53b52b80b3364ea43f611ae918056b"
+    },
+    {
+      "path": "packages/shared/src/assistantLibraryCatalog.ts",
+      "digest": "sha256:dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3"
+    },
+    {
+      "path": "packages/shared/src/imports/validation.ts",
+      "digest": "sha256:6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac"
+    },
+    {
+      "path": "packages/shared/src/imports/records.ts",
+      "digest": "sha256:cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7"
+    },
+    {
+      "path": "packages/shared/src/imports/types.ts",
+      "digest": "sha256:42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5"
+    },
+    {
+      "path": "packages/shared/src/publicCourseAssistant.ts",
+      "digest": "sha256:b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1"
+    },
+    {
+      "path": "packages/shared/src/publicCourseCompound.ts",
+      "digest": "sha256:561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330"
+    },
+    {
+      "path": "packages/shared/src/publicCourseOperations.ts",
+      "digest": "sha256:6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d"
+    },
+    {
+      "path": "apps/web/src/lib/assistantCampusEvent.ts",
+      "digest": "sha256:c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7"
+    },
+    {
+      "path": "packages/shared/src/nuniLostFound.ts",
+      "digest": "sha256:c4686fa276dd5c8ee71a5d8216c87c0b3e12fdc4878738cb3f9397e5327936cf"
+    },
+    {
+      "path": "packages/shared/src/providenceCampus.ts",
+      "digest": "sha256:fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b"
+    },
+    {
+      "path": "packages/shared/src/schoolIds.ts",
+      "digest": "sha256:93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7"
+    },
+    {
+      "path": "packages/shared/src/publicCourseFilters.ts",
+      "digest": "sha256:3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec"
+    },
+    {
+      "path": "packages/shared/src/imports/sync.ts",
+      "digest": "sha256:4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc"
+    },
+    {
+      "path": "packages/shared/src/campusClassroomLookup.ts",
+      "digest": "sha256:fd235f0d86ee76b7793b4b66f44224033f8f8931321d61455017564561215646"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/directoryFields.ts",
+      "digest": "sha256:bf4f3e86314b396ae014db4b3269990d65e0c0c465a5e58d3603720066b1d219"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json",
+      "digest": "sha256:9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075"
+    },
+    {
+      "path": "packages/shared/src/assistantCampusMapIntent.ts",
+      "digest": "sha256:265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497"
+    },
+    {
+      "path": "packages/shared/src/roles.ts",
+      "digest": "sha256:e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1"
+    },
+    {
+      "path": "packages/shared/src/assistantRoleWorkflows.ts",
+      "digest": "sha256:e3ec3aa50a1f2427cd0405079669831cd24016df81b670654354e49095811837"
+    },
+    {
+      "path": "packages/shared/src/timetable/classExceptions.ts",
+      "digest": "sha256:85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0"
+    },
+    {
+      "path": "apps/web/src/features/social/api.ts",
+      "digest": "sha256:daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729"
+    },
+    {
+      "path": "packages/shared/src/assistantRoleBriefing.ts",
+      "digest": "sha256:43bea08a4694e2ad7a66a739d03a42b46929ec98560b7b010b57e05320e18474"
+    },
+    {
+      "path": "packages/shared/src/timetable/periods.ts",
+      "digest": "sha256:58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833"
+    },
+    {
+      "path": "packages/shared/src/puAuth.ts",
+      "digest": "sha256:7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    },
+    {
+      "path": "packages/shared/src/publicSchoolInfo.ts",
+      "digest": "sha256:e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519"
+    },
+    {
+      "path": "packages/shared/src/schoolEnglishNames.ts",
+      "digest": "sha256:3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+    },
+    {
+      "path": "packages/shared/src/officialLibraries.ts",
+      "digest": "sha256:0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00"
+    },
+    {
+      "path": "packages/shared/src/nuniMerchant.ts",
+      "digest": "sha256:b63b300ec7c3936b098d7c5f256d27927a520e33665ebab92839fc061abefea1"
+    },
+    {
+      "path": "packages/shared/src/imports/copy.ts",
+      "digest": "sha256:f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b"
+    },
+    {
+      "path": "packages/shared/src/ncnuCourseSchedule.ts",
+      "digest": "sha256:7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70"
+    },
+    {
+      "path": "packages/shared/src/imports/backup.ts",
+      "digest": "sha256:98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0"
+    },
+    {
+      "path": "packages/shared/src/nthuCourseSchedule.ts",
+      "digest": "sha256:e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7"
+    },
+    {
+      "path": "packages/shared/src/providenceCampusMap.ts",
+      "digest": "sha256:3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e"
+    },
+    {
+      "path": "packages/shared/src/assistantWorkSessionIntent.ts",
+      "digest": "sha256:ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c"
+    },
+    {
+      "path": "packages/shared/src/publicCourseCatalog.ts",
+      "digest": "sha256:aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077"
+    },
+    {
+      "path": "packages/shared/src/publicCourseClauses.ts",
+      "digest": "sha256:fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkRecovery.ts",
+      "digest": "sha256:41d4308a0352b7281cfc486922e2e6d3285a4f902f288d95a2507a662099401b"
+    },
+    {
+      "path": "packages/shared/src/publicCourseAssistantFilters.ts",
+      "digest": "sha256:3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/publicEvent.ts",
+      "digest": "sha256:da74df3033065faefc075e468bf8010b8dbc1cf423e0074fd5e2187b37a74094"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/foodPickup.ts",
+      "digest": "sha256:e365f0fc093d5edc8f6bb1a72061fdd8288d3eeaec3b0ba44e89784c9786bb18"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/campusEventGuard.ts",
+      "digest": "sha256:e0309c96793ec02979a6f681907dccb38ede83cf3b5e679cd9179cae7c42cd1e"
+    },
+    {
+      "path": "packages/shared/src/nuni.ts",
+      "digest": "sha256:2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/gradingQueueGuard.ts",
+      "digest": "sha256:73283b74c90df940ce86149656d7148642bd70e49f9432838ac9943371fcde81"
+    },
+    {
+      "path": "packages/shared/src/timetable/schoolPeriods.ts",
+      "digest": "sha256:f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3"
+    },
+    {
+      "path": "packages/shared/src/publicSchoolInfoData.ts",
+      "digest": "sha256:70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f"
+    },
+    {
+      "path": "packages/shared/src/imports/csv.ts",
+      "digest": "sha256:e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkStudyRequest.ts",
+      "digest": "sha256:fd340a60afa5fee6e086364e09076ed746319bcbc54db50bdb801dab21ed9f1f"
+    },
+    {
+      "path": "packages/shared/src/assistantFoodPickupTarget.ts",
+      "digest": "sha256:6be0a9d9077d08d33f528282605235a3d9481790b257985dd96b50c3a3e01c21"
+    },
+    {
+      "path": "packages/shared/src/courseAccess.ts",
+      "digest": "sha256:122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "path": "packages/shared/src/courseAccessClient.ts",
+      "digest": "sha256:9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+    },
+    {
+      "path": "packages/shared/src/campusEventLinks.ts",
+      "digest": "sha256:f5106bda29918787e9cd539e8f953a374634f4fba92773bcf87f1aefadbd0749"
+    },
+    {
+      "path": "backend/ai-server/training/native_read_tools.json",
+      "digest": "sha256:57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32"
+    }
+  ],
+  "evaluatorSha256": "ba8b5c7b0384345dd8d9333f1c11673878e1c9eb07caed2817399a17ac94ad41",
   "esbuildVersion": "0.28.2",
-  "nodeVersion": "v24.22.3",
+  "nodeVersion": "v22.23.5",
   "liveToolsExecuted": false,
   "resourceAuthorizationVerified": false,
   "semanticResultsVerified": false
