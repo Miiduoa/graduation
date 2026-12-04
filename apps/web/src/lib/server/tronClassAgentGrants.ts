@@ -68,11 +68,15 @@ export function createTronClassAgentGrantService(dependencies: {
     return `_tronClassBindings/${createHash('sha256').update(ownerKey).digest('hex')}`;
   };
   const currentRow = (value: Row | undefined, ownerKey: string, revision: string): Row => {
-    if (!value || value.ownerKey !== ownerKey || value.schoolId !== 'pu' ||
-      value.state !== 'connected' || value.revision !== revision) fail(409, 'TRONCLASS_BINDING_CHANGED');
+    if (!value || value.ownerKey !== ownerKey || value.schoolId !== 'pu') fail(409, 'TRONCLASS_BINDING_CHANGED');
+    // A disconnect or expiry may land between requireBinding and this read.
+    // Preserve inactive-session semantics without trusting a different owner.
+    if (value.state === 'disconnected') fail(401, 'TRONCLASS_RECONNECT_REQUIRED');
+    if (value.state !== 'connected') fail(409, 'TRONCLASS_BINDING_CHANGED');
     if (typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now()) {
       fail(401, 'TRONCLASS_RECONNECT_REQUIRED');
     }
+    if (value.revision !== revision) fail(409, 'TRONCLASS_BINDING_CHANGED');
     return value;
   };
   const get = async (ownerKey: string, sourceRevision?: string): Promise<TronClassAgentGrant> => {
