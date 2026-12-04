@@ -211,11 +211,75 @@ export async function verifyAliases(aliases, resolveBlob) {
   return evidence;
 }
 // Git tree lookups only inspect metadata. Read the original public policy after its object ID is confirmed.
-function regularBlobAt(commit, path) {
-  const entry = execFileSync('git', ['ls-tree', '-z', commit, '--', path], { encoding: 'utf8' });
+const readGit = (args, options = {}) => execFileSync('git', args, { encoding: 'utf8', ...options });
+function regularBlobAt(commit, path, git = readGit) {
+  const entry = git(['ls-tree', '-z', commit, '--', path]);
   const match = /^100644 blob ([0-9a-f]{40})\t([^\0]+)\0$/.exec(entry);
   assert.ok(match && match[2] === path, 'Expected a regular file in the historical Git tree');
   return match[1];
+}
+export function readLocalHistoricalFile(commit, path, expectedBlob, git = readGit) {
+  const exists = (sha, type) => {
+    const result = git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], { input: sha + '\n' });
+    if (result === sha + ' missing\n') return false;
+    assert.equal(result, sha + ' ' + type + '\n', 'Unexpected local historical object type or lookup result');
+    return true;
+  };
+  if (!exists(commit, 'commit')) return null;
+  assert.equal(regularBlobAt(commit, path, git), expectedBlob, 'Local historical file identity changed');
+  if (!exists(expectedBlob, 'blob')) return null;
+  return git(['cat-file', 'blob', expectedBlob]);
+}
+// Squashed review commits need not be reachable in a fresh fetch-depth: 0 clone.
+// Only a confirmed missing local object permits a fixed-origin API read. Existing
+// local tree/type/read errors fail closed; every API byte still needs the same pin.
+export async function loadHistoricalFile(commit, path, expectedBlob, {
+  readLocal = readLocalHistoricalFile, request = fetch,
+  repository = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN,
+} = {}) {
+  parseFingerprint(`${commit}:${path}:generic-api-key:1`);
+  assert.match(expectedBlob, SHA);
+  const local = readLocal(commit, path, expectedBlob);
+  if (local !== null) {
+    assert.equal(typeof local, 'string', 'Invalid local historical content');
+    assert.equal(blobSha(local), expectedBlob, 'Local historical bytes differ from the pinned complete blob');
+    return { blob: expectedBlob, source: local };
+  }
+  assert.equal(repository, 'Miiduoa/graduation', 'Unexpected verification repository');
+  const origin = 'https://api.github.com/repos/' + repository;
+  const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const readJson = async url => {
+    const response = await request(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    assert.ok(response.ok && response.status === 200, `Historical content lookup failed (HTTP ${response.status})`);
+    assert.ok(response.url === url && response.redirected !== true, 'Historical content response changed origin or URL');
+    return response.json();
+  };
+  const revision = await readJson(`${origin}/git/commits/${commit}`);
+  assert.equal(revision.sha, commit, 'Historical API commit changed');
+  assert.match(revision.tree?.sha, SHA);
+  const tree = await readJson(`${origin}/git/trees/${revision.tree.sha}?recursive=1`);
+  assert.equal(tree.sha, revision.tree.sha, 'Historical API tree changed');
+  assert.ok(tree.truncated === false && Array.isArray(tree.tree), 'Incomplete historical API tree');
+  const matches = tree.tree.filter(entry => entry.path === path);
+  assert.ok(matches.length === 1 && matches[0].type === 'blob' && matches[0].mode === '100644' &&
+    matches[0].sha === expectedBlob, 'Historical API path must be the pinned regular file');
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const url = `${origin}/contents/${encodedPath}?ref=${commit}`;
+  const data = await readJson(url);
+  assert.ok(data?.type === 'file' && data.encoding === 'base64' && data.path === path &&
+    data.name === path.split('/').at(-1) && data.sha === expectedBlob && data.url === url &&
+    data.git_url === `${origin}/git/blobs/${expectedBlob}` &&
+    data.html_url === `https://github.com/${repository}/blob/${commit}/${encodedPath}`,
+  'Historical contents metadata does not match the pinned commit, path and blob');
+  assert.ok(typeof data.content === 'string' && /^[A-Za-z0-9+/=\r\n]*$/.test(data.content), 'Invalid historical base64 encoding');
+  const encoded = data.content.replace(/\r?\n/g, '');
+  const bytes = Buffer.from(encoded, 'base64');
+  assert.ok(bytes.toString('base64') === encoded && Number.isSafeInteger(data.size) && data.size === bytes.length,
+    'Historical base64 or byte count is not canonical');
+  assert.equal(blobSha(bytes), expectedBlob, 'Historical API bytes differ from the pinned complete blob');
+  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  return { blob: expectedBlob, source };
 }
 export function verifyProposedTokenizerChecksums(record, resolveBlob = regularBlobAt,
   readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha], { encoding: 'utf8' })) {
@@ -262,6 +326,34 @@ export function verifyPublicWorkflowReference(ref, resolveBlob = regularBlobAt,
     assert.equal(resolveBlob(squash.commit, ref.workflowPath), ref.workflowBlob, 'Workflow ID does not match the squash Git tree');
   }
   return { ...ref, workflowBaseline: policy.baseline };
+}
+export async function verifyHistoricalPublicWorkflowReference(ref, load = loadHistoricalFile) {
+  const files = new Map(), sources = new Map();
+  const preload = async (commit, path, expectedBlob) => {
+    const file = await load(commit, path, expectedBlob);
+    assert.equal(file.blob, expectedBlob, 'Preloaded historical file identity changed');
+    assert.equal(blobSha(file.source), expectedBlob, 'Preloaded historical bytes changed');
+    files.set(commit + ':' + path, expectedBlob);
+    sources.set(expectedBlob, file.source);
+    return file.source;
+  };
+  const original = parseFingerprint(ref.fingerprint);
+  const policy = JSON.parse(await preload(original.commit, original.path, ref.policyBlob));
+  assert.match(policy.baseline, SHA);
+  const references = [original.commit, policy.baseline];
+  if (ref.squashFingerprint !== undefined) {
+    const squash = parseFingerprint(ref.squashFingerprint);
+    await preload(squash.commit, squash.path, ref.squashPolicyBlob);
+    references.push(squash.commit);
+  }
+  await Promise.all(references.map(commit => preload(commit, ref.workflowPath, ref.workflowBlob)));
+  return verifyPublicWorkflowReference(ref, (commit, path) => {
+    assert.ok(files.has(commit + ':' + path), 'Historical file was not preloaded');
+    return files.get(commit + ':' + path);
+  }, sha => {
+    assert.ok(sources.has(sha), 'Historical content was not preloaded');
+    return sources.get(sha);
+  });
 }
 async function githubBlob(commit, path) {
   const repository = process.env.GITHUB_REPOSITORY;
@@ -345,9 +437,11 @@ async function main() {
   const manifest = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
   assert.match(manifest.reviewBase, SHA);
   const baseline = execFileSync('git', ['show', `${manifest.reviewBase}:.gitleaksignore`], { encoding: 'utf8' });
-  const readHistoricalPodfile = (commit) => execFileSync('git', ['show', `${commit}:${podfilePath}`], { encoding: 'utf8' });
+  const historicalPodfiles = new Map(await Promise.all(podfileCommits.map(async commit =>
+    [commit, (await loadHistoricalFile(commit, podfilePath, podfileBlob)).source])));
+  const readHistoricalPodfile = commit => historicalPodfiles.get(commit);
   const aliases = validateAliases(manifest, baseline, readFileSync('.gitleaksignore', 'utf8'), readHistoricalPodfile);
-  const publicWorkflowReference = manifest.publicWorkflowReference && verifyPublicWorkflowReference(manifest.publicWorkflowReference);
+  const publicWorkflowReference = manifest.publicWorkflowReference && await verifyHistoricalPublicWorkflowReference(manifest.publicWorkflowReference);
   const tokenizerChecksumEvidence = manifest.proposedTokenizerChecksums === undefined ? undefined :
     verifyProposedTokenizerChecksums(manifest.proposedTokenizerChecksums);
   const evidence = await verifyAliases(aliases, githubBlob);

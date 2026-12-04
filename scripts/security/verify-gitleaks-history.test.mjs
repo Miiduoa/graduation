@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { blobSha, controlMarker, parseFingerprint, summarizeFindings, validateAliases, validateProposedTokenizerChecksums,
-  verifyAliases, verifyProposedTokenizerChecksums, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { blobSha, controlMarker, loadHistoricalFile, parseFingerprint, readLocalHistoricalFile, summarizeFindings,
+  validateAliases, validateProposedTokenizerChecksums, verifyAliases, verifyHistoricalPublicWorkflowReference,
+  verifyProposedTokenizerChecksums, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -319,4 +323,174 @@ test('all four tokenizer exception positions have distinct nonfunctional new-com
   assert.equal(new Set(positions.map(({ path, line }) => path + ':' + line)).size, 4);
   assert.equal(new Set(markers).size, 4);
   for (const marker of markers) assert.match(marker, /^[A-Za-z0-9_-]{43}$/);
+});
+
+function historicalApiFixture() {
+  const commit = oldCommit, path = 'fixtures/history.json', source = '{"public":"metadata"}\n';
+  const blob = blobSha(source), tree = 'e'.repeat(40);
+  const origin = 'https://api.github.com/repos/Miiduoa/graduation';
+  const urls = [`${origin}/git/commits/${commit}`, `${origin}/git/trees/${tree}?recursive=1`, `${origin}/contents/${path}?ref=${commit}`];
+  const documents = [
+    { sha: commit, tree: { sha: tree } },
+    { sha: tree, truncated: false, tree: [{ path, type: 'blob', mode: '100644', sha: blob }] },
+    { type: 'file', encoding: 'base64', path, name: 'history.json', sha: blob,
+      url: urls[2], git_url: `${origin}/git/blobs/${blob}`,
+      html_url: `https://github.com/Miiduoa/graduation/blob/${commit}/${path}`,
+      size: Buffer.byteLength(source), content: Buffer.from(source).toString('base64') + '\n' },
+  ];
+  const requests = [];
+  const options = { readLocal: () => null, repository: 'Miiduoa/graduation', token: undefined,
+    request: async (url, init) => {
+      requests.push(url);
+      assert.equal(init.redirect, 'error');
+      assert.equal(new URL(url).origin, 'https://api.github.com');
+      const index = urls.indexOf(url);
+      assert.notEqual(index, -1, 'Only exact commit/tree/content requests are allowed');
+      return { ok: true, status: 200, url, redirected: false, json: async () => documents[index] };
+    } };
+  return { commit, path, source, blob, urls, documents, requests, options };
+}
+test('a missing historical object uses exact-origin commit, tree mode and byte-verified contents', async () => {
+  const f = historicalApiFixture();
+  assert.deepEqual(await loadHistoricalFile(f.commit, f.path, f.blob, f.options), { blob: f.blob, source: f.source });
+  assert.deepEqual(f.requests, f.urls);
+});
+test('valid local historical bytes do not use the API, while local failures are never masked', async () => {
+  const f = historicalApiFixture();
+  const options = { ...f.options, request: async () => { throw new Error('API must not be used'); } };
+  assert.deepEqual(await loadHistoricalFile(f.commit, f.path, f.blob, { ...options, readLocal: () => f.source }), { blob: f.blob, source: f.source });
+  await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, { ...options, readLocal: () => f.source + '\n' }), /Local historical bytes/);
+  await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, { ...options, readLocal: () => undefined }), /Invalid local historical content/);
+  await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, { ...options, readLocal: () => { throw new Error('local tree read failed'); } }), /local tree read failed/);
+});
+test('only an explicit missing commit or blob permits the local loader to return a fallback signal', () => {
+  const f = historicalApiFixture();
+  const local = (missing, entry = `100644 blob ${f.blob}\t${f.path}\0`) => (args, options) => {
+    if (args[0] === 'ls-tree') return entry;
+    if (args[1] === 'blob') return f.source;
+    const sha = options.input.trim();
+    return `${sha} ${sha === missing ? 'missing' : sha === f.commit ? 'commit' : 'blob'}\n`;
+  };
+  assert.equal(readLocalHistoricalFile(f.commit, f.path, f.blob, local()), f.source);
+  assert.equal(readLocalHistoricalFile(f.commit, f.path, f.blob, local(f.commit)), null);
+  assert.equal(readLocalHistoricalFile(f.commit, f.path, f.blob, local(f.blob)), null);
+  for (const entry of ['', `120000 blob ${f.blob}\t${f.path}\0`, `100755 blob ${f.blob}\t${f.path}\0`,
+    `100644 blob ${f.blob}\tother.json\0`, `100644 blob ${newCommit}\t${f.path}\0`]) {
+    assert.throws(() => readLocalHistoricalFile(f.commit, f.path, f.blob, local(undefined, entry)));
+  }
+  assert.throws(() => readLocalHistoricalFile(f.commit, f.path, f.blob, () => f.commit + ' blob\n'), /Unexpected local historical object/);
+  assert.throws(() => readLocalHistoricalFile(f.commit, f.path, f.blob, () => { throw new Error('git unavailable'); }), /git unavailable/);
+});
+test('the default local reader distinguishes absent objects from invalid paths and modes in a clean Git repo', { concurrency: false }, () => {
+  const originalCwd = process.cwd(), root = mkdtempSync(join(tmpdir(), 'historical-object-test-'));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  try {
+    git('init', '-q');
+    mkdirSync(join(root, 'fixtures'));
+    writeFileSync(join(root, 'fixtures/regular.txt'), 'Public fixture\n');
+    symlinkSync('regular.txt', join(root, 'fixtures/link'));
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Public test fixture');
+    const commit = git('rev-parse', 'HEAD').trim(), blob = git('rev-parse', 'HEAD:fixtures/regular.txt').trim();
+    const linkBlob = git('rev-parse', 'HEAD:fixtures/link').trim();
+    process.chdir(root);
+    assert.equal(readLocalHistoricalFile(commit, 'fixtures/regular.txt', blob), 'Public fixture\n');
+    assert.equal(readLocalHistoricalFile('f'.repeat(40), 'fixtures/regular.txt', blob), null);
+    assert.throws(() => readLocalHistoricalFile(commit, 'fixtures/absent.txt', blob), /regular file/);
+    assert.throws(() => readLocalHistoricalFile(commit, 'fixtures/link', linkBlob), /regular file/);
+    assert.throws(() => readLocalHistoricalFile(commit, 'fixtures/regular.txt', 'e'.repeat(40)), /identity changed/);
+    rmSync(join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)));
+    assert.equal(readLocalHistoricalFile(commit, 'fixtures/regular.txt', blob), null);
+  } finally {
+    process.chdir(originalCwd);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test('API fallback rejects altered commit, tree, mode, path, metadata, encoding and content digest', async () => {
+  const changes = [
+    f => { f.documents[0].sha = newCommit; },
+    f => { f.documents[0].tree.sha = 'not-a-tree'; },
+    f => { f.documents[1].sha = newCommit; },
+    f => { f.documents[1].truncated = true; },
+    f => { f.documents[1].tree.push({ ...f.documents[1].tree[0] }); },
+    f => { f.documents[1].tree[0].path = 'other.json'; },
+    f => { f.documents[1].tree[0].mode = '120000'; },
+    f => { f.documents[1].tree[0].mode = '100755'; },
+    f => { f.documents[1].tree[0].type = 'tree'; },
+    f => { f.documents[1].tree[0].sha = newCommit; },
+    f => { f.documents[2].type = 'symlink'; },
+    f => { f.documents[2].encoding = 'none'; },
+    f => { f.documents[2].path = 'other.json'; },
+    f => { f.documents[2].name = 'other.json'; },
+    f => { f.documents[2].sha = newCommit; },
+    f => { f.documents[2].url = f.urls[2].replace(f.commit, 'main'); },
+    f => { f.documents[2].html_url = f.documents[2].html_url.replace(f.commit, 'main'); },
+    f => { f.documents[2].git_url = f.documents[2].git_url.replace(f.blob, newCommit); },
+    f => { f.documents[2].size++; },
+    f => { f.documents[2].content += '!'; },
+    f => { f.documents[2].content += '='; },
+    f => { f.documents[2].content = Buffer.from(f.source.replace('metadata', 'modified')).toString('base64'); },
+  ];
+  for (const change of changes) {
+    const f = historicalApiFixture();
+    change(f);
+    await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, f.options));
+  }
+});
+test('API fallback refuses redirects, foreign origins, wrong refs and unavailable responses', async () => {
+  for (const fields of [{ ok: false, status: 404 }, { redirected: true },
+    { url: 'https://untrusted.example/content' }, { url: 'https://api.github.com/repos/Miiduoa/graduation/git/commits/main' }]) {
+    const f = historicalApiFixture(), original = f.options.request;
+    f.options.request = async (...args) => ({ ...await original(...args), ...fields });
+    await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, f.options));
+  }
+  const f = historicalApiFixture();
+  await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, { ...f.options, repository: 'other/repo' }), /Unexpected verification repository/);
+  await assert.rejects(loadHistoricalFile(f.commit, '../escape', f.blob, f.options), /Unsafe fingerprint path/);
+  await assert.rejects(loadHistoricalFile('main', f.path, f.blob, f.options), /complete commit/);
+  await assert.rejects(loadHistoricalFile(f.commit, f.path, f.blob, { ...f.options, request: async () => { throw new Error('lookup unavailable'); } }), /lookup unavailable/);
+});
+test('original public policy and workflow refs preload immutable content before the existing pure verifier', async () => {
+  const workflowSource = 'name: Public example\n';
+  const ref = { fingerprint: newCommit + ':scripts/merge-gate/policy.json:generic-api-key:4',
+    workflowPath: '.github/workflows/example.yml', workflowBlob: blobSha(workflowSource) };
+  const policySource = JSON.stringify({ baseline: oldCommit, workflowBlobs: { [ref.workflowPath]: ref.workflowBlob } }, null, 2);
+  ref.policyBlob = blobSha(policySource);
+  const calls = [];
+  const load = async (commit, path, blob) => {
+    calls.push([commit, path, blob]);
+    const source = path === 'scripts/merge-gate/policy.json' ? policySource : workflowSource;
+    return { blob: blobSha(source), source };
+  };
+  const result = await verifyHistoricalPublicWorkflowReference(ref, load);
+  assert.equal(result.workflowBaseline, oldCommit);
+  assert.deepEqual(calls, [[newCommit, 'scripts/merge-gate/policy.json', ref.policyBlob],
+    [newCommit, ref.workflowPath, ref.workflowBlob], [oldCommit, ref.workflowPath, ref.workflowBlob]]);
+  await assert.rejects(verifyHistoricalPublicWorkflowReference(ref, async () => ({ blob: ref.policyBlob, source: policySource + '\n' })), /Preloaded historical bytes changed/);
+});
+test('the workflow wrapper preserves original, baseline and squash relationships without network or detached objects', async () => {
+  const workflowSource = 'name: Public example\n', workflowBlob = blobSha(workflowSource);
+  const path = 'scripts/merge-gate/policy.json', workflowPath = '.github/workflows/example.yml';
+  const policySource = JSON.stringify({ baseline: oldCommit, workflowBlobs: { [workflowPath]: workflowBlob } }, null, 2);
+  const squashCommit = 'd'.repeat(40);
+  const squashLines = ['{', `  "baseline": ${JSON.stringify(oldCommit)},`, ...Array.from({ length: 15 }, (_, i) => `  "pad${i}": 0,`),
+    '  "workflowBlobs": {', `    ${JSON.stringify(workflowPath)}: ${JSON.stringify(workflowBlob)}`, '  }', '}'];
+  const squashSource = squashLines.join('\n');
+  const ref = { fingerprint: `${newCommit}:${path}:generic-api-key:4`, policyBlob: blobSha(policySource), workflowPath, workflowBlob,
+    squashFingerprint: `${squashCommit}:${path}:generic-api-key:19`, squashPolicyBlob: blobSha(squashSource) };
+  const requested = [];
+  const load = async (commit, file, blob) => {
+    requested.push([commit, file, blob]);
+    const source = file === workflowPath ? workflowSource : commit === squashCommit ? squashSource : policySource;
+    return { blob: blobSha(source), source };
+  };
+  assert.equal((await verifyHistoricalPublicWorkflowReference(ref, load)).workflowBaseline, oldCommit);
+  assert.deepEqual(requested, [[newCommit, path, ref.policyBlob], [squashCommit, path, ref.squashPolicyBlob],
+    [newCommit, workflowPath, workflowBlob], [oldCommit, workflowPath, workflowBlob], [squashCommit, workflowPath, workflowBlob]]);
+  for (const unavailable of [newCommit, oldCommit, squashCommit]) {
+    await assert.rejects(verifyHistoricalPublicWorkflowReference(ref, async (...args) => {
+      if (args[0] === unavailable && args[1] === workflowPath) throw new Error('fixed workflow unavailable');
+      return load(...args);
+    }), /fixed workflow unavailable/);
+  }
 });
