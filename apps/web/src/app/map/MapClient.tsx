@@ -355,11 +355,12 @@ function MapContent({
     if (routeDraft === null) return deepLinkRoute;
     return routeStart && routeEnd && distinctWalkingPlaces(routeStart, routeEnd) ? [routeStart, routeEnd] : null;
   }, [deepLinkRoute, routeDraft, routeStart, routeEnd]);
-  // A confirmed walking route can have a destination different from the
-  // selected marker. Keep its reference with the route unless the matched
-  // classroom card already presents the same destination.
-  const routeReferencePlace = placeState.source === 'ready' && routeLocations &&
-    classroomPlace?.id !== routeLocations[1].id ? routeLocations[1] : null;
+  // Keep the entrance reference with the confirmed destination while choosing
+  // an origin as well as after completing the route. Selecting another marker
+  // must not hide the destination's reference. The classroom card takes precedence.
+  const routeDestination = routeLocations?.[1] ?? (awaitingOrigin ? routeEnd : null);
+  const routeReferencePlace = placeState.source === 'ready' && routeDestination &&
+    classroomPlace?.id !== routeDestination.id ? routeDestination : null;
   // Only a user-initiated classroom route edit moves focus. Loading a shared
   // route or refreshing the catalogue must not interrupt keyboard navigation.
   useEffect(() => {
@@ -667,6 +668,9 @@ function MapContent({
                   在 Apple 地圖選擇起點
                 </a>
               </div>
+              {routeReferencePlace && (
+                <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+              )}
             </>
           )}
           <button className="btn" type="button" onClick={clearRoute}>
