@@ -1,0 +1,15 @@
+{
+  "command": [
+    "/workspace/scratch/7e1da1849b51/training-recovery/torch-venv/bin/python",
+    "-B",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/verify_experiment_v2.py",
+    "--r1",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/runs/native-v4-r1",
+    "--r2",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/runs/native-v4-r2",
+    "--write-selection"
+  ],
+  "returncode": 0,
+  "startedEpoch": 1796397939.9760942,
+  "wallSeconds": 12.931339502334595
+}

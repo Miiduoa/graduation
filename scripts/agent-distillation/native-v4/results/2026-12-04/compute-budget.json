@@ -1,0 +1,9 @@
+{
+  "startedEpoch": 1796395696.576753,
+  "deadlineEpoch": 1796399296.576753,
+  "maxTotalSeconds": 3600,
+  "maxFittingSeconds": 2400,
+  "maxGenerationSeconds": 1100,
+  "sourceCommit": "57c0b0f66f40a0ed74a3ebbd05c8c8deac31108f",
+  "trainingPlanSha256": "70e0eafdec0bcd4bbe873fcf9ea5259e9103b1cb0cf3a5829f3f26ca0ec774e6"
+}

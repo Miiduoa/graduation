@@ -1,0 +1,33 @@
+{
+  "command": [
+    "/workspace/scratch/7e1da1849b51/training-recovery/torch-venv/bin/python",
+    "-B",
+    "/workspace/scratch/6f9009143bb2/graduation-native-v4/scripts/agent-distillation/native-v4/evaluate_comparison.py",
+    "--freeze",
+    "--model",
+    "/workspace/scratch/7e1da1849b51/training-recovery/base/Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca",
+    "--prior-run",
+    "/workspace/scratch/7e1da1849b51/training-recovery/runs/scale-v3-r4",
+    "--candidate-run",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/runs/native-v4-r2",
+    "--cases",
+    "/workspace/scratch/6f9009143bb2/graduation-native-v4/scripts/agent-distillation/native-v4/eval-cases.jsonl",
+    "--case-manifest",
+    "/workspace/scratch/6f9009143bb2/graduation-native-v4/scripts/agent-distillation/native-v4/eval-manifest.json",
+    "--acceptance-plan",
+    "/workspace/scratch/6f9009143bb2/graduation-native-v4/scripts/agent-distillation/native-v4/acceptance-plan.json",
+    "--expected-case-manifest-sha256",
+    "3320e7085ac9db26192317086f86b3a40bb0cd0d75ad2b4d6928f75fcb32e5ed",
+    "--expected-plan-sha256",
+    "5354fa6b5268c20c4e256009a037702e91c150a94156d34f717714ec39a56d9f",
+    "--freeze-file",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/comparison-freeze.json",
+    "--output-dir",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/evaluations/native-v4-comparison",
+    "--threads",
+    "8"
+  ],
+  "returncode": 0,
+  "startedEpoch": 1796397952.9091835,
+  "wallSeconds": 5.238019227981567
+}
