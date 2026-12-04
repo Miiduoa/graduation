@@ -400,6 +400,16 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     // https://oits.pu.edu.tw/p/406-1002-2653,r207.php?Lang=zh-tw
     // The booking list uses 主顧316 etc.; existing full-name matching remains.
     '主316', '主320', '主322', '主324',
+    // Department of Information Management published lab directory (checked 2026-12-04):
+    // https://c078.pu.edu.tw/p/412-1141-4886.php?Lang=zh-tw
+    // Exact names and published name/code combinations only; no access or indoor route claim.
+    'APP與人機互動實驗室', 'APP與人機互動實驗室(主顧403)',
+    '企業資源規劃實驗室', '企業資源規劃實驗室(主顧405)',
+    '物聯網與行動裝置應用實驗室', '物聯網與行動裝置應用實驗室(主顧407)',
+    '資料庫與資料探勘實驗室', '資料庫與資料探勘實驗室(主顧409)',
+    '資訊安全與網路管理實驗室', '資訊安全與網路管理實驗室(主顧411)',
+    '多媒體技術與應用實驗室', '多媒體技術與應用實驗室(主顧413)',
+    '人工智慧應用實驗室', '人工智慧應用實驗室(主顧415)',
   ]],
   ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
   ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
