@@ -1458,6 +1458,58 @@ describe('public Providence building geometry route', () => {
     },
   );
 
+  it('does not persist a timed-out non-streaming body after a newer refresh succeeds', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T00:00:00.000Z'));
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      let finishBody!: (value: string) => void;
+      const text = vi.fn(() => new Promise<string>((resolve) => { finishBody = resolve; }));
+      const upstream = vi.fn()
+        .mockResolvedValueOnce({
+          status: 200, headers: new Headers({ 'Content-Type': 'application/json' }),
+          body: null, text,
+        })
+        .mockImplementationOnce(async () => jsonResponse(osmPayload, { status: 200 }))
+        .mockImplementation(async () => new Response('at capacity', { status: 502 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const pending = GET();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect((await pending).status).toBe(503);
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 1);
+      const recovered = await GET();
+      expect(recovered.status).toBe(200);
+      const original = await recovered.json();
+      expect(original.buildings[0].osmVersion).toBe(7);
+      const persisted = readFileSync(path, 'utf8');
+
+      // A timed-out adapter delivers an older revision after recovery. It must
+      // not replace the winning snapshot in memory OR the restart fallback.
+      finishBody(osmPayload.replace('"version":7', '"version":6'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readFileSync(path, 'utf8')).toBe(persisted);
+      expect(await (await GET()).json()).toEqual(original);
+      expect(upstream).toHaveBeenCalledTimes(2);
+
+      vi.resetModules();
+      const restored = await (await import('./route')).GET();
+      expect(restored.status).toBe(200);
+      expect(await restored.json()).toMatchObject({
+        stale: true, fetchedAt: original.fetchedAt, buildings: original.buildings,
+      });
+      expect(upstream).toHaveBeenCalledTimes(3);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('ends an unresponsive streamed response body after the server deadline', async () => {
     vi.useFakeTimers();
     // Headers arrive, but reading the body never completes and the mock ignores abort.
