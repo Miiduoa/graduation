@@ -825,6 +825,7 @@ function MapContent({
                 </button>
               )}
             </div>
+            <OfficialEntranceReference schoolId={publicSchool} location={classroomPlace} locations={locations} />
           </> : classroom.status === 'ambiguous' ? <>
             <p>有多個相符地點，請核對位置後選擇。</p>
             <p id={classroomNoteId}>候選地點是建築標記，並非已核實的入口或室內教室；路線由第三方地圖規劃。</p>
@@ -1051,7 +1052,10 @@ function MapContent({
             {Boolean(selected.facilities?.length) && (
               <p>提供設施：{selected.facilities!.join('、')}</p>
             )}
-            <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
+            {/* The matched classroom card already presents this exact building's reference. */}
+            {!(placeState.source === 'ready' && classroomPlace?.id === selected.id) && (
+              <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
+            )}
             {walkFrom && (
               <p>
                 {walkFromGate
