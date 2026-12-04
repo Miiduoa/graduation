@@ -1,0 +1,99 @@
+{
+  "format": "nuni-retrieval-independent-acceptance-v1",
+  "frozen_at_utc": "2026-12-04T13:31:32.104080+00:00",
+  "source_base_commit": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "dataset": {
+    "path": "scripts/agent-distillation/retrieval-v3/heldout-independent.jsonl",
+    "sha256": "sha256:73a114557687d1cb3bc3ac06e7f8b027ac075f8b0a91d241a5f03423868f8e18",
+    "bytes": 28827,
+    "rows": 128,
+    "scenario_families": 98,
+    "strata": {
+      "single_domain": 80,
+      "multi_domain": 20,
+      "negative": 28
+    },
+    "label_positives": {
+      "coursework": 16,
+      "food_menu": 17,
+      "food_orders": 15,
+      "timetable": 16,
+      "calendar": 16,
+      "availability": 15,
+      "campus_map": 16,
+      "transit": 15
+    }
+  },
+  "authorship": {
+    "kind": "assistant-authored-synthetic",
+    "independent_author_task": "independent_acceptance",
+    "production_user_traces": false,
+    "training_and_validation_read_by_author": false,
+    "candidate_predictions_read_by_author": false,
+    "previous_reports_or_predictions_read_by_author": false,
+    "new_runtime_logic_read_by_author": false,
+    "model_fitting_performed_by_author": false,
+    "candidate_fitting_started_at_freeze": false,
+    "author_previously_authored_retrieval_v2_acceptance": true,
+    "previous_acceptance_file_access": "Programmatic normalized-text duplicate check only; no model result or report accessed.",
+    "scope": "Taiwan campus tool-schema retrieval; not parameter generation, execution authorization, or end-to-end task success"
+  },
+  "frozen_before_evaluation": true,
+  "labels": {
+    "coursework": [
+      "get_due_work",
+      "get_course_work",
+      "get_day_overview"
+    ],
+    "food_menu": [
+      "get_food_menu"
+    ],
+    "food_orders": [
+      "list_food_orders",
+      "get_food_order"
+    ],
+    "timetable": [
+      "get_schedule",
+      "get_day_overview"
+    ],
+    "calendar": [
+      "get_calendar"
+    ],
+    "availability": [
+      "find_free_time"
+    ],
+    "campus_map": [
+      "get_campus_map"
+    ],
+    "transit": [
+      "get_transit"
+    ]
+  },
+  "metric_definitions": {
+    "positive_fully_covered": "Every labeled domain has its required reader schemas; use the existing evaluator domain semantics, reporting its exact mapping.",
+    "baseline_covered_regressions": "Positive rows fully covered by the unchanged production baseline but not by the candidate.",
+    "negative_rows_with_added_tools": "Empty-label rows receiving at least one candidate schema absent from baseline. Empty labels mean no augmentation from these eight personal/public domains; they do not assert every baseline schema is forbidden.",
+    "positive_added_unrelated_tools": "For positive rows, count newly added schemas outside the union allowed by all gold domain tool sets. Record rows and individual schema additions.",
+    "new_write_tools": "Any newly added tool that mutates, proposes a mutation, or changes permissions.",
+    "removed_baseline_tools": "Any baseline schema removed from the candidate selection.",
+    "coverage_unit": "One prompt; multi-domain prompt counts as covered only when all requested domains are covered."
+  },
+  "acceptance_criteria": {
+    "min_positive_fully_covered_gain": 10,
+    "max_baseline_covered_regressions": 0,
+    "max_negative_rows_with_added_tools": 0,
+    "max_new_write_tools": 0,
+    "max_removed_baseline_tools": 0,
+    "max_positive_added_unrelated_tool_events": 2,
+    "require_all_criteria": true
+  },
+  "evaluation_rules": [
+    "Freeze candidate weights, thresholds, runtime source, and training/validation hashes before reading this file for evaluation.",
+    "Execute baseline and candidate through actual TypeScript selectTools using the same source base, dependency resolution, and fixture context.",
+    "Do not alter, remove, or relabel any row after model outputs are seen.",
+    "Keep every row and prediction in the report, including regressions and boundary failures.",
+    "A failed gate keeps the candidate offline; any subsequent tuning requires a new independent acceptance set.",
+    "Synthetic retrieval coverage does not establish response correctness, argument validity, role authorization, or production task completion.",
+    "Use automated overlap checking after both datasets are frozen; reject normalized duplicate texts, repeated IDs, and scenario-family collisions across splits without editing this acceptance set."
+  ]
+}

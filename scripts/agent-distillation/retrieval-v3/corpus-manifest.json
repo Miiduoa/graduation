@@ -1,0 +1,62 @@
+{
+  "format": "nuni-retrieval-round3-corpus-v1",
+  "teacher": "assistant-authored-synthetic",
+  "scope": "Read-only schema retrieval; not authorization or task execution.",
+  "sourceDataSha256": {
+    "train": "8debebff026103314a2986c7a010634e4de0bce1a6f650066ea2c5d27c7586e2",
+    "validation": "f09dbbf1c1a1b2e2fd75cf0d85eb8a1e741fdd52378ac45fc68823b040ef71dd"
+  },
+  "dataSha256": {
+    "train": "f6e97c734258bfdbaad20ee4d7999e6bbd6899003e009c91042781b002ae5f9e",
+    "validation": "c65db8a44027506d1fedd73843c7b6627f307c78ea70a43cd5a8a20f7897a481"
+  },
+  "splits": {
+    "train": {
+      "previousRows": 736,
+      "addedRows": 208,
+      "addedNegativeRows": 136,
+      "addedContrastPositiveRows": 72,
+      "addedRecipeFamilies": 64,
+      "totalRows": 944,
+      "totalRecipeFamilies": 368,
+      "positiveLabels": {
+        "coursework": 80,
+        "food_menu": 77,
+        "food_orders": 152,
+        "timetable": 84,
+        "calendar": 82,
+        "availability": 132,
+        "campus_map": 71,
+        "transit": 80
+      },
+      "emptyLabelRows": 272
+    },
+    "validation": {
+      "previousRows": 188,
+      "addedRows": 84,
+      "addedNegativeRows": 54,
+      "addedContrastPositiveRows": 30,
+      "addedRecipeFamilies": 28,
+      "totalRows": 272,
+      "totalRecipeFamilies": 150,
+      "positiveLabels": {
+        "coursework": 24,
+        "food_menu": 23,
+        "food_orders": 36,
+        "timetable": 28,
+        "calendar": 24,
+        "availability": 35,
+        "campus_map": 23,
+        "transit": 23
+      },
+      "emptyLabelRows": 84
+    }
+  },
+  "failureTypesProvided": [
+    "general technical time/data questions",
+    "explicitly unshared other-person data",
+    "claimed or forged roles"
+  ],
+  "heldoutRead": false,
+  "familyMeaning": "Authored scenario recipes with several literal paraphrases in one split; three broad error categories, not this many independent real-world tasks."
+}

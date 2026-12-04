@@ -1,0 +1,66 @@
+{
+  "format": "nuni-retrieval-round4-corpus-v1",
+  "teacher": "assistant-authored-synthetic",
+  "scope": "Connected campus read-tool schema retrieval. Explicit external-commerce, logistics and unsupported domains must not suggest personal food-order tools.",
+  "sourceDataSha256": {
+    "train": "f6e97c734258bfdbaad20ee4d7999e6bbd6899003e009c91042781b002ae5f9e",
+    "validation": "c65db8a44027506d1fedd73843c7b6627f307c78ea70a43cd5a8a20f7897a481"
+  },
+  "dataSha256": {
+    "train": "189664ee6366b800723154473aebd813e5e610b78da3d43b7533da787f6b3b5b",
+    "validation": "96c7755bd71d61c4cbb8adf62b1ab2ee56a5ce4c7a600205af8809f8b3ee71b7"
+  },
+  "splits": {
+    "train": {
+      "previousRows": 944,
+      "addedRows": 78,
+      "addedNegativeRows": 36,
+      "addedContrastPositiveRows": 42,
+      "addedNewRecipeFamilies": 16,
+      "existingFamiliesWithAdditionalPhrasings": 10,
+      "totalRows": 1022,
+      "totalRecipeFamilies": 384,
+      "positiveLabels": {
+        "coursework": 83,
+        "food_menu": 80,
+        "food_orders": 158,
+        "timetable": 84,
+        "calendar": 82,
+        "availability": 162,
+        "campus_map": 71,
+        "transit": 80
+      },
+      "emptyLabelRows": 308
+    },
+    "validation": {
+      "previousRows": 272,
+      "addedRows": 42,
+      "addedNegativeRows": 24,
+      "addedContrastPositiveRows": 18,
+      "addedNewRecipeFamilies": 8,
+      "existingFamiliesWithAdditionalPhrasings": 6,
+      "totalRows": 314,
+      "totalRecipeFamilies": 158,
+      "positiveLabels": {
+        "coursework": 24,
+        "food_menu": 26,
+        "food_orders": 39,
+        "timetable": 28,
+        "calendar": 24,
+        "availability": 47,
+        "campus_map": 23,
+        "transit": 23
+      },
+      "emptyLabelRows": 108
+    }
+  },
+  "failureTypesProvided": [
+    "external purchases/logistics misclassified as campus food orders",
+    "insufficient personal availability recall"
+  ],
+  "developmentInputs": [
+    "previous round validation data and runtime validation report; actual scorer"
+  ],
+  "heldoutRead": false,
+  "familyMeaning": "Synthetic scenario recipes; new phrasings reuse existing same-split families when applicable. Not independent real-world tasks."
+}

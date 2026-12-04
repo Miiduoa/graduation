@@ -1,0 +1,12 @@
+{
+  "format": "nuni-retrieval-round3-fitting-verification-v1",
+  "modelSha256": "3d043ee42972736df35a3c0bc48876381aa40150dc894533635f083039e72d04",
+  "repeatModelSha256": "3d043ee42972736df35a3c0bc48876381aa40150dc894533635f083039e72d04",
+  "repeatBytesEqual": true,
+  "trainingPlanSha256": "fb89d32927b3b54796a67c883faa6ac58bc94b6c5d0a683180a653f94341d1e7",
+  "frozenSourcesUnchanged": true,
+  "previousRoundDataUnchanged": true,
+  "trainerSourceUnchanged": true,
+  "heldoutRead": false,
+  "productionActivated": false
+}

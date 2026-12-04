@@ -1,0 +1,53 @@
+{
+  "format": "nuni-retrieval-round2-corpus-v1",
+  "teacher": "assistant-authored-synthetic",
+  "scope": "read-only tool-schema retrieval; not authorization or task completion",
+  "sourceDataSha256": {
+    "train": "5471c5b881fbc1ec62791540b6283e41bb5f9f78506dd0c13ef89c402d0ac0f2",
+    "validation": "3051bfb2da21871183b35f73674e6dc4a84d1beb010ff2b31906fe0da311794f"
+  },
+  "dataSha256": {
+    "train": "8debebff026103314a2986c7a010634e4de0bce1a6f650066ea2c5d27c7586e2",
+    "validation": "f09dbbf1c1a1b2e2fd75cf0d85eb8a1e741fdd52378ac45fc68823b040ef71dd"
+  },
+  "splits": {
+    "train": {
+      "originalRows": 352,
+      "addedRows": 384,
+      "addedRecipeFamilies": 128,
+      "totalRows": 736,
+      "totalRecipeFamilies": 304,
+      "positiveLabels": {
+        "coursework": 68,
+        "food_menu": 71,
+        "food_orders": 128,
+        "timetable": 78,
+        "calendar": 76,
+        "availability": 123,
+        "campus_map": 68,
+        "transit": 74
+      },
+      "emptyLabelRows": 136
+    },
+    "validation": {
+      "originalRows": 56,
+      "addedRows": 132,
+      "addedRecipeFamilies": 66,
+      "totalRows": 188,
+      "totalRecipeFamilies": 122,
+      "positiveLabels": {
+        "coursework": 21,
+        "food_menu": 20,
+        "food_orders": 30,
+        "timetable": 25,
+        "calendar": 21,
+        "availability": 29,
+        "campus_map": 20,
+        "transit": 20
+      },
+      "emptyLabelRows": 30
+    }
+  },
+  "familyMeaning": "Authored linguistic scenario recipes; alternate phrasings stay together. Not real traffic or independent end-to-end tasks.",
+  "heldoutRead": false
+}

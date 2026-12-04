@@ -1,0 +1,65 @@
+{
+  "format": "nuni-git-publication-map-v1",
+  "reason": "CLI HTTPS push had no credential; the connected GitHub API recreated the same immutable trees with its own author/committer metadata.",
+  "base": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "scope": "Original local freeze commits preceded heldout evaluation. Remote commits publish identical trees afterward; they do not claim earlier remote publication. Original raw commit objects are retained here for content-address verification and reconstruction.",
+  "commits": [
+    {
+      "localCommit": "3dbbcb0cfd00db444d189d676b4677de602c8a3d",
+      "localParent": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+      "tree": "70a90ce5feb7dd61a7d4036b9740961f6294e4a0",
+      "remoteCommit": "2af92bacd171deafa7e1ed4a8ed5a06f44eff473",
+      "remoteParent": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+      "rawCommit": "tree 70a90ce5feb7dd61a7d4036b9740961f6294e4a0\nparent 59b1bc2ca3759f688dc82a66e6de08022db86e2b\nauthor ChatGPT <noreply@openai.com> 1796390649 +0000\ncommitter ChatGPT <noreply@openai.com> 1796390649 +0000\n\nfeat(agent): train and freeze additive tool retrieval refinement\n"
+    },
+    {
+      "localCommit": "bd3ba20c8a671758372870cd5a9cf28555f44fcc",
+      "localParent": "3dbbcb0cfd00db444d189d676b4677de602c8a3d",
+      "tree": "52634da19c781dd096b9d18bb66e0f1ea5b6c496",
+      "remoteCommit": "f6ea7c8d093030fd03aba9eade85305a92d4a2e1",
+      "remoteParent": "2af92bacd171deafa7e1ed4a8ed5a06f44eff473",
+      "rawCommit": "tree 52634da19c781dd096b9d18bb66e0f1ea5b6c496\nparent 3dbbcb0cfd00db444d189d676b4677de602c8a3d\nauthor ChatGPT <noreply@openai.com> 1796390914 +0000\ncommitter ChatGPT <noreply@openai.com> 1796390914 +0000\n\ntest(agent): preserve failed first independent retrieval acceptance\n"
+    },
+    {
+      "localCommit": "cc06174dbfb8d4dbeaedc9787cafde43e55b32a5",
+      "localParent": "bd3ba20c8a671758372870cd5a9cf28555f44fcc",
+      "tree": "0d76fefec9ca88174906f45c48a0d269db242be6",
+      "remoteCommit": "4bb593a318965b76c649d8e266c919fcd53c1bc8",
+      "remoteParent": "f6ea7c8d093030fd03aba9eade85305a92d4a2e1",
+      "rawCommit": "tree 0d76fefec9ca88174906f45c48a0d269db242be6\nparent bd3ba20c8a671758372870cd5a9cf28555f44fcc\nauthor ChatGPT <noreply@openai.com> 1796391329 +0000\ncommitter ChatGPT <noreply@openai.com> 1796391329 +0000\n\nfeat(agent): retrain retrieval boundaries and freeze independent round three\n"
+    },
+    {
+      "localCommit": "176bcce558b820da3ea5a63047fd108e9198627e",
+      "localParent": "cc06174dbfb8d4dbeaedc9787cafde43e55b32a5",
+      "tree": "b0a70594ed777c2f7086d154c6f6fd9ad86ece15",
+      "remoteCommit": "bad9360efe4d16184b20ead0337dc95e1e592389",
+      "remoteParent": "4bb593a318965b76c649d8e266c919fcd53c1bc8",
+      "rawCommit": "tree b0a70594ed777c2f7086d154c6f6fd9ad86ece15\nparent cc06174dbfb8d4dbeaedc9787cafde43e55b32a5\nauthor ChatGPT <noreply@openai.com> 1796391638 +0000\ncommitter ChatGPT <noreply@openai.com> 1796391638 +0000\n\ntest(agent): retain second failed independent retrieval report\n"
+    },
+    {
+      "localCommit": "79e097004e0f9a5781b08a946ea7aaa210f24957",
+      "localParent": "176bcce558b820da3ea5a63047fd108e9198627e",
+      "tree": "c95462c348690c13ef6a4aa0d6ab4b093a2e41a1",
+      "remoteCommit": "fb18a96cf69293394f16dda9536b6b59d21c974c",
+      "remoteParent": "bad9360efe4d16184b20ead0337dc95e1e592389",
+      "rawCommit": "tree c95462c348690c13ef6a4aa0d6ab4b093a2e41a1\nparent 176bcce558b820da3ea5a63047fd108e9198627e\nauthor Codex <codex@openai.com> 1796392075 +0000\ncommitter Codex <codex@openai.com> 1796392075 +0000\n\nfeat(agent): freeze retrained read-route refinement before independent acceptance\n"
+    },
+    {
+      "localCommit": "85f4ce74a14f1f9eefeb4c3dbb5ec73387f2c547",
+      "localParent": "79e097004e0f9a5781b08a946ea7aaa210f24957",
+      "tree": "4feb1d6b29103073ec8221d3121642c4604e750a",
+      "remoteCommit": "c7b8ce4de8d6ab0876142903d041fcd566e7c088",
+      "remoteParent": "fb18a96cf69293394f16dda9536b6b59d21c974c",
+      "rawCommit": "tree 4feb1d6b29103073ec8221d3121642c4604e750a\nparent 79e097004e0f9a5781b08a946ea7aaa210f24957\nauthor Codex <codex@openai.com> 1796392187 +0000\ncommitter Codex <codex@openai.com> 1796392187 +0000\n\ntest(agent): record independent retrieval gain and all failed attempts\n"
+    },
+    {
+      "localCommit": "86e6c4d7cc10fd19d38c059644f6f4c542508083",
+      "localParent": "85f4ce74a14f1f9eefeb4c3dbb5ec73387f2c547",
+      "tree": "2173e11a4bb9be238487538af84acc4632b750db",
+      "remoteCommit": "d06eafe83bd0e90ab6cf2cc517bbd6e25cdc6803",
+      "remoteParent": "c7b8ce4de8d6ab0876142903d041fcd566e7c088",
+      "rawCommit": "tree 2173e11a4bb9be238487538af84acc4632b750db\nparent 85f4ce74a14f1f9eefeb4c3dbb5ec73387f2c547\nauthor Codex <codex@openai.com> 1796392238 +0000\ncommitter Codex <codex@openai.com> 1796392238 +0000\n\ndocs(agent): disclose audit scope and remaining multi-domain gaps\n"
+    }
+  ]
+}
+

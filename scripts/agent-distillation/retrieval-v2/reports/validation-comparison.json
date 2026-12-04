@@ -1,0 +1,137 @@
+{
+  "scope": "Validation-only label prediction, used for development; not independent acceptance or actual selectTools.",
+  "rows": 188,
+  "dataSha256": "f09dbbf1c1a1b2e2fd75cf0d85eb8a1e741fdd52378ac45fc68823b040ef71dd",
+  "results": {
+    "baseline": {
+      "exactLabelSets": 107,
+      "allPositiveLabels": 89,
+      "positiveRows": 158,
+      "negativeFalseAdds": 9,
+      "negativeRows": 30,
+      "perLabel": {
+        "coursework": {
+          "tp": 17,
+          "fp": 3,
+          "fn": 4,
+          "precision": 0.85,
+          "recall": 0.8095238095238095
+        },
+        "food_menu": {
+          "tp": 17,
+          "fp": 8,
+          "fn": 3,
+          "precision": 0.68,
+          "recall": 0.85
+        },
+        "food_orders": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 30,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "timetable": {
+          "tp": 16,
+          "fp": 2,
+          "fn": 9,
+          "precision": 0.8888888888888888,
+          "recall": 0.64
+        },
+        "calendar": {
+          "tp": 19,
+          "fp": 11,
+          "fn": 2,
+          "precision": 0.6333333333333333,
+          "recall": 0.9047619047619048
+        },
+        "availability": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 29,
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "campus_map": {
+          "tp": 18,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9
+        },
+        "transit": {
+          "tp": 19,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.9047619047619048,
+          "recall": 0.95
+        }
+      }
+    },
+    "candidate": {
+      "exactLabelSets": 148,
+      "allPositiveLabels": 124,
+      "positiveRows": 158,
+      "negativeFalseAdds": 3,
+      "negativeRows": 30,
+      "perLabel": {
+        "coursework": {
+          "tp": 17,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.8095238095238095
+        },
+        "food_menu": {
+          "tp": 14,
+          "fp": 1,
+          "fn": 6,
+          "precision": 0.9333333333333333,
+          "recall": 0.7
+        },
+        "food_orders": {
+          "tp": 24,
+          "fp": 2,
+          "fn": 6,
+          "precision": 0.9230769230769231,
+          "recall": 0.8
+        },
+        "timetable": {
+          "tp": 19,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1.0,
+          "recall": 0.76
+        },
+        "calendar": {
+          "tp": 12,
+          "fp": 1,
+          "fn": 9,
+          "precision": 0.9230769230769231,
+          "recall": 0.5714285714285714
+        },
+        "availability": {
+          "tp": 27,
+          "fp": 2,
+          "fn": 2,
+          "precision": 0.9310344827586207,
+          "recall": 0.9310344827586207
+        },
+        "campus_map": {
+          "tp": 17,
+          "fp": 0,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.85
+        },
+        "transit": {
+          "tp": 19,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95
+        }
+      }
+    }
+  }
+}
