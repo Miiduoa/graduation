@@ -1,0 +1,11 @@
+{
+  "format": "nuni-retrieval-round2-fitting-verification-v1",
+  "modelSha256": "98a30c9e4c52381b6e9322fe501d8e6cc47e910be14acf72a043200e496083e8",
+  "repeatModelSha256": "98a30c9e4c52381b6e9322fe501d8e6cc47e910be14acf72a043200e496083e8",
+  "repeatBytesEqual": true,
+  "trainingPlanSha256": "4c723cbd6fcddd9e09f94b94dd8fd78b8f7d54a32100e278579d121cded2a83d",
+  "frozenSourcesUnchanged": true,
+  "originalTrainerSnapshotTest": "1 passed; real fitting with malformed synthetic heldout sentinel and concurrent source mutation",
+  "heldoutRead": false,
+  "productionActivated": false
+}

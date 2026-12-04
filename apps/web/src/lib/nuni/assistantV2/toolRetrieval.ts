@@ -1,4 +1,5 @@
 import artifact from './toolRetrievalModel.json';
+import refinementArtifact from './toolRetrievalRefinementModel.json';
 
 /** A trained retrieval hint, never an execution plan or authorization decision. */
 export const TOOL_RETRIEVAL_DOMAINS = {
@@ -30,6 +31,7 @@ export type ToolRetrievalModel = {
 export type ToolLabelScore = { label: ToolRetrievalLabel; score: number; threshold: number };
 
 const model = artifact as ToolRetrievalModel;
+const refinement = refinementArtifact as ToolRetrievalModel;
 const FEATURE_VERSION = 'nfkc_lower_alnum_char_1_3_binary_l2_v1';
 const MAX_TOOLS = 8;
 const FALLBACK_TOOLS = new Set(['get_today_context', 'propose_open_page', 'get_food_locations', 'get_food_menu']);
@@ -98,6 +100,31 @@ export function augmentToolSelection(
   for (const name of retrieveToolCandidates(question, candidate)) {
     if (selected.size >= MAX_TOOLS) break;
     selected.add(name);
+  }
+  return [...selected];
+}
+
+/** Keep established suggestions first; the new student only fills spare slots. */
+export function augmentRefinedToolSelection(
+  question: string,
+  existing: readonly string[],
+  refinementCandidate: ToolRetrievalModel = refinement,
+  baselineCandidate: ToolRetrievalModel = model,
+): string[] {
+  const baseline = augmentToolSelection(question, existing, baselineCandidate);
+  const normalized = question.normalize('NFKC');
+  // General instruction/advice is not a request to read a personal schedule.
+  // This guard applies only to the additional student; established routes stay intact.
+  if (/(?:給我|提供|分享).{0,12}(?:方法|技巧|建議)|教學|教我|解釋|說明.{0,8}(?:原理|概念)|是什麼|什麼意思|程式碼|演算法|資料庫設計/i.test(normalized) ||
+      /\b(?:explain|tutorial|tips|what does .+ mean)\b/i.test(normalized)) return baseline;
+  // A request to submit/pay/cancel is not a request to inspect order history.
+  // Status questions about an already submitted or paid order remain eligible.
+  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|付款|支付|結帳|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
+      /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized)) return baseline;
+  const selected = new Set(baseline);
+  for (const tool of augmentToolSelection(question, existing, refinementCandidate)) {
+    if (selected.size >= MAX_TOOLS) break;
+    selected.add(tool);
   }
   return [...selected];
 }

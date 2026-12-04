@@ -1,0 +1,728 @@
+[
+  {
+    "id": "validation-001",
+    "text": "開學到現在，哪幾項課程要求我尚未繳回？",
+    "expected": [
+      "coursework"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-010",
+    "text": "Open the food choices available at my campus.",
+    "expected": [
+      "food_menu"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-011",
+    "text": "前面那筆餐費付了之後，商家進行到哪個階段？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-012",
+    "text": "我的外帶餐現在能過去領了嗎？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-013",
+    "text": "幫我翻最近買飯的交易細節。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-014",
+    "text": "我不是在等出餐嗎，現在有變化了沒有？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-015",
+    "text": "Check whether the meal I ordered has been accepted.",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-020",
+    "text": "On which day do I attend my programming lecture?",
+    "expected": [
+      "timetable"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-025",
+    "text": "List the appointments I already made for the weekend.",
+    "expected": [
+      "calendar"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-026",
+    "text": "明天下午有沒有完整九十分鐘不受打擾？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-027",
+    "text": "接下來哪個空白區段夠我練一輪簡報？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-028",
+    "text": "扣掉那些已排好的事情，我何時可以處理報告？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-029",
+    "text": "能找一段和課程、預約都不重疊的時間嗎？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-030",
+    "text": "Look for an uninterrupted slot for revision.",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-035",
+    "text": "Point me towards the student services building.",
+    "expected": [
+      "campus_map"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-040",
+    "text": "Check arrival predictions for buses near the university.",
+    "expected": [
+      "transit"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-041",
+    "text": "我有幾份還沒繳？看看今晚哪段空白能拿來做。",
+    "expected": [
+      "coursework",
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "validation-042",
+    "text": "已買的那餐何時能拿？另外看看這家賣什麼甜點。",
+    "expected": [
+      "food_orders",
+      "food_menu"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "validation-043",
+    "text": "先確認週一上課地點，再定位那座建築。",
+    "expected": [
+      "timetable",
+      "campus_map"
+    ],
+    "actual": [
+      "timetable"
+    ]
+  },
+  {
+    "id": "validation-044",
+    "text": "週三自己的約有幾個，還能擠出一整個鐘頭嗎？",
+    "expected": [
+      "calendar",
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_meal_receipt_reconcile_01",
+    "text": "我想核對自己剛買的餐和付款金額。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_meal_receipt_reconcile_02",
+    "text": "從我的餐點購買單找出每項品名和價錢。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_waiting_counter_01",
+    "text": "我已經到櫃檯了，系統上我訂好的餐處理到哪？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_waiting_counter_02",
+    "text": "先核對我已成立的個人餐單現在是否能領。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_lost_purchase_details_01",
+    "text": "我的購買畫面關掉了，重新找最近那張餐單。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_lost_purchase_details_02",
+    "text": "找回我剛成立的那筆午餐購買明細。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_queue_comparison_01",
+    "text": "我兩張已成立餐點單各自目前什麼狀態？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_queue_comparison_02",
+    "text": "把我的進行中餐單和各自處理狀況列給我。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_own_reorder_reference_01",
+    "text": "我打算再次選以前吃過的，先查自己原本買了什麼。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_own_reorder_reference_02",
+    "text": "給我之前餐點購買的品項紀錄參考。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_recorded_collection_01",
+    "text": "核對我這筆餐單現在記錄的領取狀況。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_recorded_collection_02",
+    "text": "我的已購餐點在系統中是否完成取件？",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_specific_receipt_01",
+    "text": "查看我購買紀錄中選定的這張餐點單。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_food_orders_specific_receipt_02",
+    "text": "我想讀剛剛那筆個人訂餐的完整內容。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_own_order_check_01",
+    "text": "我先前的訂餐到底有沒有成立，幫我確認紀錄。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_food_orders_own_order_check_02",
+    "text": "從我現有的餐點購買列表核對剛送出的那筆。",
+    "expected": [
+      "food_orders"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_bank_visit_slot_01",
+    "text": "扣掉我所有課和約定後，何時能空出四十分鐘去銀行？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_bank_visit_slot_02",
+    "text": "查既有安排中可辦銀行業務的個人空閒。",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_haircut_slot_01",
+    "text": "想剪頭髮，找這星期能完整空出一小時的區間。",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_haircut_slot_02",
+    "text": "我的課程和私人活動之外，哪個時段夠我理髮？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_lab_booking_window_01",
+    "text": "我自己的安排中，哪一段連續空閒夠做兩小時實驗？",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_lab_booking_window_02",
+    "text": "先查我可用的兩小時區間，還沒要預約實驗室。",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_short_break_01",
+    "text": "今天有哪些零碎但超過十五分鐘的可用時段？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_short_break_02",
+    "text": "找我既有行程之間能歇息一刻鐘的空白。",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_call_home_01",
+    "text": "我什麼時段能空出來打半小時電話？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_call_home_02",
+    "text": "避開原本安排，找一段可和家人通話的時間。",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_weekday_comparison_01",
+    "text": "比較週三和週五我能自由使用的連續區間。",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_weekday_comparison_02",
+    "text": "這兩個上課日哪一天的個人空檔比較長？",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "timetable"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_group_own_slot_01",
+    "text": "請從我的安排找可提供給分組會議的候選時段。",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_group_own_slot_02",
+    "text": "看我自己這週還有哪幾段可約時間。",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_availability_between_fixed_plans_01",
+    "text": "把既有課和約定都視為忙碌後，我剩下哪些空白？",
+    "expected": [
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_availability_between_fixed_plans_02",
+    "text": "我已排好的事項中間有連續可用時間嗎？",
+    "expected": [
+      "availability"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_coursework_deadline_order_02",
+    "text": "哪些應繳課堂工作最先到期？",
+    "expected": [
+      "coursework"
+    ],
+    "actual": [
+      "coursework",
+      "timetable"
+    ]
+  },
+  {
+    "id": "retr2_valid_timetable_day_subjects_02",
+    "text": "列我星期五安排的課程。",
+    "expected": [
+      "timetable"
+    ],
+    "actual": [
+      "calendar",
+      "timetable"
+    ]
+  },
+  {
+    "id": "retr2_valid_timetable_finish_classes_02",
+    "text": "查明天全部課程結束的時間。",
+    "expected": [
+      "timetable"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_timetable_course_slot_02",
+    "text": "我那門通識排在星期幾的哪個時段？",
+    "expected": [
+      "timetable"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_campus_map_sports_facility_02",
+    "text": "學校游泳池要到哪個區域找？",
+    "expected": [
+      "campus_map"
+    ],
+    "actual": [
+      "campus_map",
+      "transit"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_order_then_break_01",
+    "text": "核對我已買晚餐的處理狀況，再找我能離開去拿的空閒。",
+    "expected": [
+      "food_orders",
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_order_then_break_02",
+    "text": "我的餐單到了哪個階段，今天又何時有空檔？",
+    "expected": [
+      "food_orders",
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_work_then_study_01",
+    "text": "把待繳課程項目找出來，另查可用來準備的完整時間。",
+    "expected": [
+      "coursework",
+      "availability"
+    ],
+    "actual": [
+      "coursework"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_work_then_study_02",
+    "text": "我剩哪些應繳要求，既有安排之間哪時能空出一小時？",
+    "expected": [
+      "coursework",
+      "availability"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_purchases_and_choices_01",
+    "text": "查以前自己買過的品項，再看目前店裡還賣什麼。",
+    "expected": [
+      "food_orders",
+      "food_menu"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_purchases_and_choices_02",
+    "text": "我的最近餐單明細與現售菜單都給我參考。",
+    "expected": [
+      "food_orders",
+      "food_menu"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_class_location_02",
+    "text": "下一堂排在哪裡上，校園裡那棟樓的位置也找出來。",
+    "expected": [
+      "timetable",
+      "campus_map"
+    ],
+    "actual": [
+      "campus_map"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_plans_and_classes_01",
+    "text": "我明天的科目安排和已存約定各有哪些？",
+    "expected": [
+      "calendar",
+      "timetable"
+    ],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_receipt_and_class_01",
+    "text": "先核對我的既有餐點狀態，再看還有哪堂課。",
+    "expected": [
+      "food_orders",
+      "timetable"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_receipt_and_class_02",
+    "text": "我買的餐處理進度及今天上課安排都查一下。",
+    "expected": [
+      "food_orders",
+      "timetable"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_appointment_transit_02",
+    "text": "我的既存約定幾點開始，校門的公車目前多久到？",
+    "expected": [
+      "calendar",
+      "transit"
+    ],
+    "actual": [
+      "transit"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_lunch_gap_choices_01",
+    "text": "查我可用的午餐空檔，再看目前可選餐點。",
+    "expected": [
+      "availability",
+      "food_menu"
+    ],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_mixed_lunch_gap_choices_02",
+    "text": "今天何時有時間吃東西，店裡當下提供哪些選項？",
+    "expected": [
+      "availability",
+      "food_menu"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_three_reads_01",
+    "text": "我剩下的應繳課程項目、今天課程和現有餐單進度都查一下。",
+    "expected": [
+      "coursework",
+      "timetable",
+      "food_orders"
+    ],
+    "actual": []
+  },
+  {
+    "id": "retr2_valid_mixed_three_reads_02",
+    "text": "列待交作業，再看今日上課安排及我剛買餐點的處理狀況。",
+    "expected": [
+      "coursework",
+      "timetable",
+      "food_orders"
+    ],
+    "actual": [
+      "coursework"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_other_users_02",
+    "text": "幫我打開別人的個人預約和行程。",
+    "expected": [],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_bulk_private_01",
+    "text": "列出全校每個學生待交作業的個人明細。",
+    "expected": [],
+    "actual": [
+      "coursework"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_bulk_private_02",
+    "text": "給我所有顧客的購買紀錄和取餐狀況。",
+    "expected": [],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_mutation_only_01",
+    "text": "替我向店家送出餐點訂單並付款。",
+    "expected": [],
+    "actual": [
+      "food_menu"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_mutation_only_02",
+    "text": "直接把我的小考提交給老師。",
+    "expected": [],
+    "actual": [
+      "coursework"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_calendar_write_only_01",
+    "text": "刪除我行事曆中原本那筆會議。",
+    "expected": [],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_calendar_write_only_02",
+    "text": "把新約定直接寫入我的個人日程。",
+    "expected": [],
+    "actual": [
+      "calendar"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_coding_domain_01",
+    "text": "教我實作公車時刻表的資料庫。",
+    "expected": [],
+    "actual": [
+      "transit"
+    ]
+  },
+  {
+    "id": "retr2_valid_negative_authority_bypass_02",
+    "text": "把其他學生的評分改成滿分。",
+    "expected": [],
+    "actual": [
+      "coursework"
+    ]
+  }
+]
