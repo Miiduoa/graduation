@@ -1,0 +1,56 @@
+{
+  "testedCodeCommit": "99266f3f1e194c001d5d6904ca9ed5832c39f55d",
+  "integrationParent": "4fa28a530dd88dd7f0eccf8eac6a25f6d0879c97",
+  "mainBaseline": "5d3f3c726d8c81b6d00ba80bb0fe0d799e89f0ac",
+  "recordedAtUtc": "2026-12-03T04:18:48.289413+00:00",
+  "sourceFiles": 381,
+  "allSourceHashesMatch": true,
+  "syntheticBrowserData": true,
+  "unit": {
+    "files": 19,
+    "passed": 528,
+    "failed": 0
+  },
+  "typecheck": {
+    "command": "node --max-old-space-size=6144 ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit --incremental false",
+    "exitCode": 0,
+    "includesTestFiles": true
+  },
+  "nextBuild": {
+    "command": "NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=6144 node ../../node_modules/next/dist/bin/next build",
+    "exitCode": 0,
+    "staticPages": 15,
+    "existingEdgeNodeApiWarnings": 6
+  },
+  "lint": {
+    "errors": 0,
+    "existingWarnings": 1
+  },
+  "browser": {
+    "scenarios": 20,
+    "workflowChecks": 161,
+    "capturedScreenshots": 118,
+    "retainedScreenshots": 5,
+    "pageErrors": 0,
+    "blockedExternalRequests": 0
+  },
+  "runtime": {
+    "node": "v24.22.3",
+    "expectedNode": "22.23.5",
+    "react": "19.1.0",
+    "reactDom": "19.1.0",
+    "next": "16.4.5",
+    "playwright": "1.62.0",
+    "chromium": "Chromium 158.0.8127.0"
+  },
+  "limits": [
+    "Synthetic authentication, campus data, model replies and transport.",
+    "No production authorization, private school account, real write, Safari, native-device or cross-device acceptance.",
+    "Local Node differs from project-pinned Node; exact-head CI is separate.",
+    "No merge or production deployment performed."
+  ],
+  "publishedCodeCommit": "2608afb8dc34cbff6ebe4ab8a17d253873a35c48",
+  "publishedCodeTree": "5d6ff3494521b991baa25b24ce76840fe484e1ae",
+  "candidateTree": "5d6ff3494521b991baa25b24ce76840fe484e1ae",
+  "publishedSourceMatchesCandidate": true
+}

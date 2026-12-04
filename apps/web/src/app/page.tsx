@@ -21,6 +21,7 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { isTeacherRole, useSchoolRole } from '@/lib/useSchoolRole';
 import { StudentTodayPage } from '@/components/today/StudentToday';
+import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import styles from './home.module.css';
@@ -393,6 +394,11 @@ export default function HomePage() {
           assistant={assistant}
           agent={agent}
           workspaces={workspaces}
+          schoolCoursework={context && accountId && !sessionLoading && !blocked && !nuni.error &&
+            school?.selectedSchoolId === 'pu' && !school.loading && school.catalogStatus === 'ready' ? (
+              <TodaySchoolCoursework session={{ accountId, context }} schoolId={school.selectedSchoolId}
+                onSessionInvalidated={() => void refreshSession()} />
+            ) : null}
           now={now}
           updatedAt={updatedAt}
           signedIn={signedIn}

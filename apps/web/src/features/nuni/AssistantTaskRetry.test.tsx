@@ -155,6 +155,39 @@ it('leaves the original continuation available if the read-only response tries t
   expect(screen.getByRole('button', { name: '重查未完成項目' })).toBeTruthy();
 });
 
+it.each(['extra-step', 'changed-service', 'ready-status', 'card-reference'] as const)(
+  'rejects a mismatched read-only scope (%s) and keeps the original continuation available', async scenario => {
+    let retries = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('capability')) return json({ version: 2, enabled: true, ready: true });
+      if (!url.endsWith('retry')) return json(initialReply());
+      const reply = retriedReply(JSON.parse(String(init?.body)).stepIds);
+      if (++retries !== 1) return json(reply);
+      const selected = reply.taskPlan.steps[0];
+      const injected = { ...selected, summary: '不符合原查詢的回覆' };
+      const steps = scenario === 'extra-step' ? [injected, unresolved('materials')]
+        : scenario === 'changed-service' ? [{ ...injected, serviceId: 'calendar' }]
+        : scenario === 'ready-status' ? [{ ...injected, status: 'ready' }]
+        : [{ ...injected, cardIds: [card.mutationId] }];
+      return json({ ...reply, taskPlan: { version: 1, steps } });
+    }));
+    render(<Assistant />);
+    await beginTask();
+    fireEvent.click(screen.getByRole('button', { name: '重新查詢查公車資訊' }));
+    await screen.findByText('重查結果尚未通過核對，請稍後再試。');
+    expect(screen.queryByText('不符合原查詢的回覆')).toBeNull();
+    expect(screen.getByRole('button', { name: '重新查詢找課程教材' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '確認' })).toBeTruthy();
+    const retry = screen.getByRole('button', { name: '重新查詢查公車資訊' }) as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+    await screen.findByText('transit 已重新核對的私人資料。');
+    expect(screen.getByRole('button', { name: '重新查詢找課程教材' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: '確認' })).toHaveLength(1);
+    expect(retries).toBe(2);
+  },
+);
+
 it.each(['school', 'account', 'logout', 'stop'] as const)('aborts a re-read and discards its late data on %s', async (change) => {
   let finish!: (response: Response) => void;
   let retrySignal: AbortSignal | undefined;

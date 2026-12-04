@@ -17,6 +17,7 @@ import { getSupabaseClient } from '@/lib/supabaseClient';
 import { readLoginReturnParam, sanitizeInternalPath } from '@/lib/navigation';
 import { clearOwnedPuCampusSessions } from '@/lib/clearOwnedPuCampusSessions';
 import { ensureCampusStoryBinding } from '@/lib/campusStoryBinding';
+import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 
 interface AuthState {
   user: User | null;
@@ -105,7 +106,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         console.warn('Could not clear the separate teaching session'),
       );
       setState({ user: null, loading: false, error: null });
-      return;
+      return clearTronClassSnapshotContinuity;
     }
 
     let previousUid: string | null | undefined;
@@ -114,6 +115,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       (user) => {
         const uid = user?.uid ?? null;
         if (previousUid !== uid) {
+          // Initial restoration is not an account change and may run after the
+          // independent platform provider has already verified its own session.
+          if (previousUid !== undefined) clearTronClassSnapshotContinuity();
           previousUid = uid;
           void clearTeachingSession().catch(() =>
             console.warn('Could not clear the separate teaching session'),
@@ -125,6 +129,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       },
       (error) => {
         console.error('Auth state change error:', error);
+        clearTronClassSnapshotContinuity();
         void clearTeachingSession().catch(() =>
           console.warn('Could not clear the separate teaching session'),
         );
@@ -132,13 +137,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
       },
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      clearTronClassSnapshotContinuity();
+    };
   }, [setState]);
 
   const signOutUser = useCallback(async () => {
     const auth = getAuth();
     const currentUser = auth?.currentUser ?? null;
     // Hide user-scoped readers immediately, including when a network logout later fails.
+    clearTronClassSnapshotContinuity();
     setState({ user: null, loading: false, error: null });
     const results = await Promise.allSettled([
       clearOwnedPuCampusSessions(currentUser).then(() => (auth ? signOut(auth) : undefined)),

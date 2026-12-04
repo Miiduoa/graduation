@@ -86,7 +86,7 @@ async def check_course_editing(page, config, report, capture):
 
     # Chromium uses Control on the CI Linux host even for narrow viewports.
     async with page.context.expect_page() as opened:
-        await link.click(modifiers=['Control'])
+        await link.click(modifiers=['ControlOrMeta'])
     other = await opened.value
     try:
         await other.wait_for_url('**/course/interface-course*#assignment-work-a')
