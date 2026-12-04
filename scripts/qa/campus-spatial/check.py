@@ -197,7 +197,7 @@ async def assert_layout(page):
     measurements = await dialog_for(page).evaluate("""dialog => {
       const visible = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility !== 'hidden';
-      const controls = [...dialog.querySelectorAll('button, select, input, a[href]')]
+      const controls = [...dialog.querySelectorAll('button, select, input, a[href], summary')]
         .filter(visible).map(el => {
           const rect = el.getBoundingClientRect();
           return { name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 45)
@@ -1266,6 +1266,12 @@ async def composed_reference_scene(page, _requests, _resources):
     assert (await batch_options.bounding_box())["height"] >= 44
     await batch_options.focus()
     await batch_options.press("Enter")
+    focus = await batch_options.evaluate("""el => ({
+      visible: el.matches(\":focus-visible\"),
+      style: getComputedStyle(el).outlineStyle,
+      width: parseFloat(getComputedStyle(el).outlineWidth),
+    })""")
+    assert focus["visible"] and focus["style"] != "none" and focus["width"] >= 3, focus
     await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).to_be_visible()
     await expect(dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)).to_be_visible()
     assert (await disclosure.bounding_box())["height"] > collapsed_height
@@ -1558,6 +1564,14 @@ async def dark_large_text(page, _requests, _resources):
     await open_explorer(page)
     layout = await assert_layout(page)
     assert await page.evaluate("getComputedStyle(document.documentElement).fontSize") == "32px"
+    search = dialog_for(page).get_by_role("searchbox", name="搜尋導覽地點")
+    await search.scroll_into_view_if_needed()
+    search_size = await search.evaluate("""el => ({
+      width: el.getBoundingClientRect().width,
+      available: el.parentElement.clientWidth,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    })""")
+    assert search_size["width"] >= min(search_size["available"], 10 * search_size["rem"]) - 1, search_size
     background = await dialog_for(page).evaluate("el => getComputedStyle(el).backgroundColor")
     channels = [float(value) for value in re.findall(r"[\d.]+", background)[:3]]
     assert len(channels) == 3 and max(channels) < 80, background
@@ -1568,7 +1582,8 @@ async def dark_large_text(page, _requests, _resources):
     await page.screenshot(path=str(OUT / "dark-large-text.png"))
     await dialog_for(page).get_by_role("button", name="在平面地圖查看", exact=True).click()
     await expect(page.get_by_role("status")).to_have_text(f"已選取：{LIBRARY['name']}")
-    return {**layout, "rootFontSize": "32px", "dialogBackground": background}
+    return {**layout, "rootFontSize": "32px", "dialogBackground": background,
+            "searchSize": search_size}
 
 
 async def motion_and_visibility(page, _requests, _resources):
