@@ -135,3 +135,38 @@ it('does not carry a Providence building reference into a different school', asy
   view.rerender(<CampusSpatialExplorer {...options} school="qa-campus" sourceLocations={[hall]} />);
   expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
 });
+
+it('shows the matched classroom entrance reference next to its navigation even when another building is focused', async () => {
+  const other = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  render(<MapClient school="tw-pu" query="G217" focus={other.id} />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  const reference = within(await classroom.findByRole('region', { name: '校方出入口參考' }));
+  expect(reference.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  const google = classroom.getByRole('link', { name: '使用 Google 地圖前往格倫樓' });
+  const apple = classroom.getByRole('link', { name: '使用 Apple 地圖前往格倫樓' });
+  expectBefore(apple, reference.getByRole('heading'));
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  expect(new URL(apple.getAttribute('href')!).searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
+  const detail = within(screen.getByRole('region', { name: '地點詳情' }));
+  expect(detail.getByRole('heading', { name: '任垣樓' })).toBeTruthy();
+  expect(within(detail.getByRole('region', { name: '校方出入口參考' }))
+    .getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓中央']);
+  fireEvent.click(classroom.getByRole('button', { name: '定位格倫樓' }));
+  expect(within(screen.getByRole('region', { name: '地點詳情' }))
+    .queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  expect(classroom.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+});
+
+it('does not publish a classroom entrance reference before the source is ready or after switching campuses', async () => {
+  let finish!: (places: Awaited<ReturnType<typeof loadMapLocations>>) => void;
+  vi.mocked(loadMapLocations).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const view = render(<MapClient school="pu" query="G217" />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  expect(classroom.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  await act(async () => { finish([]); });
+  expect(await classroom.findByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  expect(screen.getAllByRole('region', { name: '校方出入口參考' })).toHaveLength(1);
+  view.rerender(<MapClient school="qa-campus" query="G217" />);
+  await waitFor(() => expect(loadMapLocations).toHaveBeenCalledWith('qa-campus'));
+  expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
