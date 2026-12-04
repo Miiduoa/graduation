@@ -395,13 +395,16 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   // Exact published teaching-space identifiers, not a general G/格 prefix.
   // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
   // Tourism: https://c050.pu.edu.tw/p/404-1083-4501.php?Lang=zh-tw
-  // Checked 2026-12-04. Only explicitly written codes; no room coordinates,
-  // floor inference, entrance, access permission or indoor route.
+  // Checked 2026-12-04: the food department explicitly groups G215、217、219
+  // as discussion rooms and lists G102 as its office. Tourism lists its
+  // office as 格倫樓603 in the site footer. Expand only those explicit entries;
+  // no general G/格 prefix, room coordinates, floor inference, entrance,
+  // access permission or indoor route.
   ['pu-gelun', [
-    'G113', 'G127', 'G215', 'G307', 'G325', 'G327',
+    'G102', 'G113', 'G127', 'G215', 'G217', 'G219', 'G307', 'G325', 'G327',
     'G402', 'G412', 'G415', 'G417', 'G511', 'G513',
     '格501', '格502', '格504', '格506', '格512', '格516', '格518',
-    '格602', '格604', '格606', '格608', '格610', '格614', '格616',
+    '格602', '格603', '格604', '格606', '格608', '格610', '格614', '格616',
   ]],
 ]);
 
