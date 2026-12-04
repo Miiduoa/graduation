@@ -157,7 +157,7 @@ describe('one cancellation boundary through the real preparation readers', () =>
     const replacement = { ...f.identity, revision: 'b'.repeat(32), cookies: { session: 'other-fixture' } };
     const grant = { revision: f.identity.revision, version: 'c'.repeat(32), updatedAt: null,
       permissions: { readCourseData: true, downloadMaterials: true, prepareHomework: true } };
-    const course = { id: scope.courseId, name: '外交', code: 'PS101', teachers: [], semester: '', status: 'ongoing', href: '' };
+    const course = { id: scope.courseId, name: '外交', code: 'PS101', teachers: [], semester: '', status: 'ongoing', href: '', courseRole: 'student' as const };
     const homework = { id: scope.homeworkId, courseId: scope.courseId, courseName: course.name, title: '測試作業',
       deadline: null, deadlineLabel: '', submitted: false, description: '', href: '' };
     f.bindings.requireBinding.mockResolvedValueOnce(f.identity).mockResolvedValue(replacement);

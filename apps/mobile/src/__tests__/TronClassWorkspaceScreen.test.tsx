@@ -258,6 +258,41 @@ async function confirmAndSend(view: ReturnType<typeof render>) {
   fireEvent.press(view.getByRole('button', { name: '確認並繳交至 TronClass' }));
 }
 
+it('separates teaching and personal homework for a mixed-role account', async () => {
+  mockSnapshot = { ...snapshot,
+    courses: [{ ...snapshot.courses[0], courseRole: 'teacher' },
+      { ...snapshot.courses[0], id: 11, name: '研究方法', code: 'RM101', courseRole: 'student' }],
+    homework: [{ ...homework, submitted: false },
+      { ...homework, id: 21, courseId: 11, courseName: '研究方法', title: '自己的報告',
+        deadline: '2026-11-20T10:00:00.000Z', submitted: false }],
+  };
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await view.findByRole('button', { name: '授課作業，1 份' });
+  expect(view.getByRole('button', { name: '待繳交，1 份' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: homework.title }));
+  expect(open).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/course/10/content#/activity/20');
+  expect(actions('prepare')).toHaveLength(0);
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '待繳交，1 份' }));
+  expect(view.getByRole('button', { name: '自己的報告' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+});
+
+it.each([undefined, 'unknown'] as const)('does not infer a student role from an unsubmitted homework: %s', async courseRole => {
+  mockSnapshot = { ...snapshot,
+    courses: snapshot.courses.map(course => ({ ...course, courseRole })),
+    homework: [{ ...homework, submitted: false }],
+  };
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await view.findByRole('button', { name: '狀態待確認，1 份' });
+  expect(view.getByRole('button', { name: '待繳交，0 份' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '已過截止，0 份' })).toBeTruthy();
+  expect(actions('prepare')).toHaveLength(0);
+});
+
 it('blocks the workspace before contacting the BFF and returns to the previous screen', async () => {
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const goBack = jest.fn();
@@ -444,7 +479,7 @@ it('opens and refreshes only the course list until the student requests an assig
   expect(mockBffRequest.mock.calls.map((call) => call[2].action)).toEqual(['status', 'courses', 'status', 'courses']);
   await loadOverview(view);
   await view.findByRole('button', { name: homework.title });
-  expect(actions('sync')).toEqual([{ action: 'sync', revision }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseContextVersion: 1 }]);
 });
 
 it('distinguishes same-name courses by source semester and shows only the selected course workspace', async () => {
@@ -462,8 +497,8 @@ it('distinguishes same-name courses by source semester and shows only the select
   await view.findByRole('button', { name: '前一學期的作業' });
   expect(view.queryByLabelText('搜尋課程')).toBeNull();
   expect(view.queryByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeNull();
-  expect(view.getByText('114-1 · CS101 · 王老師 · 已結束')).toBeTruthy();
-  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 11 }]);
+  expect(view.getByText('114-1 · CS101 · 王老師 · 修課學生 · 已結束')).toBeTruthy();
+  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 11, courseContextVersion: 1 }]);
   returnToCourses(view);
   expect(view.getByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '前一學期的作業' })).toBeNull();
@@ -1023,7 +1058,7 @@ it('aborts native login, verifies the binding before retry, and ignores the old 
   await act(async () => finishSecond(connection));
   expect(await view.findByText('已連接 同學 A')).toBeTruthy();
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-  expect(actions('courses')).toEqual([{ action: 'courses', revision }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', revision, courseContextVersion: 1 }]);
   expect(actions('sync')).toHaveLength(0);
 });
 
@@ -1305,7 +1340,7 @@ it('requests the selected course explicitly and downloads its authorized materia
   fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
-  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10, courseContextVersion: 1 }]);
   expect(mockDownload).toHaveBeenCalledWith(
     { courseId: 10, activityId: 30, uploadKey: 'material-key', revision },
     'context-a',
@@ -1596,6 +1631,134 @@ it('refreshes changed course choices from a newer sync without letting a late in
     errors: [], partial: false }));
   expect(view.getByRole('button', { name: '新增課程 · 115-1 · CS101' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '即將移除的課程 · 115-1 · CS101' })).toBeNull();
+});
+
+it.each([false, true])('keeps newer coursework when a later-started directory returns older data (prior snapshot: %s)', async (hasPriorSnapshot) => {
+  const directories: { resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = [];
+  const coursework: ((value: unknown) => void)[] = [];
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') return new Promise((resolve, reject) => { directories.push({ resolve, reject }); });
+    if (input.action === 'sync') return new Promise((resolve) => { coursework.push(resolve); });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await act(async () => directories[0].reject(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  fireEvent.press(await view.findByRole('button', { name: '重新讀取課程清單' }));
+  await waitFor(() => expect(directories).toHaveLength(2));
+
+  if (hasPriorSnapshot) {
+    await act(async () => coursework[0]({ ...snapshot, fetchedAt: '2026-11-18T10:00:00.000Z' }));
+    await view.findByRole('button', { name: homework.title });
+    await act(async () => directories[1].reject(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
+    fireEvent.press(view.getByRole('button', { name: '重新讀取跨課程作業' }));
+    await waitFor(() => expect(coursework).toHaveLength(2));
+    fireEvent.press(await view.findByRole('button', { name: '重新讀取課程清單' }));
+    await waitFor(() => expect(directories).toHaveLength(3));
+  }
+
+  // The sync started first, but finishes while the newer directory request is
+  // still pending. Request ordering alone cannot reject that directory.
+  const freshCoursework = {
+    ...snapshot,
+    fetchedAt: '2026-11-18T10:02:00.000Z',
+    courses: [...snapshot.courses, { ...snapshot.courses[0], id: 12, name: '最新修課課程' }],
+    homework: [{ ...homework, title: '最新課務的作業' }],
+  };
+  await act(async () => coursework.at(-1)!(freshCoursework));
+  fireEvent.press(await view.findByRole('button', { name: '最新課務的作業' }));
+  await view.findByLabelText('作業內容');
+  fireEvent.changeText(view.getByLabelText('作業內容'), '保留最新課務的草稿');
+  await act(async () => directories.at(-1)!.resolve({
+    kind: 'course-index', revision, fetchedAt: '2026-11-18T10:01:00.000Z',
+    courses: snapshot.courses.map(course => ({ ...course, courseRole: 'teacher',
+      href: `https://tronclass.pu.edu.tw/course/${course.id}/content` })),
+    errors: [], partial: false,
+  }));
+
+  expect(view.getByLabelText('作業內容').props.value).toBe('保留最新課務的草稿');
+  fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+  expect(view.getByRole('button', { name: '最新課務的作業' })).toBeTruthy();
+  returnToCourses(view);
+  expect(view.getByRole('button', { name: '最新修課課程 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.queryByText(/授課教師/)).toBeNull();
+});
+
+it.each(['teacher', 'unknown'] as const)('retires the student editor when a newer complete directory changes the course role to %s', async courseRole => {
+  let rejectInitialIndex!: (error: unknown) => void;
+  let finishIndex!: (value: unknown) => void;
+  let finishSync!: (value: unknown) => void;
+  let indexReads = 0;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') {
+      if (++indexReads === 1) return new Promise((_resolve, reject) => { rejectInitialIndex = reject; });
+      return new Promise(resolve => { finishIndex = resolve; });
+    }
+    if (input.action === 'sync') return new Promise(resolve => { finishSync = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await act(async () => rejectInitialIndex(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  fireEvent.press(await view.findByRole('button', { name: '重新讀取課程清單' }));
+  await waitFor(() => expect(indexReads).toBe(2));
+  await act(async () => finishSync({ ...snapshot, fetchedAt: '2026-11-18T10:00:00.000Z' }));
+  fireEvent.press(await view.findByRole('button', { name: homework.title }));
+  await view.findByLabelText('作業內容');
+  fireEvent.changeText(view.getByLabelText('作業內容'), '角色更新前的草稿');
+
+  await act(async () => finishIndex({
+    kind: 'course-index', revision, fetchedAt: '2026-11-18T10:01:00.000Z',
+    courses: snapshot.courses.map(course => ({ ...course, courseRole,
+      href: `https://tronclass.pu.edu.tw/course/${course.id}/content` })),
+    errors: [], partial: false,
+  }));
+
+  expect(view.queryByLabelText('作業內容')).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.getByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.getByText(courseRole === 'teacher' ? /授課教師/ : /課程身分待確認/)).toBeTruthy();
+  expect(view.getByText('本頁草稿等待恢復')).toBeTruthy();
+  expect(actions('prepare')).toHaveLength(1);
+});
+
+it('keeps the newer directory after returning from coursework before an older directory reply', async () => {
+  let rejectInitialIndex!: (error: unknown) => void;
+  let finishIndex!: (value: unknown) => void;
+  let finishSync!: (value: unknown) => void;
+  let indexReads = 0;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') {
+      if (++indexReads === 1) return new Promise((_resolve, reject) => { rejectInitialIndex = reject; });
+      return new Promise(resolve => { finishIndex = resolve; });
+    }
+    if (input.action === 'sync') return new Promise(resolve => { finishSync = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await act(async () => rejectInitialIndex(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED')));
+  fireEvent.press(await view.findByRole('button', { name: '重新讀取課程清單' }));
+  await waitFor(() => expect(indexReads).toBe(2));
+  await act(async () => finishSync({
+    ...snapshot, fetchedAt: '2026-11-18T10:02:00.000Z',
+    courses: [...snapshot.courses, { ...snapshot.courses[0], id: 12, name: '最新修課課程',
+      href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+  }));
+  await view.findByRole('button', { name: homework.title });
+  returnToCourses(view);
+  expect(view.getByRole('button', { name: '最新修課課程 · 115-1 · CS101' })).toBeTruthy();
+
+  await act(async () => finishIndex({
+    kind: 'course-index', revision, fetchedAt: '2026-11-18T10:01:00.000Z',
+    courses: snapshot.courses.map(course => ({ ...course, courseRole: 'teacher',
+      href: `https://tronclass.pu.edu.tw/course/${course.id}/content` })),
+    errors: [], partial: false,
+  }));
+
+  expect(view.getByRole('button', { name: '最新修課課程 · 115-1 · CS101' })).toBeTruthy();
+  expect(view.queryByText(/授課教師/)).toBeNull();
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
 });
 
 it('rejects a file selection in a second draft without deleting the first draft attachment', async () => {

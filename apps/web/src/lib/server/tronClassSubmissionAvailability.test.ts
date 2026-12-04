@@ -432,9 +432,13 @@ describe('availability reader ownership and freshness', () => {
     await expect(s.reader(OWNER, SCOPE, REVISION)).rejects.toMatchObject({ code: expect.stringMatching(/COURSE|AVAILABILITY/) });
   });
 
-  it('does not let an explicit non-student list role pass via the display fallback', async () => {
+  it.each([
+    { role: 'instructor' }, { role: 'student', enroll_role: 'teacher' },
+    { role: 'teacher', enroll_role: 'student' }, { enroll_role: 'teacher' },
+    { role: 'student', enroll_role: null },
+  ])('does not let an explicit non-student list role pass via the display fallback: %j', async fields => {
     const s = setup();
-    vi.mocked(s.source.fetchCourses).mockResolvedValue([{ id: 101, role: 'instructor' }]);
+    vi.mocked(s.source.fetchCourses).mockResolvedValue([{ id: 101, ...fields }]);
     await expect(s.reader(OWNER, SCOPE, REVISION)).rejects.toMatchObject({ code: 'TRONCLASS_COURSE_ACCESS_DENIED' });
     expect(s.source.fetchStudentSubmissionList).not.toHaveBeenCalled();
   });

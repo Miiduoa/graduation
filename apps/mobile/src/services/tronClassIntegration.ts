@@ -2,6 +2,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import {
   isTronClassSubmissionHistory,
   type TronClassSubmissionHistoryEntry,
@@ -106,6 +107,7 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         array(row.teachers, text, 100) &&
         nullableText(row.semester) &&
         text(row.status) &&
+        (row.courseRole === undefined || isTronClassCourseRole(row.courseRole)) &&
         text(row.href),
       1000,
     ) ||
@@ -410,14 +412,14 @@ export function createNativeTronClassClient(access: TronClassAccess) {
     },
     async courses(expectedRevision: string) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision })) ?? invalid(), expectedRevision);
+      return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, courseContextVersion: 1 })) ?? invalid(), expectedRevision);
     },
     async sync(expectedRevision: string, courseId?: number) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
+          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }),
         ),
         expectedRevision,
       );

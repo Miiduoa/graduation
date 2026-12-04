@@ -61,6 +61,13 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
 
 function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
   const [now, setNow] = useState(Date.now);
+  const courseRoles = new Map(snapshot.courses.map(course => [course.id, course.courseRole]));
+  const studyingHomework = snapshot.homework.filter(item => courseRoles.get(item.courseId) === 'student');
+  const teachingCourses = snapshot.courses.filter(course => course.courseRole === 'teacher');
+  const unconfirmedCourses = snapshot.courses.filter(course =>
+    course.courseRole !== 'student' && course.courseRole !== 'teacher');
+  const unconfirmedHomework = snapshot.homework.filter(item =>
+    courseRoles.get(item.courseId) !== 'student' && courseRoles.get(item.courseId) !== 'teacher');
   useEffect(() => {
     const nextDeadline = snapshot.homework.reduce((next, item) => {
       const deadline = item.deadline ? Date.parse(item.deadline) : NaN;
@@ -73,10 +80,10 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
     return () => window.clearTimeout(timer);
   }, [now, snapshot.homework]);
   const incomplete = snapshot.partial || snapshot.errors.length > 0;
-  const pending = snapshot.homework.filter(item => tronClassHomeworkState(item, now) === 'pending');
-  const overdue = snapshot.homework.filter(item => tronClassHomeworkState(item, now) === 'overdue');
-  const unknown = snapshot.homework.filter(item => item.submitted === null);
-  const submitted = snapshot.homework.filter(item => item.submitted === true).length;
+  const pending = studyingHomework.filter(item => tronClassHomeworkState(item, now) === 'pending');
+  const overdue = studyingHomework.filter(item => tronClassHomeworkState(item, now) === 'overdue');
+  const unknown = studyingHomework.filter(item => item.submitted === null);
+  const submitted = studyingHomework.filter(item => item.submitted === true).length;
   return (
     <div className={styles.results}>
       <p className={styles.meta}>來源：靜宜大學玩課雲 · 擷取於 {formatDate(snapshot.fetchedAt)}（台灣時間）</p>
@@ -88,10 +95,11 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
         </details>}
       </div>}
       <HomeworkList title="已確認待交" items={pending} now={now} />
-      {pending.length === 0 && <p className={styles.meta}>{incomplete
+      {pending.length === 0 && <p className={styles.meta}>{incomplete || unconfirmedCourses.length > 0
         ? '待辦仍需核對，請查看校方原始課程。'
         : overdue.length > 0 ? `另有 ${overdue.length} 份未交作業已過截止，請展開下方清單核對。`
-          : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
+          : teachingCourses.length > 0 ? '已確認的修課課程中，未發現待交作業；授課課程請從下方入口查看。'
+            : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
       {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟原作業核對。</p>
         <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
       {overdue.length > 0 && <details className={styles.overdue}>
@@ -100,6 +108,26 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
         <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
       </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
+      {teachingCourses.length > 0 && <details className={styles.overdue}>
+        <summary>授課課程 <span>{teachingCourses.length}</span></summary>
+        <p className={styles.meta}>這些課程的作業不列為你的待交。進入校方課程查看授課內容。</p>
+        <ul className={styles.list}>{teachingCourses.map(course => <li key={course.id}>
+          <a className={styles.row} href={`https://tronclass.pu.edu.tw/course/${course.id}/content`}
+            target="_blank" rel="noopener noreferrer" aria-label={`查看授課課程：${course.name}`}>
+            <span className={styles.title}>{course.name}</span><span className={styles.link}>查看授課課程 ↗</span>
+          </a>
+        </li>)}</ul>
+      </details>}
+      {unconfirmedCourses.length > 0 && <div className={styles.notice}>
+        <p>有 {unconfirmedCourses.length} 門課程的角色尚未確認，相關作業未列為已確認待交；請進入課程核對。</p>
+        <details><summary>查看角色待確認的課程</summary>
+          <ul>{unconfirmedCourses.map(course => <li key={course.id}>
+            <a className={styles.link} href={`https://tronclass.pu.edu.tw/course/${course.id}/content`}
+              target="_blank" rel="noopener noreferrer" aria-label={`查看角色待確認課程：${course.name}`}>{course.name} ↗</a>
+          </li>)}</ul>
+        </details>
+      </div>}
+      {unconfirmedHomework.length > 0 && <HomeworkList title="課程角色待確認的作業" items={unconfirmedHomework} now={now} />}
       <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
     </div>
   );
