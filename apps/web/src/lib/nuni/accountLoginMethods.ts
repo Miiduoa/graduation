@@ -1,6 +1,6 @@
 import { NuniError, nuniId, nuniRecord } from '@campus/shared/src/nuni';
 
-export type AccountLoginMethod = 'google' | 'apple';
+export type AccountLoginMethod = 'google' | 'apple' | 'tronclass';
 export type AccountLoginMethods = {
   platformAccountId: string;
   currentMethod: AccountLoginMethod;
@@ -8,7 +8,7 @@ export type AccountLoginMethods = {
   googleLink: 'available' | 'linked' | 'reauth-required' | 'restricted' | 'unavailable';
 };
 
-const methods = ['google', 'apple'] as const;
+const methods = ['google', 'apple', 'tronclass'] as const;
 const linkStates = ['available', 'linked', 'reauth-required', 'restricted', 'unavailable'] as const;
 
 /** Project the authenticated inventory; provider subjects, email and tokens never cross this boundary. */

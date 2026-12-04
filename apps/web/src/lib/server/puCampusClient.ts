@@ -11,8 +11,11 @@ import {
   studentLoginHopTimeoutMs,
 } from '../schoolLoginTimeouts';
 import { createPuRelayFetch, normalizeRelayHostname, normalizeRelayTarget } from './puEdgeRelay';
-import { parseTronClassStudentIdentityEvidence, type TronClassProfileEvidence } from './tronClassIdentityEvidence';
-import { canonicalizePuStudentId } from './puIdentity';
+import {
+  parseTronClassCampusIdentityEvidence, parseTronClassStudentIdentityEvidence,
+  type TronClassProfileEvidence,
+} from './tronClassIdentityEvidence';
+import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 
 const ALCAT_ORIGIN = 'https://alcat.pu.edu.tw';
 const TRONCLASS_ORIGIN = 'https://tronclass.pu.edu.tw';
@@ -95,6 +98,8 @@ export type TronClassLoginOptions = {
   signal?: AbortSignal;
   /** Candidate native-login path: no HTML/login-body fallback, no implicit student role. */
   requireStudentIdentityEvidence?: boolean;
+  /** Strict native profile proof for any supported PU account; grants no campus or course role. */
+  requireCampusIdentityEvidence?: boolean;
 };
 
 export type StudentLoginOptions = {
@@ -931,7 +936,7 @@ export function createPuCampusGateway(
     unauthorized: 'credentials' | 'missing' = 'missing',
     deadline?: number,
     signal?: AbortSignal,
-    requireStudentIdentityEvidence = false,
+    identityEvidence: 'student' | 'campus' | null = null,
     strictCookies?: StrictTronClassCookies,
   ): Promise<TronClassSession | null> {
     const profilePage = await send(`${lmsOrigin}/api/profile`, {
@@ -954,7 +959,7 @@ export function createPuCampusGateway(
       return null;
     }
     const profileData = authenticatedJson(profilePage);
-    if (requireStudentIdentityEvidence) {
+    if (identityEvidence) {
       // The general compatibility parser may recover IDs from the login response or HTML.
       // That is not sufficient evidence for a new account identity.
       const evidence = profilePage.status === 200 &&
@@ -962,7 +967,9 @@ export function createPuCampusGateway(
         /^application\/json(?:\s*;|$)/i.test(profilePage.contentType ?? '') &&
         Object.keys(profilePage.cookies).filter(key => key.toLowerCase() === 'session').length === 1 &&
         typeof profilePage.cookies.session === 'string' && /^[\x21-\x3a\x3c-\x7e]+$/u.test(profilePage.cookies.session)
-        ? parseTronClassStudentIdentityEvidence(profileData, account) : null;
+        ? (identityEvidence === 'student'
+          ? parseTronClassStudentIdentityEvidence(profileData, account)
+          : parseTronClassCampusIdentityEvidence(profileData, account)) : null;
       if (!evidence) return null;
       return {
         cookies: profilePage.cookies,
@@ -1148,7 +1155,10 @@ export function createPuCampusGateway(
 
     async loginTronClass(account, password, options = {}) {
       const started = Date.now();
-      const strict = options.requireStudentIdentityEvidence === true;
+      // Keep the original student-only contract when both options are supplied.
+      const identityEvidence = options.requireStudentIdentityEvidence === true ? 'student'
+        : options.requireCampusIdentityEvidence === true ? 'campus' : null;
+      const strict = identityEvidence !== null;
       const strictCookies: StrictTronClassCookies | undefined = strict ? new Map() : undefined;
       const budget = strict ? options.timeoutMs ?? DEFAULT_TIMEOUT_MS : options.timeoutMs;
       const deadline = budget === undefined ? undefined : started + budget;
@@ -1167,8 +1177,10 @@ export function createPuCampusGateway(
       };
       try {
         if (strict && (lmsOrigin !== TRONCLASS_ORIGIN || identityOrigin !== IDENTITY_ORIGIN ||
-            route !== 'student' || typeof account !== 'string' || account.length > 128 ||
-            !canonicalizePuStudentId(account) || typeof password !== 'string' || !password ||
+            typeof account !== 'string' || account.length > 128 ||
+            (identityEvidence === 'student'
+              ? route !== 'student' || !canonicalizePuStudentId(account)
+              : !canonicalizePuCampusAccount(account)) || typeof password !== 'string' || !password ||
             password.length > 1024 || typeof budget !== 'number' || !Number.isSafeInteger(budget) ||
             budget <= 0 || budget > 60_000 || !Number.isSafeInteger(hopCap) || hopCap <= 0)) {
           throw new PuCampusError('unverified', '目前無法驗證校園帳號', { route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
@@ -1201,7 +1213,7 @@ export function createPuCampusGateway(
             'credentials',
             deadline,
             options.signal,
-            strict,
+            identityEvidence,
             strictCookies,
           );
           if (session) { remaining('verify'); return session; }
@@ -1210,7 +1222,7 @@ export function createPuCampusGateway(
           });
         }
         // The existing CAS compatibility flow is intentionally not an account proof.
-        // Origin-isolated legacy CAS remains separate from strict student identity evidence.
+        // Origin-isolated legacy CAS remains separate from strict profile identity evidence.
         if (strict) throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
           route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
         });

@@ -27,7 +27,31 @@ New complete course directories retire older coursework when course membership o
 
 `courseContextVersion: 1` negotiates the additional response field. Deploy the new BFF before releasing the new App; older clients keep their existing response shape and need an App upgrade for role-aware presentation. Direct student TronClass sign-in, canonical account linking and official student-card issuance remain pending. See the [implementation and verification record](../nuni/tronclass-course-identity-2026-12-04.md).
 
-## Target identity contract (not yet implemented)
+## Canonical campus account entry candidate — 2026-12-04
+
+The next increment implements a default-off PU campus entry at `/auth/platform/campus`.
+It reuses the existing platform account/credential/session authority. A pinned,
+authenticated TronClass numeric profile subject identifies the source account; the
+matching submitted account is evidence of control, never a campus role or enrollment
+grant. A dedicated, short-lived Ed25519 assertion binds this evidence to a single API
+transaction. A newly issued 180-second session is promoted to 24 hours only after a
+one-use browser handoff and active-principal recheck. Explicit linking preserves the
+original session and rejects a subject owned by a different platform account.
+
+The Web adapter, entry UI and account-linking API candidate are implemented together.
+The candidate SQL and API handlers still require the reviewed production host overlay,
+runtime ACLs, key provisioning, cleanup and exact-head deployment evidence. Feature
+flags stay off. This is not a claim of an official third-party OIDC service from
+TronClass, completed legacy Firebase migration, or formal school-issued card authority.
+
+Successful sign-in connects the same authenticated source session to the canonical
+platform owner's existing encrypted LMS binding. A partial LMS failure remains a
+recoverable connection state; a different existing binding is not overwritten.
+Student/teacher membership and card issuance remain separate, sourced permissions.
+
+See [implementation, trust boundaries and rollout evidence](../nuni/campus-account-login-2026-12-04.md).
+
+## Target identity contract (partially implemented; rollout gates remain)
 
 - Canonical person ID, provider identities with unique (issuer, school/tenant, subject), membership and role grants separately scoped. Reuse existing authority/mappings only after reconciling Nuni and Firebase sessions; no parallel replacement table before migration design.
 - Linking transaction: authenticated person, recent reauthentication of both credentials, short-lived single-use nonce bound to account/tenant/provider, server-side issuer/audience/state/PKCE validation, atomic uniqueness and audit. A conflicting existing account requires a reviewed recovery path; do not match by email, name or student ID string alone. Prevent unlinking the last usable credential. Revoke source access independently of signing out and maintain migration rollback.
