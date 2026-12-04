@@ -1477,15 +1477,21 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const eligibleMask = (originalEligible ? 1 : 0) | (eastEligible ? 2 : 0) | (remainingEligible ? 4 : 0);
   const allEligible = referenceContextEligible && (eligibleMask & referenceBatchMask) !== 0;
   const referenceEligible = referenceBatch === 'all' ? allEligible : referenceBatch === 'east' ? eastEligible : originalEligible;
-  const historicalReference = useMemo<VisibleDatedReference | null>(() => {
-    if (!referenceEligible || !referenceState || typeof referenceState !== 'object') return null;
-    if (!('batches' in referenceState)) return referenceState;
+  const composedReferenceScene = useMemo(() => {
+    if (!referenceEligible || !referenceState || typeof referenceState !== 'object' ||
+        !('batches' in referenceState)) return null;
     // Current availability snapshots revoke each dated batch independently.
     // The timestamp was captured after parsing, not read during render.
     const batches = referenceState.batches.filter((batch) =>
       batch.observedDate === '2026-12-01' ? referenceWindowOpen : eastWindowOpen);
-    const scene = composeProvidenceReferenceScene(school, batches, verifiedPointIds, referenceState.loadedAt);
-    if (!scene.outlines.length) return null;
+    return composeProvidenceReferenceScene(school, batches, verifiedPointIds, referenceState.loadedAt);
+  }, [referenceEligible, referenceState, school, verifiedPointIds, referenceWindowOpen, eastWindowOpen]);
+  const historicalConflictCount = composedReferenceScene?.conflictingPoiIds.length ?? 0;
+  const historicalReference = useMemo<VisibleDatedReference | null>(() => {
+    if (!referenceEligible || !referenceState || typeof referenceState !== 'object') return null;
+    if (!('batches' in referenceState)) return referenceState;
+    const scene = composedReferenceScene;
+    if (!scene?.outlines.length) return null;
     const datesByPoi = new Map(scene.outlines.map((outline) => [outline.footprint.poiId, outline.observedDate]));
     return {
       observedDate: [...new Set(scene.outlines.map((outline) => outline.observedDate))].sort().join('、'),
@@ -1494,7 +1500,8 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
       datesByPoi,
       failedCount: referenceState.failedCount,
     };
-  }, [referenceEligible, referenceState, school, verifiedPointIds, referenceWindowOpen, eastWindowOpen]);
+  }, [referenceEligible, referenceState, composedReferenceScene]);
+  const combinedReferenceActive = referenceBatch === 'all' && (Boolean(historicalReference) || historicalConflictCount > 0);
   const visibleFootprints = useMemo(() => {
     if (!historicalReference) return liveVisibleFootprints;
     const matching = historicalReference.buildings.filter((footprint) => verifiedPointIds.has(footprint.poiId));
@@ -2219,9 +2226,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {showCombinedReferenceControl && <>
                     <small id={allCoverageNoteId}>目前可查看 {(originalEligible ? historicalOutlineCandidates.length : 0) + (eastEligible ? eastOutlineCandidates.length : 0) + (remainingEligible ? remainingOutlineCandidates.length : 0)} 筆有日期的建築候選。各批資料保留原觀測日期及期限，非即時或同一時間快照。</small>
                     <button className={styles.retryFootprints} type="button" aria-describedby={allCoverageNoteId}
-                      aria-expanded={referenceBatch === 'all' && Boolean(historicalReference)}
+                      aria-expanded={combinedReferenceActive}
                       onClick={() => {
-                        if (referenceBatch === 'all' && (referenceState === 'loading' || historicalReference)) {
+                        if (referenceBatch === 'all' && (referenceState === 'loading' || combinedReferenceActive)) {
                           setReferenceAttempt(0);
                           setReferenceState(null);
                           return;
@@ -2231,7 +2238,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                         setReferenceState(null);
                         setReferenceAttempt((value) => value + 1);
                       }}>{referenceBatch === 'all' && referenceState === 'loading' ? '取消讀取全部歷史外框' :
-                        referenceBatch === 'all' && historicalReference ? '隱藏全部歷史外框' : '查看全部可用歷史建築外框'}</button>
+                        combinedReferenceActive ? '隱藏全部歷史外框' : '查看全部可用歷史建築外框'}</button>
                     {referenceBatch === 'all' && referenceState === 'loading' && <span role="status">正在讀取各批歷史外框。</span>}
                     {referenceBatch === 'all' && referenceState === 'failed' && <span role="status">歷史外框無法使用；地點標記與導航仍可使用。</span>}
                   </>}
@@ -2241,6 +2248,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                       <div>{individualReferenceControls}</div>
                     </details>
                   ) : individualReferenceControls}
+                  {historicalConflictCount > 0 && <span role="status">
+                    {historicalConflictCount} 筆目前範圍的歷史建築外框有來源衝突，已隱藏其量體；地點標記與導航仍可使用。
+                  </span>}
                   {historicalReference && <>
                     <strong role="status">{visibleFootprints.length} 棟歷史建築外框參考</strong>
                     {Boolean(historicalReference.failedCount) && <span role="status">部分歷史圖資未取得或已失效；僅顯示通過核對的外框。</span>}
