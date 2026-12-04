@@ -563,6 +563,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   }
   // Single-candidate classification must also reject duplicate IDs in the
   // full school batch; otherwise filtering first can hide an ambiguous marker.
+  const fullCatalogueRows = new Map<string, CampusMapPlaceLike>();
   if (Array.isArray(publicNameLocations) && publicNameLocations !== locations) {
     const publicCounts = new Map<string, number>();
     for (const location of publicNameLocations) {
@@ -571,6 +572,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
           !isCandidateInSchoolScope(location, school)) continue;
       const id = location.id.trim();
       publicCounts.set(id, (publicCounts.get(id) ?? 0) + 1);
+      fullCatalogueRows.set(id, location);
       if (publicCounts.get(id)! > 1) counts.set(id, 2);
     }
   }
@@ -603,6 +605,18 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Once the supplied name is verified, use the catalog name for attribution's
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
+    // A filtered 3D point may be stale while the full catalogue has removed
+    // or replaced that same ID. Never route a published alias to the old
+    // marker, even if both coordinates individually pass the source radius.
+    // Compare destination fields, not object identity or descriptive text.
+    if (published && publicNameLocations !== locations) {
+      const current = fullCatalogueRows.get(location.id);
+      if (!current || current.id !== location.id ||
+          current.name !== location.name || current.category !== location.category ||
+          current.lat !== location.lat || current.lng !== location.lng ||
+          current.building !== location.building || current.floor !== location.floor ||
+          hasTransitStopIdentity(current, publicSchool)) continue;
+    }
     const aliases = published ? PROVIDENCE_OFFICIAL_ALIASES.get(published.id) : undefined;
     if (
       published &&
