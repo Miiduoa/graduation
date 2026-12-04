@@ -1162,6 +1162,9 @@ function spatialRouteOrigin(
   destination: MapLocation | undefined,
 ): MapLocation | undefined {
   if (!route || !destination || route[0].id === route[1].id ||
+      // Distinct campus POIs can share a building's marker. Do not send a
+      // zero-distance route to an external walking-directions provider.
+      (route[0].lat === route[1].lat && route[0].lng === route[1].lng) ||
       spatialDestinationIdentity(route[1]) !== spatialDestinationIdentity(destination)) return undefined;
   const confirmed = (endpoint: MapLocation) => {
     const matches = locations.filter((location) => location?.id === endpoint.id);
@@ -2575,7 +2578,9 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                   {routeOrigin ? <>沿用平面地圖設定的起點「{routeOrigin.name}」；起點也是地點標記，並非已核實的入口。{' '}</> : <>
                     {mapRoute
                       ? mapRoute[1].id === place.id
-                        ? '原平面地圖路線的起訖地點已無法確認，未沿用原起點。'
+                        ? (mapRoute[0].lat === mapRoute[1].lat && mapRoute[0].lng === mapRoute[1].lng
+                          ? '原平面地圖起訖標記座標相同，未沿用原起點。'
+                          : '原平面地圖路線的起訖地點已無法確認，未沿用原起點。')
                         : '目前目的地與平面地圖路線不同，未沿用原起點。'
                       : '目前未指定起點。'}
                     {' '}請在外部地圖確認起點後再出發。{' '}
