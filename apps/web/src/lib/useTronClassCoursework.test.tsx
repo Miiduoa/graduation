@@ -733,14 +733,19 @@ it.each(['same-scope', 'other-scope', 'revoked-binding'] as const)(
   },
 );
 
-it.each(['status', 'sync'] as const)(
-  'recovers a mounted view when guard capacity retires an in-flight %s without a notification',
-  async stage => {
+it.each([
+  ['status', 'resolve'], ['status', 'reject'],
+  ['sync', 'resolve'], ['sync', 'reject'],
+  ['status', 'revoked-session'], ['sync', 'revoked-session'],
+] as const)(
+  'recovers a mounted view when guard capacity retires an in-flight %s (%s) without a notification',
+  async (stage, outcome) => {
     const pendingStatus = deferred<TronClassConnection>();
     const pendingSync = deferred<TronClassSnapshot>();
     if (stage === 'status') api.status.mockReturnValueOnce(pendingStatus.promise);
     else api.sync.mockReturnValueOnce(pendingSync.promise);
-    const { result } = renderHook(() => useTronClassCoursework(options));
+    const onSessionInvalidated = vi.fn();
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
     let reading: Promise<void> | undefined;
     if (stage === 'sync') {
       await waitFor(() => expect(result.current.view.phase).toBe('ready'));
@@ -753,7 +758,13 @@ it.each(['status', 'sync'] as const)(
       captureTronClassSnapshotGuard({ ...scope, context: `capacity-scope-${i}` });
     }
     await act(async () => {
-      if (stage === 'status') pendingStatus.resolve(connection());
+      if (outcome !== 'resolve') {
+        const error = outcome === 'revoked-session'
+          ? new TronClassRequestError('SESSION_CHANGED', '舊登入已撤銷', 409)
+          : new Error('retired request failed');
+        if (stage === 'status') pendingStatus.reject(error);
+        else pendingSync.reject(error);
+      } else if (stage === 'status') pendingStatus.resolve(connection());
       else pendingSync.resolve(snapshot());
       await reading;
     });
@@ -761,6 +772,7 @@ it.each(['status', 'sync'] as const)(
       phase: 'error', snapshot: null, connection: null, reconnect: false,
     });
     expect(readTronClassSnapshot(scope, connection())).toBeNull();
+    expect(onSessionInvalidated).not.toHaveBeenCalled();
     await act(async () => result.current.load(false));
     expect(result.current.view).toMatchObject({ phase: 'ready', connection: connection(), snapshot: null });
     expect(api.sync).toHaveBeenCalledTimes(stage === 'sync' ? 1 : 0);
