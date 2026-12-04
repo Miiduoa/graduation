@@ -266,6 +266,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     checkedRevision(input.expectedRevision);
     const expectedRevision = input.expectedRevision;
     const account = checkedAccount(input.account);
+    const attemptStartedAt = now();
     const { isTronClassRetentionSchedulerReady, waitForTronClassRetentionFirstSweep } =
       await wait(() => import('./tronClassRetentionScheduler'));
     if (process.env.TRONCLASS_RETENTION_ENABLED === 'true' && !isTronClassRetentionSchedulerReady()) {
@@ -377,8 +378,12 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       // Re-check inside every Firestore transaction attempt after its read;
       // abort before this write must not replace or establish a connection.
       check();
-      if ((current?.revision ?? null) !== expectedRevision &&
-        !sameBoundAccount(current, account, session.userId ?? undefined)) changed();
+      if ((current?.revision ?? null) !== expectedRevision) {
+        if (!sameBoundAccount(current, account, session.userId ?? undefined)) changed();
+        // A same-account reconnect may use a stale CAS token, but it cannot
+        // replace credentials that landed after this attempt started.
+        if ((current?.updatedAt ?? 0) >= attemptStartedAt) changed();
+      }
       assertRetentionEnabled(isTronClassRetentionSchedulerReady(), closureReady());
       transaction.set(ref, row);
     });

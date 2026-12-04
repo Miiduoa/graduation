@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { createTronClassClient, tronClassErrorMessage, TronClassRequestError } from './tronClassIntegrationClient';
 import type { TronClassConnection, TronClassHomeworkItem, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
@@ -174,7 +175,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
       } else if (code === 'TRONCLASS_BINDING_CHANGED') {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '連接已變更，請重新確認後再讀取。' });
-      } else if (code === 'SIGN_IN_REQUIRED' || code === 'SESSION_CHANGED') {
+      } else if (isTronClassActorRevoked(code)) {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '登入狀態已變更，請重新確認帳號。' });
         invalidated.current?.();

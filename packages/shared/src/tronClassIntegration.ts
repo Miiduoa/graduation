@@ -1,3 +1,12 @@
+/** Typed actor/session revocation. A single school feed 401/403 is not this. */
+export function isTronClassActorRevoked(code: string): boolean {
+  return code === 'TRONCLASS_BINDING_CHANGED' ||
+    code === 'TRONCLASS_RECONNECT_REQUIRED' ||
+    code === 'SESSION_EXPIRED' ||
+    code === 'SESSION_CHANGED' ||
+    code === 'SIGN_IN_REQUIRED';
+}
+
 /** Public connection metadata. School cookies and passwords never belong in this contract. */
 export type TronClassBindingStatus = {
   schoolId: 'pu';
