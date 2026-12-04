@@ -10,6 +10,11 @@ const root = new URL('../../../../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root));
 const digest = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
 const modelPath = 'apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json';
+const selectorPath = 'apps/web/src/lib/nuni/assistantV2/tools.ts';
+const runtimePath = 'apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts';
+const refinementModelPath = 'apps/web/src/lib/nuni/assistantV2/toolRetrievalRefinementModel.json';
+const refinementFreezePath = 'scripts/agent-distillation/retrieval-v4/candidate-freeze.json';
+type RecordedSource = { path: string; digest: string; gitBlobSha: string };
 
 describe('native tool training contracts', () => {
   it('keeps the converter allowlist identical to actual advertised runtime schemas', () => {
@@ -71,9 +76,40 @@ describe('recorded training and held-out artifact identity', () => {
     expect(artifact.training.productionLanguageModelTrained).toBe(false);
   });
 
-  it('does not accept a held-out report generated from a different selector or inference implementation', () => {
+  it('keeps the original held-out report bound to its frozen baseline implementation', () => {
     const heldout = JSON.parse(read('scripts/agent-distillation/reports/heldout.json').toString());
-    expect(heldout.sourceSha256).toBe(digest(read('apps/web/src/lib/nuni/assistantV2/tools.ts')));
-    expect(heldout.runtimeSha256).toBe(digest(read('apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts')));
+    const frozen = JSON.parse(read(refinementFreezePath).toString());
+    expect(frozen.baseline).toBe('59b1bc2ca3759f688dc82a66e6de08022db86e2b');
+    // Historical evidence belongs to the recorded baseline; live code is bound
+    // to the separately frozen refinement evaluation below.
+    for (const [path, recordedDigest] of [
+      [selectorPath, heldout.sourceSha256], [runtimePath, heldout.runtimeSha256],
+    ]) {
+      const sources = (frozen.baselineInputs as RecordedSource[]).filter(source => source.path === path);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.digest).toBe(`sha256:${recordedDigest}`);
+    }
+  });
+
+  it('rejects a refinement report from different live selector, inference or model bytes', () => {
+    const frozen = JSON.parse(read(refinementFreezePath).toString());
+    const report = JSON.parse(read('scripts/agent-distillation/retrieval-v4/reports/independent-acceptance.json').toString());
+    const refinement = JSON.parse(read(refinementModelPath).toString());
+    expect(report.frozenCandidateDigest).toBe(`sha256:${digest(read(refinementFreezePath))}`);
+    expect(report.baseline).toBe(frozen.baseline);
+    expect(report.sourceVerification.baselineExactCommit).toBe(true);
+    expect(report.sourceVerification.baselineInputs).toEqual(frozen.baselineInputs);
+    expect(report.sourceVerification.candidateInputs).toEqual(frozen.candidateInputs);
+    expect(report.modelId).toBe(refinement.modelId);
+    expect(frozen.modelId).toBe(refinement.modelId);
+    expect(frozen.modelPath).toBe('scripts/agent-distillation/retrieval-v4/candidate-model.json');
+    expect(frozen.modelDigest).toBe(`sha256:${digest(read(frozen.modelPath))}`);
+    expect(report.modelDigest).toBe(`sha256:${digest(read(refinementModelPath))}`);
+    expect(frozen.modelDigest).toBe(report.modelDigest);
+    for (const path of [selectorPath, runtimePath, modelPath, refinementModelPath]) {
+      const sources = (frozen.candidateInputs as RecordedSource[]).filter(source => source.path === path);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.digest).toBe(`sha256:${digest(read(path))}`);
+    }
   });
 });
