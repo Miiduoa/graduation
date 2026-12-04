@@ -1,4 +1,4 @@
-import { parseTaipeiInstant, taipeiDayKey } from '@campus/shared/src/taipeiTime';
+import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { courseHrefFromData, courseWorkHrefFromData } from './courseWorkLanding';
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
@@ -11,12 +11,12 @@ export const TODAY_WORK_NO_CLASS = '尚未加入課班，可以先匯入課表';
 export const TODAY_WORK_NOTE =
   '來源是各課作業與測驗；截止時間和已繳狀態依課程資料鎖定，不會被整理改寫。';
 export const LATER_WORK_TITLE = '稍後要交';
-export const CALENDAR_DUE_TITLE = '作業截止';
+export const CALENDAR_DUE_TITLE = '作業與測驗截止';
 export const CALENDAR_DUE_UNSIGNED =
-  '登入後，行事曆會一併顯示已加入課程的作業截止日期，與手機版相同。';
-export const CALENDAR_DUE_EMPTY = '這段期間沒有作業截止。';
-export const CALENDAR_DUE_EMPTY_DAY = '這天沒有校園活動或作業截止。';
-export const CALENDAR_DUE_LOAD_ERROR = '目前無法確認已加入課程的作業截止日期。';
+  '登入後可查看已加入課程的作業與測驗期限。';
+export const CALENDAR_DUE_EMPTY = '這段期間沒有作業或測驗截止。';
+export const CALENDAR_DUE_EMPTY_DAY = '這天沒有作業或測驗截止。';
+export const CALENDAR_DUE_LOAD_ERROR = '目前無法確認已加入課程的作業與測驗期限。';
 export const TODAY_NOTIFY_TITLE = '未讀通知';
 export const TODAY_NOTIFY_UNSIGNED = '登入後，這裡會摘要尚未讀取的通知。';
 export const TODAY_NOTIFY_EMPTY = '目前沒有未讀通知。';
@@ -35,6 +35,8 @@ export type CalendarDueItem = {
   courseName: string;
   courseId: string;
   dueDate: string;
+  dueTime?: string;
+  kind: 'assignment' | 'quiz';
   href: string;
 };
 
@@ -96,21 +98,31 @@ export function selectLaterCourseWork(tasks: readonly HomeTask[], now: Date): Ho
   });
 }
 
-/** Dated assignment/quiz deadlines for calendar overlays (Web mirrors Mobile). */
+/** Preserve date-only deadlines and display known clock times in the campus time zone. */
+export function calendarDeadlineDate(dueAt: string | null) {
+  if (!dueAt) return null;
+  const parts = taipeiParts(dueAt);
+  if (!parts) return null;
+  const pad = (part: number) => String(part).padStart(2, '0');
+  const dueDate = `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+  const raw = dueAt.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return dueDate === raw ? { dueDate } : null;
+  const clock = `${pad(parts.hour24)}:${pad(parts.minute)}`;
+  return { dueDate, dueTime: parts.second ? `${clock}:${pad(parts.second)}` : clock };
+}
+
 export function calendarDueItemsFromTasks(tasks: readonly HomeTask[]): CalendarDueItem[] {
   return tasks.flatMap((task) => {
-    if (!task.dueAt) return [];
-    const instant = parseTaipeiInstant(task.dueAt);
-    if (instant === null) return [];
-    const dueDate = taipeiDayKey(instant);
-    if (!dueDate) return [];
+    const deadline = calendarDeadlineDate(task.dueAt);
+    if (!deadline) return [];
     return [
       {
         id: `${task.courseId}:${task.id}`,
         title: task.title,
         courseName: task.courseName,
         courseId: task.courseId,
-        dueDate,
+        ...deadline,
+        kind: task.kind ?? 'assignment',
         href: courseTaskHref(task),
       },
     ];

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { parseAssistantFoodPickupIntent } from '@campus/shared/src/assistantFoodPickupIntent';
 import { getAssistantRoleProfile } from '@campus/shared/src/assistantRoleProfiles';
+import { resolveAssistantRoleBriefing } from '@campus/shared/src/assistantRoleBriefing';
 import { assistantRoleTaskGuide } from '@campus/shared/src/assistantRoleTasks';
 import { createPlanProtection, validatePlanProtection, type PlanProtection } from '@/lib/assistantPlanProtection';
 import {
@@ -172,6 +173,8 @@ export async function handleV2(request: NextRequest, action: string) {
     const profile = action === 'ask' ? getAssistantRoleProfile(raw.taskProfile ?? 'student') : null;
     if (action === 'ask' && (!profile || (raw.taskProfile !== undefined && raw.taskProfile === null)))
       throw new V2Error(422, 'INVALID_INPUT');
+    const roleBriefing = action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined
+      ? resolveAssistantRoleBriefing(profile!.id, raw.question) : null;
     const direct = action === 'ask' && typeof raw.question === 'string' ? directReads(raw.question, Date.now()) : [];
     const personalTimetable = direct.length === 1 && direct[0].tool === 'get_schedule';
     const studyTarget = action === 'plan'
@@ -213,7 +216,7 @@ export async function handleV2(request: NextRequest, action: string) {
       principal = await source.principal();
     // Unconnected adapters retain the existing service-only path, including its
     // zero-model consent boundary. A task context never manufactures a source.
-    const roleGuide = !personalTimetable && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
+    const roleGuide = !roleBriefing && !personalTimetable && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined &&
       typeof raw.question === 'string' ? assistantRoleTaskGuide(profile!.id, raw.question, Date.now(),
         hasRoleWorkspaceReader(profile!.id, source.adapter)) : null;
     const binding = {
@@ -271,7 +274,7 @@ export async function handleV2(request: NextRequest, action: string) {
       // They can never issue a replacement for a client-selected old binding.
       if (raw.routeToken === undefined) {
         if (action === 'ask') {
-          if (raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide) throw new V2Error(422, 'CONSENT_REQUIRED');
+          if (raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide && !roleBriefing) throw new V2Error(422, 'CONSENT_REQUIRED');
           text(raw.question, 1000);
           history(raw.history);
         }
@@ -315,9 +318,23 @@ export async function handleV2(request: NextRequest, action: string) {
         ),
       );
     if (action === 'revise' && !writes) throw new V2Error(403, 'ASSISTANT_WRITE_UNAVAILABLE');
-    if (action === 'ask' && raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide) throw new V2Error(422, 'CONSENT_REQUIRED');
+    if (action === 'ask' && raw.consent !== true && !studyTarget && !pickupRequest && !roleGuide && !roleBriefing) throw new V2Error(422, 'CONSENT_REQUIRED');
     const question = action === 'ask' ? text(raw.question, 1000) : '',
       memory = action === 'ask' ? history(raw.history) : [];
+    if (roleBriefing) {
+      // This authenticated, model-free read uses the existing read allowance.
+      // It never consumes chat/model quota or accepts conversation instructions.
+      const release = claimFollowupRead(principal.platformAccountId, Date.now());
+      try {
+        return jsonResponse(await run({ question, taskProfile: roleBriefing.profileId,
+          history: [], binding, adapter: source.adapter, secret, writes: false, signal,
+          model: async () => { throw new V2Error(422, 'CONSENT_REQUIRED'); }, log }));
+      } catch (error) {
+        if (request.signal.aborted) throw new V2Error(499, 'ABORTED');
+        if (signal.aborted) throw new V2Error(504, 'DEADLINE_EXCEEDED');
+        throw error;
+      } finally { release(); }
+    }
     const key = hash(principal.platformAccountId),
       sessionKey = hash(session.sessionHandle);
     const now = Date.now();

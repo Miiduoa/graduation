@@ -32,6 +32,10 @@ function messageHasErrorSemantics(message: unknown): boolean {
   return text.length > 0 &&
     /error|fail|invalid|unauthori[sz]ed|forbidden|denied|exception|錯誤|失敗|無效/i.test(text);
 }
+function hasExplicitSourceError(row: Record<string, unknown>): boolean {
+  return owns(row, 'error') || owns(row, 'errors') || row.success === false ||
+    (typeof row.status === 'number' && Number.isSafeInteger(row.status) && row.status >= 400);
+}
 function historyEnvelopeUnavailable(envelope: Record<string, unknown>): boolean {
   const prototype = Object.getPrototypeOf(envelope);
   // Unknown extra fields are ignored, as on main. Reject only non-plain shapes,
@@ -39,8 +43,7 @@ function historyEnvelopeUnavailable(envelope: Record<string, unknown>): boolean 
   return (prototype !== Object.prototype && prototype !== null) ||
     !owns(envelope, 'list') ||
     Reflect.ownKeys(envelope).some(key => typeof key !== 'string') ||
-    owns(envelope, 'error') || owns(envelope, 'errors') || envelope.success === false ||
-    (typeof envelope.status === 'number' && Number.isSafeInteger(envelope.status) && envelope.status >= 400) ||
+    hasExplicitSourceError(envelope) ||
     messageHasErrorSemantics(envelope.message) ||
     (envelope.total !== undefined && envelope.total !== (envelope.list as unknown[]).length) ||
     (envelope.has_next !== undefined && envelope.has_next !== false) ||
@@ -67,7 +70,7 @@ function stateOf(row: Record<string, unknown>): TronClassSubmissionHistoryEntry[
 function isPlainDownload(file: Record<string, unknown>): boolean {
   // The official resource template uses different routes for references,
   // external providers and generated marking PDFs. Those are not this route.
-  return file.allow_download === true &&
+  return !hasExplicitSourceError(file) && file.allow_download === true &&
     [undefined, null, 0].includes(file.reference_id as undefined | null | number) &&
     [undefined, null, ''].includes(file.source as undefined | null | string) &&
     [undefined, null, '', 'agree'].includes(file.audit_status as undefined | null | string) &&
@@ -92,7 +95,7 @@ export function normalizeTronClassSubmissionHistory(
   let latestId: string | null = null;
   const entries = envelope.list.map((value): TronClassSubmissionHistoryEntry => {
     const row = object(value);
-    if (!id(row.id) || ids.has(row.id) || !isTronClassSourceVisible(row) ||
+    if (hasExplicitSourceError(row) || !id(row.id) || ids.has(row.id) || !isTronClassSourceVisible(row) ||
       (row.course_id !== undefined && row.course_id !== scope.courseId) ||
       (row.activity_id !== undefined && row.activity_id !== scope.homeworkId) ||
       (row.homework_id !== undefined && row.homework_id !== scope.homeworkId) ||
@@ -185,6 +188,11 @@ export async function readTronClassSubmissionHistory(
   const activity = object(await read(options => source.fetchHomeworkActivity!(binding.cookies, scope.homeworkId, options), true));
   if (activity.id !== scope.homeworkId || activity.course_id !== scope.courseId ||
     activity.type !== 'homework') return invalid();
+  const data = activity.data;
+  // A mixed success/error activity must not trigger a personal history read.
+  if (hasExplicitSourceError(activity) ||
+    (data && typeof data === 'object' && !Array.isArray(data) &&
+      hasExplicitSourceError(data as Record<string, unknown>))) return invalid();
   if (!isTronClassSourceVisible(activity)) throw new NuniError(404, 'TRONCLASS_HOMEWORK_NOT_FOUND');
   if (activity.submit_by_group === true) {
     return { source: 'tronclass', ...scope, fetchedAt: new Date(now).toISOString(),

@@ -162,7 +162,7 @@ it('builds calendar due items for dated work and filters by day or month', () =>
     task({ id: 'bad', dueAt: 'not-a-date' }),
   ];
   const dues = calendarDueItemsFromTasks(input);
-  expect(CALENDAR_DUE_TITLE).toBe('作業截止');
+  expect(CALENDAR_DUE_TITLE).toBe('作業與測驗截止');
   expect(dues.map((item) => item.id)).toEqual(['cs101:a', 'zh:b']);
   expect(dues[0].dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(calendarDueItemsOnDate(dues, dues[0].dueDate).map((item) => item.id)).toEqual(['cs101:a']);

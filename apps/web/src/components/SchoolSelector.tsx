@@ -59,9 +59,11 @@ function SchoolResultList({
 export function SchoolSelector({
   compact = false,
   variant = 'browse',
+  onChoose,
 }: {
   compact?: boolean;
-  variant?: 'browse' | 'name';
+  variant?: 'browse' | 'name' | 'timetable';
+  onChoose?: (schoolId: string | null) => void;
 }) {
   const selection = useSelectedSchool();
   const [query, setQuery] = useState('');
@@ -93,8 +95,19 @@ export function SchoolSelector({
       : null;
   const visible = pinned ? [pinned, ...results] : results;
   const hasMatches = Boolean(needle && results.length);
+  const pending = selection.loading || selection.catalogStatus === 'loading';
+  const unresolvedLabel = pending
+    ? '確認校園中…'
+    : selection.catalogStatus === 'error'
+      ? '校園暫時無法讀取'
+      : selection.requestedUnavailable
+        ? '重新選擇校園'
+        : null;
+  const schoolLabel = unresolvedLabel || selection.selectedSchool?.name || '不限校園';
+  const compactSchoolLabel = unresolvedLabel || selection.selectedSchool?.shortName || schoolLabel;
 
   function chooseSchool(schoolId: string | null) {
+    onChoose?.(schoolId);
     selection.selectSchool(schoolId);
     closeMenu();
   }
@@ -109,9 +122,11 @@ export function SchoolSelector({
   const content = (
     <div className={styles.content}>
       <p id={`${id}-description`} className={styles.description}>
-        選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。
+        {variant === 'timetable'
+          ? '選擇上課的學校，就能匯入課表或手動排課。'
+          : '選擇想瀏覽的校園。切換校園不會更換帳號或取得校務資料權限。'}
       </p>
-      {selection.loading || selection.catalogStatus === 'loading' ? (
+      {pending ? (
         <p role="status" className={styles.state}>
           正在載入校園目錄…
         </p>
@@ -208,8 +223,8 @@ export function SchoolSelector({
                 </details>
               )}
               <div className={styles.browseScope}>
-                <span>目前瀏覽：{selection.selectedSchool?.name || '不限校園'}</span>
-                {selection.selectedSchoolId && (
+                <span>目前瀏覽：{schoolLabel}</span>
+                {(selection.selectedSchoolId || selection.requestedUnavailable) && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -228,10 +243,13 @@ export function SchoolSelector({
             <>
               <Select
                 label="瀏覽校園"
-                value={selection.selectedSchoolId ?? ''}
+                value={selection.requestedUnavailable ? '__unavailable' : selection.selectedSchoolId ?? ''}
                 onChange={(event) => chooseSchool(event.target.value || null)}
                 aria-describedby={`${id}-description${pinned ? ` ${id}-pinned` : ''}`}
                 options={[
+                  ...(selection.requestedUnavailable
+                    ? [{ value: '__unavailable', label: '請重新選擇校園', disabled: true }]
+                    : []),
                   { value: '', label: '不限校園' },
                   ...visible.map((school) => ({
                     value: school.id,
@@ -261,6 +279,8 @@ export function SchoolSelector({
     </div>
   );
 
+  if (variant === 'timetable') return content;
+
   return compact ? (
     <details
       ref={menu}
@@ -285,16 +305,17 @@ export function SchoolSelector({
       <summary
         className={variant === 'name' ? styles.compactName : undefined}
         aria-controls={`${id}-picker`}
+        aria-busy={pending || undefined}
         aria-label={
           variant === 'name'
-            ? `切換校園：${selection.selectedSchool?.name || '不限校園'}`
+            ? `切換校園：${schoolLabel}`
             : undefined
         }
       >
         {variant === 'name'
-          ? selection.selectedSchool?.name || '不限校園'
-          : `瀏覽校園：${selection.selectedSchool?.shortName || selection.selectedSchool?.name || '不限校園'}`}
-        {selection.selectedSchool?.status === 'not-open' ? '（校務尚未開通）' : ''}
+          ? schoolLabel
+          : `瀏覽校園：${compactSchoolLabel}`}
+        {!unresolvedLabel && selection.selectedSchool?.status === 'not-open' ? '（校務尚未開通）' : ''}
       </summary>
       <div className={styles.popover} id={`${id}-picker`}>
         <div className={styles.popoverHead}>

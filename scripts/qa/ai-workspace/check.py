@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'ai-workspace'
 SCENARIOS = [
     {'name': 'desktop-light', 'width': 1440, 'height': 1000, 'theme': 'light'},
+    {'name': 'desktop-short', 'width': 1440, 'height': 480, 'theme': 'light'},
     {'name': 'phone-light', 'width': 390, 'height': 844, 'theme': 'light'},
     {'name': 'small-dark', 'width': 320, 'height': 740, 'theme': 'dark'},
     {'name': 'small-large-text', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200'},
@@ -44,6 +45,10 @@ SCENARIOS = [
      'libraryTarget': '/map', 'libraryCancelled': True},
     {'name': 'coursework-desktop', 'width': 1440, 'height': 1000, 'theme': 'light', 'coursework': 'normal'},
     {'name': 'coursework-phone-read-retry', 'width': 390, 'height': 844, 'theme': 'dark', 'coursework': 'read-failure'},
+    {'name': 'workspace-confirm-desktop', 'width': 1440, 'height': 900, 'theme': 'light',
+     'coursework': 'normal', 'workspaceConfirm': True},
+    {'name': 'workspace-confirm-large-text', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200',
+     'coursework': 'normal', 'workspaceConfirm': True},
 ]
 
 
@@ -281,6 +286,58 @@ async def check_coursework(page, report):
         report['checks'].append('Today retry re-reads the original proof after failure while records, imports, proof and mutation counts remain unchanged')
 
 
+async def check_workspace_confirmation(page, report):
+    """The real pending card survives expansion; its confirm remains reachable."""
+    await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
+    await page.get_by_role('button', name='開啟任務', exact=True).click()
+    panel = page.get_by_role('region', name='校園助理', exact=True)
+    await panel.get_by_role('checkbox').check()
+    await panel.get_by_role('button', name='送出', exact=True).click()
+    confirm = panel.get_by_role('button', name='確認', exact=True)
+    await expect(confirm).to_be_visible()
+    await page.evaluate('''() => {
+      window.__pendingWorkspacePanel = document.getElementById('campus-assistant-workspace');
+    }''')
+    before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert not before['coursework']['writes'], before
+    await panel.get_by_role('link', name='展開助理工作區', exact=True).click()
+    await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
+    await expect(confirm).to_be_enabled()
+    assert await page.evaluate('window.__pendingWorkspacePanel === document.getElementById("campus-assistant-workspace")')
+    expanded = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert expanded['requests'] == before['requests'], 'Expanding must not replay the question or plan'
+    assert not expanded['coursework']['writes'], expanded
+    # Playwright's real hit-test must reach the control; a sticky composer may
+    # not cover it even with 200% text in the smallest supported viewport.
+    await confirm.scroll_into_view_if_needed()
+    await confirm.click(trial=True)
+    await inspect_layout(page, report, 'workspace-pending-confirmation')
+    await confirm.click()
+    await page.wait_for_function('''() => {
+      const value = window.__aiWorkspaceQA.snapshot();
+      return value.coursework.journal.length === 0 && value.coursework.proofs.length === 1;
+    }''')
+    verified = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    data = verified['coursework']
+    assert len(data['writes']) == len(data['records']) == len(data['imports']) == len(data['proofs']) == 1, verified
+    assert data['writes'][0] == data['records'][0], verified
+    assert len([row for row in verified['requests'] if row['path'].endswith('/confirm')]) == 1, verified
+    assert len(data['journalAtConfirm']) == 1 and data['journalRemovals'], verified
+    assert all(row['proofs'] == data['proofs'] for row in data['journalRemovals']), verified
+    await expect(confirm).to_have_count(0)
+    await panel.get_by_role('link', name='回到剛才頁面', exact=True).click()
+    tracked = page.get_by_role('group', name='「合成資料模型作業」的安排追蹤', exact=True)
+    await expect(tracked).to_contain_text('已安排')
+    await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+    await expect(panel).to_have_attribute('data-assistant-presentation', 'companion')
+    await expect(panel.get_by_role('button', name='確認', exact=True)).to_have_count(0)
+    after = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert after['coursework']['writes'] == data['writes'], after
+    assert len([row for row in after['requests'] if row['path'].endswith('/confirm')]) == 1, after
+    report['checks'].append('A real pending confirmation survives expansion without replay; actual pointer hit-test reaches it at 200% text')
+    report['checks'].append('One explicit confirmation persists one verified synthetic event and scoped proof; returning home and reopening never writes twice')
+
+
 async def check_explore_return(page, report):
     # Start at the real Explore component, with the existing guest/NTU scope.
     # Fixture navigation is setup, not a user step; the service itself remains
@@ -305,7 +362,7 @@ async def check_explore_return(page, report):
     await search.fill('地圖')
     card = page.locator('[data-experience-return="campus-map"]')
     await expect(card).to_be_visible()
-    await expect(page.get_by_role('status').filter(has_text='1 個可以開始的起點')).to_be_visible()
+    await expect(page.get_by_role('status').filter(has_text='1 個助理範例')).to_be_visible()
     journey['steps'].append('filter experiences')
     record_phase('filter')
 
@@ -422,19 +479,50 @@ async def run_scenario(browser, origin, config):
         query = urlencode({key: config[key] for key in ('theme', 'text', 'motion', 'appMotion', 'coursework') if key in config})
         await page.goto(origin + '/?' + query)
         if config.get('coursework'):
-            await check_coursework(page, report)
+            if config.get('workspaceConfirm'):
+                await check_workspace_confirmation(page, report)
+            else:
+                await check_coursework(page, report)
             ledger = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
-            assert not ledger['unexpected'] and not ledger['navigations'], ledger
+            assert not ledger['unexpected'], ledger
+            if not config.get('workspaceConfirm'):
+                assert not ledger['navigations'], ledger
             assert not errors and not console_messages and not external and not unexpected_assets, (errors, console_messages, external, unexpected_assets)
             report.update({'status': 'passed', 'ledger': ledger})
             return report
         home_input = page.get_by_role('textbox', name='想完成的事', exact=True)
         await expect(home_input).to_be_visible()
-        box = await home_input.bounding_box()
-        # Large type may increase the header; the input must remain reachable
+        # Large type may increase the header; the composer must remain reachable
         # without horizontal scrolling. Default text has a strict first-screen check.
         if config.get('text') != '200':
-            assert box['y'] + box['height'] <= config['height'], box
+            for control in (home_input, page.get_by_role('button', name='開啟任務', exact=True)):
+                box = await control.bounding_box()
+                assert box and box['height'] >= 44, box
+                assert box['y'] >= 0 and box['y'] + box['height'] <= config['height'], box
+                assert box['x'] >= 0 and box['x'] + box['width'] <= config['width'], box
+                # A viewport-sized box can still be partly covered by the fixed
+                # primary navigation or another overlay. Check the entire nav
+                # intersection and sample the control's interior in five places.
+                visibility = await control.evaluate('''node => {
+                    const rect = node.getBoundingClientRect();
+                    const nav = document.querySelector('nav[aria-label="主要導覽"]');
+                    const navRect = nav?.getBoundingClientRect();
+                    const navOverlap = Boolean(navRect && getComputedStyle(nav).position === 'fixed'
+                        && rect.left < navRect.right && rect.right > navRect.left
+                        && rect.top < navRect.bottom && rect.bottom > navRect.top);
+                    const x = rect.left + rect.width / 2;
+                    const y = rect.top + rect.height / 2;
+                    const dx = Math.min(4, rect.width / 4);
+                    const dy = Math.min(4, rect.height / 4);
+                    const points = [[x, y], [x, rect.top + dy], [x, rect.bottom - dy],
+                        [rect.left + dx, y], [rect.right - dx, y]];
+                    const hits = points.map(([px, py]) => {
+                        const hit = document.elementFromPoint(px, py);
+                        return hit !== null && node.contains(hit);
+                    });
+                    return {navOverlap, hits, navTop: navRect?.top ?? null};
+                }''')
+                assert not visibility['navOverlap'] and all(visibility['hits']), (box, visibility)
         report['checks'].append('Actual home composer is available before opening the assistant')
         await inspect_layout(page, report, 'home')
 
@@ -455,6 +543,45 @@ async def run_scenario(browser, origin, config):
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await field.fill('接著保留這個草稿')
         await inspect_layout(page, report, 'answer')
+
+        # Expand the real, already-mounted conversation into the actual route
+        # component. A different portal target would reset consent and history.
+        await page.evaluate('''() => {
+          window.__workspacePanel = document.getElementById('campus-assistant-workspace');
+          window.__workspaceField = window.__workspacePanel.querySelector('form[aria-label="傳送問題"] textarea');
+        }''')
+        await panel.get_by_role('link', name='展開助理工作區', exact=True).click()
+        await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
+        await expect(page.locator('[data-assistant-workspace-stage] #campus-assistant-workspace')).to_be_visible()
+        await expect(page.get_by_role('heading', level=1, name='校園助理', exact=True)).to_have_count(1)
+        await expect(page.get_by_role('button', name='開啟目前任務', exact=True)).to_have_count(0)
+        await expect(field).to_have_value('接著保留這個草稿')
+        await expect(panel.get_by_role('checkbox')).to_be_checked()
+        assert await page.evaluate('''() => window.__workspacePanel === document.getElementById('campus-assistant-workspace') &&
+          window.__workspaceField === document.querySelector('#campus-assistant-workspace form[aria-label="傳送問題"] textarea')''')
+        scroll = await panel.evaluate('''panel => {
+          const root = panel.querySelector('[data-assistant-scroll-root]');
+          const log = panel.querySelector('[role="log"]');
+          return {rootOverflow: getComputedStyle(root).overflowY,
+            logOverflow: getComputedStyle(log).overflowY, logMaxHeight: getComputedStyle(log).maxHeight,
+            logTabStop: log.hasAttribute('tabindex')};
+        }''')
+        assert scroll == {'rootOverflow': 'auto', 'logOverflow': 'visible', 'logMaxHeight': 'none', 'logTabStop': False}, scroll
+        draft_geometry = await field.evaluate('''node => ({
+          charactersPerLine: node.clientWidth / parseFloat(getComputedStyle(node).fontSize),
+          height: node.clientHeight, contentHeight: node.scrollHeight
+        })''')
+        assert draft_geometry['charactersPerLine'] >= 6, draft_geometry
+        assert draft_geometry['height'] >= draft_geometry['contentHeight'] - 1, draft_geometry
+        await inspect_layout(page, report, 'full-workspace')
+        await panel.get_by_role('link', name='回到剛才頁面', exact=True).click()
+        await expect(home_input).to_have_value('接著保留這個草稿')
+        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
+        await expect(panel).to_have_attribute('data-assistant-presentation', 'companion')
+        await expect(field).to_have_value('接著保留這個草稿')
+        await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
+        assert await page.evaluate('window.__workspacePanel === document.getElementById("campus-assistant-workspace")')
+        report['checks'].append('Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay')
 
         await panel.get_by_role('button', name='收合', exact=True).click()
         await expect(panel).not_to_be_visible()

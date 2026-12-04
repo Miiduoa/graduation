@@ -32,3 +32,12 @@ PR 事件固定檢查 `pull_request.head.sha`；手動執行則檢查所選 ref 
 月份切換另量測三顆按鈕的文字範圍，要求短標籤各自保持單行、內容與按鈕留在容器內；
 可將整顆按鈕換到下一列，不要求三顆永遠共用一列。
 這些 Chromium 介面情境不等同 Safari、VoiceOver 或 iPhone／Android 原生真機驗收。
+
+## 玩課雲期限來源
+
+`?tronclass=1` 使用合成 nuni 平台身分與明示的 `status`／`sync` transport 回覆。
+`useTronClassCoursework`、正式回覆驗證器、記憶體快照與行事曆轉換均維持產品實作。
+390px 深色與 320px／200% 字級情境驗證先按鈕讀取、來源時間／繳交狀態、部分資料警示、
+切校及切帳號隔離；一般 nuni 課程在此模式回傳空目錄，不代表已驗證兩種來源的所有組合。
+此情境沒有使用真人學校帳號或校方 API；所有 transport 呼叫另列入結果紀錄。
+可用 `CHROMIUM_EXECUTABLE_PATH` 指定已安裝的 Chromium，結果會記錄實際瀏覽器版本。

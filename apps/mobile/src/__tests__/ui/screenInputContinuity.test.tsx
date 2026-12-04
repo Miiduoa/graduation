@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Dimensions, Platform, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
-import { AIDetailHeader, AIDetailScreen, AIButton, AIScreen } from '../../ui/aiFirst';
+import { AIDetailHeader, AIDetailScreen, AIButton, AIRow, AISection, AIScreen } from '../../ui/aiFirst';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
@@ -155,4 +155,23 @@ test('standalone detail headers bound long labels and keep a separate row for la
   expect(view.getByRole('header', { name: '助理' }).props.numberOfLines).toBe(2);
   expect(view.getByText('校園需求與各項工作').props.numberOfLines).toBe(2);
   expect(view.getByRole('button', { name: '新增對話' })).toBeTruthy();
+});
+
+test('a service row keeps the full label and status at larger text sizes', () => {
+  resize(390, 2);
+  const onOpen = jest.fn();
+  const view = render(
+    <AISection title="公車">
+      <AIRow title="靜宜大學校門至臺中火車站" subtitle="查看沿途站牌與到站時間"
+        tag="尚未發車" onPress={onOpen} />
+    </AISection>,
+  );
+  expect(view.getByRole('header', { name: '公車' })).toBeTruthy();
+  const row = view.getByRole('button', { name: '靜宜大學校門至臺中火車站，尚未發車' });
+  expect(row.props.accessibilityHint).toBe('查看沿途站牌與到站時間');
+  for (const label of ['靜宜大學校門至臺中火車站', '查看沿途站牌與到站時間']) {
+    expect(view.getByText(label, { includeHiddenElements: true }).props.numberOfLines).toBeUndefined();
+  }
+  fireEvent.press(row);
+  expect(onOpen).toHaveBeenCalledTimes(1);
 });

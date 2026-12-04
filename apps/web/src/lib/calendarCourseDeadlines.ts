@@ -6,33 +6,29 @@ import {
   type NuniTransport,
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
-import { parseTaipeiInstant, taipeiParts } from '@campus/shared/src/taipeiTime';
 import type { HomeTask } from './homeOverview';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import type { TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
+  calendarDeadlineDate,
   calendarDueItemsFromTasks,
   type CalendarDueItem,
 } from './todayCourseWork';
 
 export const CALENDAR_DEADLINE_SOURCE_NUNI = 'nuni 課程';
 export const CALENDAR_DEADLINE_SOURCE_LMS = '校園 LMS／匯入';
+export const CALENDAR_DEADLINE_SOURCE_TRONCLASS = '靜宜玩課雲';
 
-export type CalendarDeadlineSource = 'nuni' | 'lms';
+export type CalendarDeadlineSource = 'nuni' | 'lms' | 'tronclass';
 
 export type CalendarCourseDeadline = CalendarDueItem & {
   source: CalendarDeadlineSource;
   sourceLabel: string;
+  submissionStatus?: 'submitted' | 'pending' | 'unknown';
 };
-
-type Classes = Pick<ReturnType<typeof createNuniClasses>, 'list' | 'assignments' | 'quizzes'>;
 
 const COURSE_CONCURRENCY = 3;
 const TEACHING_ROLES = new Set(['owner-teacher', 'co-teacher']);
-
-function taipeiDayKey(value: string | Date | number): string | null {
-  const parts = taipeiParts(value);
-  if (!parts) return null;
-  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
-}
 
 /** Deep link into /classroom course work; hash carries the assignment/quiz id. */
 export function classroomAssignmentHref(
@@ -52,17 +48,15 @@ function deadlineFromNuni(input: {
   dueAt: string | null;
   kind: 'assignment' | 'quiz';
 }): CalendarCourseDeadline | null {
-  if (!input.dueAt) return null;
-  const instant = parseTaipeiInstant(input.dueAt);
-  if (instant === null) return null;
-  const dueDate = taipeiDayKey(instant);
-  if (!dueDate) return null;
+  const deadline = calendarDeadlineDate(input.dueAt);
+  if (!deadline) return null;
   return {
     id: `${input.courseId}:${input.workId}`,
     title: input.title,
     courseName: input.courseName,
     courseId: input.courseId,
-    dueDate,
+    ...deadline,
+    kind: input.kind,
     href: classroomAssignmentHref(input.courseId, input.kind, input.workId),
     source: 'nuni',
     sourceLabel: CALENDAR_DEADLINE_SOURCE_NUNI,
@@ -79,6 +73,35 @@ export function calendarDeadlinesFromLmsTasks(
       sourceLabel: CALENDAR_DEADLINE_SOURCE_LMS,
     })),
   );
+}
+
+/** Calendar display only: callers must first verify the snapshot's current owner and binding. */
+export function calendarDeadlinesFromTronClassSnapshot(
+  snapshot: TronClassSnapshot | null,
+): CalendarCourseDeadline[] {
+  if (!snapshot) return [];
+  const courses = new Set(snapshot.courses.map((course) => course.id));
+  const rows = new Map<string, CalendarCourseDeadline>();
+  for (const item of snapshot.homework) {
+    const deadline = calendarDeadlineDate(item.deadline);
+    if (!deadline || !courses.has(item.courseId) ||
+      !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
+      !Number.isSafeInteger(item.id) || item.id <= 0) continue;
+    const id = `tronclass:${item.courseId}:${item.id}`;
+    rows.set(id, {
+      id,
+      title: item.title,
+      courseName: item.courseName,
+      courseId: String(item.courseId),
+      ...deadline,
+      kind: 'assignment',
+      href: tronClassActivityHref(item.courseId, item.id),
+      source: 'tronclass',
+      sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
+      submissionStatus: item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown',
+    });
+  }
+  return sortDeadlines([...rows.values()]);
 }
 
 function fromNuniAssignment(
@@ -117,6 +140,7 @@ function sortDeadlines(items: CalendarCourseDeadline[]): CalendarCourseDeadline[
   return [...items].sort(
     (a, b) =>
       a.dueDate.localeCompare(b.dueDate) ||
+      (a.dueTime ?? '24:00').localeCompare(b.dueTime ?? '24:00') ||
       a.courseName.localeCompare(b.courseName, 'zh-TW') ||
       a.title.localeCompare(b.title, 'zh-TW') ||
       a.id.localeCompare(b.id),
@@ -124,16 +148,21 @@ function sortDeadlines(items: CalendarCourseDeadline[]): CalendarCourseDeadline[
 }
 
 function softKey(item: CalendarCourseDeadline): string {
-  return `${item.dueDate}|${item.title.trim().toLocaleLowerCase('zh-TW')}|${item.courseName.trim().toLocaleLowerCase('zh-TW')}`;
+  return JSON.stringify([
+    item.kind, item.dueDate, item.dueTime,
+    item.title.trim().toLocaleLowerCase('zh-TW'),
+    item.courseName.trim().toLocaleLowerCase('zh-TW'),
+  ]);
 }
 
 /**
  * Prefer nuni classroom rows when the same work also appears from LMS／匯入.
- * Match by course:work id first, then by due date + title + course name.
+ * Match by course:work id first, then by kind, deadline, title and course name.
  */
 export function mergeCalendarCourseDeadlines(
   nuni: readonly CalendarCourseDeadline[],
   lms: readonly CalendarCourseDeadline[],
+  tronClass: readonly CalendarCourseDeadline[] = [],
 ): CalendarCourseDeadline[] {
   const byId = new Map<string, CalendarCourseDeadline>();
   const soft = new Set<string>();
@@ -145,9 +174,11 @@ export function mergeCalendarCourseDeadlines(
   for (const item of lms) {
     if (byId.has(item.id) || soft.has(softKey(item))) continue;
     byId.set(item.id, item);
-    soft.add(softKey(item));
   }
-  return sortDeadlines([...byId.values()]);
+  // Independent school work must not disappear merely because a nuni/imported
+  // assignment has the same title and deadline. TronClass IDs include their source.
+  const schoolRows = new Map(tronClass.map((item) => [item.id, item]));
+  return sortDeadlines([...byId.values(), ...schoolRows.values()]);
 }
 
 export function calendarCourseDeadlinesOnDate(
@@ -165,46 +196,45 @@ export function calendarCourseDeadlinesInMonth(
   return items.filter((item) => item.dueDate.startsWith(`${month}-`));
 }
 
-async function readCourseDeadlines(
-  classes: Classes,
-  course: NuniWorkspace,
-): Promise<CalendarCourseDeadline[]> {
-  const [assignments, quizzes] = await Promise.all([
-    classes.assignments(course.id).catch((error: unknown) => {
+export type CalendarDeadlineRead = {
+  items: CalendarCourseDeadline[];
+  status: 'ready' | 'partial' | 'error';
+};
+
+export function calendarDeadlineStatus(
+  statuses: CalendarDeadlineRead['status'][],
+): CalendarDeadlineRead['status'] {
+  if (statuses.every((status) => status === 'ready')) return 'ready';
+  if (statuses.every((status) => status === 'error')) return 'error';
+  return 'partial';
+}
+
+async function readCourseWork<T>(
+  request: Promise<T[]>,
+  deadline: (item: T) => CalendarCourseDeadline | null,
+): Promise<CalendarDeadlineRead> {
+  let records: T[];
+  try {
+    records = await request;
+  } catch (error) {
+    if (error instanceof NuniError) {
       if (
-        error instanceof NuniError &&
-        (error.status === 401 || error.code === 'SESSION_CHANGED' || error.code === 'INVALID_RESPONSE')
+        error.status === 401 ||
+        error.code === 'SESSION_CHANGED' ||
+        error.code === 'INVALID_RESPONSE'
       ) {
         throw error;
       }
-      if (error instanceof NuniError && (error.status === 403 || error.status === 404)) {
-        return [] as NuniAssignment[];
-      }
-      return [] as NuniAssignment[];
-    }),
-    classes.quizzes(course.id).catch((error: unknown) => {
-      if (
-        error instanceof NuniError &&
-        (error.status === 401 || error.code === 'SESSION_CHANGED' || error.code === 'INVALID_RESPONSE')
-      ) {
-        throw error;
-      }
-      if (error instanceof NuniError && (error.status === 403 || error.status === 404)) {
-        return [] as NuniQuiz[];
-      }
-      return [] as NuniQuiz[];
-    }),
-  ]);
-  return [
-    ...assignments.flatMap((item) => {
-      const row = fromNuniAssignment(course, item);
-      return row ? [row] : [];
-    }),
-    ...quizzes.flatMap((item) => {
-      const row = fromNuniQuiz(course, item);
-      return row ? [row] : [];
-    }),
-  ];
+      // A removed or inaccessible course contributes no visible work.
+      if (error.status === 403 || error.status === 404) return { items: [], status: 'ready' };
+    }
+    return { items: [], status: 'error' };
+  }
+  const items = records.flatMap((record) => {
+    const row = deadline(record);
+    return row ? [row] : [];
+  });
+  return { items, status: 'ready' };
 }
 
 /** Loads dated nuni /classroom assignments for studying or teaching memberships. */
@@ -212,19 +242,24 @@ export async function loadNuniCalendarDeadlines(
   transport: NuniTransport,
   platformAccountId: string,
   fence?: { cancelled(): boolean },
-): Promise<CalendarCourseDeadline[] | 'cancelled'> {
+): Promise<CalendarDeadlineRead | 'cancelled'> {
   if (fence?.cancelled()) return 'cancelled';
   const classes = createNuniClasses(transport, platformAccountId);
   const memberships = await classes.list();
   if (fence?.cancelled()) return 'cancelled';
   const courses = memberships.filter(isRelevantMembership);
-  const results: CalendarCourseDeadline[][] = new Array(courses.length);
+  const results: CalendarDeadlineRead[] = [];
   let next = 0;
 
   async function worker() {
     while (!fence?.cancelled() && next < courses.length) {
       const index = next++;
-      results[index] = await readCourseDeadlines(classes, courses[index]);
+      const course = courses[index];
+      const [assignments, quizzes] = await Promise.all([
+        readCourseWork(classes.assignments(course.id), (item) => fromNuniAssignment(course, item)),
+        readCourseWork(classes.quizzes(course.id), (item) => fromNuniQuiz(course, item)),
+      ]);
+      results.push(assignments, quizzes);
     }
   }
 
@@ -234,5 +269,8 @@ export async function loadNuniCalendarDeadlines(
     ),
   );
   if (fence?.cancelled()) return 'cancelled';
-  return sortDeadlines(results.flat());
+  return {
+    items: sortDeadlines(results.flatMap((result) => result.items)),
+    status: calendarDeadlineStatus(results.map((result) => result.status)),
+  };
 }

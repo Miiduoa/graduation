@@ -1,14 +1,14 @@
 # AI workspace browser checks
 
 This fixture bundles the real Web workspace provider, header, home composer,
-StudentToday, TodayAgent/Panel, lazy TodayCampusEntry, Conversation, AssistantThread,
+StudentToday, TodayAgent/Panel, AssistantWorkspacePage/AppFrame, lazy TodayCampusEntry, Conversation, AssistantThread,
 ExploreExperiences, DirectoryVisitProvider, ServiceBreadcrumbs and their CSS.
 Journal, calendar receipt mirroring, tracking storage and Web Locks
 also remain actual product implementations.
 Only account/session providers, selected-campus hooks, Next navigation, home
 records and the transport responses are synthetic.
 
-The six continuity scenarios have explicitly synthetic replies and no write cards.
+The continuity scenarios have explicitly synthetic replies and no write cards.
 Two additional coursework scenarios use an isolated synthetic backend ledger and
 signed-looking fixture tokens. A real chat confirmation creates one synthetic
 record; real browser storage retains its receipt, recovery journal and tracking
@@ -42,13 +42,24 @@ they do not claim that the browser executes server authorization or CI itself.
 
 ## Scope
 
-The six continuity scenarios cover desktop 1440px, phones 390px/320px, dark mode, 200% text,
+The continuity scenarios cover desktop 1440px (including a 480px-high window), phones 390px/320px, dark mode, 200% text,
 OS reduced motion with the app preference off, and app reduced motion with the
 OS set to `no-preference`. Both motion cases independently verify the panel's
 entrance animation and the home composer's focus transitions are disabled.
 Other checks cover homepage entry visibility, explicit consent, actual question/response UI,
 shared drafts, minimize/resume, navigation to coursework and map, account/campus
 isolation, same-session revalidation, guest local search and keyboard closing.
+They also expand the actual companion conversation into the real assistant page
+and return to the original task. The panel and textarea must be the identical DOM
+nodes, with the same draft, response and consent, without a second ask. The main
+workspace owns the only conversation scrollbar; its log is not separately scrollable.
+
+Two primary-workspace confirmation scenarios use the same isolated coursework
+ledger on desktop and at 320px / 200% text. An actual pending confirmation survives
+expansion without replaying a request. The browser hit-tests and clicks its real
+confirmation button, checks one verified record and durable proof, returns to
+Today and reopens the companion without another write. Large text and short
+content areas let the composer scroll normally so it cannot cover action controls.
 
 The real Explore screen is also available from the product navigation for browser
 review of task handoffs and service-directory return. A synthetic destination

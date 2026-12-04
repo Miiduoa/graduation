@@ -184,10 +184,49 @@ describe('independent TronClass binding', () => {
     await expect(service.assertCurrent(OWNER, status.revision!)).rejects.toMatchObject({ status: 401 });
   });
 
-  it('rejects a stale revision before making another school login request', async () => {
+  it('lets the same school account rebind even when the expected revision is stale', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    const again = await service.connect(OWNER, input('0'.repeat(32)));
+    expect(again).toMatchObject({ connected: true, account: '410123456' });
+    expect(again.revision).not.toBe(first.revision);
+    expect(login).toHaveBeenCalledTimes(2);
+    await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: again.revision, userId: 123 });
+  });
+
+  it('does not let a slower same-account login overwrite a newer credential', async () => {
+    const { service, login } = setup();
+    const first = await service.connect(OWNER, input());
+    let finish!: (value: TronClassSession) => void;
+    login.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = service.connect(OWNER, input('0'.repeat(32)));
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+    const fresh = await service.connect(OWNER, input(first.revision));
+    finish({ cookies: { session: 'stale-cookie' }, userId: 123, userName: '學生甲', role: 'teacher' });
+    await expect(pending).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: fresh.revision });
+  });
+
+  it('does not resurrect a same-account reconnect after unlink', async () => {
+    const { service, login } = setup();
+    const first = await service.connect(OWNER, input());
+    let finish!: (value: TronClassSession) => void;
+    login.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = service.connect(OWNER, input('0'.repeat(32)));
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+    const disconnected = await service.disconnect(OWNER, first.revision);
+    finish(loginResult());
+    await expect(pending).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(await service.getStatus(OWNER)).toEqual(disconnected);
+  });
+
+  it('still rejects reconnecting a different school account with a stale revision', async () => {
     const { service, login } = setup();
     await service.connect(OWNER, input());
-    await expect(service.connect(OWNER, input())).rejects.toMatchObject({ status: 409 });
+    await expect(service.connect(OWNER, input(null, '410999999'))).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
     expect(login).toHaveBeenCalledOnce();
   });
 

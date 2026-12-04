@@ -35,8 +35,16 @@ jest.mock('firebase/auth', () => ({
   signOut: jest.fn(),
 }));
 
+jest.mock('../app/SchoolSessionBoundary', () => {
+  const actual = jest.requireActual('../app/SchoolSessionBoundary');
+  return {
+    ...actual,
+    waitForSchoolSessionReady: jest.fn((timeoutMs: number) => actual.waitForSchoolSessionReady(timeoutMs)),
+  };
+});
+
 import { MaestroApp } from '../../e2e/MaestroApp';
-import { publishSchoolSessionReady } from '../app/SchoolSessionBoundary';
+import { publishSchoolSessionReady, waitForSchoolSessionReady } from '../app/SchoolSessionBoundary';
 
 const emulatorAuth = {
   app: { options: { projectId: 'demo-campus-one' } },
@@ -53,6 +61,9 @@ beforeEach(() => {
   jest.mocked(getAuthInstance).mockReturnValue(emulatorAuth as ReturnType<typeof getAuthInstance>);
   jest.mocked(signInWithEmailAndPassword).mockReset();
   jest.mocked(signOut).mockReset();
+  jest.mocked(waitForSchoolSessionReady).mockReset();
+  jest.mocked(waitForSchoolSessionReady).mockImplementation((timeoutMs: number) =>
+    jest.requireActual('../app/SchoolSessionBoundary').waitForSchoolSessionReady(timeoutMs));
   publishSchoolSessionReady(false);
 });
 
@@ -191,4 +202,38 @@ test('retry after a rejected password submits only the replacement fixture', asy
     ),
   );
   await waitFor(() => expect(view.queryByTestId('maestro-emulator-login')).toBeNull());
+});
+
+test('closes the overlay when school session is ready after the waiter times out', async () => {
+  const getIdToken = jest.fn().mockResolvedValue('token');
+  jest.mocked(signInWithEmailAndPassword).mockResolvedValue({
+    user: { uid: 'test-student-a', getIdToken },
+  } as never);
+  jest.mocked(waitForSchoolSessionReady).mockImplementation(async () => {
+    publishSchoolSessionReady(true);
+    return false;
+  });
+
+  const view = openLogin();
+  fireEvent.changeText(view.getByTestId('maestro-email'), 's0000001@test.campus-one.local');
+  fireEvent.changeText(view.getByTestId('maestro-password'), 'campus-test-1234');
+  fireEvent.press(view.getByTestId('maestro-sign-in'));
+
+  await waitFor(() => expect(view.queryByTestId('maestro-emulator-login')).toBeNull());
+});
+
+test('keeps the overlay with an error when school session never becomes ready', async () => {
+  const getIdToken = jest.fn().mockResolvedValue('token');
+  jest.mocked(signInWithEmailAndPassword).mockResolvedValue({
+    user: { uid: 'test-student-a', getIdToken },
+  } as never);
+  jest.mocked(waitForSchoolSessionReady).mockResolvedValue(false);
+
+  const view = openLogin();
+  fireEvent.changeText(view.getByTestId('maestro-email'), 's0000001@test.campus-one.local');
+  fireEvent.changeText(view.getByTestId('maestro-password'), 'campus-test-1234');
+  fireEvent.press(view.getByTestId('maestro-sign-in'));
+
+  await waitFor(() => expect(view.getByTestId('maestro-login-error')).toBeTruthy());
+  expect(view.getByTestId('maestro-emulator-login')).toBeTruthy();
 });

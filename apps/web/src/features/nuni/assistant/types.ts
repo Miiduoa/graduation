@@ -26,6 +26,8 @@ export type V2Reply = {
   dataRead?: boolean;
   /** Fixed capability guidance; not a completed private-data read. */
   roleGuide?: import('@campus/shared/src/assistantRoleProfiles').AssistantRoleProfileId;
+  /** A model-free, read-only briefing in the explicitly selected work context. */
+  roleBriefing?: { version: 1; profileId: import('@campus/shared/src/assistantRoleProfiles').AssistantRoleProfileId; date: string };
   serviceIds?: readonly import('@campus/shared/src/assistantServices').AssistantServiceId[];
   local?: import('@/lib/assistantLocalActions').LocalAssistantResult;
   demo?: import('@/lib/accountDemoAssistant').AccountDemoAssistantAnswer;

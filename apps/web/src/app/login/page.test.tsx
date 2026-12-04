@@ -20,11 +20,13 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     params: new URLSearchParams('returnUrl=%2Fgrades%3Ftab%3Dsemester'),
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
+    tronClassWorkspace: false,
     loading: false,
     optionsLoading: false,
     optionsError: false,
     retryOptions: vi.fn(),
     selectedSchoolId: null as string | null,
+    selectedNameOverride: '',
     catalogStatus: 'ready',
     schoolDirectoryLoading: false,
     requestedUnavailable: false,
@@ -87,12 +89,15 @@ const { schools } = vi.hoisted(() => ({
     { id: 'pu', name: '靜宜大學' },
     { id: 'ntu', name: '國立臺灣大學' },
     { id: 'fju', name: '輔仁大學' },
+    { id: 'ttu', name: '大同大學' },
   ],
 }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useOptionalSelectedSchool: () => ({
     selectedSchoolId: state.selectedSchoolId,
-    selectedSchool: schools.find(({ id }) => id === state.selectedSchoolId) ?? null,
+    selectedSchool: state.selectedNameOverride
+      ? { id: state.selectedSchoolId, name: state.selectedNameOverride }
+      : schools.find(({ id }) => id === state.selectedSchoolId) ?? null,
     loading: state.schoolDirectoryLoading,
     catalogStatus: state.catalogStatus,
     requestedUnavailable: state.requestedUnavailable,
@@ -105,6 +110,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
   useSignInOptions: (schoolId?: string | null, ready = true) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
+    tronClassWorkspace: state.tronClassWorkspace,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
     retry: state.retryOptions,
@@ -116,11 +122,13 @@ beforeEach(() => {
   state.params = new URLSearchParams('returnUrl=%2Fgrades%3Ftab%3Dsemester');
   state.user = { uid: 'one' };
   state.studentId = false;
+  state.tronClassWorkspace = false;
   state.loading = false;
   state.optionsLoading = false;
   state.optionsError = false;
   state.selectedSchoolId = null;
   state.schoolDirectoryLoading = false;
+  state.selectedNameOverride = '';
   state.catalogStatus = 'ready';
   state.requestedUnavailable = false;
   state.emulator = false;
@@ -628,7 +636,7 @@ it('keeps a school task school-only when student ID is not available', () => {
   state.user = null;
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.queryByRole('link', { name: '前往 TronClass 登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
   expect(
     screen.getByText('學校帳號登入目前未開放，暫時無法連線這項服務。你原本要開啟的頁面已保留。'),
@@ -1089,7 +1097,7 @@ it.each(['/merchant', '/merchant/apply', '/merchant/workspace'])(
     state.studentId = true;
     render(<LoginPage />);
     expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(returnUrl);
-    expect(screen.queryByRole('link', { name: '前往 TronClass 登入' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
     expect(screen.queryByLabelText('學號')).toBeNull();
     expect(screen.queryByLabelText('密碼')).toBeNull();
     expect(replace).not.toHaveBeenCalled();
@@ -1259,13 +1267,81 @@ it('opens the external TronClass institution directory without a selected nuni s
   state.params = new URLSearchParams();
   state.user = null;
   render(<LoginPage />);
-  const directory = screen.getByRole('link', { name: '前往 TronClass 登入' });
-  expect(directory.getAttribute('href')).toBe('https://www.tronclass.com/login');
+  const directory = screen.getByRole('link', { name: '在 TronClass 官網選校' });
+  expect(directory.getAttribute('href')).toBe('https://az.tronclass.com/login#/');
   expect(directory.getAttribute('target')).toBe('_blank');
   expect(directory.getAttribute('rel')).toContain('noreferrer');
   expect(directory.closest('details')).toBeNull();
   expect(screen.getByText(/在 TronClass 官網搜尋學校或機構/)).toBeTruthy();
   expect(screen.queryByLabelText('密碼')).toBeNull();
+});
+
+it('offers the internal workspace only for an enabled, confirmed Providence campus on general entry', () => {
+  state.params = new URLSearchParams();
+  state.selectedSchoolId = 'pu';
+  const view = render(<LoginPage />);
+  const workspace = () => screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' });
+  expect(workspace()).toBeNull();
+  state.tronClassWorkspace = true;
+  view.rerender(<LoginPage />);
+  expect(workspace()?.getAttribute('href')).toBe('/tronclass');
+  expect(workspace()?.closest('details')).toBeNull();
+  state.selectedNameOverride = '輔仁大學';
+  view.rerender(<LoginPage />);
+  expect(workspace()).toBeNull();
+  state.selectedNameOverride = '';
+  view.rerender(<LoginPage />);
+  expect(view.container.querySelector('a[href="https://tronclass.pu.edu.tw/"]')).toBeTruthy();
+  state.requestedUnavailable = true;
+  view.rerender(<LoginPage />);
+  expect(workspace()).toBeNull();
+  state.requestedUnavailable = false;
+  state.selectedSchoolId = 'fju';
+  view.rerender(<LoginPage />);
+  expect(workspace()).toBeNull();
+  expect(view.container.querySelector('a[href="https://elearn2.fju.edu.tw/"]')).toBeTruthy();
+  state.selectedSchoolId = 'pu';
+  state.params = new URLSearchParams({ returnUrl: '/grades?tab=semester' });
+  view.rerender(<LoginPage />);
+  expect(workspace()).toBeNull();
+  expect(screen.queryByTestId('platform-sign-in')).toBeNull();
+});
+
+it('returns an existing school session to the workspace without starting a new login', async () => {
+  state.params = new URLSearchParams({ returnUrl: '/tronclass' });
+  state.user = { uid: 'pu-student' };
+  state.selectedSchoolId = 'pu';
+  render(<LoginPage />);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
+  expect(signIn).not.toHaveBeenCalled();
+});
+
+it('offers platform login when the requested destination is the TronClass workspace', () => {
+  state.params = new URLSearchParams({ returnUrl: '/tronclass' });
+  state.user = null;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/tronclass');
+});
+
+it('moves the public school picker and the chosen official portal ahead of Google on general entry', () => {
+  state.params = new URLSearchParams();
+  state.user = null;
+  const view = render(<LoginPage />);
+  const picker = screen.getByRole('combobox', { name: '選擇學校' });
+  const google = screen.getByTestId('platform-sign-in');
+  expect(picker.closest('details')).toBeNull();
+  expect(picker.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.change(picker, { target: { value: 'ttu' } });
+  expect(state.selectSchool).toHaveBeenCalledWith('ttu');
+  state.selectedSchoolId = 'ttu';
+  view.rerender(<LoginPage />);
+  const portal = screen.getByRole('link', { name: /大同大學 TronClass/ });
+  expect(portal.getAttribute('href')).toBe('https://ilearn.ttu.edu.tw/');
+  expect(portal.closest('details')).toBeNull();
+  expect(portal.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(view.container.querySelectorAll('a[href="https://ilearn.ttu.edu.tw/"]')).toHaveLength(1);
+  expect(view.container.querySelector('a[href="/tronclass"]')).toBeNull();
+  expect(signIn).not.toHaveBeenCalled();
 });
 
 it('offers the selected school’s official LMS even when in-app school login is closed', () => {
@@ -1282,7 +1358,10 @@ it('offers the selected school’s official LMS even when in-app school login is
   state.selectedSchoolId = 'ntu';
   view.rerender(<LoginPage />);
   expect(screen.queryByRole('link', { name: /輔大 TronClass/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '前往 TronClass 登入' }).closest('details')).toBeNull();
+  const ntuPortal = screen.getByRole('link', { name: /前往 NTU COOL/ });
+  expect(ntuPortal.getAttribute('href')).toBe('https://cool.ntu.edu.tw/');
+  expect(ntuPortal.closest('details')).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
 

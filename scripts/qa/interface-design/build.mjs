@@ -26,7 +26,7 @@ const result = await build({
   tsconfig: path.join(root, 'apps/web/tsconfig.json'),
   alias: { '@campus/shared': path.join(root, 'packages/shared') },
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
-  loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
+  loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   plugins: [
     {
       name: 'interface-fixture-boundaries',
@@ -110,6 +110,7 @@ const inputs = [
     'scripts/qa/interface-design/course_editing.py',
     'scripts/qa/interface-design/record_editing.py',
     'scripts/qa/interface-design/search_continuity.py',
+    'scripts/qa/interface-design/workspace.py',
     'scripts/qa/browser/install-playwright.sh',
     'package.json',
     'apps/web/package.json',

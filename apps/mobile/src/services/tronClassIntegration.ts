@@ -1,4 +1,5 @@
 import { NuniError } from '@campus/shared/src/nuni';
+import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import {
@@ -558,14 +559,8 @@ export function createNativeTronClassClient(access: TronClassAccess) {
 export type NativeTronClassClient = ReturnType<typeof createNativeTronClassClient>;
 
 export function tronClassConnectionLost(error: unknown): boolean {
-  return (
-    error instanceof NuniError &&
-    [
-      'TRONCLASS_RECONNECT_REQUIRED',
-      'TRONCLASS_BINDING_CHANGED',
-      'TRONCLASS_NOT_CONNECTED',
-    ].includes(error.code)
-  );
+  return error instanceof NuniError &&
+    (isTronClassActorRevoked(error.code) || error.code === 'TRONCLASS_NOT_CONNECTED');
 }
 export function nativeTronClassError(error: unknown): string {
   const code = error instanceof NuniError ? error.code : '';
