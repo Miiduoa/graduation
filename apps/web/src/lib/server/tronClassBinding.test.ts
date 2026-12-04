@@ -223,6 +223,48 @@ describe('independent TronClass binding', () => {
     await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: again.revision, userId: 123 });
   });
 
+  it.each(['s410123456', '410123456@pu.edu.tw', 's410123456@pu.edu.tw'])(
+    'recovers the same verified student with a stale revision and equivalent account %s',
+    async (alias) => {
+      const { service, login, clock } = setup();
+      const first = await service.connect(OWNER, input());
+      clock.value += 1;
+      const recovered = await service.connect(OWNER, input('0'.repeat(32), alias));
+      expect(recovered.connected).toBe(true);
+      expect(recovered.revision).not.toBe(first.revision);
+      expect(recovered.studentKey).toBe(first.studentKey);
+      expect(login).toHaveBeenCalledTimes(2);
+      await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: recovered.revision, userId: 123 });
+    },
+  );
+
+  it('rejects an equivalent account reconnect with a stale revision when verified student identity changes', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    login.mockResolvedValueOnce({ ...loginResult(), userId: 999 });
+    await expect(service.connect(OWNER, input('0'.repeat(32), 's410123456@pu.edu.tw')))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(await service.getStatus(OWNER)).toEqual(first);
+  });
+
+  it('does not let a pending equivalent-account reconnect overwrite a newer revision', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    let finish!: (value: TronClassSession) => void;
+    login.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = service.connect(OWNER, input('0'.repeat(32), 's410123456'));
+    const rejected = expect(pending).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+    clock.value += 1;
+    const fresh = await service.connect(OWNER, input(first.revision));
+    finish(loginResult());
+    await rejected;
+    expect(await service.getStatus(OWNER)).toEqual(fresh);
+  });
+
   it('does not let a slower same-account login overwrite a newer credential', async () => {
     const { service, login } = setup();
     const first = await service.connect(OWNER, input());
