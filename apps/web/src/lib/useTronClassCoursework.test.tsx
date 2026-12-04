@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTronClassClient, TronClassRequestError } from './tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
+  captureTronClassSnapshotGuard,
   clearTronClassSnapshotContinuity,
   invalidateTronClassSnapshot,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
@@ -275,6 +276,20 @@ it('requires a new explicit read after a school-account replacement and never sy
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), nextRevision);
   expect(result.current.view.snapshot?.revision).toBe(nextRevision);
 });
+
+it.each(['SESSION_EXPIRED', 'SESSION_CHANGED', 'SIGN_IN_REQUIRED'] as const)(
+  'keeps reconnect reachable after %s without wiping the nuni identity',
+  async code => {
+    const onSessionInvalidated = vi.fn();
+    api.sync.mockRejectedValueOnce(new TronClassRequestError(code, '登入狀態已變更', code === 'SESSION_CHANGED' ? 409 : 401));
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    await act(async () => result.current.load(true));
+    expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
+    expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
+    expect(createTronClassClient).toHaveBeenCalledTimes(1);
+  },
+);
 
 it('keeps an upstream-rejected revision disconnected through focus checks until a new binding appears', async () => {
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方登入已失效', 401));
@@ -715,5 +730,39 @@ it.each(['same-scope', 'other-scope', 'revoked-binding'] as const)(
     expect(result.current.view.snapshot).toEqual(scenario === 'same-scope' ? value : null);
     expect(result.current.view.phase).toBe(scenario === 'same-scope' ? 'ready' : 'disconnected');
     expect(api.sync).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['status', 'sync'] as const)(
+  'recovers a mounted view when guard capacity retires an in-flight %s without a notification',
+  async stage => {
+    const pendingStatus = deferred<TronClassConnection>();
+    const pendingSync = deferred<TronClassSnapshot>();
+    if (stage === 'status') api.status.mockReturnValueOnce(pendingStatus.promise);
+    else api.sync.mockReturnValueOnce(pendingSync.promise);
+    const { result } = renderHook(() => useTronClassCoursework(options));
+    let reading: Promise<void> | undefined;
+    if (stage === 'sync') {
+      await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+      act(() => { reading = result.current.load(true); });
+      await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(1));
+    }
+    expect(result.current.view.phase).toBe(stage === 'status' ? 'checking' : 'reading');
+    // Fill the bounded guard map without issuing any invalidation notification.
+    for (let i = 0; i < 8; i++) {
+      captureTronClassSnapshotGuard({ ...scope, context: `capacity-scope-${i}` });
+    }
+    await act(async () => {
+      if (stage === 'status') pendingStatus.resolve(connection());
+      else pendingSync.resolve(snapshot());
+      await reading;
+    });
+    expect(result.current.view).toMatchObject({
+      phase: 'error', snapshot: null, connection: null, reconnect: false,
+    });
+    expect(readTronClassSnapshot(scope, connection())).toBeNull();
+    await act(async () => result.current.load(false));
+    expect(result.current.view).toMatchObject({ phase: 'ready', connection: connection(), snapshot: null });
+    expect(api.sync).toHaveBeenCalledTimes(stage === 'sync' ? 1 : 0);
   },
 );
