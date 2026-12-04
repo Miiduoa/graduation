@@ -1,0 +1,379 @@
+▲ Next.js 16.4.5 (Turbopack)
+✓ Running next.config.ts took 46ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 19.0s
+  Running TypeScript ...
+  Finished TypeScript in 41s ...
+  Collecting page data using 8 workers ...
+  Generating static pages using 8 workers (0/15) ...
+  Generating static pages using 8 workers (3/15)
+  Generating static pages using 8 workers (7/15)
+  Generating static pages using 8 workers (11/15)
+✓ Generating static pages using 8 workers (15/15) in 174ms
+Turbopack build encountered 6 warnings:
+./apps/web/src/lib/server/tronClassBinding.ts:1:1
+Warning: A Node.js module is loaded ('node:crypto' at line 1) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+> 1 | ... { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:cr...
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  2 | ... { NuniError } from '@campus/shared/src/nuni';
+  3 | ... type { TronClassBindingStatus, TronClassConnectInput } from '@campus/shared/src/tronCla...
+  4 | ... { getFirebaseAdmin } from './firebaseAdmin';
+
+Ecmascript file had an error
+
+Import traces:
+  App Route:
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassIntegrationRoute.ts
+    ./apps/web/src/app/api/tronclass/route.ts
+
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassRetention.ts
+    ./apps/web/src/lib/server/tronClassRetentionScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassRetention.ts
+    ./apps/web/src/lib/server/tronClassRetentionScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+
+./apps/web/src/lib/server/fileStorage.ts:2:1
+Warning: A Node.js module is loaded ('node:crypto' at line 2) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+  1 | import 'server-only';
+> 2 | import { createHmac } from 'node:crypto';
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  3 | import { validPrivateFileName, validPrivateFileSegment } from '@campus/shared/src/privateFi...
+  4 | import { createClient } from '@supabase/supabase-js';
+  5 | import { readFileStorageConfig, type FileStorageConfig } from './fileStorageConfig';
+
+Ecmascript file had an error
+
+Import traces:
+  App Route:
+    ./apps/web/src/lib/server/fileStorage.ts
+    ./apps/web/src/lib/server/privateFileRoutes.ts
+    ./apps/web/src/app/api/files/private/route.ts
+
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/fileStorage.ts
+    ./apps/web/src/lib/server/privateFileCleanupScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/fileStorage.ts
+    ./apps/web/src/lib/server/privateFileCleanupScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+
+./apps/web/src/lib/server/privateFileUploads.ts:2:1
+Warning: A Node.js module is loaded ('node:crypto' at line 2) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+  1 | import 'server-only';
+> 2 | import { createHash, randomUUID } from 'node:crypto';
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  3 | import type { Firestore } from 'firebase-admin/firestore';
+  4 | import { parsePrivateFilePath, type PrivateFileScope } from '@campus/shared/src/privateFile...
+  5 | import type { FileStorage } from './fileStorage';
+
+Ecmascript file had an error
+
+Import traces:
+  App Route:
+    ./apps/web/src/lib/server/privateFileUploads.ts
+    ./apps/web/src/lib/server/privateFileRoutes.ts
+    ./apps/web/src/app/api/files/private/route.ts
+
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/privateFileUploads.ts
+    ./apps/web/src/lib/server/privateFileCleanupScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/privateFileUploads.ts
+    ./apps/web/src/lib/server/privateFileCleanupScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+
+./apps/web/src/lib/server/tronClassPlatformClosure.ts:2:1
+Warning: A Node.js module is loaded ('node:crypto' at line 2) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+  1 | import 'server-only';
+> 2 | import { randomUUID } from 'node:crypto';
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  3 | import { NuniError } from '@campus/shared/src/nuni';
+  4 | import { isPlatformAssistantAccountId } from '@campus/shared/src/platformAssistantPermissio...
+  5 | import type { SqlQuery } from '../nuni/assignmentFileStore';
+
+Ecmascript file had an error
+
+Import traces:
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/tronClassPlatformClosure.ts
+    ./apps/web/src/lib/server/tronClassPlatformClosureScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/tronClassPlatformClosure.ts
+    ./apps/web/src/lib/server/tronClassPlatformClosureScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  App Route:
+    ./apps/web/src/lib/server/tronClassPlatformClosure.ts
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassIntegrationRoute.ts
+    ./apps/web/src/app/api/tronclass/route.ts
+
+
+./apps/web/src/lib/server/campusIpv4Fetch.ts:1:1
+Warning: A Node.js module is loaded ('node:https' at line 1) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+> 1 | import https from 'node:https';
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  2 | import type { ClientRequest, IncomingMessage } from 'node:http';
+  3 |
+  4 | export type Ipv4RequestOptions = https.RequestOptions;
+
+Ecmascript file had an error
+
+Import traces:
+  App Route:
+    ./apps/web/src/lib/server/campusIpv4Fetch.ts
+    ./apps/web/src/lib/server/puEdgeRelay.ts
+    ./apps/web/src/lib/server/puCampusClient.ts
+    ./apps/web/src/lib/server/signInPuStudentId.ts
+    ./apps/web/src/lib/server/fnDispatch.ts
+    ./apps/web/src/app/api/fn/[name]/route.ts
+
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/campusIpv4Fetch.ts
+    ./apps/web/src/lib/server/puEdgeRelay.ts
+    ./apps/web/src/lib/server/puCampusClient.ts
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassRetention.ts
+    ./apps/web/src/lib/server/tronClassRetentionScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/campusIpv4Fetch.ts
+    ./apps/web/src/lib/server/puEdgeRelay.ts
+    ./apps/web/src/lib/server/puCampusClient.ts
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassRetention.ts
+    ./apps/web/src/lib/server/tronClassRetentionScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+
+./apps/web/src/lib/server/tronClassPlatformClosureDatabase.ts:2:1
+Warning: A Node.js module is loaded ('node:module' at line 2) which is not supported in the Edge Runtime.
+    Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
+  1 | import 'server-only';
+> 2 | import { createRequire } from 'node:module';
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  3 | import { NuniError } from '@campus/shared/src/nuni';
+  4 | import type { SqlQuery } from '../nuni/assignmentFileStore';
+  5 |
+
+Ecmascript file had an error
+
+Import traces:
+  Edge Instrumentation:
+    ./apps/web/src/lib/server/tronClassPlatformClosureDatabase.ts
+    ./apps/web/src/lib/server/tronClassPlatformClosureScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  Instrumentation:
+    ./apps/web/src/lib/server/tronClassPlatformClosureDatabase.ts
+    ./apps/web/src/lib/server/tronClassPlatformClosureScheduler.ts
+    ./apps/web/src/instrumentation.ts
+
+  App Route:
+    ./apps/web/src/lib/server/tronClassPlatformClosureDatabase.ts
+    ./apps/web/src/lib/server/tronClassPlatformClosureScheduler.ts
+    ./apps/web/src/lib/server/tronClassBinding.ts
+    ./apps/web/src/lib/server/tronClassIntegrationRoute.ts
+    ./apps/web/src/app/api/tronclass/route.ts
+
+
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /.well-known/apple-app-site-association
+├ ƒ /.well-known/assetlinks.json
+├ ƒ /account-deletion
+├ ƒ /account-deletion/status
+├ ƒ /admin
+├ ƒ /admin/announcements
+├ ƒ /admin/login
+├ ƒ /admin/ops
+├ ƒ /admin/school-review
+├ ƒ /admin/students/[id]
+├ ƒ /ai-assistant
+├ ƒ /announcements
+├ ƒ /announcements/[id]
+├ ƒ /api/cafeterias
+├ ƒ /api/cafeterias/[id]
+├ ƒ /api/files/private
+├ ƒ /api/fn/[name]
+├ ƒ /api/nuni/[...path]
+├ ƒ /api/nuni/account-demo
+├ ƒ /api/nuni/account/login-methods
+├ ƒ /api/personal-import/recognize
+├ ƒ /api/personal-import/recognize-image
+├ ƒ /api/platform-admin/[...path]
+├ ƒ /api/public-course-catalog
+├ ƒ /api/public-course-catalog/operations
+├ ƒ /api/public/campus-footprints
+├ ƒ /api/schools
+├ ƒ /api/social/[...path]
+├ ƒ /api/student-card/present
+├ ƒ /api/student-card/verify
+├ ƒ /api/timetable/shares/[token]
+├ ƒ /api/transit
+├ ƒ /api/tronclass
+├ ƒ /api/tronclass/agent
+├ ƒ /api/tronclass/agent-permissions
+├ ƒ /api/tronclass/agent/download
+├ ƒ /api/tronclass/material-download
+├ ƒ /api/tronclass/submission-attachment
+├ ƒ /appeals
+├ ƒ /apple-app-site-association
+├ ƒ /auth/account
+├ ƒ /auth/account/callback
+├ ƒ /auth/platform/callback
+├ ƒ /auth/platform/class-workspace/[workspaceId]
+├ ƒ /auth/platform/class-workspace/join
+├ ƒ /auth/platform/class-workspace/new
+├ ƒ /auth/platform/link/google
+├ ƒ /auth/platform/link/google/callback
+├ ƒ /auth/platform/link/google/start
+├ ƒ /auth/platform/start
+├ ƒ /bus
+├ ƒ /bus/registered
+├ ƒ /cafeteria
+├ ƒ /cafeteria/[id]
+├ ƒ /cafeteria/[id]/edit
+├ ƒ /cafeteria/[id]/order
+├ ƒ /calendar
+├ ƒ /career
+├ ƒ /career/data
+├ ƒ /classroom
+├ ƒ /classroom/account
+├ ƒ /classroom/course/[workspaceId]
+├ ƒ /classroom/grades
+├ ƒ /classroom/login
+├ ƒ /classroom/material-bookmarks
+├ ƒ /clubs
+├ ƒ /clubs/[groupId]
+├ ƒ /community
+├ ƒ /community/board/[boardId]
+├ ƒ /community/me
+├ ƒ /community/member/[uid]
+├ ƒ /community/post/[postId]
+├ ƒ /community/post/new
+├ ƒ /community/story/new
+├ ƒ /connect
+├ ƒ /course/[courseId]
+├ ƒ /course/[courseId]/attendance
+├ ƒ /credit-planner
+├ ƒ /credit-planner/review
+├ ƒ /demo/account
+├ ƒ /demo/oral-exam
+├ ƒ /dms
+├ ƒ /dms/[conversationId]
+├ ƒ /dms/new
+├ ƒ /dormitory
+├ ƒ /dormitory/announcements/[schoolId]
+├ ƒ /events
+├ ƒ /events/[id]
+├ ƒ /explore
+├ ƒ /food
+├ ƒ /friends
+├ ƒ /grades
+├ ƒ /groups
+├ ƒ /groups/[groupId]
+├ ƒ /groups/[groupId]/club
+├ ƒ /groups/[groupId]/club/overview
+├ ƒ /health/live
+├ ƒ /health/ready
+├ ƒ /hub
+├ ƒ /import
+├ ƒ /join
+├ ƒ /leave
+├ ƒ /leave/review
+├ ƒ /library
+├ ƒ /life
+├ ƒ /lms-admin
+├ ƒ /lms-admin/ai-compliance
+├ ƒ /lms-admin/audit
+├ ƒ /lms-admin/bulk-import
+├ ƒ /lms-admin/courses
+├ ƒ /lms-admin/dashboard
+├ ƒ /lms-admin/export-jobs
+├ ƒ /lms-admin/members
+├ ƒ /lms-admin/notify
+├ ƒ /lms-admin/push-logs
+├ ƒ /lms-admin/reports
+├ ƒ /lms-admin/role-matrix
+├ ƒ /lms-admin/wave5
+├ ƒ /lms-admin/wave6
+├ ƒ /login
+├ ƒ /lost-found
+├ ƒ /lost-found/[id]
+├ ƒ /lost-found/platform
+├ ƒ /lost-found/platform/[id]
+├ ƒ /lost-found/platform/post
+├ ƒ /lost-found/post
+├ ƒ /map
+├ ƒ /me
+├ ƒ /merchant
+├ ƒ /merchant/apply
+├ ƒ /merchant/workspace
+├ ƒ /messages
+├ ƒ /orders
+├ ƒ /privacy
+├ ƒ /profile
+├ ○ /robots.txt
+├ ƒ /school-courses
+├ ƒ /school-info
+├ ƒ /school-lms
+├ ƒ /school-lms/homework/[courseId]/[homeworkId]
+├ ƒ /school/account
+├ ƒ /search
+├ ƒ /settings
+├ ƒ /shops
+├ ○ /sitemap.xml
+├ ƒ /social
+├ ƒ /sso-callback
+├ ƒ /sso/acs
+├ ƒ /staff/dorm
+├ ƒ /student-card
+├ ƒ /student-card/verify
+├ ƒ /support
+├ ƒ /teacher
+├ ƒ /teacher/course/[courseId]
+├ ƒ /teacher/course/[courseId]/attendance
+├ ƒ /teacher/course/[courseId]/gradebook
+├ ƒ /teacher/course/[courseId]/modules
+├ ƒ /teacher/course/[courseId]/question-banks
+├ ƒ /teacher/course/[courseId]/quizzes
+├ ƒ /teacher/course/[courseId]/rubrics
+├ ƒ /terms
+├ ƒ /timetable
+├ ƒ /timetable/s/[token]
+├ ƒ /today
+├ ƒ /today-v2
+└ ƒ /tronclass
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand

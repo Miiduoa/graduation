@@ -4,6 +4,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
+import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
 import { FirebaseError } from 'firebase/app';
@@ -67,6 +68,9 @@ vi.mock('@/components/AppHeader', () => ({
 }));
 vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/features/nuni/TodayAgent', () => ({ TodayAgent: vi.fn(() => null) }));
+vi.mock('@/components/today/TodaySchoolCoursework', () => ({
+  TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
+}));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
   usePersonalTodayRecords: () => state.timetable,
 }));
@@ -177,6 +181,59 @@ beforeEach(() => {
     return {};
   });
 });
+
+it('connects home coursework only to the confirmed platform account and selected campus', async () => {
+  state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+  state.campusCatalogStatus = 'ready';
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  const view = render(<HomePage />);
+  await screen.findByRole('region', { name: '測試校方作業來源' });
+  const props = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
+  expect(props.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(props.schoolId).toBe('pu');
+  expect(props.onSessionInvalidated).toBeTypeOf('function');
+  act(() => props.onSessionInvalidated?.());
+  expect(state.refresh).toHaveBeenCalledTimes(1);
+  state.session = null;
+  await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+  expect(state.uid).toBe('alice');
+});
+
+it.each(['campus', 'selection-loading', 'catalog-loading', 'session-loading', 'session-error', 'logout'])(
+  'removes platform coursework immediately at the %s boundary without falling back to Firebase', async boundary => {
+    state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+    state.campusCatalogStatus = 'ready';
+    vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+    const view = render(<HomePage />);
+    await screen.findByRole('region', { name: '測試校方作業來源' });
+    if (boundary === 'campus') state.selectedSchoolId = 'nchu';
+    if (boundary === 'selection-loading') state.campusLoading = true;
+    if (boundary === 'catalog-loading') state.campusCatalogStatus = 'loading';
+    if (boundary === 'session-loading') state.sessionLoading = true;
+    if (boundary === 'session-error') state.sessionError = '暫時無法確認帳號';
+    if (boundary === 'logout') state.pendingLogout = true;
+    await act(async () => view.rerender(<HomePage />));
+    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+    expect(state.uid).toBe('alice');
+  },
+);
+
+it.each(['session-error', 'catalog-loading'])(
+  'qualifies Firebase coursework emptiness when the school source is unavailable because of %s', async boundary => {
+    state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
+    state.sessionError = boundary === 'session-error' ? '暫時無法確認帳號' : '';
+    state.campusCatalogStatus = boundary === 'catalog-loading' ? 'loading' : 'ready';
+    vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+    vi.mocked(loadHomeData).mockResolvedValue(data('已讀取校園課程', { tasks: [] }));
+    render(<HomePage />);
+    expect(await screen.findByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeTruthy();
+    expect(loadHomeData).toHaveBeenCalledWith('alice');
+    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+    expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+    expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  },
+);
 
 it('keeps Firebase tasks and published feedback available alongside the nuni entry', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(
@@ -633,7 +690,7 @@ it('waits for the assignment response after courses arrive before choosing an em
   render(<HomePage />);
   expect(await screen.findByText('正在確認作業與期限…')).toBeTruthy();
   expect(screen.queryByRole('region', { name: '建立第一份課表' })).toBeNull();
-  expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(data('剛讀到的課程')));
   expect(screen.getByTestId('next-action').textContent).toContain('剛讀到的課程 作業');
   expect(screen.queryByText('正在確認作業與期限…')).toBeNull();
@@ -661,7 +718,7 @@ it('keeps confirmed setup and service links focused while a complete account sna
   expect(screen.getByRole('link', { name: '查看行事曆' })).toBe(calendar);
   expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(document.activeElement).toBe(calendar);
-  expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
+  expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
   expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);

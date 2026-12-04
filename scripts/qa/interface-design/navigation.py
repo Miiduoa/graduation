@@ -14,6 +14,7 @@ async def check_navigation_geometry(page, config, report):
         return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
       };
       return {nav:box(nav), fixed:getComputedStyle(nav).position === 'fixed',
+        rail:box(nav.parentElement), railFixed:getComputedStyle(nav.parentElement).position === 'fixed',
         viewport:{width:innerWidth,height:innerHeight},
         contentPadding:parseFloat(getComputedStyle(document.body).paddingBottom),
         // The workspace heading is decorative; measure every real destination.
@@ -39,13 +40,23 @@ async def check_navigation_geometry(page, config, report):
                 continue
             assert part['left'] >= box['left'] - 1 and part['right'] <= box['right'] + 1, item
             assert part['top'] >= box['top'] - 1 and part['bottom'] <= box['bottom'] + 1, item
-        if geometry['fixed'] and item['current']:
+        if geometry['fixed'] and geometry['viewport']['width'] <= 760 and item['current']:
             assert item['label']['bottom'] <= box['bottom'] - 5, ('Label overlaps current marker', item)
-    if geometry['fixed']:
+    if geometry['railFixed']:
+        rail = geometry['rail']
+        assert rail['left'] >= 0 and rail['right'] <= geometry['viewport']['width'] + 1, geometry
+        assert rail['top'] >= 0 and rail['bottom'] <= geometry['viewport']['height'] + 1, geometry
+        main = await page.locator('main').first.bounding_box()
+        assert main['x'] >= rail['right'] - 1, ('Desktop content overlaps the real workspace rail', geometry, main)
+    elif geometry['fixed']:
         nav = geometry['nav']
         assert nav['left'] >= 0 and nav['right'] <= geometry['viewport']['width'] + 1, geometry
         assert nav['bottom'] <= geometry['viewport']['height'] + 1, geometry
-        assert abs(geometry['contentPadding'] - nav['height']) <= 1, geometry
+        if geometry['viewport']['width'] <= 760:
+            assert abs(geometry['contentPadding'] - nav['height']) <= 1, geometry
+        else:
+            main = await page.locator('main').first.bounding_box()
+            assert main['x'] >= nav['right'], ('Desktop content overlaps the real workspace rail', geometry, main)
     academic = page.get_by_role('navigation', name='課務導覽', exact=True)
     if await academic.count():
         sizes = await academic.locator('a').evaluate_all('''links => {
@@ -117,7 +128,7 @@ async def check_deadline_reminder(page):
 
 async def check_service_navigation(page, config, report, capture):
     await page.get_by_role('button', name='返回今天', exact=True).click()
-    trigger = page.locator('summary[aria-label="所有服務"]')
+    trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
     await trigger.click()
     menu = page.locator('header details[name="campus-navigation-popover"][open]').filter(has=trigger)
     field = menu.get_by_role('searchbox', name='搜尋服務', exact=True)

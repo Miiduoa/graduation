@@ -246,7 +246,7 @@ export function ExploreExperiences() {
         </div>
         <div className={styles.resultsSummary}>
           <p role="status">
-            {experiences.length} 項用法{matches.length > 0 && ` · ${matches.length} 項相關服務`}
+            {experiences.length} 個助理範例{matches.length > 0 && ` · ${matches.length} 項相關服務`}
           </p>
           <Link className={styles.serviceLink} href={directoryHref}>
             {term ? '在服務目錄搜尋' : '查看所有服務'}

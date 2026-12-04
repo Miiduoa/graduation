@@ -246,7 +246,8 @@ export function SelectedSchoolProvider({
     if (!canCommitSchool(id)) return false;
     setPendingSchoolId(undefined);
     const leaveEventDetail =
-      /^\/events\/[^/]+\/?$/.test(pathname) && (selectedSchool?.id ?? null) !== id;
+      /^\/events\/[^/]+\/?$/.test(pathname) &&
+      ((selectedSchool?.id ?? null) !== id || unavailable);
     const next = new URLSearchParams(leaveEventDetail ? undefined : params?.toString());
     if (pathname === '/map' && selectedSchool?.id !== id) {
       next.delete('route');
@@ -285,8 +286,13 @@ export function SelectedSchoolProvider({
   }
 
   function selectSchool(id: string | null) {
-    if (!canCommitSchool(id) || id === (selectedSchool?.id ?? null)) return;
-    if (hasCampusDraftActivity()) {
+    // An unresolved URL/preference also has selectedSchool=null, but it is not an
+    // intentional all-campus selection. Let an explicit choice clear that request.
+    const changesDraftScope = id !== (selectedSchool?.id ?? null);
+    if (!canCommitSchool(id) || (!changesDraftScope && !unavailable)) return;
+    // Clearing an unavailable request to all campuses keeps the existing null
+    // draft scope. Only a real scope change should offer to discard its draft.
+    if (changesDraftScope && hasCampusDraftActivity()) {
       setPendingSchoolId(id);
       return;
     }

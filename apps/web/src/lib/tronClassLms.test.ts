@@ -94,6 +94,51 @@ it('asks for one course contents only when opening that course', async () => {
   }));
 });
 
+it('does not start a school read after its caller already cancelled', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await expect(loadTronClassLms('student-a', { signal: controller.signal })).rejects.toMatchObject({ reason: 'unavailable' });
+  expect(token).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('cancels the actual request when the caller leaves the course', async () => {
+  const controller = new AbortController();
+  let requestSignal: AbortSignal | undefined;
+  fetchMock.mockImplementationOnce((_url: string, options: RequestInit) => new Promise((_resolve, reject) => {
+    requestSignal = options.signal as AbortSignal;
+    requestSignal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
+  }));
+  const reading = loadTronClassLms('student-a', { signal: controller.signal });
+  const rejected = expect(reading).rejects.toMatchObject({ reason: 'unavailable' });
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  controller.abort();
+  await rejected;
+  expect(requestSignal?.aborted).toBe(true);
+});
+
+it('does not dispatch a request if cancellation happens during identity verification', async () => {
+  let finishToken!: (value: string) => void;
+  token.mockImplementationOnce(() => new Promise((resolve) => { finishToken = resolve; }));
+  const controller = new AbortController();
+  const reading = loadTronClassLms('student-a', { signal: controller.signal });
+  controller.abort();
+  finishToken('id-token');
+  await expect(reading).rejects.toMatchObject({ reason: 'unavailable' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('rejects a completed old response even if its transport ignored cancellation', async () => {
+  let finishRead!: (value: unknown) => void;
+  fetchMock.mockResolvedValueOnce({ ok: true, json: () => new Promise((resolve) => { finishRead = resolve; }) });
+  const controller = new AbortController();
+  const reading = loadTronClassLms('student-a', { signal: controller.signal });
+  await vi.waitFor(() => expect(finishRead).toBeTypeOf('function'));
+  controller.abort();
+  finishRead({ result: snapshot() });
+  await expect(reading).rejects.toMatchObject({ reason: 'unavailable' });
+});
+
 it('maps reconnect failures without showing another account snapshot', async () => {
   fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({
     error: { status: 'FAILED_PRECONDITION', message: 'WOW Class 尚未連線或登入已到期，請重新連線學校帳號。' },

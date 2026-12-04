@@ -7,6 +7,8 @@ import {
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import type { TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   calendarDeadlineDate,
   calendarDueItemsFromTasks,
@@ -15,12 +17,14 @@ import {
 
 export const CALENDAR_DEADLINE_SOURCE_NUNI = 'nuni 課程';
 export const CALENDAR_DEADLINE_SOURCE_LMS = '校園 LMS／匯入';
+export const CALENDAR_DEADLINE_SOURCE_TRONCLASS = '靜宜玩課雲';
 
-export type CalendarDeadlineSource = 'nuni' | 'lms';
+export type CalendarDeadlineSource = 'nuni' | 'lms' | 'tronclass';
 
 export type CalendarCourseDeadline = CalendarDueItem & {
   source: CalendarDeadlineSource;
   sourceLabel: string;
+  submissionStatus?: 'submitted' | 'pending' | 'unknown';
 };
 
 const COURSE_CONCURRENCY = 3;
@@ -69,6 +73,35 @@ export function calendarDeadlinesFromLmsTasks(
       sourceLabel: CALENDAR_DEADLINE_SOURCE_LMS,
     })),
   );
+}
+
+/** Calendar display only: callers must first verify the snapshot's current owner and binding. */
+export function calendarDeadlinesFromTronClassSnapshot(
+  snapshot: TronClassSnapshot | null,
+): CalendarCourseDeadline[] {
+  if (!snapshot) return [];
+  const courses = new Set(snapshot.courses.map((course) => course.id));
+  const rows = new Map<string, CalendarCourseDeadline>();
+  for (const item of snapshot.homework) {
+    const deadline = calendarDeadlineDate(item.deadline);
+    if (!deadline || !courses.has(item.courseId) ||
+      !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
+      !Number.isSafeInteger(item.id) || item.id <= 0) continue;
+    const id = `tronclass:${item.courseId}:${item.id}`;
+    rows.set(id, {
+      id,
+      title: item.title,
+      courseName: item.courseName,
+      courseId: String(item.courseId),
+      ...deadline,
+      kind: 'assignment',
+      href: tronClassActivityHref(item.courseId, item.id),
+      source: 'tronclass',
+      sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
+      submissionStatus: item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown',
+    });
+  }
+  return sortDeadlines([...rows.values()]);
 }
 
 function fromNuniAssignment(
@@ -129,6 +162,7 @@ function softKey(item: CalendarCourseDeadline): string {
 export function mergeCalendarCourseDeadlines(
   nuni: readonly CalendarCourseDeadline[],
   lms: readonly CalendarCourseDeadline[],
+  tronClass: readonly CalendarCourseDeadline[] = [],
 ): CalendarCourseDeadline[] {
   const byId = new Map<string, CalendarCourseDeadline>();
   const soft = new Set<string>();
@@ -141,7 +175,10 @@ export function mergeCalendarCourseDeadlines(
     if (byId.has(item.id) || soft.has(softKey(item))) continue;
     byId.set(item.id, item);
   }
-  return sortDeadlines([...byId.values()]);
+  // Independent school work must not disappear merely because a nuni/imported
+  // assignment has the same title and deadline. TronClass IDs include their source.
+  const schoolRows = new Map(tronClass.map((item) => [item.id, item]));
+  return sortDeadlines([...byId.values(), ...schoolRows.values()]);
 }
 
 export function calendarCourseDeadlinesOnDate(

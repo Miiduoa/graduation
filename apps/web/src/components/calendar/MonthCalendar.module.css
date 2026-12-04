@@ -107,6 +107,7 @@
 
 .dateNumber {
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .grid .date[aria-current='date'] {
@@ -215,9 +216,6 @@
     padding: 0.75rem 0;
     border-inline: 0;
     border-radius: 0;
-  }
-  .grid {
-    grid-template-columns: repeat(7, minmax(min(4.5rem, calc(100% / 7)), 1fr));
   }
   .day,
   .blank {

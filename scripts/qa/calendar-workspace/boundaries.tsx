@@ -10,6 +10,8 @@ import {
 // These are explicit data/session/router boundaries. Calendar components,
 // storage validation, event creation, editing and Web Locks remain production code.
 export const fixtureOptions = new URLSearchParams(location.search);
+const tronClassMode = fixtureOptions.get('tronclass') === '1';
+let tronClassPartial = false;
 const schools = [
   { id: 'pu', code: 'PU', name: '靜宜大學', shortName: '靜宜', status: 'open' },
   { id: 'nchu', code: 'NCHU', name: '國立中興大學', shortName: '中興', status: 'open' },
@@ -21,6 +23,8 @@ const ledger = {
   writeAttempts: [] as { key: string; outcome: 'saved' | 'failed' }[],
   requests: [] as string[],
   navigations: [] as string[],
+  tronClassRequests: [] as { action: string; context: string }[],
+  platformRequests: [] as string[],
 };
 const originalSetItem = Storage.prototype.setItem;
 Storage.prototype.setItem = function (key: string, value: string) {
@@ -81,6 +85,7 @@ function record(
 }
 
 export function seedCalendar() {
+  if (tronClassMode) return;
   const longTitle = '跨週行程標題用於驗收'.repeat(20);
   const pu = [
     {
@@ -185,14 +190,15 @@ export const refreshStorage = () => window.dispatchEvent(new Event(PERSONAL_IMPO
 
 export function useAuth() {
   const current = useFixture();
-  return { user: { uid: current.uid }, loading: false, error: null };
+  return { user: tronClassMode ? null : { uid: current.uid }, loading: false, error: null };
 }
-export const useNuniSession = () => ({
-  session: null,
-  loading: false,
-  error: null,
-  pendingLogout: false,
-});
+export function useNuniSession() {
+  const current = useFixture();
+  return {
+    session: tronClassMode ? { platformAccountId: current.uid, context: `fixture-${current.uid}` } : null,
+    loading: false, error: null, pendingLogout: false,
+  };
+}
 export const useOptionalNuniSession = useNuniSession;
 export function useSelectedSchool() {
   const current = useFixture();
@@ -255,21 +261,51 @@ export async function loadHomeData(_uid: string): Promise<HomeData> {
         : [],
   };
 }
-export const browserRequest = async () => {
+export const browserRequest = async (path: string) => {
+  if (tronClassMode && path === 'class-workspaces') {
+    ledger.platformRequests.push(path);
+    return { workspaces: [] };
+  }
   ledger.requests.push('unexpected-platform-api');
   throw new Error('Platform network is disabled in the calendar fixture');
 };
-window.fetch = async (input) => {
+window.fetch = async (input, init) => {
+  if (tronClassMode && String(input) === '/api/tronclass' && init?.method === 'POST') {
+    const { action, revision: expected } = JSON.parse(String(init.body));
+    const context = new Headers(init.headers).get('X-Campus-Session') ?? '';
+    ledger.tronClassRequests.push({ action, context });
+    if (context !== `fixture-${state.uid}` || !['status', 'sync'].includes(action)) {
+      throw new Error('Unexpected synthetic TronClass action or identity');
+    }
+    const revision = (state.uid === 'synthetic-calendar-one' ? 'a' : 'b').repeat(32);
+    if (action === 'sync' && expected !== revision) throw new Error('Unexpected binding revision');
+    const value = action === 'status' ? {
+      schoolId: 'pu', connected: true, revision, account: state.uid,
+      userName: '合成玩課雲帳號', expiresAt: '2028-01-02T00:00:00Z',
+    } : {
+      revision, fetchedAt: new Date().toISOString(), partial: tronClassPartial,
+      courses: [{ id: 81, name: '合成資料庫課程', code: 'QA-81', teachers: [],
+        semester: '合成學期', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/81' }],
+      homework: tronClassPartial ? [] : [{ id: 91, courseId: 81, courseName: '合成資料庫課程',
+        title: `${state.uid} 的合成校方作業`, deadline: '2028-01-18T15:59:00Z',
+        deadlineLabel: '2028/1/18 23:59', submitted: false, description: '明示合成資料',
+        href: 'https://tronclass.pu.edu.tw/course/81/learning-activity#/91' }],
+      announcements: [], materials: [],
+      errors: tronClassPartial ? [{ courseId: 81, area: 'homework', message: '合成部分讀取' }] : [],
+    };
+    return Response.json(value);
+  }
   ledger.requests.push(String(input));
   throw new Error(`Unexpected network request in calendar fixture: ${String(input)}`);
 };
 Object.assign(window, {
   __calendarQA: {
+    setTronClassPartial: (partial: boolean) => { tronClassPartial = partial; },
     snapshot: () => ({
       ...ledger,
       state,
       failNextSave,
-      records: readPersonalImports({ owner: `school:${state.uid}`, schoolId: state.schoolId }),
+      records: readPersonalImports({ owner: `${tronClassMode ? 'platform' : 'school'}:${state.uid}`, schoolId: state.schoolId }),
     }),
   },
 });
