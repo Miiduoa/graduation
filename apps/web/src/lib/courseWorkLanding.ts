@@ -29,7 +29,7 @@ export function parseCourseWorkHash(hash: string | null | undefined): CourseWork
   if (!match) return null;
   try {
     const id = decodeURIComponent(match[2]);
-    return ID.test(id) ? { kind: match[1] as CourseWorkKind, id } : null;
+    return textId(id) ? { kind: match[1] as CourseWorkKind, id } : null;
   } catch {
     return null;
   }
@@ -75,9 +75,7 @@ function safeCourseWorkHref(value: unknown): string | null {
   if (!safe) return null;
   try {
     const url = new URL(safe, 'https://campus.local');
-    const coursePath =
-      /^\/course\/[^/]+$/.test(url.pathname) || /^\/classroom\/course\/[^/]+$/.test(url.pathname);
-    return coursePath && /^#(assignment|quiz|material)-.+/.test(url.hash) ? safe : null;
+    return isCourseWorkPath(url.pathname) && parseCourseWorkHash(url.hash) ? safe : null;
   } catch {
     return null;
   }
@@ -132,7 +130,13 @@ export function courseWorkHrefFromData(
   for (const value of [row.href, row.url]) {
     const candidate = safeCourseWorkHref(value);
     if (!candidate) continue;
-    const work = parseCourseWorkHash(new URL(candidate, 'https://campus.local').hash);
+    const url = new URL(candidate, 'https://campus.local');
+    // Native nuni workspace IDs are canonical; school-course aliases remain supported.
+    if (
+      courseId && NUNI_COURSE.test(courseId) && url.pathname.startsWith('/classroom/course/') &&
+      url.pathname !== `/classroom/course/${courseId}`
+    ) continue;
+    const work = parseCourseWorkHash(url.hash);
     if (work && (!knownKind || work.kind === kind) && (!workId || work.id === workId)) {
       return candidate;
     }

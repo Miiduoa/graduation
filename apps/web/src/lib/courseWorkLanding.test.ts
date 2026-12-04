@@ -175,3 +175,33 @@ it('honors explicit quiz and material hints even without structured work IDs', (
   expect(courseWorkHrefFromData({ href: '/course/cs101#material-m' }, 'material'))
     .toBe('/course/cs101#material-m');
 });
+
+it('rejects unusable classroom routes and wrong canonical workspace destinations', () => {
+  const workspaceId = 'cw_11111111-1111-4111-8111-111111111111';
+  const otherWorkspace = 'cw_22222222-2222-4222-8222-222222222222';
+  const path = `/classroom/course/${workspaceId}`;
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: '/classroom/course/broken#assignment-a',
+  })).toBe(`${path}#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: `/classroom/course/${otherWorkspace}#assignment-a`,
+  })).toBe(`${path}#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: `${path}?campus=pu#assignment-a`,
+  })).toBe(`${path}?campus=pu#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, quizId: 'q', href: `/classroom/course/${otherWorkspace}#quiz-q`,
+    url: `${path}?campus=pu#quiz-q`,
+  }, 'quiz')).toBe(`${path}?campus=pu#quiz-q`);
+  expect(courseWorkHrefFromData({
+    href: '/classroom/course/invalid#quiz-q',
+  }, 'quiz')).toBeNull();
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/alias?campus=pu#assignment-a',
+  })).toBe('/course/alias?campus=pu#assignment-a');
+});
+
+it('rejects relative document IDs in literal and encoded course-work fragments', () => {
+  expect(parseCourseWorkHash('#assignment-..')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#assignment-%2E' })).toBeNull();
+});
