@@ -77,7 +77,7 @@ export function createTronClassAgentGrantService(dependencies: {
   };
   const get = async (ownerKey: string, sourceRevision?: string): Promise<TronClassAgentGrant> => {
     const documentPath = path(ownerKey);
-    const binding = await bindings.requireBinding(ownerKey, sourceRevision);
+    const binding = await bindings.requireBinding(ownerKey, sourceRevision, { preferReconnect: true });
     if (sourceRevision !== undefined && binding.revision !== sourceRevision) fail(409, 'TRONCLASS_BINDING_CHANGED');
     const db = await store();
     const row = currentRow((await db.doc(documentPath).get()).data(), ownerKey, binding.revision);
@@ -94,7 +94,7 @@ export function createTronClassAgentGrantService(dependencies: {
     }
     const permissions = permissionSet(input.permissions);
     if (!permissions) fail(422, 'TRONCLASS_INVALID_INPUT');
-    const binding = await bindings.requireBinding(ownerKey, input.revision);
+    const binding = await bindings.requireBinding(ownerKey, input.revision, { preferReconnect: true });
     if (binding.revision !== input.revision) fail(409, 'TRONCLASS_BINDING_CHANGED');
     const db = await store();
     const ref = db.doc(documentPath);
