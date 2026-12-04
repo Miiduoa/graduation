@@ -45,3 +45,53 @@ it.each(['G412', '格608'])('rejects changed identity, duplicate ID and public n
     schoolId: 'pu', query, locations: [hall], publicNameLocations: [hall, collision],
   }).status).toBe('unmatched');
 });
+
+// Official venue list, revision 2026-09-02, p.3. Exact lookup-only labels.
+const publishedVenues = [
+  ['任垣講堂', 'pu-renyuan'],
+  ['任垣樓441創客工作室', 'pu-renyuan'],
+  ['任垣樓 441 創客工作室', 'pu-renyuan'],
+  ['3C-308', 'pu-renyuan'],
+  ['任垣樓3C-308創新學習教室', 'pu-renyuan'],
+  ['任垣樓 3C-308 創新學習教室', 'pu-renyuan'],
+  ['伯鐸樓101小劇場', 'pu-boduo'],
+  ['伯鐸樓 101 小劇場', 'pu-boduo'],
+  ['主顧樓115演講廳', 'pu-zhugu'],
+  ['主顧樓 115 演講廳', 'pu-zhugu'],
+  ['靜安樓101演講廳', 'pu-jingan'],
+  ['靜安樓 101 演講廳', 'pu-jingan'],
+  ['思源樓113演講廳', 'pu-siyuan'],
+  ['思源樓 113 演講廳', 'pu-siyuan'],
+  ['文興樓一樓會議廳', 'pu-wenxing'],
+  ['３ｃ－３０８', 'pu-renyuan'],
+] as const;
+
+it.each(publishedVenues)('recognizes official venue %s without inventing an indoor destination', (query, id) => {
+  const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === id)!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches[0]).toBe(expected);
+  expect(result.matches).toHaveLength(1);
+  expect(resolveCampusClassroom({ schoolId: 'other-campus', query, locations: [expected] }).status)
+    .toBe('unmatched');
+});
+
+it.each(['3C-309', '3C-308A', '創新學習教室', '演講廳', '441', '任垣講堂 999'])(
+  'does not extrapolate a published venue into %s',
+  (query) => {
+    expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status)
+      .toBe('unmatched');
+  },
+);
+
+it('retains source identity and the public-name collision guard for 3C-308', () => {
+  const expected = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const query = '3C-308';
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...expected, lat: expected.lat + 1 }] }).status)
+    .toBe('unmatched');
+  const collision = { ...expected, id: 'synthetic-venue-collision', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({
+    schoolId: 'pu', query, locations: [expected], publicNameLocations: [expected, collision],
+  }).status).toBe('unmatched');
+});
