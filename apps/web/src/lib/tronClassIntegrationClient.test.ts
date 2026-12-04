@@ -131,6 +131,27 @@ describe('TronClass client response boundary', () => {
     })).toEqual(multiCourseSnapshot);
   });
 
+  it('sends the requested course and binding revision and accepts its scoped response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(multiCourseSnapshot));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' })
+      .sync(101, undefined, snapshot.revision)).resolves.toEqual(multiCourseSnapshot);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tronclass');
+    expect(JSON.parse(String(init.body))).toEqual({
+      action: 'sync', courseId: 101, revision: snapshot.revision,
+    });
+    expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
+  });
+
+  it('keeps a scoped partial failure explicit without requiring private coursework', () => {
+    const value = { ...multiCourseSnapshot, homework: [], announcements: [], materials: [],
+      errors: [{ courseId: 101, area: 'homework', message: '未完成' }], partial: true };
+    expect(parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }))
+      .toEqual(value);
+  });
+
   it.each([
     { homework: [{ ...snapshot.homework[0], courseId: 102 }] },
     { announcements: [{ ...snapshot.announcements[0], courseId: 102 }] },
