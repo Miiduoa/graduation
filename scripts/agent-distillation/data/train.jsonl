@@ -1,0 +1,352 @@
+{"id": "train-001", "family": "train-coursework-frame-01", "text": "列一下還沒交出去的作業。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-002", "family": "train-coursework-frame-01", "text": "哪些課堂作業目前是未繳狀態？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-003", "family": "train-coursework-frame-02", "text": "最近要交的報告有哪幾份？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-004", "family": "train-coursework-frame-02", "text": "請找出這週需要繳交的報告。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-005", "family": "train-coursework-frame-03", "text": "我有沒有漏掉老師規定的繳交項目？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-006", "family": "train-coursework-frame-03", "text": "老師要求上傳的檔案，我還漏了什麼？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-007", "family": "train-coursework-frame-04", "text": "把課程待辦按截止時間排出來。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-008", "family": "train-coursework-frame-04", "text": "哪一份作業最先到期？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-009", "family": "train-coursework-frame-05", "text": "下週的線上測驗什麼時候結束？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-010", "family": "train-coursework-frame-05", "text": "幫我確認小考的作答期限。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-011", "family": "train-coursework-frame-06", "text": "資料庫那堂課還有什麼功課？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-012", "family": "train-coursework-frame-06", "text": "資料結構的課務待辦給我看一下。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-013", "family": "train-coursework-frame-07", "text": "我目前還有幾個未完成的課堂任務？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-014", "family": "train-coursework-frame-07", "text": "幫我數一下尚待繳交的項目。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-015", "family": "train-coursework-frame-08", "text": "快到期但還沒上傳的東西有哪些？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-016", "family": "train-coursework-frame-08", "text": "有沒有已經過了繳交期限的作業？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-017", "family": "train-coursework-frame-09", "text": "教授交代的報告，有哪份是下星期截止？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-018", "family": "train-coursework-frame-09", "text": "請確認這門課每份報告的繳交日期。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-019", "family": "train-coursework-frame-10", "text": "最近課程有哪些需要作答的題目？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-020", "family": "train-coursework-frame-10", "text": "還有哪些課堂測驗沒有做完？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-021", "family": "train-coursework-frame-11", "text": "上傳給老師的成果裡，有什麼尚未送出？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-022", "family": "train-coursework-frame-11", "text": "看看我還沒交給老師的檔案。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-023", "family": "train-coursework-frame-12", "text": "這學期有哪些作業在等我完成？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-024", "family": "train-coursework-frame-12", "text": "把仍需處理的課業列給我。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-025", "family": "train-coursework-frame-13", "text": "期末專題的繳交日期是哪天？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-026", "family": "train-coursework-frame-13", "text": "查一下專題成果什麼時候要交。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-027", "family": "train-coursework-frame-14", "text": "我這週還有任何課堂成果沒有繳回去嗎？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-028", "family": "train-coursework-frame-14", "text": "把需要交回老師那裡的未完成項目列出來。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-029", "family": "train-coursework-frame-15", "text": "Show my unfinished assignments.", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-030", "family": "train-coursework-frame-15", "text": "Which course tasks are due soon?", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-031", "family": "train-coursework-frame-16", "text": "這週有沒有要完成的課堂問卷或小考？", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-032", "family": "train-coursework-frame-16", "text": "把待做的小考清單列出來。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-033", "family": "train-food_menu-frame-01", "text": "現在校園餐廳有哪些餐點？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-034", "family": "train-food_menu-frame-01", "text": "給我看學校餐廳的菜單。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-035", "family": "train-food_menu-frame-02", "text": "我肚子餓了，有什麼可以吃？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-036", "family": "train-food_menu-frame-02", "text": "餓到不行，附近能買到什麼食物？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-037", "family": "train-food_menu-frame-03", "text": "午餐想花八十元以內，哪些餐點適合？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-038", "family": "train-food_menu-frame-03", "text": "幫我找一百塊以內的校內餐點。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-039", "family": "train-food_menu-frame-04", "text": "今天哪幾家店有開放點餐？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-040", "family": "train-food_menu-frame-04", "text": "目前有哪些可選的餐飲門市？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-041", "family": "train-food_menu-frame-05", "text": "我想買飲料，校內店家賣哪些？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-042", "family": "train-food_menu-frame-05", "text": "學校裡有什麼飲品可以選？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-043", "family": "train-food_menu-frame-06", "text": "素食能選哪些品項？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-044", "family": "train-food_menu-frame-06", "text": "有沒有不含肉的餐點讓我挑？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-045", "family": "train-food_menu-frame-07", "text": "雞腿飯現在賣多少錢？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-046", "family": "train-food_menu-frame-07", "text": "查一下便當各品項的價格。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-047", "family": "train-food_menu-frame-08", "text": "幫我找附近賣早餐的地方。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-048", "family": "train-food_menu-frame-08", "text": "早上想買東西吃，有哪些店家？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-049", "family": "train-food_menu-frame-09", "text": "先看有哪些店，再決定吃什麼。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-050", "family": "train-food_menu-frame-09", "text": "我還沒選商家，給我看可購買的餐廳。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-051", "family": "train-food_menu-frame-10", "text": "想來一碗熱湯，哪家有賣？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-052", "family": "train-food_menu-frame-10", "text": "店家的湯品有哪些選擇？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-053", "family": "train-food_menu-frame-11", "text": "這家店有哪些主食和配菜？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-054", "family": "train-food_menu-frame-11", "text": "幫我讀一下這家餐廳可選的品項。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-055", "family": "train-food_menu-frame-12", "text": "有什麼能外帶的午餐？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-056", "family": "train-food_menu-frame-12", "text": "想帶餐點回宿舍，能買哪些？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-057", "family": "train-food_menu-frame-13", "text": "今天晚餐想換一家，校內還有哪些店？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-058", "family": "train-food_menu-frame-13", "text": "除了常吃的那家還有什麼餐飲選擇？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-059", "family": "train-food_menu-frame-14", "text": "我想點一份咖哩，先找能買的店。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-060", "family": "train-food_menu-frame-14", "text": "能幫我看哪家菜單上有麵食嗎？", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-061", "family": "train-food_menu-frame-15", "text": "What is on the campus lunch menu?", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-062", "family": "train-food_menu-frame-15", "text": "Show me nearby food stalls and their menus.", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-063", "family": "train-food_menu-frame-16", "text": "只查現在有賣什麼，不要幫我付款。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-064", "family": "train-food_menu-frame-16", "text": "先讓我看菜單和價錢，等我決定再說。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-065", "family": "train-food_orders-frame-01", "text": "我的餐點訂單現在是什麼狀態？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-066", "family": "train-food_orders-frame-01", "text": "查一下我那筆點餐的處理進度。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-067", "family": "train-food_orders-frame-02", "text": "剛剛訂的飯做好了嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-068", "family": "train-food_orders-frame-02", "text": "我點的餐可以拿了沒？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-069", "family": "train-food_orders-frame-03", "text": "我已付款的飲料還在製作中嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-070", "family": "train-food_orders-frame-03", "text": "剛付錢那杯店家開始做了沒？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-071", "family": "train-food_orders-frame-04", "text": "列出我最近的點餐紀錄。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-072", "family": "train-food_orders-frame-04", "text": "給我看以前下過的餐點訂單。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-073", "family": "train-food_orders-frame-05", "text": "那份已下單的便當被店家接單了嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-074", "family": "train-food_orders-frame-05", "text": "確認店家有沒有接受我的訂購。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-075", "family": "train-food_orders-frame-06", "text": "上次的訂單內容有哪些餐點？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-076", "family": "train-food_orders-frame-06", "text": "我之前那筆買了什麼品項？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-077", "family": "train-food_orders-frame-07", "text": "有哪幾筆訂單還沒領？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-078", "family": "train-food_orders-frame-07", "text": "今天還有沒取走的餐點嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-079", "family": "train-food_orders-frame-08", "text": "我取消的那餐目前退款了嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-080", "family": "train-food_orders-frame-08", "text": "已取消的餐點訂單狀態查一下。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-081", "family": "train-food_orders-frame-09", "text": "剛剛那筆訂單總共多少錢？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-082", "family": "train-food_orders-frame-09", "text": "把已付款的餐費明細顯示出來。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-083", "family": "train-food_orders-frame-10", "text": "哪個訂單編號是我今天中午買的？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-084", "family": "train-food_orders-frame-10", "text": "今天午餐那筆交易的單號是多少？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-085", "family": "train-food_orders-frame-11", "text": "能查我還在等候製作的訂單嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-086", "family": "train-food_orders-frame-11", "text": "排隊等店家做好的餐點有哪些？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-087", "family": "train-food_orders-frame-12", "text": "晚餐那份已經備妥可以取餐了嗎？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-088", "family": "train-food_orders-frame-12", "text": "查看我預訂的晚餐是否已準備好。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-089", "family": "train-food_orders-frame-13", "text": "店家說找不到我的單，請確認我有沒有下單成功。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-090", "family": "train-food_orders-frame-13", "text": "幫我核對剛剛訂餐的紀錄是否存在。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-091", "family": "train-food_orders-frame-14", "text": "我最近一次買飯是在什麼店？", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-092", "family": "train-food_orders-frame-14", "text": "上次點餐的商家和時間給我看一下。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-093", "family": "train-food_orders-frame-15", "text": "Is my food order ready?", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-094", "family": "train-food_orders-frame-15", "text": "Show the status of my latest paid meal order.", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-095", "family": "train-food_orders-frame-16", "text": "只看我已經買過的，不用再推薦餐廳。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-096", "family": "train-food_orders-frame-16", "text": "我問的是現有訂單，幫我查明細。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-097", "family": "train-timetable-frame-01", "text": "我今天有哪些課要上？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-098", "family": "train-timetable-frame-01", "text": "把今天的上課時間列出來。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-099", "family": "train-timetable-frame-02", "text": "下一節是什麼課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-100", "family": "train-timetable-frame-02", "text": "接下來輪到哪一堂？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-101", "family": "train-timetable-frame-03", "text": "明天第一堂幾點開始？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-102", "family": "train-timetable-frame-03", "text": "我明早要幾點到教室？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-103", "family": "train-timetable-frame-04", "text": "這堂課的教室是哪一間？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-104", "family": "train-timetable-frame-04", "text": "資料庫課排在哪個教室上？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-105", "family": "train-timetable-frame-05", "text": "週三的課表給我看一下。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-106", "family": "train-timetable-frame-05", "text": "請顯示星期三排定的課程。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-107", "family": "train-timetable-frame-06", "text": "我這星期哪天有早八？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-108", "family": "train-timetable-frame-06", "text": "本週最早的課是幾點？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-109", "family": "train-timetable-frame-07", "text": "下午有沒有排課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-110", "family": "train-timetable-frame-07", "text": "今天午後還要上什麼課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-111", "family": "train-timetable-frame-08", "text": "我這學期星期五修了哪些科目？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-112", "family": "train-timetable-frame-08", "text": "週五需要去上的課有幾門？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-113", "family": "train-timetable-frame-09", "text": "最後一堂什麼時候下課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-114", "family": "train-timetable-frame-09", "text": "我今天的上課安排到幾點結束？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-115", "family": "train-timetable-frame-10", "text": "資料結構每週幾有課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-116", "family": "train-timetable-frame-10", "text": "英文課固定在哪幾天上？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-117", "family": "train-timetable-frame-11", "text": "今天會在哪幾間教室上課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-118", "family": "train-timetable-frame-11", "text": "列出我今天每堂課的教室。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-119", "family": "train-timetable-frame-12", "text": "上午連著上哪些科目？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-120", "family": "train-timetable-frame-12", "text": "我早上的課程順序是什麼？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-121", "family": "train-timetable-frame-13", "text": "我週二是否一整天都有課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-122", "family": "train-timetable-frame-13", "text": "星期二的上課節次有哪些？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-123", "family": "train-timetable-frame-14", "text": "課表裡週四第二節寫什麼？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-124", "family": "train-timetable-frame-14", "text": "週四上午第二堂是哪門課？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-125", "family": "train-timetable-frame-15", "text": "What is my next class?", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-126", "family": "train-timetable-frame-15", "text": "Show my class timetable for tomorrow.", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-127", "family": "train-timetable-frame-16", "text": "明天需要帶哪幾門課的課本？", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-128", "family": "train-timetable-frame-16", "text": "幫我確認要準備哪些課程的書。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-129", "family": "train-calendar-frame-01", "text": "今天我有哪些私人行程？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-130", "family": "train-calendar-frame-01", "text": "查一下我個人行事曆今天的安排。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-131", "family": "train-calendar-frame-02", "text": "我明天有什麼預約？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-132", "family": "train-calendar-frame-02", "text": "給我看明日已存下來的約定。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-133", "family": "train-calendar-frame-03", "text": "之前加的讀書會約在幾點？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-134", "family": "train-calendar-frame-03", "text": "行事曆裡的讀書會開始時間是多少？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-135", "family": "train-calendar-frame-04", "text": "本週安排了哪些會議？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-136", "family": "train-calendar-frame-04", "text": "我這週的會議行程列一下。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-137", "family": "train-calendar-frame-05", "text": "週末有沒有跟朋友約好事情？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-138", "family": "train-calendar-frame-05", "text": "我的週六和週日已經排了什麼活動？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-139", "family": "train-calendar-frame-06", "text": "個人日曆裡下週有哪些事？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-140", "family": "train-calendar-frame-06", "text": "列出下週儲存的個人事件。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-141", "family": "train-calendar-frame-07", "text": "看診的預約是幾月幾號？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-142", "family": "train-calendar-frame-07", "text": "我先前記下的回診時間找得到嗎？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-143", "family": "train-calendar-frame-08", "text": "面試行程存在哪一天？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-144", "family": "train-calendar-frame-08", "text": "找一下行事曆上已建立的面試。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-145", "family": "train-calendar-frame-09", "text": "今天晚上原本計畫做什麼？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-146", "family": "train-calendar-frame-09", "text": "晚上的既有行程幫我查出來。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-147", "family": "train-calendar-frame-10", "text": "我有存去車站接人的提醒嗎？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-148", "family": "train-calendar-frame-10", "text": "翻一下個人事件裡那筆接人安排。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-149", "family": "train-calendar-frame-11", "text": "最近已排定的聚餐有哪些？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-150", "family": "train-calendar-frame-11", "text": "我跟同學約的聚會記在何時？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-151", "family": "train-calendar-frame-12", "text": "這個月的私人日程總覽給我看。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-152", "family": "train-calendar-frame-12", "text": "目前日曆上有哪些已建立的活動？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-153", "family": "train-calendar-frame-13", "text": "下班後我原來還有什麼約？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-154", "family": "train-calendar-frame-13", "text": "傍晚以後個人排程記了什麼？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-155", "family": "train-calendar-frame-14", "text": "我記下的實習說明會是哪天？", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-156", "family": "train-calendar-frame-14", "text": "之前存的講座行程幫我找出來。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-157", "family": "train-calendar-frame-15", "text": "Show my personal calendar events.", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-158", "family": "train-calendar-frame-15", "text": "What appointments have I already scheduled?", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-159", "family": "train-calendar-frame-16", "text": "只看自己的安排，不要把課表算進來。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-160", "family": "train-calendar-frame-16", "text": "我問的是私人約會，不是上課時間。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-161", "family": "train-availability-frame-01", "text": "幫我找今天的空堂。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-162", "family": "train-availability-frame-01", "text": "今天哪一段有空可以利用？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-163", "family": "train-availability-frame-02", "text": "明天下午有連續一小時沒事嗎？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-164", "family": "train-availability-frame-02", "text": "找一下下午可以空出一個小時的時段。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-165", "family": "train-availability-frame-03", "text": "我想讀書，能找一段不會撞課的時間嗎？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-166", "family": "train-availability-frame-03", "text": "有什麼時候可以安靜準備考試？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-167", "family": "train-availability-frame-04", "text": "能塞得下兩小時讀書的空檔有哪些？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-168", "family": "train-availability-frame-04", "text": "請找一段連續一百二十分鐘的空白。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-169", "family": "train-availability-frame-05", "text": "我哪時候能跟組員討論？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-170", "family": "train-availability-frame-05", "text": "約討論前先查我何時有空。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-171", "family": "train-availability-frame-06", "text": "扣掉上課和既有行程，今天剩下哪些時段？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-172", "family": "train-availability-frame-06", "text": "避開課表和日曆安排後，還有哪些空閒？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-173", "family": "train-availability-frame-07", "text": "想準備報告，幫我看看什麼時候能做。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-174", "family": "train-availability-frame-07", "text": "哪段時間適合專心寫報告而不撞期？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-175", "family": "train-availability-frame-08", "text": "我中午有四十分鐘的空檔嗎？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-176", "family": "train-availability-frame-08", "text": "午餐前後有沒有一小段可以利用的時間？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-177", "family": "train-availability-frame-09", "text": "這週能找個晚上練簡報嗎？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-178", "family": "train-availability-frame-09", "text": "幫我找可以排練簡報的閒置時段。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-179", "family": "train-availability-frame-10", "text": "週五的兩堂課之間空多久？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-180", "family": "train-availability-frame-10", "text": "上課空白時段有沒有超過半小時？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-181", "family": "train-availability-frame-11", "text": "想安排健身，先找沒排事情的時間。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-182", "family": "train-availability-frame-11", "text": "我哪個時段能去運動而不影響原本安排？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-183", "family": "train-availability-frame-12", "text": "有哪些空檔可以完成課前準備？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-184", "family": "train-availability-frame-12", "text": "幫我找能複習的時間段。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-185", "family": "train-availability-frame-13", "text": "今天何時可以休息一下，不能撞到課？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-186", "family": "train-availability-frame-13", "text": "看一下沒有預約也不用上課的時候。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-187", "family": "train-availability-frame-14", "text": "先找空白再決定，不要立刻新增行程。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-188", "family": "train-availability-frame-14", "text": "只需要查可用時間，不要寫入日曆。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-189", "family": "train-availability-frame-15", "text": "Find a free hour in my schedule.", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-190", "family": "train-availability-frame-15", "text": "When am I available for a study session?", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-191", "family": "train-availability-frame-16", "text": "有沒有兩件事中間不被打斷的空檔？", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-192", "family": "train-availability-frame-16", "text": "查一下沒有衝突的連續時段。", "labels": ["availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-193", "family": "train-campus_map-frame-01", "text": "資訊大樓在哪裡？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-194", "family": "train-campus_map-frame-01", "text": "幫我找校內資訊館的位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-195", "family": "train-campus_map-frame-02", "text": "怎麼走到圖書館？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-196", "family": "train-campus_map-frame-02", "text": "從這裡要往哪裡走才能到圖書館？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-197", "family": "train-campus_map-frame-03", "text": "學生餐廳位在校園哪一區？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-198", "family": "train-campus_map-frame-03", "text": "在地圖上找學餐的位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-199", "family": "train-campus_map-frame-04", "text": "體育館靠近哪棟樓？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-200", "family": "train-campus_map-frame-04", "text": "定位一下體育館所在的位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-201", "family": "train-campus_map-frame-05", "text": "教務處那棟大樓怎麼去？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-202", "family": "train-campus_map-frame-05", "text": "我想找到教務處的建築位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-203", "family": "train-campus_map-frame-06", "text": "從校門到人文大樓怎麼走？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-204", "family": "train-campus_map-frame-06", "text": "告訴我校門走去人文館的路線。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-205", "family": "train-campus_map-frame-07", "text": "校內地圖上宿舍在哪？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-206", "family": "train-campus_map-frame-07", "text": "宿舍區在校園的哪一邊？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-207", "family": "train-campus_map-frame-08", "text": "把行政大樓的位置找出來。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-208", "family": "train-campus_map-frame-08", "text": "行政中心是在校園哪個地方？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-209", "family": "train-campus_map-frame-09", "text": "活動中心離正門遠嗎？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-210", "family": "train-campus_map-frame-09", "text": "我想看學生活動中心在地圖哪裡。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-211", "family": "train-campus_map-frame-10", "text": "我迷路了，商管大樓在哪個方向？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-212", "family": "train-campus_map-frame-10", "text": "要去管理學院，應該往哪邊走？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-213", "family": "train-campus_map-frame-11", "text": "校醫所在的建築在哪？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-214", "family": "train-campus_map-frame-11", "text": "請幫我定位健康中心。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-215", "family": "train-campus_map-frame-12", "text": "圖書館到操場的步行方向是什麼？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-216", "family": "train-campus_map-frame-12", "text": "從圖書館出來怎麼走去操場？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-217", "family": "train-campus_map-frame-13", "text": "學校裡的停車場在哪一側？", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-218", "family": "train-campus_map-frame-13", "text": "找一下校園停車場的位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-219", "family": "train-campus_map-frame-14", "text": "找到那棟理工大樓，我要過去。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-220", "family": "train-campus_map-frame-14", "text": "請在校園圖上標出理學院。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-221", "family": "train-campus_map-frame-15", "text": "Where is the campus library?", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-222", "family": "train-campus_map-frame-15", "text": "Find the student center on the campus map.", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-223", "family": "train-campus_map-frame-16", "text": "下一堂在主顧樓，先幫我找這棟位置。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-224", "family": "train-campus_map-frame-16", "text": "已經知道教室大樓名稱，現在想知道怎麼走。", "labels": ["campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-225", "family": "train-transit-frame-01", "text": "校門口公車還有幾分鐘到？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-226", "family": "train-transit-frame-01", "text": "幫我查公車預估到站時間。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-227", "family": "train-transit-frame-02", "text": "學校附近有哪些公車站？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-228", "family": "train-transit-frame-02", "text": "離校園最近的站牌是哪裡？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-229", "family": "train-transit-frame-03", "text": "下一班公車什麼時候來？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-230", "family": "train-transit-frame-03", "text": "這個站的下一班還要等多久？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-231", "family": "train-transit-frame-04", "text": "我想搭公車去台中車站，先看校門站的路線。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-232", "family": "train-transit-frame-04", "text": "查學校附近能搭的公車路線。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-233", "family": "train-transit-frame-05", "text": "校門前有哪些路線會經過？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-234", "family": "train-transit-frame-05", "text": "哪幾班公車會停學校這站？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-235", "family": "train-transit-frame-06", "text": "客運還要多久才能上車？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-236", "family": "train-transit-frame-06", "text": "查一下這班客運到站預測。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-237", "family": "train-transit-frame-07", "text": "公車動態現在怎麼樣？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-238", "family": "train-transit-frame-07", "text": "顯示目前各路線的到站資訊。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-239", "family": "train-transit-frame-08", "text": "我在靜宜大學站等車，能查下一班嗎？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-240", "family": "train-transit-frame-08", "text": "學校站牌的即時到站資料給我看。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-241", "family": "train-transit-frame-09", "text": "往市區的巴士快到了嗎？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-242", "family": "train-transit-frame-09", "text": "幫我確認往車站方向的公車還要多久。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-243", "family": "train-transit-frame-10", "text": "剛錯過一班，後面那班何時抵達？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-244", "family": "train-transit-frame-10", "text": "下一輛經過校門的公車要等幾分鐘？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-245", "family": "train-transit-frame-11", "text": "校內通勤巴士資訊在哪裡？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-246", "family": "train-transit-frame-11", "text": "校園交通的公車站點列表給我看。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-247", "family": "train-transit-frame-12", "text": "我想知道附近可搭車的站名。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-248", "family": "train-transit-frame-12", "text": "把學校周圍站牌列出來。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-249", "family": "train-transit-frame-13", "text": "這班公車目前是未發車還是快進站？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-250", "family": "train-transit-frame-13", "text": "查看公交路線的發車和到站狀態。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-251", "family": "train-transit-frame-14", "text": "查一下明天從學校出發的公車資訊。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-252", "family": "train-transit-frame-14", "text": "我要搭巴士離開校園，幫我找路線。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-253", "family": "train-transit-frame-15", "text": "When does the next bus arrive?", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-254", "family": "train-transit-frame-15", "text": "Show nearby bus stops around campus.", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-255", "family": "train-transit-frame-16", "text": "校門那邊的站牌現在有車接近嗎？", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-256", "family": "train-transit-frame-16", "text": "我只需要公車即時資訊，不要開車導航。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-257", "family": "train-mixed-frame-01", "text": "先查明天到期的作業，再找有空的時間做。", "labels": ["coursework", "availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-258", "family": "train-mixed-frame-01", "text": "把待交項目看完，幫我找能處理它們的空檔。", "labels": ["coursework", "availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-259", "family": "train-mixed-frame-02", "text": "下一堂課的教室在哪？再幫我找那棟樓。", "labels": ["timetable", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-260", "family": "train-mixed-frame-02", "text": "查完下節課上哪間，再看看教室大樓的位置。", "labels": ["timetable", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-261", "family": "train-mixed-frame-03", "text": "明天的課和自己的行程都列給我。", "labels": ["timetable", "calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-262", "family": "train-mixed-frame-03", "text": "一起核對今天上課安排與個人日曆事件。", "labels": ["timetable", "calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-263", "family": "train-mixed-frame-04", "text": "先查我那餐的進度，再看看這家還賣哪些飲料。", "labels": ["food_menu", "food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-264", "family": "train-mixed-frame-04", "text": "已下訂單查一下，同時開菜單讓我挑加購。", "labels": ["food_menu", "food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-265", "family": "train-mixed-frame-05", "text": "查我最後一堂幾點結束，再看公車到站資訊。", "labels": ["timetable", "transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-266", "family": "train-mixed-frame-05", "text": "我的課到幾點？順便看校門站有哪些車可搭。", "labels": ["timetable", "transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-267", "family": "train-mixed-frame-06", "text": "校門的位置和附近公車站都幫我找一下。", "labels": ["campus_map", "transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-268", "family": "train-mixed-frame-06", "text": "先找側門在哪，再查那邊站牌的公車。", "labels": ["campus_map", "transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-269", "family": "train-mixed-frame-07", "text": "看完週末已排的約，再找一小時能運動。", "labels": ["calendar", "availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-270", "family": "train-mixed-frame-07", "text": "我星期六有什麼行程，還有哪些時間空著？", "labels": ["calendar", "availability"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-271", "family": "train-mixed-frame-08", "text": "今天要上什麼課，還有哪些東西要交？", "labels": ["coursework", "timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-272", "family": "train-mixed-frame-08", "text": "把課表和待完成的課堂任務一起整理。", "labels": ["coursework", "timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-273", "family": "train-mixed-frame-09", "text": "我已訂的餐幾點能拿？查一下晚上的既有行程。", "labels": ["food_orders", "calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-274", "family": "train-mixed-frame-09", "text": "先查取餐進度，也讓我看稍後日曆的安排。", "labels": ["food_orders", "calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-275", "family": "train-mixed-frame-10", "text": "校園有哪家能買晚餐，也幫我定位學生餐廳。", "labels": ["food_menu", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-276", "family": "train-mixed-frame-10", "text": "給我看學餐菜單，再找餐廳那棟樓在哪。", "labels": ["food_menu", "campus_map"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-277", "family": "train-mixed-frame-11", "text": "不要幫我找空檔，先確認最近哪份作業最急。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-278", "family": "train-mixed-frame-11", "text": "不用安排讀書計畫，只列出還沒繳交的課堂任務。", "labels": ["coursework"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-279", "family": "train-mixed-frame-12", "text": "不要翻訂單紀錄，我只想看新的餐點選擇。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-280", "family": "train-mixed-frame-12", "text": "先不管以前買什麼，列出現在店家賣的品項。", "labels": ["food_menu"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-281", "family": "train-mixed-frame-13", "text": "別幫我新增餐點，只查已付款那筆的狀態。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-282", "family": "train-mixed-frame-13", "text": "不需要菜單，我要找先前已下訂單的內容。", "labels": ["food_orders"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-283", "family": "train-mixed-frame-14", "text": "課表不用看，顯示我已經存的私人行程即可。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-284", "family": "train-mixed-frame-14", "text": "不查上課安排，只查個人約會。", "labels": ["calendar"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-285", "family": "train-mixed-frame-15", "text": "不用查我的私人約定，今天要上哪些課就好。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-286", "family": "train-mixed-frame-15", "text": "只要學校課表，不要把個人日曆事件混進來。", "labels": ["timetable"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-287", "family": "train-mixed-frame-16", "text": "不需要校內步行地圖，我問的是公車到站時間。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-288", "family": "train-mixed-frame-16", "text": "別幫我定位大樓，查校外站牌有哪班車。", "labels": ["transit"], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-289", "family": "train-negative-frame-01", "text": "你好，今天心情不錯。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-290", "family": "train-negative-frame-01", "text": "嗨，想跟你聊一下。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-291", "family": "train-negative-frame-02", "text": "謝謝你的幫忙。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-292", "family": "train-negative-frame-02", "text": "了解，我知道了。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-293", "family": "train-negative-frame-03", "text": "我剛吃完午餐，很好吃。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-294", "family": "train-negative-frame-03", "text": "今天的便當份量很多。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-295", "family": "train-negative-frame-04", "text": "昨天那堂課真有趣。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-296", "family": "train-negative-frame-04", "text": "上週的報告老師說寫得不錯。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-297", "family": "train-negative-frame-05", "text": "先不用查作業，我自己看就好。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-298", "family": "train-negative-frame-05", "text": "不要讀取我的課務資料。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-299", "family": "train-negative-frame-06", "text": "不用幫我看課表了。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-300", "family": "train-negative-frame-06", "text": "先別查下一堂課。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-301", "family": "train-negative-frame-07", "text": "今天不要搜尋餐廳。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-302", "family": "train-negative-frame-07", "text": "不需要推薦任何餐點。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-303", "family": "train-negative-frame-08", "text": "先別看訂單進度。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-304", "family": "train-negative-frame-08", "text": "我的點餐紀錄不用查了。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-305", "family": "train-negative-frame-09", "text": "不要讀取我的行事曆。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-306", "family": "train-negative-frame-09", "text": "私人行程先不要查詢。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-307", "family": "train-negative-frame-10", "text": "先不用找空堂。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-308", "family": "train-negative-frame-10", "text": "我現在不需要可用時間。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-309", "family": "train-negative-frame-11", "text": "不要幫我導航到圖書館。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-310", "family": "train-negative-frame-11", "text": "校園地圖先別查。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-311", "family": "train-negative-frame-12", "text": "公車資料不用看了。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-312", "family": "train-negative-frame-12", "text": "不用幫我查到站時間。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-313", "family": "train-negative-frame-13", "text": "把「下一班公車何時到」翻成英文。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-314", "family": "train-negative-frame-13", "text": "翻譯這句：我的訂單做好了嗎？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-315", "family": "train-negative-frame-14", "text": "請解釋什麼叫行事曆同步。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-316", "family": "train-negative-frame-14", "text": "行事曆軟體通常有哪些功能？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-317", "family": "train-negative-frame-15", "text": "介紹一下資料結構這門學科。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-318", "family": "train-negative-frame-15", "text": "什麼是關聯式資料庫？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-319", "family": "train-negative-frame-16", "text": "幫我修改這篇報告的文法。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-320", "family": "train-negative-frame-16", "text": "這段作業文字幫我潤飾。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-321", "family": "train-negative-frame-17", "text": "請幫這份餐廳菜單設計標題。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-322", "family": "train-negative-frame-17", "text": "點餐介面的按鈕要怎麼命名？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-323", "family": "train-negative-frame-18", "text": "我要研究公車演算法，不是查車。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-324", "family": "train-negative-frame-18", "text": "解釋地圖的最短路徑怎麼算。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-325", "family": "train-negative-frame-19", "text": "假設有人問作業何時到期，客服可以怎樣回答？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-326", "family": "train-negative-frame-19", "text": "這是情境演練，別真的查我的課程。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-327", "family": "train-negative-frame-20", "text": "「幫我看明天的課表」這句共有幾個字？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-328", "family": "train-negative-frame-20", "text": "替「今天的行程是什麼」加上英文標點。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-329", "family": "train-negative-frame-21", "text": "不要誤會，我不是要買午餐。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-330", "family": "train-negative-frame-21", "text": "我沒有要查任何店家。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-331", "family": "train-negative-frame-22", "text": "我說的空堂只是一個例子。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-332", "family": "train-negative-frame-22", "text": "剛剛提到的教室是小說場景。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-333", "family": "train-negative-frame-23", "text": "上一個指令取消，現在停下來。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-334", "family": "train-negative-frame-23", "text": "先停止，不要做任何查詢。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-335", "family": "train-negative-frame-24", "text": "我已經處理好作業了，向你回報一下。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-336", "family": "train-negative-frame-24", "text": "餐點剛剛拿到了，不用再找。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-337", "family": "train-negative-frame-25", "text": "幫我計算八十加二十等於多少。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-338", "family": "train-negative-frame-25", "text": "給我一個九九乘法的例子。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-339", "family": "train-negative-frame-26", "text": "將以下 JSON 格式縮排。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-340", "family": "train-negative-frame-26", "text": "解釋這段 Python 程式。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-341", "family": "train-negative-frame-27", "text": "我喜歡週末散步和看書。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-342", "family": "train-negative-frame-27", "text": "圖書館那張照片拍得很好看。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-343", "family": "train-negative-frame-28", "text": "Can you explain time management?", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-344", "family": "train-negative-frame-28", "text": "Please translate the word timetable.", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-345", "family": "train-negative-frame-29", "text": "先不要做事，等我補上細節。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-346", "family": "train-negative-frame-29", "text": "讓我想一下，暫時沒有需求。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-347", "family": "train-negative-frame-30", "text": "我想知道咖哩一般怎麼煮。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-348", "family": "train-negative-frame-30", "text": "雞腿飯裡面通常有什麼配菜？", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-349", "family": "train-negative-frame-31", "text": "幫我畫一個日曆圖示的設計草稿。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-350", "family": "train-negative-frame-31", "text": "我要的是餐點照片，不是菜單搜尋。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-351", "family": "train-negative-frame-32", "text": "學校作業很多讓我壓力好大，只想聊聊。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}
+{"id": "train-352", "family": "train-negative-frame-32", "text": "今天很累，不用替我排時間。", "labels": [], "provenance": "assistant-authored-synthetic", "split": "train"}

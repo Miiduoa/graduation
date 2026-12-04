@@ -69,7 +69,7 @@ export function TodayDeadlineReminder({ classes, todos, now, scopeKey, schoolId,
   const coursePath = source === 'school' ? '/course/' : '/classroom/course/';
   const eligible = todos.filter(todo =>
     todo.href?.startsWith(coursePath) && (source !== 'school' || todo.schoolId === schoolId) &&
-    !leavingTodoIds?.includes(todo.id),
+    !leavingTodoIds?.includes(todo.id) && workLabel(todo, coursePath) !== null,
   );
   const priority = pickTodayPriority(classes, eligible, now);
   if (priority?.kind !== 'deadline-during-class') return null;

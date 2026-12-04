@@ -173,7 +173,17 @@ async function defaultResponse(
   if (value.action === 'connect') return json(connection);
   if (value.action === 'disconnect') return json({ ...unconnected, revision: 'b'.repeat(32) });
   if (value.action === 'courses') return json(courseIndex(snapshot));
-  if (value.action === 'sync') return json(snapshot);
+  if (value.action === 'sync') {
+    // The server retains the full course index but scopes private coursework.
+    const courseId = value.courseId;
+    if (courseId === undefined) return json(snapshot);
+    return json({
+      ...snapshot,
+      homework: snapshot.homework.filter((row) => row.courseId === courseId),
+      announcements: snapshot.announcements.filter((row) => row.courseId === courseId),
+      materials: snapshot.materials.filter((row) => row.courseId === courseId),
+    });
+  }
   if (value.action === 'prepare') return json(prepareValue);
   if (value.action === 'cancel-preparation') return json({ status: 'cancelled',
     operationId: value.operationId, courseId: value.courseId, homeworkId: value.homeworkId });
@@ -2137,6 +2147,8 @@ describe('TronClass coursework continuity', () => {
     if (action === 'choose another course') {
       fireEvent.change(course, { target: { value: '13' } });
       await screen.findByText('目前沒有符合條件的資料。');
+      expect(calls('sync').some(([, init]) => body(init).courseId === 13)).toBe(true);
+      expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
     } else {
       fireEvent.click(screen.getByRole('button', { name: '返回課程清單' }));
     }
