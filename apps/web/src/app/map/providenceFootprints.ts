@@ -474,7 +474,7 @@ function hasConsistentAuditedNodePositions(elements: unknown[]): boolean {
  * cyclic start and winding. Preserve independent outlines; keep the ambiguous
  * POIs as markers without claiming two verified building volumes.
  */
-function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
+export function withoutDuplicateOutlines(buildings: ProvidenceFootprint[]): ProvidenceFootprint[] {
   const keys = buildings.map(({ outline: original }) => {
     // A mapper may subdivide an edge with extra nodes without
     // changing the occupied area. Remove only provably collinear intermediate
