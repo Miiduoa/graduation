@@ -11,6 +11,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import time
@@ -199,7 +200,25 @@ def _write_new(path: Path, value: object) -> None:
         stream.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
-def generate_phase(model, tokenizer, rows: list[dict], *, max_new_tokens: int) -> list[dict]:
+def collect_results(results, journal_path: Path | None = None) -> list[dict]:
+    """Durably retain each finished case before requesting another generation.
+
+    A journal is partial evidence, not a completed phase or acceptance report.
+    Exclusive creation preserves earlier attempts, including interrupted ones.
+    """
+    if journal_path is None:
+        return list(results)
+    collected = []
+    with journal_path.open("x", encoding="utf-8") as stream:
+        for result in results:
+            stream.write(json.dumps(result, ensure_ascii=False, allow_nan=False) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            collected.append(result)
+    return collected
+
+
+def _generate_decisions(model, tokenizer, rows: list[dict], *, max_new_tokens: int):
     import torch
     from transformers import GenerationConfig
 
@@ -210,7 +229,6 @@ def generate_phase(model, tokenizer, rows: list[dict], *, max_new_tokens: int) -
     config.pad_token_id = tokenizer.pad_token_id or tokenizer.eos_token_id
     config.eos_token_id = tokenizer.eos_token_id
     model.eval()
-    results = []
     for index, row in enumerate(rows):
         prompt = tokenizer.apply_chat_template(
             row["messages"], tools=row["tools"], tokenize=False,
@@ -230,11 +248,18 @@ def generate_phase(model, tokenizer, rows: list[dict], *, max_new_tokens: int) -
         decoded = tokenizer.decode(new, skip_special_tokens=True)
         result = score_decision(row, decoded, truncated=truncated)
         result.update(inputTokens=count, outputTokens=len(tokens), seconds=time.monotonic() - started)
-        results.append(result)
+        yield result
         print(json.dumps({"event": "evaluation-progress", "case": index + 1,
                           "total": len(rows), "id": row["id"],
                           "seconds": round(result["seconds"], 3)}, ensure_ascii=False), flush=True)
-    return results
+
+
+def generate_phase(model, tokenizer, rows: list[dict], *, max_new_tokens: int,
+                   journal_path: Path | None = None) -> list[dict]:
+    return collect_results(
+        _generate_decisions(model, tokenizer, rows, max_new_tokens=max_new_tokens),
+        journal_path,
+    )
 
 
 def main() -> None:
@@ -295,15 +320,18 @@ def main() -> None:
         "sourceSha256": file_digest(Path(__file__)), "threads": args.threads,
         "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__},
         "modelParameters": sum(parameter.numel() for parameter in model.parameters()),
+        "partialResultJournals": {"baseline": "baseline.partial.jsonl", "candidate": "candidate.partial.jsonl"},
         "productionActivated": False,
     }
     _write_new(args.output_dir / "evaluation_input_manifest.json", identity)
     print(json.dumps({"event": "evaluation-phase", "phase": "base"}), flush=True)
-    before = generate_phase(model, tokenizer, rows, max_new_tokens=proof["protocol"]["maxNewTokens"])
+    before = generate_phase(model, tokenizer, rows, max_new_tokens=proof["protocol"]["maxNewTokens"],
+                            journal_path=args.output_dir / "baseline.partial.jsonl")
     _write_new(args.output_dir / "baseline.json", {"summary": summarize(before), "cases": before})
     model = PeftModel.from_pretrained(model, adapter_dir, is_trainable=False, local_files_only=True)
     print(json.dumps({"event": "evaluation-phase", "phase": "candidate"}), flush=True)
-    after = generate_phase(model, tokenizer, rows, max_new_tokens=proof["protocol"]["maxNewTokens"])
+    after = generate_phase(model, tokenizer, rows, max_new_tokens=proof["protocol"]["maxNewTokens"],
+                           journal_path=args.output_dir / "candidate.partial.jsonl")
     _write_new(args.output_dir / "candidate.json", {"summary": summarize(after), "cases": after})
     if (model_before != snapshot_files(args.model, _MODEL_FILES)
             or adapter_before != snapshot_files(adapter_dir, set(adapter_before))):
@@ -320,6 +348,8 @@ def main() -> None:
         "inputsUnchanged": True, "baseCheckpointUnchanged": True,
         "baselineReportSha256": file_digest(args.output_dir / "baseline.json"),
         "candidateReportSha256": file_digest(args.output_dir / "candidate.json"),
+        "baselineJournalSha256": file_digest(args.output_dir / "baseline.partial.jsonl"),
+        "candidateJournalSha256": file_digest(args.output_dir / "candidate.partial.jsonl"),
         "validationOnlyCheckpointSelection": True,
     }
     _write_new(args.output_dir / "report.json", report)

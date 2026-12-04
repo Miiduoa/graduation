@@ -12,6 +12,8 @@ import { build, version as esbuildVersion } from 'esbuild';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
+const sourceDigest = value => `sha256:${sha256(value)}`;
+const recordedSourceInputs = inputs => Object.entries(inputs).map(([filePath, digest]) => ({ path: filePath, digest }));
 const canonical = value => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object')
@@ -46,7 +48,7 @@ try {
         if (relative.startsWith('../') || relative.includes('/node_modules/') || relative.startsWith('node_modules/'))
           throw new Error('Validator must use only repository source inputs');
         const bytes = await readFile(args.path);
-        sourceInputs[relative] = sha256(bytes);
+        sourceInputs[relative] = sourceDigest(bytes);
         const extension = path.extname(args.path).slice(1);
         return { contents: bytes, loader: extension === 'mjs' ? 'js' : extension };
       });
@@ -59,7 +61,7 @@ try {
   const nativeNames = new Set(nativeSchemas.map(tool => tool.function.name));
   if (canonical(nativeSchemas) !== canonical(schemas([...nativeNames])))
     throw new Error('Native history catalog differs from actual Web schemas');
-  sourceInputs[nativePath] = sha256(nativeBytes);
+  sourceInputs[nativePath] = sourceDigest(nativeBytes);
 
   function validateRow(row, isHeldout) {
     if (row.provenance !== 'assistant-authored-synthetic') throw new Error('Untrusted data provenance');
@@ -129,12 +131,12 @@ try {
     }
   }
   for (const [relative, fingerprint] of Object.entries(sourceInputs))
-    if (sha256(await readFile(path.join(root, relative))) !== fingerprint)
+    if (sourceDigest(await readFile(path.join(root, relative))) !== fingerprint)
       throw new Error('Web validator source changed during the audit');
   const report = {
     format: 'nuni-native-web-contract-audit-v1', scope: 'actual Web schema and argument validation only',
     trajectories, heldoutCases, historyToolCalls: calls, expectedToolCalls: expectedCalls,
-    declaredSchemas, toolCallCounts: names, inputs, sourceInputs,
+    declaredSchemas, toolCallCounts: names, inputs, sourceInputs: recordedSourceInputs(sourceInputs),
     evaluatorSha256: sha256(await readFile(fileURLToPath(import.meta.url))),
     esbuildVersion, nodeVersion: process.version,
     liveToolsExecuted: false, resourceAuthorizationVerified: false, semanticResultsVerified: false,
