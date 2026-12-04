@@ -85,13 +85,33 @@ async function main() {
     const other = await request({ action: 'status' }, secondToken);
     assert.equal(other.status, 200);
     assert.equal(other.value.revision, null);
+    // A binding revision is a CAS token, not authority over another owner.
+    // Exercise the real route with both emulator tokens; neither rejected
+    // request may create or replace a binding document.
+    assert.match(disconnected.value.revision, /^[a-f0-9]{32}$/);
+    assert.equal((await request({ action: 'disconnect',
+      expectedRevision: disconnected.value.revision }, secondToken)).status, 409);
+    assert.equal((await request({ action: 'disconnect',
+      expectedRevision: initial.value.revision }, firstToken)).status, 409);
+    const firstAfterConflicts = await request({ action: 'status' }, firstToken);
+    assert.equal(firstAfterConflicts.status, 200);
+    assert.equal(firstAfterConflicts.value.connected, false);
+    assert.equal(firstAfterConflicts.value.revision, disconnected.value.revision);
+    assert.deepEqual((await db.doc(`_tronClassBindings/${ownerHash}`).get()).data(), stored);
+    const secondAfterConflict = await request({ action: 'status' }, secondToken);
+    assert.equal(secondAfterConflict.status, 200);
+    assert.equal(secondAfterConflict.value.revision, null);
+    const secondOwnerHash = createHash('sha256').update('firebase:test-student-b').digest('hex');
+    assert.equal((await db.doc(`_tronClassBindings/${secondOwnerHash}`).get()).exists, false);
     await auth.updateUser('test-student-b', { disabled: true });
     secondDisabled = true;
     assert.equal((await request({ action: 'status' }, secondToken)).status, 401);
     const report = { checkedAt: new Date().toISOString(), projectId, fullNext: true,
       realAuthEmulator: true, realFirestoreEmulator: true, wrongPasswordRejected: true,
       invalidTokenRejected: true, disabledAccountRejected: true, bindingStatePersisted: true,
-      accountIsolationVerified: true, productionWorkersDisabled: true,
+      accountIsolationVerified: true, crossOwnerRevisionRejected: true,
+      staleDisconnectRejected: true, rejectedDisconnectsDidNotMutateBindings: true,
+      productionWorkersDisabled: true,
       productionStoresAbsent: true, schoolLoginPerformed: false, schoolWritesPerformed: false };
     if (process.env.TRONCLASS_RUNTIME_DIR) {
       writeRuntimeReport(Number(process.env.TRONCLASS_REPORT_DIR_FD), 'acceptance.json', report);
