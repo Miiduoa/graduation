@@ -355,6 +355,11 @@ function MapContent({
     if (routeDraft === null) return deepLinkRoute;
     return routeStart && routeEnd && distinctWalkingPlaces(routeStart, routeEnd) ? [routeStart, routeEnd] : null;
   }, [deepLinkRoute, routeDraft, routeStart, routeEnd]);
+  // A confirmed walking route can have a destination different from the
+  // selected marker. Keep its reference with the route unless the matched
+  // classroom card already presents the same destination.
+  const routeReferencePlace = placeState.source === 'ready' && routeLocations &&
+    classroomPlace?.id !== routeLocations[1].id ? routeLocations[1] : null;
   // Only a user-initiated classroom route edit moves focus. Loading a shared
   // route or refreshing the catalogue must not interrupt keyboard navigation.
   useEffect(() => {
@@ -699,6 +704,9 @@ function MapContent({
                 <strong>「{pendingRoutePlaces.map((place) => place.name).join('」、「')}」只有單一資料來源，位置待再次確認。</strong>
               )}
             </p>
+            {routeReferencePlace && (
+              <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+            )}
           </div>
           <div className={styles.actions}>
             <a
@@ -1052,8 +1060,9 @@ function MapContent({
             {Boolean(selected.facilities?.length) && (
               <p>提供設施：{selected.facilities!.join('、')}</p>
             )}
-            {/* The matched classroom card already presents this exact building's reference. */}
-            {!(placeState.source === 'ready' && classroomPlace?.id === selected.id) && (
+            {/* Keep one reference per building when a classroom or route card already presents it. */}
+            {!(placeState.source === 'ready' &&
+              (classroomPlace?.id === selected.id || routeReferencePlace?.id === selected.id)) && (
               <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
             )}
             {walkFrom && (
