@@ -584,3 +584,21 @@ it('passes through a source answer that arrives before the timeout', async () =>
   await expect(withTimeout(Promise.resolve(['ok']), 1000)).resolves.toEqual(['ok']);
   await expect(withTimeout(Promise.reject(new Error('denied')), 1000)).rejects.toThrow('denied');
 });
+
+it.each([
+  ['same coordinates', { lat: 24.2275, lng: 120.5635 }, null],
+  ['same coordinate object', location, null],
+  ['nearby latitude', { lat: 24.2275001, lng: 120.5635 }, '24.2275001,120.5635'],
+  ['nearby longitude', { lat: 24.2275, lng: 120.5635001 }, '24.2275,120.5635001'],
+  ['missing origin', undefined, null],
+  ['invalid origin', { lat: 0, lng: 0 }, null],
+] as const)('keeps walking handoff safe for %s', (_label, start, expected) => {
+  const google = new URL(walkingDirectionsUrl(location, start));
+  const apple = new URL(appleWalkingDirectionsUrl(location, start));
+  expect(google.searchParams.get('origin')).toBe(expected);
+  expect(apple.searchParams.get('saddr')).toBe(expected);
+  expect(google.searchParams.get('destination')).toBe('24.2275,120.5635');
+  expect(apple.searchParams.get('daddr')).toBe('24.2275,120.5635');
+  expect(google.searchParams.get('travelmode')).toBe('walking');
+  expect(apple.searchParams.get('dirflg')).toBe('w');
+});
