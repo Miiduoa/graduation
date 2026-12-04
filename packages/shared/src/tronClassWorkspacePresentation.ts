@@ -1,0 +1,59 @@
+import type { TronClassCourseSummary } from './tronClassCourseIndex';
+
+export type TronClassHomeworkState = 'pending' | 'overdue' | 'unknown' | 'submitted';
+
+type HomeworkStatus = { submitted: boolean | null; deadline: string | null };
+type OrderedHomework = HomeworkStatus & { courseId: number; id: number };
+
+function deadlineTime(deadline: string | null): number {
+  const value = deadline ? Date.parse(deadline) : NaN;
+  return Number.isFinite(value) ? value : Infinity;
+}
+
+/** A passed deadline describes timing only; it does not determine late-submission permission. */
+export function tronClassHomeworkState(item: HomeworkStatus, now: number): TronClassHomeworkState {
+  if (item.submitted === true) return 'submitted';
+  if (item.submitted !== false) return 'unknown';
+  const deadline = deadlineTime(item.deadline);
+  return Number.isFinite(deadline) && deadline <= now ? 'overdue' : 'pending';
+}
+
+const homeworkPriority: Record<TronClassHomeworkState, number> = {
+  pending: 0,
+  unknown: 1,
+  overdue: 2,
+  submitted: 3,
+};
+
+/** Prioritise confirmed current work, then unconfirmed work, past deadlines and completed work. */
+export function compareTronClassHomework(left: OrderedHomework, right: OrderedHomework, now: number): number {
+  const priority = homeworkPriority[tronClassHomeworkState(left, now)] -
+    homeworkPriority[tronClassHomeworkState(right, now)];
+  if (priority) return priority;
+  const leftDeadline = deadlineTime(left.deadline);
+  const rightDeadline = deadlineTime(right.deadline);
+  if (leftDeadline !== rightDeadline) return leftDeadline < rightDeadline ? -1 : 1;
+  return left.courseId - right.courseId || left.id - right.id;
+}
+
+/** Preserve the source semester and code instead of inferring a current term from the course name. */
+export function tronClassCourseLabel(course: TronClassCourseSummary): string {
+  const details = [course.semester?.trim(), course.code.trim()].filter(Boolean);
+  return [course.name.trim(), ...(details.length ? details : [`課程 ${course.id}`])].join(' · ');
+}
+
+export function tronClassCourseMeta(course: TronClassCourseSummary): string {
+  const teachers = [...new Set(course.teachers.map((name) => name.trim()).filter(Boolean))];
+  return [course.semester?.trim(), course.code.trim(), teachers.join('、')].filter(Boolean).join(' · ');
+}
+
+/** An unrecognised source value must not acquire a made-up lifecycle state. */
+export function tronClassCourseStatusLabel(status: string): string | null {
+  switch (status) {
+    case 'ongoing': return '進行中';
+    case 'upcoming': return '即將開始';
+    case 'completed': return '已結束';
+    case 'archived': return '已封存';
+    default: return null;
+  }
+}

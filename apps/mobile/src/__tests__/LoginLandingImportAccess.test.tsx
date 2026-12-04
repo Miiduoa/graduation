@@ -9,6 +9,7 @@ import { loadSchoolLoginProviderKinds } from '../services/schoolLoginAvailabilit
 const mockNavigation = { navigate: jest.fn() };
 let mockAuth: ReturnType<typeof useNuniSession>;
 let mockProviderAvailable = false;
+let mockTronClassEnabled = false;
 let mockAvailabilityState: 'unknown' | 'loading' | 'error' | undefined;
 let mockSchool = { id: 'pu', name: '靜宜大學' };
 
@@ -25,6 +26,10 @@ jest.mock('../state/school', () => ({
 }));
 jest.mock('../ui/useThemeStyleSheet', () => ({
   useThemeStyleSheet: <T,>(create: () => T) => create(),
+}));
+jest.mock('../services/tronClassDataEnabled', () => ({
+  ...jest.requireActual('../services/tronClassDataEnabled'),
+  isTronClassDataFetchEnabled: () => mockTronClassEnabled,
 }));
 jest.mock('../services/schoolLoginAvailability', () => ({
   getSchoolLoginAvailabilityState: (schoolId: string) => schoolId !== 'pu'
@@ -49,6 +54,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPanelProps = undefined;
   mockProviderAvailable = false;
+  mockTronClassEnabled = false;
   mockAvailabilityState = undefined;
   mockSchool = { id: 'pu', name: '靜宜大學' };
   mockAuth = {
@@ -70,6 +76,27 @@ function landing() {
   return renderAsync(<LoginLandingScreen />);
 }
 
+// A missing entry must not accidentally pass an order assertion (indexOf returns -1).
+function expectGuestSchoolEntryOrder(view: Awaited<ReturnType<typeof landing>>, lmsEnabled: boolean) {
+  const tree = JSON.stringify(view.toJSON());
+  const position = (id: string) => {
+    expect(view.getAllByTestId(id)).toHaveLength(1);
+    const index = tree.indexOf(`"testID":"${id}"`);
+    expect(index).toBeGreaterThanOrEqual(0);
+    return index;
+  };
+  const school = position('school-login-start');
+  const account = position('login-start');
+  expect(account).toBeLessThan(position('school-import-start'));
+  if (lmsEnabled) {
+    expect(position('school-tronclass-connect')).toBeLessThan(account);
+    expect(school).toBeGreaterThan(account);
+  } else {
+    expect(view.queryByTestId('school-tronclass-connect')).toBeNull();
+    expect(school).toBeLessThan(account);
+  }
+}
+
 it('checks the newly selected school without keeping the previous school entry', async () => {
   mockProviderAvailable = true;
   const view = await landing();
@@ -82,7 +109,8 @@ it('checks the newly selected school without keeping the previous school entry',
   expect(view.getByTestId('school-import-start')).toBeTruthy();
 });
 
-it('offers a retry after a failed availability check without claiming the school is closed', async () => {
+it.each([false, true])('offers a retry after a failed availability check without claiming the school is closed (LMS enabled: %s)', async (lmsEnabled) => {
+  mockTronClassEnabled = lmsEnabled;
   mockAvailabilityState = 'error';
   const view = await landing();
   expect(view.queryByText('尚未開放學號直接登入；你仍可匯入自己從校務系統取得的資料。')).toBeNull();
@@ -96,10 +124,7 @@ it('offers a retry after a failed availability check without claiming the school
   expect(view.queryByTestId('school-login-check-retry')).toBeNull();
   expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
   expect(view.getAllByTestId('school-import-start')).toHaveLength(1);
-  const tree = JSON.stringify(view.toJSON());
-  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
-  expect(tree.indexOf('"testID":"login-start"')).toBeLessThan(tree.indexOf('"testID":"school-import-start"'));
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
+  expectGuestSchoolEntryOrder(view, lmsEnabled);
   expect(safeNavigate).not.toHaveBeenCalled();
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
@@ -133,14 +158,11 @@ it('offers guest shortcuts before account setup and keeps school imports after t
   expect(safeNavigate).not.toHaveBeenCalled();
 });
 
-it('prioritizes an offered school entry for a signed-out student without moving manual import ahead of Google', async () => {
+it.each([false, true])('prioritizes the available course entry without moving manual import ahead of Google (LMS enabled: %s)', async (lmsEnabled) => {
+  mockTronClassEnabled = lmsEnabled;
   mockProviderAvailable = true;
   const view = await landing();
-  const tree = JSON.stringify(view.toJSON());
-  expect(view.getAllByTestId('school-login-start')).toHaveLength(1);
-  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
-  expect(tree.indexOf('"testID":"login-start"')).toBeLessThan(tree.indexOf('"testID":"school-import-start"'));
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
+  expectGuestSchoolEntryOrder(view, lmsEnabled);
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));
@@ -370,12 +392,11 @@ it.each([
   }
 });
 
-it('offers the available school first and accurately labels the school sign-in', async () => {
+it('keeps the school credential action available without duplicating the primary LMS action', async () => {
+  mockTronClassEnabled = true;
   mockProviderAvailable = true;
   const view = await landing();
-  const tree = JSON.stringify(view.toJSON());
-  expect(tree.indexOf('在 nuni 連接靜宜玩課雲')).toBeLessThan(tree.indexOf('"testID":"login-start"'));
-  expect(tree.indexOf('"testID":"school-login-start"')).toBeGreaterThan(tree.indexOf('"testID":"login-start"'));
+  expectGuestSchoolEntryOrder(view, true);
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(view.queryByText('學號登入（尚未開放）')).toBeNull();
   await fireEventAsync.press(view.getByTestId('school-login-start'));

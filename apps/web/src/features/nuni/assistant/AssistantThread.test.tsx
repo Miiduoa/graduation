@@ -114,7 +114,7 @@ it('measures the composer dock height onto the thread shell', () => {
   }
   vi.stubGlobal('ResizeObserver', MockObserver);
   const { container } = render(<AssistantThread {...base} />);
-  const shell = container.querySelector('[aria-label="情境助理 v2"]') as HTMLElement;
+  const shell = container.querySelector('[aria-label="任務對話"]') as HTMLElement;
   expect(shell.style.getPropertyValue('--assistant-dock-height')).toBe('128px');
   vi.unstubAllGlobals();
 });

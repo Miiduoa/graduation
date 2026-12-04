@@ -18,6 +18,7 @@ import {
   type NuniPrincipal,
 } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
+import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
 
 type Session = NuniPrincipal & { context: string; assignmentFileSubmit?: boolean };
 type SessionState = {
@@ -164,9 +165,11 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const logoutActive = useRef(false);
   const currentContext = useRef<string | null>(null);
+  const verifiedIdentity = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     if (logoutActive.current) return;
     const run = ++generation.current;
+    if (pendingContext()) clearTronClassSnapshotContinuity();
     setState((previous) => ({
       session: pendingContext() ? null : previous.session,
       loading: true,
@@ -185,6 +188,10 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
       if (storedContext && context && storedContext !== context) announce(null);
       const pending =
         result.pendingLogout === true || (!!storedContext && storedContext === context);
+      if (pending || result.authenticated === false) {
+        if (pending || verifiedIdentity.current !== null) clearTronClassSnapshotContinuity();
+        verifiedIdentity.current = null;
+      }
       if (pending && result.authenticated === false && result.pendingLogout !== true) {
         announce(null);
         setState({ session: null, loading: false, error: '', pendingLogout: false });
@@ -201,9 +208,14 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
       } else {
         if (typeof result.context !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.context))
           throw new NuniError(502, 'INVALID_RESPONSE');
+        const principal = parseNuniPrincipal(result);
+        const nextIdentity = JSON.stringify([principal.platformAccountId, result.context]);
+        if (verifiedIdentity.current !== null && verifiedIdentity.current !== nextIdentity)
+          clearTronClassSnapshotContinuity();
+        verifiedIdentity.current = nextIdentity;
         setState({
           session: {
-            ...parseNuniPrincipal(result),
+            ...principal,
             context: result.context,
             assignmentFileSubmit: result.assignmentFileSubmit === true,
           },
@@ -212,14 +224,19 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
           pendingLogout: false,
         });
       }
-    } catch {
-      if (run === generation.current)
+    } catch (failure) {
+      if (run === generation.current) {
+        if (failure instanceof NuniError && (failure.status === 401 || failure.status === 403)) {
+          clearTronClassSnapshotContinuity();
+          verifiedIdentity.current = null;
+        }
         setState({
           session: null,
           loading: false,
           error: '無法確認登入狀態，請重新連線後再試。',
           pendingLogout: !!pendingContext(),
         });
+      }
     }
   }, [setState]);
   const logout = useCallback(async () => {
@@ -228,6 +245,8 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     if (!expectedContext) return;
     logoutActive.current = true;
     ++generation.current;
+    clearTronClassSnapshotContinuity();
+    verifiedIdentity.current = null;
     announce(expectedContext);
     setState({ session: null, loading: true, error: '', pendingLogout: true });
     try {
@@ -275,6 +294,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       ++generation.current;
+      clearTronClassSnapshotContinuity();
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', refresh);
       document.removeEventListener('visibilitychange', onVisibility);

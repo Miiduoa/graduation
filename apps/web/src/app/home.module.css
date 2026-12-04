@@ -1475,3 +1475,10 @@
     padding-top: 24px;
   }
 }
+
+@media (max-width: 360px) {
+  .todayPage .main {
+    padding-top: 10px;
+    padding-bottom: calc(12px + var(--mobile-nav-offset, 72px));
+  }
+}

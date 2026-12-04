@@ -15,6 +15,10 @@ from course_editing import check_course_editing
 from record_editing import check_record_editing
 from navigation import check_deadline_reminder, check_navigation_geometry, check_service_navigation, check_today_reading_width
 from search_continuity import check_search_continuity
+from workspace import (
+    assert_workspace_passed, block_pending_workspace_reports,
+    pending_workspace_reports, run_workspace_scenarios, write_workspace_reports,
+)
 
 OUTPUT = Path(__file__).resolve().parents[3] / 'artifacts' / 'interface-design'
 SCENARIOS = [
@@ -298,7 +302,7 @@ async def check_short_service_menu(page, report, capture):
         for width, height in ((390, 320), (640, 360)):
             await page.set_viewport_size({'width': width, 'height': height})
             await page.evaluate('window.scrollTo({top:0,behavior:"instant"})')
-            trigger = page.locator('summary[aria-label="所有服務"]')
+            trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
             await trigger.click()
             close = page.get_by_role('button', name='關閉所有服務')
             await expect(close).to_be_in_viewport(ratio=1)
@@ -550,7 +554,7 @@ async def scenario(browser, origin, config, report):
         account = page.locator('summary[aria-label="帳號"]')
         voice = page.get_by_role('button', name='開啟校園助理', exact=True)
         school = page.locator('summary[aria-label="切換校園：靜宜大學"]')
-        services = page.locator('summary[aria-label="所有服務"]')
+        services = page.locator('summary[aria-label="搜尋與所有服務"]')
         if config['role'] != 'guest':
             await account.click()
             await expect_one_popover()
@@ -838,6 +842,7 @@ async def main():
             'status': 'pending', 'browser': 'headed', 'focusEmulation': False, 'checks': [],
         },
     } for config in SCENARIOS]
+    workspace_reports = pending_workspace_reports()
 
     def fail_phase(report, headless, failure):
         if headless:
@@ -861,9 +866,13 @@ async def main():
                             await operation(browser, origin, config, report)
                         except Exception as failure:
                             fail_phase(report, headless, failure)
+                    if headless:
+                        await run_workspace_scenarios(browser, origin, workspace_reports)
                 except Exception as failure:
                     for report in reports:
                         fail_phase(report, headless, failure)
+                    if headless:
+                        block_pending_workspace_reports(workspace_reports, failure)
                 finally:
                     if browser:
                         try:
@@ -879,8 +888,13 @@ async def main():
                 report.setdefault('error', 'Both the complete headless interface suite and headed native notification activity must pass; see their phase statuses and errors')
         server.shutdown()
         (OUTPUT / 'checks.json').write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding='utf-8')
+        write_workspace_reports(workspace_reports)
     assert len(reports) == len(SCENARIOS) and all(row['status'] == 'passed' for row in reports), 'Interface browser checks failed; see checks.json and failure screenshots'
-    print(json.dumps({'scenarios': len(reports), 'checks': sum(len(row['checks']) for row in reports)}))
+    assert_workspace_passed(workspace_reports)
+    print(json.dumps({
+        'scenarios': len(reports), 'workspaceScenarios': len(workspace_reports),
+        'checks': sum(len(row['checks']) for row in [*reports, *workspace_reports]),
+    }))
 
 
 if __name__ == '__main__':

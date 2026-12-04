@@ -27,7 +27,13 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(state.search),
 }));
 vi.mock('./SchoolSelector', () => ({ SchoolSelector: () => null }));
-vi.mock('./CampusServiceMenu', () => ({ CampusServiceMenu: () => null }));
+vi.mock('./CampusServiceMenu', () => ({
+  CampusServiceMenu: () => (
+    <details>
+      <summary aria-label="搜尋與所有服務">搜尋與所有服務</summary>
+    </details>
+  ),
+}));
 vi.mock('./AuthGuard', () => ({
   useAuth: () => ({ user: null, loading: false, error: null, signOutUser: vi.fn() }),
 }));
@@ -623,9 +629,8 @@ function sharedAssistantWorkspace(): AssistantWorkspace {
 }
 
 it('gives each global job exactly one entrance in the shell', () => {
-  // 外框的每件事只有一個入口：服務搜尋是「所有服務」選單。
-  // 沒有共用工作區時，側欄「助理工作區」是通往完整 /ai-assistant 頁的唯一外框入口。
-  // 有共用工作區時，頁首「問 nuni」就是助理入口，側欄不再放同一條路。
+  // The header owns one service menu and one assistant trigger. The contextual
+  // assistant panel links to the full workspace only when no shared workspace exists.
   const pathsIn = (element: HTMLElement) =>
     within(element)
       .getAllByRole('link')
@@ -636,7 +641,8 @@ it('gives each global job exactly one entrance in the shell', () => {
   const all = pathsIn(banner);
 
   expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
-  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(1);
+  expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
+  expect(all).not.toContain('/ai-assistant');
   expect(all).not.toContain('/search');
 
   const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
@@ -645,12 +651,14 @@ it('gives each global job exactly one entrance in the shell', () => {
   expect(primary).not.toContain('/ai-assistant');
 
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(
-    within(tools)
-      .getAllByRole('link')
-      .map((link) => link.textContent),
-  ).toEqual(['助理工作區', '校園生活']);
-  expect(pathsIn(tools)).toEqual(['/ai-assistant', '/life']);
+  expect(pathsIn(tools)).toEqual(['/life', '/support']);
+  fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
+  const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
+  expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
+  const workspaceLink = panel.getByRole('link', { name: '助理工作區' });
+  expect(new URL(workspaceLink.getAttribute('href')!, window.location.origin).pathname).toBe(
+    '/ai-assistant',
+  );
 
   view.unmount();
   render(
@@ -659,9 +667,10 @@ it('gives each global job exactly one entrance in the shell', () => {
     </AssistantWorkspaceContext.Provider>,
   );
   expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
-  expect(
-    within(screen.getByRole('navigation', { name: '工作工具' }))
-      .getAllByRole('link')
-      .map((link) => link.textContent),
-  ).toEqual(['校園生活']);
+  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
+    '/life',
+    '/support',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
+  expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
 });

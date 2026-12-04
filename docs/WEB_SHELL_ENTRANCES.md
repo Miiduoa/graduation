@@ -9,11 +9,11 @@
 | ------------------------ | ------------------------------------------------------------ | ----------------------------------------------- |
 | 回到某個主要區域         | 側欄／底部分頁：今天、探索、課務、交流、我的                 | `packages/shared/src/primaryDestinations.ts`    |
 | 問助理（當下這頁）       | 頁首「問 nuni」                                              | `apps/web/src/components/AppHeader.tsx`         |
-| 完整助理工作區頁面       | 側欄「助理工作區」（僅在沒有共用工作區時；有工作區時頁首按鈕就是入口） | `apps/web/src/components/AppHeader.tsx`         |
-| 找服務（搜尋與分類瀏覽） | 頁首「所有服務」選單；選單內的「尋找校園服務」連到 `/search` | `apps/web/src/components/CampusServiceMenu.tsx` |
+| 完整助理工作區頁面       | 頁首「問 nuni」；沒有共用工作區時，從助理面板內的「助理工作區」進入完整頁面 | `apps/web/src/components/AppHeader.tsx`         |
+| 找服務（搜尋與分類瀏覽） | 頁首「搜尋與所有服務」選單；選單內的「尋找校園服務」連到 `/search` | `apps/web/src/components/CampusServiceMenu.tsx` |
 | 切換校園                 | 頁首校園選擇器                                               | `apps/web/src/components/SchoolSelector.tsx`    |
 | 帳號、登入、登出         | 頁首帳號選單或「登入」                                       | `apps/web/src/components/AppHeader.tsx`         |
-| 校園生活目錄             | 側欄底部「校園生活」（`/life` 目前沒有其他外框入口）         | `apps/web/src/components/AppHeader.tsx`         |
+| 校園生活目錄             | 桌面側欄「校園生活」（`/life` 目前沒有其他外框入口）         | `apps/web/src/components/AppHeader.tsx`         |
 
 規則：
 
@@ -35,6 +35,8 @@
   （`apps/web/src/lib/primaryNavigation.ts`），但是兩個不同的頁面。
 - 課務同時有 nuni 課程（「課程與作業」）與校方學習平臺（「校方課程」、
   「校方作業與教材」）兩套課程入口。
+
+桌面側欄也保留「支援與回饋」(`/support`)；這是錯誤復原入口，不是第二個服務搜尋入口。
 
 ## 首頁資料來源
 

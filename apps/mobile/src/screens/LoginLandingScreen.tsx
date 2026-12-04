@@ -150,6 +150,7 @@ export default function LoginLandingScreen() {
   const workspaceAction = hasWorkspace && (
     <>
       <Pressable
+        testID="school-tronclass-connect"
         accessibilityRole="button"
         style={({ pressed }) => workspaceFirst
           ? [s.primaryButton, pressed && s.primaryButtonPressed]

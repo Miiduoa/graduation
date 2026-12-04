@@ -3,6 +3,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
+import {
+  compareTronClassHomework,
+  tronClassCourseLabel,
+  tronClassCourseMeta,
+  tronClassCourseStatusLabel,
+  tronClassHomeworkState,
+  type TronClassHomeworkState,
+} from '@campus/shared/src/tronClassWorkspacePresentation';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { AIButton, AICard, AIHero, AIRow, AIScreen, aiTokens } from '../ui/aiFirst';
@@ -51,26 +59,21 @@ const field = {
 };
 
 const MAX_LOCAL_DRAFTS = 5;
-type HomeworkFilter = 'all' | 'pending' | 'unknown' | 'submitted';
+type HomeworkFilter = 'all' | TronClassHomeworkState;
+type CourseTab = 'homework' | 'announcements' | 'materials';
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
+  { value: 'overdue', label: '已過截止' },
   { value: 'unknown', label: '狀態待確認' },
   { value: 'submitted', label: '已繳交' },
 ];
-function homeworkState(item: TronClassHomework): Exclude<HomeworkFilter, 'all'> {
-  return item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown';
-}
-function homeworkDeadline(item: TronClassHomework): number {
-  const value = item.deadline ? Date.parse(item.deadline) : NaN;
-  return Number.isFinite(value) ? value : Infinity;
-}
-function homeworkOrder(left: TronClassHomework, right: TronClassHomework): number {
-  const completed = Number(left.submitted === true) - Number(right.submitted === true);
-  if (completed) return completed;
-  const leftDeadline = homeworkDeadline(left);
-  const rightDeadline = homeworkDeadline(right);
-  return leftDeadline === rightDeadline ? 0 : leftDeadline < rightDeadline ? -1 : 1;
+const homeworkLabels: Record<TronClassHomeworkState, string> = {
+  pending: '待繳交', overdue: '已過截止・未繳交', unknown: '狀態待確認', submitted: '已繳交',
+};
+function isCourseAccessFailure(error: unknown): boolean {
+  return error instanceof NuniError && ([401, 403].includes(error.status) ||
+    ['TRONCLASS_COURSE_ACCESS_DENIED', 'TRONCLASS_COURSE_NOT_FOUND'].includes(error.code));
 }
 
 export function TronClassWorkspaceScreen() {
@@ -261,6 +264,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const [courseId, setCourseId] = useState<number | null>();
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [query, setQuery] = useState('');
+  const [courseQuery, setCourseQuery] = useState('');
+  const [tab, setTab] = useState<CourseTab>('homework');
+  const [now, setNow] = useState(Date.now);
   const [selected, setSelected] = useState<TronClassHomework | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [drafts, setDrafts] = useState<TronClassLocalDraft[]>([]);
@@ -301,6 +307,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   function acceptConnection(value: TronClassConnection) {
     const key =
       value.connected && /^[a-f0-9]{64}$/.test(value.studentKey ?? '') ? value.studentKey! : null;
+    if (key !== rememberedKey.current || value.revision !== latestConnection.current?.revision) setCourseQuery('');
     if (value.connected && (!key || (draftIdentity.current && draftIdentity.current !== key)))
       clearDrafts();
     if (!value.connected && value.revision === null) clearDrafts();
@@ -329,6 +336,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     } catch (failure) {
       if (!matches()) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
     } finally { if (matches()) setIndexLoading(false); }
   }
@@ -337,6 +345,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const expectedRevision = connectionValue.revision;
     const run = ++courseRequest.current;
     const directoryOrder = ++directorySequence.current;
+    if (target !== courseId) {
+      setQuery('');
+      setHomeworkFilter('all');
+      setTab('homework');
+    }
     setCourseId(target);
     setSelected(null);
     setCourseLoading(true);
@@ -347,6 +360,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const value = await client.sync(expectedRevision, target ?? undefined);
       if (matches()) {
+        setNow(Date.now());
         setSnapshot(value);
         if (directoryOrder >= acceptedDirectorySequence.current) {
           acceptedDirectorySequence.current = directoryOrder;
@@ -360,6 +374,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     } catch (failure) {
       if (!matches()) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally { if (matches()) setCourseLoading(false); }
   }
@@ -433,11 +448,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     purgeAbandonedNativeTronClassFiles();
     void load();
     const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setNow(Date.now());
       if (state !== 'active') {
         setPassword('');
         cancelConnect(false);
       }
     });
+    const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', () => cancelConnect(false));
     return () => {
       mounted.current = false;
@@ -446,6 +463,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       rememberedKey.current = null;
       draftIdentity.current = null;
       fileCache.dispose();
+      clearInterval(clock);
       subscription.remove();
       unsubscribeBlur?.();
     };
@@ -560,6 +578,34 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (target !== null && !directory?.some((course) => course.id === target)) return;
     await readCourseData(connection, target);
   }
+  function showCourseDirectory() {
+    if (!current() || lock.current || assignmentBusy) return;
+    // A late course response must not reopen private content after returning.
+    ++courseRequest.current;
+    setCourseId(undefined);
+    setSelected(null);
+    setSnapshot(null);
+    setCourseLoading(false);
+    setError('');
+    setQuery('');
+    setHomeworkFilter('all');
+    setTab('homework');
+  }
+  function revokeCourseAccess() {
+    ++courseRequest.current;
+    ++indexRequest.current;
+    setSnapshot(null);
+    setSelected(null);
+    setCourseIndex(null);
+    setCourseId(undefined);
+    setCourseLoading(false);
+    setIndexLoading(false);
+    setAssignmentBusy(false);
+    setQuery('');
+    setHomeworkFilter('all');
+    setTab('homework');
+    setError('目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。');
+  }
   async function downloadMaterial(
     material: TronClassSnapshot['materials'][number],
     file: TronClassSnapshot['materials'][number]['files'][number],
@@ -605,6 +651,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         return;
       }
       if (tronClassConnectionLost(failure)) lost(failure);
+      else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally {
       lock.current = false;
@@ -615,15 +662,21 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const ready = catalogReady && !courseLoading;
   const canReadCourses = !!connection?.connected && statusKnown && !awaitingBindingConsent && !busy;
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
+  const selectedCourse = courses.find((course) => course.id === courseId);
+  const courseSearch = courseQuery.trim().toLocaleLowerCase();
+  const visibleCourses = courses.filter((course) =>
+    `${tronClassCourseLabel(course)} ${tronClassCourseMeta(course)}`.toLocaleLowerCase().includes(courseSearch));
   const matchingHomework = snapshot?.homework.filter((row) =>
     (courseId === null || row.courseId === courseId) &&
     `${row.title} ${row.courseName}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   ) ?? [];
-  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, unknown: 0, submitted: 0 };
-  for (const row of matchingHomework) homeworkCounts[homeworkState(row)]++;
+  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0 };
+  for (const row of matchingHomework) homeworkCounts[tronClassHomeworkState(row, now)]++;
   const homework = matchingHomework
-    .filter((row) => homeworkFilter === 'all' || homeworkState(row) === homeworkFilter)
-    .sort(homeworkOrder);
+    .filter((row) => homeworkFilter === 'all' || tronClassHomeworkState(row, now) === homeworkFilter)
+    .sort((left, right) => compareTronClassHomework(left, right, now));
+  const announcements = snapshot?.announcements.filter((row) => row.courseId === courseId) ?? [];
+  const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
   const chooseAssignment = (row: TronClassHomework) => {
     if (!ready || assignmentBusy || !current()) return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
@@ -826,34 +879,67 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         <AIButton label="重新讀取課程清單" disabled={indexLoading || !!busy || assignmentBusy}
           onPress={() => { if (connection) void loadCourseIndex(connection); }} />
       </AICard> : null}
-      {canReadCourses && !selected ? (
+      {canReadCourses && !selected && courseId === undefined ? (
           <AICard title="我的校方課程">
             {courseIndex || snapshot ? (
               <Text style={copy}>清單更新時間：{tronClassNativeTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}</Text>
             ) : indexLoading ? <ActivityIndicator accessibilityLabel="正在讀取課程清單" /> : null}
-            {!snapshot && !courseLoading && <Text style={copy}>選一門課查看作業、公告與教材，或查看各課程的作業總覽。</Text>}
+            <Text style={copy}>來源：靜宜玩課雲。依學期與課號選課，再查看作業、公告與教材。</Text>
             {courseIndex?.partial ? <Text style={copy}>部分課程清單尚未取得，可先選擇已顯示的課程。</Text> : null}
+            {courses.length > 0 ? <TextInput accessibilityLabel="搜尋課程"
+              placeholder="課名、學期、課號或老師" placeholderTextColor={aiTokens.muted}
+              value={courseQuery} onChangeText={setCourseQuery} autoCorrect={false} style={field} /> : null}
             <AIButton
               label="顯示全部課程作業"
               variant="ghost"
               onPress={() => void selectCourse(null)}
             />
-            {courses.map((course) => (
+            {visibleCourses.map((course) => (
               <AIRow
                 key={course.id}
-                title={course.name}
-                subtitle={[course.code, course.semester, course.teachers.join('、')]
-                  .filter(Boolean)
-                  .join(' · ')}
+                title={tronClassCourseLabel(course)}
+                subtitle={[tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
+                  .filter(Boolean).join(' · ')}
                 onPress={() => void selectCourse(course.id)}
               />
             ))}
+            {courses.length > 0 && !visibleCourses.length ? <Text style={copy}>
+              沒有符合搜尋條件的課程，試試課名、學期或老師姓名。
+            </Text> : null}
             {(courseIndex || snapshot) && !courses.length ? (
               <Text style={copy}>
                 目前沒有取得課程。若預期應有資料，請重新整理或到校方確認修課名單。
               </Text>
             ) : null}
           </AICard>
+      ) : null}
+      {canReadCourses && !selected && courseId !== undefined ? (
+        <AICard title={courseId === null ? '跨課程作業總覽' : selectedCourse?.name || '所選課程'}>
+          <Text style={copy}>
+            {selectedCourse
+              ? [tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
+              : '涵蓋校方回傳的課程，可能包含不同學期。個別課程的公告與教材請回到課程清單選課。'}
+          </Text>
+          {snapshot ? <Text style={{ ...copy, color: aiTokens.muted, fontSize: 12 }}>
+            課務更新時間：{tronClassNativeTime(snapshot.fetchedAt)}
+          </Text> : null}
+          <AIButton label="返回課程清單" variant="ghost" onPress={showCourseDirectory} />
+          <AIButton label={courseId === null ? '重新讀取跨課程作業' : '重新讀取這門課'}
+            variant="ghost" disabled={courseLoading}
+            onPress={() => void selectCourse(courseId)} />
+          {courseId !== null ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            {(['homework', 'announcements', 'materials'] as const).map((value) => (
+              <Pressable key={value} accessibilityRole="button"
+                accessibilityLabel={value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
+                accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}
+                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16,
+                  borderRadius: 8, borderWidth: 1, borderColor: tab === value ? aiTokens.ai : aiTokens.border,
+                  backgroundColor: tab === value ? aiTokens.aiSoft : aiTokens.surface }}>
+                <Text style={{ color: aiTokens.text }}>{value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}</Text>
+              </Pressable>
+            ))}
+          </View> : null}
+        </AICard>
       ) : null}
       {courseLoading && !selected ? <AICard>
         <ActivityIndicator accessibilityLabel={courseId === null ? '正在讀取各課程作業' : '正在讀取所選課程'} />
@@ -879,11 +965,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               />
             </AICard>
           ) : null}
-          <AICard
+          {tab === 'homework' ? <AICard
             title={
               courseId
                 ? `${courses.find((course) => course.id === courseId)?.name || '課程'}的作業`
-                : '全部作業'
+                : '跨課程作業'
             }
           >
             <TextInput accessibilityLabel="搜尋作業" placeholder="搜尋作業或課程名稱"
@@ -904,13 +990,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               ))}
             </View>
             <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              待繳交與狀態待確認優先，按截止時間排列。
+              待繳交與狀態待確認優先；已過截止另列，能否補交請開啟作業確認。
             </Text>
             {homework.map((row) => (
               <AIRow
                 key={`${row.courseId}:${row.id}`}
                 title={row.title}
-                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${row.submitted === true ? '已繳交' : row.submitted === false ? '未繳交' : '狀態待確認'}`}
+                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${homeworkLabels[tronClassHomeworkState(row, now)]}`}
                 onPress={() => chooseAssignment(row)}
               />
             ))}
@@ -940,12 +1026,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                 </View>;
               })}
             </View> : null}
-          </AICard>
-          {courseId != null && snapshot.announcements.filter((row) => row.courseId === courseId)
-            .length ? (
+          </AICard> : null}
+          {courseId != null && tab === 'announcements' ? (
             <AICard title="校方公告">
-              {snapshot.announcements
-                .filter((row) => row.courseId === courseId)
+              {!announcements.length ? <Text style={copy}>{snapshot.partial
+                ? '這次未取得公告，請重試讀取或到校方確認。' : '這門課目前沒有公告。'}</Text> : null}
+              {announcements
                 .map((row) => (
                   <View key={`${row.courseId}:${row.id}`} style={{ marginBottom: 12 }}>
                     <Text style={{ ...copy, fontWeight: '600' }}>{row.title}</Text>
@@ -959,11 +1045,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                 ))}
             </AICard>
           ) : null}
-          {courseId != null && snapshot.materials.filter((row) => row.courseId === courseId)
-            .length ? (
+          {courseId != null && tab === 'materials' ? (
             <AICard title="校方教材">
-              {snapshot.materials
-                .filter((row) => row.courseId === courseId)
+              {!materials.length ? <Text style={copy}>{snapshot.partial
+                ? '這次未取得教材，請重試讀取或到校方確認。' : '這門課目前沒有教材。'}</Text> : null}
+              {materials
                 .map((row) => (
                   <View key={`${row.courseId}:${row.id}`} style={{ marginBottom: 12 }}>
                     <Text style={copy}>
