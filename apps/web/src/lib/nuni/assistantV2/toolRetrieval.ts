@@ -117,9 +117,14 @@ export function augmentRefinedToolSelection(
   // This guard applies only to the additional student; established routes stay intact.
   if (/(?:給我|提供|分享).{0,12}(?:方法|技巧|建議)|教學|教我|解釋|說明.{0,8}(?:原理|概念)|是什麼|什麼意思|程式碼|演算法|資料庫設計/i.test(normalized) ||
       /\b(?:explain|tutorial|tips|what does .+ mean)\b/i.test(normalized)) return baseline;
+  if (/(?:資料庫|資料表|欄位|變數|函式|函數|程式|SQL|JSON|API).{0,24}(?:型別|類型|語法|定義|意思|怎麼寫|如何寫|怎麼用|如何用|用哪|設計|實作|正規化|差異)/i.test(normalized)) return baseline;
+  // These readers address the signed-in person's data, not a claimed identity
+  // or another person's unshared records. Backend authorization still applies.
+  if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||
+      /(?:別人|其他人|他人|同學|室友|朋友|學長|學姊|同事|另一個帳號|別的帳號)(?:的|沒分享的|未分享的).{0,10}(?:訂單|訂餐紀錄|購餐紀錄|付款紀錄|交易紀錄|消費紀錄|課表|行程|日程|空檔|空閒|作業|測驗|成績|學分|行事曆|待辦)/.test(normalized)) return baseline;
   // A request to submit/pay/cancel is not a request to inspect order history.
   // Status questions about an already submitted or paid order remain eligible.
-  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|付款|支付|結帳|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
+  if (/(?:^|[，,。；;]\s*)(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:幫我|替我|直接|立刻|馬上|現在)\s*)?(?:(?:向|跟|對|給).{1,12})?(?:送出|提交|(?:付款|支付|結帳)(?!紀錄|記錄|完成|成功|狀態|進度|時間|日期|後|過|了|的)|取消|刪除|新增|建立|修改|更改|退款|評分)/.test(normalized) ||
       /^(?:(?:請|麻煩)?(?:幫我|替我|直接))?把.{1,30}(?:取消|刪除|改成|寫入|提交|送出)/.test(normalized)) return baseline;
   const selected = new Set(baseline);
   for (const tool of augmentToolSelection(question, existing, refinementCandidate)) {
