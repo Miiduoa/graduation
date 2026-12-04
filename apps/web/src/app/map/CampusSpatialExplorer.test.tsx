@@ -8600,8 +8600,9 @@ it('renders December 3 reference only on explicit consent and never mixes dated 
   }
 });
 
-it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly requested dated batches, preserving per-building dates and expiry (%s)', async (outcome) => {
-  const partialFailure = outcome !== 'success';
+it.each(['success', 'http-failure', 'timeout', 'conflict', 'all-conflict'] as const)('composes explicitly requested dated batches, preserving per-building dates and expiry (%s)', async (outcome) => {
+  const partialFailure = outcome === 'http-failure' || outcome === 'timeout';
+  const conflict = outcome === 'conflict' || outcome === 'all-conflict';
   const { parseProvidenceOsmFullWayExport } = await import('./providenceFootprints');
   const { default: first } = await import('./fixtures/providence-osm-reference-20261201.json');
   const { default: second } = await import('./fixtures/providence-teaching-osm-reference-20261201.json');
@@ -8632,6 +8633,17 @@ it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly re
       partialFailure ? jsonResponse('{}', { status: 503 }) : payload('2026-12-03', '2026-12-10T00:00:00.000Z', eastBuildings)))
     .mockResolvedValueOnce(remainingResponse);
   const timeoutSpy = vi.spyOn(window, 'setTimeout');
+  // Pinned payload parsers deliberately reject tampered fixtures. Exercise the
+  // presentation boundary with a controlled composer result instead.
+  const composer = await import('./providenceReferenceScene');
+  const realCompose = composer.composeProvidenceReferenceScene;
+  const composerSpy = conflict ? vi.spyOn(composer, 'composeProvidenceReferenceScene')
+    .mockImplementation((...args) => {
+      const result = realCompose(...args);
+      const withheld = outcome === 'all-conflict' ? result.outlines : result.outlines.slice(0, 1);
+      const conflictingPoiIds = withheld.map(x => x.footprint.poiId);
+      return { outlines: result.outlines.filter(x => !conflictingPoiIds.includes(x.footprint.poiId)), conflictingPoiIds };
+    }) : undefined;
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CampusSpatialExplorer school="pu" locations={locations} selected={library} onSelect={vi.fn()} />);
@@ -8655,6 +8667,19 @@ it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly re
       expect(fetchMock.mock.calls[2]?.[1]?.signal.aborted).toBe(true);
     }
     const expected = [...originalBuildings, ...(partialFailure ? [] : eastBuildings), ...remainingBuildings];
+    if (conflict) {
+      const count = outcome === 'all-conflict' ? expected.length : 1;
+      expect(await within(dialog).findByText(`${count} 筆目前範圍的歷史建築外框有來源衝突，已隱藏其量體；地點標記與導航仍可使用。`)).toBeTruthy();
+      await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected.slice(count)));
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      const hide = within(dialog).getByRole('button', { name: '隱藏全部歷史外框' });
+      expect(hide.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(hide);
+      expect(within(dialog).queryByText(/歷史建築外框有來源衝突/)).toBeNull();
+      expect(within(dialog).getByRole('button', { name: '查看全部可用歷史建築外框' }).getAttribute('aria-expanded')).toBe('false');
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      return;
+    }
     expect(await within(dialog).findByText(`${expected.length} 棟歷史建築外框參考`)).toBeTruthy();
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected));
     expect(within(dialog).getByText(/資料日期：2026-12-01、2026-12-03/)).toBeTruthy();
@@ -8685,6 +8710,7 @@ it.each(['success', 'http-failure', 'timeout'] as const)('composes explicitly re
     expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(4);
   } finally {
+    composerSpy?.mockRestore();
     timeoutSpy.mockRestore();
     dateSpy.mockRestore();
   }
