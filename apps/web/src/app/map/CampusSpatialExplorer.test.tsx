@@ -768,6 +768,38 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   expect(dialog.queryByText(/未沿用原起點/)).toBeNull();
 });
 
+it('does not hand off zero-distance walking routes between distinct co-located POIs', async () => {
+  const nearby: MapLocation = {
+    ...places[0], id: 'shared-marker', name: '同座標的另一個地點',
+    lat: places[1].lat, lng: places[1].lng,
+  };
+  // Keep another distinct coordinate so the spatial model is projectable.
+  const locations = [...places, nearby];
+  const props = { school: 'other-school', locations, selected: places[1], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} mapRoute={[nearby, places[1]]} />);
+  const dialog = within(await open());
+  const links = () => [
+    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!),
+  ];
+  const [google, apple] = links();
+  expect(google.searchParams.get('origin')).toBeNull();
+  expect(apple.searchParams.get('saddr')).toBeNull();
+  expect(google.searchParams.get('destination')).toBe('24.228,120.582');
+  expect(apple.searchParams.get('daddr')).toBe('24.228,120.582');
+  const note = dialog.getByText(/原平面地圖起訖標記座標相同，未沿用原起點/);
+  expect(note.textContent).toContain('請在外部地圖確認起點後再出發');
+  expect(dialog.queryByText(/沿用平面地圖設定的起點/)).toBeNull();
+  for (const name of ['開啟步行導航', '開啟 Apple 地圖步行導航']) {
+    expect(dialog.getByRole('link', { name }).getAttribute('aria-describedby')).toBe(note.id);
+  }
+  view.rerender(<CampusSpatialExplorer {...props} mapRoute={[places[0], places[1]]} />);
+  const [googleAfter, appleAfter] = links();
+  expect(googleAfter.searchParams.get('origin')).toBe('24.226,120.58');
+  expect(appleAfter.searchParams.get('saddr')).toBe('24.226,120.58');
+  expect(dialog.queryByText(/起訖標記座標相同/)).toBeNull();
+});
+
 it('keeps the selected destination and valid route usable beside null cached rows', async () => {
   const mapRoute: [MapLocation, MapLocation] = [places[0], places[1]];
   const props = { school: 'other-school', selected: places[1], onSelect: vi.fn(), mapRoute };
