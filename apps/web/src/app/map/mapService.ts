@@ -180,13 +180,25 @@ export function isUsableMapCoordinate(
     !(place.lat === 0 && place.lng === 0);
 }
 
+/** A map marker is not an entrance. Never hand a zero-distance explicit
+ * origin to either external walking provider; let the provider choose or
+ * confirm the actual start instead. Keep distinct nearby markers unchanged.
+ */
+function isDistinctWalkingOrigin(
+  destination: MapCoordinate,
+  origin: MapCoordinate | undefined,
+): origin is MapCoordinate {
+  return isUsableMapCoordinate(origin) &&
+    (origin.lat !== destination.lat || origin.lng !== destination.lng);
+}
+
 export function walkingDirectionsUrl(destination: MapCoordinate, origin?: MapCoordinate): string {
   const parameters = new URLSearchParams({
     api: '1',
     destination: `${destination.lat},${destination.lng}`,
     travelmode: 'walking',
   });
-  if (isUsableMapCoordinate(origin)) parameters.set('origin', `${origin.lat},${origin.lng}`);
+  if (isDistinctWalkingOrigin(destination, origin)) parameters.set('origin', `${origin.lat},${origin.lng}`);
   return `https://www.google.com/maps/dir/?${parameters.toString()}`;
 }
 
@@ -198,6 +210,6 @@ export function appleWalkingDirectionsUrl(destination: MapCoordinate, origin?: M
     daddr: `${destination.lat},${destination.lng}`,
     dirflg: 'w',
   });
-  if (isUsableMapCoordinate(origin)) parameters.set('saddr', `${origin.lat},${origin.lng}`);
+  if (isDistinctWalkingOrigin(destination, origin)) parameters.set('saddr', `${origin.lat},${origin.lng}`);
   return `https://maps.apple.com/?${parameters.toString()}`;
 }
