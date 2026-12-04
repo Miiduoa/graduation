@@ -186,3 +186,39 @@ it('rejects replacement, duplicate and conflicting public name for a published I
     publicNameLocations: [expected, { ...expected, id: 'synthetic-im-lab-collision', name: query, category: '公車站' }],
   }).status).toBe('unmatched');
 });
+
+
+
+it.each([
+  ['removed', []],
+  ['replaced name', [{ ...hall, name: '其他校舍' }]],
+  ['replaced category', [{ ...hall, category: '公車站' }]],
+  ['moved within source radius', [{ ...hall, lat: hall.lat + 0.00001 }]],
+  ['padded ID', [{ ...hall, id: ' ' + hall.id }]],
+  ['transit metadata', [{ ...hall, transitStopIds: ['synthetic-stop'] }]],
+  ['foreign school', [{ ...hall, schoolId: 'other-campus' }]],
+  ['duplicate ID', [hall, { ...hall }]],
+] as const)('rejects a stale filtered G217 point when full catalogue is %s', (_, publicNameLocations) => {
+  const result = resolveCampusClassroom({
+    schoolId: 'pu', query: 'G217', locations: [hall], publicNameLocations,
+  });
+  expect(result.status).toBe('unmatched');
+  expect(result.matches).toEqual([]);
+});
+
+it('keeps a current sourced point when only non-routing description text differs', () => {
+  const result = resolveCampusClassroom({
+    schoolId: 'pu', query: 'G217', locations: [hall],
+    publicNameLocations: [{ ...hall, description: 'Updated catalogue description' }],
+  });
+  expect(result.status).toBe('matched');
+  expect(result.matches[0]).toBe(hall);
+});
+
+it('rejects an outdated primary building match as well as exact room aliases', () => {
+  const result = resolveCampusClassroom({
+    schoolId: 'pu', query: '格倫樓', locations: [hall],
+    publicNameLocations: [{ ...hall, lat: hall.lat + 0.00001 }],
+  });
+  expect(result.status).toBe('unmatched');
+});
