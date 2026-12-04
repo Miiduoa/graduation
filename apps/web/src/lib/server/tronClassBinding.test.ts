@@ -175,6 +175,34 @@ describe('independent TronClass binding', () => {
     expect((await service.connect(OWNER, input(unlinked.revision))).connected).toBe(true);
   });
 
+  it('admits one concurrent disconnect and rejects another owner using the same revision', async () => {
+    const { service, docs } = setup();
+    const otherOwner = 'firebase:other-student';
+    const linked = await service.connect(OWNER, input());
+    const before = structuredClone(docs.get(bindingPath()));
+    await expect(service.disconnect(otherOwner, linked.revision)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    expect(docs.get(bindingPath())).toEqual(before);
+    expect(docs.has(bindingPath(otherOwner))).toBe(false);
+
+    const outcomes = await Promise.allSettled([
+      service.disconnect(OWNER, linked.revision),
+      service.disconnect(OWNER, linked.revision),
+    ]);
+    const winners = outcomes.filter(result => result.status === 'fulfilled');
+    const losers = outcomes.filter(result => result.status === 'rejected');
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(losers[0].reason).toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    const winner = winners[0].value;
+    expect(winner.revision).not.toBe(linked.revision);
+    expect(await service.getStatus(OWNER)).toEqual(winner);
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'disconnected', revision: winner.revision });
+    expect(docs.get(bindingPath())).not.toHaveProperty('sealedCookies');
+    expect(docs.has(bindingPath(otherOwner))).toBe(false);
+  });
+
   it('does not return a locally expired session or assert it as current', async () => {
     const { service, clock } = setup();
     const status = await service.connect(OWNER, input());
