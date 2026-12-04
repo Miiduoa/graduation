@@ -277,6 +277,20 @@ it('requires a new explicit read after a school-account replacement and never sy
   expect(result.current.view.snapshot?.revision).toBe(nextRevision);
 });
 
+it.each(['SESSION_EXPIRED', 'SESSION_CHANGED', 'SIGN_IN_REQUIRED'] as const)(
+  'keeps reconnect reachable after %s without wiping the nuni identity',
+  async code => {
+    const onSessionInvalidated = vi.fn();
+    api.sync.mockRejectedValueOnce(new TronClassRequestError(code, '登入狀態已變更', code === 'SESSION_CHANGED' ? 409 : 401));
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    await act(async () => result.current.load(true));
+    expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
+    expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
+    expect(createTronClassClient).toHaveBeenCalledTimes(1);
+  },
+);
+
 it('keeps an upstream-rejected revision disconnected through focus checks until a new binding appears', async () => {
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方登入已失效', 401));
   const { result } = renderHook(() => useTronClassCoursework(options));
