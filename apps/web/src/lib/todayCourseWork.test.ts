@@ -172,3 +172,17 @@ it('builds calendar due items for dated work and filters by day or month', () =>
   ]);
   expect(calendarDueItemsInMonth(dues, '2026-11')).toEqual([]);
 });
+
+
+it('reconstructs a task link if its explicit hash points to a different kind or work ID', () => {
+  const quiz = task({ kind: 'quiz', id: 'shared', href: '/course/cs101#assignment-shared' });
+  expect(courseTaskHref(quiz)).toBe('/course/cs101#quiz-shared');
+  expect(courseTaskHref(task({ id: 'shared', href: '/course/cs101#quiz-shared' })))
+    .toBe('/course/cs101#assignment-shared');
+  expect(courseTaskHref(task({ href: '/course/cs101#assignment-other' })))
+    .toBe('/course/cs101#assignment-hw-1');
+  expect(courseTaskHref(task({ href: '/course/cs101?campus=pu#assignment-hw%2D1' })))
+    .toBe('/course/cs101?campus=pu#assignment-hw%2D1');
+  expect(courseTaskHref(task({ href: '/course/cs101#assignment-%ZZ' })))
+    .toBe('/course/cs101#assignment-hw-1');
+});
