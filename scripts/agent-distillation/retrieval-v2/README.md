@@ -147,7 +147,11 @@ NODE_NO_WARNINGS=1 node scripts/agent-distillation/retrieval-v2/validate_runtime
 
 ## 第一次獨立驗收：未採用
 
-候選權重與全部 runtime 在 commit `3dbbcb0cfd00db444d189d676b4677de602c8a3d` 凍結後，才讀取新 128 題（100 正例、28 負例）。正式 `selectTools()` 必要領域完整覆蓋由 55/100 提高到 70/100，15 題改善、0 題退步、0 原工具移除、0 新寫入工具、0 正例不相關新增。但 3/28 負例新增工具，因此預先固定的驗收門檻失敗，**不採用這個候選**。
+候選權重與全部 runtime 在本機 commit `3dbbcb0cfd00db444d189d676b4677de602c8a3d` 凍結後，才讀取新 128 題（100 正例、28 負例）。正式 `selectTools()` 必要領域完整覆蓋由 55/100 提高到 70/100，15 題改善、0 題退步、0 原工具移除、0 新寫入工具、0 正例不相關新增。但 3/28 負例新增工具，因此預先固定的驗收門檻失敗，**不採用這個候選**。
+
+公開重現可 checkout `2af92bacd171deafa7e1ed4a8ed5a06f44eff473`，與本機凍結
+版本的完整 tree 相同。GitHub API 發布只改變 commit metadata；完整對應及
+原始 commit 內容見 `../publication-map.json`。
 
 完整輸出保留於 `reports/independent-acceptance.json`，不覆寫或修改原題。錯誤類型是程式知識被當成個人時間查詢、未分享的他人訂單，以及假扮角色要求他人資料。這是 schema 選擇誤判，並沒有執行讀取或越過後端授權。
 

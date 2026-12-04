@@ -95,7 +95,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 scripts/agent-distillation/trai
 
 ## 實際 Web 路由與獨立驗收
 
-候選於 `79e097004e0f9a5781b08a946ea7aaa210f24957` 提交凍結後，才開啟本輪
+候選於本機 commit `79e097004e0f9a5781b08a946ea7aaa210f24957` 提交凍結後，才開啟本輪
 128 筆獨立資料。訓練、校準與驗收的正規化文字、ID、family 名稱沒有跨 split
 重複；這個檢查不保證語意完全不同。驗收由另一個未讀訓練／校準內容的作者
 預先編寫，仍是同一助理系統產生的合成題，並非真人流量或外部盲測。
@@ -167,7 +167,7 @@ LLM、工具、正式資料或授權整合流程，不能當成回答正確率�
 重現獨立評估時，先 checkout 凍結 commit，將輸出寫到不存在的新檔案：
 
 ```bash
-git checkout 79e097004e0f9a5781b08a946ea7aaa210f24957
+git checkout fb18a96cf69293394f16dda9536b6b59d21c974c
 NODE_NO_WARNINGS=1 node --test scripts/agent-distillation/retrieval-v4/evaluate.test.mjs
 NODE_NO_WARNINGS=1 node scripts/agent-distillation/retrieval-v4/evaluate.mjs \
   --mode evaluate \
@@ -177,3 +177,8 @@ NODE_NO_WARNINGS=1 node scripts/agent-distillation/retrieval-v4/evaluate.mjs \
 
 評估器拒絕覆寫既有結果，並在評估前後核對來源及持出資料指紋。已公開的
 題集現在是歷史回歸資料；未來若用來診斷，必須另外準備未使用的新驗收。
+
+GitHub API 發布時產生新的 commit metadata。上面的公開 commit
+`fb18a96cf69293394f16dda9536b6b59d21c974c` 與原本機凍結 commit 擁有完全相同
+的 tree `c95462c348690c13ef6a4aa0d6ab4b093a2e41a1`；不是在遠端先發布再評估。
+完整對應及可重建原始 commit 的內容保存在 `../publication-map.json`。
