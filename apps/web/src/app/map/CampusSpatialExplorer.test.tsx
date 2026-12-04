@@ -108,6 +108,46 @@ async function open() {
   return screen.getByRole('dialog', { name: '校園空間導覽' });
 }
 
+it('arms dated Providence clocks only in Providence dialogs and disposes them on school change', async () => {
+  const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T00:00:00Z'));
+  const timeoutSpy = vi.spyOn(window, 'setTimeout');
+  const clearSpy = vi.spyOn(window, 'clearTimeout');
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="other-school" {...props} />);
+  const clockCalls = () => timeoutSpy.mock.calls.filter(([, delay]) => delay === 30_000);
+  try {
+    await open();
+    expect(clockCalls()).toHaveLength(0);
+    fireEvent(window, new Event('focus'));
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(clockCalls()).toHaveLength(0);
+
+    // No audited OSM candidates: opening this school starts only the two
+    // dated-window subscriptions, not a public outline request.
+    view.rerender(<CampusSpatialExplorer school="pu" {...props} />);
+    await waitFor(() => expect(clockCalls()).toHaveLength(2));
+    const handles = timeoutSpy.mock.calls.flatMap(([, delay], index) =>
+      delay === 30_000 ? [timeoutSpy.mock.results[index].value] : []);
+
+    view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+    for (const handle of handles) expect(clearSpy).toHaveBeenCalledWith(handle);
+    const count = clockCalls().length;
+    fireEvent(window, new Event('focus'));
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(clockCalls()).toHaveLength(count);
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    clearSpy.mockRestore();
+    timeoutSpy.mockRestore();
+    dateSpy.mockRestore();
+  }
+});
+
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
     { id: 'same-a', name: '教學大樓', category: '教學', description: '', lat: 24.225, lng: 120.58 },
