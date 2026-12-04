@@ -170,7 +170,7 @@ export async function loadTronClassLms(
         schoolId: 'pu',
         source: 'pu-tronclass',
         fetchedAt: row.fetchedAt,
-        cache: { hit: cache.hit, expiresAt: cache.expiresAt },
+        cache: { hit: cache.hit, expiresAt: cache.expiresAt, ...(cache.stale === true ? { stale: true } : {}) },
         courses: row.courses.map(readCourse),
         contentsLoadedFor: row.contentsLoadedFor.map((value) => {
           const id = positiveId(value);

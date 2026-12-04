@@ -184,10 +184,22 @@ describe('independent TronClass binding', () => {
     await expect(service.assertCurrent(OWNER, status.revision!)).rejects.toMatchObject({ status: 401 });
   });
 
-  it('rejects a stale revision before making another school login request', async () => {
+  it('lets the same school account rebind even when the expected revision is stale', async () => {
+    const { service, login } = setup();
+    const first = await service.connect(OWNER, input());
+    const again = await service.connect(OWNER, input('0'.repeat(32)));
+    expect(again).toMatchObject({ connected: true, account: '410123456' });
+    expect(again.revision).not.toBe(first.revision);
+    expect(login).toHaveBeenCalledTimes(2);
+    await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: again.revision, userId: 123 });
+  });
+
+  it('still rejects reconnecting a different school account with a stale revision', async () => {
     const { service, login } = setup();
     await service.connect(OWNER, input());
-    await expect(service.connect(OWNER, input())).rejects.toMatchObject({ status: 409 });
+    await expect(service.connect(OWNER, input(null, '410999999'))).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
     expect(login).toHaveBeenCalledOnce();
   });
 

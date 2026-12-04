@@ -193,7 +193,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 <p className={lmsStyles.count}>已讀取 {snapshot.homework.length} 筆作業 · {snapshot.materials.length} 份教材</p>
                 <p>來源：靜宜大學玩課雲 · {new Date(snapshot.fetchedAt).toLocaleString('zh-TW', {
                   timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                })} {snapshot.cache.hit ? '快取' : '讀取'} · 快取約 10 分鐘</p>
+                })} {snapshot.cache.stale ? '上次成功資料（待更新）' : snapshot.cache.hit ? '快取' : '讀取'} · 快取約 10 分鐘</p>
               </div>
               <button type="button" className="btn" disabled={visible.refreshing} onClick={refreshLms}>
                 {visible.refreshing ? '更新中…' : '重新整理'}

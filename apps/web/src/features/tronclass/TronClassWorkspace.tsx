@@ -215,7 +215,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     if (value.connected || !value.account) {
       setRecoveryDrafts((drafts) => studentKey ? drafts.filter((draft) => draft.studentKey === studentKey) : []);
     }
-    if (value.connected) bindingConsent.accept(owner, value.revision);
+    if (value.connected) bindingConsent.accept(owner, value.revision, value.account);
     setAwaitingBindingConsent(false);
     setConnection(value);
   }, [bindingConsent, owner, setRecoveryDrafts, snapshotScope]);
@@ -223,9 +223,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     alive.current = true;
     return () => {
       alive.current = false;
-      // A session refresh can unmount this view before recovery status arrives.
-      // Remember the unresolved replacement in the page-lifetime consent gate.
-      if (connectRecovery.current) bindingConsent.changed(owner, connectRecovery.current.revision);
+      // An unresolved replacement of the same school account must not pause
+      // the workspace. Status compares accounts before consent is paused.
       connectController.current?.abort();
       connectController.current = null;
       lock.current = false;
@@ -246,9 +245,9 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
         // A status read must not silently authorize a different school account.
         if (recovery && value.connected &&
           value.account?.trim().toLowerCase() !== recovery.account.toLowerCase()) {
-          bindingConsent.changed(owner, recovery.revision);
+          bindingConsent.changed(owner, recovery.revision, value.account);
         }
-        const pause = value.connected && !bindingConsent.permits(owner, value.revision);
+        const pause = value.connected && !bindingConsent.permits(owner, value.revision, value.account);
         if (pause) {
           invalidateTronClassSnapshot(snapshotScope);
           setAwaitingBindingConsent(true);
@@ -325,7 +324,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     setPassword('');
     setDisconnecting(false);
     if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_BINDING_CHANGED')
-      bindingConsent.changed(owner, sourceRevision ?? null);
+      bindingConsent.changed(owner, sourceRevision ?? null, connection?.account);
     if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_RECONNECT_REQUIRED') {
       // The local binding TTL may still be valid after the school has rejected
       // its session. Keep the CAS revision, but retire every dependent view.
@@ -359,6 +358,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     invalidateTronClassSnapshot(snapshotScope);
     connectRecovery.current = { account: suppliedAccount, revision: expectedRevision,
       message: '連接尚未完成。請核對學校帳號後再試一次。' };
+    bindingConsent.accept(owner, expectedRevision, suppliedAccount);
     setBusy(true);
     setError('');
     const suppliedPassword = password;
@@ -430,7 +430,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
     try {
       const value = await client.disconnect(connection.revision);
       if (!alive.current || request !== connectionRequest.current || !snapshotCurrent()) return;
-      bindingConsent.accept(owner, value.revision);
+      bindingConsent.accept(owner, value.revision, value.account);
       acceptConnection(value);
       setAccount('');
       setPassword('');
@@ -687,33 +687,6 @@ function ConnectedWorkspace({
     currentConnectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
 
-  function retireUnauthorizedRead(reason: unknown) {
-    invalidateTronClassSnapshot(snapshotScope);
-    // A denied directory read also retires a concurrent course request. Neither
-    // the old picker nor a late response may reintroduce private course data.
-    ++generation.current;
-    ++indexGeneration.current;
-    acceptedDirectorySequence.current = ++directorySequence.current;
-    syncController.current?.abort();
-    indexController.current?.abort();
-    setSnapshot(null);
-    setCourseIndex(null);
-    setSelected(null);
-    setSelectedDraft(undefined);
-    setCourse('all');
-    setQuery('');
-    setCourseQuery('');
-    setSemester('all');
-    setHomeworkFilter('all');
-    setTab('homework');
-    setLoading(false);
-    setIndexLoading(false);
-    setIndexError('');
-    setDirectoryNotice('');
-    setDraftError('');
-    setSyncError(tronClassErrorMessage(reason));
-  }
-
   async function sync(scope = course, replace = false) {
     const request = ++generation.current;
     const directoryOrder = ++directorySequence.current;
@@ -759,10 +732,6 @@ function ConnectedWorkspace({
         ++generation.current;
         setSnapshot(null);
         currentConnectionChanged.current(reason);
-      } else if (reason instanceof TronClassRequestError && (reason.status === 401 || reason.status === 403)) {
-        // An unavailable source can retain a dated snapshot. Revoked access
-        // cannot retain private content or a still-actionable editor.
-        retireUnauthorizedRead(reason);
       } else setSyncError(tronClassErrorMessage(reason));
     } finally {
       if (alive.current && request === generation.current) setLoading(false);
@@ -819,8 +788,6 @@ function ConnectedWorkspace({
       if (reason instanceof TronClassRequestError &&
         ['TRONCLASS_BINDING_CHANGED', 'TRONCLASS_RECONNECT_REQUIRED'].includes(reason.code)) {
         currentConnectionChanged.current(reason);
-      } else if (reason instanceof TronClassRequestError && (reason.status === 401 || reason.status === 403)) {
-        retireUnauthorizedRead(reason);
       } else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(tronClassErrorMessage(reason));
     } finally {
       if (alive.current && request === indexGeneration.current) setIndexLoading(false);
@@ -897,7 +864,7 @@ function ConnectedWorkspace({
       void sync(value, true);
       return;
     }
-    // Returning to the directory must also retire a pending single-course read.
+    // Explicit return to the directory retires a pending single-course read.
     ++generation.current;
     syncController.current?.abort();
     setSnapshot(null);
@@ -942,7 +909,6 @@ function ConnectedWorkspace({
               返回課程清單
             </button>}
             <button className={styles.textButton} disabled={indexLoading || submissionBusy} onClick={() => {
-              selectCourse('all');
               setCourseQuery('');
               setSemester('all');
               void loadCourseIndex();
