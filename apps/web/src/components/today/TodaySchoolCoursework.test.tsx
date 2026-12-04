@@ -383,16 +383,32 @@ it('supports the existing connected status contract when the local expiry is una
   expect(await read()).toBeTruthy();
 });
 
-it('requests app session recovery without reading another identity after a revoked session', async () => {
+it.each([
+  { code: 'SESSION_EXPIRED', status: 401, recoverSession: true },
+  { code: 'SESSION_CHANGED', status: 409, recoverSession: true },
+  { code: 'SIGN_IN_REQUIRED', status: 401, recoverSession: true },
+  { code: 'TRONCLASS_RECONNECT_REQUIRED', status: 401, recoverSession: false },
+] as const)('keeps the reconnect link after $code', async ({ code, status, recoverSession }) => {
   const onSessionInvalidated = vi.fn();
-  api.sync.mockRejectedValue(new TronClassRequestError('SESSION_CHANGED', '登入已變更', 409));
+  api.sync.mockRejectedValue(new TronClassRequestError(code, '登入狀態已變更', status));
   render(element({ onSessionInvalidated }));
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByText('登入狀態已變更，請重新確認帳號。');
-  expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
+  await screen.findByRole('link', { name: '重新連接玩課雲' });
+  expect(screen.queryByRole('button', { name: '重新確認連接' })).toBeNull();
   expect(screen.queryByText('待交報告')).toBeNull();
+  expect(onSessionInvalidated).toHaveBeenCalledTimes(recoverSession ? 1 : 0);
   expect(createTronClassClient).toHaveBeenCalledTimes(1);
   expect(createTronClassClient).toHaveBeenCalledWith({ kind: 'platform', context: session.context });
+});
+
+it('keeps a reconfirm action after a true binding revocation', async () => {
+  api.sync.mockRejectedValue(new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '連接已變更', 409));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByRole('button', { name: '重新確認連接' });
+  expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByText('待交報告')).toBeNull();
 });
 
 it('shows one row for duplicated homework and rejects conflicting or foreign course rows', async () => {

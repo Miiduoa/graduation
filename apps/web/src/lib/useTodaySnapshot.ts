@@ -1,0 +1,387 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
+import { toCampusRole } from '@campus/shared/src/roles';
+import {
+  mergeTodaySnapshots,
+  selectFocusTasks,
+  type CanonicalTask,
+  type SourceSnapshotInput,
+  type TodaySnapshot,
+} from '@campus/shared/src/todaySnapshot';
+import { useAuth } from '@/components/AuthGuard';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { browserRequest, useNuniSession } from '@/features/nuni/Session';
+import { isRetryableSchoolReadCode, loadHomeData, type HomeData } from '@/lib/homeOverview';
+import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
+import { useClientHydrated } from '@/lib/useClientHydrated';
+import { useSchoolRole } from '@/lib/useSchoolRole';
+
+export type ActiveSource = 'nuni' | 'school';
+
+export interface SourceState {
+  data?: HomeData;
+  error: string | null;
+  loading: boolean;
+  updatedAt: Date | null;
+}
+
+export interface ActiveSession {
+  ownerKey: string | null;
+  uid: string | null;
+  platformSession: { accountId: string; context: string } | null;
+  schoolId: string | null | undefined;
+  schoolCourseworkCampusId: 'pu' | null;
+  signedIn: boolean;
+  loading: boolean;
+  blocked: boolean;
+  pendingLogout: boolean;
+  error: string | null;
+  isPlatformOperator: boolean;
+  rawSchoolRole: ReturnType<typeof useSchoolRole>;
+  campusRole: string | null;
+  activeSources: ActiveSource[];
+  refreshSession: () => Promise<void>;
+  logoutSession: () => Promise<void>;
+}
+
+export interface UseTodaySnapshotResult {
+  session: ActiveSession;
+  snapshot: TodaySnapshot;
+  mergedHomeData: HomeData | null;
+  sourceRows: Partial<Record<ActiveSource, SourceState>>;
+  focusTasks: CanonicalTask[];
+  now: Date | null;
+  loading: boolean;
+  failed: boolean;
+  busy: boolean;
+  courseDataResolved: boolean;
+  lmsUnconnected: boolean;
+  updatedAt: Date | null;
+  error: string;
+  refresh: () => Promise<void>;
+  retrySource: (source: ActiveSource) => void;
+  retryIncompleteSources: () => void;
+}
+
+export function useTodaySnapshot(): UseTodaySnapshotResult {
+  const hydrated = useClientHydrated();
+  const { user, loading: authLoading } = useAuth();
+  const nuni = useNuniSession();
+  const school = useOptionalSelectedSchool();
+
+  const uid = hydrated ? (user?.uid ?? null) : null;
+  const context = hydrated ? (nuni.session?.context ?? null) : null;
+  const accountId = hydrated ? (nuni.session?.platformAccountId ?? null) : null;
+  const rawSchoolRole = useSchoolRole(uid ?? undefined, school?.selectedSchoolId);
+  const campusRole = uid ? (toCampusRole(rawSchoolRole) ?? null) : null;
+
+  const sessionLoading = !hydrated || authLoading || nuni.loading;
+  const blocked = nuni.pendingLogout || (Boolean(nuni.error) && !uid);
+
+  const ownerKey =
+    context && accountId
+      ? `nuni:${context}:${accountId}:school:${uid ?? ''}`
+      : uid
+        ? `school:${uid}`
+        : null;
+
+  const activeSources = useMemo<ActiveSource[]>(() => {
+    const list: ActiveSource[] = [];
+    if (context && accountId) list.push('nuni');
+    if (uid) list.push('school');
+    return list;
+  }, [context, accountId, uid]);
+
+  const schoolId =
+    school?.loading || school?.catalogStatus === 'loading'
+      ? undefined
+      : (school?.selectedSchoolId ?? null);
+
+  // A selected ID alone does not establish that the campus catalog is ready.
+  const schoolCourseworkCampusId: 'pu' | null =
+    school?.selectedSchoolId === 'pu' && !school.loading && school.catalogStatus === 'ready'
+      ? 'pu'
+      : null;
+
+  const refreshSession = nuni.refresh;
+  const logoutSession = nuni.logout;
+
+  const session = useMemo<ActiveSession>(
+    () => ({
+      ownerKey,
+      uid,
+      platformSession:
+        context && accountId && !sessionLoading && !blocked && !nuni.error
+          ? { accountId, context }
+          : null,
+      schoolId,
+      schoolCourseworkCampusId,
+      signedIn: Boolean(ownerKey) && !blocked,
+      loading: sessionLoading,
+      blocked,
+      pendingLogout: nuni.pendingLogout,
+      error: nuni.error ?? null,
+      isPlatformOperator: nuni.session?.isPlatformOperator === true,
+      rawSchoolRole,
+      campusRole,
+      activeSources,
+      refreshSession,
+      logoutSession,
+    }),
+    [
+      ownerKey,
+      uid,
+      context,
+      accountId,
+      sessionLoading,
+      blocked,
+      nuni.error,
+      nuni.pendingLogout,
+      nuni.session?.isPlatformOperator,
+      schoolId,
+      schoolCourseworkCampusId,
+      rawSchoolRole,
+      campusRole,
+      activeSources,
+      refreshSession,
+      logoutSession,
+    ],
+  );
+
+  const [store, setStore] = useState<{
+    ownerKey: string | null;
+    rows: Partial<Record<ActiveSource, SourceState>>;
+  }>({ ownerKey: null, rows: {} });
+
+  const [now, setNow] = useState<Date | null>(null);
+  const [clockMs] = useState(() => Date.now());
+  const generationRef = useRef(0);
+  const attemptsRef = useRef<Record<ActiveSource, number>>({ nuni: 0, school: 0 });
+  const inFlightRef = useRef<Partial<Record<ActiveSource, number>>>({});
+
+  const readSource = useCallback(
+    async (source: ActiveSource, requestId: number) => {
+      if (!ownerKey || sessionLoading || blocked) return;
+      if (inFlightRef.current[source] === requestId) return;
+
+      inFlightRef.current[source] = requestId;
+      const attempt = ++attemptsRef.current[source];
+
+      const commit = (patch: Partial<SourceState>, preserveExistingData = false) => {
+        if (requestId !== generationRef.current || attempt !== attemptsRef.current[source]) return;
+        setStore((current) => {
+          const prevRows = current.ownerKey === ownerKey ? current.rows : {};
+          const prevRow = prevRows[source];
+          return {
+            ownerKey,
+            rows: {
+              ...prevRows,
+              [source]: {
+                data:
+                  preserveExistingData && prevRow?.data
+                    ? prevRow.data
+                    : 'data' in patch
+                      ? patch.data
+                      : prevRow?.data,
+                error: patch.error !== undefined ? patch.error : (prevRow?.error ?? null),
+                loading: patch.loading ?? false,
+                updatedAt:
+                  patch.updatedAt !== undefined ? patch.updatedAt : (prevRow?.updatedAt ?? null),
+              },
+            },
+          };
+        });
+      };
+
+      commit({ loading: true, error: null });
+
+      try {
+        const next =
+          source === 'nuni'
+            ? await loadNuniHomeSections(
+                (path, input) => browserRequest(path, context!, input),
+                accountId!,
+                (courses) => commit({ data: courses, loading: true }, true),
+              )
+            : await loadHomeData(uid!);
+
+        commit({ data: next, loading: false, error: null, updatedAt: new Date() });
+      } catch (failure) {
+        const schoolCode =
+          source === 'school' && failure && typeof failure === 'object' && 'code' in failure
+            ? failure.code
+            : undefined;
+        const accessRevoked =
+          source === 'nuni'
+            ? failure instanceof NuniError &&
+              (failure.status === 401 ||
+                failure.status === 403 ||
+                failure.code === 'SESSION_CHANGED')
+            : schoolCode === 'permission-denied' || schoolCode === 'unauthenticated';
+        const recoverable =
+          source === 'school'
+            ? isRetryableSchoolReadCode(schoolCode)
+            : failure instanceof NuniError &&
+              (failure.status >= 500 || failure.code === 'NETWORK_ERROR');
+
+        commit({
+          ...(accessRevoked || !recoverable ? { data: undefined, updatedAt: null } : {}),
+          loading: false,
+          error:
+            source === 'nuni'
+              ? nuniErrorMessage(failure)
+              : schoolCode === 'permission-denied'
+                ? '校園課程存取權限已失效，請確認課程權限後重試。'
+                : schoolCode === 'unauthenticated'
+                  ? '校園登入驗證已失效，請重新登入後重試。'
+                  : '課程暫時讀不到，請再試一次。',
+        });
+
+        if (
+          requestId === generationRef.current &&
+          attempt === attemptsRef.current[source] &&
+          source === 'nuni' &&
+          failure instanceof NuniError &&
+          (failure.status === 401 || failure.code === 'SESSION_CHANGED')
+        ) {
+          void refreshSession();
+        }
+      } finally {
+        if (inFlightRef.current[source] === requestId) {
+          delete inFlightRef.current[source];
+        }
+      }
+    },
+    [ownerKey, sessionLoading, blocked, context, accountId, uid, refreshSession],
+  );
+
+  const refresh = useCallback(async () => {
+    const requestId = generationRef.current;
+    if (!ownerKey || sessionLoading || blocked) {
+      setStore({ ownerKey: null, rows: {} });
+      return;
+    }
+    await Promise.all(activeSources.map((source) => readSource(source, requestId)));
+  }, [ownerKey, sessionLoading, blocked, activeSources, readSource]);
+
+  useEffect(() => {
+    generationRef.current += 1;
+    void refresh();
+    return () => {
+      generationRef.current += 1;
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    window.addEventListener('pageshow', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      window.removeEventListener('pageshow', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const sourceRows = useMemo(
+    () => (!sessionLoading && !blocked && store.ownerKey === ownerKey ? store.rows : {}),
+    [sessionLoading, blocked, store, ownerKey],
+  );
+
+  const mergedHomeData = useMemo<HomeData | null>(() => {
+    const books = Object.values(sourceRows).flatMap((row) => (row?.data ? [row.data] : []));
+    return books.length
+      ? {
+          ...books[0],
+          courses: books.flatMap((book) => book.courses),
+          tasks: books.flatMap((book) => book.tasks),
+          recentFeedback: books.flatMap((book) => book.recentFeedback ?? []),
+          unreadCount: books.reduce((sum, book) => sum + book.unreadCount, 0),
+          tasksError: books
+            .map((book) => book.tasksError)
+            .filter(Boolean)
+            .join('；'),
+        }
+      : null;
+  }, [sourceRows]);
+
+  const snapshot = useMemo<TodaySnapshot>(() => {
+    const inputs: SourceSnapshotInput[] = activeSources.map((source) => {
+      const row = sourceRows[source];
+      return {
+        source,
+        loading: row?.loading ?? true,
+        error: row?.error ?? null,
+        partialError: row?.data?.tasksError ?? null,
+        updatedAt: row?.updatedAt ?? null,
+        unreadCount: row?.data?.unreadCount ?? 0,
+        courses: row?.data?.courses ?? [],
+        tasks: row?.data?.tasks ?? [],
+        recentFeedback: row?.data?.recentFeedback ?? [],
+      };
+    });
+    return mergeTodaySnapshots(inputs, now?.getTime() ?? clockMs);
+  }, [activeSources, sourceRows, now, clockMs]);
+
+  const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
+  const loading = Object.values(sourceRows).some((row) => row?.loading);
+  const failed = Object.values(sourceRows).some((row) => Boolean(row?.error));
+  const error = failed ? '部分課程資料尚未讀到，請重試。' : '';
+  const updatedAt = Object.values(sourceRows).find((row) => row?.updatedAt)?.updatedAt ?? null;
+  const busy = sessionLoading || (Boolean(ownerKey) && !mergedHomeData && !error);
+  const courseDataResolved =
+    activeSources.length > 0 && activeSources.every((source) => Boolean(sourceRows[source]?.updatedAt));
+  const lmsUnconnected =
+    session.signedIn &&
+    Boolean(mergedHomeData) &&
+    !error &&
+    !failed &&
+    courseDataResolved &&
+    mergedHomeData!.courses.length === 0;
+
+  const retrySource = useCallback(
+    (source: ActiveSource) => {
+      void readSource(source, generationRef.current);
+    },
+    [readSource],
+  );
+
+  const retryIncompleteSources = useCallback(() => {
+    const requestId = generationRef.current;
+    for (const source of activeSources) {
+      const row = sourceRows[source];
+      if (!row?.loading && (row?.error || row?.data?.tasksError)) {
+        void readSource(source, requestId);
+      }
+    }
+  }, [activeSources, sourceRows, readSource]);
+
+  return {
+    session,
+    snapshot,
+    mergedHomeData,
+    sourceRows,
+    focusTasks,
+    now,
+    loading,
+    failed,
+    busy,
+    courseDataResolved,
+    lmsUnconnected,
+    updatedAt,
+    error,
+    refresh,
+    retrySource,
+    retryIncompleteSources,
+  };
+}
