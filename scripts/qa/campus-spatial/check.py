@@ -1781,7 +1781,8 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     assert await assert_walking_link(classroom.get_by_role(
         "link", name="使用 Google 地圖前往格倫樓", exact=True), hall) == navigation
     await expect(classroom.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_attribute("href", apple_href)
-    await assert_layout(page)
+    # The 3D layout helper requires an open dialog; here we are back on the flat map.
+    assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
 
     await open_map_fixture(page, "qa-campus", "測試教學101")
     await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
