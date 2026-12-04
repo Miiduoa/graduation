@@ -1572,6 +1572,35 @@ async def dark_large_text(page, _requests, _resources):
       rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
     })""")
     assert search_size["width"] >= min(search_size["available"], 10 * search_size["rem"]) - 1, search_size
+    # Keep the official recovery link usable without inventing a destination.
+    dialog = dialog_for(page)
+    await search.fill("ZZ303")
+    recovery = dialog.get_by_role("link", name="查看校方教室設備及借用清單", exact=True)
+    await expect(recovery).to_be_visible()
+    await expect(recovery).to_have_attribute("href", "https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw")
+    await expect(selector_for(page)).to_have_value("")
+    await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
+    recovery_size = await recovery.evaluate("""el => ({
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+      available: el.parentElement.clientWidth,
+      overflow: el.scrollWidth > el.clientWidth + 1,
+    })""")
+    assert recovery_size["width"] >= 44 and recovery_size["height"] >= 44, recovery_size
+    assert recovery_size["width"] <= recovery_size["available"] + 1 and not recovery_size["overflow"], recovery_size
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="清除地點搜尋", exact=True).click()
+    await expect(search).to_have_value("")
+    await search.fill("PH303")
+    for label in ["查看校方樓別簡稱表", "查看校方教室設備及借用清單"]:
+        link = dialog.get_by_role("link", name=label, exact=True)
+        await expect(link).to_be_visible()
+        size = await link.bounding_box()
+        assert size and size["width"] >= 44 and size["height"] >= 44, (label, size)
+    await expect(selector_for(page)).to_have_value("")
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="清除地點搜尋", exact=True).click()
+    await expect(search).to_have_value("")
     background = await dialog_for(page).evaluate("el => getComputedStyle(el).backgroundColor")
     channels = [float(value) for value in re.findall(r"[\d.]+", background)[:3]]
     assert len(channels) == 3 and max(channels) < 80, background
@@ -1583,7 +1612,7 @@ async def dark_large_text(page, _requests, _resources):
     await dialog_for(page).get_by_role("button", name="在平面地圖查看", exact=True).click()
     await expect(page.get_by_role("status")).to_have_text(f"已選取：{LIBRARY['name']}")
     return {**layout, "rootFontSize": "32px", "dialogBackground": background,
-            "searchSize": search_size}
+            "searchSize": search_size, "classroomRecoverySize": recovery_size}
 
 
 async def motion_and_visibility(page, _requests, _resources):
