@@ -35,6 +35,7 @@ LIBRARY = {
     "source": "https://www.openstreetmap.org/way/255784049",
 }
 ZHUGU = {"id": "pu-zhugu", "name": "主顧樓", "lat": 24.226939, "lng": 120.583587}
+GELUN = {"id": "pu-gelun", "name": "格倫樓", "lat": 24.226197, "lng": 120.583373}
 
 PROBE = """(() => {
   const probe = { clears: 0, draws: 0, contexts: 0,
@@ -580,6 +581,54 @@ async def classroom_verified_code(page, _requests, _resources):
     await page.screenshot(path=str(OUT / "map-classroom-verified-code.png"), full_page=True)
     return {"query": "PH303", "verifiedBuilding": ZHUGU, "roomOrFloorInferred": False,
             "navigationHref": href}
+
+
+async def classroom_published_department_room(page, _requests, _resources):
+    # The official department page explicitly lists G215、217、219 as
+    # discussion rooms. This checks the existing outdoor marker, not a floor.
+    result = await open_map_fixture(page, "pu", "G217")
+    await expect(result).to_contain_text("可對應「格倫樓」的位置。")
+    await expect(result).to_contain_text("並非已核實的入口或室內教室")
+    href = await assert_walking_link(
+        result.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True), GELUN
+    )
+    apple_link = result.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)
+    apple_href = await apple_link.get_attribute("href")
+    apple_url = urlparse(apple_href)
+    apple_params = parse_qs(apple_url.query)
+    assert (apple_url.scheme, apple_url.netloc, apple_url.path) == ("https", "maps.apple.com", "/"), apple_href
+    assert apple_params.get("dirflg") == ["w"] and "saddr" not in apple_params, apple_href
+    assert [float(v) for v in apple_params["daddr"][0].split(",")] == [GELUN["lat"], GELUN["lng"]], apple_href
+    await expect(apple_link).to_have_attribute("target", "_blank")
+    assert {"noopener", "noreferrer"} <= set((await apple_link.get_attribute("rel")).split())
+    details = page.get_by_role("region", name="地點詳情", exact=True)
+    await expect(details.get_by_role("heading", name=GELUN["name"], exact=True)).to_be_visible()
+    await open_explorer(page)
+    await expect(selector_for(page)).to_have_value(GELUN["id"])
+    await expect(selector_for(page).locator("option")).to_have_count(1)
+    await assert_walking_link(dialog_for(page).get_by_role("link", name="開啟步行導航", exact=True), GELUN)
+    graphics = await assert_webgl(page)
+    await page.screenshot(path=str(OUT / "map-classroom-published-department-room.png"), full_page=True)
+    await page.keyboard.press("Escape")
+    await expect(dialog_for(page)).to_have_count(0)
+
+    # Unknown adjacent numbers must not inherit the published room identity.
+    unknown = await open_map_fixture(page, "pu", "G218")
+    await expect(unknown).to_contain_text("目前地點資料無法確認這間教室的位置。")
+    await expect(page.get_by_role("region", name="地點詳情", exact=True)).to_have_count(0)
+    await expect(unknown.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True)).to_have_count(0)
+    await expect(unknown.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_count(0)
+
+    # A different school must not inherit the Providence published-code alias.
+    foreign = await open_map_fixture(page, "qa-campus", "G217")
+    await expect(foreign).to_contain_text("目前地點資料無法確認這間教室的位置。")
+    await expect(page.get_by_role("region", name="地點詳情", exact=True)).to_have_count(0)
+    await expect(foreign.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True)).to_have_count(0)
+    await expect(foreign.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_count(0)
+    return {"query": "G217", "resolvedBuilding": GELUN, "navigationHref": href,
+            "appleNavigationHref": apple_href, "webgl": graphics,
+            "unknownAdjacentCodeRejected": True, "foreignCampusCodeRejected": True,
+            "roomOrFloorInferred": False}
 
 
 async def classroom_destination_first(page, _requests, _resources):
@@ -1813,6 +1862,7 @@ async def main():
                     ("context-loss", {"width": 1440, "height": 1000}, context_loss),
                     ("map-classroom-unique", {"width": 390, "height": 844}, classroom_unique),
                     ("map-classroom-verified-code", {"width": 390, "height": 844}, classroom_verified_code),
+                    ("map-classroom-published-department-room", {"width": 390, "height": 844}, classroom_published_department_room),
                     ("map-classroom-destination-first", {"width": 390, "height": 844}, classroom_destination_first),
                     ("map-classroom-ambiguous", {"width": 390, "height": 844}, classroom_ambiguous),
                     ("map-classroom-unknown", {"width": 320, "height": 568}, classroom_unknown),
