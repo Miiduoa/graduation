@@ -32,6 +32,7 @@ export interface ActiveSession {
   uid: string | null;
   platformSession: { accountId: string; context: string } | null;
   schoolId: string | null | undefined;
+  schoolCourseworkCampusId: 'pu' | null;
   signedIn: boolean;
   loading: boolean;
   blocked: boolean;
@@ -98,6 +99,12 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       ? undefined
       : (school?.selectedSchoolId ?? null);
 
+  // A selected ID alone does not establish that the campus catalog is ready.
+  const schoolCourseworkCampusId: 'pu' | null =
+    school?.selectedSchoolId === 'pu' && !school.loading && school.catalogStatus === 'ready'
+      ? 'pu'
+      : null;
+
   const refreshSession = nuni.refresh;
   const logoutSession = nuni.logout;
 
@@ -110,6 +117,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
           ? { accountId, context }
           : null,
       schoolId,
+      schoolCourseworkCampusId,
       signedIn: Boolean(ownerKey) && !blocked,
       loading: sessionLoading,
       blocked,
@@ -133,6 +141,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
       nuni.pendingLogout,
       nuni.session?.isPlatformOperator,
       schoolId,
+      schoolCourseworkCampusId,
       rawSchoolRole,
       campusRole,
       activeSources,

@@ -48,6 +48,7 @@ export default function HomePage() {
     uid,
     platformSession,
     schoolId: assistantCampusId,
+    schoolCourseworkCampusId,
     signedIn,
     loading: sessionLoading,
     blocked,
@@ -248,11 +249,15 @@ export default function HomePage() {
           assistant={assistant}
           agent={agent}
           workspaces={workspaces}
-          schoolCoursework={context && accountId && !sessionLoading && !blocked && !nuni.error &&
-            school?.selectedSchoolId === 'pu' && !school.loading && school.catalogStatus === 'ready' ? (
-              <TodaySchoolCoursework session={{ accountId, context }} schoolId={school.selectedSchoolId}
-                onSessionInvalidated={() => void refreshSession()} />
-            ) : null}
+          schoolCoursework={
+            platformSession && schoolCourseworkCampusId ? (
+              <TodaySchoolCoursework
+                session={platformSession}
+                schoolId={schoolCourseworkCampusId}
+                onSessionInvalidated={() => void refreshSession()}
+              />
+            ) : null
+          }
           now={now}
           updatedAt={updatedAt}
           signedIn={signedIn}
