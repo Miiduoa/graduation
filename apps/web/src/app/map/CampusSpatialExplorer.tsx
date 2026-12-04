@@ -54,6 +54,9 @@ const VIEWPORT_THRESHOLDS = [0, 1e-9, 0.01];
 // Reuse a single empty array to avoid recreating a WebGL context whenever
 // the footprint status or the visible map selection changes.
 const NO_VISIBLE_FOOTPRINTS: readonly ProvidenceFootprint[] = [];
+// Non-Providence dialogs must not arm this campus's dated-data timers/listeners.
+const subscribeUnavailableReference = () => () => {};
+const unavailableReferenceSnapshot = () => false;
 // The 3D overlay is scoped to the *filtered* map. When the view contains
 // only transit stops (official transit feed), OSM nodes or other non-outline
 // POIs, downloading every campus building wastes bandwidth on mobile.
@@ -1428,10 +1431,18 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
   const source = place ? providencePlaceSourceUrl(school, place) : null;
   // The map can be filtered while a spatial dialog remains open. Never count,
   // attribute or frame OSM buildings whose POIs are no longer in that view.
-  const referenceWindowOpen = useSyncExternalStore(subscribeProvidenceReferenceAvailability, isProvidenceReferenceAvailable, () => false);
+  const referenceWindowOpen = useSyncExternalStore(
+    school === 'pu' ? subscribeProvidenceReferenceAvailability : subscribeUnavailableReference,
+    school === 'pu' ? isProvidenceReferenceAvailable : unavailableReferenceSnapshot,
+    unavailableReferenceSnapshot,
+  );
   const historicalOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceHistoricalOutline(point.id));
   const hasHistoricalOutlineCandidate = historicalOutlineCandidates.length > 0;
-  const eastWindowOpen = useSyncExternalStore(subscribeProvidenceEastReferenceAvailability, isProvidenceEastReferenceAvailable, () => false);
+  const eastWindowOpen = useSyncExternalStore(
+    school === 'pu' ? subscribeProvidenceEastReferenceAvailability : subscribeUnavailableReference,
+    school === 'pu' ? isProvidenceEastReferenceAvailable : unavailableReferenceSnapshot,
+    unavailableReferenceSnapshot,
+  );
   const eastOutlineCandidates = auditedWayCandidates.filter((point) => hasProvidenceEastOutline(point.id));
   const hasEastOutlineCandidate = eastOutlineCandidates.length > 0;
   // Both December 3 batches share the same pinned seven-day window.
