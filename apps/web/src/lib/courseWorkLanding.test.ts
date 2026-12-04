@@ -121,3 +121,38 @@ it('highlights and focuses the landed card without leaving a previous card marke
   expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   expect(document.activeElement).toBe(target);
 });
+
+it('reconciles saved notification links with known work kinds and IDs', () => {
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', quizId: 'shared', href: '/course/cs101#assignment-shared',
+  }, 'quiz')).toBe('/course/cs101#quiz-shared');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/cs101#assignment-b',
+  }, 'assignment')).toBe('/course/cs101#assignment-a');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', materialId: 'm', href: '/course/cs101#quiz-m',
+  }, 'material')).toBe('/course/cs101#material-m');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/cs101#assignment-%ZZ',
+  }, 'assignment')).toBe('/course/cs101#assignment-a');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', quizId: 'q', href: '/course/cs101#assignment-q',
+    url: '/course/cs101?campus=pu#quiz-q',
+  }, 'quiz')).toBe('/course/cs101?campus=pu#quiz-q');
+  expect(courseWorkHrefFromData({
+    quizId: 'q', href: '/course/cs101#assignment-q',
+  }, 'quiz')).toBeNull();
+});
+
+it('preserves valid legacy and aliased links without accepting malformed hashes', () => {
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'hw-1',
+    href: '/course/alias?campus=pu#assignment-hw%2D1',
+  }, 'feedback')).toBe('/course/alias?campus=pu#assignment-hw%2D1');
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-old',
+  }, 'assignment')).toBe('/course/cs101#assignment-old');
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-%ZZ',
+  }, 'assignment')).toBeNull();
+});

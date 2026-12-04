@@ -105,8 +105,6 @@ export function courseWorkHrefFromData(
   type?: string | null,
 ): string | null {
   const row = data && typeof data === 'object' ? data : {};
-  const explicit = safeCourseWorkHref(row.href) || safeCourseWorkHref(row.url);
-  if (explicit) return explicit;
   const courseId = textId(row.workspaceId) || textId(row.courseId) || textId(row.groupId);
   const quizId = textId(row.quizId);
   const assignmentId = textId(row.assignmentId);
@@ -128,6 +126,14 @@ export function courseWorkHrefFromData(
       : kind === 'quiz'
         ? quizId || assignmentId
         : assignmentId || quizId;
+  // A syntactically valid saved link may refer to a different piece of work.
+  // Keep legacy explicit-only notices, but reconcile links with known work IDs.
+  for (const value of [row.href, row.url]) {
+    const candidate = safeCourseWorkHref(value);
+    if (!candidate) continue;
+    const work = parseCourseWorkHash(new URL(candidate, 'https://campus.local').hash);
+    if (work && (!workId || (work.kind === kind && work.id === workId))) return candidate;
+  }
   if (!courseId || !workId) return null;
   const path = coursePathFromId(courseId);
   return path ? `${path}#${kind}-${encodeURIComponent(workId)}` : null;
