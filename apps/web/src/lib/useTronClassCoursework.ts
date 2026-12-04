@@ -178,8 +178,7 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: '登入狀態已變更，請重新確認帳號。' });
         invalidated.current?.();
-      } else if (code === 'TRONCLASS_SOURCE_MISMATCH' ||
-        (error instanceof TronClassRequestError && (error.status === 401 || error.status === 403))) {
+      } else if (code === 'TRONCLASS_SOURCE_MISMATCH') {
         invalidateTronClassSnapshot(snapshotScope);
         publish({ ...initialView, phase: 'error', message: tronClassErrorMessage(error) });
       } else if (read && bindingVerified && connection && expired(connection)) {
@@ -212,7 +211,16 @@ export function useTronClassCoursework({ session, schoolId, paused, onSessionInv
           message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }
     } finally {
-      if (request.current === controller) request.current = null;
+      if (request.current === controller) {
+        request.current = null;
+        // The bounded shared guard map can retire a scope without a subscriber
+        // event. Never leave this still-mounted view stuck in checking/reading.
+        if (mounted.current && activeScope.current === snapshotScope &&
+          !controller.signal.aborted && !snapshotCurrent() &&
+          (currentView.current.phase === 'checking' || currentView.current.phase === 'reading')) {
+          publish({ ...initialView, phase: 'error', message: '課務連接需要重新確認，請再試一次。' });
+        }
+      }
     }
   }, [client, publish, snapshotScope]);
 

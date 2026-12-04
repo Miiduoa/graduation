@@ -13,7 +13,7 @@ import {
 } from './academicRecordsHandlers';
 import { decodeLmsSubmissions, encodeLmsSnapshot } from '../tronClassLmsSnapshot';
 import { LMS_SNAPSHOT_VERSION } from '../tronClassLmsTypes';
-import type { LmsReadonlySource } from './tronClassLmsSource';
+import type { LmsHomeworkPage, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 import type {
   LmsAnnouncementItem,
   LmsCourseError,
@@ -55,6 +55,12 @@ export type {
 
 function reconnect(): never {
   throw new HttpsError('failed-precondition', 'WOW Class 尚未連線或登入已到期，請重新連線學校帳號。');
+}
+
+function schoolFeedAuthStatus(error: unknown): number | null {
+  const status = schoolHttpStatus(error);
+  if (status === 401 || classifySchoolReadError(error) === 'session') return status ?? 401;
+  return null;
 }
 
 // Distinguish a school's explicit rejection from a local relink or membership
@@ -234,11 +240,10 @@ async function mapPool<T, R>(
       try {
         results[index] = await worker(items[index]);
       } catch (error) {
-        // Stop dispatching queued courses on any fatal read error. Wait for
-        // already in-flight workers so a transport error cannot hide a 401.
-        if (error instanceof RejectedTronClassSession ||
-          (!(error instanceof HttpsError) &&
-            (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401))) {
+        // A single course feed 401 is a per-course miss, not proof the linked
+        // session is dead. Stop only on local/transport failures that cannot
+        // produce a partial snapshot.
+        if (error instanceof RejectedTronClassSession) {
           sessionError ??= { error };
         } else {
           failure ??= { error };
@@ -265,7 +270,16 @@ async function readPagedHomework(
   const deniedIds = new Set<number>();
   let total: number | null = null;
   for (let page = 1; page <= HOMEWORK_MAX_PAGES; page += 1) {
-    const result = await source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE);
+    let result: LmsReadResult<LmsHomeworkPage>;
+    try {
+      result = await source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE);
+    } catch (error) {
+      const status = schoolFeedAuthStatus(error);
+      if (status !== null) {
+        return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status } };
+      }
+      throw error;
+    }
     if (!result.ok) {
       requireAuthorizedSchoolRead(result.status);
       return { items: [], error: { courseId: course.id, courseName: course.name, area: 'homework', status: result.status } };
@@ -360,27 +374,19 @@ async function loadCourseContents(
     source.fetchCourseAnnouncements(cookies, course.id),
   ]);
 
-  // A fast transport error must not mask a sibling feed's explicit session
-  // rejection. Inspect all settled feeds for authentication failure before
-  // propagating any non-authentication exception or accepting partial results.
-  for (const read of [activitiesRead, coursewareRead, announcementRead]) {
-    if (read.status === 'rejected') {
-      if (read.reason instanceof RejectedTronClassSession ||
-        (!(read.reason instanceof HttpsError) &&
-          (classifySchoolReadError(read.reason) === 'session' || schoolHttpStatus(read.reason) === 401))) {
-        throw new RejectedTronClassSession();
-      }
-    } else if (!read.value.ok) {
-      requireAuthorizedSchoolRead(read.value.status);
-    }
-  }
-  const unwrap = <T>(read: PromiseSettledResult<T>): T => {
-    if (read.status === 'rejected') throw read.reason;
-    return read.value;
+  // A sibling feed 401 is recorded as a per-course error. Do not escalate it
+  // into a whole-session rejection that would drop last-good cache.
+  const unwrapFeed = <T>(
+    read: PromiseSettledResult<LmsReadResult<T>>,
+  ): LmsReadResult<T> => {
+    if (read.status === 'fulfilled') return read.value;
+    const status = schoolFeedAuthStatus(read.reason);
+    if (status !== null) return { ok: false, status };
+    throw read.reason;
   };
-  const activitiesResult = unwrap(activitiesRead);
-  const coursewareResult = unwrap(coursewareRead);
-  const announcementResult = unwrap(announcementRead);
+  const activitiesResult = unwrapFeed(activitiesRead);
+  const coursewareResult = unwrapFeed(coursewareRead);
+  const announcementResult = unwrapFeed(announcementRead);
 
   const materials: LmsMaterialItem[] = [];
   const activityAnnouncements: LmsAnnouncementItem[] = [];
@@ -467,25 +473,17 @@ function readCachedExtras(
 ): {
   extras: Record<string, CachedCourseContents>;
   pruned: boolean;
-  authRejected: boolean;
 } {
   const extras: Record<string, CachedCourseContents> = {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { extras, pruned: Boolean(value), authRejected: false };
+    return { extras, pruned: Boolean(value) };
   }
   let pruned = false;
-  let authRejected = false;
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
     const courseId = positiveId(key);
     const row = record(item);
-    // An auth rejection in a verified course's cached feed is evidence about
-    // the whole linked session, not just that feed. Check even expired extras
-    // before pruning them so the overview cannot keep serving old homework.
-    if (courseId && allowedCourseIds.has(courseId) && Array.isArray(row.errors) &&
-      row.errors.some(error => validCourseErrors([error]) &&
-        record(error).courseId === courseId && record(error).status === 401)) {
-      authRejected = true;
-    }
+    // A cached per-feed 401 is pruned below so it cannot mask a recovered
+    // source. It is not evidence that the whole linked session is dead.
     const fetchedAtMs = typeof row.fetchedAt === 'string' ? Date.parse(row.fetchedAt) : Number.NaN;
     const expiresAtMs = typeof row.expiresAt === 'string' ? Date.parse(row.expiresAt) : Number.NaN;
     // Clamp older cached partial results too, so a previously stored 503 does
@@ -516,10 +514,12 @@ function readCachedExtras(
       errors: row.errors as LmsCourseError[],
     };
   }
-  return { extras, pruned, authRejected };
+  return { extras, pruned };
 }
 
-function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonlySnapshot | null {
+function publicSnapshot(
+  value: unknown, uid: string, nowMs: number, allowStale = false,
+): LmsReadonlySnapshot | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const cache = record(row.cache);
@@ -529,15 +529,12 @@ function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonly
     row.schoolId !== 'pu' || row.source !== 'pu-tronclass' ||
     typeof row.fetchedAt !== 'string' || !Number.isFinite(Date.parse(row.fetchedAt)) ||
     typeof cache.hit !== 'boolean' ||
-    typeof cache.expiresAt !== 'string' || !cacheStillFresh(cache.expiresAt, nowMs) ||
+    typeof cache.expiresAt !== 'string' || (!allowStale && !cacheStillFresh(cache.expiresAt, nowMs)) ||
     !Array.isArray(row.courses) || !Array.isArray(row.contentsLoadedFor) ||
     !Array.isArray(row.homework) || !Array.isArray(row.announcements) || !Array.isArray(row.materials) ||
     !validCourseErrors(row.courseErrors)) return null;
-  // Legacy top-level feed errors can also record rejected authentication.
-  // Revalidate against the live source instead of returning old homework or
-  // silently clearing a site error in homeworkOnlySnapshot.
-  if (record(row.upcomingCoursesError).status === 401 ||
-    record(row.siteAnnouncementError).status === 401) return null;
+  // A cached 401 on one feed is not proof the whole linked session is dead.
+  // Fresh hits still skip those rows below; stale fallback keeps the rest.
   // Decode the compatibility projection before authorizing every homework row
   // and calculating partial-feed TTLs. Unconfirmed submissions are rows too;
   // their synthetic legacy warnings are not source failures.
@@ -567,25 +564,26 @@ function publicSnapshot(value: unknown, uid: string, nowMs: number): LmsReadonly
     row.contentsLoadedFor.some(id => !courseIds.has(positiveId(id) ?? 0)) ||
     // Older snapshots could persist a source-level 401 as a partial success.
     // A matching session version must not turn rejected authentication into a cache hit.
-    (decoded.courseErrors as LmsCourseError[]).some(error => !courseIds.has(error.courseId) || error.status === 401)) return null;
+    (decoded.courseErrors as LmsCourseError[]).some(error => !courseIds.has(error.courseId)
+      || (!allowStale && error.status === 401))) return null;
   // Legacy partial snapshots can still have an outer ten-minute TTL. Clamp
   // them by fetchedAt as well, without trusting the stored expiry alone.
   const fetchedAtMs = Date.parse(row.fetchedAt as string);
-  const effectiveExpiresAtMs = Math.min(Date.parse(cache.expiresAt), fetchedAtMs + baseSnapshotRetryMs(
+  const storedExpiresAtMs = Date.parse(cache.expiresAt);
+  if (!Number.isFinite(fetchedAtMs) || !Number.isFinite(storedExpiresAtMs)) return null;
+  const effectiveExpiresAtMs = Math.min(storedExpiresAtMs, fetchedAtMs + baseSnapshotRetryMs(
     decoded.courseErrors as LmsCourseError[],
     row.upcomingCoursesError as LmsReadonlySnapshot['upcomingCoursesError'],
   ));
-  if (fetchedAtMs > nowMs || effectiveExpiresAtMs <= nowMs) return null;
+  if (fetchedAtMs > nowMs || (!allowStale && effectiveExpiresAtMs <= nowMs)) return null;
   // Return the same freshness boundary used by the server, so another client
   // cannot mistake a legacy partial snapshot for a full-length fresh result.
   return { ...row, courses, ...decoded, cache: { ...cache, expiresAt: new Date(effectiveExpiresAtMs).toISOString() } } as LmsReadonlySnapshot;
 }
 
 // A 401 can be returned as a per-feed failure rather than a thrown session error.
-// Never cache a partial course as successful when the school rejected authentication.
-function requireAuthorizedSchoolRead(status: number | null): void {
-  if (status === 401) throw new RejectedTronClassSession();
-}
+// Record it on that course; never escalate it into a whole-session rejection.
+function requireAuthorizedSchoolRead(_status: number | null): void {}
 
 function homeworkOnlySnapshot(snapshot: LmsReadonlySnapshot): LmsReadonlySnapshot {
   return {
@@ -721,41 +719,9 @@ export function createTronClassLmsHandler({
           )).toISOString() },
         });
 
-      // A successful cached overview must not survive an explicit rejection
-      // of the same school session on a different page or device.
-      const readSchool = async <T>(operation: () => Promise<T>): Promise<T> => {
-        try {
-          return await operation();
-        } catch (error) {
-          if (!(error instanceof RejectedTronClassSession) &&
-            (error instanceof HttpsError ||
-              (classifySchoolReadError(error) !== 'session' && schoolHttpStatus(error) !== 401))) {
-            throw error;
-          }
-          if (sessionVersion && db.runTransaction) {
-            // A transient storage failure must not unnecessarily leave a
-            // rejected session eligible for cache hits on another device.
-            // Retry at most once; every attempt repeats the identity/version check.
-            for (let attempt = 0; attempt < 2; attempt += 1) {
-              try {
-                await db.runTransaction(async (tx) => {
-                  // Never expire a replacement session, even if its ID was reused.
-                  await verifyLinkedSession(tx);
-                  tx.set(sessionRef, { expiresAt: new Date(now()) }, { merge: true });
-                });
-                break;
-              } catch (transactionError) {
-                const code = record(transactionError).code;
-                if (transactionError instanceof HttpsError ||
-                  ![4, 10, 14, 'deadline-exceeded', 'aborted', 'unavailable'].includes(code as string | number)) break;
-                // If both attempts fail, cross-request invalidation remains
-                // unconfirmed; the rejected read itself must still fail closed.
-              }
-            }
-          }
-          throw new RejectedTronClassSession();
-        }
-      };
+      // School feed failures stay on that feed. Do not expire the linked
+      // session from a single 401; last-good cache remains eligible.
+      const readSchool = async <T>(operation: () => Promise<T>): Promise<T> => operation();
 
       const cacheRef = db.doc(`${LMS_CACHE_COLLECTION}/${uid}`);
       let extras: Record<string, CachedCourseContents> = {};
@@ -826,21 +792,30 @@ export function createTronClassLmsHandler({
       };
 
       const cacheReadTime = now();
+      const ownedCache = (data: Record<string, unknown> | undefined, allowStale: boolean) =>
+        sessionVersion && data && data.ownerUid === uid && data.sessionId === linkedId &&
+        data.sessionVersion === sessionVersion &&
+        (allowStale || data.projectionVersion === LMS_CACHE_PROJECTION_VERSION) &&
+        (allowStale || reuseRetryBase || cacheStillFresh(data.expiresAt, cacheReadTime))
+          ? publicSnapshot(data.snapshot, uid, cacheReadTime, allowStale) : null;
       // Versionless caches cannot prove which identity populated their contents.
-      const verifiedCache = sessionVersion && cacheData &&
-        cacheData.ownerUid === uid && cacheData.sessionId === linkedId &&
-        cacheData.projectionVersion === LMS_CACHE_PROJECTION_VERSION &&
-        cacheData.sessionVersion === sessionVersion &&
-        (reuseRetryBase || cacheStillFresh(cacheData.expiresAt, cacheReadTime))
-        ? publicSnapshot(cacheData.snapshot, uid, cacheReadTime) : null;
+      const verifiedCache = ownedCache(cacheData, false);
+      const staleSource = cached.data() ?? retryData;
+      const staleFallback = refresh ? null : ownedCache(staleSource, true)
+        ?? ownedCache(cached.data(), true) ?? ownedCache(retryData, true);
       if (verifiedCache && cacheData) {
         // Cached extras must belong to a course in this verified snapshot;
         // the cache key alone is not evidence that the owner is enrolled.
         const allowedCourseIds = new Set(verifiedCache.courses.map(course => course.id));
         const pruned = readCachedExtras(cacheData.extras, cacheReadTime, allowedCourseIds, Boolean(reuseRetryBase));
-        extras = refresh || pruned.authRejected ? {} : pruned.extras;
-        cachedHomework = refresh || pruned.authRejected ? null : homeworkOnlySnapshot(verifiedCache);
+        extras = refresh ? {} : pruned.extras;
+        cachedHomework = refresh ? null : homeworkOnlySnapshot(verifiedCache);
         shouldPruneExtras = !refresh && pruned.pruned;
+      }
+      let staleExtras: Record<string, CachedCourseContents> = {};
+      if (!cachedHomework && staleFallback && staleSource) {
+        const allowedCourseIds = new Set(staleFallback.courses.map(course => course.id));
+        staleExtras = readCachedExtras(staleSource.extras, cacheReadTime, allowedCourseIds, true).extras;
       }
 
       if (cachedHomework && !refresh && (!courseId || extras[String(courseId)])) {
@@ -857,6 +832,19 @@ export function createTronClassLmsHandler({
 
       let snapshot = cachedHomework;
       let fetchedFromSchool = !cachedHomework;
+      let servedStale = false;
+      const useStaleFallback = (reason?: unknown) => {
+        if (!staleFallback || refresh) return false;
+        snapshot = homeworkOnlySnapshot({
+          ...staleFallback,
+          cache: { ...staleFallback.cache, hit: true, stale: true },
+        });
+        extras = staleExtras;
+        fetchedFromSchool = false;
+        servedStale = true;
+        void reason;
+        return true;
+      };
       if (!snapshot) {
         let courses: CourseRow[] = [];
         let upcomingCoursesError: LmsReadonlySnapshot['upcomingCoursesError'] = null;
@@ -866,77 +854,111 @@ export function createTronClassLmsHandler({
             status: 'ongoing',
           })));
         } catch (error) {
-          if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) reconnect();
-          throw error;
-        }
-        try {
-          const upcoming = publicCourses(await readSchool(() => source.fetchCourses(cookies, {
-            ...(typeof session.userId === 'number' ? { userId: session.userId } : {}),
-            status: 'upcoming',
-          })));
-          const seen = new Set(courses.map((course) => course.id));
-          for (const course of upcoming) {
-            if (!seen.has(course.id)) courses.push(course);
+          if (useStaleFallback(error)) {
+            // Keep last-good cache, including an older projection, when a live
+            // school re-read fails after a cache version bump.
+          } else if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
+            reconnect();
+          } else {
+            throw error;
           }
-        } catch (error) {
-          if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) reconnect();
-          if (error instanceof RejectedTronClassSession) throw error;
-          upcomingCoursesError = { status: null };
         }
+        if (!servedStale) {
+          try {
+            const upcoming = publicCourses(await readSchool(() => source.fetchCourses(cookies, {
+              ...(typeof session.userId === 'number' ? { userId: session.userId } : {}),
+              status: 'upcoming',
+            })));
+            const seen = new Set(courses.map((course) => course.id));
+            for (const course of upcoming) {
+              if (!seen.has(course.id)) courses.push(course);
+            }
+          } catch (error) {
+            if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) {
+              if (useStaleFallback(error)) {
+                // Upcoming-list 401 must not hide already-read ongoing courses
+                // when a last-good snapshot exists.
+              } else {
+                upcomingCoursesError = { status: 401 };
+              }
+            } else if (error instanceof RejectedTronClassSession) {
+              throw error;
+            } else {
+              upcomingCoursesError = { status: null };
+            }
+          }
+        }
+        if (!servedStale) {
+          let homeworkResults: Awaited<ReturnType<typeof readPagedHomework>>[] = [];
+          try {
+            homeworkResults = courses.length
+              ? await readSchool(() => mapPool(courses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
+              : [];
+          } catch (error) {
+            if (!useStaleFallback(error)) throw error;
+          }
+          if (!servedStale) {
+            await verifyLinkedSession();
 
-        const homeworkResults = courses.length
-          ? await readSchool(() => mapPool(courses, LMS_COURSE_CONCURRENCY, (course) => readPagedHomework(source, cookies, course)))
-          : [];
-
-        await verifyLinkedSession();
-
-        const courseErrors = homeworkResults.flatMap((item) => item.error ? [item.error] : []);
-        const fetchedAtMs = now();
-        const fetchedAt = new Date(fetchedAtMs).toISOString();
-        const expiresAt = new Date(fetchedAtMs + baseSnapshotRetryMs(
-          courseErrors, upcomingCoursesError,
-        )).toISOString();
-        snapshot = {
-          schemaVersion: LMS_SNAPSHOT_VERSION,
-          success: true,
-          ownerUid: uid,
-          schoolId: 'pu',
-          source: 'pu-tronclass',
-          fetchedAt,
-          cache: { hit: false, expiresAt },
-          courses: courses.map((course): LmsCourseSummary => ({ id: course.id, name: course.name })),
-          contentsLoadedFor: [],
-          homework: homeworkResults.flatMap((item) => item.items),
-          announcements: [],
-          materials: [],
-          courseErrors,
-          siteAnnouncementError: null,
-          upcomingCoursesError,
-        };
-        extras = {};
+            const courseErrors = homeworkResults.flatMap((item) => item.error ? [item.error] : []);
+            const fetchedAtMs = now();
+            const fetchedAt = new Date(fetchedAtMs).toISOString();
+            const expiresAt = new Date(fetchedAtMs + baseSnapshotRetryMs(
+              courseErrors, upcomingCoursesError,
+            )).toISOString();
+            snapshot = {
+              schemaVersion: LMS_SNAPSHOT_VERSION,
+              success: true,
+              ownerUid: uid,
+              schoolId: 'pu',
+              source: 'pu-tronclass',
+              fetchedAt,
+              cache: { hit: false, expiresAt },
+              courses: courses.map((course): LmsCourseSummary => ({ id: course.id, name: course.name })),
+              contentsLoadedFor: [],
+              homework: homeworkResults.flatMap((item) => item.items),
+              announcements: [],
+              materials: [],
+              courseErrors,
+              siteAnnouncementError: null,
+              upcomingCoursesError,
+            };
+            extras = {};
+          }
+        }
       }
 
-      if (courseId) {
+      if (courseId && snapshot && !servedStale) {
         const course = snapshot.courses.find((item) => positiveId(record(item).id) === courseId);
         if (course && (refresh || !extras[String(courseId)])) {
-          const contents = await readSchool(() => loadCourseContents(source, cookies, course));
-          fetchedFromSchool = true;
-          const fetchedAtMs = now();
-          extras[String(courseId)] = {
-            ...contents,
-            fetchedAt: new Date(fetchedAtMs).toISOString(),
-            expiresAt: new Date(fetchedAtMs + (contents.errors.length > 0
-              ? PARTIAL_COURSE_RETRY_MS : LMS_SNAPSHOT_TTL_MS)).toISOString(),
-          };
+          try {
+            const contents = await readSchool(() => loadCourseContents(source, cookies, course));
+            fetchedFromSchool = true;
+            const fetchedAtMs = now();
+            extras[String(courseId)] = {
+              ...contents,
+              fetchedAt: new Date(fetchedAtMs).toISOString(),
+              expiresAt: new Date(fetchedAtMs + (contents.errors.length > 0
+                ? PARTIAL_COURSE_RETRY_MS : LMS_SNAPSHOT_TTL_MS)).toISOString(),
+            };
+          } catch (error) {
+            if (!useStaleFallback(error)) throw error;
+          }
         }
       }
 
+      if (!snapshot) throw new HttpsError('unavailable', '暫時無法讀取 WOW Class，校務成績與學分可分別查看。');
       const homework = homeworkOnlySnapshot(snapshot);
       const merged = mergeExtras(homework, extras);
-      merged.cache = { ...merged.cache, hit: !fetchedFromSchool && !refresh };
+      merged.cache = {
+        ...merged.cache,
+        hit: !fetchedFromSchool && !refresh,
+        ...(servedStale || snapshot.cache.stale ? { stale: true } : {}),
+      };
       // Versionless legacy documents never qualify as a hit; only fresh data
-      // fetched for the verified session may replace them.
-      if (fetchedFromSchool || refresh || shouldPruneExtras) {
+      // fetched for the verified session may replace them. Stale fallback must
+      // not overwrite last-good cache with a failed live projection.
+      if (!servedStale && (fetchedFromSchool || refresh || shouldPruneExtras)) {
         await saveCache(homework);
       }
       // Do not return the old session's data if the user relinked during the write.
@@ -944,9 +966,6 @@ export function createTronClassLmsHandler({
       return encodeSessionBoundSnapshot(merged, sessionExpiresAt);
     } catch (error) {
       if (error instanceof HttpsError) throw error;
-      // Some adapters throw raw HTTP errors instead of returning { ok: false }.
-      // Handle those 401s as expired authentication, never as a retryable outage.
-      if (classifySchoolReadError(error) === 'session' || schoolHttpStatus(error) === 401) reconnect();
       throw new HttpsError('unavailable', '暫時無法讀取 WOW Class，校務成績與學分可分別查看。');
     }
   };

@@ -362,12 +362,20 @@ describe('independent TronClass source', () => {
     await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 409 });
   });
 
-  it.each(['homework', 'courseware', 'announcements'] as const)('rejects the whole response after %s reports an expired session', async (area) => {
+  it.each(['homework', 'courseware', 'announcements'] as const)('keeps a partial snapshot after %s reports an expired session', async (area) => {
     const { reader, source } = setup();
     if (area === 'homework') vi.mocked(source.fetchHomeworkPage).mockResolvedValue({ ok: false, status: 401 });
     if (area === 'courseware') vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _id, query) => query ? { ok: false, status: 401 } : { ok: true, value: [] });
     if (area === 'announcements') vi.mocked(source.fetchCourseAnnouncements).mockRejectedValue(Object.assign(new Error('HTTP 401'), { status: 401 }));
-    await expect(reader('platform:pa_fixture', { courseId: 101 })).rejects.toMatchObject({ status: 401 });
+    const snapshot = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(snapshot.courses).toEqual([expect.objectContaining({ id: 101 })]);
+    expect(snapshot.partial).toBe(true);
+    expect(snapshot.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        courseId: 101,
+        area: area === 'courseware' ? 'materials' : area,
+      }),
+    ]));
   });
 
   it('treats an incomplete second page as a partial sync, not as no homework', async () => {
@@ -461,43 +469,29 @@ describe('independent TronClass source', () => {
     expect(signals.every(signal => signal.aborted)).toBe(true);
   });
 
-  it.each([401, 403])('cancels sibling course workers immediately when one loses access (%s)', async status => {
+  it.each([401, 403])('keeps sibling course reads after one feed returns %s', async status => {
     const { reader, source } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
-      ? [101, 102, 103, 104].map(id => ({ ...course, id })) : []);
-    const signals: AbortSignal[] = [];
-    let allStarted!: () => void;
-    let revoke!: (result: LmsReadResult<{ homework_activities: unknown[]; total: number }>) => void;
-    const started = new Promise<void>(resolve => { allStarted = resolve; });
-    vi.mocked(source.fetchHomeworkPage).mockImplementation((_cookies, courseId, _page, _size, options) => new Promise((resolve, reject) => {
-      signals.push(options!.signal!);
-      if (signals.length === 3) allStarted();
-      if (courseId === 101) revoke = resolve;
-      options!.signal!.addEventListener('abort', () => reject(new Error('sibling request cancelled')), { once: true });
-    }));
-    const result = expect(reader('platform:pa_fixture')).rejects.toMatchObject({
-      status, code: status === 401 ? 'TRONCLASS_RECONNECT_REQUIRED' : 'TRONCLASS_COURSE_ACCESS_DENIED',
+      ? [101, 102].map(id => ({ ...course, id })) : []);
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async (_cookies, courseId) => {
+      if (courseId === 101) return { ok: false, status };
+      return { ok: true, value: { homework_activities: [{ ...assignment, course_id: courseId, id: courseId + 100 }], total: 1 } };
     });
-    await started;
-    revoke({ ok: false, status });
-    await result;
-    expect(signals.every(signal => signal.aborted)).toBe(true);
-    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(3);
-    expect(source.fetchActivities).not.toHaveBeenCalled();
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.revision).toBe(binding.revision);
+    expect(snapshot.courses.map(item => item.id)).toEqual([101, 102]);
+    expect(snapshot.homework).toEqual([expect.objectContaining({ courseId: 102 })]);
+    expect(snapshot.errors).toEqual([expect.objectContaining({ courseId: 101, area: 'homework' })]);
+    expect(snapshot.partial).toBe(true);
   });
 
-  it('cancels stalled sibling content requests as soon as a feed returns forbidden', async () => {
+  it('keeps a partial course snapshot when a notice feed returns forbidden', async () => {
     const { reader, source } = setup();
-    const signals: AbortSignal[] = [];
-    vi.mocked(source.fetchActivities).mockImplementation((_cookies, _course, _query, options) => new Promise((_resolve, reject) => {
-      signals.push(options!.signal!);
-      options!.signal!.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
-    }));
     vi.mocked(source.fetchCourseAnnouncements).mockResolvedValue({ ok: false, status: 403 });
-    await expect(reader('platform:pa_fixture', { courseId: 101 }))
-      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_ACCESS_DENIED', status: 403 });
-    expect(signals).toHaveLength(2);
-    expect(signals.every(signal => signal.aborted)).toBe(true);
+    const snapshot = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(snapshot.homework).toEqual([expect.objectContaining({ id: assignment.id })]);
+    expect(snapshot.errors).toEqual([expect.objectContaining({ courseId: 101, area: 'announcements' })]);
+    expect(snapshot.partial).toBe(true);
   });
 
   it('shares the remaining budget across courses, homework and parallel content feeds', async () => {
