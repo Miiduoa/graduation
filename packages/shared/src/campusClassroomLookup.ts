@@ -346,7 +346,13 @@ const PUBLISHED_PROVIDENCE_ENGLISH_NAMES = new Map<string, readonly string[]>([
 ]);
 
 // Additional official names serve as fallbacks when a primary match is absent.
-const PROVIDENCE_ENGLISH_ALIASES = new Map<string, readonly string[]>([
+// The registrar's 2026-05-06 bilingual building table uses these two
+// alternate spellings; reuse the existing sourced outdoor POIs only.
+const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
+  // Registrar bilingual building table (2026-05-06):
+  // https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw
+  ['pu-gelun', ['格倫大樓']],
+  ['pu-boduo', ['St Peter Hall']],
   // Official admissions contact (checked 2026-11-24):
   // https://hstopu.pu.edu.tw/p/412-1105-1496.php
   ['pu-wenxing', ['Bishop Kupfer Hall']],
@@ -361,6 +367,24 @@ const PROVIDENCE_ENGLISH_ALIASES = new Map<string, readonly string[]>([
   ['pu-sigao', ['St. Bosco Hall']],
   ['pu-monastery', ['Our Lady of Providence Convent']],
 ]);
+
+// Public venue names are exact lookup-only hints, not alternative building
+// identities or room coordinates. Source: official campus directory
+// https://c067.pu.edu.tw/p/412-1121-4218.php (checked 2026-12-02).
+// Keep them separate from building aliases so arbitrary appended room/floor
+// strings and Firestore identity overrides cannot be authorized by a venue.
+const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
+  ['pu-renyuan', ['國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳']],
+  ['pu-boduo', ['小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場']],
+  ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
+  ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
+]);
+
+function matchesSourcedProvidenceVenue(query: string, published: CampusMapPlaceLike): boolean {
+  return PROVIDENCE_OFFICIAL_VENUE_NAMES.get(published.id)?.some(
+    (name) => comparisonText(name) === query,
+  ) ?? false;
+}
 
 function catalogBuildingNames(published: CampusMapPlaceLike): string[] {
   const names = [published.name];
@@ -415,8 +439,12 @@ const VERIFIED_PROVIDENCE_CODE_BY_PLACE_ID = new Map<string, string>([
 ]);
 
 function matchesVerifiedCodeRoomSuffix(suffix: string): boolean {
-  return !hasOnlyTwoFloorMarkers(suffix) && !VERIFIED_CODE_FLOOR_ONLY_SUFFIX.test(suffix) &&
-    (VERIFIED_CODE_ROOM_SUFFIX.test(suffix) || VERIFIED_CODE_FLOOR_ROOM_SUFFIX.test(suffix));
+  // Copied timetable codes can use the same separators as building names
+  // (e.g. AK／303). Strip only leading separators before applying the strict
+  // numeric-room grammar; floor-only and multiple-room inputs remain invalid.
+  const normalized = suffix.replace(/^[\s:：,，·#/–—-]+/u, '').trim();
+  return !hasOnlyTwoFloorMarkers(normalized) && !VERIFIED_CODE_FLOOR_ONLY_SUFFIX.test(normalized) &&
+    (VERIFIED_CODE_ROOM_SUFFIX.test(normalized) || VERIFIED_CODE_FLOOR_ROOM_SUFFIX.test(normalized));
 }
 
 function matchesSourcedProvidenceCode(query: string, published: CampusMapPlaceLike | undefined): boolean {
@@ -476,7 +504,23 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Rows without a schoolId still count: legacy data may be unscoped, and
     // duplicate IDs within the selected campus must continue to fail closed.
     if (!isCandidateInSchoolScope(location, school)) continue;
-    counts.set(location.id, (counts.get(location.id) ?? 0) + 1);
+    // Reserve the trimmed ID without changing the original destination object.
+    // A padded duplicate from an import must not evade identity checks.
+    const id = location.id.trim();
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  // Single-candidate classification must also reject duplicate IDs in the
+  // full school batch; otherwise filtering first can hide an ambiguous marker.
+  if (Array.isArray(publicNameLocations) && publicNameLocations !== locations) {
+    const publicCounts = new Map<string, number>();
+    for (const location of publicNameLocations) {
+      if (!location || typeof location !== 'object' ||
+          typeof location.id !== 'string' || !counts.has(location.id.trim()) ||
+          !isCandidateInSchoolScope(location, school)) continue;
+      const id = location.id.trim();
+      publicCounts.set(id, (publicCounts.get(id) ?? 0) + 1);
+      if (publicCounts.get(id)! > 1) counts.set(id, 2);
+    }
   }
   const primaryMatches: T[] = [];
   const catalogMatches: T[] = [];
@@ -487,6 +531,9 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // than let a broken import impersonate a published building ID.
     if (!location || typeof location !== 'object' ||
         typeof location.id !== 'string' || !location.id.trim() ||
+        // Padded IDs still reserve their canonical ID above, but must never
+        // become destinations: exact catalog/stop identity checks use raw IDs.
+        location.id !== location.id.trim() ||
         counts.get(location.id) !== 1) continue;
     if (
       !Number.isFinite(location.lat) ||
@@ -504,7 +551,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Once the supplied name is verified, use the catalog name for attribution's
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
-    const aliases = published ? PROVIDENCE_ENGLISH_ALIASES.get(published.id) : undefined;
+    const aliases = published ? PROVIDENCE_OFFICIAL_ALIASES.get(published.id) : undefined;
     if (
       published &&
       // Source identity and source category are both necessary: a matching
@@ -548,7 +595,8 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     } else if (
       published &&
       (aliases?.some((name) => nameMatchesRoom(comparable, name)) ||
-        matchesSourcedProvidenceCode(comparable, published))
+        matchesSourcedProvidenceCode(comparable, published) ||
+        matchesSourcedProvidenceVenue(comparable, published))
     ) {
       aliasMatches.push(location);
     }

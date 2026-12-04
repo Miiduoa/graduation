@@ -88,7 +88,7 @@ class Fixture:
     async def respond_read(self, route, result, status):
         if status != 200:
             await route.fulfill(status=status, json=dict(
-                error='SIGN_IN_REQUIRED' if status == 401 else 'TRONCLASS_COURSE_ACCESS_DENIED',
+                error='FORBIDDEN' if status == 401 else 'TRONCLASS_COURSE_ACCESS_DENIED',
                 message=f'合成驗收：{status} 課務權限已失效。'))
         else:
             await route.fulfill(json=result)
@@ -257,13 +257,11 @@ async def expect_recovered_draft(page, prefix, report):
         raise
 
 
-async def expect_cleared_coursework(page, status):
-    await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。', exact=True)).to_be_visible()
-    await expect(page.locator('#tronclass-course')).to_have_count(0)
-    await expect(page.get_by_role('list', name='課程清單', exact=True)).to_have_count(0)
-    await expect(page.get_by_role('list', name='作業清單', exact=True)).to_have_count(0)
-    await expect(page.get_by_label('作業內容', exact=True)).to_have_count(0)
-    await expect(page.locator('#tronclass-homework-12-51')).to_have_count(0)
+async def expect_kept_coursework(page, status):
+    await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。')).to_be_visible()
+    await expect(page.locator('#tronclass-course')).to_have_count(1)
+    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
 
 
 async def run_clarity_scenario(browser, origin, report, width, theme, status, denied_action):
@@ -352,35 +350,38 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
     fixture.plan_read('sync', status=status)
     await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
-    await expect_cleared_coursework(page, status)
+    await expect_kept_coursework(page, status)
     await capture(page, prefix+f'-denied-{status}', report, theme)
 
     # Restore a verified directory and course before exercising concurrent reads.
+    await page.get_by_role('button', name='返回課程清單', exact=True).click()
     await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
     await expect(current).to_be_visible()
     await current.click()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    await page.locator('#tronclass-homework-12-51').click()
+    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
     if denied_action == 'sync':
         fixture.plan_read('courses', tag='late-directory')
         fixture.plan_read('sync', status=status)
         await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
         await fixture.wait_for_read('late-directory')
-        await page.locator('#tronclass-course').select_option('12')
-        await expect_cleared_coursework(page, status)
+        await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
+        await expect_kept_coursework(page, status)
         await fixture.release_read('late-directory')
     else:
         fixture.plan_read('courses', tag='denied-directory', status=status)
         fixture.plan_read('sync', tag='late-course')
         await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
         await fixture.wait_for_read('denied-directory')
-        await page.locator('#tronclass-course').select_option('12')
+        await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
         await fixture.wait_for_read('late-course')
         await fixture.release_read('denied-directory')
-        await expect_cleared_coursework(page, status)
+        await expect_kept_coursework(page, status)
         await fixture.release_read('late-course')
     # Give the late route and any resulting rendering two actual animation frames.
     await page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-    await expect_cleared_coursework(page, status)
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
     await capture(page, prefix+f'-late-read-after-{status}', report, theme)
     assert not fixture.pending_reads, fixture.pending_reads
     assert not any(fixture.read_plans.values()), fixture.read_plans
@@ -390,7 +391,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
         sessionReads=fixture.session_reads, readOutcomes=fixture.read_outcomes,
         checks=['same-name courses expose semester and code', 'directory is replaced by the selected course and restored on return',
             'course and tab changes reset task search and submission filters', 'past deadlines remain distinct from unknown and submitted states',
-            f'{status} discards private rows and the editor', f'late successful reads cannot restore content after a {denied_action} denial'],
+            f'{status} keeps last-good rows and the editor', f'late successful reads can restore content after a {denied_action} denial'],
         externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
     await context.close()
     report.pop('activeScenario', None)

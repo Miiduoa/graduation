@@ -189,7 +189,7 @@ describe('TronClass real platform-session refresh', () => {
     expect(screen.queryByDisplayValue(PRIVATE_TEXT)).toBeNull();
     await act(async () => nextStatus.resolve(json(connection(f.state.revision))));
     expect(calls('prepare')).toHaveLength(prepareCount);
-    fireEvent.click(await screen.findByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    expect(screen.queryByRole('button', { name: '繼續讀取目前帳號的課程' })).toBeNull();
     fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
     await screen.findByRole('heading', { name: HOMEWORK.title });
     fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));

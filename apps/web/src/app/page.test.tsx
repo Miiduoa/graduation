@@ -200,7 +200,7 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(state.uid).toBe('alice');
 });
 
-it.each(['campus', 'selection-loading', 'catalog-loading', 'session-loading', 'session-error', 'logout'])(
+it.each(['campus', 'selection-loading', 'catalog-loading', 'catalog-unconfirmed', 'session-loading', 'session-error', 'logout'])(
   'removes platform coursework immediately at the %s boundary without falling back to Firebase', async boundary => {
     state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
     state.campusCatalogStatus = 'ready';
@@ -210,6 +210,7 @@ it.each(['campus', 'selection-loading', 'catalog-loading', 'session-loading', 's
     if (boundary === 'campus') state.selectedSchoolId = 'nchu';
     if (boundary === 'selection-loading') state.campusLoading = true;
     if (boundary === 'catalog-loading') state.campusCatalogStatus = 'loading';
+    if (boundary === 'catalog-unconfirmed') state.campusCatalogStatus = undefined;
     if (boundary === 'session-loading') state.sessionLoading = true;
     if (boundary === 'session-error') state.sessionError = '暫時無法確認帳號';
     if (boundary === 'logout') state.pendingLogout = true;

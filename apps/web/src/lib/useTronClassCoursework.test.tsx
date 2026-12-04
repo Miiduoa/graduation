@@ -277,6 +277,20 @@ it('requires a new explicit read after a school-account replacement and never sy
   expect(result.current.view.snapshot?.revision).toBe(nextRevision);
 });
 
+it.each(['SESSION_EXPIRED', 'SESSION_CHANGED', 'SIGN_IN_REQUIRED'] as const)(
+  'keeps reconnect reachable after %s without wiping the nuni identity',
+  async code => {
+    const onSessionInvalidated = vi.fn();
+    api.sync.mockRejectedValueOnce(new TronClassRequestError(code, '登入狀態已變更', code === 'SESSION_CHANGED' ? 409 : 401));
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    await act(async () => result.current.load(true));
+    expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
+    expect(onSessionInvalidated).toHaveBeenCalledTimes(1);
+    expect(createTronClassClient).toHaveBeenCalledTimes(1);
+  },
+);
+
 it('keeps an upstream-rejected revision disconnected through focus checks until a new binding appears', async () => {
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '校方登入已失效', 401));
   const { result } = renderHook(() => useTronClassCoursework(options));
@@ -719,14 +733,19 @@ it.each(['same-scope', 'other-scope', 'revoked-binding'] as const)(
   },
 );
 
-it.each(['status', 'sync'] as const)(
-  'recovers a mounted view when guard capacity retires an in-flight %s without a notification',
-  async stage => {
+it.each([
+  ['status', 'resolve'], ['status', 'reject'],
+  ['sync', 'resolve'], ['sync', 'reject'],
+  ['status', 'revoked-session'], ['sync', 'revoked-session'],
+] as const)(
+  'recovers a mounted view when guard capacity retires an in-flight %s (%s) without a notification',
+  async (stage, outcome) => {
     const pendingStatus = deferred<TronClassConnection>();
     const pendingSync = deferred<TronClassSnapshot>();
     if (stage === 'status') api.status.mockReturnValueOnce(pendingStatus.promise);
     else api.sync.mockReturnValueOnce(pendingSync.promise);
-    const { result } = renderHook(() => useTronClassCoursework(options));
+    const onSessionInvalidated = vi.fn();
+    const { result } = renderHook(() => useTronClassCoursework({ ...options, onSessionInvalidated }));
     let reading: Promise<void> | undefined;
     if (stage === 'sync') {
       await waitFor(() => expect(result.current.view.phase).toBe('ready'));
@@ -739,7 +758,13 @@ it.each(['status', 'sync'] as const)(
       captureTronClassSnapshotGuard({ ...scope, context: `capacity-scope-${i}` });
     }
     await act(async () => {
-      if (stage === 'status') pendingStatus.resolve(connection());
+      if (outcome !== 'resolve') {
+        const error = outcome === 'revoked-session'
+          ? new TronClassRequestError('SESSION_CHANGED', '舊登入已撤銷', 409)
+          : new Error('retired request failed');
+        if (stage === 'status') pendingStatus.reject(error);
+        else pendingSync.reject(error);
+      } else if (stage === 'status') pendingStatus.resolve(connection());
       else pendingSync.resolve(snapshot());
       await reading;
     });
@@ -747,6 +772,7 @@ it.each(['status', 'sync'] as const)(
       phase: 'error', snapshot: null, connection: null, reconnect: false,
     });
     expect(readTronClassSnapshot(scope, connection())).toBeNull();
+    expect(onSessionInvalidated).not.toHaveBeenCalled();
     await act(async () => result.current.load(false));
     expect(result.current.view).toMatchObject({ phase: 'ready', connection: connection(), snapshot: null });
     expect(api.sync).toHaveBeenCalledTimes(stage === 'sync' ? 1 : 0);

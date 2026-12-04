@@ -1,0 +1,573 @@
+{
+  "modelId": "nuni-tool-retrieval-v1-9a75b1c3c4b81cec",
+  "training": {
+    "kind": "supervised-hard-target-tool-retrieval",
+    "teacher": "assistant-authored-synthetic",
+    "trainSha256": "5471c5b881fbc1ec62791540b6283e41bb5f9f78506dd0c13ef89c402d0ac0f2",
+    "validationSha256": "3051bfb2da21871183b35f73674e6dc4a84d1beb010ff2b31906fe0da311794f",
+    "trainRows": 352,
+    "validationRows": 56,
+    "algorithm": "one-vs-rest L2 logistic regression",
+    "C": 2.0,
+    "seed": 17,
+    "versions": {
+      "numpy": "2.3.5",
+      "scipy": "1.17.0",
+      "scikit-learn": "1.8.0"
+    },
+    "heldoutUsedForTraining": false,
+    "productionLanguageModelTrained": false
+  },
+  "vocabularySize": 1438,
+  "selectedValidationF0_5": 0.880682,
+  "validationSelection": [
+    {
+      "label": "coursework",
+      "truePositive": 5,
+      "falsePositive": 0,
+      "threshold": 0.5
+    },
+    {
+      "label": "food_menu",
+      "truePositive": 5,
+      "falsePositive": 0,
+      "threshold": 0.5
+    },
+    {
+      "label": "food_orders",
+      "truePositive": 0,
+      "falsePositive": 0,
+      "threshold": 1.01
+    },
+    {
+      "label": "timetable",
+      "truePositive": 6,
+      "falsePositive": 0,
+      "threshold": 0.67
+    },
+    {
+      "label": "calendar",
+      "truePositive": 6,
+      "falsePositive": 0,
+      "threshold": 0.5
+    },
+    {
+      "label": "availability",
+      "truePositive": 0,
+      "falsePositive": 0,
+      "threshold": 1.01
+    },
+    {
+      "label": "campus_map",
+      "truePositive": 4,
+      "falsePositive": 0,
+      "threshold": 0.53
+    },
+    {
+      "label": "transit",
+      "truePositive": 5,
+      "falsePositive": 0,
+      "threshold": 0.5
+    }
+  ],
+  "search": [
+    {
+      "C": 2.0,
+      "minimumCoverage": 0.15,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 2.0,
+      "minimumCoverage": 0.25,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 2.0,
+      "minimumCoverage": 0.35,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.67
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 8.0,
+      "minimumCoverage": 0.15,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.71
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 8.0,
+      "minimumCoverage": 0.25,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.71
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 8.0,
+      "minimumCoverage": 0.35,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.71
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 32.0,
+      "minimumCoverage": 0.15,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.74
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 32.0,
+      "minimumCoverage": 0.25,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.74
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "C": 32.0,
+      "minimumCoverage": 0.35,
+      "validationF0_5": 0.880682,
+      "labels": [
+        {
+          "label": "coursework",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_menu",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "food_orders",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "timetable",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.74
+        },
+        {
+          "label": "calendar",
+          "truePositive": 6,
+          "falsePositive": 0,
+          "threshold": 0.5
+        },
+        {
+          "label": "availability",
+          "truePositive": 0,
+          "falsePositive": 0,
+          "threshold": 1.01
+        },
+        {
+          "label": "campus_map",
+          "truePositive": 4,
+          "falsePositive": 0,
+          "threshold": 0.53
+        },
+        {
+          "label": "transit",
+          "truePositive": 5,
+          "falsePositive": 0,
+          "threshold": 0.5
+        }
+      ]
+    }
+  ],
+  "scope": "synthetic tool retrieval; not end-to-end task completion",
+  "modelSha256": "9f0e573ea783bf1565ca1df1abea0e328f009cd8e54000f6c3d6113162347075",
+  "modelBytes": 242370
+}

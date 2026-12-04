@@ -120,14 +120,20 @@ function httpMetricOrigin(rawUrl: string): string {
 }
 
 function httpErrorKind(error: unknown): string {
-  if (!(error instanceof Error)) return 'UnknownError';
-  switch (error.name) {
-    case 'AbortError':
-    case 'TimeoutError':
-    case 'TypeError':
-      return error.name;
-    default:
-      return 'Error';
+  try {
+    if (!(error instanceof Error)) return 'UnknownError';
+    const name = error.name;
+    switch (name) {
+      case 'AbortError':
+      case 'TimeoutError':
+      case 'TypeError':
+        return name;
+      default:
+        return 'Error';
+    }
+  } catch {
+    // Error subclasses and proxies may expose a throwing name accessor.
+    return 'UnknownError';
   }
 }
 
@@ -535,6 +541,24 @@ export const TraceNames = {
   APP_WARM_START: 'app_warm_start',
 } as const;
 
+// Component telemetry is optional, including its commit and cleanup callbacks.
+function startComponentTrace(traceName: string): PerformanceTrace | undefined {
+  if (!performance.isCollectionAllowed()) return undefined;
+  try {
+    return performance.startTrace(traceName);
+  } catch {
+    return undefined;
+  }
+}
+
+function safelyUpdateComponentTrace(update: () => void): void {
+  try {
+    update();
+  } catch {
+    // Optional instrumentation must not disrupt component lifecycle or user actions.
+  }
+}
+
 // Performance hooks for React components
 export function usePerformanceTrace(traceName: string, deps: React.DependencyList = []) {
   const traceRef = React.useRef<{ scope: object; trace: PerformanceTrace } | null>(null);
@@ -553,11 +577,12 @@ export function usePerformanceTrace(traceName: string, deps: React.DependencyLis
     const trace = getTrace();
     if (!trace) return;
     traceRef.current = null;
-    trace.stop();
+    safelyUpdateComponentTrace(() => trace.stop());
   }, [getTrace]);
 
   React.useEffect(() => {
-    const trace = performance.startTrace(traceName);
+    const trace = startComponentTrace(traceName);
+    if (!trace) return;
     traceRef.current = { scope, trace };
     return stopTrace;
   }, [traceName, scope, stopTrace]);
@@ -570,10 +595,10 @@ export function usePerformanceTrace(traceName: string, deps: React.DependencyLis
       },
       stopTrace,
       addAttribute: (name: string, value: string) => {
-        getTrace()?.putAttribute(name, value);
+        safelyUpdateComponentTrace(() => getTrace()?.putAttribute(name, value));
       },
       addMetric: (name: string, value: number) => {
-        getTrace()?.putMetric(name, value);
+        safelyUpdateComponentTrace(() => getTrace()?.putMetric(name, value));
       },
     }),
     [getTrace, stopTrace],
@@ -587,13 +612,14 @@ export function withScreenPerformance<P extends object>(
 ): React.ComponentType<P> {
   return function PerformanceTrackedComponent(props: P) {
     React.useEffect(() => {
-      const trace = performance.startTrace(`screen_render_${screenName}`);
-      trace.putAttribute('platform', Platform.OS);
+      const trace = startComponentTrace(`screen_render_${screenName}`);
+      if (!trace) return;
+      safelyUpdateComponentTrace(() => trace.putAttribute('platform', Platform.OS));
       let stopped = false;
       const stop = () => {
         if (stopped) return;
         stopped = true;
-        trace.stop();
+        safelyUpdateComponentTrace(() => trace.stop());
       };
       const timer = setTimeout(stop, 0);
       return () => {
@@ -666,6 +692,21 @@ function finishHttpMetric(
     });
 }
 
+function recordHttpFailure(
+  started: Promise<HttpMetric | undefined>,
+  durationMs: number,
+  errorKind: string,
+): void {
+  // Snapshot the allowlisted category at rejection; pending telemetry must not
+  // retain the original error (which may reference a response or request data).
+  finishHttpMetric(started, durationMs, (metric) => {
+    metric.setHttpResponseCode(0);
+    metric.putAttribute('duration_scope', 'transport_failure');
+    metric.putAttribute('transport_error', 'true');
+    metric.putAttribute('error_kind', errorKind);
+  });
+}
+
 function recordHttpResponse(
   started: Promise<HttpMetric | undefined>,
   durationMs: number,
@@ -708,12 +749,11 @@ export async function fetchWithPerformance(
   try {
     response = await fetch(url, options);
   } catch (error) {
-    finishHttpMetric(started, Math.max(0, Date.now() - requestStartedAt), (metric) => {
-      metric.setHttpResponseCode(0);
-      metric.putAttribute('duration_scope', 'transport_failure');
-      metric.putAttribute('transport_error', 'true');
-      metric.putAttribute('error_kind', httpErrorKind(error));
-    });
+    recordHttpFailure(
+      started,
+      Math.max(0, Date.now() - requestStartedAt),
+      httpErrorKind(error),
+    );
     throw error;
   }
 

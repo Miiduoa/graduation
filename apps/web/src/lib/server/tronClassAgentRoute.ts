@@ -5,6 +5,7 @@ import { createTronClassAgentService, type TronClassAgentDependencies } from './
 import { TronClassAgentPermissionRequired } from './tronClassAgentGrants';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createUidRateLimiter } from './uidRateLimit';
+import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
 
 export type TronClassAgentRouteDependencies = Omit<TronClassAgentDependencies, 'beforeResult'> & {
   authenticate?: typeof authenticateTronClassActor;
@@ -52,7 +53,7 @@ function revision(value: unknown): string {
 export async function handleTronClassAgent(request: NextRequest, dependencies: TronClassAgentRouteDependencies = {}): Promise<Response> {
   let verifyActor: (() => Promise<void>) | undefined;
   try {
-    if (process.env.TRONCLASS_INTEGRATION_ENABLED !== 'true') throw new NuniError(503, 'TRONCLASS_DISABLED');
+    if (!isTronClassIntegrationEnabled()) throw new NuniError(503, 'TRONCLASS_DISABLED');
     if (request.method !== 'POST') throw new NuniError(405, 'METHOD_NOT_ALLOWED');
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
