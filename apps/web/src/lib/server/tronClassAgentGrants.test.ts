@@ -186,6 +186,31 @@ describe('TronClass Agent grants', () => {
     },
   );
 
+  it.each([
+    { account: '410123457' },
+    { userId: 43 },
+    { expiresAt: NOW + 24 * 3600_000 },
+  ])('rejects a same-revision session mutation after the initial check %#', async (mutation) => {
+    for (const operation of ['get', 'set'] as const) {
+      const { grants, bindings, db, rows, clock, revision } = await setup();
+      const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
+      const racing = createTronClassAgentGrantService({
+        db, now: () => clock.now,
+        bindings: { requireBinding: async (...args) => {
+          const session = await bindings.requireBinding(...args);
+          rows.set(bindingPath(), { ...rows.get(bindingPath())!, ...mutation });
+          return session;
+        } },
+      });
+      const expected = { ...rows.get(bindingPath())!, ...mutation };
+      await expect(operation === 'get'
+        ? racing.get(OWNER, revision)
+        : racing.set(OWNER, { revision, expectedVersion: first.version, permissions: NONE })
+      ).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+      expect(rows.get(bindingPath())).toEqual(expected);
+    }
+  });
+
   it('rejects expired or disconnected bindings without extending their lifetime', async () => {
     const { grants, bindings, clock, revision } = await setup();
     const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });

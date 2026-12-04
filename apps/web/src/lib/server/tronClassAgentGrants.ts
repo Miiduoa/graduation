@@ -9,6 +9,7 @@ import { createTronClassBindingService, type TronClassBindingStore } from './tro
 import { getFirebaseAdmin } from './firebaseAdmin';
 
 type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding'>;
+type VerifiedBinding = Awaited<ReturnType<BindingReader['requireBinding']>>;
 type Row = Record<string, unknown>;
 const VERSION = /^[a-f0-9]{32}$/;
 
@@ -67,7 +68,7 @@ export function createTronClassAgentGrantService(dependencies: {
       !/^(?:platform:pa_[A-Za-z0-9_-]+|firebase:[^\s/\x00-\x1f\x7f]{1,128})$/.test(ownerKey)) fail(401, 'SIGN_IN_REQUIRED');
     return `_tronClassBindings/${createHash('sha256').update(ownerKey).digest('hex')}`;
   };
-  const currentRow = (value: Row | undefined, ownerKey: string, revision: string): Row => {
+  const currentRow = (value: Row | undefined, ownerKey: string, binding: VerifiedBinding): Row => {
     if (!value || value.ownerKey !== ownerKey || value.schoolId !== 'pu') fail(409, 'TRONCLASS_BINDING_CHANGED');
     // A disconnect or expiry may land between requireBinding and this read.
     // Preserve inactive-session semantics without trusting a different owner.
@@ -76,7 +77,12 @@ export function createTronClassAgentGrantService(dependencies: {
     if (typeof value.expiresAt !== 'number' || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now()) {
       fail(401, 'TRONCLASS_RECONNECT_REQUIRED');
     }
-    if (value.revision !== revision) fail(409, 'TRONCLASS_BINDING_CHANGED');
+    // A revision identifies one immutable verified school session. Reject a
+    // same-revision identity or expiry mutation rather than using stale consent.
+    if (value.revision !== binding.revision || value.account !== binding.account ||
+      value.userId !== binding.userId || value.expiresAt !== Date.parse(binding.expiresAt)) {
+      fail(409, 'TRONCLASS_BINDING_CHANGED');
+    }
     return value;
   };
   const get = async (ownerKey: string, sourceRevision?: string): Promise<TronClassAgentGrant> => {
@@ -84,7 +90,7 @@ export function createTronClassAgentGrantService(dependencies: {
     const binding = await bindings.requireBinding(ownerKey, sourceRevision, { preferReconnect: true });
     if (sourceRevision !== undefined && binding.revision !== sourceRevision) fail(409, 'TRONCLASS_BINDING_CHANGED');
     const db = await store();
-    const row = currentRow((await db.doc(documentPath).get()).data(), ownerKey, binding.revision);
+    const row = currentRow((await db.doc(documentPath).get()).data(), ownerKey, binding);
     return publicGrant(row, binding.revision);
   };
   const set = async (ownerKey: string, input: {
@@ -110,7 +116,7 @@ export function createTronClassAgentGrantService(dependencies: {
     await db.runTransaction(async (tx) => {
       // Grant updates and unlink/closure contend on the same document. A delayed
       // consent response can never restore a replaced school login.
-      const row = currentRow((await tx.get(ref)).data(), ownerKey, input.revision);
+      const row = currentRow((await tx.get(ref)).data(), ownerKey, binding);
       const previous = publicGrant(row, input.revision);
       if (previous.version !== input.expectedVersion) fail(409, 'TRONCLASS_AGENT_PERMISSION_CHANGED');
       tx.set(ref, { ...row, agentGrant: { version, permissions, updatedAt: timestamp } });
