@@ -27,6 +27,10 @@ const workspace = { id, title: '設計專題', state: 'active', memberRole: 'own
 const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const fetcher = vi.fn();
+const campusLoginCapability = vi.hoisted(() => vi.fn(async () => ({
+  available: false, schoolId: 'pu', provider: 'tronclass',
+})));
+vi.mock('../server/tronClassCampusSignIn', () => ({ getTronClassCampusLoginCapability: campusLoginCapability }));
 
 function request(
   path: string,
@@ -55,6 +59,8 @@ beforeEach(() => {
   vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
   vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', '');
   vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', '');
+  vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', '');
+  campusLoginCapability.mockReset().mockResolvedValue({ available: false, schoolId: 'pu', provider: 'tronclass' });
   vi.stubGlobal('fetch', fetcher.mockReset());
 });
 afterEach(() => {
@@ -263,6 +269,29 @@ describe('Nuni additive classroom configuration', () => {
 });
 
 describe('independent school sign-in capability', () => {
+  it.each([
+    { schoolId: 'pu', flag: 'true', ready: true, offered: true },
+    { schoolId: 'pu', flag: 'true', ready: false, offered: false },
+    { schoolId: 'pu', flag: 'false', ready: true, offered: false },
+    { schoolId: 'ntu', flag: 'true', ready: true, offered: false },
+    { schoolId: '', flag: 'true', ready: true, offered: false },
+  ])('offers campus login only for a ready provider and explicit school (%j)', async ({ schoolId, flag, ready, offered }) => {
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', flag);
+    vi.stubEnv('PLATFORM_GOOGLE_LOGIN_ENABLED', '');
+    campusLoginCapability.mockResolvedValueOnce({ available: ready, schoolId: 'pu', provider: 'tronclass' });
+    const query = 'scope=school' + (schoolId ? `&schoolId=${schoolId}` : '');
+    const result = await handleNuni(request(`api/nuni/sign-in-options?${query}`), ['sign-in-options']);
+    expect(await result.json()).toEqual({ studentId: false, ...(offered ? { campusAccountLogin: true } : {}) });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('keeps other school options usable when campus account readiness cannot be checked', async () => {
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', 'true');
+    campusLoginCapability.mockRejectedValueOnce(new Error('unavailable'));
+    const result = await handleNuni(request('api/nuni/sign-in-options?scope=school&schoolId=pu'), ['sign-in-options']);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ studentId: false });
+  });
   it.each([
     { flag: 'true', schoolId: 'pu', available: true },
     { flag: 'true', schoolId: 'tw-pu', available: true },

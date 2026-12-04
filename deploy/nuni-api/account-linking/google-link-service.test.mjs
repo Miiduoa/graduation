@@ -23,7 +23,7 @@ function makeFixture(createService, crypto) {
       if(tag==="status-account")return one(state.active&&args[0]===actor.platformAccountId?{id:args[0]}:null);
       if(tag==="status-credential")return one(state.credentialActive&&args[0]===actor.credentialId&&args[1]===actor.platformAccountId?{...state.currentCredential}:null);
       if(tag==="status-session")return one(state.sessionActive&&!state.sessionFuture&&args[0]===actor.sessionHash&&args[1]===actor.platformAccountId&&args[2]===actor.credentialId?{fresh:state.fresh}:null);
-      if(tag==="status-methods")return {rows:[state.currentCredential,...state.credentials].filter(x=>x.account===args[0]&&["google","apple"].includes(x.method)).slice(0,17)};
+      if(tag==="status-methods")return {rows:[state.currentCredential,...state.credentials].filter(x=>x.account===args[0]&&["google","apple","tronclass"].includes(x.method)).slice(0,17)};
       if(tag==="operator")return one(state.operator?{one:1}:null);
       if(tag==="provider")return one(state.enabled?{...state.provider}:null);
       if(tag==="replace"){state.transactions=[];return one(null);}
@@ -122,6 +122,26 @@ test("Google link candidate behavioral contract", async t => {
   const passed = await exercise(createGoogleLinkService);
   for (const name of passed) t.diagnostic(name);
   if (passed.length !== 15) throw Error("missing checks");
+});
+
+test("verified pinned campus credentials can add Google to the same platform account", async () => {
+  const {actor,state,service,begin}=makeFixture(createGoogleLinkService);
+  Object.assign(state.currentCredential,{method:"tronclass",provider_issuer:"https://tronclass.pu.edu.tw",provider_subject:"12345"});
+  assert.deepEqual(await service.status(actor),{platformAccountId:actor.platformAccountId,currentMethod:"tronclass",methods:["tronclass"],googleLink:"available"});
+  assert.deepEqual(await service.complete(actor,await begin()),{status:"linked",platformAccountId:actor.platformAccountId});
+  assert.equal(state.credentials[0].account,actor.platformAccountId);
+  assert.deepEqual(await service.status(actor),{platformAccountId:actor.platformAccountId,currentMethod:"tronclass",methods:["google","tronclass"],googleLink:"linked"});
+});
+
+test("campus-shaped but unverified, wrong-issuer or noncanonical credentials cannot link Google", async () => {
+  for(const change of [{provider_issuer:"https://other.example"},{provider_subject:"student@example.test"},
+    {provider_subject:"001"},{provider_subject:"9007199254740992"},{verified_at:null},{state:"revoked"}]){
+    const {actor,state,service}=makeFixture(createGoogleLinkService);
+    Object.assign(state.currentCredential,{method:"tronclass",provider_issuer:"https://tronclass.pu.edu.tw",provider_subject:"12345"},change);
+    await assert.rejects(()=>service.status(actor),{code:"GOOGLE_LINK_INVALID"});
+    await assert.rejects(()=>service.start(actor),{code:"GOOGLE_LINK_INVALID"});
+    assert.deepEqual(state.transactions,[]);assert.equal(state.verifyCalls,0);
+  }
 });
 
 test("link writes require the same trusted current proof as status", async t => {

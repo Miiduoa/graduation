@@ -130,6 +130,9 @@ function LoginForm({
     : null;
   const workspaceAvailable = generalEntry && !!officialLms && isProvidenceSchoolId(confirmedSchool?.id) &&
     options.tronClassWorkspace && !options.loading && !options.error;
+  const campusAccountAvailable = !schoolTask && isProvidenceSchoolId(confirmedSchool?.id) &&
+    options.campusAccountLogin && !options.loading && !options.error &&
+    !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout;
   let schoolHeading = '需要校務資料時再連線';
   if (puStudentPaused) schoolHeading = '靜宜教師登入';
   else if (schoolTask) schoolHeading = '確認你的學校帳號';
@@ -279,6 +282,12 @@ function LoginForm({
   );
   const workspaceLink = workspaceAvailable && (
     <Link className="btn primary" href="/tronclass">在 nuni 連接靜宜玩課雲</Link>
+  );
+  const campusAccountLink = campusAccountAvailable && (
+    <Link className="btn primary"
+      href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: platformDestination(destination) })}`}>
+      {platformAuth.session ? '連結靜宜帳號' : '使用靜宜帳號登入'}
+    </Link>
   );
   const officialLink = officialLms && (
     <a
@@ -472,6 +481,8 @@ function LoginForm({
           ? '驗證學校帳號後，返回你原本的頁面。'
           : schoolTask
             ? '這個頁面要用學校帳號，Google 帳號無法代替。'
+            : campusAccountAvailable
+              ? '使用校園帳號登入，或選擇其他登入方式。'
             : guestEntry
               ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
               : '不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 帳號登入。'
@@ -501,11 +512,13 @@ function LoginForm({
             {schoolPicker}
             {officialLms && (
               <>
-                <p>{workspaceAvailable
+                <p>{campusAccountAvailable
+                  ? '用靜宜帳號登入 nuni，連接自己的課程與作業。'
+                  : workspaceAvailable
                   ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
                   : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}</p>
                 <div className={styles.actions}>
-                  {workspaceLink}
+                  {campusAccountAvailable ? campusAccountLink : workspaceLink}
                   {officialLink}
                 </div>
               </>
@@ -521,6 +534,15 @@ function LoginForm({
               </div>
             )}
             {!officialLms && otherSchoolEntry?.kind !== 'platform' && directoryLink}
+          </section>
+        )}
+        {campusAccountAvailable && !guestEntry && (
+          <section className={styles.stateCard} aria-label="校園帳號登入">
+            <h2>{platformAuth.session ? '連結你的學校帳號' : '使用校園帳號登入'}</h2>
+            <p>{platformAuth.session
+              ? '將本人靜宜帳號連結到目前的 nuni 帳號，沿用同一份課務連線。'
+              : '用本人靜宜帳號登入 nuni，連接自己的課程與作業。'}</p>
+            {campusAccountLink}
           </section>
         )}
         <div className={`${styles.loginLayout} ${loginStyles.methods}`}>

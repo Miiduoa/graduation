@@ -1,5 +1,5 @@
-// Server-side evidence parser for the future account sign-in adapter.
-import { canonicalizePuStudentId } from './puIdentity';
+// The caller must obtain profile data through the pinned, authenticated server gateway.
+import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 
 export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
 
@@ -23,13 +23,14 @@ function record(value: unknown): Record<string, unknown> | null {
  * This is evidence for contract review, NOT an authorization or a verified campus role.
  * The caller must obtain the body through the pinned school gateway, not client JSON.
  */
-export function parseTronClassStudentIdentityEvidence(
+function parseIdentityEvidence(
   body: unknown,
   requestedAccount: string,
+  canonicalize: (value: string) => string | null,
 ): TronClassProfileEvidence | null {
   const profile = record(body);
   if (!profile || typeof requestedAccount !== 'string' || requestedAccount.length > 128) return null;
-  const account = canonicalizePuStudentId(requestedAccount);
+  const account = canonicalize(requestedAccount);
   if (!account || !Object.hasOwn(profile, 'id')) return null;
   const id = profile.id;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
@@ -55,7 +56,7 @@ export function parseTronClassStudentIdentityEvidence(
   }
   if (!['login_name', 'user_name', 'userName'].some(key => Object.hasOwn(profile, key))) return null;
   if (!identifiers.length || identifiers.some(value =>
-    typeof value !== 'string' || value.length > 128 || canonicalizePuStudentId(value) !== account
+    typeof value !== 'string' || value.length > 128 || canonicalize(value) !== account
   )) return null;
   return Object.freeze({
     schoolId: 'pu',
@@ -63,4 +64,19 @@ export function parseTronClassStudentIdentityEvidence(
     issuer: TRONCLASS_IDENTITY_ORIGIN,
     subject: String(id),
   });
+}
+
+export function parseTronClassStudentIdentityEvidence(
+  body: unknown,
+  requestedAccount: string,
+): TronClassProfileEvidence | null {
+  return parseIdentityEvidence(body, requestedAccount, canonicalizePuStudentId);
+}
+
+/** A supported PU login identifier proves the account holder, never enrollment or staff status. */
+export function parseTronClassCampusIdentityEvidence(
+  body: unknown,
+  requestedAccount: string,
+): TronClassProfileEvidence | null {
+  return parseIdentityEvidence(body, requestedAccount, canonicalizePuCampusAccount);
 }
