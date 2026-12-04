@@ -29,14 +29,14 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           : 'guest';
   const hasPlatformSession = platformAccountStatus === 'ready';
   const platformAccountSubtitle = platformAccountStatus === 'ready'
-    ? '已登入 nuni 帳號'
+    ? '已登入 nuni 帳號；管理學校資格與連線狀態'
     : platformAccountStatus === 'logout-pending'
       ? '登出尚未完成；前往帳號管理重試'
       : platformAccountStatus === 'checking'
         ? '正在確認登入狀態'
         : platformAccountStatus === 'unverified'
           ? '無法確認登入狀態；前往帳號管理重試'
-          : '尚未登入 nuni 帳號';
+          : '登入 nuni 帳號或管理學校資格';
   const accountHeading = uid
     ? '目前登入帳號'
     : platformAccountStatus === 'logout-pending'
@@ -154,7 +154,14 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
               {auth.user?.email || profile?.email || '尚未提供電子郵件'}
             </Text>
           ) : (
-            <AIButton label="學校登入" onPress={go('SSOLogin')} />
+            <>
+              {hasPlatformSession ? (
+                <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
+                  仍可管理助理權限；登入學校帳號後可管理校園個人資料。
+                </Text>
+              ) : null}
+              <AIButton label="學校登入" onPress={go('SSOLogin')} />
+            </>
           )}
         </View>
       </AICard>
@@ -196,6 +203,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <AIRow
           testID="settings-accessibility"
           title="無障礙設定"
+          hint="查看裝置輔助功能與閱讀設定"
           onPress={go('AccessibilitySettings')}
         />
         <AIRow
@@ -209,6 +217,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <AISection title="AI 助理">
           <AIRow
             title="助理權限"
+            hint="逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）"
             onPress={go('AssistantPermissions')}
           />
         </AISection>

@@ -31,6 +31,9 @@ export function AssistantServiceLinks({
       {items.map((service) => (
         <AssistantReplyLink className={styles.link} href={service.href} key={service.id}>
           <strong>開啟{service.label}</strong>
+          {service.id === 'career' ? (
+            <span>送出需在頁面確認；外部申請依原始公告另行辦理</span>
+          ) : null}
         </AssistantReplyLink>
       ))}
     </nav>

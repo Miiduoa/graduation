@@ -521,7 +521,11 @@ export function QuickCampusEntry({
                     <span>
                       <span className={styles.actionHeading}>
                         <strong>{action.name}</strong>
-                        {action.note && <span className={styles.availability}>{action.note}</span>}
+                        {(action.note || action.serviceId) && (
+                          <span className={styles.availability}>
+                            {action.note ?? action.text.split('；')[0]}
+                          </span>
+                        )}
                       </span>
                       {aiResult?.previews
                         ?.filter((preview) => preview.destination === action.destination)

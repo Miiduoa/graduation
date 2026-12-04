@@ -5,27 +5,27 @@
   "sourceHashes": [
     {
       "path": "apps/web/src/components/CampusServiceMenu.module.css",
-      "sha256": "2b44f747d419cd452d95b252cedad500e77a398d7c54e5f08062b707cd59b591"
+      "digest": "sha256:2b44f747d419cd452d95b252cedad500e77a398d7c54e5f08062b707cd59b591"
     },
     {
       "path": "apps/web/src/components/CampusServiceMenu.tsx",
-      "sha256": "00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
+      "digest": "sha256:00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
     },
     {
       "path": "apps/web/src/components/QuickCampusEntry.module.css",
-      "sha256": "d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+      "digest": "sha256:d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
     },
     {
       "path": "apps/web/src/components/QuickCampusEntry.tsx",
-      "sha256": "73bfff9b23b78fa47b76f8e7626ea882cd7b82610585b0b33793291c0df1a162"
+      "digest": "sha256:73bfff9b23b78fa47b76f8e7626ea882cd7b82610585b0b33793291c0df1a162"
     },
     {
       "path": "apps/web/src/components/ServiceDirectory.module.css",
-      "sha256": "61c9e1b52177dafe5d308e763d0b50fd0dc60d063db9105b62c20853bcd0cd7a"
+      "digest": "sha256:61c9e1b52177dafe5d308e763d0b50fd0dc60d063db9105b62c20853bcd0cd7a"
     },
     {
       "path": "apps/web/src/components/ServiceDirectory.tsx",
-      "sha256": "3ae00ec3d263b86922927cf0dd83abadc114554e604dcf14c6b3dbf96cfd4751"
+      "digest": "sha256:3ae00ec3d263b86922927cf0dd83abadc114554e604dcf14c6b3dbf96cfd4751"
     }
   ],
   "screenshots": [
@@ -113,7 +113,7 @@
         },
         "menu": {
           "visibleRows": 16,
-          "minimumRowHeight": 48.0,
+          "minimumRowHeight": 48,
           "noHorizontalOverflow": true,
           "validAriaDescriptions": true,
           "searchAndFocus": "passed"
@@ -207,7 +207,7 @@
         },
         "menu": {
           "visibleRows": 16,
-          "minimumRowHeight": 48.0,
+          "minimumRowHeight": 48,
           "noHorizontalOverflow": true,
           "validAriaDescriptions": true,
           "searchAndFocus": "passed"

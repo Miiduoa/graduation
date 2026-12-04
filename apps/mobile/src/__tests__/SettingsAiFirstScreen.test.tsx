@@ -73,6 +73,7 @@ test('settings rows keep their titles as native labels so the visible copy is fi
   expect(view.getByTestId('settings-screen')).toBeTruthy();
   const accessibility = view.getByLabelText('無障礙設定');
   expect(accessibility.props.testID).toBe('settings-accessibility');
+  expect(accessibility.props.accessibilityHint).toBe('查看裝置輔助功能與閱讀設定');
   expect(view.getByText('無障礙設定')).toBeTruthy();
   expect(view.getByLabelText('介面語言').props.testID).toBe('settings-language');
   expect(view.getByLabelText('匯出我的資料').props.testID).toBe('settings-export-data');
@@ -136,6 +137,7 @@ test('Google-only accounts can open assistant permissions while school account a
   expect(view.getByText('AI 助理')).toBeTruthy();
   expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('nuni 帳號已登入');
   expect(view.getByText('尚未登入學校帳號')).toBeTruthy();
+  expect(view.getByText('仍可管理助理權限；登入學校帳號後可管理校園個人資料。')).toBeTruthy();
   expect(view.queryByText('陳同學')).toBeNull();
   expect(view.queryByText('尚未登入')).toBeNull();
   fireEvent.press(view.getByText('學校登入'));
@@ -215,11 +217,11 @@ test('dual account settings retain one assistant permissions entry', () => {
 });
 
 test.each([
-  [{ session: null }, '尚未登入 nuni 帳號'],
+  [{ session: null }, '登入 nuni 帳號或管理學校資格'],
   [{ session: null, loading: true }, '正在確認登入狀態'],
   [{ session: null, error: 'offline' }, '無法確認登入狀態；前往帳號管理重試'],
   [{ session: null, pendingLogout: true }, '登出尚未完成；前往帳號管理重試'],
-  [{ session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } }, '已登入 nuni 帳號'],
+  [{ session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } }, '已登入 nuni 帳號；管理學校資格與連線狀態'],
 ] as const)('school sign-in does not mask independent platform status %j', (platform, subtitle) => {
   mockPlatform = platform;
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);

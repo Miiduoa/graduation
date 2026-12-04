@@ -7,7 +7,12 @@ import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { SERVICE_ACCESS, secondaryCampusServices, type CampusService } from '@/lib/campusServices';
+import {
+  SERVICE_ACCESS,
+  directoryServiceStatus,
+  secondaryCampusServices,
+  type CampusService,
+} from '@/lib/campusServices';
 import {
   SERVICE_JOURNEY_GROUPS,
   journeyServices,
@@ -19,7 +24,6 @@ import {
   type JourneyFilters,
   type ServiceJourney,
 } from '@/lib/serviceJourneys';
-import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from '@/lib/onlineOrdering';
 import styles from './ServiceDirectory.module.css';
 
 const DIRECTORY_RETURN_STATE = '__campusServiceDirectoryReturn';
@@ -123,12 +127,11 @@ function ServiceRow({
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const access =
-    service.href === '/food' && !isWebOnlineOrderingEnabled()
-      ? ONLINE_ORDERING_OFF_TEXT
-      : service.access === 'public'
-        ? undefined
-        : SERVICE_ACCESS[service.access];
+  const { access, notes } = directoryServiceStatus(service);
+  const statusIds = [
+    ...notes.map((_, index) => `${id}-note-${index}`),
+    `${id}-access`,
+  ];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
@@ -142,7 +145,7 @@ function ServiceRow({
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={access ? `${id}-access` : undefined}
+        aria-describedby={statusIds.join(' ')}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -153,11 +156,14 @@ function ServiceRow({
             {recommended && <span className={styles.recommended}>從這裡開始</span>}
           </div>
         </div>
-        {access && (
-          <span id={`${id}-access`} className={styles.access}>
-            {access}
-          </span>
-        )}
+        <span className={styles.access}>
+          {notes.map((note, index) => (
+            <span key={note} id={`${id}-note-${index}`}>
+              {note}
+            </span>
+          ))}
+          <span id={`${id}-access`}>{access}</span>
+        </span>
         <CampusIcon name="arrow" size={18} />
       </Link>
       {children.length > 0 && (

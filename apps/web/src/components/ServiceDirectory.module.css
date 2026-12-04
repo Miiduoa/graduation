@@ -343,6 +343,10 @@
   overflow-wrap: anywhere;
 }
 .access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   min-width: 0;
   max-width: 12rem;
   justify-self: end;
@@ -610,6 +614,7 @@
   }
   .access {
     max-width: none;
+    align-items: flex-start;
     justify-self: start;
     text-align: start;
   }

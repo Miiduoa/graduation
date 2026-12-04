@@ -172,6 +172,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
             return (
               <View key={experience.id} style={s.experience}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`試著問 nuni：${experience.title}`}
+                  accessibilityHint={experience.description}
                   onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
                   <Text style={s.experienceTitle}>{experience.title}</Text>
                   <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
