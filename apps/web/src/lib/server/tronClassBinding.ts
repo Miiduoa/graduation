@@ -416,14 +416,17 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     return publicStatus(tombstone, now());
   };
 
-  const requireBinding = async (ownerKey: string, sourceRevision?: string): Promise<TronClassBoundSession> => {
+  const requireBinding = async (ownerKey: string, sourceRevision?: string,
+    options: { preferReconnect?: boolean } = {}): Promise<TronClassBoundSession> => {
     if (sourceRevision !== undefined) checkedRevision(sourceRevision);
     const row = await read(ownerKey);
-    // A known newer revision invalidates an old device's snapshot even if
-    // the replacement is expired or disconnected. Refresh before prompting
-    // for credentials; an absent binding still requires reconnection.
-    if (row && sourceRevision !== undefined && row.revision !== sourceRevision) changed();
+    // Device snapshots refresh on known revision changes; Agent authorization
+    // instead preserves its reconnect-required response for inactive bindings.
+    // Both paths reject a stale revision before decrypting any credentials.
+    const revisionChanged = row && sourceRevision !== undefined && row.revision !== sourceRevision;
+    if (!options.preferReconnect && revisionChanged) changed();
     if (row?.state !== 'connected' || !(row.expiresAt! > now())) reconnect();
+    if (revisionChanged) changed();
     return { schoolId: 'pu', revision: row.revision, account: row.account!, userId: row.userId!,
       userName: row.userName ?? null, cookies: unseal(row), expiresAt: new Date(row.expiresAt!).toISOString() };
   };
