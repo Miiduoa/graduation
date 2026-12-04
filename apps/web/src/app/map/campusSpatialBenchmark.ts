@@ -7,7 +7,7 @@ export const CAMPUS_SPATIAL_PRODUCTS = [
 ] as const;
 
 export const CAMPUS_SPATIAL_TASKS = [
-  'building-recognition', 'timetable-to-building', 'walking-route',
+  'building-recognition', 'timetable-to-building', 'timetable-to-room', 'walking-route',
   'accessibility', 'visual-performance',
 ] as const;
 
@@ -168,6 +168,14 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
           typeof row.visualScore !== 'number' || !Number.isInteger(row.visualScore) ||
           !text(row.visualRubric))) {
       issues.push(`${prefix}: performance comparison requires measured FPS and rated visual rubric`);
+    }
+    // A building-only result is not a successful timetable-to-room task.
+    // Keep unverified observations, but never count them as a paired room trial.
+    if (row.task === 'timetable-to-room' && row.outcome !== 'unverified' &&
+        (row.groundTruthLevel !== 'room' ||
+          (row.outcome === 'correct' && (row.destinationLevel !== 'room' || row.roomCorrect !== true)) ||
+          (row.outcome === 'incorrect' && row.roomCorrect !== false))) {
+      issues.push(`${prefix}: room task requires room-level ground truth and an explicit matching outcome`);
     }
     if (row.outcome === 'correct' && row.destinationLevel === 'none') {
       issues.push(`${prefix}: a correct task cannot have no verified destination`);
