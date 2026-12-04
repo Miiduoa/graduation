@@ -80,14 +80,20 @@ describe('recorded training and held-out artifact identity', () => {
     const heldout = JSON.parse(read('scripts/agent-distillation/reports/heldout.json').toString());
     const frozen = JSON.parse(read(refinementFreezePath).toString());
     expect(frozen.baseline).toBe('59b1bc2ca3759f688dc82a66e6de08022db86e2b');
-    // Historical evidence belongs to the recorded baseline; live code is bound
-    // to the separately frozen refinement evaluation below.
-    for (const [path, recordedDigest] of [
-      [selectorPath, heldout.sourceSha256], [runtimePath, heldout.runtimeSha256],
-    ]) {
-      const sources = (frozen.baselineInputs as RecordedSource[]).filter(source => source.path === path);
-      expect(sources).toHaveLength(1);
-      expect(sources[0]?.digest).toBe(`sha256:${recordedDigest}`);
+    // Independently hashed with git show at the commit above, not derived from
+    // either report. Keep these anchors usable in CI's shallow checkout.
+    const originalSources = [
+      { path: selectorPath, reportField: 'sourceSha256',
+        digest: 'sha256:a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19',
+        gitBlobSha: '7f63ccba0eb84f246ce0cb725b247313c87384e9' },
+      { path: runtimePath, reportField: 'runtimeSha256',
+        digest: 'sha256:2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a',
+        gitBlobSha: 'ff60f03562037c727a9859038e996e1237ef1dbf' },
+    ];
+    for (const { reportField, ...original } of originalSources) {
+      expect(`sha256:${heldout[reportField]}`).toBe(original.digest);
+      const sources = (frozen.baselineInputs as RecordedSource[]).filter(source => source.path === original.path);
+      expect(sources).toEqual([original]);
     }
   });
 
