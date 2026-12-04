@@ -221,17 +221,26 @@
 }
 .source { display: inline-flex; align-items: center; justify-content: center; font-size: 0.8125rem; }
 .unavailable { max-width: 48ch; margin: 12px auto; line-height: 1.8; }
-.layout :is(button, select, input, a):focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.layout :is(button, select, input, a, summary):focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .scene { height: clamp(250px, 48dvh, 360px); }
   .viewTools > span { flex: 1 1 100%; margin: 4px 0 0; }
+  /* Keep enough room for a classroom code when text is enlarged. Wrap the
+     clear button instead of compressing the editable field into a sliver. */
+  .searchRow { display: flex; flex-wrap: wrap; }
+  .selectField .searchRow input[type='search'] {
+    flex: 1 1 10rem;
+    width: auto;
+    min-width: min(100%, 10rem);
+  }
+  .searchRow > button { flex: 0 0 auto; max-width: 100%; white-space: normal; }
   .details { gap: 20px; }
 }
 
 @media (forced-colors: active) {
   .scene { border-color: CanvasText; }
   .sceneCaption, .compass { color: CanvasText; background: Canvas; }
-  .layout :is(button, select, input, a):focus-visible { outline-color: Highlight; }
+  .layout :is(button, select, input, a, summary):focus-visible { outline-color: Highlight; }
 }
