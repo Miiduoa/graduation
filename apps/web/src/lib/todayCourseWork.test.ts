@@ -109,6 +109,7 @@ it('opens the real assignment or quiz hash and never swaps a quiz onto an assign
   const quiz = task({
     kind: 'quiz',
     id: 'quiz-1',
+    courseId: 'phys',
     href: '/classroom/course/phys#quiz-quiz-1',
   });
   expect(courseTaskHref(assignment)).toBe('/classroom/course/cs101#assignment-hw-1');
@@ -184,5 +185,20 @@ it('reconstructs a task link if its explicit hash points to a different kind or 
   expect(courseTaskHref(task({ href: '/course/cs101?campus=pu#assignment-hw%2D1' })))
     .toBe('/course/cs101?campus=pu#assignment-hw%2D1');
   expect(courseTaskHref(task({ href: '/course/cs101#assignment-%ZZ' })))
+    .toBe('/course/cs101#assignment-hw-1');
+});
+
+it('keeps today and calendar links scoped to the task course even when work IDs collide', () => {
+  const wrongCourse = task({ href: '/course/other#assignment-hw-1' });
+  const wrongQuizCourse = task({
+    kind: 'quiz', id: 'q1', href: '/classroom/course/other#quiz-q1',
+  });
+  expect(courseTaskHref(wrongCourse)).toBe('/course/cs101#assignment-hw-1');
+  expect(courseTaskHref(wrongQuizCourse)).toBe('/course/cs101#quiz-q1');
+  expect(calendarDueItemsFromTasks([wrongCourse, wrongQuizCourse]).map((item) => item.href))
+    .toEqual(['/course/cs101#assignment-hw-1', '/course/cs101#quiz-q1']);
+  expect(courseTaskHref(task({ href: '/classroom/course/cs%31%30%31?campus=pu#assignment-hw-1' })))
+    .toBe('/classroom/course/cs%31%30%31?campus=pu#assignment-hw-1');
+  expect(courseTaskHref(task({ href: '/course/%ZZ#assignment-hw-1' })))
     .toBe('/course/cs101#assignment-hw-1');
 });
