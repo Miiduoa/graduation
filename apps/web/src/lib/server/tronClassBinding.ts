@@ -393,7 +393,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       transaction.set(ref, row);
     });
     check();
-    await assertCurrent(ownerKey, revision);
+    await assertCurrent(ownerKey, revision, session.userId!);
     check();
     const status = publicStatus(row, now());
     return { ...status, studentKey: status.connected ? studentKey(row) : null };
@@ -437,6 +437,10 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     if (!current || current.revision !== revision || current.state !== 'connected' ||
       (studentId !== undefined && current.userId !== studentId)) changed();
     if (!(current.expiresAt! > now())) reconnect();
+    // A matching revision alone does not prove that its encrypted session is
+    // still usable (for example, after a secret rotation or damaged payload).
+    // Fail closed before callers publish results from an earlier session.
+    unseal(current);
   };
 
   return { getStatus, connect, disconnect, requireBinding, assertCurrent };
