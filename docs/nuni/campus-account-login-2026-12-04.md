@@ -42,6 +42,21 @@
 
 pending cookie 在成功與失敗時都不主動清除，讓 60 秒 TTL 到期，避免較晚回覆刪除較新的 pending cookie。未進入交付的 staged handle 最多 180 秒；交付結果不明時不重試寫入，嘗試撤銷已知新 handle。既有帳號的成功 credential 連結不會因網路取消而被當作未發生。
 
+## 登入暫存資料的清理與恢復
+
+登入狀態的有效期與儲存資料的清理分開處理。過期、重播及被更新取代的 handoff 仍由原交易驗證立即拒絕，不等待排程刪除。
+
+| 資料 | 清理方式 | 保護與恢復 |
+| --- | --- | --- |
+| Firestore state 與 `browser_` intent | 既有 TronClass retention worker 以 `expiresAt` 查詢；每個 collection 每批最多 200 筆 | 刪除前在 transaction 重新讀當前 expiry；較新的登入已延長期限時保留。沒有 expiry 或格式不合法的資料保留，游標繼續處理後方資料。 |
+| PostgreSQL campus login transaction | 新 API lifecycle installer 每 60 秒嘗試一批，預設最多 100 筆；到期、消耗與交付時間都滿 24 小時後才可回收 | 若關聯的新 session 仍有效，取消紀錄繼續保留；使用 `SKIP LOCKED` 避免等待其他流程，仍把鎖住的可清理舊資料列入積欠判斷。清理不刪帳號、credential 或 session。 |
+
+Web 延用 `TRONCLASS_RETENTION_ENABLED` 與既有近 30 分鐘成功紀錄。首次成功必須完成包含 handoff 在內的四個 collection；最近一次成功之後，仍沿用原本的 30 分鐘有效期。日誌只記當批 scanned／deleted／retained 數量，並不代表全部積欠已清空。現有三種 TronClass 資料的保留規則不變。
+
+API 的 `installCampusLoginHost` 預設不註冊路由、不啟動工作。明確啟用時必須提供正式 host 的限流 hook；首次清理完成、沒有積欠且成功紀錄未滿 5 分鐘，才接受 start／complete／deliver。清理失敗或積欠時回覆固定的暫時不可用狀態；cancel 仍經原本的 nonce／session 驗證及相同限流，保留已開始登入的恢復路徑。關閉 host 時停止 timer 並等待正在執行的清理完成，晚到的結果不會重新開放登入。
+
+這些接點已有程式與隔離環境測試，仍需在正式新版 Web／API 部署後確認持續運作。API installer 不是可直接替換現行正式映像的完整 host。
+
 ## 實作位置
 
 | 部分 | 來源 |
@@ -49,6 +64,7 @@ pending cookie 在成功與失敗時都不主動清除，讓 60 秒 TTL 到期�
 | 入口、同意、瀏覽器鎖、取消與目的地 | `apps/web/src/app/auth/platform/campus/` |
 | 固定同源 BFF、密碼限流、兩步 cookie 交付 | `apps/web/src/lib/nuni/campusAccountLogin.ts` |
 | 共享一次性交付／browser intent | `apps/web/src/lib/server/campusLoginHandoff.ts` |
+| handoff 有界清理與近成功紀錄 | `apps/web/src/lib/server/tronClassRetention.ts`、`tronClassRetentionScheduler.ts` |
 | profile 證據、assertion、平台 API、既有 LMS binding | `apps/web/src/lib/server/tronClassCampusSignIn.ts`、`tronClassIdentityEvidence.ts`、`puCampusClient.ts` |
 | canonical account resolver、一次性交付與候選 SQL | `deploy/nuni-api/account-linking/campus-login-*` |
 | Google linking eligibility／登入方式顯示 | 既有 `google-link-service.mjs`、`accountLoginMethods.ts`、`GoogleLinkEntry.tsx` |
@@ -63,7 +79,7 @@ API 欄位、鎖序、SQL migration／ACL、金鑰輪替與 rollback 詳見 [平
 1. 在正確的 production host 版本套用經審查、編號及 checksum 的 migration，註冊 start／complete／deliver／cancel 路由及真實限流、log redaction、窄範圍 runtime ACL。
 2. 專用 Ed25519 private key 僅進 Web runtime secret store，對應 public key 進平台 API，雙方 pin 同一 key ID。不得使用 `NEXT_PUBLIC_` 或提交真實 key。
 3. Firebase Admin、既有登入限流、來源 binding 的 retention 與平台關帳 worker 都需可用，並有近期成功紀錄。
-4. **部署 `_campusLoginHandoffs.expiresAt` 的實際清理政策**，包含 state 與 `browser_` 文件。程式的 expiry 檢查只拒絕過期使用，不會刪除文件；目前尚無已部署 TTL／清理證據。平台 transaction 清理需保留有界的遺失回覆取消窗口。
+4. 部署本版包含 `_campusLoginHandoffs.expiresAt` 的 retention worker，確認 Firestore 權限、持續成功紀錄與積欠情況；API 安裝 lifecycle／transaction 清理接點並完成真實 host 的限流、資料庫連線 timeout 與日誌遮蔽。程式已提供，正式環境的執行證據仍待取得。
 5. 在隔離環境完成真實 PostgreSQL／Fastify、Firebase rules、支援瀏覽器與多視窗交付驗收；確認登入、連線、取消、停權、關帳、重播、來源衝突與未知交付的行為。
 6. 取得校方／來源允許的連線與身分整合契約，以及 repository 要求的獨立人工 auth/security review。證據齊全後才逐步開啟；不靠打開旗標代替這些條件。
 
@@ -75,16 +91,29 @@ API 欄位、鎖序、SQL migration／ACL、金鑰輪替與 rollback 詳見 [平
 
 ```sh
 node scripts/build-functions-shared.cjs
-node --max-old-space-size=6144 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit
+node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit --incremental false
 node --test deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
 cd apps/web
-node ../../node_modules/vitest/vitest.mjs run src/lib/server/tronClassCampusSignIn.test.ts src/lib/server/tronClassCampusContract.test.ts src/lib/server/tronClassIdentityEvidence.test.ts src/lib/server/puCampusClient.test.ts src/lib/server/campusLoginHandoff.test.ts src/lib/nuni/campusAccountLogin.test.ts src/lib/nuni/server.test.ts src/lib/signInOptions.test.ts src/app/login/page.test.tsx src/app/auth/platform/campus/CampusAccountEntry.test.tsx src/app/auth/platform/campus/page.test.tsx src/lib/nuni/accountLoginMethods.test.ts src/app/auth/platform/link/google/GoogleLinkEntry.test.tsx src/app/map/mapService.test.ts --maxWorkers=3
+node ../../node_modules/vitest/vitest.mjs run --maxWorkers=3 \
+  src/lib/server/tronClassCampusSignIn.test.ts src/lib/server/tronClassCampusContract.test.ts \
+  src/lib/server/tronClassIdentityEvidence.test.ts src/lib/server/puCampusClient.test.ts \
+  src/lib/server/campusLoginHandoff.test.ts src/lib/nuni/campusAccountLogin.test.ts src/lib/nuni/server.test.ts \
+  src/lib/signInOptions.test.ts src/app/login/page.test.tsx \
+  src/app/auth/platform/campus/CampusAccountEntry.test.tsx src/app/auth/platform/campus/page.test.tsx \
+  src/lib/nuni/accountLoginMethods.test.ts src/app/auth/platform/link/google/GoogleLinkEntry.test.tsx \
+  src/app/map/mapService.test.ts src/lib/tronClassIntegrationClient.test.ts \
+  src/lib/server/tronClassRetention.test.ts src/lib/server/tronClassRetentionScheduler.test.ts \
+  src/instrumentation.schedulers.test.ts
 ```
 
-本機 Node 24.22.3；repository 要求的 Node 22.23.5 與 lockfile 環境、真正 PostgreSQL 鎖／DDL、Firebase emulator rules 及瀏覽器腳本，須看這版 CI 的實際結果。CI 通過與正式站／校方驗收分別記錄，不以互相替代。
+本輪 Web／App 與 TypeScript 使用 Node 24.22.3；API 單元與真實 PostgreSQL／Fastify 另以 repository 指定 Node 22.23.5 驗證。PostgreSQL 17.12 只在隔離程序的 loopback 啟動，測試後關閉；Firestore retention 的真實 emulator 案例亦已通過。完整 lockfile 環境、Firestore client rules 與瀏覽器腳本，仍須看新 head 的完整 CI。CI、隔離環境測試與正式站／校方驗收分別記錄。
 
 完整 CI 的 pull_request 目標限 `main`／`develop`，CodeQL 限 `main`。因此 PR #974 以 `main` 為目標並明列依賴 #973，讓正式檢查能實際觸發；未改動或放寬 workflow 觸發規則。本輪功能增量從 #973 的 `31c7693be9886c25f39a1011d84ea39724bc431f` 開始，基底 PR 合併後還需核對整合差異與最新檢查。
 
-受覆核的 `ci.yml` 保持原 blob，不修改其 policy pin。原 Google account service／route 測試入口會明確 import 三個 campus suite，原 PostgreSQL runner 也執行新增 campus cases；因此原 CI 命令會實際跑完兩種登入的全部 assertions。直接對五個檔案使用 glob 會把 imported suites 重複執行，驗證數量以這兩個既有入口為準。
+受覆核的 `ci.yml` 保持原 blob，不修改其 policy pin。原 Google account service／route 測試入口會明確 import campus assertion／service／route／host suites，原 PostgreSQL runner 也執行新增 campus cases；既有 Firestore rules 命令已包含 retention emulator suite。因此原 CI 命令會實際執行新增驗證，沒有刪減測試或放寬檢查。直接對所有測試檔使用 glob 會把 imported suites 重複執行，驗證數量以這兩個既有 Node 入口為準。
+
+2026-12-04 接續整合：#974 合併 main `59b1bc2ca3759f688dc82a66e6de08022db86e2b`，兩處 scoped sync 測試衝突保留 `courseContextVersion: 1`，同時保留 main 的課程範圍核對；Web／App 課務回歸已重跑。合併修復提交為 `467f1d6228146c8d72d4916f8c265c1919f4aa2a`，後續清理增量仍須各自最新 head 的 CI。
+
+目前倉庫的 closure overlay 要求 `2e7cc189…` tree，保存的舊 composed builder 無法重建該版本。正式接線必須取得對應版本的完整授權來源，再分配 migration 編號與 checksum、核對 ACL、rate limiter、request log redaction 及相容回滾映像；歷史 host 不能當作目前可發布的完整來源。
 
 仍未完成：正式 API host 部署、真實來源授權與登入驗收、既有 Firebase 資料同人遷移／衝突處理、native 正式登入交付、校方有效學籍／在職證據與正式數位學生證發證契約、TronClass 全功能清單及逐項 read/write 接口覆蓋。

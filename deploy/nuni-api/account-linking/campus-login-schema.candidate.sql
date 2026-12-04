@@ -28,6 +28,9 @@ CREATE TABLE platform_campus_login_transactions (
 );
 CREATE INDEX platform_campus_login_transactions_expiry_idx
   ON platform_campus_login_transactions(expires_at) WHERE consumed_at IS NULL;
+-- Cleanup covers consumed/delivered receipts too, after the fixed recovery window.
+CREATE INDEX platform_campus_login_transactions_retention_idx
+  ON platform_campus_login_transactions(expires_at, token_sha256);
 CREATE UNIQUE INDEX platform_campus_login_transactions_actor_idx
   ON platform_campus_login_transactions(platform_account_id) WHERE platform_account_id IS NOT NULL AND consumed_at IS NULL;
 REVOKE ALL ON TABLE platform_campus_login_transactions FROM PUBLIC;
