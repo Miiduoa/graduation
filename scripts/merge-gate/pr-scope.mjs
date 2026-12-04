@@ -8,14 +8,21 @@ const sharedPaths = new Set([
   'scripts/merge-gate/pr-scope.test.mjs',
 ]);
 
+// Workspace dependency resolution and patched packages can affect all three suites.
+// Do not treat lockfile-only updates as outside native regression scope.
+const workspaceDependencyPaths = new Set([
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.npmrc',
+  'packages/shared/package.json',
+]);
+
 const spatialFiles = new Set([
   '.github/workflows/campus-spatial-browser.yml',
   'apps/web/src/app/globals.css',
   'apps/web/tsconfig.json',
   'apps/web/package.json',
-  'package.json',
-  'pnpm-lock.yaml',
-  'pnpm-workspace.yaml',
 ]);
 
 // GitHub's single '*' never spans a directory separator.
@@ -30,6 +37,7 @@ const pathRules = {
     path === '.github/workflows/maestro-e2e.yml' ||
     path === 'scripts/merge-gate/maestro-reports.py' || path === 'scripts/merge-gate/maestro-reports.test.py',
   mobile: path => path.startsWith('apps/mobile/src/') ||
+    path === 'apps/mobile/package.json' ||
     path.startsWith('packages/shared/src/imports/') || mobileAgentFile.test(path) ||
     path === 'packages/shared/src/assistantExecution.ts' ||
     path === 'packages/shared/src/wakeAwareRequest.ts' ||
@@ -48,7 +56,8 @@ export function requiresSuite(suite, diff) {
   // The tested paths are ASCII. latin1 preserves every byte even in non-UTF-8 filenames.
   const paths = diff.length ? diff.toString('latin1').slice(0, -1).split('\0') : [];
   if (paths.some(path => !path)) throw new Error('Invalid empty Git path');
-  return paths.some(path => sharedPaths.has(path) || pathRules[suite](path));
+  return paths.some(path => sharedPaths.has(path) ||
+    workspaceDependencyPaths.has(path) || path.startsWith('patches/') || pathRules[suite](path));
 }
 
 export function readMergeDiff({ merge, base, head }, cwd = process.cwd()) {
