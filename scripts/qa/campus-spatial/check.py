@@ -1537,6 +1537,91 @@ async def official_hall_floors(page, _requests, _resources):
             "offlineOverpass": True, "layout": layout}
 
 
+async def official_entrance_references(page, _requests, _resources, large_text=False):
+    """University text accompanies the same building in 2D and real WebGL.
+
+    The PDF row is a published position reference, never door geometry or an
+    assertion that an entrance is open. Do not visit the external PDF/maps.
+    """
+    await open_map_fixture(page, "pu", "格倫樓")
+    if large_text:
+        await page.evaluate("""() => {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.style.fontSize = '32px';
+        }""")
+    hall = {"id": "pu-gelun", "name": "格倫樓", "lat": 24.226197, "lng": 120.583373}
+    source_url = "https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3"
+    suffix = "320-dark-200" if large_text else str(page.viewport_size["width"])
+
+    async def check_reference(container, heading_level):
+        card = container.get_by_role("region", name="校方出入口參考", exact=True)
+        await expect(card.get_by_role("heading", name="校方出入口參考", level=heading_level)).to_be_visible()
+        await expect(card).to_contain_text("食營實習大樓(格倫樓)")
+        await expect(card).to_contain_text("避難層出入口")
+        assert await card.get_by_role("listitem").all_text_contents() == ["1 樓南側", "3 樓東側"]
+        await expect(card).to_contain_text("入口座標與當日開放狀態尚未核實")
+        await expect(card).to_contain_text("原表未註明更新日期")
+        await expect(card.locator("time")).to_have_attribute("datetime", "2026-12-04")
+        link = card.get_by_role("link", name="查看校方原表（PDF 第 3 頁）", exact=True)
+        await expect(link).to_have_attribute("href", source_url)
+        await expect(link).to_have_attribute("target", "_blank")
+        assert {"noopener", "noreferrer"} <= set((await link.get_attribute("rel")).split())
+        await page.keyboard.press("Tab")
+        await link.focus()
+        await link.scroll_into_view_if_needed()
+        await expect(link).to_be_in_viewport()
+        measurements = await link.evaluate("""el => {
+          const rect = el.getBoundingClientRect();
+          const card = el.closest('section');
+          const style = getComputedStyle(el);
+          return { width: rect.width, height: rect.height, left: rect.left, right: rect.right,
+            viewport: innerWidth, cardOverflow: card.scrollWidth > card.clientWidth + 1,
+            pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+            focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle,
+            outlineWidth: parseFloat(style.outlineWidth) };
+        }""")
+        assert measurements["width"] >= 43.5 and measurements["height"] >= 43.5, measurements
+        assert measurements["left"] >= -1 and measurements["right"] <= measurements["viewport"] + 1, measurements
+        assert not measurements["cardOverflow"] and not measurements["pageOverflow"], measurements
+        assert measurements["focusVisible"] and measurements["outline"] != "none" and measurements["outlineWidth"] >= 3, measurements
+        return card, measurements
+
+    detail = page.get_by_role("region", name="地點詳情", exact=True)
+    card, flat_layout = await check_reference(detail, 3)
+    navigation = await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall)
+    apple = detail.get_by_role("link", name="使用 Apple 地圖從目前位置導航", exact=True)
+    apple_href = await apple.get_attribute("href")
+    apple_query = parse_qs(urlparse(apple_href).query)
+    assert apple_query.get("daddr") == [f"{hall['lat']},{hall['lng']}"] and apple_query.get("dirflg") == ["w"], apple_href
+    assert "saddr" not in apple_query, apple_href
+    await card.screenshot(path=str(OUT / f"official-entrance-map-{suffix}.png"))
+
+    await page.get_by_role("button", name="空間導覽", exact=True).click()
+    dialog = dialog_for(page)
+    await expect(dialog).to_be_visible()
+    # At 320px with 200% text, the heading can put the scene below the
+    # modal scrollport. Production correctly defers WebGL until it is visible.
+    await page.locator(SCENE).scroll_into_view_if_needed()
+    await ready(page)
+    graphics = await assert_webgl(page)
+    spatial_card, spatial_layout = await check_reference(dialog, 4)
+    await spatial_card.screenshot(path=str(OUT / f"official-entrance-spatial-{suffix}.png"))
+    assert await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航", exact=True), hall) == navigation
+    await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_attribute("href", apple_href)
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="在平面地圖查看", exact=True).click()
+    await expect(dialog_for(page)).to_have_count(0)
+    await expect(detail.get_by_role("region", name="校方出入口參考", exact=True)).to_be_visible()
+    assert await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall) == navigation
+
+    await open_map_fixture(page, "qa-campus", "測試教學101")
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
+    return {"publishedColumn": "避難層出入口", "source": source_url,
+            "positions": ["1 樓南側", "3 樓東側"], "sourceUpdateDate": None,
+            "navigationDestinationUnchanged": True, "foreignCampusReferenceAbsent": True,
+            "flatLayout": flat_layout, "spatialLayout": spatial_layout, "webgl": graphics}
+
+
 async def mobile(page, _requests, _resources):
     await open_explorer(page)
     layout = await assert_layout(page)
@@ -1806,6 +1891,9 @@ async def main():
                     ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
                     ("partial-osm-warning-390", {"width": 390, "height": 844}, partial_osm_warning),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
+                    ("official-entrance-reference-390", {"width": 390, "height": 844}, official_entrance_references),
+                    ("official-entrance-reference-320-dark-200", {"width": 320, "height": 568},
+                     functools.partial(official_entrance_references, large_text=True)),
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
                     ("dark-large-text", {"width": 390, "height": 844}, dark_large_text),

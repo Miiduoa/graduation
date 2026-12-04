@@ -1,0 +1,120 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PROVIDENCE_CAMPUS_PLACES } from '@campus/shared/src/providenceCampus';
+import MapClient from './MapClient';
+import CampusSpatialExplorer from './CampusSpatialExplorer';
+import { loadMapFavorites, loadMapLocations } from './mapService';
+
+const scene = vi.hoisted(() => ({
+  create: vi.fn(), setView: vi.fn(), setActive: vi.fn(), dispose: vi.fn(),
+}));
+vi.mock('./campusSpatialScene', () => ({ createCampusSpatialScene: scene.create }));
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: null, loading: false, error: null }) }));
+vi.mock('@/lib/firebase', () => ({ isFirebaseConfigured: () => true }));
+vi.mock('./mapService', async (original) => ({
+  ...(await original<typeof import('./mapService')>()),
+  loadMapLocations: vi.fn(), loadMapFavorites: vi.fn(), setMapFavorite: vi.fn(),
+}));
+vi.mock('./MapCanvas', () => ({ default: () => <div aria-label="測試底圖" /> }));
+
+const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+const options = { school: 'pu', locations: [hall], selected: hall, onSelect: vi.fn() };
+const dialogMethods = new Map(['showModal', 'close'].map((name) =>
+  [name, Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name)],
+));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(loadMapLocations).mockResolvedValue([]);
+  vi.mocked(loadMapFavorites).mockResolvedValue([]);
+  scene.create.mockImplementation(() => scene);
+  window.sessionStorage.clear();
+  window.history.replaceState({}, '', '/map');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback([{ isIntersecting: true, target }] as IntersectionObserverEntry[],
+        this as unknown as IntersectionObserver);
+    }
+    disconnect() {}
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) { this.setAttribute('open', ''); },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value(this: HTMLDialogElement) { this.removeAttribute('open'); },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  for (const [name, descriptor] of dialogMethods) {
+    if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+  }
+});
+
+async function openExplorer() {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '空間導覽' })); });
+}
+
+it('shows the same sourced reference in the alias-campus map and 3D while preserving both walking destinations', async () => {
+  render(<MapClient school="tw-pu" focus={hall.id} />);
+  await waitFor(() => expect(screen.queryByText(/正在同步校方地點資料/)).toBeNull());
+  const detail = within(screen.getByRole('region', { name: '地點詳情' }));
+  expect(detail.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  expect(loadMapLocations).toHaveBeenCalledWith('tw-pu');
+  const google = new URL(detail.getByRole('link', { name: '從目前位置導航', exact: true }).getAttribute('href')!);
+  const apple = new URL(detail.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
+  expect(google.searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  expect(apple.searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
+
+  await openExplorer();
+  const dialog = within(screen.getByRole('dialog', { name: '校園空間導覽' }));
+  const card = within(dialog.getByRole('region', { name: '校方出入口參考' }));
+  expect(card.getByRole('heading', { level: 4, name: '校方出入口參考' })).toBeTruthy();
+  expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  expect(card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）' }).getAttribute('href'))
+    .toBe('https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3');
+  const spatialGoogle = new URL(dialog.getByRole('link', { name: '開啟步行導航', exact: true }).getAttribute('href')!);
+  const spatialApple = new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航', exact: true }).getAttribute('href')!);
+  expect(spatialGoogle.searchParams.get('destination')).toBe(google.searchParams.get('destination'));
+  expect(spatialApple.searchParams.get('daddr')).toBe(apple.searchParams.get('daddr'));
+});
+
+it('checks the unfiltered catalogue so a hidden duplicate cannot gain a published entrance reference in 3D', async () => {
+  const sourceLocations = [hall, { ...hall, name: '衝突校舍', lat: hall.lat + 0.001 }];
+  const view = render(<CampusSpatialExplorer {...options} sourceLocations={sourceLocations} />);
+  await openExplorer();
+  const dialog = within(screen.getByRole('dialog', { name: '校園空間導覽' }));
+  expect(dialog.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  view.rerender(<CampusSpatialExplorer {...options} sourceLocations={[hall]} />);
+  expect(dialog.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+});
+
+it('withdraws a 3D reference immediately when the source catalogue removes or replaces the selected building', async () => {
+  const view = render(<CampusSpatialExplorer {...options} sourceLocations={[hall]} />);
+  await openExplorer();
+  const dialog = within(screen.getByRole('dialog', { name: '校園空間導覽' }));
+  expect(dialog.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer {...options} sourceLocations={[]} />);
+  expect(dialog.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  view.rerender(<CampusSpatialExplorer {...options} sourceLocations={[hall]} />);
+  expect(dialog.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer {...options} sourceLocations={[{ ...hall, lat: hall.lat + 0.00001 }]} />);
+  expect(dialog.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
+
+it('does not carry a Providence building reference into a different school', async () => {
+  const view = render(<CampusSpatialExplorer {...options} sourceLocations={[hall]} />);
+  await openExplorer();
+  expect(screen.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer {...options} school="qa-campus" sourceLocations={[hall]} />);
+  expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});

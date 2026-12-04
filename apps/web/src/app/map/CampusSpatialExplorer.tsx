@@ -26,6 +26,7 @@ import { hasProvidenceRemainingOutline, isProvidenceRemainingReferenceAvailable,
 import { composeProvidenceReferenceScene } from './providenceReferenceScene';
 import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
+import OfficialEntranceReference from './OfficialEntranceReference';
 import styles from './CampusSpatialExplorer.module.css';
 
 type CombinedDatedReference = {
@@ -42,6 +43,8 @@ type VisibleDatedReference = ProvidenceHistoricalReference & {
 type Props = {
   school: string;
   locations: MapLocation[];
+  /** Unfiltered source catalogue keeps duplicate/replaced identities visible to reference checks. */
+  sourceLocations?: readonly MapLocation[];
   selected: MapLocation | null;
   mapRoute?: readonly [MapLocation, MapLocation] | null;
   onSelect: (location: MapLocation) => void;
@@ -1247,7 +1250,7 @@ function matchesPublishedUnitFloor(school: string, location: MapLocation, terms:
     .some((alias) => normalizeSpatialSearch(alias) === units[0]);
 }
 
-function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
+function SpatialDialog({ school, locations, sourceLocations = locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
   onManualStart: () => void;
@@ -2440,6 +2443,7 @@ function SpatialDialog({ school, locations, selected, mapRoute, onSelect, onClos
                 )}
                 {(place.building || place.floor) && <p>{[place.building, place.floor && `樓層：${place.floor}`].filter(Boolean).join(' · ')}</p>}
                 {Boolean(place.facilities?.length) && <p>設施：{place.facilities!.join('、')}</p>}
+                <OfficialEntranceReference schoolId={school} location={place} locations={sourceLocations} headingLevel={4} />
                 {school === 'pu' && (footprintStatus === 'ready' || historicalReference) && (
                   <p className={styles.note}>
                     {sourceFootprint ? <>

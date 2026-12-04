@@ -1,0 +1,74 @@
+.reference {
+  min-width: 0;
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 10px);
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.reference .heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.reference .building {
+  margin: 0.35rem 0 0;
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.reference .label {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.positions {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.reference .note,
+.metadata {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.source {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: 0.35rem;
+  padding-block: 0.4rem;
+  color: var(--brand);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.source:focus-visible {
+  outline: 3px solid var(--focus-ring, var(--brand));
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.metadata {
+  display: block;
+  margin-top: 0.25rem;
+}

@@ -6,7 +6,7 @@
 
 ## 資料與效能邊界
 
-- 只接收 `MapClient` 目前可見範圍的地點，不自行讀取其他學校或帳號資料。
+- 場景只呈現 `MapClient` 目前可見範圍的地點。校方出入口參考另以同校完整來源目錄檢查重複或已替換的地點，不自行讀取其他學校或帳號資料。
 - 使用公尺尺度的本地投影；跨越過大範圍的地點組合回到平面地圖處理。
 - 相同座標不會被移開以假造距離。圖釘與地面僅表示相對位置，不能取代步行路線。
 - 資料來源與「單一來源，位置待再次確認」提示沿用原有邏輯。
@@ -43,6 +43,9 @@ pnpm --filter web exec vitest run \
   src/app/map/mapFirstScreen.test.ts \
   src/app/map/campusMapSearch.test.ts \
   src/app/map/providenceCampus.test.ts \
+  src/app/map/providenceEntranceReferences.test.ts \
+  src/app/map/OfficialEntranceReference.test.tsx \
+  src/app/map/OfficialEntranceIntegration.test.tsx \
   --maxWorkers=1 --no-file-parallelism
 ```
 
@@ -71,6 +74,7 @@ python scripts/qa/campus-spatial/check.py
 | `camera-touch` | Chromium 原生觸控輸入產生可信的 touch PointerEvent；橫拖旋轉且不捲動，直滑真的改變對話框 `scrollTop` 且不旋轉。 |
 | `mobile-320`、`mobile-390` | 320／390 CSS px 沒有橫向溢出，操作目標至少 44px，關閉與回平面地圖可操作。 |
 | `dark-large-text` | 深色與 200% 根字級仍可讀、可操作，沒有橫向溢出。 |
+| `official-entrance-reference-390`、`official-entrance-reference-320-dark-200` | 2D 與真實 WebGL 顯示同一筆校方出入口文字、PDF 頁碼、查閱日期及未核實範圍。320px 深色與 200% 根字級不溢出，來源連結具可見鍵盤焦點及至少 44px 高度；Google／Apple 導航目的地不變，切換到其他學校後不保留參考。 |
 | `motion-visibility` | 切換減少動態後不持續播放相機動畫；真實離屏停止繪圖，回到可視範圍再更新。 |
 | `context-loss` | 真正的 `WEBGL_lose_context` 可信事件觸發備援；地點、來源與導航仍可用，重試建立新的有效 WebGL2 canvas。 |
 | `map-classroom-unique` | `pu`／`主顧303` 對應主顧樓，導航座標精確符合快照，3D 接續該選取；解除篩選後可改選圖書館並帶回正式 MapClient。 |

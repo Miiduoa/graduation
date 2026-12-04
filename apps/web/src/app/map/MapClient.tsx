@@ -8,6 +8,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useLocationHash } from '@/lib/useLocationHash';
 import MapCanvas from './MapCanvas';
 import CampusSpatialExplorer from './CampusSpatialExplorer';
+import OfficialEntranceReference from './OfficialEntranceReference';
 import {
   clearDeviceMapFavorites,
   deviceMapFavoritesKey,
@@ -958,6 +959,7 @@ function MapContent({
         <CampusSpatialExplorer
           school={school}
           locations={mapLocations}
+          sourceLocations={locations}
           selected={selected}
           mapRoute={routeLocations}
           onSelect={selectLocation}
@@ -1023,6 +1025,7 @@ function MapContent({
             {Boolean(selected.facilities?.length) && (
               <p>提供設施：{selected.facilities!.join('、')}</p>
             )}
+            <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
             {walkFrom && (
               <p>
                 {walkFromGate
