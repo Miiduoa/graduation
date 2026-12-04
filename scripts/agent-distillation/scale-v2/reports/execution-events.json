@@ -1,0 +1,36 @@
+{
+  "format": "nuni-training-execution-events-v1",
+  "objective": "retain 800 cumulative optimizer updates under the unchanged predeclared training contract",
+  "contractFingerprint": "bf56377177db33c7bae56ed6d8da8af463679bb599ec6f4684b02d2c14963ccd",
+  "lastRecordedAt": "2026-12-03T15:25:05.114101+00:00",
+  "attempts": [
+    {
+      "id": "scale-v2-r1",
+      "sourceCommit": "6da2cb06535a1987259727d46613ef99f77453b1",
+      "processExitCode": 137,
+      "status": "externally_killed",
+      "cause": "unknown; no accessible cgroup OOM evidence or confirmed platform timeout",
+      "lastReportedStep": 390,
+      "lastReportedElapsedSeconds": 1456.7836952789999,
+      "latestCompleteCheckpointStep": 300,
+      "latestCheckpointFingerprint": "735befbcd9f024cd4a42e2ef8731ff76f283791c2eb88a42dfc0173c53b52ace",
+      "knownReportedUpdatesNotRetained": 90,
+      "retainedInputTokens": 167553,
+      "retainedAssistantTokens": 10153,
+      "trainingReportSha256": "b272c0ca109f1ccf6d23b29d838cf21a6f7947361bcbbcd3d331219fa9c2fe1f",
+      "candidateFinalized": false
+    },
+    {
+      "id": "scale-v2-r1-resumed",
+      "status": "running",
+      "resumeFrom": "scale-v2-r1/checkpoints/step-000300",
+      "requestedAdditionalSteps": 500,
+      "maxSeconds": 2100,
+      "unchangedTrainingContract": true,
+      "candidateFinalized": false
+    }
+  ],
+  "accounting": "Report effective retained cumulative steps separately from discarded computation; do not count 390+500 as 890 distinct trained rows. At least 90 previously reported updates were rolled back to the durable step300 checkpoint.",
+  "evaluationStarted": false,
+  "productionActivated": false
+}

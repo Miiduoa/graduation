@@ -13,6 +13,8 @@ describe('React performance lifecycle', () => {
 
   beforeEach(() => {
     traces.length = 0;
+    performance.setPerformanceCollectionEnabled(true);
+    performance.setDataCollectionEnabled(true);
     jest.useFakeTimers();
     jest.spyOn(performance, 'startTrace').mockImplementation(() => {
       const trace: jest.Mocked<PerformanceTrace> = {
@@ -33,9 +35,59 @@ describe('React performance lifecycle', () => {
     jest.clearAllTimers();
     jest.useRealTimers();
     jest.restoreAllMocks();
+    performance.setPerformanceCollectionEnabled(true);
+    performance.setDataCollectionEnabled(true);
   });
 
   describe('usePerformanceTrace', () => {
+    it('keeps a component usable if trace startup fails and recovers on a new scope', () => {
+      jest.mocked(performance.startTrace).mockImplementationOnce(() => {
+        throw new Error('telemetry unavailable');
+      });
+      const { result, rerender, unmount } = renderHook(
+        ({ requestId }) => usePerformanceTrace('load_events', [requestId]),
+        { initialProps: { requestId: 'request-a' } },
+      );
+      expect(result.current.trace).toBeNull();
+      act(() => {
+        result.current.addAttribute('source', 'cache');
+        result.current.addMetric('rows', 5);
+        result.current.stopTrace();
+      });
+      rerender({ requestId: 'request-b' });
+      expect(result.current.trace).toBe(traces[0]);
+      unmount();
+      expect(traces[0].stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('isolates annotation and stop failures without leaving a stale active trace', () => {
+      const { result, rerender, unmount } = renderHook(
+        ({ requestId }) => usePerformanceTrace('load_events', [requestId]),
+        { initialProps: { requestId: 'request-a' } },
+      );
+      const controls = result.current;
+      const fail = () => {
+        throw new Error('telemetry unavailable');
+      };
+      traces[0].putAttribute.mockImplementation(fail);
+      traces[0].putMetric.mockImplementation(fail);
+      traces[0].stop.mockImplementation(fail);
+      act(() => {
+        controls.addAttribute('source', 'cache');
+        controls.addMetric('rows', 5);
+        controls.stopTrace();
+        controls.stopTrace();
+      });
+      expect(controls.trace).toBeNull();
+      expect(traces[0].putAttribute).toHaveBeenCalledTimes(1);
+      expect(traces[0].putMetric).toHaveBeenCalledTimes(1);
+      expect(traces[0].stop).toHaveBeenCalledTimes(1);
+      rerender({ requestId: 'request-b' });
+      expect(result.current.trace).toBe(traces[1]);
+      unmount();
+      expect(traces[1].stop).toHaveBeenCalledTimes(1);
+    });
+
     it('retains one trace and its controls across unrelated committed renders', () => {
       const { result, rerender, unmount } = renderHook(
         ({ requestId }) => usePerformanceTrace('load_events', [requestId]),
@@ -133,6 +185,58 @@ describe('React performance lifecycle', () => {
     const TrackedScreen = withScreenPerformance(
       ({ label }: { label: string }) => <Text>{label}</Text>,
       'events',
+    );
+
+    it('renders normally and schedules no telemetry timer when trace startup fails', () => {
+      jest.mocked(performance.startTrace).mockImplementationOnce(() => {
+        throw new Error('telemetry unavailable');
+      });
+      const view = render(<TrackedScreen label="First" />);
+      expect(view.getByText('First')).toBeTruthy();
+      expect(jest.getTimerCount()).toBe(0);
+      view.rerender(<TrackedScreen label="Second" />);
+      expect(view.getByText('Second')).toBeTruthy();
+      expect(jest.getTimerCount()).toBe(1);
+      view.unmount();
+      expect(traces[0].stop).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('still retires a screen trace if platform annotation and stop both fail', () => {
+      const fail = () => {
+        throw new Error('telemetry unavailable');
+      };
+      const start = jest.mocked(performance.startTrace);
+      const createTrace = start.getMockImplementation()!;
+      start.mockImplementationOnce((name) => {
+        const trace = createTrace(name) as jest.Mocked<PerformanceTrace>;
+        trace.putAttribute.mockImplementation(fail);
+        trace.stop.mockImplementation(fail);
+        return trace;
+      });
+      const view = render(<TrackedScreen label="First" />);
+      expect(view.getByText('First')).toBeTruthy();
+      act(() => jest.runOnlyPendingTimers());
+      expect(traces[0].stop).toHaveBeenCalledTimes(1);
+      view.unmount();
+      expect(traces[0].stop).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it.each(['performance', 'data'] as const)(
+      'does not allocate hook or screen telemetry when %s collection is disabled',
+      (setting) => {
+        if (setting === 'performance') performance.setPerformanceCollectionEnabled(false);
+        else performance.setDataCollectionEnabled(false);
+        const hook = renderHook(() => usePerformanceTrace('disabled'));
+        const view = render(<TrackedScreen label="Visible" />);
+        expect(hook.result.current.trace).toBeNull();
+        expect(view.getByText('Visible')).toBeTruthy();
+        expect(performance.startTrace).not.toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBe(0);
+        hook.unmount();
+        view.unmount();
+      },
     );
 
     it('tracks committed renders and clears the preceding render timer', () => {

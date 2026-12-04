@@ -104,14 +104,22 @@ type BoundProps = {
   timetableRefreshKey?: number;
 };
 
+// A course can contain an assignment and a quiz with the same upstream ID.
+// Use their original destination for view identity; keep the legacy ID for
+// submission/reminder contracts that still validate it.
+function todoViewKey(todo: TodayTodo): string {
+  return JSON.stringify([todo.schoolId ?? null, todo.id, todo.href ?? null]);
+}
+
 export function StudentToday(props: Props) {
   const now = props.now ?? new Date();
   const action = pickNextAction(props.classes, props.todos, now);
   const classes = sortTodayClasses(props.classes, now);
   const todos = sortTodayTodos(props.todos);
   const primaryTodo = !props.unsigned && 'todo' in action ? action.todo : null;
+  const primaryTodoKey = primaryTodo ? todoViewKey(primaryTodo) : undefined;
   const orderedTodos = primaryTodo
-    ? [primaryTodo, ...todos.filter((item) => item.id !== primaryTodo.id)]
+    ? [primaryTodo, ...todos.filter((item) => todoViewKey(item) !== primaryTodoKey)]
     : todos;
   // Course loading publishes an empty task list before assignments arrive. Only
   // offer setup after both sources have settled, without displacing known work.
@@ -181,7 +189,7 @@ export function StudentToday(props: Props) {
     <TodoList
       key={'todos:' + (props.scopeKey ?? '')}
       todos={orderedTodos}
-      primaryId={primaryTodo?.id}
+      primaryKey={primaryTodoKey}
       primaryLabel={primaryLabel}
       unsigned={props.unsigned}
       error={props.todosError}
@@ -447,7 +455,7 @@ function TodayClassList({
 
 function TodoList({
   todos,
-  primaryId,
+  primaryKey,
   primaryLabel,
   unsigned,
   error,
@@ -460,7 +468,7 @@ function TodoList({
   separateSchoolCoursework,
 }: {
   todos: TodayTodo[];
-  primaryId?: string;
+  primaryKey?: string;
   primaryLabel: string;
   unsigned: boolean;
   error: string;
@@ -520,14 +528,15 @@ function TodoList({
           {visible.map((item) => {
             const overdue = isTodoOverdue(item, now);
             const soon = isDueWithinHours(item, now, 6);
-            const primary = item.id === primaryId;
+            const rowKey = todoViewKey(item);
+            const primary = rowKey === primaryKey;
             const dueLine =
               !overdue && item.dueAt !== null && !isSameTaipeiDay(item.dueAt, now.getTime())
                 ? formatUpcomingDueLine(item)
                 : formatTodoDueLine(item, now);
             return (
               <li
-                key={item.id}
+                key={rowKey}
                 data-testid={primary ? 'next-action' : undefined}
                 className={styles.workItem + (primary ? ' ' + styles.priority : '') + (leaving.has(item.id) ? ' ' + styles.leaving : '')}
               >

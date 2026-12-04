@@ -197,7 +197,7 @@ async def assert_layout(page):
     measurements = await dialog_for(page).evaluate("""dialog => {
       const visible = el => el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility !== 'hidden';
-      const controls = [...dialog.querySelectorAll('button, select, input, a[href]')]
+      const controls = [...dialog.querySelectorAll('button, select, input, a[href], summary')]
         .filter(visible).map(el => {
           const rect = el.getBoundingClientRect();
           return { name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 45)
@@ -961,6 +961,10 @@ async def dated_reference_opt_in(page, _requests, _resources):
     await open_explorer(page)
     await selector_for(page).select_option(LIBRARY["id"])
     dialog = dialog_for(page)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    await expect(batch_options.or_(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).first).to_be_visible()
+    if await batch_options.count():
+        await batch_options.click()
     opt_in = dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)
     await expect(opt_in).to_be_visible()
     for _ in range(3):
@@ -1037,6 +1041,291 @@ async def dated_reference_opt_in(page, _requests, _resources):
             "illustrativeHeights": True, "navigationUnchanged": True,
             "keyboardFocusPreserved": True, "cancelledRequestSignalAborted": True,
             "explicitRetryAfterCancel": True, "canvasChangedOnOptInAndHide": True,
+            "webgl": await assert_webgl(page)}
+
+
+def east_reference_fixture():
+    """Replay the independent December 3 OSM exports without inferring heights."""
+    data = json.loads((ROOT / "apps/web/src/app/map/fixtures/providence-east-teaching-osm-reference-20261203.json").read_text(encoding="utf-8"))
+    assert data["observedDate"] == "2026-12-03"
+    identities = {
+        255784254: ("pu-gelun", "格倫樓"),
+        255784368: ("pu-fangji", "方濟樓"),
+        293503497: ("pu-jingan", "靜安樓"),
+    }
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    ways = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
+    buildings = []
+    for source in data["sources"]:
+        way = ways[source["wayId"]]
+        poi_id, name = identities[way["id"]]
+        ring = way["nodes"]
+        assert ring[0] == ring[-1] and len(set(ring[:-1])) == len(ring) - 1
+        assert way["tags"]["name"] == name and "height" not in way["tags"]
+        assert way["version"] == source["version"] and way["timestamp"] == source["editedAt"]
+        buildings.append({
+            "poiId": poi_id, "name": name,
+            "sourceUrl": f"https://www.openstreetmap.org/way/{way['id']}",
+            "outline": [[nodes[n]["lon"], nodes[n]["lat"]] for n in ring[:-1]],
+            "heightMeters": 12, "heightBasis": "illustrative",
+            "osmVersion": way["version"], "osmEditedAt": way["timestamp"],
+        })
+    assert {b["poiId"] for b in buildings} == {p[0] for p in identities.values()}
+    assert len(buildings) == 3 and sum(len(b["outline"]) for b in buildings) == 33
+    return {
+        **dated_reference_fixture(),
+        "observedDate": "2026-12-03", "expiresAt": "2026-12-10T00:00:00.000Z",
+        "buildings": buildings,
+    }
+
+
+async def east_reference_switch_and_expiry(page, _requests, _resources):
+    """Real mobile Chromium rendering, distinct dated batches and expiry."""
+    await page.clock.set_fixed_time(datetime(2026, 12, 4, tzinfo=timezone.utc))
+    await page.emulate_media(reduced_motion="reduce")
+    east = east_reference_fixture()
+    seen = {"live": 0, "original": 0, "east": 0}
+
+    async def return_to_scene():
+        # Expanded batch controls can move the scene out of the viewport.
+        # Geometry changes then defer canvas creation until the scene is visible.
+        # Require automatic recovery; never click the manual WebGL fallback.
+        await page.locator(SCENE).scroll_into_view_if_needed()
+        await ready(page)
+        await page.locator(CANVAS).scroll_into_view_if_needed()
+        await assert_idle_renderer(page)
+        await assert_webgl(page)
+
+    async def unavailable(route):
+        seen["live"] += 1
+        await route.fulfill(status=503, headers={"Retry-After": "60"},
+                            content_type="application/json", body='{"error":"unavailable"}')
+
+    async def original(route):
+        seen["original"] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(dated_reference_fixture(), ensure_ascii=False))
+
+    async def new_batch(route):
+        seen["east"] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(east, ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", unavailable)
+    await page.route("**/api/public/providence-footprint-reference", original)
+    await page.route("**/api/public/providence-east-teaching-reference", new_batch)
+    await open_explorer(page)
+    await selector_for(page).select_option("pu-gelun")
+    dialog = dialog_for(page)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    await expect(batch_options.or_(dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)).first).to_be_visible()
+    if await batch_options.count():
+        await batch_options.click()
+    east_button = dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)
+    await expect(east_button).to_be_visible()
+    assert seen == {"live": 1, "original": 0, "east": 0}, seen
+    for _ in range(3):
+        await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
+    await return_to_scene()
+    before = await canvas_fingerprint(page)
+    await east_button.click()
+    await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_text("資料日期：2026-12-03", exact=False)).to_be_visible()
+    await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
+        "href", "https://www.openstreetmap.org/copyright")
+    await return_to_scene()
+    assert await canvas_fingerprint(page) != before, "East outlines did not change WebGL pixels"
+    for building in east["buildings"]:
+        await selector_for(page).select_option(building["poiId"])
+        link = dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)
+        await expect(link).to_have_attribute("href", building["sourceUrl"])
+    await assert_layout(page)
+    await return_to_scene()
+    await page.screenshot(path=str(OUT / "east-reference-390.png"))
+
+    await dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True).click()
+    await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_text("資料日期：2026-12-01", exact=False)).to_be_visible()
+    await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    await east_button.click()
+    await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_be_visible()
+
+    # The original batch expires first; the east batch must remain usable.
+    await page.clock.set_fixed_time(datetime(2026, 12, 8, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await page.clock.set_fixed_time(datetime(2026, 12, 10, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_text("3 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    await expect(east_button).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_be_visible()
+    await assert_layout(page)
+    await return_to_scene()
+    assert seen == {"live": 1, "original": 1, "east": 2}, seen
+    return {"requests": seen, "eastBuildings": 3, "eastVertices": 33,
+            "sourceChecks": 3, "batchSwitch": "exclusive", "independentExpiry": True,
+            "canvasChangedOnOptIn": True, "webgl": await assert_webgl(page)}
+
+
+def remaining_reference_fixture():
+    """Reconstruct the eight audited December 3 ways from the original exports."""
+    data = json.loads((ROOT / "apps/web/src/app/map/fixtures/providence-remaining-osm-reference-20261203.json").read_text(encoding="utf-8"))
+    assert data["observedDate"] == "2026-12-03"
+    identities = {
+        255784219: ("pu-zhishan", "至善樓"),
+        665651135: ("pu-chapel", "主顧聖母堂"),
+        255784429: ("pu-monastery", "修院"),
+        255784235: ("pu-jingyuan", "靜園餐廳"),
+        255784490: ("pu-yiyuan", "宜園餐廳"),
+        255784179: ("pu-sigao", "思高學苑"),
+        255784165: ("pu-gym", "若望保祿二世體育館"),
+        255784072: ("pu-pool", "溫水游泳池"),
+    }
+    nodes = {e["id"]: e for e in data["elements"] if e["type"] == "node"}
+    ways = {e["id"]: e for e in data["elements"] if e["type"] == "way"}
+    buildings = []
+    for source in data["sources"]:
+        way = ways[source["wayId"]]
+        poi_id, name = identities[way["id"]]
+        ring = way["nodes"]
+        assert source["poiId"] == poi_id
+        assert ring[0] == ring[-1] and len(set(ring[:-1])) == len(ring) - 1
+        assert len(ring) - 1 == source["vertexCount"]
+        assert way["tags"]["name"] == {"pu-yiyuan": "宜園", "pu-pool": "游泳池"}.get(poi_id, name)
+        assert "height" not in way["tags"]
+        assert way["version"] == source["version"] and way["timestamp"] == source["editedAt"]
+        buildings.append({
+            "poiId": poi_id, "name": name,
+            "sourceUrl": f"https://www.openstreetmap.org/way/{way['id']}",
+            "outline": [[nodes[n]["lon"], nodes[n]["lat"]] for n in ring[:-1]],
+            "heightMeters": 12, "heightBasis": "illustrative",
+            "osmVersion": way["version"], "osmEditedAt": way["timestamp"],
+        })
+    assert len(buildings) == len({b["poiId"] for b in buildings}) == 8
+    assert sum(len(b["outline"]) for b in buildings) == 58
+    return {
+        **dated_reference_fixture(),
+        "observedDate": "2026-12-03", "expiresAt": "2026-12-10T00:00:00.000Z",
+        "buildings": buildings,
+    }
+
+
+async def composed_reference_scene(page, _requests, _resources):
+    """Exercise all three dated batches together in the production WebGL component."""
+    await page.clock.set_fixed_time(datetime(2026, 12, 4, tzinfo=timezone.utc))
+    await page.emulate_media(reduced_motion="reduce")
+    fixtures = {
+        "providence-footprint-reference": dated_reference_fixture(),
+        "providence-east-teaching-reference": east_reference_fixture(),
+        "providence-remaining-reference": remaining_reference_fixture(),
+    }
+    seen = {"live": 0, **{key: 0 for key in fixtures}}
+    buildings = [b for batch in fixtures.values() for b in batch["buildings"]]
+    assert len(buildings) == len({b["poiId"] for b in buildings}) == 17
+    assert sum(len(b["outline"]) for b in buildings) == 155
+
+    async def return_to_scene():
+        # The dated-data controls can scroll the canvas out of the modal.
+        # Updating geometry while offscreen may intentionally defer WebGL
+        # creation. Scroll the persistent scene wrapper, not a missing canvas,
+        # and require automatic recovery before inspecting any rendered pixels.
+        await page.locator(SCENE).scroll_into_view_if_needed()
+        await ready(page)
+        await page.locator(CANVAS).scroll_into_view_if_needed()
+        await assert_idle_renderer(page)
+        await assert_webgl(page)
+
+    async def unavailable(route):
+        seen["live"] += 1
+        await route.fulfill(status=503, headers={"Retry-After": "60"},
+                            content_type="application/json", body='{"error":"unavailable"}')
+
+    async def reference(route):
+        key = urlparse(route.request.url).path.rsplit("/", 1)[-1]
+        seen[key] += 1
+        await route.fulfill(status=200, content_type="application/json",
+                            body=json.dumps(fixtures[key], ensure_ascii=False))
+
+    await page.route("**/api/public/campus-footprints", unavailable)
+    for key in fixtures:
+        await page.route(f"**/api/public/{key}", reference)
+    await open_explorer(page)
+    await selector_for(page).select_option(LIBRARY["id"])
+    dialog = dialog_for(page)
+    opt_in = dialog.get_by_role("button", name="查看全部可用歷史建築外框", exact=True)
+    await expect(opt_in).to_be_visible()
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    await expect(batch_options).to_be_visible()
+    disclosure = batch_options.locator("..")
+    assert not await disclosure.evaluate("(node) => node.open")
+    collapsed_height = (await disclosure.bounding_box())["height"]
+    assert (await batch_options.bounding_box())["height"] >= 44
+    await batch_options.focus()
+    await batch_options.press("Enter")
+    focus = await batch_options.evaluate("""el => ({
+      visible: el.matches(\":focus-visible\"),
+      style: getComputedStyle(el).outlineStyle,
+      width: parseFloat(getComputedStyle(el).outlineWidth),
+    })""")
+    assert focus["visible"] and focus["style"] != "none" and focus["width"] >= 3, focus
+    await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("button", name="查看 12/03 歷史建築外框", exact=True)).to_be_visible()
+    assert (await disclosure.bounding_box())["height"] > collapsed_height
+    await batch_options.press("Enter")
+    assert not await disclosure.evaluate("(node) => node.open")
+    await expect(opt_in).to_be_visible()
+    assert seen == {"live": 1, **{key: 0 for key in fixtures}}, seen
+    navigation = await assert_navigation(page)
+    for _ in range(3):
+        await dialog.get_by_role("button", name="放大空間圖", exact=True).click()
+    await return_to_scene()
+    before = await canvas_fingerprint(page)
+    await opt_in.click()
+    await expect(dialog.get_by_text("17 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_text("資料日期：2026-12-01、2026-12-03", exact=False)).to_be_visible()
+    await expect(dialog.get_by_text("所有量體高度皆為示意", exact=False)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
+        "href", "https://www.openstreetmap.org/copyright")
+    await expect(dialog.get_by_role("link", name="ODbL 1.0 圖資授權", exact=True)).to_have_attribute(
+        "href", "https://opendatacommons.org/licenses/odbl/1-0/")
+    await return_to_scene()
+    assert await canvas_fingerprint(page) != before, "Composed reference did not change WebGL pixels"
+    await page.screenshot(path=str(OUT / "composed-reference-17-390.png"))
+    for batch in fixtures.values():
+        for building in batch["buildings"]:
+            await selector_for(page).select_option(building["poiId"])
+            link = dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)
+            await expect(link).to_have_attribute("href", building["sourceUrl"])
+            await expect(dialog.get_by_text(f"畫面使用 {batch['observedDate']} 的歷史外框", exact=False)).to_be_visible()
+    await selector_for(page).select_option(LIBRARY["id"])
+    assert await assert_navigation(page) == navigation
+    await assert_layout(page)
+    await page.clock.set_fixed_time(datetime(2026, 12, 8, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_text("11 棟歷史建築外框參考", exact=True)).to_be_visible()
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    assert await assert_navigation(page) == navigation
+    await selector_for(page).select_option("pu-zhishan")
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_attribute(
+        "href", "https://www.openstreetmap.org/way/255784219")
+    await return_to_scene()
+    await page.screenshot(path=str(OUT / "composed-reference-11-390.png"))
+    await page.clock.set_fixed_time(datetime(2026, 12, 10, tzinfo=timezone.utc))
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(dialog.get_by_text("11 棟歷史建築外框參考", exact=True)).to_have_count(0)
+    await expect(dialog.get_by_role("link", name="查看 OpenStreetMap 目前的建築圖徵", exact=True)).to_have_count(0)
+    await selector_for(page).select_option(LIBRARY["id"])
+    assert await assert_navigation(page) == navigation
+    await assert_layout(page)
+    await return_to_scene()
+    assert seen == {"live": 1, **{key: 1 for key in fixtures}}, seen
+    return {"requests": seen, "candidateOutlines": 17, "vertices": 155,
+            "sourceAndDateChecks": 17, "expiryCounts": [17, 11, 0],
+            "canvasChangedOnOptIn": True, "navigationUnchanged": True,
             "webgl": await assert_webgl(page)}
 
 
@@ -1121,6 +1410,10 @@ async def partial_osm_warning(page, _requests, _resources):
     await expect(dialog.get_by_text("6 棟歷史建築外框參考", exact=True)).to_have_count(0)
     await expect(dialog.get_by_role("link", name="查看此棟建築的 OpenStreetMap 原始輪廓",
                                     exact=True)).to_have_count(0)
+    batch_options = dialog.locator("summary").filter(has_text="分批查看歷史外框")
+    await expect(batch_options.or_(dialog.get_by_role("button", name="查看有日期的建築外框參考", exact=True)).first).to_be_visible()
+    if await batch_options.count():
+        await batch_options.click()
     await expect(dialog.get_by_role("button", name="查看有日期的建築外框參考",
                                     exact=True)).to_be_visible()
     await expect(dialog.get_by_role("link", name="© OpenStreetMap 貢獻者")).to_have_attribute(
@@ -1271,6 +1564,43 @@ async def dark_large_text(page, _requests, _resources):
     await open_explorer(page)
     layout = await assert_layout(page)
     assert await page.evaluate("getComputedStyle(document.documentElement).fontSize") == "32px"
+    search = dialog_for(page).get_by_role("searchbox", name="搜尋導覽地點")
+    await search.scroll_into_view_if_needed()
+    search_size = await search.evaluate("""el => ({
+      width: el.getBoundingClientRect().width,
+      available: el.parentElement.clientWidth,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    })""")
+    assert search_size["width"] >= min(search_size["available"], 10 * search_size["rem"]) - 1, search_size
+    # Keep the official recovery link usable without inventing a destination.
+    dialog = dialog_for(page)
+    await search.fill("ZZ303")
+    recovery = dialog.get_by_role("link", name="查看校方教室設備及借用清單", exact=True)
+    await expect(recovery).to_be_visible()
+    await expect(recovery).to_have_attribute("href", "https://dorac.pu.edu.tw/p/405-1059-35479%2Cc3643.php?Lang=zh-tw")
+    await expect(selector_for(page)).to_have_value("")
+    await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
+    recovery_size = await recovery.evaluate("""el => ({
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+      available: el.parentElement.clientWidth,
+      overflow: el.scrollWidth > el.clientWidth + 1,
+    })""")
+    assert recovery_size["width"] >= 44 and recovery_size["height"] >= 44, recovery_size
+    assert recovery_size["width"] <= recovery_size["available"] + 1 and not recovery_size["overflow"], recovery_size
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="清除地點搜尋", exact=True).click()
+    await expect(search).to_have_value("")
+    await search.fill("PH303")
+    for label in ["查看校方樓別簡稱表", "查看校方教室設備及借用清單"]:
+        link = dialog.get_by_role("link", name=label, exact=True)
+        await expect(link).to_be_visible()
+        size = await link.bounding_box()
+        assert size and size["width"] >= 44 and size["height"] >= 44, (label, size)
+    await expect(selector_for(page)).to_have_value("")
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="清除地點搜尋", exact=True).click()
+    await expect(search).to_have_value("")
     background = await dialog_for(page).evaluate("el => getComputedStyle(el).backgroundColor")
     channels = [float(value) for value in re.findall(r"[\d.]+", background)[:3]]
     assert len(channels) == 3 and max(channels) < 80, background
@@ -1281,7 +1611,8 @@ async def dark_large_text(page, _requests, _resources):
     await page.screenshot(path=str(OUT / "dark-large-text.png"))
     await dialog_for(page).get_by_role("button", name="在平面地圖查看", exact=True).click()
     await expect(page.get_by_role("status")).to_have_text(f"已選取：{LIBRARY['name']}")
-    return {**layout, "rootFontSize": "32px", "dialogBackground": background}
+    return {**layout, "rootFontSize": "32px", "dialogBackground": background,
+            "searchSize": search_size, "classroomRecoverySize": recovery_size}
 
 
 async def motion_and_visibility(page, _requests, _resources):
@@ -1470,6 +1801,8 @@ async def main():
                     ("camera-touch", {"width": 390, "height": 844}, touch_camera),
                     ("sourced-building-volumes", {"width": 390, "height": 844}, sourced_building_volumes),
                     ("dated-reference-opt-in", {"width": 390, "height": 844}, dated_reference_opt_in),
+                    ("east-reference-switch-expiry-390", {"width": 390, "height": 844}, east_reference_switch_and_expiry),
+                    ("composed-reference-17-390", {"width": 390, "height": 844}, composed_reference_scene),
                     ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
                     ("partial-osm-warning-390", {"width": 390, "height": 844}, partial_osm_warning),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),

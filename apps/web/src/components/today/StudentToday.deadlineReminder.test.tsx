@@ -278,3 +278,15 @@ it('withdraws the reminder when the page fails, signs out, or refreshes, and ret
   view.rerender(today({ scopeKey: JSON.stringify(['platform:account-b', 'pu', null]) }));
   expect(screen.queryByTestId(REMINDER)).toBeNull();
 });
+
+it('does not let an invalid earlier work anchor suppress a later valid class-time reminder', () => {
+  render(today({ todos: [
+    todo({ id: 'cs-db:bad', title: '無法驗證的作業', href: '/course/cs-db#material-bad',
+      dueAt: Date.parse('2026-10-25T10:30:00+08:00') }),
+    todo({ title: '有效測驗', href: '/course/cs-db#quiz-hw-3' }),
+  ] }));
+  const reminder = screen.getByTestId(REMINDER);
+  expect(within(reminder).getByRole('link', { name: /前往這份測驗：有效測驗/ }).getAttribute('href'))
+    .toBe('/course/cs-db?campus=pu#quiz-hw-3');
+  expect(reminder.textContent).not.toContain('無法驗證的作業');
+});

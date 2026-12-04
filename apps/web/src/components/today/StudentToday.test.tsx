@@ -759,6 +759,34 @@ it('keeps the selected due-soon task visible ahead of older overdue work', () =>
   expect(screen.getAllByText('即將截止待辦')).toHaveLength(1);
 });
 
+it('keeps an assignment and quiz with the same legacy ID visible and focuses only the selected work', () => {
+  const assignment = todo({
+    id: 'cs-db:shared',
+    title: '同識別碼作業',
+    dueAt: now.getTime() + 7_200_000,
+    href: '/classroom/course/cs-db#assignment-shared',
+  });
+  const quiz = todo({
+    ...assignment,
+    title: '同識別碼測驗',
+    dueAt: now.getTime() + 3_600_000,
+    href: '/classroom/course/cs-db#quiz-shared',
+  });
+  const page = view({ todos: [assignment, quiz] });
+  const list = within(screen.getByTestId('today-work-list'));
+  expect(list.getByRole('link', { name: /同識別碼作業/ }).getAttribute('href')).toBe(assignment.href);
+  expect(list.getByRole('link', { name: /同識別碼測驗/ }).getAttribute('href')).toBe(quiz.href);
+  expect(list.getAllByTestId('next-action')).toHaveLength(1);
+  expect(list.getByTestId('next-action').textContent).toContain(quiz.title);
+  expect(list.getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(quiz.href);
+
+  page.rerender(todayElement({ todos: [{ ...assignment, dueAt: now.getTime() + 1_800_000 }, quiz] }));
+  expect(list.getAllByTestId('next-action')).toHaveLength(1);
+  expect(list.getByTestId('next-action').textContent).toContain(assignment.title);
+  expect(list.getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(assignment.href);
+  expect(list.getByRole('link', { name: /同識別碼測驗/ })).toBeTruthy();
+});
+
 it('keeps one welcome area without duplicate login copy when the guest campus changes', () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
