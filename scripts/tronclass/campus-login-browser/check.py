@@ -210,16 +210,35 @@ async def submit(page):
     await page.locator('button[type=submit]').click()
 
 
-async def wait_lock_free(page):
-    await page.wait_for_function('''async name => {
-      const snapshot = await navigator.locks.query();
-      return snapshot.held.every(lock => lock.name !== name);
-    }''', arg=LOCK)
+async def wait_lock_free(page, *, timeout=10, interval=0.05):
+    # Playwright 1.57 tests predicate truthiness before awaiting its result. An
+    # async predicate returning false would therefore finish after one Promise.
+    # Await the actual browser query on every bounded Python-side iteration.
+    async with asyncio.timeout(timeout):
+        while True:
+            released = await page.evaluate('''async name => {
+              const snapshot = await navigator.locks.query();
+              return snapshot.held.every(lock => lock.name !== name);
+            }''', LOCK)
+            if released is True:
+                return
+            await asyncio.sleep(interval)
 
 
 def failure_record(case, error):
+    message = str(error)
+    reason = 'unclassified'
+    for marker, category in (
+        ('Content Security Policy', 'blocked-script-evaluation'),
+        ('unsafe-eval', 'blocked-script-evaluation'),
+        ('Cannot read properties of undefined', 'missing-fixture-object'),
+        ('Execution context was destroyed', 'document-context-replaced'),
+    ):
+        if marker in message:
+            reason = category
+            break
     return dict(scenario=case.name, exceptionType=type(error).__name__,
-                counts=case.counts(), stage=case.stage)
+                counts=case.counts(), stage=case.stage, reason=reason)
 
 
 async def assert_unknown(page):
@@ -433,7 +452,10 @@ async def run_campus_login_checks(browser, report, output, node):
             case.stage = 'controlled-transport-start'
             await fill(first)
             await submit(first)
-            await first.wait_for_function('window.__campusLateTransport.waiting')
+            # Cache one predicate function in Playwright 1.57. A bare expression
+            # would eval again on later animation frames and violate this
+            # fixture's strict CSP; do not relax the CSP to accommodate polling.
+            await first.wait_for_function('() => window.__campusLateTransport.waiting')
             case.stage = 'cancel-keeps-lock-until-settlement'
             await first.get_by_role('button', name='取消等待', exact=True).click()
             await expect(first.get_by_role('alert')).to_have_text(CANCELLED)
