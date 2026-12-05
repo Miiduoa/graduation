@@ -20,6 +20,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
+import { notificationInboxView } from '@/lib/notificationInboxNavigation';
+import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -813,6 +815,13 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const { state, retry } = useFeed(`${session.uid}:${session.schoolId}`, subscribe);
   const isCurrent = useCurrent(session);
   const filterKey = `campus-one:notification-filters:${encodeURIComponent(session.uid)}:${encodeURIComponent(session.schoolId)}`;
+  const routeView = notificationInboxView(useSearchParams()?.get('view'));
+  const view = useSyncExternalStore(
+    subscribeServiceListQuery,
+    () => notificationInboxView(new URLSearchParams(window.location.search).get('view')),
+    () => routeView,
+  );
+  const filterScope = view ? `${filterKey}:${view}` : filterKey;
   const [filterState, setFilterState] = useState({
     scope: '',
     filters: DEFAULT_NOTIFICATION_FILTERS,
@@ -832,8 +841,10 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     () => '',
   );
   let filters = DEFAULT_NOTIFICATION_FILTERS;
-  if (filterState.scope === filterKey) {
+  if (filterState.scope === filterScope) {
     filters = filterState.filters;
+  } else if (view) {
+    filters = { ...DEFAULT_NOTIFICATION_FILTERS, onlyUnread: view === 'unread' };
   } else {
     try {
       filters = readNotificationListFilters(JSON.parse(savedFilters || 'null'));
@@ -842,7 +853,23 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     }
   }
   const setFilters = (value: NotificationListFilters) => {
-    setFilterState({ scope: filterKey, filters: value });
+    // A home shortcut opens a fresh list. After the first edit, return to the
+    // normal tab-scoped filters so refresh and Back preserve the user's choice.
+    let scope = filterScope;
+    if (view) {
+      const url = new URL(window.location.href);
+      if (url.pathname === '/messages' && url.searchParams.get('view') === view) {
+        url.searchParams.delete('view');
+        try {
+          // Let the Next.js router synchronize its search params with the new URL.
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          scope = filterKey;
+        } catch {
+          // History can be unavailable. Keep the edit in memory for this view.
+        }
+      }
+    }
+    setFilterState({ scope, filters: value });
     try {
       sessionStorage.setItem(filterKey, JSON.stringify(value));
     } catch {

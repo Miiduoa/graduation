@@ -241,6 +241,33 @@ test('unknown type opens notification center and marks read', async () => {
   expect(view.queryByText(/尚不支援開啟/)).toBeNull();
 });
 
+test('opens only the signed-in subscription page from an older menu notice', async () => {
+  mockNotifs.notifications = [
+    {
+      id: 'menu',
+      type: 'menu_subscription',
+      title: '午餐菜單',
+      read: false,
+      data: { cafeteriaId: 'a', meal: 'lunch' },
+    },
+  ];
+  const view = render(<NotificationsAiFirstScreen />);
+  fireEvent.press(view.getByText('午餐菜單'));
+  await waitFor(() =>
+    expect(applyNotificationDestination).toHaveBeenCalledWith(
+      {
+        ok: true,
+        mode: 'nested',
+        tab: '校園',
+        screen: 'MenuSubscription',
+        summary: '查看我的菜單訂閱',
+      },
+      expect.objectContaining({ role: 'student' }),
+    ),
+  );
+  expect(mockNotifs.markAsRead).toHaveBeenCalledWith('menu');
+});
+
 test('malformed destinations keep unread and offer explicit mark-read', async () => {
   mockNotifs.notifications = [
     {
@@ -532,6 +559,66 @@ test('unread filter is immediate, scoped to loaded rows and has a way back', () 
   expect(view.getByText('舊消息')).toBeTruthy();
 });
 
+test('combines keyword, category and unread without marking hidden notices', () => {
+  mockNotifs.notifications = [
+    { id: 'q', type: 'quiz', title: '程式測驗', body: 'ＡＩ 單元', read: false },
+    { id: 'a', type: 'assignment', title: '昨日作業', body: 'AI 單元', read: true },
+    { id: 'm', type: 'message', title: '同學來信', body: 'AI 單元', read: false },
+    { id: 'g', type: 'grade', title: '成績公布', body: '資料庫單元', read: false },
+  ];
+  mockNotifs.unreadCount = 3;
+  const view = render(<NotificationsAiFirstScreen />);
+  fireEvent.changeText(view.getByLabelText('搜尋通知'), ' ai ');
+  fireEvent.press(view.getByRole('radio', { name: '課業與點名' }));
+  fireEvent.press(view.getByLabelText('顯示未讀通知'));
+  expect(view.getByText('程式測驗')).toBeTruthy();
+  expect(view.getByText('符合 1 則，共載入 4 則')).toBeTruthy();
+  expect(view.queryByText('昨日作業')).toBeNull();
+  expect(view.queryByText('同學來信')).toBeNull();
+  expect(view.queryByText('成績公布')).toBeNull();
+  expect(view.queryByText('全部已讀')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '清除搜尋與類型' }));
+  expect(view.getByText('同學來信')).toBeTruthy();
+  expect(view.queryByText('昨日作業')).toBeNull();
+  expect(view.getByText('全部已讀')).toBeTruthy();
+  expect(mockNotifs.markAllAsRead).not.toHaveBeenCalled();
+  expect(mockNotifs.markAsRead).not.toHaveBeenCalled();
+});
+
+test('retains a search across loading older pages and resets it on school change', () => {
+  mockNotifs.notifications = [{ id: 'a', type: 'event', title: '迎新', read: false }];
+  mockNotifs.hasMore = true;
+  const view = render(<NotificationsAiFirstScreen />);
+  fireEvent.press(view.getByRole('radio', { name: '課業與點名' }));
+  fireEvent.changeText(view.getByLabelText('搜尋通知'), '教材');
+  expect(view.getByText('已載入的通知中沒有符合篩選條件的項目。')).toBeTruthy();
+  fireEvent.press(view.getByText('載入更早的通知'));
+  expect(mockNotifs.loadMore).toHaveBeenCalledTimes(1);
+  mockNotifs.notifications.push({ id: 'b', type: 'material', title: '講義上架', read: true });
+  view.rerender(<NotificationsAiFirstScreen />);
+  expect(view.getByText('講義上架')).toBeTruthy();
+  expect(view.queryByText('迎新')).toBeNull();
+  mockAuth.profile = { ...mockAuth.profile, schoolId: 'nthu' };
+  view.rerender(<NotificationsAiFirstScreen />);
+  expect(view.getByText('迎新')).toBeTruthy();
+  expect(view.getByRole('radio', { name: '全部類型', checked: true })).toBeTruthy();
+  expect(view.getByDisplayValue('')).toBeTruthy();
+});
+
+test('changing search while a read is pending keeps its result without navigating', async () => {
+  setupRows();
+  const pending = deferred<boolean>();
+  mockNotifs.markAsRead.mockReturnValueOnce(pending.promise);
+  const view = render(<NotificationsAiFirstScreen />);
+  fireEvent.press(view.getByText('通知A'));
+  fireEvent.changeText(view.getByLabelText('搜尋通知'), '通知B');
+  await act(async () => pending.resolve(false));
+  expect(view.getByText('通知B')).toBeTruthy();
+  expect(applyNotificationDestination).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: '清除搜尋與類型' }));
+  expect(view.getByText('重試已讀同步：通知A')).toBeTruthy();
+});
+
 test('failed optimistic read remains in unread filter across toggles and successful retry removes it', async () => {
   const pending = deferred<boolean>();
   mockNotifs.markAsRead.mockReturnValueOnce(pending.promise);
@@ -598,17 +685,26 @@ test('filter switches retain the scroll container and read state without reloadi
 });
 
 test('opening a school announcement notification passes its original school and source to detail', async () => {
-  mockNotifs.notifications = [{
-    id: 'school-notice', type: 'announcement', title: '校園公告', body: '停課公告', read: false,
-    data: { announcementId: 'a1', schoolId: 'pu' },
-  }];
+  mockNotifs.notifications = [
+    {
+      id: 'school-notice',
+      type: 'announcement',
+      title: '校園公告',
+      body: '停課公告',
+      read: false,
+      data: { announcementId: 'a1', schoolId: 'pu' },
+    },
+  ];
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('校園公告'));
-  await waitFor(() => expect(applyNotificationDestination).toHaveBeenCalledWith(
-    expect.objectContaining({
-      screen: '公告詳情', params: { id: 'a1', schoolId: 'pu', sourceKind: 'school-announcement' },
-    }),
-    expect.any(Object),
-  ));
+  await waitFor(() =>
+    expect(applyNotificationDestination).toHaveBeenCalledWith(
+      expect.objectContaining({
+        screen: '公告詳情',
+        params: { id: 'a1', schoolId: 'pu', sourceKind: 'school-announcement' },
+      }),
+      expect.any(Object),
+    ),
+  );
   expect(mockNotifs.markAsRead).toHaveBeenCalledWith('school-notice');
 });
