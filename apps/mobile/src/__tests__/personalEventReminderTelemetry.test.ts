@@ -14,6 +14,9 @@ jest.mock('expo-notifications', () => ({
 }));
 
 test.each([
+  [{ type: 'message', senderName: 'private-name', body: 'private-message' }, 'social'],
+  [{ type: 'assignment_due', assignmentId: 'private-id' }, 'course'],
+  [{ type: 'private-unknown-type', channelId: 'private-channel' }, 'other'],
   [{ type: 'announcement', channel: 'dormitory', deliveryKey: 'private-delivery', inboxNotificationId: 'private-inbox' }, 'dormitory'],
   [{ category: 'nuni_assignment_due', lookupToken: 'private-lookup' }, 'nuni_assignment_reminder_local'],
   [{ type: PERSONAL_EVENT_REMINDER_TYPE, v: 1, t: 'tok', g: 1 }, 'personal_event_reminder_local'],
@@ -31,8 +34,10 @@ test.each([
     return { remove: jest.fn() };
   });
 
-  addNotificationReceivedListener(() => undefined);
-  addNotificationResponseReceivedListener(() => undefined);
+  const onReceive = jest.fn();
+  const onTap = jest.fn();
+  addNotificationReceivedListener(onReceive);
+  addNotificationResponseReceivedListener(onTap);
 
   receivedHandlers[0]!({
     request: { content: { title: '個人行程提醒', data } },
@@ -42,6 +47,8 @@ test.each([
     notification: { request: { content: { title: '個人行程提醒', data } } },
   });
 
+  expect(onReceive.mock.calls[0][0].request.content.data).toBe(data);
+  expect(onTap.mock.calls[0][0].notification.request.content.data).toBe(data);
   expect(trackEvent).toHaveBeenCalledWith('notification_received', {
     category,
   });

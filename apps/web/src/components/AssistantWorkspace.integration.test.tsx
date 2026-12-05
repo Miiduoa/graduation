@@ -133,6 +133,13 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'locks');
 });
 
+it('describes that home drafts are confirmed before sending', () => {
+  render(<Fixture />);
+  const homeDraft = screen.getByLabelText('想完成的事');
+  const hint = document.getElementById(homeDraft.getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toBe('內容會先確認再送出');
+});
+
 it.each(['unselected', 'loading', 'error'])('offers direct campus recovery without an extra open step on an empty assistant URL (%s)', async (status) => {
   state.pathname = '/ai-assistant';
   state.search = 'campus=all';

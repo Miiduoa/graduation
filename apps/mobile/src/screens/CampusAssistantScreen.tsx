@@ -1202,9 +1202,6 @@ function AssistantConversation({
         onChange={changeCalendarBatch} />
       {!workContext && (uid || platformTimetable) && messages.length === 0 && !busy && !calendarBusy && !draft.trim() ? (
         <AssistantBlock title="安排個人行程">
-          <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 23 }}>
-            輸入明確日期、時間與名稱，例如「幫我明天 19:00 到 20:00 安排英文讀書」。先核對草稿，再確認加入個人行事曆。
-          </Text>
           <AIButton label="查今天有沒有行程撞課" variant="ghost" onPress={() => editDraft(TODAY_CONFLICT_QUESTION)} />
           <AIButton label="填寫行程範例" variant="ghost" onPress={() => editDraft('幫我明天 19:00 到 20:00 安排英文讀書')} />
           <AIButton label="填寫多筆行程範例" variant="ghost" onPress={() => editDraft('幫我安排以下行程：\n明天 19:00 到 20:00 英文讀書\n後天 18:00 到 19:00 資料庫複習')} />
@@ -1247,27 +1244,20 @@ function AssistantConversation({
           </View>
         </AssistantBlock>
       ) : null}
-      {!platformTimetable && canAsk && messages.length === 0 && !busy && !error ? (
-        <AssistantBlock title={draft.trim() ? '繼續你的提問' : '想先處理哪件事？'}>
-          <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 22 }}>
-            {draft.trim() ? '可以修改輸入欄裡的問題，再按送出。'
-              : mode === 'device' ? '先選一個問題，或直接輸入。用手機鍵盤的麥克風也能口述。'
-              : '先確認要查的內容。送出後，助理會連線查詢。'}
-          </Text>
-          {!draft.trim() && (
-            <View style={{ gap: 6, marginTop: 10 }}>
-              <AIButton label="查看所有功能" variant="ghost" size="sm"
-                style={{ alignSelf: 'stretch' }} onPress={() => void send({ kind: 'services', question: '你能做什麼？' })} />
-              {(mode === 'device'
-                ? ['請依手機儲存的課表整理學習安排', ...(currentSense ? ['我還有哪些作業待交？'] : []),
-                  '幫我把期末報告拆成可以完成的步驟']
-                : ['這週有哪些校園活動？', '最近有哪些校園公告？']
-              ).map((question) => (
-                <AIButton key={question} label={question} variant="ghost" size="sm"
-                  style={{ alignSelf: 'stretch' }} onPress={() => editDraft(question)} />
-              ))}
-            </View>
-          )}
+      {!platformTimetable && canAsk && messages.length === 0 && !draft.trim() && !busy && !error ? (
+        <AssistantBlock>
+          <View style={{ gap: 6 }}>
+            <AIButton label="查看所有功能" variant="ghost" size="sm"
+              style={{ alignSelf: 'stretch' }} onPress={() => void send({ kind: 'services', question: '你能做什麼？' })} />
+            {(mode === 'device'
+              ? ['請依手機儲存的課表整理學習安排', ...(currentSense ? ['我還有哪些作業待交？'] : []),
+                '幫我把期末報告拆成可以完成的步驟']
+              : ['這週有哪些校園活動？', '最近有哪些校園公告？']
+            ).map((question) => (
+              <AIButton key={question} label={question} variant="ghost" size="sm"
+                style={{ alignSelf: 'stretch' }} onPress={() => editDraft(question)} />
+            ))}
+          </View>
         </AssistantBlock>
       ) : null}
       {messages.map((message, index) => message.role === 'user' ? (

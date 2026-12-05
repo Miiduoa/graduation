@@ -18,6 +18,7 @@ type SubscriptionTime = 'breakfast' | 'lunch' | 'dinner';
 
 type CafeteriaSub = {
   id: string;
+  schoolId: string;
   name: string;
   enabled: boolean;
 };
@@ -26,6 +27,7 @@ type Subscription = {
   id: string;
   cafeteriaId: string;
   cafeteriaName: string;
+  schoolId?: string;
   days: SubscriptionDay[];
   times: SubscriptionTime[];
   enabled: boolean;
@@ -63,6 +65,25 @@ const TIMES: {
   { key: 'dinner', label: '晚餐', time: '17:00', icon: 'moon', hour: 17, minute: 0 },
 ];
 
+// Expo numbers Sunday as 1. Work in whole minutes of the week so leads can cross midnight.
+export function menuReminderTrigger(
+  day: SubscriptionDay,
+  hour: number,
+  minute: number,
+  lead: number,
+) {
+  const dayIndex = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(day);
+  const weekMinutes = 7 * 24 * 60;
+  const absolute = dayIndex * 24 * 60 + hour * 60 + minute - lead;
+  const wrapped = ((absolute % weekMinutes) + weekMinutes) % weekMinutes;
+  return {
+    weekday: Math.floor(wrapped / (24 * 60)) + 1,
+    hour: Math.floor(wrapped / 60) % 24,
+    minute: wrapped % 60,
+    repeats: true,
+  };
+}
+
 // Cafeterias are loaded from DataSource only
 const DEFAULT_CAFETERIAS: CafeteriaSub[] = [];
 
@@ -72,9 +93,14 @@ const SUBSCRIPTION_TABS = [
   { id: 'settings', label: '設定' },
 ] as const;
 
-export function MenuSubscriptionScreen(props: any) {
-  const nav = props?.navigation;
-  const auth = useAuth();
+export function MenuSubscriptionScreen() {
+  const uid = useAuth().user?.uid ?? 'guest';
+  return <MenuSubscriptions key={uid} uid={uid} />;
+}
+
+function MenuSubscriptions({ uid }: { uid: string }) {
+  const subscriptionsKey = `${SUBSCRIPTIONS_STORAGE_KEY}_${uid}`;
+  const settingsKey = `${SETTINGS_STORAGE_KEY}_${uid}`;
   const { school } = useSchool();
   const ds = useDataSource();
 
@@ -110,6 +136,7 @@ export function MenuSubscriptionScreen(props: any) {
                 menu.cafeteria,
                 {
                   id: menu.cafeteria,
+                  schoolId: school.id,
                   name: menu.cafeteria,
                   enabled: true,
                 },
@@ -128,57 +155,32 @@ export function MenuSubscriptionScreen(props: any) {
 
   const loadSubscriptions = useCallback(async () => {
     try {
-      const stored = await AsyncStorage.getItem(
-        `${SUBSCRIPTIONS_STORAGE_KEY}_${auth.user?.uid ?? 'guest'}`,
-      );
+      const stored = await AsyncStorage.getItem(subscriptionsKey);
       if (stored) {
         setSubscriptions(JSON.parse(stored));
       }
     } catch (error) {
       console.warn('Failed to load subscriptions:', error);
     }
-  }, [auth.user?.uid]);
+  }, [subscriptionsKey]);
 
   const loadSettings = useCallback(async () => {
     try {
-      const stored = await AsyncStorage.getItem(
-        `${SETTINGS_STORAGE_KEY}_${auth.user?.uid ?? 'guest'}`,
-      );
+      const stored = await AsyncStorage.getItem(settingsKey);
       if (stored) {
         const settings: SubscriptionSettings = JSON.parse(stored);
-        setNotifyTime(settings.notifyTime);
-        setPushEnabled(settings.pushEnabled);
+        setNotifyTime([15, 30, 60].includes(settings.notifyTime) ? settings.notifyTime : 30);
+        setPushEnabled(settings.pushEnabled !== false);
       }
     } catch (error) {
       console.warn('Failed to load settings:', error);
     }
-  }, [auth.user?.uid]);
+  }, [settingsKey]);
 
-  const saveSubscriptions = useCallback(
-    async (subs: Subscription[]) => {
-      try {
-        await AsyncStorage.setItem(
-          `${SUBSCRIPTIONS_STORAGE_KEY}_${auth.user?.uid ?? 'guest'}`,
-          JSON.stringify(subs),
-        );
-      } catch (error) {
-        console.warn('Failed to save subscriptions:', error);
-      }
-    },
-    [auth.user?.uid],
-  );
-
-  const saveSettings = useCallback(async () => {
-    try {
-      const settings: SubscriptionSettings = { notifyTime, pushEnabled };
-      await AsyncStorage.setItem(
-        `${SETTINGS_STORAGE_KEY}_${auth.user?.uid ?? 'guest'}`,
-        JSON.stringify(settings),
-      );
-    } catch (error) {
-      console.warn('Failed to save settings:', error);
-    }
-  }, [auth.user?.uid, notifyTime, pushEnabled]);
+  const saveSubscriptions = async (subs: Subscription[]) => {
+    await AsyncStorage.setItem(subscriptionsKey, JSON.stringify(subs));
+    setSubscriptions(subs);
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -189,78 +191,43 @@ export function MenuSubscriptionScreen(props: any) {
     init();
   }, [loadCafeterias, loadSubscriptions, loadSettings]);
 
-  useEffect(() => {
-    saveSettings();
-  }, [notifyTime, pushEnabled, saveSettings]);
-
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     await Promise.all([loadCafeterias(), loadSubscriptions()]);
     setRefreshing(false);
   }, [loadCafeterias, loadSubscriptions]);
 
-  const scheduleNotificationsForSubscription = useCallback(
-    async (sub: Subscription): Promise<string[]> => {
-      if (!pushEnabled || !sub.enabled) return [];
-
-      const notificationIds: string[] = [];
-      const dayMap: Record<SubscriptionDay, number> = {
-        sun: 0,
-        mon: 1,
-        tue: 2,
-        wed: 3,
-        thu: 4,
-        fri: 5,
-        sat: 6,
-      };
-
+  async function scheduleNotificationsForSubscription(sub: Subscription, lead: number) {
+    const ids: string[] = [];
+    try {
       for (const day of sub.days) {
         for (const timeKey of sub.times) {
-          const timeConfig = TIMES.find((t) => t.key === timeKey);
-          if (!timeConfig) continue;
-
-          const notifyHour = timeConfig.hour;
-          const notifyMinute = Math.max(0, timeConfig.minute - notifyTime);
-
-          try {
-            const id = await schedulePushNotification({
-              title: `${sub.cafeteriaName} ${timeConfig.label}菜單`,
-              body: `今日${timeConfig.label}菜單已更新，快來看看有什麼好吃的！`,
-              data: {
-                type: 'menu_subscription',
-                cafeteriaId: sub.cafeteriaId,
-                meal: timeKey,
-              },
-              trigger: {
-                weekday: dayMap[day] + 1,
-                hour: notifyHour,
-                minute: notifyMinute,
-                repeats: true,
-              },
-            });
-            if (id) notificationIds.push(id);
-          } catch (error) {
-            console.warn('Failed to schedule notification:', error);
-          }
+          const meal = TIMES.find((time) => time.key === timeKey);
+          if (!meal) throw new Error('未知的餐點時段');
+          const id = await schedulePushNotification({
+            title: `${sub.cafeteriaName} ${meal.label}菜單`,
+            body: `${meal.label}用餐前提醒。點選查看你的菜單訂閱。`,
+            data: {
+              type: 'menu_subscription',
+              uid,
+              ...(sub.schoolId ? { schoolId: sub.schoolId } : {}),
+              cafeteriaId: sub.cafeteriaId,
+              meal: timeKey,
+            },
+            trigger: menuReminderTrigger(day, meal.hour, meal.minute, lead),
+          });
+          ids.push(id);
         }
       }
-
-      return notificationIds;
-    },
-    [pushEnabled, notifyTime],
-  );
-
-  const cancelNotificationsForSubscription = useCallback(async (sub: Subscription) => {
-    if (sub.notificationIds && sub.notificationIds.length > 0) {
-      for (const id of sub.notificationIds) {
-        try {
-          await cancelNotification(id);
-        } catch (error) {
-          console.warn('Failed to cancel notification:', error);
-        }
-      }
+      return ids;
+    } catch (error) {
+      await Promise.all(ids.map((id) => cancelNotification(id)));
+      throw error;
     }
-  }, []);
+  }
+
+  const cancelNotificationsForSubscription = (sub: Subscription) =>
+    Promise.all((sub.notificationIds ?? []).map((id) => cancelNotification(id)));
 
   const handleToggleSubscription = async (subId: string) => {
     const sub = subscriptions.find((s) => s.id === subId);
@@ -273,18 +240,20 @@ export function MenuSubscriptionScreen(props: any) {
       if (sub.enabled) {
         await cancelNotificationsForSubscription(sub);
         updatedNotificationIds = [];
-      } else {
-        updatedNotificationIds = await scheduleNotificationsForSubscription({
-          ...sub,
-          enabled: true,
-        });
+      } else if (pushEnabled) {
+        updatedNotificationIds = await scheduleNotificationsForSubscription(sub, notifyTime);
       }
 
       const updated = subscriptions.map((s) =>
         s.id === subId ? { ...s, enabled: !s.enabled, notificationIds: updatedNotificationIds } : s,
       );
-      setSubscriptions(updated);
-      await saveSubscriptions(updated);
+      try {
+        await saveSubscriptions(updated);
+      } catch (error) {
+        if (!sub.enabled)
+          await Promise.all(updatedNotificationIds.map((id) => cancelNotification(id)));
+        throw error;
+      }
 
       analytics.logEvent('toggle_menu_subscription', {
         subscription_id: subId,
@@ -312,7 +281,6 @@ export function MenuSubscriptionScreen(props: any) {
           try {
             await cancelNotificationsForSubscription(sub);
             const updated = subscriptions.filter((s) => s.id !== subId);
-            setSubscriptions(updated);
             await saveSubscriptions(updated);
 
             analytics.logEvent('delete_menu_subscription', {
@@ -347,10 +315,15 @@ export function MenuSubscriptionScreen(props: any) {
     setSaving(true);
     try {
       const cafeteria = cafeterias.find((c) => c.id === newSubCafeteria);
+      if (!cafeteria || cafeteria.schoolId !== school?.id) {
+        Alert.alert('請重新選擇餐廳', '請從目前校園的餐廳清單選擇。');
+        return;
+      }
       const newSub: Subscription = {
         id: `s${Date.now()}`,
         cafeteriaId: newSubCafeteria,
-        cafeteriaName: cafeteria?.name ?? '',
+        cafeteriaName: cafeteria.name,
+        schoolId: cafeteria.schoolId,
         days: newSubDays,
         times: newSubTimes,
         enabled: true,
@@ -358,12 +331,15 @@ export function MenuSubscriptionScreen(props: any) {
       };
 
       if (pushEnabled) {
-        newSub.notificationIds = await scheduleNotificationsForSubscription(newSub);
+        newSub.notificationIds = await scheduleNotificationsForSubscription(newSub, notifyTime);
       }
 
-      const updated = [...subscriptions, newSub];
-      setSubscriptions(updated);
-      await saveSubscriptions(updated);
+      try {
+        await saveSubscriptions([...subscriptions, newSub]);
+      } catch (error) {
+        await cancelNotificationsForSubscription(newSub);
+        throw error;
+      }
 
       setNewSubCafeteria('');
       setNewSubDays([]);
@@ -420,70 +396,70 @@ export function MenuSubscriptionScreen(props: any) {
     return times.map((t) => TIMES.find((time) => time.key === t)?.label).join('、');
   };
 
-  const handleUpdateAllNotifications = useCallback(async () => {
-    if (!pushEnabled) {
-      for (const sub of subscriptions) {
-        await cancelNotificationsForSubscription(sub);
-      }
-      const updated = subscriptions.map((s) => ({ ...s, notificationIds: [] }));
-      setSubscriptions(updated);
-      await saveSubscriptions(updated);
-      return;
-    }
-
+  const updateSettings = async (settings: SubscriptionSettings) => {
     setSaving(true);
+    const staged: string[] = [];
     try {
-      const updated: Subscription[] = [];
+      const updated: (Subscription & { notificationIds: string[] })[] = [];
       for (const sub of subscriptions) {
-        if (sub.enabled) {
-          await cancelNotificationsForSubscription(sub);
-          const newIds = await scheduleNotificationsForSubscription(sub);
-          updated.push({ ...sub, notificationIds: newIds });
-        } else {
-          updated.push(sub);
+        const ids =
+          settings.pushEnabled && sub.enabled
+            ? await scheduleNotificationsForSubscription(sub, settings.notifyTime)
+            : [];
+        staged.push(...ids);
+        updated.push({ ...sub, notificationIds: ids });
+      }
+
+      // Retain both sets of native IDs until cancellation succeeds, including across app restarts.
+      const tracked = updated.map((sub, index) => ({
+        ...sub,
+        notificationIds: [...sub.notificationIds, ...(subscriptions[index]!.notificationIds ?? [])],
+      }));
+      await saveSubscriptions(tracked);
+      staged.length = 0;
+      let cancellationFailed = false;
+      for (const [index, sub] of subscriptions.entries()) {
+        const oldIds = sub.notificationIds ?? [];
+        const results = await Promise.allSettled(oldIds.map((id) => cancelNotification(id)));
+        const remaining = oldIds.filter((_, i) => results[i]?.status === 'rejected');
+        if (remaining.length) {
+          updated[index]!.notificationIds.push(...remaining);
+          cancellationFailed = true;
         }
       }
+      if (cancellationFailed) {
+        await saveSubscriptions(updated);
+        throw new Error('部分舊提醒尚未取消');
+      }
+      await AsyncStorage.multiSet([
+        [subscriptionsKey, JSON.stringify(updated)],
+        [settingsKey, JSON.stringify(settings)],
+      ]);
       setSubscriptions(updated);
-      await saveSubscriptions(updated);
+      setNotifyTime(settings.notifyTime);
+      setPushEnabled(settings.pushEnabled);
+      return true;
     } catch (error) {
-      console.warn('Failed to update notifications:', error);
+      await Promise.allSettled(staged.map((id) => cancelNotification(id)));
+      console.warn('Failed to update menu reminders:', error);
+      Alert.alert('提醒尚未更新完成', '請稍後重試，以套用所有餐點提醒。');
+      return false;
     } finally {
       setSaving(false);
     }
-  }, [
-    subscriptions,
-    pushEnabled,
-    cancelNotificationsForSubscription,
-    scheduleNotificationsForSubscription,
-    saveSubscriptions,
-  ]);
+  };
 
   const handlePushToggle = async (value: boolean) => {
-    setPushEnabled(value);
-    if (!value) {
-      for (const sub of subscriptions) {
-        await cancelNotificationsForSubscription(sub);
-      }
-      Alert.alert('已關閉', '已停用所有菜單推播通知');
-    } else {
-      await handleUpdateAllNotifications();
-      Alert.alert('已開啟', '已重新啟用菜單推播通知');
-    }
-
-    analytics.logEvent('toggle_menu_push_notifications', {
-      enabled: value,
-    });
+    if (!(await updateSettings({ pushEnabled: value, notifyTime }))) return;
+    Alert.alert(
+      value ? '已開啟' : '已關閉',
+      value ? '已重新啟用菜單推播通知' : '已停用所有菜單推播通知',
+    );
+    analytics.logEvent('toggle_menu_push_notifications', { enabled: value });
   };
 
-  const handleNotifyTimeChange = async (mins: number) => {
-    setNotifyTime(mins);
-    analytics.logEvent('change_menu_notify_time', {
-      minutes: mins,
-    });
-    if (pushEnabled) {
-      await handleUpdateAllNotifications();
-    }
-  };
+  const handleNotifyTimeChange = (mins: number) =>
+    updateSettings({ pushEnabled, notifyTime: mins });
 
   if (loading) {
     return (
@@ -594,6 +570,7 @@ export function MenuSubscriptionScreen(props: any) {
                         </View>
                         <Switch
                           value={sub.enabled}
+                          disabled={saving}
                           onValueChange={() => handleToggleSubscription(sub.id)}
                           trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
                         />
