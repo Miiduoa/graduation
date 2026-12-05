@@ -1966,6 +1966,36 @@ it('clears local content before an explicit unlink even when the unlink reply is
 });
 
 it.each(['student-a', 'student-b'])(
+  'requires account confirmation after an uncertain unlink reply: %s',
+  async account => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await openAssignment(view);
+    fireEvent.changeText(view.getByLabelText('作業內容'), '不應保留的草稿');
+    fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    mockBffRequest.mockImplementationOnce(async () => {
+      mockConnection = { ...connection, revision: nextRevision, account,
+        studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+      throw new NuniError(0, 'NETWORK_ERROR');
+    });
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await view.findByText('目前無法連線，請確認網路後重試。 請讀取狀態，確認是否已解除。');
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(view.queryByDisplayValue('不應保留的草稿')).toBeNull();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(actions('disconnect')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(0);
+    for (const input of [...actions('courses'), ...actions('sync'), ...actions('prepare')])
+      expect(input.revision).toBe(revision);
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(actions('disconnect')).toHaveLength(1);
+  },
+);
+
+it.each(['student-a', 'student-b'])(
   'refreshes native unlink conflicts without replaying the write or reading replacement coursework: %s',
   async account => {
     const view = render(<TronClassWorkspaceScreen />);

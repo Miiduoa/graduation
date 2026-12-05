@@ -716,6 +716,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           lost(failure);
           refreshConflict = true;
         } else {
+          // A lost unlink reply is not proof that the original binding survives.
+          // The user explicitly requested revocation; do not resume even the
+          // same account's coursework until they confirm the observed binding.
+          bindingConsent.changed(owner, latestConnection.current?.revision ?? connection.revision, connection.account);
+          latestConnection.current = null;
           setConnection(null);
           setStatusKnown(false);
           setError(`${nativeTronClassError(failure)} 請讀取狀態，確認是否已解除。`);
