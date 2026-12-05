@@ -148,6 +148,32 @@ it('arms dated Providence clocks only in Providence dialogs and disposes them on
   }
 });
 
+it('links the dated Providence safety corridor with a spoken limitation only for that school', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="other-school" {...props} />);
+  const name = '校方校園安全走廊（PDF 第 5 頁）';
+  await open();
+  expect(screen.queryByRole('link', { name })).toBeNull();
+
+  view.rerender(<CampusSpatialExplorer school="pu" {...props} />);
+  const link = await screen.findByRole('link', { name });
+  expect(link.getAttribute('href')).toBe('https://osacsc.pu.edu.tw/var/file/63/1063/attach/3/pta_57747_8261255_77335.pdf#page=5');
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  const note = document.getElementById(link.getAttribute('aria-describedby')!);
+  expect(note?.textContent).toContain('2026 年 9 月校安通報');
+  expect(note?.textContent).toContain('非即時道路開放、入口或無障礙導航資料');
+  const google = screen.getByRole('link', { name: '開啟步行導航' });
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${places[0].lat},${places[0].lng}`);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+  expect(screen.queryByRole('link', { name })).toBeNull();
+  expect(document.getElementById(note!.id)).toBeNull();
+});
+
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
     { id: 'same-a', name: '教學大樓', category: '教學', description: '', lat: 24.225, lng: 120.58 },
