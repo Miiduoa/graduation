@@ -371,7 +371,7 @@ export function createCampusSpatialScene(
     options.onError();
   }
   function requestFrame() {
-    if (!disposed && active && frame === null) frame = requestAnimationFrame(draw);
+    if (!disposed && active && width > 0 && height > 0 && frame === null) frame = requestAnimationFrame(draw);
   }
   function poseForView(): Pose {
     const point = view.selectedId ? pointsById.get(view.selectedId) : undefined;
@@ -435,7 +435,7 @@ export function createCampusSpatialScene(
   }
   function moveCamera(animate: boolean) {
     const to = poseForView();
-    if (animate && active) {
+    if (animate && active && width > 0 && height > 0) {
       transition = {
         from: { position: camera.position.clone(), target: lookAt.clone() },
         to,
@@ -451,7 +451,16 @@ export function createCampusSpatialScene(
     const bounds = container.getBoundingClientRect();
     const nextWidth = Math.floor(bounds.width);
     const nextHeight = Math.floor(bounds.height);
-    if (nextWidth <= 0 || nextHeight <= 0) return;
+    if (nextWidth <= 0 || nextHeight <= 0) {
+      // A collapsed map has no drawable surface. Stop pending flights/input
+      // and invalidate the old dimensions so reopening at the same size redraws.
+      width = 0;
+      height = 0;
+      cancelFrame();
+      cancelDrag();
+      finishTransition();
+      return;
+    }
     const changed = width !== nextWidth || height !== nextHeight;
     width = nextWidth;
     height = nextHeight;

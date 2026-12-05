@@ -316,6 +316,56 @@ describe('optional spatial canvas lifecycle', () => {
     expect(frames.size).toBe(0);
   });
 
+  it.each(['width', 'height'] as const)('pauses a zero-%s viewport and redraws once on same-size recovery', (dimension) => {
+    const { scene, bounds, renderer } = setup();
+    drawFrame();
+    scene.setView({ selectedId: 'hall', overhead: false, motion: true, dark: false });
+    drawFrame(100);
+    expect(frames.size).toBe(1);
+    const count = renderer.render.mock.calls.length;
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(0);
+    scene.setView({ selectedId: 'library', overhead: true, motion: true, dark: true });
+    scene.setActive(false);
+    scene.setActive(true);
+    expect(frames.size).toBe(0);
+    drawFrame(1000);
+    expect(renderer.render).toHaveBeenCalledTimes(count);
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(1);
+    drawFrame();
+    expect(renderer.render).toHaveBeenCalledTimes(count + 1);
+    expect(renderer.setSize).toHaveBeenCalledTimes(1);
+    const target = focusOnGround(lastCamera(renderer));
+    expect(target.x).toBeCloseTo(model.points[0].x, 6);
+    expect(target.z).toBeCloseTo(model.points[0].z, 6);
+    expect(frames.size).toBe(0);
+  });
+
+  it('releases a claimed drag when the map collapses', () => {
+    const { scene, bounds, container, captured, onCameraChange } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 180 });
+    expect(captured.has(1)).toBe(true);
+    const count = onCameraChange.mock.calls.length;
+    bounds.width = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(captured.size).toBe(0);
+    expect(frames.size).toBe(0);
+    pointer(container, 'pointermove', { clientX: 240 });
+    pointer(container, 'pointerup', { clientX: 260 });
+    expect(onCameraChange).toHaveBeenCalledTimes(count);
+    bounds.width = 800;
+    window.dispatchEvent(new Event('resize'));
+    drawFrame();
+    expect(frames.size).toBe(0);
+    scene.dispose();
+  });
+
   it('bounds DPR and total GPU pixels while preserving the displayed camera aspect', () => {
     vi.stubGlobal('devicePixelRatio', 3);
     const { renderer, bounds } = setup();
