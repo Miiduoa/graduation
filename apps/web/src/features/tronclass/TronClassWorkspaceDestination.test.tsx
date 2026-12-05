@@ -60,7 +60,7 @@ it('opens only the requested assignment using current school membership and scop
   const { calls } = school();
   render(await page());
   await screen.findByLabelText('作業內容');
-  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare']);
+  await waitFor(() => expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare']));
   expect(calls[2]).toMatchObject({ courseId: 12, revision });
   expect(calls[3]).toMatchObject({ courseId: 12, homeworkId: 51, revision });
 });
