@@ -199,6 +199,7 @@ function MapContent({
   const classroomNoteId = useId();
   const loginRouteNoteId = useId();
   const [selection, setSelection] = useState<MapLocation | '' | 'revoked' | null>(null);
+  const [focusRevision, setFocusRevision] = useState(0);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [nearbyOnly, setNearbyOnly] = useState(false);
   const [myLocation, setMyLocation] = useState<MapCoordinate | null>(null);
@@ -333,7 +334,7 @@ function MapContent({
     if (selection === null) return confirmedRoutePlace(locations, automaticPlace ?? null);
     if (typeof selection !== 'object') return null;
     const current = confirmedRoutePlace(locations, selection);
-    // Choosing the same marker again explicitly asks Leaflet to center it.
+    // The explicit focus revision is separate from refreshed source objects.
     return current && { ...current };
   }, [selection, locations, automaticPlace]);
   // Explicitly chosen markers must not silently move or reactivate after a source refresh.
@@ -396,7 +397,10 @@ function MapContent({
   const schoolLoginHref = `/login?reconnect=school&returnUrl=${returnUrl}`;
 
   const pendingRoutePlaces = routeLocations?.filter((place) => isProvidencePendingVerification(publicSchool, place)) ?? [];
-  const selectLocation = useCallback((location: MapLocation) => setSelection({ ...location }), [setSelection]);
+  const selectLocation = useCallback((location: MapLocation) => {
+    setSelection({ ...location });
+    setFocusRevision((revision) => revision + 1);
+  }, [setSelection, setFocusRevision]);
   const walkFrom = myLocation ?? (bundled ? PROVIDENCE_WALK_ORIGIN : null);
 
   const walkFromGate = Boolean(walkFrom && !myLocation);
@@ -890,6 +894,7 @@ function MapContent({
         selected={selected}
         route={routeLocations}
         myLocation={myLocation}
+        focusRevision={focusRevision}
         onSelect={selectLocation}
       />
       {placeState.source === 'error' && (
