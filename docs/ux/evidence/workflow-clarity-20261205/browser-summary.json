@@ -1,0 +1,2276 @@
+{
+  "synthetic": true,
+  "scope": "Actual product UI/CSS; synthetic account, campus and transport. No production authorization, API write, native device or deployment claim.",
+  "firstValue": {
+    "passed": true,
+    "configurations": 6,
+    "checks": 96,
+    "geometryStates": 102,
+    "rawResultSha256": "e530c802d494bea007de8a8661d75c76c2dc49462c87e6e381e5a9d53c83b26a",
+    "scenarios": [
+      {
+        "config": {
+          "name": "320-light",
+          "width": 320,
+          "height": 740,
+          "theme": "light"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      },
+      {
+        "config": {
+          "name": "390-dark",
+          "width": 390,
+          "height": 844,
+          "theme": "dark"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      },
+      {
+        "config": {
+          "name": "1280-light",
+          "width": 1280,
+          "height": 1000,
+          "theme": "light"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      },
+      {
+        "config": {
+          "name": "320-light-200",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      },
+      {
+        "config": {
+          "name": "390-dark-200-system-reduce",
+          "width": 390,
+          "height": 844,
+          "theme": "dark",
+          "text": "200",
+          "system_motion": "reduce"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      },
+      {
+        "config": {
+          "name": "320-light-site-reduce",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "motion": "reduce"
+        },
+        "checks": [
+          "Confirmed empty setup gives one primary action, hides duplicate empty sections and retains actual notification UI",
+          "Native Tab reaches every setup action and shortcut with visible focus and browser scrolling",
+          "A complete empty snapshot survives background refresh without replacing focused calendar/bus nodes or the synthetic assistant draft",
+          "Initial incomplete coursework reads never claim no work; synthetic assistant slot remains mounted",
+          "Known assignment stays first with its actual submission destination and persistent public services",
+          "Known work remains actionable during background refresh and partial errors",
+          "An existing timetable on an empty Sunday opens the week and does not restart setup",
+          "Loading and failed reads stay distinct from empty data; timetable and work retry controls recover",
+          "Existing-course users retain work/calendar access and are not told to join again",
+          "Personal timetable destinations remain separate from the public browsing campus",
+          "Product rows and destinations update after synthetic account/campus changes; old classes, work and notifications disappear",
+          "Selecting a school with the keyboard updates both timetable and public service links on the home page",
+          "Service search opens the directory with the entered text and the newly selected campus",
+          "Unselected users choose a campus; guests retain exactly one sign-in return link and public service access",
+          "Keyboard activation follows the rendered campus-scoped href without external data requests",
+          "Single task entry precedes class/work and notifications in DOM and visual order; the next action remains visible, the synthetic draft retains its node and focus, and keyboard submission follows the rendered destination"
+        ],
+        "passed": true,
+        "runtimeErrors": [],
+        "externalRequests": []
+      }
+    ]
+  },
+  "assistantWorkspace": {
+    "passed": true,
+    "configurations": 20,
+    "checks": 161,
+    "rawResultSha256": "67d46e87bcd08a88edb7e640c7259eaebc790c8e4ecb36f6e5a65d0509740914",
+    "scenarios": [
+      {
+        "config": {
+          "name": "desktop-light",
+          "width": 1440,
+          "height": 1000,
+          "theme": "light"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "desktop-short",
+          "width": 1440,
+          "height": 480,
+          "theme": "light"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-light",
+          "width": 390,
+          "height": 844,
+          "theme": "light"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-dark",
+          "width": 320,
+          "height": 740,
+          "theme": "dark"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-large-text",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-large-text-smooth-scroll-control",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200",
+          "exploreSmoothScrollControl": true
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-reduced-motion",
+          "width": 390,
+          "height": 844,
+          "theme": "dark",
+          "motion": "reduce"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-app-reduced-motion",
+          "width": 390,
+          "height": 844,
+          "theme": "light",
+          "appMotion": "reduce"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-library-borrow",
+          "width": 390,
+          "height": 844,
+          "theme": "light",
+          "libraryTask": "我要借書。教室在哪裡？",
+          "libraryTaskId": "borrow",
+          "libraryTarget": "/library"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (borrow) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-dark-library-renew",
+          "width": 320,
+          "height": 740,
+          "theme": "dark",
+          "libraryTask": "教室怎麼走？我要續借",
+          "libraryTaskId": "renew",
+          "libraryTarget": "/map"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (renew) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-large-text-library-return",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200",
+          "libraryTask": "我要還書；教室在哪裡？",
+          "libraryTaskId": "return",
+          "libraryTarget": "/library"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (return) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-english-library-borrow",
+          "width": 390,
+          "height": 844,
+          "theme": "light",
+          "libraryTask": "Borrow a book; where are the classrooms?",
+          "libraryTaskId": "english-borrow",
+          "libraryTarget": "/library"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (english-borrow) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-dark-english-library-renew",
+          "width": 320,
+          "height": 740,
+          "theme": "dark",
+          "libraryTask": "Where are the classrooms? Renew my books",
+          "libraryTaskId": "english-renew",
+          "libraryTarget": "/map"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (english-renew) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-large-text-english-library-return",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200",
+          "libraryTask": "Return the book; where are the classrooms?",
+          "libraryTaskId": "english-return",
+          "libraryTarget": "/library"
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (english-return) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "phone-english-library-cancel",
+          "width": 390,
+          "height": 844,
+          "theme": "light",
+          "libraryTask": "Where are the classrooms, borrow a book and never mind",
+          "libraryTaskId": "english-cancel",
+          "libraryTarget": "/map",
+          "libraryCancelled": true
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (english-cancel) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "small-dark-library-cancel",
+          "width": 320,
+          "height": 740,
+          "theme": "dark",
+          "text": "200",
+          "libraryTask": "教室在哪裡，借書以及算了",
+          "libraryTaskId": "cancel",
+          "libraryTarget": "/map",
+          "libraryCancelled": true
+        },
+        "checks": [
+          "Actual home composer is available before opening the assistant",
+          "Home handoff carries the draft without automatically asking or granting consent",
+          "Full workspace and companion share the same mounted panel, input, consent and response; one scroll owner and no replay",
+          "Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft",
+          "Same-session verification hides private UI and restores the same confirmed conversation",
+          "Account and campus changes synchronously discard private conversation and drafts",
+          "Guest handoff uses real local service search and Escape closes without a model call",
+          "Mixed guest wayfinding and library request (cancel) shows only expected scoped links; explicit navigation preserves campus without a model request",
+          "Guest Explore opens the public map and returns to the same filtered card, campus and keyboard focus without a model request"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "coursework-desktop",
+          "width": 1440,
+          "height": 1000,
+          "theme": "light",
+          "coursework": "normal"
+        },
+        "checks": [
+          "Actual Today is already mounted with an unsent preview and native Web Locks",
+          "Home draft and explicit consent reach the actual chat; previews do not write records or tracking proofs",
+          "One explicit chat confirmation produces one verified record; a durable scoped proof precedes journal removal",
+          "The already mounted Today reads the same signed proof immediately and retires its unsent duplicate preview without reload",
+          "Minimizing exposes the actual Today tracking card with source-bound coursework and calendar links"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "coursework-phone-read-retry",
+          "width": 390,
+          "height": 844,
+          "theme": "dark",
+          "coursework": "read-failure"
+        },
+        "checks": [
+          "Actual Today is already mounted with an unsent preview and native Web Locks",
+          "Home draft and explicit consent reach the actual chat; previews do not write records or tracking proofs",
+          "A failed tracking read retains the verified event and recovery journal without claiming completion or offering confirmation again",
+          "One explicit chat confirmation produces one verified record; a durable scoped proof precedes journal removal",
+          "The already mounted Today reads the same signed proof immediately and retires its unsent duplicate preview without reload",
+          "Chat recovery issues reconcile and followup reads only, with no second ask, plan or confirmation",
+          "Minimizing exposes the actual Today tracking card with source-bound coursework and calendar links",
+          "Today retry re-reads the original proof after failure while records, imports, proof and mutation counts remain unchanged"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "workspace-confirm-desktop",
+          "width": 1440,
+          "height": 900,
+          "theme": "light",
+          "coursework": "normal",
+          "workspaceConfirm": true
+        },
+        "checks": [
+          "A real pending confirmation survives expansion without replay; actual pointer hit-test reaches it at 200% text",
+          "One explicit confirmation persists one verified synthetic event and scoped proof; returning home and reopening never writes twice"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      },
+      {
+        "config": {
+          "name": "workspace-confirm-large-text",
+          "width": 320,
+          "height": 740,
+          "theme": "light",
+          "text": "200",
+          "coursework": "normal",
+          "workspaceConfirm": true
+        },
+        "checks": [
+          "A real pending confirmation survives expansion without replay; actual pointer hit-test reaches it at 200% text",
+          "One explicit confirmation persists one verified synthetic event and scoped proof; returning home and reopening never writes twice"
+        ],
+        "status": "passed",
+        "pageErrors": [],
+        "consoleMessages": [],
+        "externalRequests": [],
+        "unexpectedAssets": []
+      }
+    ]
+  },
+  "course": {
+    "scope": "Actual CoursePage/SiteShell/AppFrame and CSS; synthetic school/student/course data; browser requests restricted to the local fixture origin and submissions blocked. This does not verify production permissions or API responses.",
+    "synthetic": true,
+    "startedAt": "2026-12-05T02:09:22.389128+00:00",
+    "runtime": {
+      "python": "3.12.16",
+      "playwright": "1.56.0",
+      "chromium": "141.0.7390.37"
+    },
+    "expectedScenarios": 8,
+    "scenarios": [
+      {
+        "config": {
+          "width": 320,
+          "theme": "light"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=320&theme=light&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 300,
+            "top": 493.28125,
+            "bottom": 571.28125,
+            "width": 280,
+            "height": 78
+          },
+          "title": {
+            "left": 20,
+            "right": 300,
+            "top": 507.28125,
+            "bottom": 531.28125,
+            "width": 280,
+            "height": 24
+          },
+          "date": {
+            "left": 20,
+            "right": 148.765625,
+            "top": 535.28125,
+            "bottom": 556.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 320,
+          "document": 320,
+          "nav": {
+            "left": 20,
+            "right": 300,
+            "top": 263.984375,
+            "bottom": 409.984375,
+            "width": 280,
+            "height": 146
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 264.984375,
+                "bottom": 312.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 278.484375,
+                "bottom": 299.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 278.484375,
+                "bottom": 299.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 312.984375,
+                "bottom": 360.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 326.984375,
+                "bottom": 347.984375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 326.984375,
+                "bottom": 347.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 360.984375,
+                "bottom": 408.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 93.203125,
+                "top": 374.984375,
+                "bottom": 395.984375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 374.984375,
+                "bottom": 395.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 320,
+          "theme": "dark"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=320&theme=dark&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 300,
+            "top": 493.28125,
+            "bottom": 571.28125,
+            "width": 280,
+            "height": 78
+          },
+          "title": {
+            "left": 20,
+            "right": 300,
+            "top": 507.28125,
+            "bottom": 531.28125,
+            "width": 280,
+            "height": 24
+          },
+          "date": {
+            "left": 20,
+            "right": 148.765625,
+            "top": 535.28125,
+            "bottom": 556.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 320,
+          "document": 320,
+          "nav": {
+            "left": 20,
+            "right": 300,
+            "top": 263.984375,
+            "bottom": 409.984375,
+            "width": 280,
+            "height": 146
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 264.984375,
+                "bottom": 312.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 278.484375,
+                "bottom": 299.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 278.484375,
+                "bottom": 299.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 312.984375,
+                "bottom": 360.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 326.984375,
+                "bottom": 347.984375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 326.984375,
+                "bottom": 347.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 360.984375,
+                "bottom": 408.984375,
+                "width": 280,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 93.203125,
+                "top": 374.984375,
+                "bottom": 395.984375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 271.546875,
+                "right": 296,
+                "top": 374.984375,
+                "bottom": 395.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 390,
+          "theme": "light"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=390&theme=light&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 370,
+            "top": 501.28125,
+            "bottom": 579.28125,
+            "width": 350,
+            "height": 78
+          },
+          "title": {
+            "left": 20,
+            "right": 370,
+            "top": 515.28125,
+            "bottom": 539.28125,
+            "width": 350,
+            "height": 24
+          },
+          "date": {
+            "left": 20,
+            "right": 148.765625,
+            "top": 543.28125,
+            "bottom": 564.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 390,
+          "document": 390,
+          "nav": {
+            "left": 20,
+            "right": 370,
+            "top": 271.984375,
+            "bottom": 417.984375,
+            "width": 350,
+            "height": 146
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 272.984375,
+                "bottom": 320.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 286.484375,
+                "bottom": 307.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 286.484375,
+                "bottom": 307.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 320.984375,
+                "bottom": 368.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 334.984375,
+                "bottom": 355.984375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 334.984375,
+                "bottom": 355.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 368.984375,
+                "bottom": 416.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 93.203125,
+                "top": 382.984375,
+                "bottom": 403.984375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 382.984375,
+                "bottom": 403.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 390,
+          "theme": "dark"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=390&theme=dark&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 5,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 370,
+            "top": 501.28125,
+            "bottom": 579.28125,
+            "width": 350,
+            "height": 78
+          },
+          "title": {
+            "left": 20,
+            "right": 370,
+            "top": 515.28125,
+            "bottom": 539.28125,
+            "width": 350,
+            "height": 24
+          },
+          "date": {
+            "left": 20,
+            "right": 148.765625,
+            "top": 543.28125,
+            "bottom": 564.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 390,
+          "document": 390,
+          "nav": {
+            "left": 20,
+            "right": 370,
+            "top": 271.984375,
+            "bottom": 417.984375,
+            "width": 350,
+            "height": 146
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 272.984375,
+                "bottom": 320.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 286.484375,
+                "bottom": 307.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 286.484375,
+                "bottom": 307.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 320.984375,
+                "bottom": 368.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 79.375,
+                "top": 334.984375,
+                "bottom": 355.984375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 334.984375,
+                "bottom": 355.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 370,
+                "top": 368.984375,
+                "bottom": 416.984375,
+                "width": 350,
+                "height": 48
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 93.203125,
+                "top": 382.984375,
+                "bottom": 403.984375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 341.546875,
+                "right": 366,
+                "top": 382.984375,
+                "bottom": 403.984375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 1440,
+          "theme": "light"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=1440&theme=light&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 5,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 278.390625,
+            "right": 1392,
+            "top": 467.28125,
+            "bottom": 523.28125,
+            "width": 1113.609375,
+            "height": 56
+          },
+          "title": {
+            "left": 278.390625,
+            "right": 1247.234375,
+            "top": 481.28125,
+            "bottom": 505.28125,
+            "width": 968.84375,
+            "height": 24
+          },
+          "date": {
+            "left": 1263.234375,
+            "right": 1392,
+            "top": 484.28125,
+            "bottom": 505.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 1440,
+          "document": 1440,
+          "nav": {
+            "left": 278.390625,
+            "right": 1392,
+            "top": 315.984375,
+            "bottom": 373.984375,
+            "width": 1113.609375,
+            "height": 58
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 278.390625,
+                "right": 638.921875,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.53125,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 282.390625,
+                "right": 337.765625,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 610.46875,
+                "right": 634.921875,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 654.921875,
+                "right": 1015.453125,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.53125,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 658.921875,
+                "right": 714.296875,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 987,
+                "right": 1011.453125,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 1031.453125,
+                "right": 1392,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.546875,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 1035.453125,
+                "right": 1104.65625,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 1363.546875,
+                "right": 1388,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 1440,
+          "theme": "dark"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=1440&theme=dark&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 278.390625,
+            "right": 1392,
+            "top": 467.28125,
+            "bottom": 523.28125,
+            "width": 1113.609375,
+            "height": 56
+          },
+          "title": {
+            "left": 278.390625,
+            "right": 1247.234375,
+            "top": 481.28125,
+            "bottom": 505.28125,
+            "width": 968.84375,
+            "height": 24
+          },
+          "date": {
+            "left": 1263.234375,
+            "right": 1392,
+            "top": 484.28125,
+            "bottom": 505.28125,
+            "width": 128.765625,
+            "height": 21
+          },
+          "fontSize": 16
+        },
+        "navigationGeometry": {
+          "viewport": 1440,
+          "document": 1440,
+          "nav": {
+            "left": 278.390625,
+            "right": 1392,
+            "top": 315.984375,
+            "bottom": 373.984375,
+            "width": 1113.609375,
+            "height": 58
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 278.390625,
+                "right": 638.921875,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.53125,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 282.390625,
+                "right": 337.765625,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 610.46875,
+                "right": 634.921875,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 654.921875,
+                "right": 1015.453125,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.53125,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 658.921875,
+                "right": 714.296875,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 55.375,
+                "height": 21
+              },
+              "count": {
+                "left": 987,
+                "right": 1011.453125,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 1031.453125,
+                "right": 1392,
+                "top": 316.984375,
+                "bottom": 372.984375,
+                "width": 360.546875,
+                "height": 56
+              },
+              "overflow": 0,
+              "label": {
+                "left": 1035.453125,
+                "right": 1104.65625,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 69.203125,
+                "height": 21
+              },
+              "count": {
+                "left": 1363.546875,
+                "right": 1388,
+                "top": 334.484375,
+                "bottom": 355.484375,
+                "width": 24.453125,
+                "height": 21
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 320,
+          "theme": "light",
+          "font": "large",
+          "text": "200"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=320&theme=light&font=large&text=200&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 300,
+            "top": 954.796875,
+            "bottom": 1086.796875,
+            "width": 280,
+            "height": 132
+          },
+          "title": {
+            "left": 20,
+            "right": 300,
+            "top": 968.796875,
+            "bottom": 1022.796875,
+            "width": 280,
+            "height": 54
+          },
+          "date": {
+            "left": 20,
+            "right": 295.625,
+            "top": 1026.796875,
+            "bottom": 1071.796875,
+            "width": 275.625,
+            "height": 45
+          },
+          "fontSize": 36
+        },
+        "navigationGeometry": {
+          "viewport": 320,
+          "document": 320,
+          "nav": {
+            "left": 20,
+            "right": 300,
+            "top": 557.78125,
+            "bottom": 777.78125,
+            "width": 280,
+            "height": 220
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 558.78125,
+                "bottom": 630.78125,
+                "width": 280,
+                "height": 72
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 150.5625,
+                "top": 570.78125,
+                "bottom": 618.78125,
+                "width": 126.5625,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 572.28125,
+                "bottom": 617.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 630.78125,
+                "bottom": 703.78125,
+                "width": 280,
+                "height": 73
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 150.5625,
+                "top": 643.78125,
+                "bottom": 691.78125,
+                "width": 126.5625,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 645.28125,
+                "bottom": 690.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 703.78125,
+                "bottom": 776.78125,
+                "width": 280,
+                "height": 73
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 182.203125,
+                "top": 716.78125,
+                "bottom": 764.78125,
+                "width": 158.203125,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 718.28125,
+                "bottom": 763.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      },
+      {
+        "config": {
+          "width": 320,
+          "theme": "dark",
+          "font": "large",
+          "text": "200"
+        },
+        "pageErrors": [],
+        "network": {
+          "allowedOrigin": "http://127.0.0.1:37325",
+          "serviceWorkers": "blocked",
+          "requests": [
+            {
+              "url": "http://127.0.0.1:37325/index.html?width=320&theme=dark&font=large&text=200&path=%2Fcourse%2Fsynthetic-course&schoolId=pu&campus=pu",
+              "method": "GET",
+              "resourceType": "document",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.css",
+              "method": "GET",
+              "resourceType": "stylesheet",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/fixture.js",
+              "method": "GET",
+              "resourceType": "script",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            },
+            {
+              "url": "http://127.0.0.1:37325/icons/mark.svg",
+              "method": "GET",
+              "resourceType": "image",
+              "local": true
+            }
+          ],
+          "blockedExternalRequests": [],
+          "blockedWebSockets": [],
+          "unexpectedExternalResponses": [],
+          "externalRequestsAttempted": 0,
+          "localRequests": 6,
+          "passed": true
+        },
+        "passed": true,
+        "weeklyTaskGeometry": {
+          "row": {
+            "left": 20,
+            "right": 300,
+            "top": 954.796875,
+            "bottom": 1086.796875,
+            "width": 280,
+            "height": 132
+          },
+          "title": {
+            "left": 20,
+            "right": 300,
+            "top": 968.796875,
+            "bottom": 1022.796875,
+            "width": 280,
+            "height": 54
+          },
+          "date": {
+            "left": 20,
+            "right": 295.625,
+            "top": 1026.796875,
+            "bottom": 1071.796875,
+            "width": 275.625,
+            "height": 45
+          },
+          "fontSize": 36
+        },
+        "navigationGeometry": {
+          "viewport": 320,
+          "document": 320,
+          "nav": {
+            "left": 20,
+            "right": 300,
+            "top": 557.78125,
+            "bottom": 777.78125,
+            "width": 280,
+            "height": 220
+          },
+          "links": [
+            {
+              "name": "本週到期1 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 558.78125,
+                "bottom": 630.78125,
+                "width": 280,
+                "height": 72
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 150.5625,
+                "top": 570.78125,
+                "bottom": 618.78125,
+                "width": 126.5625,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 572.28125,
+                "bottom": 617.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            },
+            {
+              "name": "課程教材2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 630.78125,
+                "bottom": 703.78125,
+                "width": 280,
+                "height": 73
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 150.5625,
+                "top": 643.78125,
+                "bottom": 691.78125,
+                "width": 126.5625,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 645.28125,
+                "bottom": 690.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            },
+            {
+              "name": "作業與評量2 項",
+              "box": {
+                "left": 20,
+                "right": 300,
+                "top": 703.78125,
+                "bottom": 776.78125,
+                "width": 280,
+                "height": 73
+              },
+              "overflow": 0,
+              "label": {
+                "left": 24,
+                "right": 182.203125,
+                "top": 716.78125,
+                "bottom": 764.78125,
+                "width": 158.203125,
+                "height": 48
+              },
+              "count": {
+                "left": 243.703125,
+                "right": 296,
+                "top": 718.28125,
+                "bottom": 763.28125,
+                "width": 52.296875,
+                "height": 45
+              }
+            }
+          ],
+          "missing": []
+        },
+        "boundaryRequests": [],
+        "keyboardHashNavigation": "passed",
+        "sameScopeDraftRetention": "passed",
+        "submittedStatusVisible": true,
+        "writes": 0,
+        "reads": 2
+      }
+    ],
+    "passed": true,
+    "sourceHashesBefore": {
+      "passed": true,
+      "sourceFiles": 349,
+      "bundleFiles": 4,
+      "manifestSha256": "012f4d3ebe0898f5977c6c1a983f431609dfb2656da02423085affd54ef1962e",
+      "gitHeadAtBuild": "cd264b104c762b0b6e5a722b7477a53574d5af30"
+    },
+    "sourceHashesAfter": {
+      "passed": true,
+      "sourceFiles": 349,
+      "bundleFiles": 4,
+      "manifestSha256": "012f4d3ebe0898f5977c6c1a983f431609dfb2656da02423085affd54ef1962e",
+      "gitHeadAtBuild": "cd264b104c762b0b6e5a722b7477a53574d5af30"
+    },
+    "finishedAt": "2026-12-05T02:09:39.312497+00:00"
+  },
+  "homeWelcomeComparison": [
+    {
+      "version": "before",
+      "width": 390,
+      "welcome": {
+        "x": 20,
+        "y": 167.796875,
+        "width": 350,
+        "height": 704.96875
+      },
+      "copy": "從自己的課表開始\n\n建立第一份課表\n\n匯入課表截圖或檔案，下次打開就能查看上課時間與教室。\n\n匯入我的課表\n手動建立課表\n校園服務\n\n先查公開資訊，也能開始使用。\n\n搜尋\n找教室\n校園地圖\n查公車\n路線與到站時間\n找餐廳\n菜單與營業資訊\n查館藏\n借閱與續借入口\n\n課表與公開資訊可以先用；登入後再查看自己的作業與通知。\n\n登入查看作業與通知",
+      "overflow": false
+    },
+    {
+      "version": "before",
+      "width": 1440,
+      "welcome": {
+        "x": 278.390625,
+        "y": 221,
+        "width": 1113.609375,
+        "height": 629.984375
+      },
+      "copy": "從自己的課表開始\n\n建立第一份課表\n\n匯入課表截圖或檔案，下次打開就能查看上課時間與教室。\n\n匯入我的課表\n手動建立課表\n校園服務\n\n先查公開資訊，也能開始使用。\n\n搜尋\n找教室\n校園地圖\n查公車\n路線與到站時間\n找餐廳\n菜單與營業資訊\n查館藏\n借閱與續借入口\n\n課表與公開資訊可以先用；登入後再查看自己的作業與通知。\n\n登入查看作業與通知",
+      "overflow": false
+    },
+    {
+      "version": "after",
+      "width": 390,
+      "welcome": {
+        "x": 20,
+        "y": 167.796875,
+        "width": 350,
+        "height": 410
+      },
+      "copy": "建立第一份課表\n匯入我的課表\n手動建立課表\n登入查看作業與通知\n校園服務\n搜尋\n找教室\n查公車\n找餐廳\n查館藏",
+      "overflow": false
+    },
+    {
+      "version": "after",
+      "width": 1440,
+      "welcome": {
+        "x": 278.390625,
+        "y": 221,
+        "width": 1113.609375,
+        "height": 218
+      },
+      "copy": "建立第一份課表\n匯入我的課表\n手動建立課表\n登入查看作業與通知\n校園服務\n搜尋\n找教室\n查公車\n找餐廳\n查館藏",
+      "overflow": false
+    }
+  ]
+}

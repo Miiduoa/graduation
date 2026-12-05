@@ -17,11 +17,12 @@ import {
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
-import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  directoryServiceStatus,
+  serviceAccessConditions,
   flattenCampusServices,
+  campusLmsServicePath,
   presentCampusService,
   searchCampusServices,
 } from '@/lib/campusServices';
@@ -66,11 +67,6 @@ function experienceWorkContext(experience: AssistantExperience, context: Filters
   return experience.workContext === 'all' ? context === 'all' ? 'student' : context : experience.workContext;
 }
 
-function directoryStatusText(service: Parameters<typeof directoryServiceStatus>[0]) {
-  const status = directoryServiceStatus(service);
-  return [...status.notes, status.access].join(' ');
-}
-
 function experienceHref(
   experience: AssistantExperience,
   scope: string,
@@ -88,12 +84,12 @@ export function ExploreExperiences() {
   const params = useSearchParams();
   const queryString = params?.toString() ?? '';
   const campusSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(campusSearch);
   const campus = useCampusBrowseContext({ schoolId: params?.get('schoolId') ?? undefined,
     campus: params?.get('campus') ?? undefined, school: params?.get('school') ?? undefined });
   const workspace = useOptionalAssistantWorkspace();
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState(() => ({
@@ -155,11 +151,11 @@ export function ExploreExperiences() {
   }
 
   const experiences = filterAssistantExperiences(filters);
-  const services = flattenCampusServices(schoolLmsEnabled).map(presentCampusService);
+  const services = flattenCampusServices(lmsMode).map(presentCampusService);
   const term = filters.query.trim();
-  const experienceDestinations = new Set(experiences.map((item) => getAssistantService(item.serviceId)?.href));
+  const experienceDestinations = new Set(experiences.map((item) => campusLmsServicePath(getAssistantService(item.serviceId)?.href ?? '', lmsMode)));
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled).filter((item) => !experienceDestinations.has(item.href))
+    ? searchCampusServices(term, 'all', lmsMode).filter((item) => !experienceDestinations.has(item.href))
     : [];
   const directoryHref = campusServiceHref(term ? `/search?${new URLSearchParams({ q: term })}` : '/search', campusSearch);
   const filtering =
@@ -279,18 +275,21 @@ export function ExploreExperiences() {
         <section className={styles.category} aria-labelledby={`${id}-services`}>
           <div className={styles.categoryHeading}><h2 id={`${id}-services`}>相關服務</h2></div>
           <ul className={styles.serviceResults}>
-            {matches.slice(0, 4).map((service) => (
-              <li key={service.href}>
-                <Link
-                  href={campusServiceHref(service.href, campusSearch)}
-                  data-experience-return={service.href}
-                  onClick={(event) => rememberService(event, service.href)}
-                >
-                  <strong>{service.name}</strong>
-                  <small>{directoryStatusText(service)}</small>
-                </Link>
-              </li>
-            ))}
+            {matches.slice(0, 4).map((service) => {
+              const status = serviceAccessConditions(service).join(' · ');
+              return (
+                <li key={service.href}>
+                  <Link
+                    href={campusServiceHref(service.href, campusSearch)}
+                    data-experience-return={service.href}
+                    onClick={(event) => rememberService(event, service.href)}
+                  >
+                    <strong>{service.name}</strong>
+                    {status && <small>{status}</small>}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -318,8 +317,10 @@ export function ExploreExperiences() {
                 {items.map((experience) => {
                   const service = getAssistantService(experience.serviceId);
                   const availableService = service
-                    ? services.find((item) => item.href === service.href)
+                    ? services.find((item) => item.href === campusLmsServicePath(service.href, lmsMode))
                     : undefined;
+                  const status = availableService ? serviceAccessConditions(availableService).join(' · ') : undefined;
+                  const statusId = `${id}-${experience.id}-access`;
                   return (
                     <article
                       key={experience.id}
@@ -353,12 +354,13 @@ export function ExploreExperiences() {
                             className={styles.directLink}
                             href={campusServiceHref(availableService.href, campusSearch)}
                             aria-label={`開啟相關服務：${availableService.name}`}
+                            aria-describedby={status ? statusId : undefined}
                             data-experience-return={experience.id}
                             onClick={(event) => rememberService(event, experience.id)}
                           >
                             {availableService.name}
                           </Link>
-                          <p className={styles.access}>{directoryStatusText(availableService)}</p>
+                          {status && <p id={statusId} className={styles.access}>{status}</p>}
                         </div>
                       )}
                     </article>

@@ -1,0 +1,86 @@
+{
+  "scope": "App shared controls, press feedback, long labels and keyed section continuity",
+  "node": "22.23.5",
+  "baseMain": "282207b12f0b99caddc0ccbfa64c9b4b931f4c44",
+  "files": [
+    {
+      "path": "apps/mobile/src/ui/aiFirst.tsx",
+      "sha256": "7002bb0218abe803e0159645c1b0b56df43a12dd628406832c401033d6630101"
+    },
+    {
+      "path": "apps/mobile/src/ui/components.tsx",
+      "sha256": "fdcd537b9d05710a9aba941ddbd95f3e9d3599dfee5c3252af5defa6c657e9d0"
+    },
+    {
+      "path": "apps/mobile/src/ui/interactive/ActionPressable.tsx",
+      "sha256": "9476e9e7561e56c08d633ef2564a8d8618c644cb4b08d953da75f5d7251a55be"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/ui/actionContinuity.test.tsx",
+      "sha256": "f4fdbda31277f0ffcc03d7b19d745634c0a3d7b50a73fb6c5501927f8c466a5f"
+    }
+  ],
+  "checks": {
+    "shared_ui_jest": {
+      "suites": 5,
+      "passed": 46,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "mobile-verification/shared-ui.log"
+    },
+    "actual_screen_jest": {
+      "suites": 8,
+      "passed": 152,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "mobile-verification/real-screens.log"
+    },
+    "eslint": {
+      "errors": 0,
+      "warnings": 0,
+      "exitCode": 0,
+      "log": "mobile-verification/lint.log"
+    },
+    "mobile_typecheck": {
+      "exitCode": 0,
+      "diagnostics": 0,
+      "command": "node node_modules/typescript/bin/tsc -p apps/mobile/tsconfig.json --noEmit --incremental false",
+      "scope": "All mobile product source, per existing tsconfig. Test files excluded by the existing config.",
+      "note": "Passed after all three runtime files were edited. Only the test file was added/updated afterward."
+    },
+    "redundant_mobile_typecheck": {
+      "exitCode": 130,
+      "diagnosticsBeforeStop": 0,
+      "status": "Stopped on parent request because the unchanged product files had already passed and concurrent Web checks were running. Not counted as a second pass."
+    },
+    "diff_check": {
+      "exitCode": 0
+    }
+  },
+  "skill": {
+    "name": "Vercel React Native Skills",
+    "url": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-native-skills/SKILL.md",
+    "applied": [
+      "Pressable controls",
+      "transform-only native-driver press feedback",
+      "no native dependency upgrades"
+    ],
+    "sourceRef": "turn208352340view0"
+  },
+  "productImprovements": [
+    "A 120ms press response on common action buttons, chips and interactive cards, without changing layout or delaying their callbacks.",
+    "Shared reduced-motion preference cancels an active press animation; disabled and loading controls settle at their original size.",
+    "Functional rows highlight their background instead of fading all text and retain the disabled-button role.",
+    "Action labels and filter labels wrap inside their container and preserve full accessible names.",
+    "Keyed section children preserve their draft state when filtered or reordered.",
+    "Interactive cards expose an explicit button role and destination label."
+  ],
+  "limitations": [
+    "No iOS/Android real device or native simulator verification in this subtask.",
+    "Jest layout assertions do not establish pixel-perfect native layout.",
+    "No performance, frame-rate or battery claims.",
+    "Remote CI and deployment are separate from these local checks."
+  ]
+}

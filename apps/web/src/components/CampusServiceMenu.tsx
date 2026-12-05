@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { CampusIcon } from './CampusIcon';
@@ -81,11 +81,11 @@ function ServiceMenuLink({
 }
 
 export function CampusServiceMenu() {
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const pathname = usePathname();
   const params = useSearchParams();
   const context = useCampusNavigationSearch(params);
-  const currentService = visibleCampusServices(schoolLmsEnabled)
+  const lmsMode = useCampusLmsMode(context);
+  const currentService = visibleCampusServices(lmsMode)
     .filter((service) => campusServiceMatches(service.href, pathname, params))
     .sort((first, second) => second.href.length - first.href.length)[0]?.href;
   const menu = useRef<HTMLDetailsElement>(null);
@@ -94,6 +94,7 @@ export function CampusServiceMenu() {
   const directoryLink = useRef<HTMLAnchorElement>(null);
   const skipToggleSideEffects = useRef(false);
   const focusSearchOnOpen = useRef(false);
+  const openingPointer = useRef<string | null>(null);
   const composing = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
@@ -170,7 +171,7 @@ export function CampusServiceMenu() {
       document.removeEventListener('keydown', openSearch);
     };
   }, []);
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, lmsMode);
   const browsing = !query.trim();
   const filtering = browsing ? category !== 'all' : true;
   const href = (path: string) => campusServiceHref(path, context);
@@ -208,7 +209,7 @@ export function CampusServiceMenu() {
     search.current?.focus({ preventScroll: true });
   }
   function renderService(service: CampusService & { note?: string }) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing ? secondaryCampusServices(service.href, lmsMode) : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         <ServiceMenuLink
@@ -297,8 +298,18 @@ export function CampusServiceMenu() {
         aria-controls={`${id}-services`}
         aria-keyshortcuts="Control+k Meta+k"
         aria-current={primaryNavigationSection(pathname) === 'more' ? 'page' : undefined}
+        onPointerDown={(event) => { openingPointer.current = event.pointerType; }}
+        onPointerCancel={() => { openingPointer.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') openingPointer.current = null;
+        }}
         onClick={() => {
-          focusSearchOnOpen.current = !menu.current?.open;
+          // Browsing services on a phone should not immediately cover the list
+          // with a software keyboard. Keyboard activation still starts typing.
+          const pointer = openingPointer.current;
+          openingPointer.current = null;
+          focusSearchOnOpen.current =
+            !menu.current?.open && pointer !== 'touch' && pointer !== 'pen';
           if (menu.current?.open) forgetDirectorySearch('menu');
         }}
       >
@@ -355,7 +366,9 @@ export function CampusServiceMenu() {
               <input
                 ref={search}
                 id={`${id}-query`}
+                name="q"
                 type="search"
+                enterKeyHint="search"
                 autoComplete="off"
                 maxLength={100}
                 value={query}
@@ -436,7 +449,7 @@ export function CampusServiceMenu() {
           {filtering && (
             <div className={styles.resultSummary}>
               <p role="status" aria-live="polite">
-                找到 {countCampusSearchResults(matches, browsing, schoolLmsEnabled)} 項服務
+                找到 {countCampusSearchResults(matches, browsing, lmsMode)} 項服務
               </p>
               <button type="button" onClick={resetSearch}>
                 清除篩選
@@ -504,7 +517,7 @@ export function CampusServiceMenu() {
             const currentInMore = entries.more.some(
               (service) =>
                 service.href === currentService ||
-                secondaryCampusServices(service.href, schoolLmsEnabled).some(
+                secondaryCampusServices(service.href, lmsMode).some(
                   (child) => child.href === currentService,
                 ),
             );

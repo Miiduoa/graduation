@@ -514,7 +514,10 @@ function Workspace({ id }: { id: string }) {
               reload={reload}
               onConfirmed={acceptAssignment}
             />
-            <p className={styles.muted}>作業約每分鐘自動更新；回到畫面、切回分頁、網路恢復、自己送出或重新整理時立即更新。校方 LMS 等未串接來源請到原系統確認。</p>
+            <p className={styles.muted}>
+              作業約每分鐘自動更新；回到畫面、切回分頁、網路恢復、自己送出或重新整理時立即更新。校方
+              LMS 等未串接來源請到原系統確認。
+            </p>
             <aside className={!teacher ? workspaceStyles.studentAside : undefined}>
               {teacher && data.workspace.state === 'active' && (
                 <>
@@ -605,29 +608,52 @@ function AccountMembershipEntry({
   ) : null;
 }
 
-function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
+function ClassroomHome({ context }: { context: string }) {
+  const [state, setState] = useState<
+    'checking' | 'hidden' | 'connected' | 'disconnected' | 'unknown'
+  >('checking');
   useEffect(() => {
     const controller = new AbortController();
-    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
-      (reason: unknown) => {
-        if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
-      },
-    );
+    void createTronClassClient({ kind: 'platform', context })
+      .status(controller.signal)
+      .then(
+        (connection) => {
+          if (!controller.signal.aborted)
+            setState(connection.connected ? 'connected' : 'disconnected');
+        },
+        (reason: unknown) => {
+          if (controller.signal.aborted) return;
+          setState(
+            reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_DISABLED'
+              ? 'hidden'
+              : 'unknown',
+          );
+        },
+      );
     return () => controller.abort();
   }, [context]);
 
-  if (!visible) return null;
   return (
-    <section className={styles.panel}>
-      <h2>連接靜宜大學的玩課雲課程</h2>
-      <p className={styles.muted}>同步學校作業、公告與教材，並在 nuni 整理要繳交的內容。</p>
-      <Link className={styles.button} href="/tronclass">
-        連接 TronClass
-      </Link>
-    </section>
+    <WorkspaceList
+      schoolCoursework={
+        state === 'hidden' ? null : (
+          <section
+            className={styles.panel}
+            aria-labelledby="school-course-entry-title"
+            aria-busy={state === 'checking'}
+          >
+            <h2 id="school-course-entry-title">靜宜玩課雲</h2>
+            {state === 'checking' ? (
+              <p role="status">正在確認校方課程連線…</p>
+            ) : (
+              <Link className={styles.button} href="/tronclass?campus=pu">
+                {state === 'disconnected' ? '連接靜宜帳號' : '開啟玩課雲課務'}
+              </Link>
+            )}
+          </section>
+        )
+      }
+    />
   );
 }
 
@@ -665,12 +691,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
       </section>
     );
   else if (pathname === '/classroom')
-    content = (
-      <>
-        <TronClassEntry key={session.context} context={session.context} />
-        <WorkspaceList key={session.context} />
-      </>
-    );
+    content = <ClassroomHome key={session.context} context={session.context} />;
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))
     content = <Workspace key={`${session.context}:${pathname}`} id={pathname.split('/')[3]} />;

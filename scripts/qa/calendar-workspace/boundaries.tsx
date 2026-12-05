@@ -225,6 +225,9 @@ export const useRouter = () => ({
     ledger.navigations.push(href);
   },
 });
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   children,
@@ -271,7 +274,7 @@ export const browserRequest = async (path: string) => {
 };
 window.fetch = async (input, init) => {
   if (tronClassMode && String(input) === '/api/tronclass' && init?.method === 'POST') {
-    const { action, revision: expected } = JSON.parse(String(init.body));
+    const { action, revision: expected, courseContextVersion } = JSON.parse(String(init.body));
     const context = new Headers(init.headers).get('X-Campus-Session') ?? '';
     ledger.tronClassRequests.push({ action, context });
     if (context !== `fixture-${state.uid}` || !['status', 'sync'].includes(action)) {
@@ -285,7 +288,8 @@ window.fetch = async (input, init) => {
     } : {
       revision, fetchedAt: new Date().toISOString(), partial: tronClassPartial,
       courses: [{ id: 81, name: '合成資料庫課程', code: 'QA-81', teachers: [],
-        semester: '合成學期', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/81' }],
+        semester: '合成學期', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/81',
+        ...(courseContextVersion === 1 ? { courseRole: 'student' } : {}) }],
       homework: tronClassPartial ? [] : [{ id: 91, courseId: 81, courseName: '合成資料庫課程',
         title: `${state.uid} 的合成校方作業`, deadline: '2028-01-18T15:59:00Z',
         deadlineLabel: '2028/1/18 23:59', submitted: false, description: '明示合成資料',

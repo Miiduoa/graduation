@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -36,16 +36,11 @@ function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
   );
 }
 
-function AcademicLinks({
-  pathname,
-  schoolLmsEnabled,
-}: {
-  pathname: string;
-  schoolLmsEnabled: boolean;
-}) {
+function AcademicLinks({ pathname }: { pathname: string }) {
   const sectionsRef = useRef<HTMLUListElement>(null);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(campusSearch);
   const term = params?.get('term');
   const validTerm = term === 'manual' || (term && /^\d{2,4}\|[^|]{1,30}$/u.test(term));
   const timetablePath =
@@ -59,11 +54,11 @@ function AcademicLinks({
         : pathname === '/import' && ['timetable', 'grades', 'events'].includes(requestedKind || '')
           ? requestedKind
           : 'timetable';
-  // 玩課雲課程清單可獨立開；玩課雲作業僅在唯讀旗標開啟時顯示，避免導向已 redirect 的死路。
   const sections = [
     ...ACADEMIC_SECTIONS,
     ACADEMIC_LMS_SECTIONS[0],
-    ...(schoolLmsEnabled ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+    ...(lmsMode === 'tronclass' ? [{ path: '/tronclass', label: '玩課雲課務' }] : []),
+    ...(lmsMode === true || (lmsMode === 'tronclass' && pathname === '/school-lms') ? [ACADEMIC_LMS_SECTIONS[1]] : []),
   ];
 
   useLayoutEffect(() => {
@@ -90,7 +85,7 @@ function AcademicLinks({
       observer?.disconnect();
       window.removeEventListener('resize', revealCurrent);
     };
-  }, [pathname, schoolLmsEnabled]);
+  }, [pathname, lmsMode]);
 
   return (
     <nav className={styles.navigation} aria-label="課務導覽">
@@ -129,8 +124,7 @@ function AcademicLinks({
 
 export function AcademicNavigation() {
   const currentPath = usePathname();
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const pathname = academicNavigationPath(currentPath);
   if (!pathname) return null;
-  return <AcademicLinks pathname={pathname} schoolLmsEnabled={schoolLmsEnabled} />;
+  return <AcademicLinks pathname={pathname} />;
 }

@@ -2,18 +2,19 @@ import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS } from './academicSections';
 import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
 
 export const SERVICE_CATEGORIES = [
-  { id: 'study', label: '學習與課務', description: '查課表、整理學分，接續課堂上的事。' },
-  { id: 'campus', label: '校園生活', description: '找教室、看公車，安排課堂以外的時間。' },
-  { id: 'connect', label: '消息與交流', description: '看看校園近況，接收通知與朋友的訊息。' },
-  { id: 'account', label: '帳號與協助', description: '管理個人資料，找到需要的協助。' },
+  { id: 'study', label: '學習與課務' },
+  { id: 'campus', label: '校園生活' },
+  { id: 'connect', label: '消息與交流' },
+  { id: 'account', label: '帳號與協助' },
 ] as const;
 
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number]['id'];
 
 export const SERVICE_ACCESS = {
   public: '可直接瀏覽',
-  device: '可直接使用，資料保存在這台裝置',
+  device: '儲存在此裝置',
   platform: 'Google 帳號',
+  tronclass: '需連接靜宜玩課雲帳號',
   school: '學校帳號',
   account: '依帳號查看',
   operator: '需平台管理權限',
@@ -24,6 +25,26 @@ const academicLabel = (path: (typeof ACADEMIC_SECTIONS)[number]['path']) =>
 
 const lmsLabel = (path: (typeof ACADEMIC_LMS_SECTIONS)[number]['path']) =>
   ACADEMIC_LMS_SECTIONS.find((section) => section.path === path)!.label;
+
+export const TRONCLASS_WORKSPACE_SERVICE = {
+  name: '玩課雲課務',
+  text: '查看本人課程、作業與繳交紀錄，閱讀公告、下載教材',
+  href: '/tronclass',
+  access: 'tronclass',
+  keywords: 'TronClass WOW Class 玩課雲作業 玩課雲課程 LMS 校方作業與教材 截止 草稿',
+  category: 'study',
+} as const;
+
+export type CampusService = {
+  name: string;
+  text: string;
+  href: string;
+  keywords: string;
+  category: ServiceCategory;
+  access: keyof typeof SERVICE_ACCESS;
+  parentHref?: string;
+  note?: string;
+};
 
 export const CAMPUS_SERVICES = [
   {
@@ -70,6 +91,7 @@ export const CAMPUS_SERVICES = [
     name: '請假核閱',
     text: '授課教師依指派課程核閱請假，查看待辦與已處理紀錄',
     href: '/leave/review',
+    note: '授課教師',
     access: 'school',
     keywords: '老師 教師 請假 核閱 審核 管理 approve',
     category: 'study',
@@ -86,6 +108,7 @@ export const CAMPUS_SERVICES = [
     name: '課務申訴審核',
     text: '老師看自己課的學生申訴，核准或不核准；授課請到課程與作業',
     href: '/teacher',
+    note: '授課教師',
     access: 'school',
     keywords: '老師 教師 申訴 核准 teacher 老師工作台 課務申訴審核',
     category: 'study',
@@ -119,6 +142,7 @@ export const CAMPUS_SERVICES = [
     name: '教材收藏',
     text: '開啟這台裝置上以目前帳號收藏的課程教材',
     href: '/classroom/material-bookmarks',
+    note: '這台裝置',
     access: 'platform',
     keywords: '書籤 教材收藏 我的收藏 此裝置收藏 bookmark saved',
     category: 'study',
@@ -369,21 +393,11 @@ export const CAMPUS_SERVICES = [
     keywords: '管理員 後台 admin 審核 檢舉 看板',
     category: 'account',
   },
-] satisfies readonly {
-  name: string;
-  text: string;
-  href: string;
-  keywords: string;
-  category: ServiceCategory;
-  access: keyof typeof SERVICE_ACCESS;
-  parentHref?: string;
-}[];
-
-export type CampusService = (typeof CAMPUS_SERVICES)[number];
+] satisfies readonly CampusService[];
 
 /** Stable everyday entry points, shared by the compact menu and full directory. */
 export const EVERYDAY_SERVICE_HREFS: Record<ServiceCategory, readonly string[]> = {
-  study: ['/timetable', '/classroom', '/calendar', '/import'],
+  study: ['/timetable', '/classroom', '/tronclass', '/calendar', '/import'],
   campus: ['/map', '/bus', '/food', '/dormitory'],
   connect: ['/announcements', '/messages', '/dms', '/social'],
   account: ['/profile', '/settings', '/ai-assistant', '/support'],
@@ -406,12 +420,26 @@ function isSecondary(service: CampusService) {
   return typeof service.parentHref === 'string' && service.parentHref.length > 0;
 }
 
+export type CampusLmsMode = boolean | 'tronclass';
+
+/** Both legacy shortcuts referred to the school platform before direct integration. */
+export function campusLmsServicePath(href: string, mode: CampusLmsMode) {
+  return mode === 'tronclass' && (href === '/school-lms' || href === '/school-courses') ? '/tronclass' : href;
+}
+
 /** 含主入口與次級選項（供路由判斷、快捷意圖查找）。 */
-export function flattenCampusServices(schoolLmsEnabled = false) {
-  return CAMPUS_SERVICES.filter((service) =>
-    (schoolLmsEnabled || service.href !== '/school-lms') &&
-    (service.href !== '/orders' || isWebOnlineOrderingEnabled()),
-  );
+export function flattenCampusServices(lmsMode: CampusLmsMode = false) {
+  return CAMPUS_SERVICES.flatMap<CampusService>((service) => {
+    if (service.href === '/school-lms') {
+      if (lmsMode === 'tronclass') return [TRONCLASS_WORKSPACE_SERVICE];
+      if (!lmsMode) return [];
+    }
+    if (service.href === '/orders' && !isWebOnlineOrderingEnabled()) return [];
+    if (lmsMode === 'tronclass' && service.href === '/school-courses') {
+      return [{ ...service, name: '校方課程清單', text: '查詢學校帳號的本期、即將開始及已結束課程', keywords: '課程目錄 歷史課程 已結束' }];
+    }
+    return [service];
+  });
 }
 
 export function presentCampusService<T extends { href: string; text: string; name?: string }>(
@@ -424,34 +452,18 @@ export function presentCampusService<T extends { href: string; text: string; nam
   return service;
 }
 
-/** Quiet directory badges: access is always visible; extra notes stay short. */
-export function directoryServiceStatus(service: {
-  href: string;
-  access: keyof typeof SERVICE_ACCESS;
-  text?: string;
-  note?: string;
-}): { access: string; notes: string[] } {
-  const access = SERVICE_ACCESS[service.access];
-  const notes: string[] = [];
-  const extras = [service.note, service.href === '/lost-found' ? service.text : undefined];
-  for (const extra of extras) {
-    if (extra && extra !== access && !notes.includes(extra)) notes.push(extra);
-  }
-  return { access, notes };
-}
-
-export function visibleCampusServices(schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled);
+export function visibleCampusServices(lmsMode: CampusLmsMode = false) {
+  return flattenCampusServices(lmsMode);
 }
 
 /** 目錄預設只列主入口；有搜尋詞時才展開命中的次級選項。 */
-export function directoryCampusServices(schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled).filter((service) => !isSecondary(service));
+export function directoryCampusServices(lmsMode: CampusLmsMode = false) {
+  return flattenCampusServices(lmsMode).filter((service) => !isSecondary(service));
 }
 
 /** 主入口底下的次級服務（瀏覽目錄時展開用）。 */
-export function secondaryCampusServices(parentHref: string, schoolLmsEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled)
+export function secondaryCampusServices(parentHref: string, lmsMode: CampusLmsMode = false) {
+  return flattenCampusServices(lmsMode)
     .filter((service) => isSecondary(service) && service.parentHref === parentHref)
     .map(presentCampusService);
 }
@@ -480,11 +492,11 @@ export function writeCampusServiceFilters(
 export function countCampusSearchResults(
   matches: readonly CampusService[],
   browsing: boolean,
-  schoolLmsEnabled: boolean,
+  lmsMode: CampusLmsMode,
 ) {
   if (!browsing) return matches.length;
   return matches.reduce(
-    (count, service) => count + 1 + secondaryCampusServices(service.href, schoolLmsEnabled).length,
+    (count, service) => count + 1 + secondaryCampusServices(service.href, lmsMode).length,
     0,
   );
 }
@@ -492,7 +504,7 @@ export function countCampusSearchResults(
 export function searchCampusServices(
   query: string,
   category: ServiceCategory | 'all' = 'all',
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
 ) {
   const terms = query
     .normalize('NFKC')
@@ -500,8 +512,8 @@ export function searchCampusServices(
     .toLocaleLowerCase('zh-TW')
     .split(/\s+/)
     .filter(Boolean);
-  const all = flattenCampusServices(schoolLmsEnabled);
-  const pool = terms.length ? all : directoryCampusServices(schoolLmsEnabled);
+  const all = flattenCampusServices(lmsMode);
+  const pool = terms.length ? all : directoryCampusServices(lmsMode);
   return pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''
@@ -519,9 +531,23 @@ export function searchCampusServices(
   });
 }
 
+type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean };
+
+export function serviceAccessConditions(
+  service: { access: keyof typeof SERVICE_ACCESS; note?: string },
+  options?: ServiceSignInOptions,
+): string[] {
+  const conditions = service.note ? [service.note] : [];
+  if (service.access !== 'public') {
+    const label = options ? serviceAccessLabel(service.access, options) : SERVICE_ACCESS[service.access];
+    if (!conditions.includes(label)) conditions.push(label);
+  }
+  return conditions;
+}
+
 export function serviceAccessLabel(
   access: keyof typeof SERVICE_ACCESS,
-  options: { loading: boolean; error?: boolean; studentId: boolean },
+  options: ServiceSignInOptions,
 ) {
   if (access !== 'school') return SERVICE_ACCESS[access];
   if (options.loading) return '學校帳號 · 正在確認登入方式';

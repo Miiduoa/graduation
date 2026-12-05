@@ -162,6 +162,79 @@ describe('independent TronClass binding', () => {
     await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
   });
 
+  it('rejects publication when the current revision no longer has usable encrypted credentials', async () => {
+    const { service, docs, db, login, clock } = setup();
+    const linked = await service.connect(OWNER, input());
+    const session = await service.requireBinding(OWNER, linked.revision!);
+    const row = docs.get(bindingPath())!;
+    const rotated = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: `${SECRET}-rotated` });
+    await expect(rotated.assertCurrent(OWNER, session.revision, session.userId))
+      .rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    const corrupt = { ...row, sealedCookies: 'v2.invalid.invalid.invalid' };
+    docs.set(bindingPath(), corrupt);
+    await expect(service.assertCurrent(OWNER, session.revision, session.userId))
+      .rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    expect(docs.get(bindingPath())).toEqual(corrupt);
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: linked.revision });
+  });
+
+  it.each([
+    ['account', { account: '410987654' }],
+    ['display name', { userName: '學生乙' }],
+    ['expiry', { expiresAt: NOW + TRONCLASS_BINDING_TTL_MS + 1000 }],
+    ['update time', { updatedAt: NOW + 1000 }],
+  ] as const)('does not publish stale connection metadata when %s changes under the same revision', async (_label, mutation) => {
+    const { db, docs, login, clock } = setup();
+    let changedRow: Record<string, unknown> | undefined;
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath()) {
+            const row = docs.get(path);
+            if (row?.state === 'connected') {
+              changedRow = { ...row, ...mutation };
+              docs.set(path, changedRow);
+            }
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.connect(OWNER, input()))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(changedRow).toBeDefined();
+    expect(docs.get(bindingPath())).toEqual(changedRow);
+  });
+
+  it('does not return a successful connection if the verified user changes before the final read', async () => {
+    const { db, docs, login, clock } = setup();
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath()) {
+            const row = docs.get(path);
+            if (row?.state === 'connected') docs.set(path, { ...row, userId: 999 });
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.connect(OWNER, input()))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(docs.get(bindingPath())).toMatchObject({ userId: 999 });
+  });
+
   it('replaces the cookie payload with a tombstone when disconnected', async () => {
     const { service, docs } = setup();
     const status = await service.connect(OWNER, input());
@@ -173,6 +246,64 @@ describe('independent TronClass binding', () => {
     await expect(service.assertCurrent(OWNER, status.revision!)).rejects.toMatchObject({ status: 409 });
     await expect(service.disconnect(OWNER, status.revision)).rejects.toMatchObject({ status: 409 });
     expect((await service.connect(OWNER, input(unlinked.revision))).connected).toBe(true);
+  });
+
+  it('does not publish an obsolete disconnect after another device reconnects', async () => {
+    const { service: otherDevice, db, docs, login, clock } = setup();
+    const linked = await otherDevice.connect(OWNER, input());
+    let replacement: Awaited<ReturnType<typeof otherDevice.connect>> | undefined;
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          const row = docs.get(path);
+          if (path === bindingPath() && row?.state === 'disconnected' && !replacement) {
+            clock.value += 1;
+            replacement = await otherDevice.connect(OWNER, input(row.revision as string));
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.disconnect(OWNER, linked.revision))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(replacement).toBeDefined();
+    expect(await otherDevice.getStatus(OWNER)).toEqual(replacement);
+    expect(await otherDevice.requireBinding(OWNER, replacement!.revision!))
+      .toMatchObject({ userId: 123, cookies: SOURCE_COOKIES });
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'connected', revision: replacement!.revision });
+    expect(login).toHaveBeenCalledTimes(2);
+  });
+
+  it('admits one concurrent disconnect and rejects another owner using the same revision', async () => {
+    const { service, docs } = setup();
+    const otherOwner = 'firebase:other-student';
+    const linked = await service.connect(OWNER, input());
+    const before = structuredClone(docs.get(bindingPath()));
+    await expect(service.disconnect(otherOwner, linked.revision)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    expect(docs.get(bindingPath())).toEqual(before);
+    expect(docs.has(bindingPath(otherOwner))).toBe(false);
+
+    const outcomes = await Promise.allSettled([
+      service.disconnect(OWNER, linked.revision),
+      service.disconnect(OWNER, linked.revision),
+    ]);
+    const winners = outcomes.filter(result => result.status === 'fulfilled');
+    const losers = outcomes.filter(result => result.status === 'rejected');
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(losers[0].reason).toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    const winner = winners[0].value;
+    expect(winner.revision).not.toBe(linked.revision);
+    expect(await service.getStatus(OWNER)).toEqual(winner);
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'disconnected', revision: winner.revision });
+    expect(docs.get(bindingPath())).not.toHaveProperty('sealedCookies');
+    expect(docs.has(bindingPath(otherOwner))).toBe(false);
   });
 
   it('does not return a locally expired session or assert it as current', async () => {
@@ -193,6 +324,48 @@ describe('independent TronClass binding', () => {
     expect(again.revision).not.toBe(first.revision);
     expect(login).toHaveBeenCalledTimes(2);
     await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: again.revision, userId: 123 });
+  });
+
+  it.each(['s410123456', '410123456@pu.edu.tw', 's410123456@pu.edu.tw'])(
+    'recovers the same verified student with a stale revision and equivalent account %s',
+    async (alias) => {
+      const { service, login, clock } = setup();
+      const first = await service.connect(OWNER, input());
+      clock.value += 1;
+      const recovered = await service.connect(OWNER, input('0'.repeat(32), alias));
+      expect(recovered.connected).toBe(true);
+      expect(recovered.revision).not.toBe(first.revision);
+      expect(recovered.studentKey).toBe(first.studentKey);
+      expect(login).toHaveBeenCalledTimes(2);
+      await expect(service.requireBinding(OWNER)).resolves.toMatchObject({ revision: recovered.revision, userId: 123 });
+    },
+  );
+
+  it('rejects an equivalent account reconnect with a stale revision when verified student identity changes', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    login.mockResolvedValueOnce({ ...loginResult(), userId: 999 });
+    await expect(service.connect(OWNER, input('0'.repeat(32), 's410123456@pu.edu.tw')))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(await service.getStatus(OWNER)).toEqual(first);
+  });
+
+  it('does not let a pending equivalent-account reconnect overwrite a newer revision', async () => {
+    const { service, login, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 1;
+    let finish!: (value: TronClassSession) => void;
+    login.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = service.connect(OWNER, input('0'.repeat(32), 's410123456'));
+    const rejected = expect(pending).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+    clock.value += 1;
+    const fresh = await service.connect(OWNER, input(first.revision));
+    finish(loginResult());
+    await rejected;
+    expect(await service.getStatus(OWNER)).toEqual(fresh);
   });
 
   it('does not let a slower same-account login overwrite a newer credential', async () => {
@@ -330,11 +503,50 @@ describe('independent TronClass binding', () => {
     const remove = vi.spyOn(controller.signal, 'removeEventListener');
     const status = await service.connect(OWNER, input(), controller.signal);
     const registered = add.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener);
-    // Retention, platform closure import, catch-up, store and login waits; each listener is removed.
-    expect(registered).toHaveLength(5);
+    // Retention, platform closure import, catch-up, store, login and final read waits; each listener is removed.
+    expect(registered).toHaveLength(6);
     expect(remove.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener)).toEqual(registered);
     controller.abort();
     expect(await service.getStatus(OWNER)).toEqual(status);
+  });
+
+  it('stops waiting for a final status read after cancellation without undoing the committed binding', async () => {
+    const { db, docs, login, clock } = setup();
+    const controller = new AbortController();
+    let started = false;
+    let release!: () => void;
+    const delayedDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath() && !started) {
+            started = true;
+            await new Promise<void>((resolve) => { release = resolve; });
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: delayedDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    let outcome: unknown;
+    const pending = service.connect(OWNER, input(), controller.signal).then(
+      value => { outcome = value; }, error => { outcome = error; });
+    await vi.waitFor(() => expect(started).toBe(true));
+    const committed = structuredClone(docs.get(bindingPath()));
+    expect(committed).toMatchObject({ state: 'connected' });
+    controller.abort();
+    try {
+      // The provider is still blocked; cancellation must not depend on its result.
+      await vi.waitFor(() => expect(outcome).toMatchObject({ status: 499, code: 'TRONCLASS_LOGIN_CANCELLED' }));
+    } finally {
+      release();
+      await pending;
+    }
+    expect(login).toHaveBeenCalledOnce();
+    expect(docs.get(bindingPath())).toEqual(committed);
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: true, revision: committed?.revision });
   });
 
   it('cannot resurrect a pending first connection after unlink', async () => {
@@ -476,6 +688,40 @@ describe('independent TronClass binding', () => {
     await expect(service.requireBinding(OWNER, replacement.revision!)).rejects.toMatchObject({
       code: 'TRONCLASS_RECONNECT_REQUIRED',
     });
+  });
+
+  it('distinguishes an expired replacement from a stale device revision', async () => {
+    const { service, db, login, clock } = setup();
+    const deviceB = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    const original = await service.connect(OWNER, input());
+    const replacement = await deviceB.connect(OWNER, input(original.revision));
+    clock.value += TRONCLASS_BINDING_TTL_MS;
+    await expect(service.requireBinding(OWNER, original.revision!)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    await expect(service.requireBinding(OWNER, replacement.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: replacement.revision });
+  });
+
+  it('invalidates a stale source revision after another device disconnects without exposing another owner', async () => {
+    const { service, db, login, clock } = setup();
+    const deviceB = createTronClassBindingService({ db, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    const original = await service.connect(OWNER, input());
+    const disconnected = await deviceB.disconnect(OWNER, original.revision);
+    await expect(service.requireBinding(OWNER, original.revision!)).rejects.toMatchObject({
+      status: 409, code: 'TRONCLASS_BINDING_CHANGED',
+    });
+    await expect(service.requireBinding(OWNER, disconnected.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    await expect(service.requireBinding('firebase:unbound-device', original.revision!)).rejects.toMatchObject({
+      status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED',
+    });
+    expect(await service.getStatus(OWNER)).toEqual(disconnected);
   });
 
   it('requires reconnection for a legacy cookie jar while preserving its revision', async () => {

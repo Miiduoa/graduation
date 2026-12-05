@@ -93,9 +93,7 @@ export function PrintServiceScreen() {
   return (
     <AIScreen>
       <AIHero
-        eyebrow="CAMPUS ONE"
         title="文件與列印"
-        subtitle="選好文件，預覽後交給系統列印或分享。"
       />
       <AICard title={document ? '目前文件' : '選擇要處理的文件'}>
         <View style={{ gap: 14 }}>

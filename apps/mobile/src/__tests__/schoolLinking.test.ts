@@ -77,14 +77,17 @@ test('同一個職涯連結在學校容器返回探索，在訪客容器返回�
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
 
-test('TronClass 連結在學校與平台登入容器保留入口與返回路徑', () => {
-  const path = 'tronclass?schoolId=pu';
+test.each([
+  ['tronclass?schoolId=pu', { schoolId: 'pu' }],
+  ['tronclass?campus=pu&courseId=10&homeworkId=20', { campus: 'pu', courseId: '10', homeworkId: '20' }],
+  ['tronclass?courseId=10&view=materials', { courseId: '10', view: 'materials' }],
+] as const)('TronClass 連結在學校與平台登入容器保留目的地與返回路徑 %s', (path, params) => {
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({
     name: '學習',
     state: {
       index: 1,
-      routes: [{ name: 'LearnHome' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+      routes: [{ name: 'LearnHome' }, { name: 'TronClassWorkspace', params }],
     },
   });
   expect(getPathFromState(school!, schoolLinking.config)).toBe(`/${path}`);
@@ -92,7 +95,7 @@ test('TronClass 連結在學校與平台登入容器保留入口與返回路徑'
   const platform = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
   expect(platform).toMatchObject({
     index: 1,
-    routes: [{ name: 'LoginLanding' }, { name: 'TronClassWorkspace', params: { schoolId: 'pu' } }],
+    routes: [{ name: 'LoginLanding' }, { name: 'TronClassWorkspace', params }],
   });
   expect(getPathFromState(platform!, preAuthLinking.config)).toBe(`/${path}`);
 });

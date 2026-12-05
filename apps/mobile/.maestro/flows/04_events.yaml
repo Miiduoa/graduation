@@ -8,7 +8,7 @@ tags: [smoke, events]
     env:
       CAMPUS_LINK: campus://events
 - extendedWaitUntil:
-    visible: '查看時間、地點與主辦單位資訊。'
+    visible: '探索活動'
     timeout: 20000
 - scrollUntilVisible:
     element:

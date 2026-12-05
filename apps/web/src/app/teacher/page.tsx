@@ -18,7 +18,6 @@ import styles from '@/components/academic/academic.module.css';
 import local from './teacherDesk.module.css';
 
 const PAGE_TITLE = '課務申訴審核';
-const PAGE_SUBTITLE = '先處理待審申訴，再查詢已完成的回覆。';
 const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀取申訴。';
 
 function ClassroomEntry() {
@@ -61,7 +60,7 @@ export default function TeacherDeskPage() {
 
   if (authLoading) {
     return (
-      <SiteShell title={PAGE_TITLE} subtitle={PAGE_SUBTITLE}>
+      <SiteShell title={PAGE_TITLE}>
         <p role="status">正在確認登入狀態…</p>
       </SiteShell>
     );
@@ -74,7 +73,7 @@ export default function TeacherDeskPage() {
     !schoolId
   ) {
     return (
-      <SiteShell title={PAGE_TITLE} subtitle={PAGE_SUBTITLE}>
+      <SiteShell title={PAGE_TITLE}>
         <SchoolScopePlaceholder />
       </SiteShell>
     );
@@ -82,7 +81,7 @@ export default function TeacherDeskPage() {
 
   if (!user) {
     return (
-      <SiteShell title={PAGE_TITLE} subtitle={PAGE_SUBTITLE}>
+      <SiteShell title={PAGE_TITLE}>
         <ClassroomEntry />
         <SchoolAccountRequired
           returnUrl={`/teacher?schoolId=${encodeURIComponent(schoolId)}&campus=${encodeURIComponent(schoolId)}`}
@@ -186,7 +185,7 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
 
   if (denied) {
     return (
-      <SiteShell title={PAGE_TITLE} subtitle={PAGE_SUBTITLE}>
+      <SiteShell title={PAGE_TITLE}>
         <ClassroomEntry />
         <section className={styles.panel} aria-label="確認申訴審核權限">
           <h2>目前帳號沒有這所學校的申訴審核權限</h2>
@@ -213,7 +212,7 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
   const countsReady = items !== null && !loadError && !mustRefresh && !refreshing;
 
   return (
-    <SiteShell title={PAGE_TITLE} subtitle={PAGE_SUBTITLE}>
+    <SiteShell title={PAGE_TITLE}>
       <ClassroomEntry />
       {notice && (
         <p className={styles.note} role="status">

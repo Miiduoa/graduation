@@ -76,7 +76,6 @@ export default function AchievementsAiFirstScreen() {
   return (
     <AIDetailScreen
       title="成就紀錄"
-      subtitle="查看目前帳號已記錄的成就"
       onBack={() => navigation.goBack()}
     >
       <AISection title="我的成就">
@@ -109,7 +108,6 @@ export default function AchievementsAiFirstScreen() {
       <AISection title="繼續學習">
         <AIRow
           title="課程與待辦"
-          subtitle="查看已加入的課程與近期課務"
           onPress={() => safeNavigate(navigation, 'LearnHome')}
         />
       </AISection>

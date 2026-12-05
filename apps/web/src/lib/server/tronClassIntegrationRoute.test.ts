@@ -29,17 +29,19 @@ function setup({ attachmentWritesEnabled = false } = {}) {
     assertAttachmentWritesEnabled: vi.fn(() => {
       if (!attachmentWritesEnabled) throw new NuniError(503, 'TRONCLASS_WRITES_DISABLED');
     }),
-    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(),
+    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(), recoverOperationId: vi.fn(),
   };
   const authenticate = vi.fn().mockResolvedValue({ ownerKey, provider: 'platform' });
   const read = vi.fn().mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z', courses: [], homework: [], errors: [], partial: false });
   const courses = vi.fn().mockResolvedValue({ kind: 'course-index', revision, fetchedAt: '2026-11-18T00:00:00.000Z', courses: [], errors: [], partial: false });
+  const exams = vi.fn().mockResolvedValue({ courseId: 101, revision, exams: [] });
+  const examScore = vi.fn().mockResolvedValue({ courseId: 101, examId: 202, revision, state: 'published', score: 0 });
   const getSubmissions = vi.fn().mockResolvedValue(submissions);
-  const dependencies = { bindings, authenticate, read, courses, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
+  const dependencies = { bindings, authenticate, read, courses, exams, examScore, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
   const request = (input: unknown, headers: Record<string, string> = {}) => handleTronClassIntegration(new NextRequest('https://nuni.tw/api/tronclass', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw', ...headers }, body: JSON.stringify(input),
   }), dependencies);
-  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses };
+  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams };
 }
 
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
@@ -61,6 +63,71 @@ it('requires authentication before any binding or school access', async () => {
   expect(response.status).toBe(401);
   expect(read).not.toHaveBeenCalled();
   expect(bindings.getStatus).not.toHaveBeenCalled();
+});
+
+it('reads exams only with a checked course and binding and rechecks the actor before disclosure', async () => {
+  const { request, authenticate, exams, getSubmissions } = setup();
+  expect((await request({ action: 'exams', courseId: 101 })).status).toBe(422);
+  expect((await request({ action: 'exams', courseId: 0, revision })).status).toBe(422);
+  expect(exams).not.toHaveBeenCalled();
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal));
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'another-owner' });
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(409);
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
+it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible with released clients', async action => {
+  const { request, courses, read } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.courses[0]).not.toHaveProperty('courseRole');
+  expect(body.courses[0]).toMatchObject({ id: 101, name: '資料庫' });
+  expect(source.courses[0].courseRole).toBe('teacher');
+});
+
+it.each(['courses', 'sync'] as const)('returns course context only for the supported %s contract version', async action => {
+  const { request, courses, read, authenticate } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision, courseContextVersion: 1 });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(source);
+  expect(authenticate).toHaveBeenCalledTimes(2);
+  const [calledOwner, ...scope] = (action === 'courses' ? courses : read).mock.calls[0];
+  expect(calledOwner).toBe(ownerKey);
+  if (action === 'sync') expect(scope[0]).toEqual({ revision });
+  else expect(scope[1]).toBe(revision);
+});
+
+it.each([
+  ['courses', 2], ['sync', 2], ['courses', '1'], ['sync', null],
+  ['courses', { role: 'teacher' }], ['sync', ['teacher']],
+] as const)('ignores unsupported %s course-context version %j without inventing roles', async (action, courseContextVersion) => {
+  const { request, courses, read } = setup();
+  (action === 'courses' ? courses : read).mockResolvedValue({ courses: [{ id: 101, courseRole: 'student' }] });
+  const response = await request({ action, courseContextVersion });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ courses: [{ id: 101 }] });
+});
+
+it('does not accept context negotiation on binding actions or caller-supplied roles', async () => {
+  const { request, bindings, courses } = setup();
+  expect((await request({ action: 'status', courseContextVersion: 1 })).status).toBe(422);
+  expect((await request({ action: 'courses', courseContextVersion: 1, courseRole: 'teacher' })).status).toBe(422);
+  expect(bindings.getStatus).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
 });
 
 it('passes request cancellation to the sync reader separately from caller-supplied scope', async () => {
@@ -196,6 +263,20 @@ it('keeps course-picker reads separate from the six-sync budget while limiting b
     expect((await request({ action: 'status' })).status).toBe(200);
   }
   expect((await request({ action: 'status' })).status).toBe(429);
+});
+
+it('limits the exam schedule and individual results together without spending the coursework sync budget', async () => {
+  const { request, dependencies, authenticate } = setup();
+  delete dependencies.rateLimit;
+  authenticate.mockResolvedValue({ ownerKey: 'firebase:exam-rate-limit', provider: 'firebase' });
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  for (let i = 0; i < 14; i++) {
+    const response = await request({ action: 'exam-score', courseId: 101, examId: 202, revision });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ state: 'published', score: 0 });
+  }
+  expect((await request({ action: 'exam-score', courseId: 101, examId: 202, revision })).status).toBe(429);
+  expect((await request({ action: 'sync', courseId: 101, revision })).status).toBe(200);
 });
 
 it('preserves passwords exactly for the login adapter and omits them from its response', async () => {
@@ -424,4 +505,17 @@ it.each([undefined, 'false', 'TRUE'])('requires explicit integration opt-in befo
   expect((await request({ action: 'sync' })).status).toBe(503);
   expect(authenticate).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it('recovers only the caller’s matching operation reference without invoking a school mutation', async () => {
+  const s = setup();
+  const input = { action: 'recover-operation', courseId: 12, homeworkId: 51, revision, hint: operationId };
+  s.submissions.recoverOperationId.mockResolvedValue(operationId);
+  const response = await s.request(input);
+  expect(await response.json()).toEqual({ source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51, revision, operationId });
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledWith(ownerKey, { courseId: 12, homeworkId: 51, revision, hint: operationId });
+  expect((await s.request({ ...input, studentId: 99 })).status).toBe(422);
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledTimes(1);
+  expect(s.submissions.submit).not.toHaveBeenCalled();
+  expect(s.submissions.reconcile).not.toHaveBeenCalled();
 });

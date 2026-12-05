@@ -170,7 +170,7 @@ export async function nuniBffRequest(
   const tronClass = path === 'tronclass';
   if (
     tronClass &&
-    (!input || !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(String(input.action)))
+    (!input || !['status', 'connect', 'disconnect', 'courses', 'sync', 'exams', 'exam-score', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(String(input.action)))
   )
     throw new NuniError(400, 'INVALID_REQUEST');
   if (signal?.aborted) throw new NuniError(0, 'REQUEST_CANCELLED');
@@ -199,6 +199,7 @@ export async function nuniBffRequest(
           headers: {
             Accept: 'application/json',
             Authorization: `Platform ${handle}`,
+            ...(tronClass && input?.action === 'prepare' ? { 'X-TronClass-Group-History': '1' } : {}),
             ...(input ? { 'Content-Type': 'application/json' } : {}),
           },
           ...(input ? { body: JSON.stringify(input) } : {}),
@@ -216,7 +217,7 @@ export async function nuniBffRequest(
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
       retry: tronClass
-        ? ['status', 'courses', 'sync', 'prepare', 'reconcile'].includes(String(input?.action))
+        ? ['status', 'courses', 'sync', 'exams', 'exam-score', 'prepare', 'reconcile'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },
   );

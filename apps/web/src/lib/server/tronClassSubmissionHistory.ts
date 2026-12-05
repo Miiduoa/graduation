@@ -10,6 +10,12 @@ import type { TronClassHomeworkScope, TronClassSubmissionBinding } from './tronC
 import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { readTronClassPreparationSource, type TronClassPreparationRead } from './tronClassPreparationRead';
 
+/** Installed clients predating group summaries reject unknown history states. */
+export function preparationForHistoryClient<T extends { history?: TronClassSubmissionHistory }>(request: Request, preparation: T): T {
+  if (request.headers.get('X-TronClass-Group-History') === '1' || preparation.history?.state !== 'group-available') return preparation;
+  return { ...preparation, history: { ...preparation.history, state: 'group-unsupported', latestId: null, entries: [] } };
+}
+
 function invalid(): never { throw new NuniError(502, 'TRONCLASS_HISTORY_UNAVAILABLE'); }
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
@@ -87,6 +93,13 @@ export function normalizeTronClassSubmissionHistory(
   value: unknown, binding: Pick<TronClassSubmissionBinding, 'userId'>,
   scope: TronClassHomeworkScope, now = Date.now(),
 ): TronClassSubmissionHistory {
+  return projectHistory(value, binding, scope, now, null);
+}
+
+function projectHistory(
+  value: unknown, binding: Pick<TronClassSubmissionBinding, 'userId'>,
+  scope: TronClassHomeworkScope, now: number, groupId: number | null,
+): TronClassSubmissionHistory {
   if (!id(binding.userId) || !id(scope.courseId) || !id(scope.homeworkId) || !Number.isFinite(now)) return invalid();
   const envelope = object(value);
   if (!Array.isArray(envelope.list) || envelope.list.length > TRONCLASS_HISTORY_MAX_ENTRIES) return invalid();
@@ -98,17 +111,7 @@ export function normalizeTronClassSubmissionHistory(
     if (hasExplicitSourceError(row) || !id(row.id) || ids.has(row.id) || !isTronClassSourceVisible(row) ||
       (row.course_id !== undefined && row.course_id !== scope.courseId) ||
       (row.activity_id !== undefined && row.activity_id !== scope.homeworkId) ||
-      (row.homework_id !== undefined && row.homework_id !== scope.homeworkId) ||
-      (row.student_id !== undefined && row.student_id !== binding.userId) ||
-      (row.user_id !== undefined && row.user_id !== binding.userId) ||
-      // PU history can omit this duplicate identity. If it is supplied, even
-      // a teacher-marked row must agree with the bound student's scope.
-      (Object.prototype.hasOwnProperty.call(row, 'student') && object(row.student).id !== binding.userId) ||
-      (row.group_id !== undefined && row.group_id !== null && row.group_id !== 0) || row.group) return invalid();
-    const creator = object(row.created_by);
-    if (!id(creator.id)) return invalid();
-    const teacherCreated = row.submit_by_instructor === true;
-    if (creator.id !== binding.userId && !teacherCreated) return invalid();
+      (row.homework_id !== undefined && row.homework_id !== scope.homeworkId)) return invalid();
     ids.add(row.id);
     const isLatest = row.is_latest_version === true;
     if (isLatest) {
@@ -117,6 +120,21 @@ export function normalizeTronClassSubmissionHistory(
     }
     let state = stateOf(row);
     if (row.is_latest_version !== undefined && typeof row.is_latest_version !== 'boolean') state = 'unknown';
+    const version = { id: String(row.id), state, isLatest, createdAt: createdAt(row.created_at, now) };
+    if (groupId !== null) {
+      const group = row.group == null ? null : object(row.group);
+      if ((row.group_id !== undefined && row.group_id !== groupId) || (group && group.id !== groupId) ||
+        (row.group_id !== groupId && group?.id !== groupId)) return invalid();
+      // The group can include other students' work. Return version status only.
+      return { ...version, content: '', contentTruncated: false, attachments: [], hasOtherResources: false };
+    }
+    if ((row.student_id !== undefined && row.student_id !== binding.userId) ||
+      (row.user_id !== undefined && row.user_id !== binding.userId) ||
+      (owns(row, 'student') && object(row.student).id !== binding.userId) ||
+      (row.group_id !== undefined && row.group_id !== null && row.group_id !== 0) || row.group) return invalid();
+    const creator = object(row.created_by);
+    const teacherCreated = row.submit_by_instructor === true;
+    if (!id(creator.id) || (creator.id !== binding.userId && !teacherCreated)) return invalid();
     // Teacher-created marker rows never disclose the creator's body/resources.
     const redacted = teacherCreated;
     if (!redacted && row.comment !== null && typeof row.comment !== 'string') return invalid();
@@ -141,7 +159,7 @@ export function normalizeTronClassSubmissionHistory(
       };
     });
     return {
-      id: String(row.id), state, isLatest, createdAt: createdAt(row.created_at, now),
+      ...version,
       content: homeworkDescriptionText(rawContent, TRONCLASS_HISTORY_MAX_CONTENT),
       contentTruncated: rawContent.length > TRONCLASS_HISTORY_MAX_CONTENT,
       attachments,
@@ -149,7 +167,8 @@ export function normalizeTronClassSubmissionHistory(
         (Array.isArray(row.slide_references) && row.slide_references.length > 0)),
     };
   });
-  return { source: 'tronclass', ...scope, fetchedAt: new Date(now).toISOString(), state: 'available', latestId, entries };
+  return { source: 'tronclass', ...scope, fetchedAt: new Date(now).toISOString(),
+    state: groupId === null ? 'available' : 'group-available', latestId, entries };
 }
 
 /** Caller must first verify this binding's current course and homework access. */
@@ -158,7 +177,7 @@ export async function readTronClassSubmissionHistory(
   context?: TronClassPreparationRead,
 ): Promise<TronClassSubmissionHistory> {
   context?.check();
-  if (!source.fetchHomeworkActivity || !source.fetchStudentSubmissionList ||
+  if (!source.fetchHomeworkActivity ||
     !id(scope.courseId) || !id(scope.homeworkId) || !id(binding.userId)) return invalid();
   const read = async (request: (options?: LmsReadOptions) => Promise<{ ok: true; value: unknown } | { ok: false; status: number | null }>, activityRead = false) => {
     try {
@@ -185,20 +204,43 @@ export async function readTronClassSubmissionHistory(
       return invalid();
     }
   };
-  const activity = object(await read(options => source.fetchHomeworkActivity!(binding.cookies, scope.homeworkId, options), true));
-  if (activity.id !== scope.homeworkId || activity.course_id !== scope.courseId ||
-    activity.type !== 'homework') return invalid();
-  const data = activity.data;
-  // A mixed success/error activity must not trigger a personal history read.
-  if (hasExplicitSourceError(activity) ||
-    (data && typeof data === 'object' && !Array.isArray(data) &&
-      hasExplicitSourceError(data as Record<string, unknown>))) return invalid();
-  if (!isTronClassSourceVisible(activity)) throw new NuniError(404, 'TRONCLASS_HOMEWORK_NOT_FOUND');
+  const readActivity = async () => {
+    const activity = object(await read(options => source.fetchHomeworkActivity!(binding.cookies, scope.homeworkId, options), true));
+    if (activity.id !== scope.homeworkId || activity.course_id !== scope.courseId ||
+      activity.type !== 'homework') return invalid();
+    const data = activity.data;
+    if (hasExplicitSourceError(activity) ||
+      (data && typeof data === 'object' && !Array.isArray(data) &&
+        hasExplicitSourceError(data as Record<string, unknown>))) return invalid();
+    if (!isTronClassSourceVisible(activity)) throw new NuniError(404, 'TRONCLASS_HOMEWORK_NOT_FOUND');
+    return activity;
+  };
+  const activity = await readActivity();
   if (activity.submit_by_group === true) {
-    return { source: 'tronclass', ...scope, fetchedAt: new Date(now).toISOString(),
-      state: 'group-unsupported', latestId: null, entries: [] };
+    const { fetchMyHomeworkGroup, fetchGroupSubmissionList } = source;
+    const groupSetId = activity.group_set_id;
+    if (!id(groupSetId) || !fetchMyHomeworkGroup || !fetchGroupSubmissionList) {
+      return { source: 'tronclass', ...scope, fetchedAt: new Date(now).toISOString(),
+        state: 'group-unsupported', latestId: null, entries: [] };
+    }
+    const myGroupId = async () => {
+      const response = object(await read(options => fetchMyHomeworkGroup(binding.cookies, groupSetId, options)));
+      if (hasExplicitSourceError(response) || messageHasErrorSemantics(response.message)) return invalid();
+      const group = object(response.group);
+      if (hasExplicitSourceError(group) || !isTronClassSourceVisible(group) || !id(group.id) ||
+        (group.course_id !== undefined && group.course_id !== scope.courseId) ||
+        (group.group_set_id !== undefined && group.group_set_id !== groupSetId)) return invalid();
+      return group.id;
+    };
+    const groupId = await myGroupId();
+    const value = await read(options => fetchGroupSubmissionList(binding.cookies, scope.homeworkId, groupId, options));
+    // Either the assigned group set or the student's membership can change in flight.
+    const latest = await readActivity();
+    if (latest.submit_by_group !== true || latest.group_set_id !== groupSetId) return invalid();
+    if (await myGroupId() !== groupId) return invalid();
+    return projectHistory(value, binding, scope, now, groupId);
   }
-  if (activity.submit_by_group !== false) return invalid();
+  if (activity.submit_by_group !== false || !source.fetchStudentSubmissionList) return invalid();
   const value = await read(options => source.fetchStudentSubmissionList!(binding.cookies, scope.homeworkId, binding.userId, options));
   return normalizeTronClassSubmissionHistory(value, binding, scope, now);
 }

@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock('next/link', () => ({
+  useLinkStatus: () => ({ pending: false }),
   default: ({ onClick, replace, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { replace?: boolean }) => (
     <a {...props} data-replace={replace || undefined} onClick={(event) => { onClick?.(event); event.preventDefault(); }} />
   ),

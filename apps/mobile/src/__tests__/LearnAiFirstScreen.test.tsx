@@ -77,7 +77,7 @@ test('a course task opens that assignment instead of the class feed', async () =
 
 test('a course card opens the materials cabinet instead of the class feed', async () => {
   const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(await view.findByText('教材'));
+  fireEvent.press(await view.findByRole('button', { name: '資料結構，1 份作業，開啟課程' }));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
     screen: 'CourseHub',
@@ -86,12 +86,14 @@ test('a course card opens the materials cabinet instead of the class feed', asyn
 });
 
 test('offers the Providence coursework destination only when enabled', async () => {
+  mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const view = render(<LearnAiFirstScreen />);
   await view.findByText('迴歸分析作業');
   expect(view.queryByText('靜宜玩課雲課程與作業')).toBeNull();
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
   view.rerender(<LearnAiFirstScreen />);
+  expect(view.queryByText('本校教學平台')).toBeNull();
   fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
@@ -137,7 +139,7 @@ test('initially renders a manageable number of tasks and reveals remaining items
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<LearnAiFirstScreen />);
   await view.findByText('額外作業 0');
-  expect(view.getByText('目前符合條件：26 項 · 依優先處理順序排列')).toBeTruthy();
+  expect(view.getByText('26 項')).toBeTruthy();
   expect(view.queryByText('額外作業 25')).toBeNull();
   fireEvent.press(view.getByText('顯示更多（尚有 6 項）'));
   expect(view.getByText('額外作業 25')).toBeTruthy();

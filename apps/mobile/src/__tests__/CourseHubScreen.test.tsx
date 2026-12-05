@@ -8,10 +8,15 @@ import { revealAssignmentSubmitArea } from '../screens/nuni/scrollAssignment';
 let mockUser: { uid: string } | null = { uid: 'alice' };
 let mockSchool = { id: 'pu' };
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
-jest.mock('../state/school', () => ({ useSchool: () => ({ school: mockSchool }) }));
+jest.mock('../state/school', () => ({ useSchool: () => ({ school: mockSchool, selectionReady: true, selection: { schoolId: mockSchool.id } }) }));
 jest.mock('../state/theme', () => ({ useTheme: () => require('../ui/theme').theme }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../screens/TronClassWorkspaceScreen', () => ({
+  TronClassWorkspaceScreen: ({ initialCourse }: { initialCourse: number }) => (
+    require('react').createElement(require('react-native').Text, null, '校方課程 ' + initialCourse)
+  ),
+}));
 jest.mock('../features/courseHub', () => ({ loadCourseHub: jest.fn() }));
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
 jest.mock('../services/tronClassWebUiGate', () => ({
@@ -115,7 +120,7 @@ test('partial read failures stay distinct and published files open in the existi
   const view = render(<CourseHub route={route} navigation={navigation} />);
   await view.findByText('課堂閱讀');
   expect(view.getByText('作業讀取失敗，請更新課程資料後重試。')).toBeTruthy();
-  expect(view.getByText(/目前沒有課程檔案上傳路徑/)).toBeTruthy();
+  expect(view.queryByRole('button', { name: /上傳/ })).toBeNull();
   fireEvent.press(view.getByText('開啟教材：課堂閱讀'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'CourseMaterialViewer', {
     url: 'https://school.test/reading',
@@ -162,16 +167,17 @@ test.each<[string, CourseHubData['materials'], string]>([
   expect(view.queryByText(/^開啟教材：/)).toBeNull();
 });
 
-test('TronClass route opens exactly the selected official course and never Firestore quiz', async () => {
-  const view = render(<CourseHub route={{ params: { source: 'tronclass', courseId: 321 } }} />);
-  await view.findByText('開啟校方課程');
-  expect(view.queryByText('測驗通知')).toBeNull();
-  expect(view.queryByText('尚未發布作業。')).toBeNull();
-  fireEvent.press(view.getByText('開啟校方課程'));
-  await act(async () => {});
-  expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith(
-    'https://tronclass.pu.edu.tw/course/321/content',
-  );
+test('TronClass course links use the bound in-app course and never report an unread week as empty', () => {
+  const params = { source: 'tronclass', courseId: 321 };
+  const view = render(<CourseHub route={{ params }} />);
+  expect(view.getByText('校方課程 321')).toBeTruthy();
+  expect(view.queryByText('本週沒有待繳交的作業。')).toBeNull();
+  expect(loadCourseHub).not.toHaveBeenCalled();
+  expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
+  mockSchool = { id: 'nthu' };
+  view.rerender(<CourseHub route={{ params }} />);
+  expect(view.queryByText('校方課程 321')).toBeNull();
+  expect(loadCourseHub).not.toHaveBeenCalled();
 });
 test('section week scrolls to the week block', async () => {
   const view = render(

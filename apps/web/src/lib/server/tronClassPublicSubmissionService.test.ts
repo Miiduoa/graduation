@@ -146,6 +146,37 @@ const submit = (attachments: string[] = []): TronClassPublicSubmitInput => ({ ..
   operationId: OPERATION, content: '本文 <測試>\n第二行', attachments, confirmed: true });
 const finalCalls = (f: ReturnType<typeof fixture>) => f.fetchSchool.mock.calls.filter(([url]) => url.endsWith('/submissions'));
 
+describe('course-scoped release of first text submissions', () => {
+  it('prepares and confirms a released text submission, then reconciles after release is revoked', async () => {
+    const release = vi.fn(async (courseId: number) => courseId === SCOPE.courseId);
+    const f = fixture({ contractVerified: false, firstTextRelease: release });
+    await expect(f.service.prepare(OWNER, SCOPE)).resolves.toMatchObject({
+      canSubmit: true, maxFiles: 0, rules: { status: 'confirmed', allowsText: true, allowsAttachments: false },
+    });
+    await expect(f.service.upload(OWNER, upload())).rejects.toMatchObject({ code: 'TRONCLASS_SUBMISSION_UNAVAILABLE' });
+    const result = await f.service.submit(OWNER, submit());
+    expect(result).toMatchObject({ status: 'confirmed', operationId: OPERATION });
+    release.mockResolvedValue(false);
+    await expect(f.service.prepare(OWNER, SCOPE)).resolves.toMatchObject({ canSubmit: false, title: f.base.title });
+    await expect(f.service.reconcile(OWNER, { operationId: OPERATION, revision: REVISION })).resolves.toMatchObject({ status: 'confirmed' });
+    expect(finalCalls(f)).toHaveLength(1);
+    expect(f.fetchStorage).not.toHaveBeenCalled();
+  });
+  it('preserves assignment details for a school write-rule denial and still propagates loss of course access', async () => {
+    const f = fixture({ contractVerified: false, firstTextRelease: async () => true });
+    f.authorization.mockRejectedValueOnce(new NuniError(409, 'TRONCLASS_SUBMISSION_BLOCKED'));
+    await expect(f.service.prepare(OWNER, SCOPE)).resolves.toMatchObject({ canSubmit: false, history: f.base.history, title: f.base.title });
+    f.authorization.mockRejectedValueOnce(new NuniError(403, 'TRONCLASS_COURSE_ACCESS_DENIED'));
+    await expect(f.service.prepare(OWNER, SCOPE)).rejects.toMatchObject({ status: 403 });
+  });
+  it('does not dispatch to the school when course approval is revoked after the durable final claim', async () => {
+    const f = fixture({ contractVerified: false, firstTextRelease: async () =>
+      ![...f.rows.values()].some(row => row.state === 'final-claimed') });
+    await expect(f.service.submit(OWNER, submit())).resolves.toMatchObject({ status: 'unknown' });
+    expect(finalCalls(f)).toHaveLength(0);
+  });
+});
+
 function sourceBackedTextService(f: ReturnType<typeof fixture>) {
   let student = true;
   const activity = {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CampusSemanticResult } from '@campus/shared/src/campusSemantic';
@@ -33,7 +33,7 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
-  serviceAccessLabel,
+  serviceAccessConditions,
   SERVICE_CATEGORIES,
   searchCampusServices,
   secondaryCampusServices,
@@ -54,7 +54,6 @@ function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scop
 }
 
 function ServiceDirectory() {
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const params = useSearchParams();
   const account = useCampusFinderAccount();
   const selection = useOptionalSelectedSchool();
@@ -78,6 +77,7 @@ function ServiceDirectory() {
     [],
   );
   const schoolSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(schoolSearch);
   const options = useSignInOptions(undefined, true, 'school');
   const queryString = params.toString();
   const schoolParams = new URLSearchParams(schoolSearch);
@@ -299,19 +299,20 @@ function ServiceDirectory() {
   }, [canRemember, draftScope, storageScope]);
   const active = analysis?.scope === semanticScope && analysis.term === term ? analysis : null;
   const semantic = active?.status === 'ready' ? active.result : undefined;
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, lmsMode);
   const browsing = !term;
   const assistantHref = campusServiceHref(
     '/ai-assistant?q=' + encodeURIComponent(term),
     schoolSearch,
   );
-  const directoryCount = countCampusSearchResults(matches, browsing, schoolLmsEnabled);
+  const directoryCount = countCampusSearchResults(matches, browsing, lmsMode);
   const suggested =
     semantic?.status === 'understood'
-      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(semantic.destinations, lmsMode).filter((action) =>
+          action.href !== '/tronclass' || !matches.some((match) => match.href === action.href))
       : getQuickCampusActions(
           query,
-          schoolLmsEnabled,
+          lmsMode,
           platformAudience ? 'platform' : 'school',
         ).filter((action) => !matches.some((match) => match.href === action.href));
 
@@ -405,7 +406,11 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function renderServiceLink(service: CampusService, secondary = false) {
+  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }) {
+    const conditions = serviceAccessConditions(service, options).join(' · ');
+    return conditions ? <small className={styles.access}>{conditions}</small> : null;
+  }
+  function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
     return (
       <Link
         key={service.href}
@@ -416,15 +421,14 @@ function ServiceDirectory() {
       >
         <div>
           <h3>{service.name}</h3>
-          <p>{service.text}</p>
-          <small className={styles.access}>{serviceAccessLabel(service.access, options)}</small>
+          {serviceConditions(service)}
         </div>
         <span aria-hidden="true">→</span>
       </Link>
     );
   }
   function renderService(service: CampusService) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing ? secondaryCampusServices(service.href, lmsMode) : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         {renderServiceLink(service)}
@@ -470,7 +474,6 @@ function ServiceDirectory() {
                 autoComplete="off"
                 enterKeyHint="search"
                 placeholder="借書、教室、公車…"
-                aria-describedby="service-search-help"
                 aria-controls="service-search-results"
                 onChange={(event) =>
                   updateFilters(
@@ -526,9 +529,6 @@ function ServiceDirectory() {
               </button>
             </div>
           </div>
-          <p id="service-search-help" className={styles.searchHint}>
-            輸入服務名稱或想做的事，按 Enter 查看結果。
-          </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...SERVICE_CATEGORIES].map((item) => (
               <button
@@ -595,9 +595,6 @@ function ServiceDirectory() {
               <p role="status" aria-live="polite" aria-atomic="true">
                 找到 {directoryCount} 項服務
               </p>
-              {browsing && category === 'all' && (
-                <p className={styles.browseHelp}>先顯示常用入口，其餘服務可在各分類展開。</p>
-              )}
             </div>
             {(term || category !== 'all') && (
               <button type="button" onClick={resetFilters}>
@@ -632,7 +629,7 @@ function ServiceDirectory() {
                     }
                   >
                     <strong>{action.name}</strong>
-                    <small>{action.text}</small>
+                    {serviceConditions(action)}
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (
@@ -681,7 +678,6 @@ function ServiceDirectory() {
                 >
                   <div className={styles.categoryHeading}>
                     <h2 id={`category-${group.id}`}>{group.label}</h2>
-                    <p>{group.description}</p>
                   </div>
                   <div className={styles.categoryContent}>
                     <div className={styles.services}>{entries.primary.map(renderService)}</div>

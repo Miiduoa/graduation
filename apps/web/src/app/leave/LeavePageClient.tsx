@@ -364,7 +364,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   const loginHref = '/login?returnUrl=' + encodeURIComponent(returnUrl);
 
   return (
-    <SiteShell title="請假" schoolName={schoolName} subtitle="選日期、帶入課表、查看老師回覆。">
+    <SiteShell title="請假" schoolName={schoolName}>
       <div className={styles.workspace}>
         <section className={styles.intro} aria-label="請假說明">
           <div>

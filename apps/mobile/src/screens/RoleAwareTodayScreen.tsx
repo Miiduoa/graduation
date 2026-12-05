@@ -33,10 +33,7 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
   const row = (action: RoleWorkspaceAction) => (
     <Pressable key={action.route} accessibilityRole="button" accessibilityLabel={action.label}
       onPress={() => open(action)} style={s.row}>
-      <View style={s.rowText}>
-        <Text style={s.rowTitle}>{action.label}</Text>
-        <Text style={s.description}>{action.description}</Text>
-      </View>
+      <Text style={s.rowTitle}>{action.label}</Text>
       <Text style={s.arrow} accessibilityElementsHidden importantForAccessibility="no">›</Text>
     </Pressable>
   );
@@ -44,7 +41,6 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
     <AIScreen>
       <View style={s.heading}>
         <Text accessibilityRole="header" style={s.title}>{flow.title}</Text>
-        <Text style={s.description}>{flow.description}</Text>
       </View>
       <View style={s.start}>
         <WorkspaceStart navigation={navigation}
@@ -53,13 +49,9 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
       </View>
       {children}
       <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>從這裡開始</Text>
-        <Text style={s.primaryDescription}>{flow.primary.description}</Text>
+        <Text accessibilityRole="header" style={s.sectionTitle}>常用功能</Text>
         <AIButton label={flow.primary.label} onPress={() => open(flow.primary)} />
-      </View>
-      <View style={s.section}>
-        <Text accessibilityRole="header" style={s.sectionTitle}>接著處理</Text>
-        <View style={s.rows}>{flow.next.map(row)}</View>
+        <View>{flow.next.map(row)}</View>
       </View>
       <View style={s.section}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: dailyOpen }}
@@ -67,7 +59,7 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
           <Text style={s.sectionTitle}>日常與帳號</Text>
           <Text style={s.arrow}>{dailyOpen ? '−' : '＋'}</Text>
         </Pressable>
-        {dailyOpen ? <View style={s.rows}>{daily.map(row)}</View> : null}
+        {dailyOpen ? <View>{daily.map(row)}</View> : null}
       </View>
     </AIScreen>
   );
@@ -124,8 +116,6 @@ const createStyles = () => StyleSheet.create({
   start: { paddingHorizontal: 22 },
   heading: { paddingHorizontal: 22, paddingTop: 24, paddingBottom: 8, gap: 8 },
   title: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 28, lineHeight: 36, fontWeight: '700' },
-  description: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 21 },
-  primaryDescription: { color: theme.colors.text, fontSize: 15, lineHeight: 23, marginBottom: 6 },
   section: {
     marginHorizontal: 22,
     marginTop: 20,
@@ -135,10 +125,8 @@ const createStyles = () => StyleSheet.create({
     borderTopColor: theme.colors.border,
   },
   sectionTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '600' },
-  rows: {},
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
-  rowText: { flex: 1, gap: 4 },
-  rowTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '600' },
+  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
+  rowTitle: { flex: 1, color: theme.colors.text, fontSize: 16, fontWeight: '600' },
   arrow: { color: theme.colors.muted, fontSize: 20 },
   disclosure: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });

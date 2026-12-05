@@ -75,9 +75,9 @@ export function AssistantWorkspacePage({ children }: { children: ReactNode }) {
       <div ref={attachHost} className={workspaceStyles.wsPageStage} data-assistant-workspace-stage />
       {!workspace.open && (
         <header className={workspaceStyles.wsPageRecovery}>
-          <p className={workspaceStyles.wsEyebrow}>{campus.schoolName || 'nuni'}</p>
+          {campus.schoolName && <p className={workspaceStyles.wsEyebrow}>{campus.schoolName}</p>}
           <h1>{workspace.hasStarted ? '接續剛才的任務' : '校園助理'}</h1>
-          <p>{workspace.hasStarted ? '對話與草稿都留在這個分頁。' : '從一件想完成的事開始，查資料、整理內容或安排時間。'}</p>
+          {workspace.hasStarted && <p>對話與草稿留在這個分頁。</p>}
         </header>
       )}
       {prompt && sameIdentity && !seed.consumed && !seed.invalidated && campus.status !== 'ready' && (

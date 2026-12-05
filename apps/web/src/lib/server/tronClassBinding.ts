@@ -64,8 +64,13 @@ function changed(): never { throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED'
 function reconnect(): never { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); }
 
 function sameBoundAccount(row: StoredBinding | null, account: string, userId?: number): boolean {
-  return row?.state === 'connected' && row.account === account &&
-    (userId === undefined || row.userId === userId);
+  if (row?.state !== 'connected' || (userId !== undefined && row.userId !== userId)) return false;
+  if (row.account === account) return true;
+  // A student may enter the same school identity as digits, s-prefixed digits,
+  // or a school email on another device. Keep the verified LMS userId and
+  // revision/time checks at commit; do not infer equivalence for teacher aliases.
+  const studentId = canonicalizePuStudentId(account);
+  return studentId !== null && canonicalizePuStudentId(row.account) === studentId;
 }
 
 function isControlCharacter(character: string): boolean {
@@ -388,10 +393,19 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       transaction.set(ref, row);
     });
     check();
-    await assertCurrent(ownerKey, revision);
+    // The commit is already durable. Stop waiting on a stalled final read if
+    // the caller leaves; a later status request can recover the committed session.
+    const current = await wait(() => readCurrent(ownerKey, revision, session.userId!));
     check();
-    const status = publicStatus(row, now());
-    return { ...status, studentKey: status.connected ? studentKey(row) : null };
+    // A revision identifies one immutable verified school session. Do not
+    // publish the locally committed snapshot if its metadata has since changed.
+    // Agent consent may change independently without replacing that session.
+    if (current.account !== row.account || current.userName !== row.userName ||
+      current.updatedAt !== row.updatedAt || current.expiresAt !== row.expiresAt ||
+      current.sealedCookies !== row.sealedCookies) changed();
+    const status = publicStatus(current, now());
+    if (!status.connected) reconnect();
+    return { ...status, studentKey: studentKey(current) };
   };
 
   const disconnect = async (ownerKey: string, expectedRevision: string | null): Promise<TronClassBindingStatus> => {
@@ -408,24 +422,44 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       // Retain a new revision to prevent an in-flight first connection from resurrecting after unlink.
       transaction.set(ref, tombstone);
     });
-    return publicStatus(tombstone, now());
+    // Another device may reconnect after our transaction commits. Do not
+    // publish an obsolete disconnected revision over its newer session.
+    const current = stored(await ref.get(), ownerKey);
+    if (!current || current.revision !== tombstone.revision ||
+      current.state !== 'disconnected' || current.updatedAt !== tombstone.updatedAt) changed();
+    return publicStatus(current, now());
   };
 
-  const requireBinding = async (ownerKey: string, sourceRevision?: string): Promise<TronClassBoundSession> => {
+  const requireBinding = async (ownerKey: string, sourceRevision?: string,
+    options: { preferReconnect?: boolean } = {}): Promise<TronClassBoundSession> => {
     if (sourceRevision !== undefined) checkedRevision(sourceRevision);
     const row = await read(ownerKey);
+    // Device snapshots refresh on known revision changes; Agent authorization
+    // instead preserves its reconnect-required response for inactive bindings.
+    // Both paths reject a stale revision before decrypting any credentials.
+    const revisionChanged = row && sourceRevision !== undefined && row.revision !== sourceRevision;
+    if (!options.preferReconnect && revisionChanged) changed();
     if (row?.state !== 'connected' || !(row.expiresAt! > now())) reconnect();
-    if (sourceRevision !== undefined && row.revision !== sourceRevision) changed();
+    if (revisionChanged) changed();
     return { schoolId: 'pu', revision: row.revision, account: row.account!, userId: row.userId!,
       userName: row.userName ?? null, cookies: unseal(row), expiresAt: new Date(row.expiresAt!).toISOString() };
   };
 
-  const assertCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<void> => {
+  const readCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<StoredBinding> => {
     checkedRevision(revision);
     const current = await read(ownerKey);
     if (!current || current.revision !== revision || current.state !== 'connected' ||
       (studentId !== undefined && current.userId !== studentId)) changed();
     if (!(current.expiresAt! > now())) reconnect();
+    // A matching revision alone does not prove that its encrypted session is
+    // still usable (for example, after a secret rotation or damaged payload).
+    // Fail closed before callers publish results from an earlier session.
+    unseal(current);
+    return current;
+  };
+
+  const assertCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<void> => {
+    await readCurrent(ownerKey, revision, studentId);
   };
 
   return { getStatus, connect, disconnect, requireBinding, assertCurrent };

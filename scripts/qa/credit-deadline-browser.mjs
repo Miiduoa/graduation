@@ -123,8 +123,8 @@ try {
     await send('Page.navigate', { url: origin + '/' + query });
     await until(() => page(function (token) { return window.__fixtureToken === token && !!document.querySelector('summary'); }, query), prefix);
     await page(async function () { await document.fonts.ready; });
-    await click('換個修法'); await click('以全部課程開始比較');
-    await until(() => has('這個學期前，學分來得及嗎？'), 'deadline');
+    await click('比較修課方案'); await click('以全部課程開始比較');
+    await until(() => has('目標學期的學分缺口'), 'deadline');
     const selector = '[aria-label="目標學期比較"] select';
     await set(selector, '2'); await until(() => has('第 2 學期末仍差 4'), 'baseline gap');
     await check(`${prefix}: original and alternative start at four`, () => page(function () {

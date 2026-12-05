@@ -15,7 +15,7 @@ it('starts real schedulers from the Node instrumentation path when NEXT_RUNTIME 
   vi.stubEnv('NEXT_RUNTIME', undefined);
   expect(process.env.NEXT_RUNTIME).toBeUndefined();
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-  const { startNodeSchedulers } = await import('./instrumentation');
+  const { startNodeSchedulers } = await import('./instrumentation-node');
   await startNodeSchedulers();
   expect(info.mock.calls).toEqual(expect.arrayContaining([
     ['Private file cleanup scheduler skipped: file storage is not configured'],

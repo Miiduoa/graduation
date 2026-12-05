@@ -124,6 +124,7 @@ export function StudentToday(props: Props) {
   // Course loading publishes an empty task list before assignments arrive. Only
   // offer setup after both sources have settled, without displacing known work.
   const showSignedInSetup =
+    !props.schoolCoursework &&
     !props.unsigned &&
     (!props.refreshing || props.courseDataResolved === true) &&
     !props.todosError &&
@@ -185,7 +186,8 @@ export function StudentToday(props: Props) {
       />
     </Fragment>
   );
-  const work = (
+  const work = props.schoolCoursework && props.todos.length === 0 && !props.todosError
+    ? null : (
     <TodoList
       key={'todos:' + (props.scopeKey ?? '')}
       todos={orderedTodos}
@@ -243,6 +245,7 @@ export function StudentToday(props: Props) {
         </div>
       )}
       {!props.skeleton &&
+        !props.schoolCoursework &&
         !showWelcome &&
         (!props.refreshing || props.courseDataResolved === true) &&
         !props.unsigned &&

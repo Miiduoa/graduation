@@ -83,6 +83,17 @@
   flex-wrap: wrap;
   gap: 8px 12px;
 }
+.directoryHeading {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+.directoryHeading > div:first-child {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.directoryHeading .directoryActions {
+  flex: 0 0 auto;
+}
 .courseMeta,
 .sourceStamp {
   display: block;
@@ -96,6 +107,9 @@
   font-size: 12px;
 }
 .directory {
+  min-width: 0;
+}
+.directorySecondaryActions {
   border-top: 1px solid var(--border);
   margin-top: 24px;
   padding-top: 24px;
@@ -326,6 +340,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
+.filters > button {
+  align-self: end;
+  justify-self: start;
+}
 .form .textField,
 .form label,
 .filters label {
@@ -369,11 +387,13 @@
 }
 .tabs {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 clamp(4px, 1.5vw, 24px);
   border-bottom: 1px solid var(--border);
   margin-top: 26px;
 }
 .tabs button {
+  white-space: nowrap;
   background: transparent;
   font: inherit;
   color: var(--muted);
@@ -445,7 +465,9 @@
 .itemContent {
   min-width: 0;
 }
-.itemContent h3 {
+.itemContent h3,
+.itemContent h4 {
+  overflow-wrap: anywhere;
   margin: 0;
 }
 .rowActions {
@@ -454,6 +476,12 @@
   flex-shrink: 0;
   align-items: flex-end;
   gap: 12px;
+}
+.examActions {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 .contentRow {
   padding: 24px 0;
@@ -614,4 +642,29 @@
   .actions :global(.btn) {
     flex: 1 1 auto;
   }
+}
+
+.connectionSettings > summary,
+.quickCoursePicker > summary {
+  min-height: 44px;
+  padding: 10px 4px;
+  box-sizing: border-box;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.connectionSettings > summary:focus-visible,
+.quickCoursePicker > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.quickCoursePicker {
+  min-width: 0;
+  max-width: 100%;
+}
+.quickCoursePicker[open] > label {
+  display: grid;
+  gap: 8px;
+  padding-block: 8px;
 }

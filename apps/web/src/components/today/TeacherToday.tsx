@@ -29,6 +29,7 @@ export function isTeachingCourse(course: Pick<HomeCourse, 'role'>): boolean {
 type Props = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date;
   unsigned: boolean;
   classes: TodayClass[];
@@ -49,6 +50,7 @@ type Props = {
 export function TeacherToday({
   assistant,
   workspaces,
+  schoolCoursework,
   now,
   unsigned,
   classes,
@@ -141,6 +143,7 @@ export function TeacherToday({
             ) : null}
           </section>
 
+          {schoolCoursework}
           <section
             className={styles.section}
             aria-labelledby="teacher-grading-title"
@@ -149,7 +152,6 @@ export function TeacherToday({
             <h2 id="teacher-grading-title" className={styles.sectionTitle}>
               授課課程
             </h2>
-            <p className={styles.empty}>進入課程，查看學生繳交、批改作業與整理教材。</p>
             {coursesLoading && (
               <p className={styles.empty} role="status">
                 正在確認授課課程…
@@ -182,12 +184,13 @@ export function TeacherToday({
                   const href = courseHref.replace(/^\/course\//, '/teacher/course/');
                   return (
                     <li key={course.id}>
-                      <Link href={href} className={styles.row}>
+                      <Link
+                        href={href}
+                        className={styles.row}
+                        aria-label={`${course.name}，開啟課程`}
+                      >
                         <span className={styles.rowBody}>
                           <span className={styles.rowTitle}>{course.name}</span>
-                          <span className={styles.rowMeta}>
-                            開啟課程工作台 · 查看繳交、教材與作業
-                          </span>
                         </span>
                       </Link>
                     </li>
@@ -227,6 +230,7 @@ export function TeacherToday({
 type BoundProps = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date | null;
   unsigned: boolean;
   teachingCourses: readonly HomeCourse[];
@@ -267,6 +271,7 @@ export function TeacherTodayPage(props: BoundProps) {
     <TeacherToday
       assistant={props.assistant}
       workspaces={props.workspaces}
+      schoolCoursework={props.schoolCoursework}
       now={now}
       unsigned={props.unsigned}
       classes={classes}

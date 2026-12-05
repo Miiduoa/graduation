@@ -24,6 +24,7 @@ const releaseEnvironment = {
 const keys = [
   ...Object.keys(releaseEnvironment),
   'APP_ENV',
+  'EXPO_PUBLIC_TRONCLASS_DATA_ENABLED',
   'ANDROID_VERSION_CODE',
   'EXPO_PUBLIC_AI_PROVIDER',
   'EXPO_PUBLIC_RELEASE_AI_PROVIDER',
@@ -61,6 +62,18 @@ describe('Expo release AI configuration', () => {
         process.env[key] = value;
       }
     }
+  });
+
+  it.each([
+    ['production', undefined, true, false],
+    ['production', 'false', false, false],
+    ['production', 'true', true, true],
+    ['preview', undefined, false, false],
+  ] as const)('resolves the student workspace for %s with override %s', (environment, override, workspace, direct) => {
+    process.env.APP_ENV = environment;
+    if (override === undefined) delete process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
+    else process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED = override;
+    expect(resolveConfig().extra).toMatchObject({ tronClassWorkspaceEnabled: workspace, tronClassDataEnabled: direct });
   });
 
   it.each(['preview', 'production'])('%s uses the backend provider', (environment) => {
