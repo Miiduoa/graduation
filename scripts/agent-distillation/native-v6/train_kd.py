@@ -155,8 +155,19 @@ def target_logits(model, row, vocabulary):
     return vocabulary.project(logits[0])
 
 
+def teacher_distribution(teacher, row, vocabulary):
+    if teacher is None:
+        return None
+    logits = target_logits(teacher, row, vocabulary)
+    probabilities = mx.stop_gradient(mx.softmax(logits / TEMPERATURE, axis=-1))
+    mx.eval(probabilities)
+    return probabilities
+
+
 def distill_loss(student_logits, teacher_probs, targets):
     gold_ce = nn.losses.cross_entropy(student_logits, targets, reduction="mean")
+    if teacher_probs is None:
+        return gold_ce, (gold_ce,)
     soft_ce = nn.losses.cross_entropy(student_logits / TEMPERATURE, teacher_probs, reduction="mean")
     loss = 0.5 * gold_ce + 0.5 * TEMPERATURE ** 2 * soft_ce
     return loss, (gold_ce, soft_ce)
@@ -204,12 +215,16 @@ def save_checkpoint(directory, student):
     return digest(path)
 
 
-def train(models, output):
+def train(models, output, gold_only=False):
     # Exclusive creation also guards against simultaneous launches on one path.
     output.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
+    # Each prompt has a different shape. Returning unused buffers prevents
+    # the allocator from keeping a full dataset of shape-specific buffers.
+    mx.set_memory_limit(8 * 1024**3)
+    mx.set_cache_limit(128 * 1024**2)
     receipt = verify_models(models)
-    teacher, teacher_tok = load(str(models / "teacher"))
+    teacher, teacher_tok = load(str(models / "teacher"), lazy=gold_only)
     student, student_tok = load(str(models / "student"))
     if any(model.model_type != "qwen3" for model in (teacher, student)):
         raise ValueError("This training protocol requires Qwen3")
@@ -221,10 +236,14 @@ def train(models, output):
     param_count = install_adapter(student)
     optimizer = optim.Adam(learning_rate=RATE)
     report = {
+        "mlx_memory_limit": mx.get_memory_limit(), "mlx_cache_limit": 128 * 1024**2,
         "models": receipt, "training_script_sha256": digest(Path(__file__)),
         "versions": {p: metadata.version(p) for p in ("mlx", "mlx-lm", "transformers")},
-        "seed": SEED, "optimizer": "Adam", "learning_rate": RATE, "temperature": TEMPERATURE,
-        "gold_weight": 0.5, "kd_weight": 0.5, "kd_temperature_squared_scaling": True,
+        "mode": "gold_only" if gold_only else "teacher_kd",
+        "seed": SEED, "optimizer": "Adam", "learning_rate": RATE,
+        "temperature": None if gold_only else TEMPERATURE,
+        "gold_weight": 1.0 if gold_only else 0.5, "kd_weight": 0.0 if gold_only else 0.5,
+        "kd_temperature_squared_scaling": not gold_only,
         "adapter": ADAPTER, "trainable_parameters": param_count, "batch_size": 1,
         "valid_output_ids": len(vocab.token_ids), "student_output_size": student.args.vocab_size,
         "teacher_output_size": teacher.args.vocab_size, "assistant_only_including_eos": True,
@@ -245,30 +264,29 @@ def train(models, output):
     order = list(range(len(data["train"])))
     random.Random(SEED).shuffle(order)
     checkpoints = []
-    running = [0.0, 0.0, 0.0]
+    metric_names = ("loss", "gold_ce") if gold_only else ("loss", "gold_ce", "teacher_ce")
+    training_teacher = None if gold_only else teacher
+    running = dict.fromkeys(metric_names, 0.0)
     segment_tokens = 0
     with (output / "steps.jsonl").open("x", encoding="utf-8", buffering=1) as steps:
         student.train()
         for step, index in enumerate(order, start=1):
             row = data["train"][index]
-            teacher_logits = target_logits(teacher, row, vocab)
-            probabilities = mx.stop_gradient(mx.softmax(teacher_logits / TEMPERATURE, axis=-1))
-            mx.eval(probabilities)
-            (loss, (gold, soft)), grads = loss_and_grad(row, probabilities)
+            probabilities = teacher_distribution(training_teacher, row, vocab)
+            (loss, components), grads = loss_and_grad(row, probabilities)
             optimizer.update(student, grads)
-            mx.eval(student.trainable_parameters(), optimizer.state, loss, gold, soft)
-            values = [v.item() for v in (loss, gold, soft)]
-            if not all(math.isfinite(v) for v in values):
+            mx.eval(student.trainable_parameters(), optimizer.state, loss, *components)
+            record = {name: value.item() for name, value in zip(metric_names, (loss, *components), strict=True)}
+            if not all(math.isfinite(v) for v in record.values()):
                 raise ValueError(f"Nonfinite training loss on update {step}")
-            for i, value in enumerate(values):
-                running[i] += value * row.targets
+            for name, value in record.items():
+                running[name] += value * row.targets
             segment_tokens += row.targets
-            record = dict(zip(("loss", "gold_ce", "teacher_ce"), values))
-            record.update(step=step, row=index, target_tokens=row.targets)
+            record.update(step=step, row=index, target_tokens=row.targets, peak_bytes=mx.get_peak_memory())
             steps.write(json.dumps(record, allow_nan=False) + "\n")
             if step == 1 or step % 10 == 0:
-                print(f"step={step} loss={values[0]:.4f} gold={values[1]:.4f} "
-                      f"teacher_ce={values[2]:.4f} elapsed={time.monotonic() - start:.1f}s", flush=True)
+                metrics = " ".join(f"{name}={record[name]:.4f}" for name in metric_names)
+                print(f"step={step} {metrics} elapsed={time.monotonic() - start:.1f}s", flush=True)
             if step in (120, 240):
                 directory = output / f"step-{step}"
                 sha = save_checkpoint(directory, student)
@@ -276,12 +294,12 @@ def train(models, output):
                 summary = {
                     "step": step, "valid_gold_nll": nll, "adapter_sha256": sha,
                     "segment_target_tokens": segment_tokens, "segment_start_step": step - 119,
-                    **{k: v / segment_tokens for k, v in zip(("mean_loss", "mean_gold_ce", "mean_teacher_ce"), running)},
+                    **{f"mean_{name}": v / segment_tokens for name, v in running.items()},
                 }
                 checkpoints.append(summary)
                 write_json(directory / "metrics.json", summary)
                 print(f"step={step} valid_gold_nll={nll:.6f}", flush=True)
-                running = [0.0, 0.0, 0.0]
+                running = dict.fromkeys(metric_names, 0.0)
                 segment_tokens = 0
                 student.train()
     selected = min(checkpoints, key=lambda c: (c["valid_gold_nll"], c["step"]))
@@ -298,5 +316,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, required=True, help="Verified output from fetch_models.py")
     parser.add_argument("--output", type=Path, required=True, help="New directory for this training run")
+    parser.add_argument("--gold-only", action="store_true", help="Matched supervised control with gold CE only")
     args = parser.parse_args()
-    train(args.models.resolve(), args.output.absolute())
+    train(args.models.resolve(), args.output.absolute(), gold_only=args.gold_only)

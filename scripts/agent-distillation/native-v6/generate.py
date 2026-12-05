@@ -84,9 +84,12 @@ def predict(model, tokenizer, messages, tools, context_limit, stream_generate, s
 
 
 def generate(args):
+    import mlx.core as mx
     from mlx_lm import load, stream_generate
     from mlx_lm.sample_utils import make_sampler
 
+    mx.set_memory_limit(8 * 1024**3)
+    mx.set_cache_limit(128 * 1024**2)
     if args.output_dir.exists():
         raise FileExistsError(args.output_dir)
     case_bytes = args.cases.read_bytes()

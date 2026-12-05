@@ -4,13 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import mlx.core as mx
 import mlx.nn as nn
 from mlx_lm.models.qwen3 import Model, ModelArgs
 from mlx_lm.tuner.utils import load_adapters
 
-from train_kd import Encoded, Vocabulary, distill_loss, encode, install_adapter, save_checkpoint, target_logits, train
+from train_kd import Encoded, Vocabulary, distill_loss, encode, install_adapter, save_checkpoint, target_logits, teacher_distribution, train
 
 
 class StubTokenizer:
@@ -71,6 +72,24 @@ class TrainerTests(unittest.TestCase):
         wanted = (0.5 * (mx.softmax(logits, axis=-1) - mx.array([[0., 1., 0.]]))
                   + mx.softmax(logits / 2, axis=-1) - probs)
         self.assertTrue(mx.allclose(grad, wanted).item())
+
+    def test_gold_only_skips_teacher_and_matches_supervised_gradient(self):
+        with patch("train_kd.target_logits", side_effect=AssertionError("unexpected teacher forward")):
+            probabilities = teacher_distribution(None, None, None)
+        self.assertIsNone(probabilities)
+        model = nn.Linear(4, 3)
+        inputs = mx.array([[1., 2., 3., 4.]])
+        targets = mx.array([2])
+
+        def objective(probs):
+            return distill_loss(model(inputs), probs, targets)
+
+        (value, (gold,)), grads = nn.value_and_grad(model, objective)(probabilities)
+        expected, supervised_grads = nn.value_and_grad(
+            model, lambda: nn.losses.cross_entropy(model(inputs), targets, reduction="mean"))()
+        self.assertTrue(mx.array_equal(value, gold).item())
+        self.assertTrue(mx.array_equal(value, expected).item())
+        self.assertTrue(mx.array_equal(grads["weight"], supervised_grads["weight"]).item())
 
     def test_target_logits_match_full_qwen_and_adapter_round_trip(self):
         tokenizer = vocab({str(i): i for i in range(22)})
