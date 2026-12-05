@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -15,6 +16,15 @@ except ImportError:  # Training is an optional dependency in the server test env
 
 @unittest.skipIf(torch is None, "requires the distillation environment")
 class TeacherCacheTests(unittest.TestCase):
+    def test_dominant_token_preserves_mass_across_the_full_qwen_vocabulary(self):
+        logits = torch.full((1, 151669), -32.0)
+        logits[0, 0] = 0
+        targets = cache.soft_targets(torch, logits, logits.shape[1])
+        total = targets["top_probs"].sum(-1) + targets["tail_probs"]
+        torch.testing.assert_close(total, torch.ones_like(total), rtol=0, atol=2e-6)
+        expected = 1 / (1 + (logits.shape[1] - 1) * math.exp(-16))
+        self.assertAlmostEqual(targets["top_probs"][0, 0].item(), expected, places=6)
+
     def test_targets_aligned_and_unused_logit_ids_masked(self):
         full = torch.arange(4 * 72).reshape(4, 72).float().remainder(19)
         full[:, 69:] = 1000  # Padded head output cannot steal probability mass.

@@ -48,14 +48,16 @@ def soft_targets(torch, logits, vocab_size):
     # Physical Qwen LM heads include unused IDs above the tokenizer vocabulary.
     if not TOP_K < vocab_size <= logits.shape[-1] or logits.ndim != 2:
         raise ValueError("Output vocabulary does not cover the legal tokenizer IDs")
-    probabilities = (logits[:, :vocab_size].float() / TEMPERATURE).softmax(-1)
+    # A dominant logit followed by 150k small terms can lose mass in a float32
+    # reduction. Normalize in double precision before storing the 65 buckets.
+    probabilities = (logits[:, :vocab_size].double() / TEMPERATURE).softmax(-1)
     if not torch.isfinite(probabilities).all():
         raise ValueError("Non-finite teacher probability")
     top_probs, top_ids = probabilities.topk(TOP_K, dim=-1)
     # Sum excluded IDs directly; 1 - sum(top) loses tiny residuals to cancellation.
     probabilities.scatter_(1, top_ids, 0)
-    return {"top_ids": top_ids.to(torch.int32), "top_probs": top_probs,
-            "tail_probs": probabilities.sum(dim=-1)}
+    return {"top_ids": top_ids.to(torch.int32), "top_probs": top_probs.float(),
+            "tail_probs": probabilities.sum(dim=-1).float()}
 
 
 def project(torch, model, example, vocab_size):
