@@ -745,6 +745,32 @@ describe('controlled spatial camera input', () => {
     expect(frames.size).toBe(0);
   });
 
+  it.each([false, true])('keeps an external north reset during rotation (already claimed=%s)', (claimed) => {
+    const { container, setView, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    if (claimed) {
+      pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 200 });
+      expect(captured.has(1)).toBe(true);
+    }
+    setView({ bearing: 0, zoom: 1.5 });
+    const callsAtReset = onCameraChange.mock.calls.length;
+    expect(captured.size).toBe(0);
+    if (claimed) expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 }).defaultPrevented).toBe(false);
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 500, buttons: 0 });
+    expect(onCameraChange).toHaveBeenCalledTimes(callsAtReset);
+
+    // A deliberate new drag starts from the externally controlled north-up view.
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 300, buttons: 0 });
+    expect(onCameraChange).toHaveBeenLastCalledWith({ bearing: 45, zoom: 1.5 });
+    expect(captured.size).toBe(0);
+    drawFrame();
+    expect(frames.size).toBe(0);
+  });
+
   it.each([2, 4])('ends a primary mouse drag when only button mask %s remains', (buttons) => {
     const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
     drawFrame();

@@ -598,9 +598,14 @@ export function createCampusSpatialScene(
     const cameraChanged = targetChanged || controlsChanged;
     const appearanceChanged = view.dark !== normalized.dark || view.selectedId !== normalized.selectedId;
     const motionChanged = view.motion !== normalized.motion;
+    // A controlled bearing that differs from both the applied and requested
+    // bearing supersedes the old drag anchor (for example, a north-up reset).
+    // Ordinary acknowledgements and zoom-only changes must keep the drag alive.
+    const bearingOverridden = normalized.bearing !== view.bearing &&
+      normalized.bearing !== requestedCamera.bearing;
     requestedCamera = normalizeSpatialCamera(normalized);
     if (!cameraChanged && !appearanceChanged && !motionChanged) return;
-    if (targetChanged) cancelDrag();
+    if (targetChanged || bearingOverridden) cancelDrag();
     view = normalized;
     if (!view.motion) finishTransition();
     if (cameraChanged) moveCamera(targetChanged && view.motion);
