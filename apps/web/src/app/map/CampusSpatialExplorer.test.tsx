@@ -8255,6 +8255,37 @@ it.each([
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official library floors to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...library, name: '蓋夏圖書館（位置待查）' }
+    : mismatch === 'coordinates' ? { ...library, lat: library.lat + 0.004 } : library;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  for (const label of [
+    '蓋夏圖書館 · 校方樓層參考',
+    '地下 2 樓：自習室。',
+    '1 樓：借還書服務；2 樓：數位學習中心。',
+    '3、4、6、8 樓：討論室；10 樓：蓋夏廳。',
+  ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽' });
+  expect(Boolean(guide)).toBe(visible);
+  if (visible) {
+    expect(guide?.getAttribute('href')).toBe('https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw');
+    expect(guide?.getAttribute('target')).toBe('_blank');
+    expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/依圖書館公開樓層總覽整理/).textContent).toContain('未查證室內座標、入口或通行路線');
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('uses current official Providence Hall floor unit names without inventing classroom coordinates', async () => {
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   // Official floor labels must remain usable when live Overpass data fails:
