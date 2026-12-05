@@ -46,12 +46,12 @@ textarea::placeholder {
   /* ── Text ── */
   --text: #202124;
   --muted: #62666c;
-  --muted-light: #686e75;
+  --muted-light: #62686e;
 
   /* ── Borders & Separators ── */
   --border: #e0e3e6;
   --border-strong: #aeb4bb;
-  --control-border: #8a9199;
+  --control-border: #747c84;
 
   /* ── Brand ── */
   --brand: #214c3d;

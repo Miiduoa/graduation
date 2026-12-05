@@ -1,0 +1,45 @@
+.version {
+  color: var(--muted);
+  margin: 0 0 28px;
+  font-size: 0.875rem;
+}
+.controls {
+  margin-bottom: 32px;
+}
+.body p + p,
+.body p + ul,
+.body ul + p {
+  margin-top: 14px;
+}
+.body ul {
+  padding-left: 1.4rem;
+  margin-bottom: 0;
+  line-height: 1.9;
+}
+.body li + li {
+  margin-top: 8px;
+}
+.body a,
+.related a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.body a:focus-visible,
+.related a:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
