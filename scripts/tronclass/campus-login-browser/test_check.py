@@ -1,5 +1,6 @@
 """Exercise the fixture's real local HTTP and reporting boundaries without a browser."""
 from concurrent.futures import ThreadPoolExecutor
+import asyncio
 import http.client
 import importlib.util
 import json
@@ -99,10 +100,41 @@ class FixtureHttpContract(unittest.TestCase):
         message = 'Actual value: ' + ' '.join((checks.PASSWORD, checks.ACCOUNT, checks.PRIVATE_MARKER, checks.CONTEXT, checks.STATE))
         record = checks.failure_record(case, AssertionError(message))
         self.assertEqual(record, dict(scenario='test-case', exceptionType='AssertionError',
-                                      counts=dict(session=0, start=0, complete=0), stage='synthetic-fixture-phase'))
+                                      counts=dict(session=0, start=0, complete=0), stage='synthetic-fixture-phase',
+                                      reason='unclassified'))
         safe = json.dumps(record)
         for value in (checks.PASSWORD, checks.ACCOUNT, checks.PRIVATE_MARKER, checks.CONTEXT, checks.STATE):
             self.assertNotIn(value, safe)
+        classified = checks.failure_record(case, AssertionError('Content Security Policy ' + checks.PASSWORD))
+        self.assertEqual(classified['reason'], 'blocked-script-evaluation')
+        self.assertNotIn(checks.PASSWORD, json.dumps(classified))
+
+
+class LockSettlementContract(unittest.IsolatedAsyncioTestCase):
+    async def test_false_async_queries_keep_waiting_until_the_browser_reports_release(self):
+        class Page:
+            def __init__(self):
+                self.calls = 0
+
+            async def evaluate(self, _expression, name):
+                if name != checks.LOCK:
+                    raise AssertionError('Unexpected browser lock name')
+                self.calls += 1
+                await asyncio.sleep(0)
+                return self.calls >= 3
+
+        page = Page()
+        await checks.wait_lock_free(page, timeout=1, interval=0)
+        self.assertEqual(page.calls, 3)
+
+    async def test_a_lock_that_never_releases_fails_at_the_bounded_deadline(self):
+        class Page:
+            async def evaluate(self, _expression, _name):
+                await asyncio.sleep(0)
+                return False
+
+        with self.assertRaises(TimeoutError):
+            await checks.wait_lock_free(Page(), timeout=0.02, interval=0.001)
 
 
 if __name__ == '__main__':
