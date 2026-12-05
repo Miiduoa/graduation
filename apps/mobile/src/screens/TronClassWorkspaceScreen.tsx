@@ -664,6 +664,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     lock.current = true;
     setBusy(`正在下載 ${file.name}…`);
     setError('');
+    let refreshConflict = false;
     try {
       const downloaded = await client.download(target);
       if (!matches()) {
@@ -676,12 +677,19 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         expired();
         return;
       }
-      if (tronClassConnectionLost(failure)) lost(failure);
+      if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+        // Refresh only status after releasing the download lock; never replay the attachment.
+        lost(failure);
+        refreshConflict = true;
+      } else if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally {
       lock.current = false;
-      if (current()) setBusy('');
+      if (current()) {
+        setBusy('');
+        if (refreshConflict) void load(true);
+      }
     }
   }
   const catalogReady = !!connection?.connected && !!snapshot && !busy && statusKnown;
