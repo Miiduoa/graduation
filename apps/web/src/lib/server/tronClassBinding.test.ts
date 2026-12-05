@@ -248,6 +248,36 @@ describe('independent TronClass binding', () => {
     expect((await service.connect(OWNER, input(unlinked.revision))).connected).toBe(true);
   });
 
+  it('does not publish an obsolete disconnect after another device reconnects', async () => {
+    const { service: otherDevice, db, docs, login, clock } = setup();
+    const linked = await otherDevice.connect(OWNER, input());
+    let replacement: Awaited<ReturnType<typeof otherDevice.connect>> | undefined;
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          const row = docs.get(path);
+          if (path === bindingPath() && row?.state === 'disconnected' && !replacement) {
+            clock.value += 1;
+            replacement = await otherDevice.connect(OWNER, input(row.revision as string));
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.disconnect(OWNER, linked.revision))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(replacement).toBeDefined();
+    expect(await otherDevice.getStatus(OWNER)).toEqual(replacement);
+    expect(await otherDevice.requireBinding(OWNER, replacement!.revision!))
+      .toMatchObject({ userId: 123, cookies: SOURCE_COOKIES });
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'connected', revision: replacement!.revision });
+    expect(login).toHaveBeenCalledTimes(2);
+  });
+
   it('admits one concurrent disconnect and rejects another owner using the same revision', async () => {
     const { service, docs } = setup();
     const otherOwner = 'firebase:other-student';
