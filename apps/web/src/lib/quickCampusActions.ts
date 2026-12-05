@@ -5,6 +5,7 @@ import { CAMPUS_SERVICES, type CampusService, presentCampusService, visibleCampu
 type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'> & {
   destination: string;
   serviceId?: AssistantServiceId;
+  note?: string;
 };
 
 export function resolveCampusActions(

@@ -45,7 +45,6 @@ function ServiceMenuLink({
   href,
   currentService,
   id,
-  filtering,
   secondary,
   onClose,
 }: {
@@ -53,7 +52,6 @@ function ServiceMenuLink({
   href: string;
   currentService?: string;
   id: string;
-  filtering: boolean;
   secondary?: boolean;
   onClose: (href: string) => void;
 }) {
@@ -75,8 +73,6 @@ function ServiceMenuLink({
         {service.name}
         {service.href === '/food' && !isWebOnlineOrderingEnabled() ? (
           <small id={`${id}-food-status`}>{ONLINE_ORDERING_OFF_TEXT}</small>
-        ) : filtering ? (
-          <small>{service.text}</small>
         ) : null}
       </span>
       <span aria-hidden="true">→</span>
@@ -220,7 +216,6 @@ export function CampusServiceMenu() {
           href={href(service.href)}
           currentService={currentService}
           id={id}
-          filtering={filtering}
           onClose={persistAndClose}
         />
         {children.length > 0 && (
@@ -243,7 +238,6 @@ export function CampusServiceMenu() {
                 href={href(child.href)}
                 currentService={currentService}
                 id={id}
-                filtering={filtering}
                 secondary
                 onClose={persistAndClose}
               />

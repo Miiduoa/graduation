@@ -65,6 +65,7 @@
 .studentCard {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 20px;
   padding: 14px 0;
@@ -75,7 +76,9 @@
   border-color: var(--border-strong);
 }
 .cardAction {
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
@@ -163,7 +166,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 0;
+  min-height: 52px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
@@ -171,12 +175,6 @@
 .settings:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.description {
-  display: block;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  margin-top: 6px;
 }
 .settings {
   display: inline-flex;
