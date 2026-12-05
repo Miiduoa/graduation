@@ -17,25 +17,28 @@
     "scope": "Web standalone build, browser checks and the original Mobile product snapshot"
   },
   "latestCode": {
-    "localCommit": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
-    "githubCommit": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
-    "localTree": "bb4dd7424509345884019250c2941607518c11dd",
-    "githubTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "localCommit": "9dad8402fdb99acabbff1c1cb7ca2e287f96abc0",
+    "githubCommit": "f2b9614b354127a15c81c5f8be2c4152471dce32",
+    "localTree": "276889bb84321a6e6065cf4dd1d8c4d14d8ada6a",
+    "githubTree": "276889bb84321a6e6065cf4dd1d8c4d14d8ada6a",
     "treeEqualityVerified": true,
     "changesAfterRuntime": [
       "Three Mobile test-boundary fixes",
       "Four exact historical source-digest verification files",
       "One Mobile CourseHub subtitle condition and two assertions in its existing test",
-      "Exact missing historical Git object retrieval in two verification files"
+      "Exact missing historical Git object retrieval in two verification files",
+      "One Web binding cancellation response fix and its regression, restored from PR #1014"
     ],
     "applicationSourcesUnchangedFromRuntime": false,
-    "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": false,
     "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
-    "note": "Only two verification files changed after the previous publication; application bytes are unchanged. Both full code trees were compared exactly.",
-    "parent": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "note": "Restores the two exact binding runtime/test blobs from stacked PR #1014. One Web server source and its test changed; previous browser/build results remain historical. Five focused suites pass 208 cases; new remote CI is required.",
+    "parent": "9ae7264a90247ba0ee4d200e4ce53acb4b509fd3",
     "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
     "historyFetchVerification": "ci-history-fetch/evidence.zip",
-    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": true
+    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": false,
+    "cancellationVerification": "binding-cancellation/evidence.zip",
+    "sourcePullRequest": 1014
   },
   "note": "The connected GitHub Git Data API preserves identical file bytes and modes; only commit metadata and integration parent arrangement differ. The following evidence commit changes documents and artifacts only. No production release or school write is implied.",
   "previousCode": {
@@ -66,5 +69,26 @@
     "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
     "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
     "note": "All other latest-main UI changes were already present. The final merge did not change Web, shared or backend source bytes."
+  },
+  "beforeCancellationCode": {
+    "localCommit": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
+    "githubCommit": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+    "localTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "githubTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files",
+      "One Mobile CourseHub subtitle condition and two assertions in its existing test",
+      "Exact missing historical Git object retrieval in two verification files"
+    ],
+    "applicationSourcesUnchangedFromRuntime": false,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
+    "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
+    "note": "Only two verification files changed after the previous publication; application bytes are unchanged. Both full code trees were compared exactly.",
+    "parent": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
+    "historyFetchVerification": "ci-history-fetch/evidence.zip",
+    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": true
   }
 }
