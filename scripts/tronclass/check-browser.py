@@ -371,6 +371,13 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     assert not any(row['action'] == 'exam-score' for row in fixture.actions)
     await exam.get_by_role('button', name='查看成績：資料庫期末測驗').click()
     await expect(exam.get_by_role('status')).to_have_text('成績 0 分')
+    # Large text may wrap the row but each short navigation label stays on one line.
+    assert await page.get_by_role('group', name='課程資料類型').get_by_role('button').evaluate_all(
+        """buttons => buttons.every(button => {
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            return range.getClientRects().length === 1;
+        })""")
     await capture(page, prefix+'-course-exams', report, theme)
     await exam.get_by_role('button', name='收起成績：資料庫期末測驗').click()
     await expect(exam.get_by_text('成績 0 分')).to_have_count(0)

@@ -373,11 +373,13 @@
 }
 .tabs {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 0 clamp(4px, 1.5vw, 24px);
   border-bottom: 1px solid var(--border);
   margin-top: 26px;
 }
 .tabs button {
+  white-space: nowrap;
   background: transparent;
   font: inherit;
   color: var(--muted);
