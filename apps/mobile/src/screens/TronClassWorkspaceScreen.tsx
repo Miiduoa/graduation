@@ -641,8 +641,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         refreshConflict = true;
         return;
       }
-      // A lost reply may have changed the binding. A status read must precede another attempt.
+      // A lost reply may have changed the binding, including a first login.
+      // Do not read private coursework from an unconfirmed replacement account.
+      bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
       setConnection(null);
+      latestConnection.current = null;
       rememberedKey.current = null;
       setStatusKnown(false);
       setReconnecting(true);
