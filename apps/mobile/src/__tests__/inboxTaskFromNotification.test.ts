@@ -158,3 +158,28 @@ describe('parseGroupCourseHubDeepLink', () => {
     expect(parseGroupCourseHubDeepLink('campus://group/g1/post/p1?hub=1')).toBeNull();
   });
 });
+
+describe('一致的測驗通知識別', () => {
+  const cases = [
+    { label: '明確測驗 ID 優先', type: 'quiz', data: { quizId: 'q', assignmentId: 'a' }, kind: 'quiz', workId: 'q' },
+    { label: '舊版測驗旗標', type: 'assignment', data: { isQuiz: true, quizId: 'q', assignmentId: 'a' }, kind: 'quiz', workId: 'q' },
+    { label: '舊版作業 ID 別名', type: 'quiz', data: { assignmentId: 'q' }, kind: 'quiz', workId: 'q' },
+    { label: '一般作業', type: 'assignment', data: { assignmentId: 'a' }, kind: 'assignment', workId: 'a' },
+    { label: '無效測驗 ID 不跳錯任務', type: 'quiz', data: { quizId: 'bad/id', assignmentId: 'a' }, kind: 'quiz', workId: undefined },
+    { label: '無工作 ID 仍可開啟課程', type: 'assignment_due', data: {}, kind: 'assignment', workId: undefined },
+    { label: '只有測驗 ID', type: 'quiz', data: { quizId: 'q' }, kind: 'quiz', workId: 'q' },
+  ] as const;
+
+  test.each(cases)('$label：推播與通知匣共用正確識別', ({ type, data, kind, workId }) => {
+    const payload = { groupId: 'c', ...data };
+    const push = inboxTaskFromAssignmentPushData({ type, ...payload });
+    const row = inboxTaskFromAssignmentNotification({
+      id: 'n', type: type as Notification['type'], title: '', body: '', read: false, data: payload,
+    });
+    expect(push?.kind).toBe(kind);
+    expect(row?.kind).toBe(kind);
+    expect(push?.assignmentId).toBe(workId);
+    expect(row?.assignmentId).toBe(workId);
+    expect(push?.id).toBe(`push-${workId ?? 'c'}`);
+  });
+});
