@@ -113,6 +113,7 @@ it('on Android requires a visual school account check before the form and clears
   expect(v.web().props.source.uri).toBe(lms + '/login?next=/user/index');
   expect(v.web().props.incognito).toBe(false);
   expect(v.navigate(url)).toBe(false);
+  expect(v.navigate(lms + '/user/index#/homework/20')).toBe(false);
   expect(v.queryByRole('button', { name: '我已在校方頁面確認為 A101，前往原項目' })).toBeNull();
   v.loaded(lms + '/user/index');
   v.press('前往校方登入或切換帳號');

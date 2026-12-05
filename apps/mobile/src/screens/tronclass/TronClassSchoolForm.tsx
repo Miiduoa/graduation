@@ -26,6 +26,16 @@ function isLoginPage(raw: string): boolean {
   );
 }
 
+function isAccountPage(raw: string): boolean {
+  if (isLoginPage(raw)) return true;
+  if (schoolOrigin(raw) !== lms) return false;
+  const location = new URL(raw);
+  return (
+    ['/', '/user/index', '/user/index/'].includes(location.pathname) &&
+    ['', '#', '#/'].includes(location.hash)
+  );
+}
+
 function isSchoolLanding(raw: string, original: string): boolean {
   if (raw === original || schoolOrigin(raw) !== lms) return false;
   const location = new URL(raw);
@@ -303,6 +313,16 @@ export function TronClassSchoolForm({ url, title, kind, isCurrent, onClose }: Pr
                 {stage === 'form' && (
                   <FormButton label="重新核對或切換校方帳號" onPress={() => setLeaving('switch')} />
                 )}
+                {stage === 'verify' && untrustedLoad && (
+                  <FormButton
+                    label="返回校方登入頁"
+                    onPress={() => {
+                      setProblem('');
+                      setLocation(schoolLogin);
+                      setUntrustedLoad(false);
+                    }}
+                  />
+                )}
                 <FormButton label="用瀏覽器開啟原校方頁面" onPress={() => void openInBrowser()} />
               </ScrollView>
             ) : null}
@@ -333,11 +353,7 @@ export function TronClassSchoolForm({ url, title, kind, isCurrent, onClose }: Pr
                       return false;
                     }
                     observeLogin(request.url);
-                    if (
-                      stageNow.current === 'verify' &&
-                      schoolOrigin(request.url) === lms &&
-                      /^\/course(?:\/|$)/.test(new URL(request.url).pathname)
-                    ) {
+                    if (stageNow.current === 'verify' && !isAccountPage(request.url)) {
                       setLocation(lms + '/user/index');
                       setProblem('請先核對目前的校方帳號。');
                       return false;
@@ -354,7 +370,8 @@ export function TronClassSchoolForm({ url, title, kind, isCurrent, onClose }: Pr
                         ['/user/index', '/user/index/'].includes(
                           new URL(navigation.url).pathname,
                         ) &&
-                        !new URL(navigation.url).search;
+                        !new URL(navigation.url).search &&
+                        isAccountPage(navigation.url);
                       setSchoolHomeReady(home);
                       if (home) setLocation(navigation.url);
                     }
@@ -370,13 +387,11 @@ export function TronClassSchoolForm({ url, title, kind, isCurrent, onClose }: Pr
                     const origin = schoolOrigin(nativeEvent.url);
                     if (origin && live()) {
                       observeLogin(nativeEvent.url);
-                      if (
-                        stageNow.current === 'verify' &&
-                        origin === lms &&
-                        /^\/course(?:\/|$)/.test(new URL(nativeEvent.url).pathname)
-                      ) {
+                      if (stageNow.current === 'verify' && !isAccountPage(nativeEvent.url)) {
                         web.current?.stopLoading?.();
-                        setLocation(lms + '/user/index');
+                        setUntrustedLoad(true);
+                        setSchoolHomeReady(false);
+                        setLocation(schoolLogin);
                         setProblem('請先核對目前的校方帳號。');
                         return;
                       }
