@@ -152,6 +152,39 @@ test('includes visible service requirements in the accessible name before openin
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'PlatformLostFound' }));
 });
 
+test('exposes scoped cloud preview details in the accessible result before opening a service', async () => {
+  interpret.mockResolvedValueOnce({
+    status: 'understood', source: 'model',
+    summary: '查課務與館藏',
+    destinations: ['/classroom', '/library'],
+    clarifyingQuestion: null,
+    previews: [
+      {
+        destination: '/classroom', status: 'available', source: 'campus-platform',
+        message: '找到一項作業', items: [{ title: '資料庫作業', detail: '週五截止' }],
+      },
+      {
+        destination: '/library', status: 'connection-required', source: 'none',
+        message: '請先連線', items: [],
+      },
+    ],
+  });
+  const open = jest.fn();
+  const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={open} />);
+  fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '查詢課務與館藏');
+  await act(async () => fireEvent.press(view.getByLabelText('用雲端 AI 找相關服務')));
+  const coursework = view.getByRole('button', { name: '前往課程與作業，前往本人課程，尋找作業及教材，nuni 資料：找到一項作業，資料庫作業 · 週五截止' });
+  const library = view.getByRole('button', { name: '前往圖書館，館藏與借閱入口，接通狀態：請先連線' });
+  expect(view.getByText('資料庫作業 · 週五截止')).toBeTruthy();
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.press(coursework);
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ route: 'CoursesHome' }));
+  expect(library.props.accessibilityLabel).not.toContain('資料庫作業');
+  view.rerender(<QuickCampusEntry uid="bob" schoolId="pu" onOpen={open} />);
+  expect(view.queryByRole('button', { name: /資料庫作業/ })).toBeNull();
+  expect(view.queryByText('資料庫作業 · 週五截止')).toBeNull();
+});
+
 test('falls back honestly when AI cannot connect', async () => {
   interpret.mockRejectedValue(new Error('offline'));
   const view = render(<QuickCampusEntry uid="alice" schoolId="pu" onOpen={jest.fn()} />);
