@@ -6,7 +6,7 @@
 
 ## 資料與交易
 
-`285_platform_agent_awareness.sql` 是候選 migration；部署必須先核對完整現況 manifest 與編號。現有 284 TronClass closure 候選有自己的來源及發布規則，不能跳過它的來源核對或把此 SQL 直接貼入正式資料庫。仍由既有 migration runner 在同一交易處理 DDL、checksum 與 schema_migrations；需有包含相同 manifest 的相容回滾映像。
+`285_platform_agent_awareness.sql` 是候選 migration；部署必須先核對完整現況 manifest 與編號。2026-12-05 透過 Neon 對 `nuni-prod-2` 的 production／`neondb` 做唯讀 metadata 核對，最新已登記 `284_tronclass_account_closure_outbox`，套用時間為 `2026-11-27T17:17:34.468075Z`（台灣時間 2026-11-28 01:17:34），checksum 為 `915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`；下列三張 awareness 表的 `to_regclass()` 都是 null。因此該 production branch 的 284 已安裝、本輪 285 尚未安裝。尚未取得 serving 程序的實際連線綁定；這項資料庫證據不會證明現行映像的 source、完整 manifest 或 runtime grants。仍由既有 migration runner 在同一交易處理 DDL、checksum 與 schema_migrations，並需有包含相同 manifest 的相容回滾映像，不能直接將候選 SQL 貼入正式資料庫。
 
 | 表 | 保存內容 |
 | --- | --- |
@@ -43,7 +43,7 @@ await service.runBatch({ limit: 20, signal });
 
 Web 正式組裝是 `apps/web/src/instrumentation.ts` 啟動既有 Next standalone 長駐程序內的 `server/agentAwarenessScheduler.ts`，由 `nuni/agentAwarenessRuntime.ts` 連接 store、真實來源與 service。`CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` 才啟動週期；不是新增公開 cron endpoint，也不接受自製 cron 身分。多個 Web process 可同時有 scheduler，真正排他性由 PostgreSQL lease/token/generation 提供。
 
-通知橋接另受 **`CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`** 控制。必須先完成下方現況正式通知 host 的 provider guard、deferral patch、權限與測試，才開此 flag。只開啟背景核對不會自動把新通知送進尚未保護的舊推播 worker；未啟用橋接時，提醒維持助理內可見的 queued 狀態，不能顯示推播已送達。
+通知橋接另受 **`CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`** 控制。必須先完成下方現況正式通知 host 的 provider guard、deferral patch、權限與測試，才開此 flag。只開啟背景核對不會自動把新通知送進尚未保護的舊推播 worker；未啟用橋接時，提醒保留在 outbox 的 queued 狀態。使用者仍可查看有效的來源近況，但目前助理提醒清單不顯示 queued 項目，也不代表已建立站內通知或完成外部推播。
 
 每五分鐘核對一輪，每次手動 refresh 至少間隔一分鐘；每個來源讀取有實際 AbortSignal 與總時限。worker 一次只領取能立刻開始的三個 scope，避免大量預領後在等待佇列中租約到期。多程序靠資料庫 token/generation CAS 排除重複提交。即使瀏覽器關閉，已啟用的伺服器 scheduler 仍可執行 `runBatch()`。
 
@@ -81,11 +81,13 @@ const worker = new NotificationDeliveryWorker(database, guardedProviders, { batc
 
 patch 以 `Miiduoa/nuni-prod@9de47b4b3492325e430562c37bcad552867162db/apps/api/src/notifications/notification-delivery-worker.ts` 為核對來源，只新增 deferral recognition 與參數化 defer reason，不修改 provider、授權或既有 quiet-hours 行為。
 
-最新 graduation 的 TronClass closure manifest 指向正式 tree prefix `2e7cc189`；舊 security source `b0a10ac`、舊 283 candidate 不能當成完整現況。套用前必須在授權的現況正式 checkout 執行 `git apply --check`、審查差異並重跑該 host 的真實 NotificationDeliveryWorker/PostgreSQL suite，更新完整 source manifest/checksum。此候選不自行重建舊 API、套正式 migration、增加 GRANT 或部署。
+graduation 的 TronClass closure manifest 先前記錄正式 tree prefix `2e7cc189`；這是歷史來源證據，尚未核對成 2026-12-05 的 serving image digest。已封存的 `nuni-prod` main `9de47b4…`、舊 security source `b0a10ac`、舊 283 candidate 不能當成完整現況。套用前必須在授權的現況正式 checkout 執行 `git apply --check`、審查差異並重跑該 host 的真實 NotificationDeliveryWorker/PostgreSQL suite，更新完整 source manifest/checksum。此候選不自行重建舊 API、套正式 migration、增加 GRANT 或部署。
 
 ## 權限與驗證
 
 schema 本身 REVOKE PUBLIC，沒有 GRANT。部署角色需依各 process 的實際 query 製作最小 grants；scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT 與 row-lock privileges、notifications INSERT 及現有 trigger 依賴。新 SQL 不會自行擴張這些權限。
+
+同次 production metadata 核對顯示，`nuni_web_files` 有 `platform_accounts` SELECT 與 `id` UPDATE，但未取得 `class_workspace_members`、`course_access_directory`、`course_access_requests`、`personal_import_ledgers`、`platform_tenant_personas` 的表層 SELECT，以及 `notifications` 的表層 INSERT。表層結果不排除既有欄位授權，尚須逐一核對實際 query 所需欄位；此結果也只描述已核對角色，未讀取正式連線密鑰或確認 serving Web 實際使用哪個角色。不能假定現有 `ASSIGNMENT_FILE_DATABASE_URL` fallback 已具備背景來源或通知權限；部署時須對實際選用的角色逐項核對。
 
 一般 orchestration/adapter 測試：
 
