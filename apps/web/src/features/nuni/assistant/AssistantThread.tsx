@@ -29,6 +29,7 @@ import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/Assista
 import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
+import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { canAnswerTronClassQuestion, tronClassExplicitNavigationQuestion } from '@/lib/tronClassAgentIntent';
 import { courseworkLocationQuestion, courseworkStudyFollowup, parseAssistantCourseworkTargets, type AssistantCourseworkTarget } from '@/lib/assistantCoursework';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
@@ -320,7 +321,8 @@ export function AssistantThread({
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
+    ((taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
+      (!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
         (!publicCompound && (!!publicCourseIntent || readRoute.local || readRoute.personal || courseworkFollowup)) || (consent && ready)));

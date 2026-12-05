@@ -12,6 +12,8 @@ import { parseAssistantTaskPlan, type AssistantTaskPlan } from '@campus/shared/s
 import { isAssistantTaskRetryQuestion, parseAssistantTaskRetry } from '@campus/shared/src/assistantTaskRetry';
 import { parseCampusMapCommand, type CampusMapCommand } from '@/lib/nuni/assistantV2/campusMapRequest';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowthroughContext';
+import { assistantFollowthroughAnswer, isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { useNuniSession } from './Session';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
@@ -333,6 +335,7 @@ function V2Conversation({
   foodPickupEnabled?: boolean;
   initialTaskProfile?: AssistantRoleProfileId;
 }) {
+  const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
   const conversation = useRef(crypto.randomUUID());
   const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
   const [consent, setConsent] = useState(false);
@@ -919,7 +922,8 @@ function V2Conversation({
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
-    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing) return;
+    const followthroughRead = taskProfile === 'student' && !tronClass && !studySelection && isAssistantFollowthroughQuestion(current);
+    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing && !followthroughRead) return;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -938,6 +942,17 @@ function V2Conversation({
     if (!selection && !tronClassSelection) setQuestion('');
     let planWithMain = false;
     try {
+      if (followthroughRead) {
+        const result = followthrough ? await followthrough.refresh() : {
+          items: [], checkedAt: null, error: '目前尚未啟用這個帳號與校園的持續追蹤，請從首頁核對先前安排。',
+        };
+        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        setTurns(previous => [...previous, { question: current, taskProfile, reply: {
+          answer: assistantFollowthroughAnswer(result), steps: [], cards: [], dataRead: true,
+        } }]);
+        setRecoverableQuestion(previous => previous === current ? '' : previous);
+        return;
+      }
       if (tronClass) {
         try {
           const sourceRevision = tronClassObservedGrant.current?.revision;

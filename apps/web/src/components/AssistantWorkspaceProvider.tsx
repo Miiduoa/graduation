@@ -20,6 +20,11 @@ import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkf
 import { useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useLocationHash } from '@/lib/useLocationHash';
+import { useAssistantFollowthrough } from '@/lib/useAssistantFollowthrough';
+import { assistantFollowthroughNeedsAttention } from '@/lib/assistantFollowthrough';
+import { AssistantFollowthrough } from '@/features/nuni/assistant/AssistantFollowthrough';
+import { AssistantFollowthroughContext } from './AssistantFollowthroughContext';
+import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
@@ -175,6 +180,14 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   // The epoch prevents Alice → Bob → Alice from reviving a callback belonging
   // to the first Alice session, even if all supplied identity strings repeat.
   const scopeKey = JSON.stringify([ownerKey, generation]);
+  // One verified reader serves the whole site, including the home page and
+  // later conversations. A hidden chat is not a stopped task lifecycle.
+  const followthrough = useAssistantFollowthrough(enabled && !failed && !paused && schoolId &&
+    nuni.session?.context && nuni.session.platformAccountId
+    ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
+    : null);
+  const attentionCount = followthrough.paused || !followthrough.checkedAt
+    ? 0 : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
   const [incoming, setIncoming] = useState<{
     scopeKey: string;
     entry: AssistantWorkspaceEntryRequest;
@@ -438,6 +451,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
 
   return (
     <AssistantWorkspaceContext.Provider value={value}>
+      <AssistantFollowthroughContext.Provider value={followthrough}>
       <AssistantWorkspacePageHostContext.Provider value={setPageHost}>
       {children}
       <div ref={attachCompanionHost} className={styles.wsPortal} />
@@ -525,6 +539,16 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
               </p>
             )}
             <div hidden={paused} inert={paused}>
+              {followthrough.scopeKey && <AssistantLinkNavigation.Provider value={() => minimize(false)}><AssistantFollowthrough
+                items={followthrough.items}
+                loading={followthrough.loading}
+                checkedAt={followthrough.checkedAt}
+                error={followthrough.error}
+                paused={followthrough.paused}
+                blocked={false}
+                onRefresh={() => { void followthrough.refresh(); }}
+                onPause={followthrough.setPaused}
+              /></AssistantLinkNavigation.Provider>}
               <Suspense
                 fallback={
                   <p className={styles.wsLoading} role="status">
@@ -549,7 +573,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           </div>
         </section>
       ), portalHost)}
-      {state.hasStarted && !state.open && !pagePresentation && (
+      {(state.hasStarted || attentionCount > 0) && !state.open && !pagePresentation && (
         <button
           type="button"
           className={styles.wsResume}
@@ -560,10 +584,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           onClick={() => openWorkspace()}
         >
           <CampusIcon name="social" size={20} />
-          <span>接續任務</span>
+          <span>{attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
         </button>
       )}
       </AssistantWorkspacePageHostContext.Provider>
+      </AssistantFollowthroughContext.Provider>
     </AssistantWorkspaceContext.Provider>
   );
 }

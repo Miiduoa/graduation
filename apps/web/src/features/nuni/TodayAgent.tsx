@@ -5,6 +5,7 @@ import { CourseAccessError } from '@campus/shared/src/courseAccess';
 import { createCourseAccess } from '@campus/shared/src/courseAccessClient';
 import { NuniError } from '@campus/shared/src/nuni';
 import { browserRequest } from './Session';
+import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowthroughContext';
 import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult } from '@campus/shared/src/assistantExecution';
 import { parseAssistantCourseworkFollowup, type AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
@@ -126,6 +127,9 @@ function planReply(raw: unknown, scope: Scope, conversationId: string): V2Reply 
 type ScopedProps = Omit<Props, 'context' | 'accountId'> & { scope: Scope };
 
 function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
+  const followthrough = useOptionalAssistantFollowthrough(scope);
+  const sharedFollowthrough = useRef(followthrough);
+  sharedFollowthrough.current = followthrough;
   const [state, renderState] = useState<State>(initialState);
   const stateRef = useRef(state);
   const lifetime = useRef<Lifetime | null>(null);
@@ -200,6 +204,12 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     let invalidEvidence = false;
     try { readTodayAgentFollowups(localScope); } catch { invalidEvidence = true; }
     const selected = only ?? entries;
+    // The site-wide observer owns the read sweep. Sharing it avoids two sets
+    // of three concurrent requests competing for the same account allowance.
+    const observer = sharedFollowthrough.current;
+    const observed = observer ? await observer.refresh() : null;
+    if (!active(run)) return;
+    if (observed?.error) invalidEvidence = true;
     const results = new Map(stateRef.current.followups.map(item => [item.mutationId, item]));
     const failed: string[] = [];
     let index = 0;
@@ -209,8 +219,10 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
         const entry = selected[index++];
         if (!entry) return;
         try {
-          const raw = await send(run, 'followup', { conversationId: entry.conversationId,
-            issuedContext: entry.issuedContext, token: entry.card.token, args: entry.card.args });
+          const raw = observed
+            ? observed.items.find(item => item.mutationId === entry.card.mutationId)
+            : await send(run, 'followup', { conversationId: entry.conversationId,
+              issuedContext: entry.issuedContext, token: entry.card.token, args: entry.card.args });
           if (!active(run)) return;
           const result = parseAssistantCourseworkFollowup(raw, { schoolId: scope.schoolId,
             mutationId: entry.card.mutationId, event: entry.card.args });
@@ -398,6 +410,16 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     // The parent keys this component by session, account and campus; late results belong to this lifetime only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!followthrough || followthrough.loading) return;
+    const run = lifetime.current;
+    if (!run || !active(run)) return;
+    // A new global verification replaces the homepage's older observation.
+    // refresh() reuses that verified result instead of issuing another sweep.
+    void refreshFollowups();
+    // Scope is fixed by the parent key; observation values alone trigger reconciliation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followthrough?.checkedAt, followthrough?.error, followthrough?.paused]);
 
   async function plan(task: HomeTask, recoveryMutationId?: string) {
     if (props.loading || !props.tasks.some((current) => todayAgentTaskKey(current) === todayAgentTaskKey(task))) return;
