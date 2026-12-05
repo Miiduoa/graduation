@@ -217,6 +217,13 @@
   white-space: nowrap;
 }
 
+.searchHint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
+}
+
 .filters {
   display: flex;
   gap: 4px;

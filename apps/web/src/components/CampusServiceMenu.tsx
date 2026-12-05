@@ -373,6 +373,7 @@ export function CampusServiceMenu() {
                 maxLength={100}
                 value={query}
                 placeholder="課表、借書、公車…"
+                aria-describedby="service-search-help"
                 aria-controls={`${id}-results`}
                 onCompositionStart={() => {
                   composing.current = true;
@@ -426,6 +427,9 @@ export function CampusServiceMenu() {
               查看結果
             </button>
           </form>
+          <p id="service-search-help" className={styles.searchHint}>
+            輸入服務名稱或想做的事，按 Enter 查看結果。
+          </p>
           <div className={styles.filters} role="group" aria-label="快速篩選服務">
             <button
               type="button"

@@ -473,6 +473,7 @@ function ServiceDirectory() {
                 autoComplete="off"
                 enterKeyHint="search"
                 placeholder="借書、教室、公車…"
+                aria-describedby="service-search-help"
                 aria-controls="service-search-results"
                 onChange={(event) =>
                   updateFilters(
@@ -528,6 +529,9 @@ function ServiceDirectory() {
               </button>
             </div>
           </div>
+          <p id="service-search-help" className={styles.searchHint}>
+            輸入服務名稱或想做的事，按 Enter 查看結果。
+          </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...SERVICE_CATEGORIES].map((item) => (
               <button

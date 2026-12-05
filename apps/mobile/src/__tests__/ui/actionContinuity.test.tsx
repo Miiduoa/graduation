@@ -1,10 +1,20 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { AIButton, AIChip, AIRow, AISection } from '../../ui/aiFirst';
 import { Button, Card } from '../../ui/components';
 import { ActionPressable } from '../../ui/interactive/ActionPressable';
 import { applyTheme, theme } from '../../ui/theme';
+
+function motionTransform(control: { parent?: unknown; props?: { style?: StyleProp<ViewStyle> } }) {
+  let node: { parent?: unknown; props?: { style?: StyleProp<ViewStyle> } } | undefined = control;
+  while (node) {
+    const transform = StyleSheet.flatten(node.props?.style)?.transform;
+    if (transform) return transform;
+    node = node.parent as typeof node;
+  }
+  return undefined;
+}
 
 let mockReducedMotion = false;
 jest.mock('../../hooks/useReducedMotion', () => ({
@@ -60,7 +70,7 @@ test('reducing motion during a press cancels movement without disabling the cont
   mockReducedMotion = true;
   view.rerender(<AIChip label="本週" active onPress={onPress} />);
   expect(stop).toHaveBeenCalled();
-  expect(control).toHaveStyle({ transform: [{ scale: 1 }] });
+  expect(motionTransform(control)).toEqual([{ scale: 1 }]);
   fireEvent(control, 'pressOut', {});
   fireEvent(control, 'pressIn', {});
   fireEvent.press(control);
@@ -80,7 +90,7 @@ test('a pending button settles an interrupted press and preserves its action lab
   fireEvent(control, 'pressIn', {});
   view.rerender(<Button text="儲存提醒" onPress={onPress} loading />);
   expect(stop).toHaveBeenCalled();
-  expect(control).toHaveStyle({ transform: [{ scale: 1 }] });
+  expect(motionTransform(control)).toEqual([{ scale: 1 }]);
   expect(control).toHaveAccessibilityState({ disabled: true, busy: true });
   expect(view.getByText('儲存提醒')).toBeVisible();
   fireEvent.press(control);
@@ -110,7 +120,8 @@ test('screen transforms and press callbacks survive the shared feedback layer', 
   fireEvent(control, 'pressOut', {});
   expect(onPressIn).toHaveBeenCalledTimes(1);
   expect(onPressOut).toHaveBeenCalledTimes(1);
-  expect(control).toHaveStyle({ transform: [{ translateX: 12 }, { scale: 1 }], minHeight: 48 });
+  expect(control).toHaveStyle({ minHeight: 48 });
+  expect(motionTransform(control)).toEqual([{ translateX: 12 }, { scale: 1 }]);
 });
 
 test.each(['light', 'dark'] as const)('service rows keep their label and status readable while pressed in %s mode', (mode) => {
