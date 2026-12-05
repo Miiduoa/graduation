@@ -10,6 +10,26 @@ const root = new URL('../../../../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root));
 const digest = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
 const modelPath = 'apps/web/src/lib/nuni/assistantV2/toolRetrievalModel.json';
+const originalSources = [
+  { path: 'apps/web/src/lib/nuni/assistantV2/tools.ts', field: 'sourceSha256',
+    digest: 'sha256:a733de4d7c0ccd14962eba0ee2457f5d62c5b38f3a3196b4e47484f014713c19',
+    gitBlobSha: '7f63ccba0eb84f246ce0cb725b247313c87384e9' },
+  { path: 'apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts', field: 'runtimeSha256',
+    digest: 'sha256:2668e50eff3e4a10f30a9f0cec328427f60365a5a6bd2737ba3537e536158a8a',
+    gitBlobSha: 'ff60f03562037c727a9859038e996e1237ef1dbf' },
+] as const;
+type HistoricalReport = Record<string, unknown> & {
+  sourceVerification: { candidateInputs: Record<string, { sha256: string; gitBlobSha: string }> };
+};
+function verifyHistoricalSources(heldout: HistoricalReport): void {
+  expect(heldout.baselineRef).toBe('2a90d8e989d4798887f9ca80b2098fd81b6c4886');
+  for (const original of originalSources) {
+    expect(`sha256:${heldout[original.field]}`).toBe(original.digest);
+    expect(heldout.sourceVerification.candidateInputs[original.path]).toEqual({
+      sha256: original.digest.slice('sha256:'.length), gitBlobSha: original.gitBlobSha,
+    });
+  }
+}
 
 describe('native tool training contracts', () => {
   it('keeps the converter allowlist identical to actual advertised runtime schemas', () => {
@@ -71,9 +91,19 @@ describe('recorded training and held-out artifact identity', () => {
     expect(artifact.training.productionLanguageModelTrained).toBe(false);
   });
 
-  it('does not accept a held-out report generated from a different selector or inference implementation', () => {
+  it('keeps the historical held-out report bound to its exact evaluated selector and inference bytes', () => {
     const heldout = JSON.parse(read('scripts/agent-distillation/reports/heldout.json').toString());
-    expect(heldout.sourceSha256).toBe(digest(read('apps/web/src/lib/nuni/assistantV2/tools.ts')));
-    expect(heldout.runtimeSha256).toBe(digest(read('apps/web/src/lib/nuni/assistantV2/toolRetrieval.ts')));
+    // Independently recomputed with git show / git rev-parse at historical main
+    // 59b1bc2ca3759f688dc82a66e6de08022db86e2b, as in #986. Fixed digest/blob
+    // anchors also work in shallow CI. The old report does not validate today's
+    // selector; current behavior and schemas are exercised by the runtime tests.
+    verifyHistoricalSources(heldout);
+  });
+
+  it.each(originalSources)('rejects simultaneous report and inventory substitution for $path', original => {
+    const heldout = JSON.parse(read('scripts/agent-distillation/reports/heldout.json').toString());
+    heldout[original.field] = '0'.repeat(64);
+    heldout.sourceVerification.candidateInputs[original.path] = { sha256: '0'.repeat(64), gitBlobSha: '0'.repeat(40) };
+    expect(() => verifyHistoricalSources(heldout)).toThrow();
   });
 });

@@ -86,12 +86,38 @@ beforeEach(() => {
 });
 
 test('preserves the Firestore envelope and nested school for the destination check', async () => {
-  jest.mocked(getDocs).mockResolvedValueOnce({ docs: [{
-    id: 'scope', data: () => ({ title: '校園通知', schoolId: 'nthu', data: { schoolId: 'pu' } }),
-  }] } as never);
+  jest.mocked(getDocs).mockResolvedValueOnce({
+    docs: [
+      {
+        id: 'scope',
+        data: () => ({ title: '校園通知', schoolId: 'nthu', data: { schoolId: 'pu' } }),
+      },
+    ],
+  } as never);
   const view = render(tree());
   await view.findByText('校園通知');
   expect(latest.notifications[0]).toMatchObject({ schoolId: 'nthu', data: { schoolId: 'pu' } });
+});
+
+test('legacy or malformed notification fields remain safe to render and search', async () => {
+  jest.mocked(getDocs).mockResolvedValueOnce({
+    docs: [
+      {
+        id: 'malformed',
+        data: () => ({ title: {}, body: 42, type: ['message'], read: 'false' }),
+      },
+      { id: 'new-type', data: () => ({ type: 'quiz', title: '期中考' }) },
+    ],
+  } as never);
+  render(tree());
+  await waitFor(() => expect(latest.notifications).toHaveLength(2));
+  expect(latest.notifications[0]).toMatchObject({
+    title: '',
+    body: '',
+    type: 'system',
+    read: false,
+  });
+  expect(latest.notifications[1]).toMatchObject({ title: '期中考', body: '', type: 'quiz' });
 });
 
 test('every B render hides A rows and unread count while B loads, fails, then retries', async () => {
@@ -263,7 +289,10 @@ test('paginates beyond the first 50 rows with stable cursors and dedupe', async 
 });
 
 test('mark-all only covers the loaded page and exposes loaded unread scope', async () => {
-  jest.mocked(getDocs).mockReset().mockResolvedValue(snapshot(['a', 'b']) as never);
+  jest
+    .mocked(getDocs)
+    .mockReset()
+    .mockResolvedValue(snapshot(['a', 'b']) as never);
   render(tree());
   await waitFor(() => expect(latest.notifications.map((row) => row.id)).toEqual(['a', 'b']));
   expect(latest.unreadScope).toBe('loaded');
@@ -298,4 +327,67 @@ test('loadMore failure surfaces retryable error without wiping loaded rows', asy
   expect(latest.error).toBe('page-2 offline');
   expect(latest.notifications).toHaveLength(50);
   expect(latest.loadingMore).toBe(false);
+});
+
+test.each(['success', 'failure'] as const)(
+  'a stale page %s cannot change or unlock the refreshed notification list',
+  async (outcome) => {
+    const oldPage = deferred<ReturnType<typeof snapshot>>();
+    const newPage = deferred<ReturnType<typeof snapshot>>();
+    const initial = Array.from({ length: 50 }, (_, i) => `initial-${i}`);
+    const refreshed = Array.from({ length: 50 }, (_, i) => `refreshed-${i}`);
+    jest
+      .mocked(getDocs)
+      .mockResolvedValueOnce(snapshot(initial) as never)
+      .mockReturnValueOnce(oldPage.promise as never)
+      .mockResolvedValueOnce(snapshot(refreshed) as never)
+      .mockReturnValueOnce(newPage.promise as never);
+    render(tree());
+    await waitFor(() => expect(latest.notifications[0]?.id).toBe('initial-0'));
+
+    let firstRequest!: Promise<void>;
+    act(() => {
+      firstRequest = latest.loadMore();
+    });
+    await act(async () => latest.reload());
+    await waitFor(() => expect(latest.notifications[0]?.id).toBe('refreshed-0'));
+    let secondRequest!: Promise<void>;
+    act(() => {
+      secondRequest = latest.loadMore();
+    });
+    await act(async () => {
+      if (outcome === 'success') oldPage.resolve(snapshot('obsolete'));
+      else oldPage.reject(new Error('obsolete page offline'));
+      await firstRequest;
+    });
+    expect(latest.notifications.map((row) => row.id)).toEqual(refreshed);
+    expect(latest.error).toBeNull();
+    expect(latest.loadingMore).toBe(true);
+    await act(async () => latest.loadMore());
+    expect(getDocs).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      newPage.resolve(snapshot('next'));
+      await secondRequest;
+    });
+    expect(latest.notifications.map((row) => row.id)).toEqual([...refreshed, 'next']);
+    expect(latest.hasMore).toBe(false);
+  },
+);
+
+test('a failed refresh preserves the pagination cursor for the rows still on screen', async () => {
+  const first = snapshot(Array.from({ length: 50 }, (_, i) => `notice-${i}`));
+  jest
+    .mocked(getDocs)
+    .mockResolvedValueOnce(first as never)
+    .mockRejectedValueOnce(new Error('refresh offline'))
+    .mockResolvedValueOnce(snapshot('next') as never);
+  render(tree());
+  await waitFor(() => expect(latest.hasMore).toBe(true));
+  await act(async () => latest.reload());
+  expect(latest.error).toBe('refresh offline');
+  await act(async () => latest.loadMore());
+  expect(jest.requireMock('firebase/firestore').startAfter).toHaveBeenCalledWith(first.docs[49]);
+  expect(latest.notifications).toHaveLength(51);
+  expect(latest.notifications[50]?.id).toBe('next');
+  expect(latest.error).toBeNull();
 });
