@@ -22,6 +22,43 @@ const ask = (question: string, f = fixtureAdapter(), model: Model = redirectOnly
     writes: true, signal: new AbortController().signal, log: () => {} });
 
 describe('information requests return verified data instead of a page shortcut', () => {
+  it('sends store names in order lists and item names only in the requested order detail', async () => {
+    const fixture = fixtureAdapter();
+    const orders = ['order-a', 'order-b'].map(id => ({
+      id, state: 'ready', title: '青禾小館', locationId: 'dining-a',
+    }));
+    vi.spyOn(fixture.adapter, 'orders').mockResolvedValue({ orders });
+    const readDetail = vi.spyOn(fixture.adapter, 'order').mockResolvedValue({
+      id: 'order-b', location: '青禾小館', lines: [{ name: '番茄蛋麵', quantity: 2 }],
+    });
+    const requests: string[] = [];
+    const model: Model = async input => {
+      requests.push(String(input.messages.at(-1)?.content));
+      if (requests.length === 1) return {
+        message: { role: 'assistant', tool_calls: [
+          { id: 'list', type: 'function', function: { name: 'list_food_orders', arguments: '{}' } },
+          { id: 'detail', type: 'function', function: { name: 'get_food_order',
+            arguments: JSON.stringify({ tenantId: 'fixture-realm', orderId: 'order-b' }) } },
+        ] }, usage,
+      };
+      return { message: { role: 'assistant', content: '番茄蛋麵兩份。' }, usage };
+    };
+
+    await ask('幫我查青禾小館的訂單 order-b 有哪些餐點和份數。', fixture, model);
+    expect(readDetail.mock.calls).toEqual([['fixture-realm', 'order-b']]);
+    const packed = requests[1]?.match(/<results trust="untrusted">(.*?)<\/results>/s)?.[1];
+    expect(packed).toBeTruthy();
+    expect(JSON.parse(packed!)).toEqual([
+      { tool: 'list_food_orders', result: { orders: [
+        { id: 'order-a', state: 'ready', locationId: 'dining-a', locationName: '青禾小館' },
+        { id: 'order-b', state: 'ready', locationId: 'dining-a', locationName: '青禾小館' },
+      ] } },
+      { tool: 'get_food_order', result: { id: 'order-b', location: '青禾小館',
+        lines: [{ name: '番茄蛋麵', quantity: 2 }] } },
+    ]);
+    expect(orders.every(order => order.title === '青禾小館' && !('locationName' in order))).toBe(true);
+  });
+
   it('reads today\'s actual class times and classrooms even when the model only suggests opening a page', async () => {
     const f = fixtureAdapter();
     const ledger = vi.spyOn(f.adapter, 'ledger');

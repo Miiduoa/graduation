@@ -148,7 +148,7 @@ export function compactContext(raw: Obj): string {
 function isTransitSummary(value: unknown): value is Obj {
   return !!value && typeof value === 'object' && !Array.isArray(value) && ('stops' in value || 'arrivals' in value);
 }
-export function toolSummary(raw: unknown, max?: number): string {
+export function toolSummary(raw: unknown, max?: number, tool?: string): string {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const workspace = roleWorkspaceModelSummary(raw as Obj);
     if (workspace) return JSON.stringify(workspace);
@@ -163,9 +163,17 @@ export function toolSummary(raw: unknown, max?: number): string {
   }
   raw = maskMessages(raw);
   const academic = !!raw && typeof raw === 'object' && (raw as Obj).source === 'personal-import';
-  const value: unknown = JSON.parse(JSON.stringify(raw, (key, v) =>
-    !academic && ['submitted', 'overdue', 'source', 'completePageHref', 'start', 'end', 'coverage', 'unqueried', 'undated', 'updatedAt'].includes(key) && typeof v !== 'boolean' ? undefined : v,
-  ));
+  const value: unknown = JSON.parse(JSON.stringify(raw, (key, v) => {
+    if (tool === 'list_food_orders' && key === 'orders' && Array.isArray(v)) {
+      // The order list projects the store's name into title. Items come from order detail.
+      return v.map((order: Obj) => {
+        if (typeof order?.title !== 'string') return order;
+        const { title, ...rest } = order;
+        return { ...rest, locationName: title };
+      });
+    }
+    return !academic && ['submitted', 'overdue', 'source', 'completePageHref', 'start', 'end', 'coverage', 'unqueried', 'undated', 'updatedAt'].includes(key) && typeof v !== 'boolean' ? undefined : v;
+  }));
   const transit = isTransitSummary(value);
   const limit = transit
     ? TRANSIT_COMPACT_MAX_BYTES
@@ -204,7 +212,7 @@ function packedResults(
     [...evidence, ...failed].map((e) => ({
       tool: e.tool,
       result: JSON.parse(
-        toolSummary(e.result, tight && e.tool !== 'get_transit' ? 400 : undefined),
+        toolSummary(e.result, tight && e.tool !== 'get_transit' ? 400 : undefined, e.tool),
       ),
     })),
   );
@@ -896,7 +904,7 @@ export async function run(input: RunInput) {
             typeof response === 'object' &&
             !('error' in response)
               ? compactContext(response as Obj)
-              : toolSummary(response),
+              : toolSummary(response, undefined, call.function.name),
         });
       }
       for (const done of ['get_food_locations', 'list_food_orders', 'get_food_order']) {
