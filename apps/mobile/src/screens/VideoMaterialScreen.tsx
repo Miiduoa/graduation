@@ -1,7 +1,7 @@
 /**
  * Video Material Screen — 本地播放教材影片
  *
- * 取代 webview 看影片的體驗。記錄播放進度 → 寫回 TronClass。
+ * 取代 webview 看影片的體驗。達到觀看門檻時送出 companion signal。
  * 用 expo-av Video（已隨 Expo SDK 包含）；若不可用 fallback webview。
  */
 import React, { useEffect, useState, useCallback } from 'react';
@@ -82,7 +82,7 @@ function VideoMaterialSession(props: RouteProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [completedReported, setCompletedReported] = useState(false);
 
-  // 觀看進度 ≥ 90% 視為完成
+  // 觀看進度 ≥ 90% 視為達到門檻；companion signal 不提供持久化確認。
   useEffect(() => {
     if (completedReported || playbackFailed) return;
     if (playbackProgressPercent(position, nativeDuration) >= 90) {
@@ -285,7 +285,7 @@ function VideoMaterialSession(props: RouteProps) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Ionicons name="checkmark-circle" size={14} color={theme.colors.success} />
               <Text style={{ color: theme.colors.success, fontSize: 12, fontWeight: '600' }}>
-                已記錄完成
+                已達觀看門檻
               </Text>
             </View>
           ) : null}
