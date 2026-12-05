@@ -514,7 +514,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     latestConnection.current = null;
     setConnection(null);
   }
-  async function load() {
+  async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
     ++courseRequest.current;
@@ -550,7 +550,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     } catch (failure) {
       if (current()) {
         if (tronClassConnectionLost(failure)) lost(failure);
-        else setError(nativeTronClassError(failure));
+        else setError(afterConflict
+          ? `${nativeTronClassError(failure)} 請重新讀取連接狀態，不需再次輸入密碼。`
+          : nativeTronClassError(failure));
       }
     } finally {
       lock.current = false;
@@ -640,7 +642,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         lock.current = false;
         if (current()) {
           setBusy('');
-          if (refreshConflict) void load();
+          if (refreshConflict) void load(true);
         }
       }
     }
@@ -706,7 +708,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       lock.current = false;
       if (current()) {
         setBusy('');
-        if (refreshConflict) void load();
+        if (refreshConflict) void load(true);
       }
     }
   }

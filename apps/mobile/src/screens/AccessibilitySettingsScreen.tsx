@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Linking, Platform, Text, View } from 'react-native';
 import { AIDetailScreen, AICard, AISection, AIRow, AIButton } from '../ui/aiFirst';
 import { useTheme } from '../state/theme';
+import { useSystemReduceMotionStatus } from '../hooks/useReducedMotion';
 
 type Props = { navigation?: { goBack?: () => void; navigate?: (screen: string) => void } };
 type SystemStatus = 'loading' | 'enabled' | 'disabled' | 'unavailable';
@@ -12,27 +13,33 @@ const statusLabels: Record<SystemStatus, string> = {
   unavailable: '目前無法讀取',
 };
 
+function statusLabel(status: SystemStatus): string {
+  switch (status) {
+    case 'loading':
+    case 'enabled':
+    case 'disabled':
+    case 'unavailable':
+      return statusLabels[status];
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
+}
+
 export function AccessibilitySettingsScreen({ navigation }: Props) {
   const theme = useTheme();
   const [reader, setReader] = useState<SystemStatus>('loading');
-  const [motion, setMotion] = useState<SystemStatus>('loading');
+  const motion = useSystemReduceMotionStatus();
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     let readerChanged = false;
-    let motionChanged = false;
     const readerSubscription = AccessibilityInfo.addEventListener(
       'screenReaderChanged',
       (enabled) => {
         readerChanged = true;
         if (active) setReader(enabled ? 'enabled' : 'disabled');
-      },
-    );
-    const motionSubscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        motionChanged = true;
-        if (active) setMotion(enabled ? 'enabled' : 'disabled');
       },
     );
     void AccessibilityInfo.isScreenReaderEnabled().then(
@@ -43,18 +50,9 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
         if (active && !readerChanged) setReader('unavailable');
       },
     );
-    void AccessibilityInfo.isReduceMotionEnabled().then(
-      (enabled) => {
-        if (active && !motionChanged) setMotion(enabled ? 'enabled' : 'disabled');
-      },
-      () => {
-        if (active && !motionChanged) setMotion('unavailable');
-      },
-    );
     return () => {
       active = false;
       readerSubscription.remove();
-      motionSubscription.remove();
     };
   }, []);
   const openSettings = async () => {
@@ -81,10 +79,10 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
                 ? 'TalkBack 螢幕閱讀器'
                 : '螢幕閱讀器'
           }
-          subtitle={statusLabels[reader]}
+          subtitle={statusLabel(reader)}
           static
         />
-        <AIRow title="減少動態效果" subtitle={statusLabels[motion]} static />
+        <AIRow title="減少動態效果" subtitle={statusLabel(motion)} static />
       </AISection>
       <AISection title="在 App 內調整">
         <AIRow
