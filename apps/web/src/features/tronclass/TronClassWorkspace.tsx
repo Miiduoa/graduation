@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import { isTronClassActorRevoked, keepsTronClassConnectEntry } from '@campus/shared/src/tronClassIntegration';
 import {
-  compareTronClassHomework,
+  compareTronClassCoursework,
   tronClassCourseLabel,
   tronClassCourseMeta,
+  tronClassCourseRoleLabel,
   tronClassCourseStatusLabel,
-  tronClassHomeworkState,
-  type TronClassHomeworkState,
+  tronClassCourseworkState,
+  type TronClassCourseworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useAuth } from '@/components/AuthGuard';
@@ -49,14 +51,19 @@ import styles from './tronclass.module.css';
 
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
 const MAX_LOCAL_DRAFTS = 5;
-type HomeworkFilter = 'all' | TronClassHomeworkState;
+type HomeworkFilter = 'all' | TronClassCourseworkState;
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
   { value: 'pending', label: '待繳交' },
   { value: 'overdue', label: '已過截止' },
   { value: 'unknown', label: '狀態待確認' },
   { value: 'submitted', label: '已繳交' },
+  { value: 'teaching', label: '授課作業' },
 ];
+const homeworkLabels: Record<TronClassCourseworkState, string> = {
+  pending: '待繳交', overdue: '已過截止・未繳交', unknown: '狀態待確認',
+  submitted: 'TronClass 已繳交', teaching: '授課作業',
+};
 
 function verifiedStudentKey(connection: TronClassConnection | null): string | null {
   return connection?.connected && typeof connection.studentKey === 'string' &&
@@ -767,8 +774,9 @@ function ConnectedWorkspace({
         // coursework read. Partial coverage cannot establish removal either.
         if (retained.some((item) => Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt))) return;
         if (!value.partial && value.errors.length === 0) {
-          const availableCourses = new Set(value.courses.map((item) => item.id));
-          if (retained.some((item) => item.courses.some((entry) => !availableCourses.has(entry.id)))) {
+          const availableCourses = new Map(value.courses.map((item) => [item.id, item.courseRole ?? 'unknown']));
+          if (retained.some((item) => item.courses.some((entry) =>
+            !availableCourses.has(entry.id) || availableCourses.get(entry.id) !== (entry.courseRole ?? 'unknown')))) {
             ++generation.current;
             syncController.current?.abort();
             invalidateTronClassSnapshot(snapshotScope);
@@ -850,11 +858,21 @@ function ConnectedWorkspace({
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase());
   const matchingHomework = snapshot?.homework.filter(includes) ?? [];
-  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0 };
-  for (const item of matchingHomework) homeworkCounts[tronClassHomeworkState(item, now)]++;
+  // Use the same read as the assignments, not a potentially older course directory.
+  const courseworkRoles = new Map(snapshot?.courses.map(item => [item.id, item.courseRole]));
+  const selectedCourseworkRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
+  // Retire the student editor in this render when the source context changes.
+  if (selected && selectedCourseworkRole === 'teacher') {
+    setSelected(null);
+    setSelectedDraft(undefined);
+  }
+  const homeworkState = (item: TronClassHomeworkItem) =>
+    tronClassCourseworkState(item, now, courseworkRoles.get(item.courseId));
+  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0, teaching: 0 };
+  for (const item of matchingHomework) homeworkCounts[homeworkState(item)]++;
   const homework = matchingHomework
-    .filter((item) => homeworkFilter === 'all' || tronClassHomeworkState(item, now) === homeworkFilter)
-    .sort((left, right) => compareTronClassHomework(left, right, now));
+    .filter((item) => homeworkFilter === 'all' || homeworkState(item) === homeworkFilter)
+    .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
   const announcements = snapshot?.announcements.filter(includes) ?? [];
   const materials = snapshot?.materials.filter(includes) ?? [];
   const count =
@@ -888,7 +906,7 @@ function ConnectedWorkspace({
   }
 
   function openHomework(item: TronClassHomeworkItem) {
-    if (submissionBusy) return;
+    if (submissionBusy || courseworkRoles.get(item.courseId) === 'teacher') return;
     const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
     if (!draft && recoveryDrafts.length >= MAX_LOCAL_DRAFTS) {
       setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
@@ -909,6 +927,7 @@ function ConnectedWorkspace({
               {course !== 'all' ? selectedCourse?.name ?? '課程內容' : snapshot || loading ? '跨課程作業' : '我的課程'}
             </h2>
             {selectedCourse && <p className={styles.courseMeta}>{tronClassCourseMeta(selectedCourse)}</p>}
+            {selectedCourse && <p className={styles.courseMeta}>{tronClassCourseRoleLabel(selectedCourse.courseRole)}</p>}
             <p className={styles.muted}>
               {courseIndex || snapshot
                 ? `${courses.length} 門課程 · 清單更新於 ${tronClassTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}`
@@ -960,6 +979,9 @@ function ConnectedWorkspace({
         {showingDirectory && courses.length > 0 && <p className={styles.muted}>
           先選課程，再查看作業、公告與教材。跨課程作業會另外整理。
         </p>}
+        {showingDirectory && courses.length > 0 && <p className={styles.muted}>
+          課程身分依玩課雲回傳資料顯示；同一帳號可以同時修課與授課。
+        </p>}
         {snapshot?.partial && (
           <div className={styles.notice} role="status">
             <p>部分資料尚未更新，已取得的內容仍可查看。</p>
@@ -984,7 +1006,7 @@ function ConnectedWorkspace({
                   : draftCourse ? `請選擇「${draftCourse.name}」並讀取原作業，才能恢復草稿。`
                   : '請重新讀取課程清單，取得原課程與作業後即可恢復草稿。'}</p>
               <div className={styles.actions}>
-                <button className="btn" disabled={loading || !recoveryHomework}
+                <button className="btn" disabled={loading || !recoveryHomework || courseworkRoles.get(draft.courseId) === 'teacher'}
                   onClick={() => { if (recoveryHomework) openHomework(recoveryHomework); }}>
                   {recoveryDrafts.length === 1 ? '繼續編輯保留的草稿' : `繼續編輯 ${recoveryHomework?.title ?? '待確認的作業'}`}
                 </button>
@@ -1068,6 +1090,7 @@ function ConnectedWorkspace({
                       {tronClassCourseStatusLabel(item.status) && <span className={styles.state}>{tronClassCourseStatusLabel(item.status)}</span>}
                     </span>
                     <span className={styles.courseMeta}>{tronClassCourseMeta(item) || `課程 ${item.id}`}</span>
+                    <span className={styles.courseMeta}>{tronClassCourseRoleLabel(item.courseRole)}</span>
                     <span className={styles.courseCardAction}>查看作業、公告與教材 <span aria-hidden="true">→</span></span>
                   </button>
                 </li>)}
@@ -1100,7 +1123,7 @@ function ConnectedWorkspace({
                   </button>
                 ))}
               </div>
-              <p className={styles.sortHint}>待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。</p>
+              <p className={styles.sortHint}>修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。</p>
             </>}
             {course === 'all' && tab !== 'homework' ? (
               <p className={styles.empty}>
@@ -1134,21 +1157,19 @@ function ConnectedWorkspace({
                       </p>
                     </div>
                     <div className={styles.rowActions}>
-                      <span className={item.submitted === true ? styles.submitted : styles.state}>
-                        {item.submitted === true
-                          ? 'TronClass 已繳交'
-                          : item.submitted === false
-                            ? tronClassHomeworkState(item, now) === 'overdue' ? '已過截止・未繳交' : '待繳交'
-                            : '狀態待確認'}
+                      <span className={homeworkState(item) === 'submitted' ? styles.submitted : styles.state}>
+                        {homeworkLabels[homeworkState(item)]}
                       </span>
-                      <button
+                      {homeworkState(item) === 'teaching' ? (
+                        <SourceLink href={tronClassActivityHref(item.courseId, item.id)}>前往校方查看授課作業</SourceLink>
+                      ) : <button
                         id={`tronclass-homework-${item.courseId}-${item.id}`}
                         className="btn"
                         disabled={submissionBusy || loading}
                         onClick={() => openHomework(item)}
                       >
-                        {item.submitted ? '查看作業' : '準備作業'}
-                      </button>
+                        {courseworkRoles.get(item.courseId) !== 'student' || item.submitted ? '查看作業' : '準備作業'}
+                      </button>}
                     </div>
                   </li>
                 ))}
@@ -1219,7 +1240,7 @@ function ConnectedWorkspace({
           </>
         )}
       </section>
-      {selected && (
+      {selected && selectedCourseworkRole !== 'teacher' && (
         <TronClassAssignment
           key={`${revision}:${selected.courseId}:${selected.id}`}
           client={client}

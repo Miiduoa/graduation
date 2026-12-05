@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
+import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import { boundedBytes, boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassBindingService } from './tronClassBinding';
@@ -112,6 +113,17 @@ function queryId(value: string | null): number {
   return value && /^[1-9]\d*$/.test(value) ? id(Number(value)) : id(null);
 }
 
+function courseContextResponse<T extends { courses: TronClassCourseSummary[] }>(value: T, version: unknown): T {
+  if (version === 1 || !Array.isArray(value?.courses)) return value;
+  // Released native clients reject extra course-index fields. Opt in to the
+  // additive context contract; an unknown version keeps the legacy shape.
+  return { ...value, courses: value.courses.map(row => {
+    const course = { ...row };
+    delete course.courseRole;
+    return course;
+  }) };
+}
+
 export async function handleTronClassIntegration(
   request: NextRequest,
   dependencies: TronClassRouteDependencies = {},
@@ -181,17 +193,17 @@ export async function handleTronClassIntegration(
           result = await bindings.disconnect(actor.ownerKey, expectedRevision(input.expectedRevision));
           break;
         case 'sync':
-          only(input, ['action', 'courseId', 'revision']);
+          only(input, ['action', 'courseId', 'revision', 'courseContextVersion']);
           if (!dependencies.rateLimit) syncLimiter.check(actor.ownerKey);
-          result = await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
+          result = courseContextResponse(await (dependencies.read ?? createTronClassIntegrationReader({ bindings }))(actor.ownerKey,
             { ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
-              ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }) }, request.signal);
+              ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }) }, request.signal), input.courseContextVersion);
           break;
         case 'courses':
-          only(input, ['action', 'revision']);
+          only(input, ['action', 'revision', 'courseContextVersion']);
           if (!dependencies.rateLimit) courseIndexLimiter.check(actor.ownerKey);
-          result = await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
-            input.revision === undefined ? undefined : revision(input.revision));
+          result = courseContextResponse(await (dependencies.courses ?? createTronClassCourseIndexReader({ bindings }))(actor.ownerKey, request.signal,
+            input.revision === undefined ? undefined : revision(input.revision)), input.courseContextVersion);
           break;
         case 'prepare':
           only(input, ['action', 'courseId', 'homeworkId', 'revision']);

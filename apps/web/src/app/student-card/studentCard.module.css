@@ -246,6 +246,24 @@
   min-height: 44px;
   font-size: 14px;
 }
+.recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+.recovery .note {
+  margin: 0;
+}
+.recovery .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.sheet .recovery {
+  align-items: center;
+}
 .presentation {
   width: min(100vw - 32px, 480px);
   max-width: 480px;

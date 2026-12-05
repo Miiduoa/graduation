@@ -54,6 +54,7 @@ export const snapshot: TronClassSnapshot = {
       teachers: ['王老師'],
       semester: '115-1',
       status: 'active',
+      courseRole: 'student',
       href: 'https://tronclass.pu.edu.tw/course/10',
     },
   ],

@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { isTronClassCourseRole, parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+
+describe('TronClass course context', () => {
+  it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
+    expect(parseTronClassCourseRole({ role })).toBe(role);
+    expect(parseTronClassCourseRole({ enroll_role: role })).toBe(role);
+    expect(parseTronClassCourseRole({ role, enroll_role: role })).toBe(role);
+  });
+
+  it.each([
+    {}, { teachers: [{ name: '王老師' }] }, { user: { role: 'teacher' } },
+    { role: 'student', enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'student' },
+    { role: 'teacher', enroll_role: null }, { role: null, enroll_role: 'student' },
+    { role: undefined, enroll_role: 'teacher' }, { role: 'admin' }, { role: 'ta' },
+    { role: 'assistant' }, { role: 'student_assistant' }, { role: 'instructor' },
+    { role: 'Teacher' }, { role: ' student ' }, { role: ['teacher'] },
+    { role: { value: 'teacher' } }, null, [], 'teacher',
+  ])('keeps absent, ambiguous or undocumented source roles unknown: %j', row => {
+    expect(parseTronClassCourseRole(row)).toBe('unknown');
+  });
+
+  it('does not accept inherited profile authority', () => {
+    expect(parseTronClassCourseRole(Object.create({ role: 'teacher' }))).toBe('unknown');
+    expect(parseTronClassCourseRole(Object.assign(Object.create(null), { role: 'student' }))).toBe('student');
+  });
+
+  const course = { id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
+    status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content' };
+  const index = { kind: 'course-index', revision: 'a'.repeat(32), fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [course], errors: [], partial: false };
+
+  it.each(['student', 'teacher', 'unknown'] as const)('decodes the canonical %s context for Web and native', courseRole => {
+    const value = { ...index, courses: [{ ...course, courseRole }] };
+    expect(isTronClassCourseRole(courseRole)).toBe(true);
+    expect(decodeTronClassCourseIndex(value)).toEqual(value);
+  });
+
+  it('preserves older responses without inferring student enrollment', () => {
+    const decoded = decodeTronClassCourseIndex(index);
+    expect(decoded).toEqual(index);
+    expect(decoded?.courses[0]).not.toHaveProperty('courseRole');
+  });
+
+  it.each(['admin', 'ta', 'Teacher', '', null, undefined, 1, true, ['teacher']])(
+    'rejects a malformed canonical context: %j', courseRole => {
+      expect(isTronClassCourseRole(courseRole)).toBe(false);
+      expect(decodeTronClassCourseIndex({ ...index, courses: [{ ...course, courseRole }] })).toBeNull();
+    },
+  );
+});

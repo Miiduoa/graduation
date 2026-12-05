@@ -26,7 +26,7 @@ const PRIVATE_TEXT = '同一個登入情境暫時保留的私人作業文字';
 const PRIVATE_FILE = '私人作業草稿.txt';
 const STAMP = '2027-02-16T01:00:00.000Z';
 const COURSE = { id: 12, name: '合成課程', code: 'IM101', teachers: [], semester: '115-1',
-  status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' };
+  status: 'ongoing', courseRole: 'student', href: 'https://tronclass.pu.edu.tw/course/12/content' };
 const HOMEWORK = { id: 51, courseId: 12, courseName: COURSE.name, title: '合成作業',
   deadline: null, deadlineLabel: '無截止資訊', submitted: false, description: '合成作業說明',
   href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };

@@ -29,9 +29,9 @@ CONNECTION = dict(schoolId='pu', connected=True, revision=REVISION, account='vis
                   userName='合成驗收同學', expiresAt='2026-11-18T18:30:00.000Z', studentKey='d' * 64)
 EMPTY = dict(schoolId='pu', connected=False, revision=None, account=None, userName=None, expiresAt=None)
 COURSES = [dict(id=12, name='資訊管理專題：校園資料整合與服務設計', code='IM101', teachers=['合成教師'], semester='115-1',
-                status='ongoing', href='https://tronclass.pu.edu.tw/course/12/content'),
+                status='ongoing', courseRole='student', href='https://tronclass.pu.edu.tw/course/12/content'),
            dict(id=13, name='資料庫系統', code='DB101', teachers=['合成教師'], semester='115-1',
-                status='ongoing', href='https://tronclass.pu.edu.tw/course/13/content')]
+                status='ongoing', courseRole='student', href='https://tronclass.pu.edu.tw/course/13/content')]
 HOMEWORK = [dict(id=51, courseId=12, courseName=COURSES[0]['name'], title='期末專題報告與設計反思',
                  deadline='2026-12-15T15:59:00.000Z', deadlineLabel='12/15 截止', submitted=False,
                  description='請提交專題報告，說明資料來源、使用流程與實作反思。這是合成介面驗收資料。',
@@ -125,6 +125,10 @@ class Fixture:
                 return
             body = req.post_data_json
             action = body.get('action')
+            course_index = self.courses if body.get('courseContextVersion') == 1 else [
+                {key: value for key, value in course.items() if key != 'courseRole'}
+                for course in self.courses
+            ]
             tab = self.tabs.get(req.frame.page, {}).get('name')
             recorded = {k: body[k] for k in ('action', 'courseId', 'homeworkId', 'operationId') if k in body}
             if tab:
@@ -145,7 +149,7 @@ class Fixture:
                 result = EMPTY
             elif action == 'courses':
                 result = dict(kind='course-index', revision=self.connection['revision'], fetchedAt=STAMP,
-                    courses=self.courses, errors=[], partial=False)
+                    courses=course_index, errors=[], partial=False)
             elif action == 'sync':
                 course = body.get('courseId')
                 if self.mode == 'blocked' and course is None and self.first_overview:
@@ -153,7 +157,7 @@ class Fixture:
                     await route.fulfill(status=504, json=dict(error='TRONCLASS_SOURCE_TIMEOUT',
                         message='全部課程同步逾時，請選一門課程重試。'))
                     return
-                result = dict(revision=self.connection['revision'], fetchedAt=STAMP, courses=self.courses,
+                result = dict(revision=self.connection['revision'], fetchedAt=STAMP, courses=course_index,
                     homework=[row for row in self.homework if course is None or row['courseId'] == course],
                     announcements=[] if course != 12 else [dict(id=61, courseId=12, courseName=self.courses[0]['name'],
                         title='專題進度說明', content='請在下次課堂分享實作進度。合成公告。', publishedAt=STAMP,
@@ -322,13 +326,15 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page.get_by_role('button', name='已過截止，1 份', exact=True)).to_be_visible()
     await expect(page.get_by_role('button', name='狀態待確認，1 份', exact=True)).to_be_visible()
     await expect(page.get_by_role('button', name='已繳交，1 份', exact=True)).to_be_visible()
+    await expect(page.get_by_text('修課學生', exact=True)).to_be_visible()
+    await expect(page.get_by_role('button', name='授課作業，0 份', exact=True)).to_be_visible()
     await capture(page, prefix+'-course', report, theme)
 
     await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
     await expect(work.get_by_role('listitem')).to_have_count(1)
     await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
     await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_be_visible()
-    await expect(page.get_by_text('待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。', exact=True)).to_be_visible()
+    await expect(page.get_by_text('修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。', exact=True)).to_be_visible()
     await capture(page, prefix+'-past-deadline', report, theme)
     await page.locator('#tronclass-search').fill('不屬於下一門課的搜尋詞')
     await page.locator('#tronclass-course').select_option('13')

@@ -1139,7 +1139,7 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
         await expect_saved_school(saved_school)
 
         if student_card:
-            await check_student_card_login_scope(page, preference, saved_school)
+            await check_student_card_school_scope(page, preference, saved_school)
             return
 
         target = '/school-info?school=PU&schoolId=pu&campus=pu&token=discard-me#contact'
@@ -1185,35 +1185,30 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
         }''', {'key': key, 'previous': previous})
 
 
-async def check_student_card_login_scope(page, preference, saved_school):
-    """A school-only card keeps its PU task and school method through guest login."""
+async def check_student_card_school_scope(page, preference, saved_school):
+    """A paused student adapter keeps the PU card task and offers its official service."""
     target = '/student-card?campus=pu'
-    expected = {
-        'returnUrl': [target], 'campus': ['pu'], 'reconnect': ['school'],
-    }
     await goto_path(page, target)
     await expect(page.get_by_role('heading', level=1, name='數位學生證', exact=True)).to_be_visible()
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     await expect(page.locator('header summary[aria-label^="切換校園："]')).to_contain_text('靜宜大學')
-    sign_in = page.get_by_role('link', name='登入學校帳號', exact=True)
-    await expect(sign_in).to_be_visible()
-    destination = urlparse(await sign_in.get_attribute('href'))
-    assert destination.path == '/login'
-    assert parse_qs(destination.query, keep_blank_values=True) == expected
-    assert not destination.fragment
-    await sign_in.focus()
-    await sign_in.press('Enter')
-    await page.wait_for_url(lambda value: urlparse(value).path == '/login')
-    await expect(page.get_by_role('heading', level=1, name='連線學校帳號', exact=True)).to_be_visible()
-    assert parse_qs(urlparse(page.url).query, keep_blank_values=True) == expected
-    assert not urlparse(page.url).fragment
-    school = page.locator('details[aria-label="學校帳號登入"]')
-    await expect(school).to_have_js_property('open', True)
-    await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).to_have_value('pu')
-    await expect(school.get_by_role('status')).to_have_text(
-        '學校帳號登入目前未開放，暫時無法連線這項服務。你原本要開啟的頁面已保留。'
+    # The fixture declares studentId: false and the PU student adapter is paused.
+    # A cardholder must not be sent to a closed or teacher-only login method.
+    await expect(page.get_by_text(
+        '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True,
+    )).to_be_visible()
+    await expect(page.get_by_role('link', name='登入學校帳號', exact=True)).to_have_count(0)
+    official = page.get_by_role('link', name='開啟校方學生證服務', exact=True)
+    await expect(official).to_be_visible()
+    await expect(official).to_have_attribute(
+        'href', 'https://dorac.pu.edu.tw/var/file/59/1059/img/451/1090415NEWS.pdf',
     )
-    await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
+    await expect(official).to_have_attribute('target', '_blank')
+    await expect(official).to_have_attribute('rel', 'noopener noreferrer')
+    await official.focus()
+    await expect(official).to_be_focused()
+    assert urlparse(page.url).path == '/student-card'
+    assert parse_qs(urlparse(page.url).query, keep_blank_values=True) == {'campus': ['pu']}
     assert await page.evaluate(
         'key => JSON.parse(localStorage.getItem(key))', 'campus.browse-school.v1:guest'
     ) == {'schoolId': saved_school}
@@ -1826,7 +1821,7 @@ async def main():
                 await check_deep_link_login_scope(page, preference)
                 results.append(f'PU deep-link Header login overrides saved {preference} browsing preference without copying auth query to the outer URL')
                 await check_deep_link_login_scope(page, preference, student_card=True)
-                results.append(f'PU student-card school login preserves its task and campus despite saved {preference} browsing preference')
+                results.append(f'PU student-card preserves its task and campus, offers the official service and hides unavailable student login despite saved {preference} browsing preference')
 
             club_path = '/groups/journey-club/club/overview'
             await goto_path(page, club_path + '?campus=pu&schoolId=pu')

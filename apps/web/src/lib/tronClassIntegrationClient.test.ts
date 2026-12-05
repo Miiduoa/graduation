@@ -48,7 +48,7 @@ describe('TronClass client response boundary', () => {
     expect(result).not.toHaveProperty('homework');
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/tronclass');
-    expect(JSON.parse(String(init.body))).toEqual({ action: 'courses' });
+    expect(JSON.parse(String(init.body))).toEqual({ action: 'courses', courseContextVersion: 1 });
     expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
   });
 
@@ -57,7 +57,7 @@ describe('TronClass client response boundary', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(createTronClassClient({ kind: 'platform', context: 'context-a' }).courses(undefined, courseIndex.revision))
       .rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'courses', revision: courseIndex.revision });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'courses', revision: courseIndex.revision, courseContextVersion: 1 });
   });
 
   it.each([
@@ -109,7 +109,7 @@ describe('TronClass client response boundary', () => {
       code: 'TRONCLASS_BINDING_CHANGED', status: 409,
     });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
-      action: 'sync', ...(courseId === undefined ? {} : { courseId }), revision: snapshot.revision,
+      action: 'sync', ...(courseId === undefined ? {} : { courseId }), revision: snapshot.revision, courseContextVersion: 1,
     });
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get('X-Campus-Session')).toBe('context-a');
   });
@@ -140,7 +140,7 @@ describe('TronClass client response boundary', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/tronclass');
     expect(JSON.parse(String(init.body))).toEqual({
-      action: 'sync', courseId: 101, revision: snapshot.revision,
+      action: 'sync', courseId: 101, revision: snapshot.revision, courseContextVersion: 1,
     });
     expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
   });
@@ -163,7 +163,7 @@ describe('TronClass client response boundary', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/tronclass');
     expect(JSON.parse(String(init.body))).toEqual({
-      action: 'sync', courseId: 101, revision: snapshot.revision,
+      action: 'sync', courseId: 101, revision: snapshot.revision, courseContextVersion: 1,
     });
     const headers = new Headers(init.headers);
     expect(headers.get('Authorization')).toBe('Bearer synthetic-token');
@@ -205,7 +205,7 @@ describe('TronClass client response boundary', () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(returned));
     vi.stubGlobal('fetch', fetchMock);
     await expect(createTronClassClient({ kind: 'platform', context: 'context-a' }).sync()).resolves.toEqual(returned);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'sync' });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ action: 'sync', courseContextVersion: 1 });
   });
 
   it.each([
@@ -533,5 +533,26 @@ describe('TronClass client response boundary', () => {
       'http://tronclass.pu.edu.tw/course/123',
     ])
       expect(safeTronClassHref(href)).toBeNull();
+  });
+});
+
+describe('course context in Web snapshots', () => {
+  const value = {
+    revision: 'a'.repeat(32), fetchedAt: '2026-12-04T05:00:00.000Z', partial: false, errors: [],
+    courses: [{ id: 12, name: '課程', code: 'C12', teachers: [], semester: null, status: 'ongoing',
+      href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+    homework: [], announcements: [], materials: [],
+  };
+  it.each(['student', 'teacher', 'unknown'] as const)('preserves %s course context', courseRole => {
+    const response = { ...value, courses: [{ ...value.courses[0], courseRole }] };
+    expect(parseTronClassResult('sync', response, {})).toEqual(response);
+  });
+  it.each([null, 'admin', ['teacher'], { role: 'teacher' }])('rejects invalid course role data', courseRole => {
+    expect(() => parseTronClassResult('sync', { ...value,
+      courses: [{ ...value.courses[0], courseRole }] }, {})).toThrow();
+  });
+  it('keeps an older response readable without assigning student identity', () => {
+    expect(parseTronClassResult('sync', value, {})).toEqual(value);
+    expect(value.courses[0]).not.toHaveProperty('courseRole');
   });
 });

@@ -13,7 +13,9 @@ import { AccountDemoStudentCard } from './AccountDemoStudentCard';
 import { getAuth, getDb } from '@/lib/firebase';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { schoolLoginHref } from '@/lib/navigation';
-import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { useSignInOptions } from '@/lib/signInOptions';
+import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import {
   getStudentCardService,
   isStudentCardToken,
@@ -28,8 +30,13 @@ type Profile = {
   department: string;
   schoolId: string;
   role: string;
+  unavailable: boolean;
 };
 type CardCode = { image: string; studentId: string; expiresAt: number };
+type CardFailure = {
+  message: string;
+  recovery?: 'session' | 'identity' | 'account';
+};
 type CardState =
   | { status: 'loading' }
   | { status: 'error' }
@@ -43,7 +50,51 @@ function readProfile(data: Record<string, unknown>): Profile {
     department: text(data.department),
     schoolId: text(data.schoolId || data.primarySchoolId),
     role: text(data.role),
+    unavailable: data.accountDeletionInProgress === true ||
+      ['deleted', 'disabled', 'suspended', 'inactive'].includes(text(data.status)),
   };
+}
+
+function SchoolIdentityActions({
+  schoolId,
+  reason = 'initial',
+  settingsHref,
+}: {
+  schoolId: string;
+  reason?: 'initial' | NonNullable<CardFailure['recovery']>;
+  settingsHref?: string;
+}) {
+  const options = useSignInOptions(schoolId, reason !== 'account', 'school');
+  // The shared sign-in option also covers teachers. A paused student adapter
+  // must not send a cardholder into the teacher-only form.
+  const studentPaused = isProvidenceSchoolId(schoolId) && !isPuEcampusDataFetchEnabled();
+  const official = getStudentCardService(schoolId);
+  return (
+    <div className={styles.recovery}>
+      {reason === 'account' ? null : options.loading ? (
+        <p className={styles.note} role="status">正在確認學校驗證方式…</p>
+      ) : options.error ? (
+        <>
+          <p className={styles.note}>暫時無法確認學生帳號驗證是否開放。</p>
+          <button className={styles.secondary} type="button" onClick={options.retry}>
+            重新確認驗證方式
+          </button>
+        </>
+      ) : !options.studentId || studentPaused ? (
+        <p className={styles.note}>目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。</p>
+      ) : (
+        <Link className={styles.button} href={schoolLoginHref('/student-card?campus=' + schoolId)}>
+          {reason === 'initial' ? '登入學校帳號' : reason === 'session' ? '重新登入學校帳號' : '重新驗證學校帳號'}
+        </Link>
+      )}
+      {settingsHref && <Link className={styles.link} href={settingsHref}>查看帳號設定</Link>}
+      {official && (
+        <a className={styles.link} href={official.url} target="_blank" rel="noopener noreferrer">
+          開啟校方學生證服務
+        </a>
+      )}
+    </div>
+  );
 }
 
 function OfficialService({ schoolId }: { schoolId: string | null }) {
@@ -99,13 +150,8 @@ export function StudentCardPage() {
   const card = !user || user.isAnonymous ? (
     <section className={styles.message}>
       <h2>登入查看數位學生證</h2>
-      <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
-      <Link
-        className={styles.button}
-        href={schoolLoginHref('/student-card?campus=' + schoolId)}
-      >
-        登入學校帳號
-      </Link>
+      <p>驗證學生帳號後，可向 nuni 核對學號。校方學生證服務也可直接開啟。</p>
+      {schoolId && <SchoolIdentityActions key={schoolId} schoolId={schoolId} />}
     </section>
   ) : schoolId ? (
     <AccountCard
@@ -117,7 +163,7 @@ export function StudentCardPage() {
     />
   ) : null;
   return (
-    <SiteShell title="數位學生證" subtitle="需要出示學號時，打開這張卡。" compactHeading>
+    <SiteShell title="數位學生證" subtitle="使用 nuni 核對學號，並查看校方學生證服務。" compactHeading>
       <div className={styles.page}>
         {!ready ? (
           <p role="status">正在確認帳號與學校…</p>
@@ -223,6 +269,14 @@ function AccountCard({
         <p>數位學生證提供學生帳號使用。其他校園身分可開啟下方校方服務。</p>
       </section>
     );
+  if (profile.unavailable)
+    return (
+      <section className={styles.message}>
+        <h2>此帳號暫停學號核對</h2>
+        <p>帳號目前停用或正在刪除。請到帳號設定確認使用狀態。</p>
+        <SchoolIdentityActions schoolId={schoolId} reason="account" settingsHref={settingsHref} />
+      </section>
+    );
   return (
     <Wallet
       key={profile.studentId}
@@ -296,7 +350,7 @@ function Wallet({
         <p className={styles.note}>
           {demo
             ? '此帳號為示範資料。'
-            : '卡面來自你的個人檔案。驗證碼會另外向學校登入資料核對學號。'}
+            : '卡面來自你的個人檔案。驗證碼由 nuni 核對校園登入提供的學號；校方證件用途請見下方服務。'}
         </p>
         <p className={styles.edit}>
           <Link href={settingsHref}>更新個人資料</Link>
@@ -326,6 +380,7 @@ function Wallet({
           schoolId={schoolId}
           schoolName={schoolName}
           studentId={studentId}
+          settingsHref={settingsHref}
           mode={presentation}
           onClose={() => setPresentation(null)}
         />
@@ -339,6 +394,7 @@ function Presentation({
   schoolId,
   schoolName,
   studentId,
+  settingsHref,
   mode,
   onClose,
 }: {
@@ -346,13 +402,14 @@ function Presentation({
   schoolId: string;
   schoolName: string;
   studentId: string;
+  settingsHref: string;
   mode: 'number' | 'code';
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
   const [code, setCode] = useState<CardCode | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<CardFailure | null>(null);
   const [started] = useState(Date.now);
   const [now, setNow] = useState(started);
   const expiresAt = code?.expiresAt ?? started + STUDENT_CARD_TTL_MS;
@@ -374,9 +431,7 @@ function Presentation({
     window.addEventListener('blur', dismiss);
     window.addEventListener('pagehide', dismiss);
     document.addEventListener('visibilitychange', visibility);
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => {
-      window.clearInterval(timer);
       window.removeEventListener('blur', dismiss);
       window.removeEventListener('pagehide', dismiss);
       document.removeEventListener('visibilitychange', visibility);
@@ -384,15 +439,20 @@ function Presentation({
     };
   }, []);
   useEffect(() => {
-    if (remaining === 0) close.current();
-  }, [remaining]);
+    if (error) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [error]);
+  useEffect(() => {
+    if (remaining === 0 && !error && (mode === 'number' || code)) close.current();
+  }, [remaining, error, mode, code]);
 
   useEffect(() => {
     if (mode !== 'code') return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       controller.abort();
-      setError('連線逾時，請收起後再試一次。');
+      setError({ message: '連線逾時，請收起後再試一次。' });
     }, 15000);
     async function issue() {
       try {
@@ -408,15 +468,21 @@ function Presentation({
         });
         if (controller.signal.aborted || getAuth()?.currentUser?.uid !== user.uid) return;
         if (!response.ok) {
-          const message =
-            response.status === 401
-              ? '請重新登入學校帳號，再取得驗證碼。'
-              : response.status === 403
-                ? '這個帳號目前沒有可核對的校園學號，請使用校方證件。'
-                : response.status === 429
-                  ? '申請次數過於頻繁，請稍候再試。'
-                  : '暫時無法取得驗證碼，請稍後再試。';
-          throw new Error(message);
+          if (response.status === 401) {
+            setError({ message: '登入已失效，請重新登入學校帳號後再核對。', recovery: 'session' });
+          } else if (response.status === 403) {
+            // This response intentionally covers both missing/stale evidence and
+            // inactive membership. Reauthentication never restores membership.
+            setError({
+              message: '目前未通過學校登入資料或成員資格核對。重新驗證時會再次確認使用資格。',
+              recovery: 'identity',
+            });
+          } else {
+            setError({ message: response.status === 429
+              ? '申請次數過於頻繁，請稍候再試。'
+              : '暫時無法取得驗證碼，請收起後再試。' });
+          }
+          return;
         }
         const result = await response.json();
         if (controller.signal.aborted || getAuth()?.currentUser?.uid !== user.uid) return;
@@ -443,8 +509,17 @@ function Presentation({
           setCode({ image, studentId: result.studentId, expiresAt: result.expiresAt });
         }
       } catch (reason) {
-        if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : '連線中斷，請收起後再試。');
+        if (!controller.signal.aborted) {
+          const authCode = reason && typeof reason === 'object' && 'code' in reason ? reason.code : null;
+          if (authCode === 'auth/user-disabled') {
+            setError({ message: '這個帳號已停用，請到帳號設定確認使用狀態。', recovery: 'account' });
+          } else if (typeof authCode === 'string' &&
+            ['auth/user-token-expired', 'auth/invalid-user-token', 'auth/requires-recent-login'].includes(authCode)) {
+            setError({ message: '登入已失效，請重新登入學校帳號後再核對。', recovery: 'session' });
+          } else {
+            setError({ message: '暫時無法取得有效的驗證碼，請收起後再試。' });
+          }
+        }
       } finally {
         window.clearTimeout(timeout);
       }
@@ -469,11 +544,14 @@ function Presentation({
       <div className={styles.sheet}>
         <span className={styles.sheetBrand}>nuni</span>
         <p className={styles.sheetSchool}>{schoolName}</p>
-        <h2 id="presentation-title">{mode === 'code' ? '學號核對' : '出示學號'}</h2>
+        <h2 id="presentation-title">{mode === 'code' ? 'nuni 學號核對' : '出示學號'}</h2>
         {error ? (
-          <p className={styles.sheetNote} role="alert">
-            {error}
-          </p>
+          <>
+            <p className={styles.sheetNote} role="alert">{error.message}</p>
+            {error.recovery && (
+              <SchoolIdentityActions schoolId={schoolId} reason={error.recovery} settingsHref={settingsHref} />
+            )}
+          </>
         ) : mode === 'code' && !code ? (
           <p className={styles.sheetNote} role="status">
             正在取得驗證碼…

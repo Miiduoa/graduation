@@ -188,7 +188,7 @@ export function createTronClassPuAuthorizationReader({
           if (Array.isArray(rows) && rows.some(raw => {
             const course = record(raw);
             return course && (course.id === scope.courseId || course.id === String(scope.courseId)) &&
-              own(course, 'role') && course.role !== 'student';
+              ['role', 'enroll_role'].some(key => own(course, key) && course[key] !== 'student');
           })) fail(403, 'TRONCLASS_COURSE_ACCESS_DENIED');
           return rows;
         },
