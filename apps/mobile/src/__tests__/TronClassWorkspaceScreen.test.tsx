@@ -1349,6 +1349,39 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['student-a', 'student-b'])(
+  'requires account confirmation when the same owner context changes during an unresolved unlink: %s',
+  async account => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await openAssignment(view);
+    fireEvent.changeText(view.getByLabelText('作業內容'), '不可恢復的草稿');
+    let finish!: (value: unknown) => void;
+    const pending = new Promise(resolve => { finish = resolve; });
+    mockBffRequest.mockImplementation((path, context, input) =>
+      input.action === 'disconnect' ? pending : defaultRequest(path, context, input));
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
+    const readsBefore = actions('courses').length;
+    const syncBefore = actions('sync').length;
+    mockConnection = { ...connection, account, revision: nextRevision,
+      studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+    mockAuth = { ...mockAuth, session: { platformAccountId: accountA, context: 'context-next' } };
+    view.rerender(<TronClassWorkspaceScreen />);
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    await act(async () => finish(disconnected));
+    expect(actions('courses')).toHaveLength(readsBefore);
+    expect(actions('sync')).toHaveLength(syncBefore);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(1);
+    expect(view.queryByDisplayValue('不可恢復的草稿')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(actions('disconnect')).toHaveLength(1);
+  },
+);
+
 const material = {
   id: 30,
   courseId: 10,

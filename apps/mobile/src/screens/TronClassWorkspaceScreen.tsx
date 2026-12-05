@@ -563,6 +563,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setPassword('');
     rememberedKey.current = null;
     setDisconnecting(false);
+    // Record revocation intent before the request: a context remount may occur
+    // before the server reply, and the old screen cannot update consent then.
+    bindingConsent.changed(owner, connection.revision, connection.account);
     try {
       const value = await client.disconnect(connection.revision);
       if (current()) {
