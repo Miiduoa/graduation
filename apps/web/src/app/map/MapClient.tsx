@@ -360,6 +360,12 @@ function MapContent({
     if (routeDraft === null) return deepLinkRoute;
     return routeStart && routeEnd && distinctWalkingPlaces(routeStart, routeEnd) ? [routeStart, routeEnd] : null;
   }, [deepLinkRoute, routeDraft, routeStart, routeEnd]);
+  // Keep the entrance reference with the confirmed destination while choosing
+  // an origin as well as after completing the route. Selecting another marker
+  // must not hide the destination's reference. The classroom card takes precedence.
+  const routeDestination = routeLocations?.[1] ?? (awaitingOrigin ? routeEnd : null);
+  const routeReferencePlace = placeState.source === 'ready' && routeDestination &&
+    classroomPlace?.id !== routeDestination.id ? routeDestination : null;
   // Only a user-initiated classroom route edit moves focus. Loading a shared
   // route or refreshing the catalogue must not interrupt keyboard navigation.
   useEffect(() => {
@@ -667,6 +673,9 @@ function MapContent({
                   在 Apple 地圖選擇起點
                 </a>
               </div>
+              {routeReferencePlace && (
+                <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+              )}
             </>
           )}
           <button className="btn" type="button" onClick={clearRoute}>
@@ -704,6 +713,9 @@ function MapContent({
                 <strong>「{pendingRoutePlaces.map((place) => place.name).join('」、「')}」只有單一資料來源，位置待再次確認。</strong>
               )}
             </p>
+            {routeReferencePlace && (
+              <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+            )}
           </div>
           <div className={styles.actions}>
             <a
@@ -830,6 +842,7 @@ function MapContent({
                 </button>
               )}
             </div>
+            <OfficialEntranceReference schoolId={publicSchool} location={classroomPlace} locations={locations} />
           </> : classroom.status === 'ambiguous' ? <>
             <p>有多個相符地點，請核對位置後選擇。</p>
             <p id={classroomNoteId}>候選地點是建築標記，並非已核實的入口或室內教室；路線由第三方地圖規劃。</p>
@@ -1056,7 +1069,11 @@ function MapContent({
             {Boolean(selected.facilities?.length) && (
               <p>提供設施：{selected.facilities!.join('、')}</p>
             )}
-            <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
+            {/* Keep one reference per building when a classroom or route card already presents it. */}
+            {!(placeState.source === 'ready' &&
+              (classroomPlace?.id === selected.id || routeReferencePlace?.id === selected.id)) && (
+              <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
+            )}
             {walkFrom && (
               <p>
                 {walkFromGate
