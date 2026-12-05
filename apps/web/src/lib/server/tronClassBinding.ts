@@ -420,7 +420,12 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       // Retain a new revision to prevent an in-flight first connection from resurrecting after unlink.
       transaction.set(ref, tombstone);
     });
-    return publicStatus(tombstone, now());
+    // Another device may reconnect after our transaction commits. Do not
+    // publish an obsolete disconnected revision over its newer session.
+    const current = stored(await ref.get(), ownerKey);
+    if (!current || current.revision !== tombstone.revision ||
+      current.state !== 'disconnected' || current.updatedAt !== tombstone.updatedAt) changed();
+    return publicStatus(current, now());
   };
 
   const requireBinding = async (ownerKey: string, sourceRevision?: string,
