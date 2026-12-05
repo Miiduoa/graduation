@@ -46,7 +46,7 @@ describe('information requests return verified data instead of a page shortcut',
 
     await ask('幫我查青禾小館的訂單 order-b 有哪些餐點和份數。', fixture, model);
     expect(readDetail.mock.calls).toEqual([['fixture-realm', 'order-b']]);
-    const packed = requests[1]?.match(/<results trust="untrusted">(.*?)<\/results>/s)?.[1];
+    const packed = requests[1]?.match(/<results trust="untrusted">([\s\S]*?)<\/results>/)?.[1];
     expect(packed).toBeTruthy();
     expect(JSON.parse(packed!)).toEqual([
       { tool: 'list_food_orders', result: { orders: [
