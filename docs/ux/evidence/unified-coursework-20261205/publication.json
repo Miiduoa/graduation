@@ -1,0 +1,15 @@
+{
+  "localTestedProductCommit": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+  "githubProductCommit": "507389b3e9b393ac55dd5eb562ceec94d411e88f",
+  "localProductTree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+  "githubProductTree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+  "treeEqualityVerified": true,
+  "mainParent": "0a007c8dff1f25c4a5b56074a0b22b26035871a1",
+  "integratedParents": [
+    "4151c329d3a99f5ee844c628be0dd22624be2226",
+    "628e669a0a76207049407d7e27879f3170daef26",
+    "577809d27479daf15e81b45a741c848f24366fb7",
+    "ca804d6286c045eceaae5cc968e6c718c9839e11"
+  ],
+  "note": "The connected GitHub Git Data API published the exact tested product tree because shell git had no write credential. Commit metadata differs; no product file bytes or modes differ. A child commit adds evidence documents only."
+}

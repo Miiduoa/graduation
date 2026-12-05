@@ -1,0 +1,54 @@
+{
+  "checkedAt": "2026-12-05T05:26:04.584920+00:00",
+  "sourceHead": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+  "referenceHeadAtCompletion": "8cc310dd40aec3ddb99659fef7d370c3a4494bbb",
+  "runId": "2ea2750ab90f80ebe826f825adc2cdea",
+  "command": "PATH=\"/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin:$PATH\" TRONCLASS_VERIFY_RUNTIME=1 TRONCLASS_RUNTIME_DIR=\"/tmp/graduation-emulator-4b8f12e0-physical-audit\" bash scripts/test-env/tronclass.sh",
+  "launcherExitCode": 1,
+  "interruptedAfterDefinitiveStartupFailure": true,
+  "realAuthEmulatorStarted": true,
+  "realFirestoreEmulatorStarted": true,
+  "publicFixturesSeeded": true,
+  "acceptancePassed": false,
+  "acceptanceAssertionsReached": false,
+  "failure": "Next dev instrumentation could not resolve Node built-in stream in @google-cloud/firestore-api; /health/live returned 500.",
+  "dependencyLayout": "same-version physical root and apps/web node_modules; relative workspace links resolve into this checkout",
+  "schoolLoginPerformed": false,
+  "schoolWritesPerformed": false,
+  "launcherOrGatesModified": false,
+  "checkedSourceFiles": 913,
+  "sourceAggregateSha256": "a9be084a87f88719090132183d7cd3d6ac391233e51d73e6db40afa4ead13425",
+  "sourceMismatches": [],
+  "cleanWorktree": true,
+  "releasedPorts": {
+    "3291": true,
+    "19291": true,
+    "18291": true,
+    "4492": true,
+    "4592": true,
+    "9150": true
+  },
+  "copiedLogs": [
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt2/emulators.log.2ea2750ab90f80ebe826f825adc2cdea",
+      "bytes": 2557,
+      "sha256": "074dc4a0946f5e8e39d4e58108272b535ec21125bccd4fd44f077baf36efccc1"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt2/seed.log.2ea2750ab90f80ebe826f825adc2cdea",
+      "bytes": 250,
+      "sha256": "e361602a884058dbfc7f5e44e17aa4f4422d4d6bf7f6691737de29a25e256919"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt2/web.log.2ea2750ab90f80ebe826f825adc2cdea",
+      "bytes": 7043,
+      "sha256": "7dc31a825acd9c7d137709ade7424bbaed739fc25dad767339c9d05808b617bd"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt2/acceptance.log.2ea2750ab90f80ebe826f825adc2cdea",
+      "bytes": 176,
+      "sha256": "f451d3d53f36bc93370ae567d7e0d712cd9a272e7f2410342d3a3c457cbf22d0"
+    }
+  ],
+  "diskFreeAfterRun": 2970198016
+}
