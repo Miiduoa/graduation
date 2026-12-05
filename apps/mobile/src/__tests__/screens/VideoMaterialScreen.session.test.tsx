@@ -100,6 +100,28 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('falls back on a fatal unloaded status without exposing native error details', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const video = view.getByTestId('mock-video');
+    fireEvent(video, 'playbackStatusUpdate', { isLoaded: false });
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: false,
+      error: 'private native error details',
+    });
+    expect(view.queryByTestId('mock-video')).toBeNull();
+    expect(view.getByText('影片無法播放')).toBeTruthy();
+    expect(view.getByLabelText('用一般檢視器開啟')).toBeTruthy();
+    expect(view.queryByText('private native error details')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.queryByText('影片無法播放')).toBeNull();
+  });
+
   it('isolates native playback failures and delayed error callbacks by material session', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     const staleError = view.getByTestId('mock-video').props.onError;
