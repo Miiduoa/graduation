@@ -334,6 +334,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
@@ -372,10 +373,19 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally { if (matches()) setCourseLoading(false); }
+  }
+  function recoverReadConflict(failure: unknown): boolean {
+    if (!(failure instanceof NuniError) || failure.code !== 'TRONCLASS_BINDING_CHANGED') return false;
+    // Invalidate pending private reads and require explicit consent for the observed binding.
+    // Refresh status only; never replay the rejected course request.
+    lost(failure);
+    void load(true);
+    return true;
   }
   function lost(failure: unknown) {
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
@@ -400,7 +410,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     latestConnection.current = null;
     setConnection(null);
   }
-  async function load() {
+  async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
     ++courseRequest.current;
@@ -435,7 +445,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     } catch (failure) {
       if (current()) {
         if (tronClassConnectionLost(failure)) lost(failure);
-        else setError(nativeTronClassError(failure));
+        else setError(afterConflict
+          ? `${nativeTronClassError(failure)} 請重新讀取連接狀態，不需再次輸入密碼。`
+          : nativeTronClassError(failure));
       }
     } finally {
       lock.current = false;
