@@ -25,8 +25,24 @@ tags: [smoke, navigation]
     timeout: 10000
 - assertVisible: '測試學生甲'
 - assertVisible: '個人資料'
+- assertVisible:
+    id: header-drawer-panel
 - takeScreenshot: header_drawer_open
 - tapOn: '關閉抽屜'
+# The drawer closes asynchronously before the native modal releases the tab bar.
+# Verify that the panel actually disappears and that the underlying tab is visible
+# before the next gesture. Keep every existing tab visibility assertion.
+- extendedWaitUntil:
+    notVisible:
+      id: header-drawer-panel
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: tab-學習
+    timeout: 8000
+- assertVisible:
+    id: tab-Today
+- takeScreenshot: navigation_after_drawer_close
 - tapOn:
     id: tab-學習
 - assertVisible:
