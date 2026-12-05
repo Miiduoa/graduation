@@ -128,6 +128,9 @@ export function AssistantConversation({
   const composer = useRef<HTMLTextAreaElement>(null);
   const seededUrlDraft = useRef(false);
   const functionsReady = areFunctionsConfigured();
+  const contextNote = taskProfile === 'student' && groupId
+    ? '正在這門課的範圍內詢問。'
+    : inline && !functionsReady ? '雲端助理尚未啟用。' : '';
   // Legacy Functions have no professional overview reader. A URL task context
   // can choose service guidance, but cannot select an identity or grant a role.
   const roleGuide = assistantRoleTaskGuide(taskProfile, draft.trim(), guideTime, false);
@@ -295,30 +298,24 @@ export function AssistantConversation({
           }}
         />
       )}
-      <div className={styles.toolbar}>
-        <p className={home.intro}>
-          {taskProfile !== 'student'
-            ? '查詢校園資訊，或開啟對應工作服務。'
-            : !functionsReady
-            ? '雲端助理尚未啟用，可先查詢清大、暨大的公開開課資料。'
-            : groupId
-              ? '正在這門課的範圍內詢問。'
-              : '查詢課務、校園地點或服務資訊。'}
-        </p>
-        {(messages.length > 0 || pending) && (
-          <button type="button" className={home.secondary} onClick={clearConversation}>
-            清除對話
-          </button>
-        )}
-      </div>
+      {(contextNote || messages.length > 0 || pending) && (
+        <div className={styles.toolbar}>
+          {contextNote && <p className={home.intro}>{contextNote}</p>}
+          {(messages.length > 0 || pending) && (
+            <button type="button" className={home.secondary} onClick={clearConversation}>
+              清除對話
+            </button>
+          )}
+        </div>
+      )}
       {!inline && messages.length === 0 && !pending && (
         <div className={styles.empty}>
           <h2>{functionsReady ? '今天需要什麼幫忙？' : '雲端助理尚未啟用'}</h2>
           <p>
             {taskProfile !== 'student'
-              ? '這個助理入口目前以服務導覽接續工作。授課、門市與管理資料請到對應工作區核對。'
+              ? '授課、門市與管理資料請到對應工作區查看。'
               : functionsReady
-              ? '寫下問題，可以補充課程名稱、日期或地點。若要排課、找空堂，請用課表裡的「幫我安排」。'
+              ? '排課與找空堂請用課表裡的「幫我安排」。'
               : '正式站尚未接上雲端函式服務。你仍可查詢公開開課資料、開啟校園服務，或查看此帳號在這台裝置匯入的成績紀錄。'}
           </p>
           {(
@@ -580,8 +577,7 @@ function AssistantEntryRecovery({ state, initialDraft, profile, campus, navigati
       </div>
       <EntryTaskContext profile={profile} navigationSearch={navigationSearch} />
       <section aria-labelledby="assistant-public-services">
-        <h3 id="assistant-public-services">先從校園服務開始</h3>
-        <p>這些入口可讓訪客瀏覽公開資訊；有校園範圍的資料會依你的選擇載入。</p>
+        <h3 id="assistant-public-services">公開校園服務</h3>
         <EntryServiceLinks serviceIds={['map', 'bus', 'library', 'announcements', 'events', 'cafeteria']} navigationSearch={navigationSearch} label="公開校園服務" />
       </section>
     </section>

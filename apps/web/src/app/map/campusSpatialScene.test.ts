@@ -357,6 +357,7 @@ describe('optional spatial canvas lifecycle', () => {
     expect(layer.hasAttribute('inert')).toBe(true);
     expect(layer.getAttribute('aria-hidden')).toBe('true');
     expect(button.tabIndex).toBe(-1);
+    expect(button.hidden).toBe(true);
     button.click();
     container.focus();
     expect(keyboard(container, 'ArrowRight').defaultPrevented).toBe(false);
@@ -373,7 +374,12 @@ describe('optional spatial canvas lifecycle', () => {
 
     bounds[dimension] = previous;
     window.dispatchEvent(new Event('resize'));
+    // The previous label positions cannot be activated before reprojection.
+    expect(button.hidden).toBe(true);
+    button.click();
+    expect(onSelect).not.toHaveBeenCalled();
     drawFrame();
+    expect(button.hidden).toBe(false);
     expect(layer.hasAttribute('inert')).toBe(false);
     expect(layer.hasAttribute('aria-hidden')).toBe(false);
     expect(button.tabIndex).toBe(0);
@@ -1429,7 +1435,7 @@ it('distinguishes duplicate 3D POI names by category and list position without i
     { id: 'unknown-empty', name: '同名站點', category: '', description: '', lat: 24.004, lng: 120.004 },
     { id: 'unknown-label', name: '同名站點', category: '未分類', description: '', lat: 24.005, lng: 120.005 },
   ];
-  const { container, onSelect } = setup(buildCampusSpatialModel(repeated));
+  const { scene, container, onSelect } = setup(buildCampusSpatialModel(repeated));
   const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
     `button[data-spatial-marker="${id}"]`,
   )!;
@@ -1449,6 +1455,12 @@ it('distinguishes duplicate 3D POI names by category and list position without i
   expect(getMarker('teaching').getAttribute('aria-label')).toBe('聚焦同名大樓（教學）');
   expect(new Set(repeated.map(({ id }) => getMarker(id).getAttribute('aria-label'))).size)
     .toBe(repeated.length);
+  // Labels are initially hidden until their real screen positions are known.
+  getMarker('office-b').click();
+  expect(onSelect).not.toHaveBeenCalled();
+  scene.setView({ selectedId: 'office-b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  expect(getMarker('office-b').hidden).toBe(false);
   getMarker('office-b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('office-b');
 });
@@ -1461,7 +1473,7 @@ it('identifies same-name spatial markers using recorded building and floor conte
     { id: 'b', name: '討論室', category: '教學', description: '', lat: 24.001, lng: 120.001, building: '乙棟', floor: 'B1F' },
     { id: 'c', name: '討論室', category: '教學', description: '', lat: 24.002, lng: 120.002, building: ' ', floor: ' ' },
   ];
-  const { container, onSelect } = setup(buildCampusSpatialModel(repeated));
+  const { scene, container, onSelect } = setup(buildCampusSpatialModel(repeated));
   const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
     `button[data-spatial-marker="${id}"]`,
   )!;
@@ -1479,6 +1491,9 @@ it('identifies same-name spatial markers using recorded building and floor conte
   expect(getMarker('c').children).toHaveLength(0);
   expect(getMarker('b').getAttribute('aria-label')).toBe('聚焦討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項） · 地圖座標 24.001, 120.001');
   expect(getMarker('c').title).toBe('討論室（教學 · 清單第 3 項）');
+  scene.setView({ selectedId: 'b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  expect(getMarker('b').hidden).toBe(false);
   getMarker('b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('b');
 });
@@ -1501,6 +1516,10 @@ it('reserves separate building context for a long same-name marker on a narrow s
   expect(button.children[1].textContent).toBe('資料：乙棟 · B1F · 第 2 項');
   expect(button.title).toContain(longName);
   expect(button.getAttribute('aria-label')).toContain('乙棟 · 樓層：B1F');
+  const obscured = container.querySelector<HTMLButtonElement>('[data-spatial-marker="room-a"]')!;
+  expect(obscured.hidden).toBe(true);
+  obscured.click();
+  expect(onSelect).not.toHaveBeenCalled();
   button.click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('room-b');
 });

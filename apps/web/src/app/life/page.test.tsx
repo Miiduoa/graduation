@@ -127,7 +127,7 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
   fireEvent.change(search, { target: { value: '維修' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
-  expect(screen.getByText('可直接使用，資料保存在這台裝置')).toBeTruthy();
+  expect(screen.getByText('儲存在此裝置')).toBeTruthy();
 });
 
 it('失物招領的帳號說明與主服務目錄一致，不再寫成只能用學校帳號', () => {

@@ -1582,7 +1582,7 @@ function ImportWorkspace({
     </Text>
   ) : null;
   return (
-    <Screen title="匯入我的資料" subtitle="課表、成績、活動，從你手上的資料開始">
+    <Screen title="匯入我的資料">
       <TimetableOcrHost ref={ocr} />
       <DocumentImportHost ref={documents} />
       {!available ? (

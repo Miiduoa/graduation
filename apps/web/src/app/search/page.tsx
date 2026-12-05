@@ -33,6 +33,7 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
+  directoryServiceStatus,
   serviceAccessLabel,
   SERVICE_CATEGORIES,
   searchCampusServices,
@@ -405,19 +406,26 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function renderServiceLink(service: CampusService, secondary = false) {
+  function serviceStatus(service: Pick<CampusService, 'href' | 'access'> & { text?: string; note?: string }) {
+    const { notes } = directoryServiceStatus(service);
+    const access = serviceAccessLabel(service.access, options);
+    return [...notes.filter((note) => note !== access), access].join(' · ');
+  }
+  function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
+    const status = serviceStatus(service);
+    const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
+        aria-describedby={accessId}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
         <div>
           <h3>{service.name}</h3>
-          <p>{service.text}</p>
-          <small className={styles.access}>{serviceAccessLabel(service.access, options)}</small>
+          <small id={accessId} className={styles.access}>{status}</small>
         </div>
         <span aria-hidden="true">→</span>
       </Link>
@@ -527,7 +535,7 @@ function ServiceDirectory() {
             </div>
           </div>
           <p id="service-search-help" className={styles.searchHint}>
-            輸入服務名稱或想做的事，按 Enter 查看結果。
+            按 Enter 查看結果
           </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...SERVICE_CATEGORIES].map((item) => (
@@ -595,9 +603,6 @@ function ServiceDirectory() {
               <p role="status" aria-live="polite" aria-atomic="true">
                 找到 {directoryCount} 項服務
               </p>
-              {browsing && category === 'all' && (
-                <p className={styles.browseHelp}>先顯示常用入口，其餘服務可在各分類展開。</p>
-              )}
             </div>
             {(term || category !== 'all') && (
               <button type="button" onClick={resetFilters}>
@@ -632,7 +637,7 @@ function ServiceDirectory() {
                     }
                   >
                     <strong>{action.name}</strong>
-                    <small>{action.text}</small>
+                    <small className={styles.access}>{serviceStatus(action)}</small>
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (
@@ -681,7 +686,6 @@ function ServiceDirectory() {
                 >
                   <div className={styles.categoryHeading}>
                     <h2 id={`category-${group.id}`}>{group.label}</h2>
-                    <p>{group.description}</p>
                   </div>
                   <div className={styles.categoryContent}>
                     <div className={styles.services}>{entries.primary.map(renderService)}</div>

@@ -460,6 +460,12 @@ export function createCampusSpatialScene(
       width = 0;
       height = 0;
       syncMarkerFocus(false);
+      // Do not expose the old screen positions when the map reopens before
+      // its next WebGL frame has projected the current camera and labels.
+      for (const { button } of labels) {
+        button.hidden = true;
+        button.style.display = 'none';
+      }
       cancelFrame();
       cancelDrag();
       finishTransition();
@@ -829,7 +835,7 @@ export function createCampusSpatialScene(
       });
       button.hidden = true;
       button.style.display = 'none';
-      const select = () => { if (canInteract()) options.onSelect(point.id); };
+      const select = () => { if (canInteract() && !button.hidden) options.onSelect(point.id); };
       button.addEventListener('click', select);
       listeners.push(() => button.removeEventListener('click', select));
       labelLayer.append(button);

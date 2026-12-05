@@ -174,13 +174,6 @@
   font-weight: 600;
 }
 
-.linkRow > span:first-child > span {
-  display: block;
-  margin-top: 6px;
-  font-size: var(--font-body-sm-size);
-  color: var(--muted);
-}
-
 .toggle {
   width: 52px;
   height: 44px;
@@ -303,7 +296,6 @@
   gap: 16px;
 }
 
-.actions p,
 .savedNotice > span {
   margin: 0;
   color: var(--muted);

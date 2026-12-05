@@ -1620,7 +1620,7 @@ export function AdminDashboardScreen(props: any) {
 
         {activeTab === 'overview' && (
           <>
-            <AdminSurface title="今日工作" description="發布校內消息、安排活動，並追蹤最近更新。">
+            <AdminSurface title="今日工作">
               <View style={adminStyles.actionStack}>
                 <Button text="發布公告" kind="primary" onPress={() => openAnnouncementModal()} />
                 <Button text="建立新活動" onPress={() => openEventModal()} />
