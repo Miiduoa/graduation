@@ -459,7 +459,7 @@ async def check_awareness_settings(page, report):
     initial = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert all(row['method'] == 'GET' for row in initial['requests']), initial
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('記住偏好：我喜歡早上讀書')
-    await page.get_by_role('button', name='開啟任務', exact=True).click()
+    await page.get_by_role('button', name='開啟助理', exact=True).click()
     panel = page.get_by_role('region', name='校園助理', exact=True)
     field = panel.get_by_role('textbox', name='問題', exact=True)
     await expect(panel.get_by_role('checkbox')).not_to_be_checked()
