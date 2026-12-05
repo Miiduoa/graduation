@@ -454,22 +454,19 @@ async function readOsmFrom(
     cancelUnreadBody(response);
     throw new Error('OSM response aborted');
   }
-  // Keep a provider-requested pause even if the body never settles and the
-  // independent deadline wins the race. Late headers after abort cannot
-  // change this request's cooldown or the live cache.
+  // Establish response identity before accepting any provider headers. A
+  // followed redirect or mismatched final URL cannot set the fixed origin's
+  // retry policy, even if it provides valid-looking Retry-After metadata.
+  // Synthetic Responses may omit URL metadata but still report redirects.
+  if (response.redirected === true || (response.url && response.url !== endpoint)) {
+    cancelUnreadBody(response);
+    throw new OverpassRateLimitError(ERROR_COOLDOWN_MS);
+  }
+  // Keep a verified provider-requested pause even if the body never settles
+  // and the independent deadline wins the race.
   const providerRetryAfter = response.headers.get('retry-after');
   if (providerRetryAfter !== null) {
     rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
-  }
-  // Fail closed if a fetch adapter follows a redirect despite redirect: 'error'.
-  // An adapter may also report redirected=false while exposing a different
-  // final URL. Require an exposed URL to identify the exact requested interpreter,
-  // not merely any allowlisted mirror. Synthetic Responses have no URL metadata.
-  if (response.redirected === true || (response.url && response.url !== endpoint)) {
-    cancelUnreadBody(response);
-    throw new OverpassRateLimitError(overpassRetryAfterMs(
-      providerRetryAfter, Date.now(), response.headers.get('date'),
-    ));
   }
   // Overpass returns one complete JSON document on HTTP 200. Fetch's ok flag
   // also accepts 206 Partial Content and other 2xx codes: a truncated or
