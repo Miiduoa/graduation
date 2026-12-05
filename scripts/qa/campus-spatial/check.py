@@ -1899,9 +1899,14 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         late_controls = owner == "clear" and not large_text
         if late_controls:
             await expect(picker, "clear: focus must recover before the renderer finishes").to_be_focused()
-            # This viewport exposes the canvas during the catalogue shrink.
-            # Its real renderer restores a toolbar above the recovered focus;
-            # checking only the earlier, shorter layout misses the regression.
+            await expect(picker, "clear: recovered focus must initially be visible").to_be_in_viewport(ratio=1)
+            # A mobile layout may keep the replacement canvas offscreen after
+            # focus recovery. Reveal it by scrolling, without changing focus
+            # or bypassing the production IntersectionObserver. The late
+            # toolbar must still restore the recovered picker's visibility.
+            scene = page.locator(SCENE)
+            if await scene.get_attribute("data-spatial-state") == "deferred":
+                await scene.scroll_into_view_if_needed()
             markers = page.locator("[data-spatial-marker]")
             await expect(markers).to_have_count(1, timeout=20_000)
             await expect(markers).to_have_attribute("data-spatial-marker", LIBRARY["id"])
