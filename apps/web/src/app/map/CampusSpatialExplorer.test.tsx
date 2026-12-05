@@ -148,6 +148,76 @@ it('arms dated Providence clocks only in Providence dialogs and disposes them on
   }
 });
 
+it('links the dated Providence safety corridor with a spoken limitation only for that school', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="other-school" {...props} />);
+  const name = '校方校園安全走廊（PDF 第 5 頁）';
+  await open();
+  expect(screen.queryByRole('link', { name })).toBeNull();
+
+  view.rerender(<CampusSpatialExplorer school="pu" {...props} />);
+  const link = await screen.findByRole('link', { name });
+  expect(link.getAttribute('href')).toBe('https://osacsc.pu.edu.tw/var/file/63/1063/attach/3/pta_57747_8261255_77335.pdf#page=5');
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  const note = document.getElementById(link.getAttribute('aria-describedby')!);
+  expect(note?.textContent).toContain('2026 年 9 月校安通報');
+  expect(note?.textContent).toContain('非即時道路開放、入口或無障礙導航資料');
+  const google = screen.getByRole('link', { name: '開啟步行導航' });
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${places[0].lat},${places[0].lng}`);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+  expect(screen.queryByRole('link', { name })).toBeNull();
+  expect(document.getElementById(note!.id)).toBeNull();
+});
+
+it('keeps campus-wide safety references available before choosing a destination and in overview', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: null, onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="pu" {...props} />);
+  const tour = within(await open());
+  const regionName = '校方校園安全與無障礙參考';
+  const guideName = '校方無障礙設施位置資料（PDF）';
+  const corridorName = '校方校園安全走廊（PDF 第 5 頁）';
+  const region = tour.getByRole('region', { name: regionName });
+  const guide = within(region).getByRole('link', { name: guideName });
+  const corridor = within(region).getByRole('link', { name: corridorName });
+  expect(document.getElementById(guide.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('不代表目前地點的入口或無障礙路線已核實');
+  expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('非即時道路開放、入口或無障礙導航資料');
+  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+
+  fireEvent.change(tour.getByRole('combobox', { name: '想去哪裡' }), { target: { value: places[0].id } });
+  expect(tour.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: guideName })).toBe(guide);
+  expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
+
+  // Overview resets the camera, not the explicitly chosen destination.
+  const googleHref = tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href');
+  const appleHref = tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href');
+  const overview = tour.getByRole('button', { name: '看全部地點' });
+  fireEvent.click(overview);
+  expect(overview.getAttribute('aria-pressed')).toBe('true');
+  expect(tour.getByRole('combobox', { name: '想去哪裡' })).toHaveProperty('value', places[0].id);
+  expect(tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')).toBe(googleHref);
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')).toBe(appleHref);
+  expect(tour.getByRole('link', { name: guideName })).toBe(guide);
+  expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
+
+  view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+  expect(screen.queryByRole('region', { name: regionName })).toBeNull();
+  expect(screen.queryByRole('link', { name: guideName })).toBeNull();
+  expect(screen.queryByRole('link', { name: corridorName })).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
     { id: 'same-a', name: '教學大樓', category: '教學', description: '', lat: 24.225, lng: 120.58 },
@@ -8185,6 +8255,37 @@ it.each([
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
 });
 
+it.each([
+  { school: 'pu', mismatch: 'none', visible: true },
+  { school: 'other-school', mismatch: 'none', visible: false },
+  { school: 'pu', mismatch: 'name', visible: false },
+  { school: 'pu', mismatch: 'coordinates', visible: false },
+])('scopes official library floors to verified Providence identity ($school / $mismatch)', async ({ school, mismatch, visible }) => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const selected: MapLocation = mismatch === 'name' ? { ...library, name: '蓋夏圖書館（位置待查）' }
+    : mismatch === 'coordinates' ? { ...library, lat: library.lat + 0.004 } : library;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
+  const dialog = within(await open());
+  for (const label of [
+    '蓋夏圖書館 · 校方樓層參考',
+    '地下 2 樓：自習室。',
+    '1 樓：借還書服務；2 樓：數位學習中心。',
+    '3、4、6、8 樓：討論室；10 樓：蓋夏廳。',
+  ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
+  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽' });
+  expect(Boolean(guide)).toBe(visible);
+  if (visible) {
+    expect(guide?.getAttribute('href')).toBe('https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw');
+    expect(guide?.getAttribute('target')).toBe('_blank');
+    expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(dialog.getByText(/依圖書館公開樓層總覽整理/).textContent).toContain('未查證室內座標、入口或通行路線');
+  }
+  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+});
+
 it('uses current official Providence Hall floor unit names without inventing classroom coordinates', async () => {
   const zhugu = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
   // Official floor labels must remain usable when live Overpass data fails:
@@ -8759,11 +8860,13 @@ it('renders December 3 reference only on explicit consent and never mixes dated 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(eastButton);
     expect(await within(dialog).findByText(/資料日期：2026-12-03/)).toBeTruthy();
-    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']);
+    // The date label commits before the asynchronous scene factory may finish.
+    // Await the exact scene payload rather than assuming both commit together.
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']));
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-east-teaching-reference', expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' }));
     expect(await within(dialog).findByText(/資料日期：2026-12-01/)).toBeTruthy();
-    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']));
     expect(fetchMock).toHaveBeenCalledTimes(3);
   } finally {
     dateSpy.mockRestore();

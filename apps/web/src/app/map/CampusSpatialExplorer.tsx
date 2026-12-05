@@ -90,6 +90,8 @@ const PROVIDENCE_CLASSROOM_LIST_URL = 'https://dorac.pu.edu.tw/p/405-1059-35479%
 const PROVIDENCE_CLASSROOM_BUILDING_CODES_URL = 'https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw';
 // Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
 const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
+// September 2026 campus safety bulletin, page 5. Link the original, not its illustration.
+const PROVIDENCE_SAFETY_CORRIDOR_URL = 'https://osacsc.pu.edu.tw/var/file/63/1063/attach/3/pta_57747_8261255_77335.pdf#page=5';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
 // ambiguous downstream Content-Length must not make mobile JSON parsing
 // allocate unbounded memory if an intermediary changes the response.
@@ -1485,6 +1487,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const selectId = useId();
   const progressId = useId();
   const directionsNoteId = useId();
+  const accessibilityGuideNoteId = useId();
+  const safetyCorridorNoteId = useId();
   const footprintCooldownNoteId = useId();
   const historicalCoverageNoteId = useId();
   const eastCoverageNoteId = useId();
@@ -2581,6 +2585,18 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-library' && (
+                  <div className={styles.officialFloors}>
+                    <strong>蓋夏圖書館 · 校方樓層參考</strong>
+                    <p>地下 2 樓：自習室。</p>
+                    <p>1 樓：借還書服務；2 樓：數位學習中心。</p>
+                    <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
+                    <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看圖書館完整樓層導覽
+                    </a>
+                    <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-boduo' && (
                   <div className={styles.officialFloors}>
                     <strong>伯鐸樓 · 校方公開門牌參考</strong>
@@ -2657,14 +2673,6 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                 )}
               </section>
               <div className={styles.actions}>
-                {school === 'pu' && (
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                      校方無障礙設施位置資料（PDF）
-                    </a>
-                    {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
-                  </p>
-                )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
                 {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
               </div>
@@ -2673,6 +2681,22 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   ? '先前選擇的地點已變更或不在目前地圖範圍，已停用導航。請重新選擇地點，核對標記位置後再開啟導航。'
                   : '請選擇地點，確認位置後再開啟導航。'}
               </p>}
+              {school === 'pu' && (
+                <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
+                      校方無障礙設施位置資料（PDF）
+                    </a>
+                    {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
+                  </p>
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
+                      校方校園安全走廊（PDF 第 5 頁）
+                    </a>
+                    {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
+                  </p>
+                </section>
+              )}
             </div>
         </div>
       )}
