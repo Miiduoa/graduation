@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CampusSemanticResult } from '@campus/shared/src/campusSemantic';
@@ -54,7 +54,6 @@ function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scop
 }
 
 function ServiceDirectory() {
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const params = useSearchParams();
   const account = useCampusFinderAccount();
   const selection = useOptionalSelectedSchool();
@@ -78,6 +77,7 @@ function ServiceDirectory() {
     [],
   );
   const schoolSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(schoolSearch);
   const options = useSignInOptions(undefined, true, 'school');
   const queryString = params.toString();
   const schoolParams = new URLSearchParams(schoolSearch);
@@ -299,19 +299,20 @@ function ServiceDirectory() {
   }, [canRemember, draftScope, storageScope]);
   const active = analysis?.scope === semanticScope && analysis.term === term ? analysis : null;
   const semantic = active?.status === 'ready' ? active.result : undefined;
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, lmsMode);
   const browsing = !term;
   const assistantHref = campusServiceHref(
     '/ai-assistant?q=' + encodeURIComponent(term),
     schoolSearch,
   );
-  const directoryCount = countCampusSearchResults(matches, browsing, schoolLmsEnabled);
+  const directoryCount = countCampusSearchResults(matches, browsing, lmsMode);
   const suggested =
     semantic?.status === 'understood'
-      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(semantic.destinations, lmsMode).filter((action) =>
+          action.href !== '/tronclass' || !matches.some((match) => match.href === action.href))
       : getQuickCampusActions(
           query,
-          schoolLmsEnabled,
+          lmsMode,
           platformAudience ? 'platform' : 'school',
         ).filter((action) => !matches.some((match) => match.href === action.href));
 
@@ -424,7 +425,7 @@ function ServiceDirectory() {
     );
   }
   function renderService(service: CampusService) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing ? secondaryCampusServices(service.href, lmsMode) : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         {renderServiceLink(service)}

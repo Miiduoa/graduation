@@ -606,26 +606,29 @@ function AccountMembershipEntry({
 }
 
 function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
+  const [state, setState] = useState<'hidden' | 'connected' | 'disconnected' | 'unknown'>('hidden');
   useEffect(() => {
     const controller = new AbortController();
     void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
+      connection => {
+        if (!controller.signal.aborted) setState(connection.connected ? 'connected' : 'disconnected');
+      },
       (reason: unknown) => {
         if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
+        setState(reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_DISABLED' ? 'hidden' : 'unknown');
       },
     );
     return () => controller.abort();
   }, [context]);
 
-  if (!visible) return null;
+  if (state === 'hidden') return null;
   return (
     <section className={styles.panel}>
-      <h2>連接靜宜大學的玩課雲課程</h2>
-      <p className={styles.muted}>同步學校作業、公告與教材，並在 nuni 整理要繳交的內容。</p>
-      <Link className={styles.button} href="/tronclass">
-        連接 TronClass
+      <h2>靜宜玩課雲</h2>
+      <p className={styles.muted}>{state === 'disconnected' ? '連接靜宜帳號後即可查看作業、公告與教材。' :
+        '查看校方作業、教材與測驗時間。'}</p>
+      <Link className={styles.button} href="/tronclass?campus=pu">
+        {state === 'disconnected' ? '連接靜宜帳號' : '開啟玩課雲課務'}
       </Link>
     </section>
   );

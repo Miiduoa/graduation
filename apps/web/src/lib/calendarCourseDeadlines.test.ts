@@ -2,7 +2,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
 import type { TronClassSnapshot } from './tronClassIntegrationTypes';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
   CALENDAR_DEADLINE_SOURCE_NUNI,
@@ -136,7 +135,7 @@ it('maps verified school work to Taiwan dates, canonical links and distinct subm
   expect(rows.map((row) => row.submissionStatus)).toEqual(['pending', 'submitted', 'unknown']);
   expect(rows[0]).toMatchObject({
     id: 'tronclass:12:51', source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
-    dueDate: '2026-12-04', dueTime: '00:30', href: tronClassActivityHref(12, 51),
+    dueDate: '2026-12-04', dueTime: '00:30', href: '/tronclass?campus=pu&courseId=12&homeworkId=51',
   });
   expect(snapshot.homework[0].href).toBe('https://untrusted.invalid/');
 });

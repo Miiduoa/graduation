@@ -33,9 +33,9 @@ beforeEach(() => {
   navigation.schoolId = 'pu';
 });
 
-function renderShell(enabled = true) {
+function renderShell(enabled = true, integrated = false) {
   return render(
-    <SchoolLmsReadonlyProvider enabled={enabled}>
+    <SchoolLmsReadonlyProvider enabled={enabled} integrationEnabled={integrated}>
       <SiteShell title="目前頁面">
         <p>此頁內容</p>
       </SiteShell>
@@ -179,6 +179,23 @@ it.each([
   renderShell(true);
   expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
   expect(screen.getByText('此頁內容')).toBeTruthy();
+});
+
+it.each([false, true])('opens the bound workspace from academic navigation with legacy enabled=%s', (legacy) => {
+  navigation.pathname = '/tronclass';
+  renderShell(legacy, true);
+  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課務').searchParams.get('campus')).toBe('pu');
+  expect(screen.getByRole('link', { name: '玩課雲課務' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
+  expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('uses the selected school even if the incoming URL mentions Providence', () => {
+  navigation.schoolId = 'nthu';
+  renderShell(true, true);
+  expect(screen.queryByRole('link', { name: '玩課雲課務' })).toBeNull();
+  expect(destination('校方作業與教材').searchParams.get('campus')).toBe('nthu');
 });
 
 it('hides readonly homework navigation by default and keeps shared labels', () => {

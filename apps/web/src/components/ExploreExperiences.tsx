@@ -17,11 +17,12 @@ import {
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
-import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
   directoryServiceStatus,
   flattenCampusServices,
+  campusLmsServicePath,
   presentCampusService,
   searchCampusServices,
 } from '@/lib/campusServices';
@@ -88,12 +89,12 @@ export function ExploreExperiences() {
   const params = useSearchParams();
   const queryString = params?.toString() ?? '';
   const campusSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(campusSearch);
   const campus = useCampusBrowseContext({ schoolId: params?.get('schoolId') ?? undefined,
     campus: params?.get('campus') ?? undefined, school: params?.get('school') ?? undefined });
   const workspace = useOptionalAssistantWorkspace();
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState(() => ({
@@ -155,11 +156,11 @@ export function ExploreExperiences() {
   }
 
   const experiences = filterAssistantExperiences(filters);
-  const services = flattenCampusServices(schoolLmsEnabled).map(presentCampusService);
+  const services = flattenCampusServices(lmsMode).map(presentCampusService);
   const term = filters.query.trim();
-  const experienceDestinations = new Set(experiences.map((item) => getAssistantService(item.serviceId)?.href));
+  const experienceDestinations = new Set(experiences.map((item) => campusLmsServicePath(getAssistantService(item.serviceId)?.href ?? '', lmsMode)));
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled).filter((item) => !experienceDestinations.has(item.href))
+    ? searchCampusServices(term, 'all', lmsMode).filter((item) => !experienceDestinations.has(item.href))
     : [];
   const directoryHref = campusServiceHref(term ? `/search?${new URLSearchParams({ q: term })}` : '/search', campusSearch);
   const filtering =
@@ -318,7 +319,7 @@ export function ExploreExperiences() {
                 {items.map((experience) => {
                   const service = getAssistantService(experience.serviceId);
                   const availableService = service
-                    ? services.find((item) => item.href === service.href)
+                    ? services.find((item) => item.href === campusLmsServicePath(service.href, lmsMode))
                     : undefined;
                   return (
                     <article

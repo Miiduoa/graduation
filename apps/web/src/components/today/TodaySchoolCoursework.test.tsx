@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { TodaySchoolCoursework } from './TodaySchoolCoursework';
@@ -41,7 +40,7 @@ function element(overrides: Partial<Parameters<typeof TodaySchoolCoursework>[0]>
 }
 async function read() {
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  return screen.findByRole('link', { name: '查看原作業：待交報告' });
+  return screen.findByRole('link', { name: '查看作業：待交報告' });
 }
 beforeEach(() => {
   clearTronClassSnapshotContinuity();
@@ -52,7 +51,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-it('checks only the platform binding before an explicit read, then keeps submission states and source links distinct', async () => {
+it('checks only the platform binding before an explicit read, then opens pending schoolwork inside nuni', async () => {
   const persist = vi.spyOn(Storage.prototype, 'setItem');
   render(element());
   await screen.findByRole('button', { name: '讀取校方待辦' });
@@ -62,11 +61,11 @@ it('checks only the platform binding before an explicit read, then keeps submiss
   const original = await read();
   expect(api.status).toHaveBeenCalledTimes(2);
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
-  expect(original.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
-  expect(original.getAttribute('target')).toBe('_blank');
+  expect(original.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
+  expect(original.getAttribute('target')).toBeNull();
   expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '查看原作業：已交報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：已交報告' })).toBeNull();
   expect(screen.getByText('另有 1 份已繳交，未列入待辦。')).toBeTruthy();
   expect(screen.getByText(/來源：靜宜大學玩課雲/)).toBeTruthy();
   expect(screen.getByText(/19:00/)).toBeTruthy();
@@ -78,7 +77,7 @@ it('restores the same dated overview after focus verification without another sc
   await read();
   fireEvent.focus(window);
   expect(screen.queryByText('待交報告')).toBeNull();
-  await screen.findByRole('link', { name: '查看原作業：待交報告' });
+  await screen.findByRole('link', { name: '查看作業：待交報告' });
   expect(api.status).toHaveBeenCalledTimes(3);
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
@@ -90,12 +89,12 @@ it('keeps a dated overview on transient sync failure and on a single feed 403', 
   api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時忙碌。', 503));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   await screen.findByText('校方暫時忙碌。 目前顯示上次讀取的課務，請依下方時間核對。');
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
   expect(api.sync).toHaveBeenCalledTimes(2);
   api.sync.mockRejectedValueOnce(new TronClassRequestError('FORBIDDEN', '目前無權限讀取課務。', 403));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   await screen.findByText('目前無權限讀取課務。 目前顯示上次讀取的課務，請依下方時間核對。');
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
   expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).not.toBeNull();
 });
 
@@ -109,7 +108,7 @@ it('does not roll a confirmed submitted state back when a later read carries an 
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   await waitFor(() => expect(api.sync).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByText('正在讀取校方作業，其他內容可以先看。')).toBeNull());
-  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：待交報告' })).toBeNull();
   expect(screen.getByText('另有 1 份已繳交，未列入待辦。')).toBeTruthy();
 });
 
@@ -131,23 +130,23 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   await read();
   expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '查看原作業：尚待核對報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：尚待核對報告' })).toBeTruthy();
   expect(screen.getByText('另有 1 份已繳交，未列入待辦。')).toBeTruthy();
   const summary = screen.getByText('已過截止', { selector: 'summary' });
   const earlier = summary.closest('details')!;
   expect(summary.textContent).toBe('已過截止 5');
   expect(earlier.hasAttribute('open')).toBe(false);
   const pendingGroup = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
-  expect(within(pendingGroup).queryByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeNull();
+  expect(within(pendingGroup).queryByRole('link', { name: '查看作業：先前未交作業 1' })).toBeNull();
   expect(within(pendingGroup).getAllByRole('link')).toHaveLength(1);
   fireEvent.click(summary);
   expect(earlier.hasAttribute('open')).toBe(true);
-  expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 1' })).toBeTruthy();
-  expect(within(earlier).getByText(/是否仍可補交，請開啟校方原作業確認/)).toBeTruthy();
+  expect(within(earlier).getByRole('link', { name: '查看作業：先前未交作業 1' })).toBeTruthy();
+  expect(within(earlier).getByText(/開啟作業可查看補交條件/)).toBeTruthy();
   expect(within(earlier).queryByText('尚待核對報告')).toBeNull();
   fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
-  expect(within(earlier).getByRole('link', { name: '查看原作業：先前未交作業 5' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '查看原作業：已交報告' })).toBeNull();
+  expect(within(earlier).getByRole('link', { name: '查看作業：先前未交作業 5' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '查看作業：已交報告' })).toBeNull();
 });
 
 it.each([
@@ -158,7 +157,7 @@ it.each([
   render(element());
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
   await screen.findByText('本次課務時間無法核對或已過期，請重新讀取。');
-  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：待交報告' })).toBeNull();
   expect(screen.queryByText(/未發現已確認待交|全部完成/)).toBeNull();
   expect(readTronClassSnapshot({ kind: 'platform', ...session, schoolId: 'pu' }, connection())).toBeNull();
   expect(api.sync).toHaveBeenCalledTimes(1);
@@ -198,7 +197,7 @@ it('moves a deadline that passes while the page is open without rereading or cha
   act(() => vi.advanceTimersByTime(1_000));
   expect(screen.getByRole('heading', { name: '已確認待交 0' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '查看原作業：尚待核對報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：尚待核對報告' })).toBeTruthy();
   expect(screen.getByText('已過截止', { selector: 'summary' }).textContent).toBe('已過截止 1');
   expect(api.sync).toHaveBeenCalledTimes(1);
 });
@@ -336,7 +335,7 @@ it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shar
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
   await act(async () => {});
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
 
   if (reason === 'invalidation') {
     act(() => clearTronClassSnapshotContinuity());
@@ -348,7 +347,7 @@ it.each(['expiry', 'invalidation'] as const)('retires visible coursework on shar
     expect(screen.getByText('上次課務已過期或更新，請重新讀取。')).toBeTruthy();
     expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
   }
-  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：待交報告' })).toBeNull();
   expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
   expect(api.sync).toHaveBeenCalledTimes(1);
   expect(api.status).toHaveBeenCalledTimes(2);
@@ -362,7 +361,7 @@ it('retires an old displayed binding without evicting a newer binding in the sha
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
   await act(async () => {});
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
 
   const scope = { kind: 'platform' as const, ...session, schoolId: 'pu' as const };
   const next = connection({ revision: 'c'.repeat(32), expiresAt: null });
@@ -372,7 +371,7 @@ it('retires an old displayed binding without evicting a newer binding in the sha
   }), 'all')).toBe(true);
   vi.mocked(Date.now).mockReturnValue(now + 60_000);
   act(() => vi.advanceTimersByTime(60_000));
-  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看作業：待交報告' })).toBeNull();
   expect(readTronClassSnapshot(scope, next)?.revision).toBe(next.revision);
   expect(api.sync).toHaveBeenCalledTimes(1);
 });
@@ -416,7 +415,7 @@ it('shows one row for duplicated homework and rejects conflicting or foreign cou
   api.sync.mockResolvedValue({ ...data, homework: [...data.homework, data.homework[0]] });
   render(element());
   await read();
-  expect(screen.getAllByRole('link', { name: '查看原作業：待交報告' })).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: '查看作業：待交報告' })).toHaveLength(1);
   api.sync.mockResolvedValue(snapshot({ homework: [{ ...data.homework[0], courseId: 999 }] }));
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   await screen.findByText(/這次作業來源無法核對/);
@@ -430,7 +429,7 @@ it('hides an existing snapshot during binding verification and restores it with 
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   expect(screen.queryByText('待交報告')).toBeNull();
   await screen.findByText('校方暫時無法回應 目前顯示上次讀取的課務，請依下方時間核對。');
-  expect(screen.getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
   expect(screen.getByText(/擷取於.*19:00/)).toBeTruthy();
   expect(within(screen.getByRole('region', { name: '靜宜玩課雲待辦' })).getByRole('button', { name: '重新讀取校方待辦' })).toBeTruthy();
 });

@@ -8,6 +8,7 @@ import { loadStudentHome } from '../data/studentHome';
 import type { InboxTask } from '../data/types';
 import { safeNavigate } from '../utils/safeNavigate';
 import { navigateFromInboxTask } from '../services/inboxActions';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -100,6 +101,7 @@ export default function LearnAiFirstScreen() {
   const auth = useAuth();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
+  const tronClassEnabled = isTronClassDataFetchEnabled('student-workspace');
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -435,7 +437,7 @@ export default function LearnAiFirstScreen() {
         <Text accessibilityRole="header" style={s.sectionTitle}>
           其他入口
         </Text>
-        {isTronClassDataFetchEnabled() && (
+        {tronClassEnabled && (
           <LearnRow
             title="靜宜玩課雲課程與作業"
             subtitle="連接你的靜宜帳號，查看課程與核對作業"
@@ -461,7 +463,7 @@ export default function LearnAiFirstScreen() {
           onPress={() => safeNavigate(navigation, 'CourseCatalog')}
           styles={s}
         />
-        {schoolId ? (
+        {schoolId && !(tronClassEnabled && isProvidenceSchoolId(schoolId)) ? (
           <View style={s.platform}>
             <Text style={s.platformTitle}>本校教學平台</Text>
             <SchoolLearningLinks key={scope} schoolId={schoolId} />

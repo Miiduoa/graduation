@@ -1082,3 +1082,25 @@ it('retains page focus when a delayed open toggle arrives after restoring the di
   );
   expect(document.activeElement).toBe(page);
 });
+
+it.each([
+  ['campus=pu&school=PU', true, true],
+  ['campus=tw-pu', false, true],
+  ['campus=ntu', true, false],
+  ['campus=all', false, false],
+  ['campus=pu&schoolId=ntu', true, false],
+] as const)('shows one directly accessible Providence workspace for %s', (search, readonly, integrated) => {
+  navigation.search = search;
+  const view = render(<SchoolLmsReadonlyProvider enabled={readonly} integrationEnabled>
+    <CampusServiceMenu />
+  </SchoolLmsReadonlyProvider>);
+  const target = view.container.querySelector<HTMLAnchorElement>('a[href^="/tronclass"]');
+  expect(Boolean(target)).toBe(integrated);
+  if (target) {
+    expect(target.textContent).toContain('玩課雲課務');
+    const destination = new URL(target.href);
+    expect([...destination.searchParams].sort()).toEqual([...new URLSearchParams(search)].sort());
+    expect(target.closest('details[data-directory-section]')).toBeNull();
+  }
+  expect(Boolean(view.container.querySelector('a[href^="/school-lms"]'))).toBe(readonly && !integrated);
+});

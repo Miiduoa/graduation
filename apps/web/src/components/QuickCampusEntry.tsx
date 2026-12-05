@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -29,9 +29,7 @@ import {
 import { PublicCourseAssistantResult } from './PublicCourseAssistantResult';
 import {
   ASSISTANT_SERVICES,
-  assistantServiceHref,
   resolveAssistantServiceIntent,
-  type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
 import { AssistantServiceLinks } from './AssistantServiceLinks';
 import { useCampusFinderAccount, useCampusFinderDraftScope } from '@/lib/useCampusFinderAccount';
@@ -63,7 +61,6 @@ export function QuickCampusEntry({
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const selection = useOptionalSelectedSchool();
   const account = useCampusFinderAccount();
   const { uid, platformAudience } = account;
@@ -89,6 +86,7 @@ export function QuickCampusEntry({
     selected ? { id: selected.id, code: selected.code } : null,
     Boolean(selection && !selection.loading && selection.catalogStatus === 'ready'),
   );
+  const lmsMode = useCampusLmsMode(campusSearch);
   const [draft, setDraft] = useState({ scope: draftScope, query: '', edited: false });
   const query = inlineDraft?.text ?? (draft.scope === draftScope ? draft.query : '');
   if (draft.scope !== draftScope) setDraft({ scope: draftScope, query: '', edited: false });
@@ -132,11 +130,11 @@ export function QuickCampusEntry({
   const publicAnswer = active?.state === 'ready' ? active.publicAnswer : null;
   const semanticActions =
     aiResult?.status === 'understood'
-      ? resolveCampusActions(aiResult.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(aiResult.destinations, lmsMode)
       : null;
   const actions =
     semanticActions ||
-    getQuickCampusActions(phrase, schoolLmsEnabled, platformAudience ? 'platform' : 'school');
+    getQuickCampusActions(phrase, lmsMode, platformAudience ? 'platform' : 'school');
   const analysisNotice =
     active?.state === 'loading' || !phrase
       ? ''
@@ -151,14 +149,7 @@ export function QuickCampusEntry({
               : actions.length
                 ? `找到 ${actions.length} 個服務入口。`
                 : '尚未找到對應服務，可以換個說法。';
-  const route = (href: string, serviceId?: AssistantServiceId) =>
-    campusServiceHref(
-      serviceId
-        ? (assistantServiceHref(serviceId, undefined, platformAudience ? 'platform' : 'school') ??
-            href)
-        : href,
-      campusSearch,
-    );
+  const route = (href: string) => campusServiceHref(href, campusSearch);
   const searchHref = route(
     '/search' + (phrase ? '?q=' + encodeURIComponent(phrase.slice(0, 100)) : ''),
   );
@@ -515,7 +506,7 @@ export function QuickCampusEntry({
                 {actions.map((action) => (
                   <Link
                     key={action.href}
-                    href={route(action.href, action.serviceId)}
+                    href={route(action.href)}
                     className={styles.action}
                     onClick={navigateQuick}
                   >
@@ -525,7 +516,7 @@ export function QuickCampusEntry({
                         {(action.note || action.serviceId || action.access !== 'public') && (
                           <span className={styles.availability}>
                             {action.note ??
-                              (action.serviceId ? action.text.split('；')[0] : SERVICE_ACCESS[action.access])}
+                              (action.serviceId && action.access !== 'tronclass' ? action.text.split('；')[0] : SERVICE_ACCESS[action.access])}
                           </span>
                         )}
                       </span>

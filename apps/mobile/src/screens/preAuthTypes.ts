@@ -25,7 +25,14 @@ export type PreAuthStackParamList = {
   PlatformLostFound: { id?: string; schoolId?: string } | undefined;
   Career: undefined;
   SSOLogin: undefined;
-  TronClassWorkspace: undefined;
+  TronClassWorkspace: {
+    courseId?: number | string;
+    homeworkId?: number | string;
+    view?: 'materials' | 'announcements' | 'exams';
+    campus?: string;
+    schoolId?: string;
+    school?: string;
+  } | undefined;
   /** `prompt` only pre-fills the composer; the student still chooses to send it. */
   NuniTimetableAssistant: AssistantDraftParams;
   PersonalImport: { kind?: 'timetable' | 'grades' | 'events' } | undefined;

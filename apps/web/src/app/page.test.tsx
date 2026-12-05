@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
+import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
@@ -254,16 +255,16 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
       ],
     }),
   );
-  render(<HomePage />);
+  state.campusCatalogStatus = 'ready';
+  const page = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled><HomePage /></SchoolLmsReadonlyProvider>);
   expect((await screen.findAllByText('Firebase 課程 作業')).length).toBeGreaterThan(0);
   expect(screen.getByRole('link', { name: /分析完整/ }).getAttribute('href')).toBe(
     '/course/firebase#assignment-reviewed',
   );
-  expect(await screen.findByText(/E 校園資料擷取暫停。可獨立連接靜宜 TronClass/)).toBeTruthy();
-  expect(screen.queryByText(/E 校園與 TronClass 的學校來源已停用/)).toBeNull();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
-    '/tronclass',
-  );
+  expect(screen.getByRole('link', { name: '開啟玩課雲課務' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+  state.selectedSchoolId = 'nthu';
+  page.rerender(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled><HomePage /></SchoolLmsReadonlyProvider>);
+  expect(screen.queryByRole('link', { name: '開啟玩課雲課務' })).toBeNull();
   expect(loadHomeData).toHaveBeenCalledWith('alice');
   expect(screen.getByRole('link', { name: '前往 nuni 課程' }).getAttribute('href')).toBe(
     '/classroom',

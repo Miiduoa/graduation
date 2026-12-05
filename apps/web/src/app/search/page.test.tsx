@@ -2477,3 +2477,15 @@ describe('continuing a search after opening a service', () => {
     },
   );
 });
+
+it('finds the bound workspace by name with the legacy reader disabled', () => {
+  window.history.replaceState({}, '', '/search?campus=pu&q=TronClass');
+  const view = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled>
+    <SearchPage />
+  </SchoolLmsReadonlyProvider>);
+  const targets = view.container.querySelectorAll('a[href^="/tronclass?"]');
+  expect(targets).toHaveLength(1);
+  expect(targets[0].getAttribute('href')).toContain('campus=pu');
+  expect(targets[0].textContent).toContain('玩課雲課務');
+  expect(view.container.querySelector('a[href^="/school-lms"],a[href^="/school-courses"]')).toBeNull();
+});

@@ -51,6 +51,7 @@ export type TronClassMaterial = {
   courseName: string;
   title: string;
   type: string;
+  content?: string;
   href: string;
   files: { name: string; allowDownload: boolean; downloadHref: string | null }[];
 };

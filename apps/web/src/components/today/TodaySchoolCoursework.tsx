@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import styles from './TodaySchoolCoursework.module.css';
 
 type Props = TronClassCourseworkOptions;
-const workspaceHref = '/tronclass?campus=pu';
+const workspaceHref = tronClassWorkspaceHref();
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -89,18 +89,18 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
       </div>}
       <HomeworkList title="已確認待交" items={pending} now={now} />
       {pending.length === 0 && <p className={styles.meta}>{incomplete
-        ? '待辦仍需核對，請查看校方原始課程。'
+        ? '待辦仍需核對，請重新讀取課程資料。'
         : overdue.length > 0 ? `另有 ${overdue.length} 份未交作業已過截止，請展開下方清單核對。`
           : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
-      {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟原作業核對。</p>
+      {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟作業查看紀錄。</p>
         <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
       {overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
-        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
+        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；開啟作業可查看補交條件。</p>
         <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
       </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
-      <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
+      <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；開啟作業可查看校方提供的要求與繳交紀錄。</p>
     </div>
   );
 }
@@ -112,15 +112,15 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
-      <a className={styles.row} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`查看原作業：${item.title}`}>
+      <Link className={styles.row} href={tronClassWorkspaceHref(item.courseId, item.id)}
+        aria-label={`查看作業：${item.title}`}>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
         <span className={styles.meta}>{item.deadline
           ? `${Date.parse(item.deadline) <= now ? '已過截止 · ' : ''}截止 ${formatDate(item.deadline)}`
           : item.deadlineLabel || '截止時間待確認'}</span>
-        <span className={styles.link}>查看原作業 ↗</span>
-      </a>
+        <span className={styles.link}>查看作業</span>
+      </Link>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

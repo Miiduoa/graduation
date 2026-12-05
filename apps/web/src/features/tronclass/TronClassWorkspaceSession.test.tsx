@@ -85,6 +85,8 @@ async function editDraft() {
   fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
   fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
   await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+  expect(screen.getByRole('heading', { name: HOMEWORK.title, level: 2 })).toBeTruthy();
+  expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: PRIVATE_TEXT } });
   fireEvent.change(screen.getByLabelText('作業附件'), { target: {
     files: [new File(['synthetic private work'], PRIVATE_FILE, { type: 'text/plain' })],
@@ -191,8 +193,9 @@ describe('TronClass real platform-session refresh', () => {
     expect(calls('prepare')).toHaveLength(prepareCount);
     expect(screen.queryByRole('button', { name: '繼續讀取目前帳號的課程' })).toBeNull();
     fireEvent.change(await screen.findByLabelText('課程'), { target: { value: '12' } });
-    await screen.findByRole('heading', { name: HOMEWORK.title });
-    fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
+    await screen.findByRole('list', { name: '作業清單' });
+    fireEvent.click(await screen.findByRole('button', { name: '繼續編輯保留的草稿' }));
+    expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
     await waitFor(() => expect(calls('prepare')).toHaveLength(prepareCount + 1));
     const input = screen.getByLabelText('作業內容') as HTMLTextAreaElement;
     expect(input.value).toBe('');

@@ -2777,12 +2777,4 @@ export function tcBuildFileDownloadUrl(uploadKey: string): string {
   return `${TC_BASE}/api/uploads/${uploadKey}/blob`;
 }
 
-/** 構建考試檢視 URL */
-export function tcBuildExamViewUrl(courseId: number, examId: number): string {
-  return `${TC_BASE}/course/${courseId}/content#/exam/${examId}`;
-}
-
-/** 構建課程成績頁面 URL */
-export function tcBuildScoreUrl(courseId: number): string {
-  return `${TC_BASE}/course/${courseId}/score#/`;
-}
+export { tcBuildExamViewUrl, tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';

@@ -14,6 +14,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { isTeacherRole } from '@/lib/useSchoolRole';
 import { StudentTodayPage } from '@/components/today/StudentToday';
+import { useTronClassIntegrationEnabled } from '@/components/SchoolLmsReadonlyProvider';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
@@ -25,6 +26,7 @@ const courseHref = (course: HomeCourse) =>
   course.href ?? `/course/${encodeURIComponent(course.id)}`;
 
 export default function HomePage() {
+  const tronClassEnabled = useTronClassIntegrationEnabled();
   const assistantEntry = useRef<TodayAssistantHandle>(null);
   const {
     session,
@@ -275,8 +277,10 @@ export default function HomePage() {
       {blocked && assistant}
       {!sessionLoading && uid && !platformSession ? (
         <p className={styles.notice}>
-          E 校園資料擷取暫停。可獨立連接靜宜 TronClass，查看課程、作業、公告與教材。{' '}
-          <Link href="/tronclass">連接 TronClass</Link> · <Link href="/classroom">前往 nuni 課程</Link>
+          {schoolCourseworkCampusId && tronClassEnabled && (
+            <><Link href="/tronclass?campus=pu">開啟玩課雲課務</Link> · </>
+          )}
+          <Link href="/classroom">前往 nuni 課程</Link>
         </p>
       ) : null}
       {isTeacherRole(role) && (

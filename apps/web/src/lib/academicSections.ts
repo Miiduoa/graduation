@@ -19,6 +19,7 @@ export const ACADEMIC_LMS_SECTIONS = [
 export type AcademicSectionPath =
   | (typeof ACADEMIC_SECTIONS)[number]['path']
   | (typeof ACADEMIC_LMS_SECTIONS)[number]['path']
+  | '/tronclass'
   | '/import';
 
 export function academicNavigationPath(
@@ -42,6 +43,6 @@ export function academicNavigationPath(
   if (ACADEMIC_LMS_SECTIONS.some((section) => section.path === pathname)) {
     return pathname as AcademicSectionPath;
   }
-  if (pathname === '/import') return '/import';
+  if (pathname === '/import' || pathname === '/tronclass') return pathname;
   return null;
 }

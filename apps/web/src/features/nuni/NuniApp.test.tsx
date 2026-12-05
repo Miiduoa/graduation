@@ -146,6 +146,17 @@ it('offers the all-course gradebook from the classroom list', async () => {
 });
 
 it.each([
+  { connected: true, label: '開啟玩課雲課務' },
+  { connected: false, label: '連接靜宜帳號' },
+])('shows the next school action for connected=$connected', async ({ connected, label }) => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ connected });
+  render(<NuniApp />);
+  expect((await screen.findByRole('link', { name: label })).getAttribute('href')).toBe('/tronclass?campus=pu');
+});
+
+it.each([
   { code: 'TRONCLASS_DISABLED', visible: false },
   { code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
 ])('shows the TronClass entry according to status error $code', async ({ code, visible }) => {
@@ -154,7 +165,7 @@ it.each([
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
   await act(async () => { render(<NuniApp />); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
-  expect(Boolean(screen.queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(Boolean(screen.queryByRole('link', { name: '開啟玩課雲課務' }))).toBe(visible);
 });
 
 it.each(
