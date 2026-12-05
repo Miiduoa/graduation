@@ -1,0 +1,28 @@
+{
+  "format": "nuni-independent-native-v5-freeze-receipt-v1",
+  "frozenAt": "2026-12-05T02:00:01.125288+00:00",
+  "casesFile": "/workspace/scratch/8cc941f7dbb3/v5-independent-acceptance/eval-cases.jsonl",
+  "casesSha256": "6d3737acba4267e4f9c3f588f23b8d725ba5c0c080062070c28900cf51f86dea",
+  "manifestFile": "/workspace/scratch/8cc941f7dbb3/v5-independent-acceptance/eval-manifest.json",
+  "manifestSha256": "4043a5bff3861c6d599002ea1fa359b3ac15515f755d988f71836b7115f372d8",
+  "acceptancePlanFile": "/workspace/scratch/8cc941f7dbb3/v5-independent-acceptance/acceptance-plan.json",
+  "acceptancePlanSha256": "95aa86b200f4b4ca4e2066afd5076df6647ef362f11a3ca0b58e22b5917e59d9",
+  "builderSha256": "92fc8d38dc5df601fb4c4fc6769980d0288e520e613c46cbcb6836806b85c6e3",
+  "cases": 64,
+  "toolCases": 48,
+  "noToolCases": 16,
+  "families": 63,
+  "goldToolPositions": {
+    "0": 12,
+    "1": 12,
+    "2": 12,
+    "3": 12
+  },
+  "validation": {
+    "nativeSchemaAndTrajectory": true,
+    "manifestLoader": true,
+    "webRuntimeSubsetAssertions": true,
+    "actualWebValidatorExecuted": false
+  },
+  "sealedUntilSelection": true
+}
