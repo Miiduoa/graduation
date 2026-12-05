@@ -213,6 +213,21 @@ fly image show -a nuni-api
 
 發布記錄及必要證據移出暫存後，只清理本次 `/tmp/nuniapifix`；不要清其他工作目錄、停止別人的程序。磁碟低於 3GB 即停止並記錄進度。
 
-## 6. 安全依賴另案追蹤
+## 6. 285 封裝與相容回滾（不取代 281 步驟）
+
+281 本手冊的映像、digest 與 Fly 指令維持原樣。285 的候選與相容回滾改走 `deploy/nuni-api/agent-awareness/`，模式相同：**現況正式 digest ＋同一份新 SQL，資料庫不倒退**。不要用本目錄 `Dockerfile.rollback`（固定 be815455＋278／279／281）去包 285。
+
+```sh
+python3 deploy/nuni-api/build.py --platform-awareness-candidate \
+  --platform-awareness-source /absolute/path/to/authorized-production-api-with-284 \
+  --prepare-only --output-dir /tmp/nuni-awareness-candidate
+export NUNI_API_PRODUCTION_DIGEST=<現況正式映像 64 hex>
+python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
+  --prepare-only --output-dir /tmp/nuni-awareness-rollback
+```
+
+285 SHA-256 必須為 `988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566`。啟用順序與一步關閉見 [agent-awareness/README.md](../agent-awareness/README.md)。本段不授權連正式庫、不部署、不改 secrets。
+
+## 7. 安全依賴另案追蹤
 
 既有 P1 尚未技術性解除；本 PR 不升級依賴、不修改 lockfile 或 Dockerfile。追蹤基準為 `docs/security/2026-10-24-remediation.md` 及 `deploy/nuni-api/security/source.json`，追蹤 issue 為 [nuni-api 依賴安全更新 #370](https://github.com/Miiduoa/graduation/issues/370)，負責人 Miiduoa，期限 2026-11-08。暫時措施：此候選不新增暴露面，僅沿用正式映像既有依賴。維護者 Miiduoa 於 2026-11-01 決定：「維護者接受此候選沿用既有依賴上線，期限內另案升級」。13 個 GHSA／18 條 high 的套件清單與連結已列於 issue（Fastify、Zod、fast-uri 兩版、@grpc/grpc-js、brace-expansion）。由 Miiduoa 在後續安全修補 PR 引用該 issue 及本 PR #365，列出各套件／Node 基底的修正版本、固定來源與 digest、掃描結果、完整 API 回歸及 281 manifest／撤回過濾的整合證據。追蹤 issue、負責人、期限及候選風險決定已登錄；後續修補 PR 與驗收仍須回填 issue／#365，未修復不得宣稱安全修補已結案。本機驗證通過不代表安全 P1 已關閉。
