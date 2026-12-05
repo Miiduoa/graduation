@@ -377,8 +377,8 @@ test('landing exposes school-scoped public service entries for guests', async ()
   expect(view.getByTestId('public-Health')).toBeTruthy();
   expect(view.getByTestId('public-Dormitory')).toBeTruthy();
   expect(view.getByTestId('public-Career')).toBeTruthy();
-  expect(view.getByText(/查看國立成功大學課綱或校方課程查詢入口/)).toBeTruthy();
-  expect(view.getByText(/國立成功大學.*報修管道/)).toBeTruthy();
+  expect(view.getByRole('button', { name: '課綱查詢' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '宿舍服務' })).toHaveProp('accessibilityHint', '設備問題僅存為個人備忘');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -619,7 +619,9 @@ test('switching school while public navigation is active keeps selected-school c
 
   act(() => navigation.goBack());
   await view.findByTestId('login-landing');
-  expect(view.getByText(/查看國立臺北大學諮商、就醫與健康檢查資訊/)).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '校園健康' }));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Health'));
+  expect(view.getByText('北大學生諮商中心')).toBeTruthy();
   expect(mockSchoolAuth.user).toBeNull();
   expect(mockSchoolAuth.profile).toBeNull();
   expect(onUnhandledAction).not.toHaveBeenCalled();

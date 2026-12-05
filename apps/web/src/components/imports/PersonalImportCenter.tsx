@@ -82,10 +82,10 @@ import { PersonalImportSyncPanel } from './PersonalImportSync';
 import { readPersonalImportDocumentFile } from '@/lib/personalImportDocuments';
 import { preferredScrollBehavior } from '@/lib/scrollBehavior';
 
-const KINDS: { value: PersonalImportKind; title: string; detail: string }[] = [
-  { value: 'timetable', title: '課表與選課結果', detail: '上課日、時間、教室與老師' },
-  { value: 'grades', title: '成績與學分', detail: '留一份可查找的個人成績紀錄' },
-  { value: 'events', title: '活動與考試', detail: '把日期、時間與地點記下來' },
+const KINDS: { value: PersonalImportKind; title: string }[] = [
+  { value: 'timetable', title: '課表與選課結果' },
+  { value: 'grades', title: '成績與學分' },
+  { value: 'events', title: '活動與考試' },
 ];
 const EXAMPLES: Record<PersonalImportKind, string> = {
   timetable: '課程名稱,星期,開始節次,結束節次,教師,教室,課號\n資料庫,一,3,4,王老師,主顧303,CS301',
@@ -1658,13 +1658,7 @@ function ImportWorkspace({
   return (
     <div className={styles.root}>
       <section className={styles.intro}>
-        <div>
-          <h2>選擇要匯入的資料</h2>
-          <p>
-            貼上學校表格、選擇檔案，或用 AI
-            整理截圖裡的文字。核對後，就能加入你的課表、成績與行事曆。
-          </p>
-        </div>
+        <h2>選擇要匯入的資料</h2>
         <p className={styles.storage}>
           {schoolName}
           <br />
@@ -1716,7 +1710,6 @@ function ImportWorkspace({
             }}
           >
             <strong>{item.title}</strong>
-            <span>{item.detail}</span>
           </button>
         ))}
       </div>
@@ -1771,7 +1764,6 @@ function ImportWorkspace({
           <h2>
             <span>1</span> 帶入資料
           </h2>
-          <small>原始截圖與文件只在這台裝置讀取</small>
         </div>
         <div className={styles.sourceChoices} role="group" aria-label="選擇匯入方式">
           <button
@@ -1783,10 +1775,7 @@ function ImportWorkspace({
               requestAnimationFrame(() => originalText.current?.focus());
             }}
           >
-            <span className={styles.sourceNumber}>01</span>
-            <strong>學校網頁表格</strong>
-            <span>登入自己的校務系統，複製課表或成績表格。</span>
-            <small>保留欄位，適合已有電子資料</small>
+            <strong>貼上學校網頁表格</strong>
           </button>
           <button
             type="button"
@@ -1802,18 +1791,7 @@ function ImportWorkspace({
             onClick={() => aiImageInput.current?.click()}
             aria-describedby="import-ai-download-note"
           >
-            <span className={styles.sourceNumber}>02</span>
             <strong>AI 讀取截圖</strong>
-            <span>
-              {cloudImageConsent && kind === 'timetable'
-                ? '雲端視覺模型直接看原圖，依畫面位置辨識課表。'
-                : '本機先讀取文字；也可勾選下方選項改用雲端看圖。'}
-            </span>
-            <small>
-              {cloudImageConsent && kind === 'timetable'
-                ? '雲端看圖 · 逐筆核對'
-                : '本機 OCR · 雲端文字整理'}
-            </small>
           </button>
           <button
             type="button"
@@ -1821,10 +1799,7 @@ function ImportWorkspace({
             disabled={reading || saving || rows.length > 0 || !!importDocument}
             onClick={() => fileInput.current?.click()}
           >
-            <span className={styles.sourceNumber}>03</span>
-            <strong>檔案與備份</strong>
-            <span>讀取 PDF、試算表、行事曆，或還原備份。</span>
-            <small>也能一般讀取截圖，不下載 AI 模型</small>
+            <strong>匯入檔案或還原備份</strong>
           </button>
         </div>
         <p id="import-ai-download-note" className={styles.note}>

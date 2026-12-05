@@ -1115,7 +1115,6 @@ function StudySessionPanel({ courseTitle, scope, material, selectionSerial, onCl
           <button type="button" className={styles.button} onClick={onClose}>確認關閉白板</button>
         </div>
       </section>}
-      <p className={styles.intro}>{practiceRound ? '先試著回想，再核對答案與教材，找出還想加強的地方。' : '一次讀一段，對照原文，再試著用自己的話說明。'}</p>
       {!restoredFile && material && source?.id === material.id && <p className={styles.note}>已帶入「{material.title}」的教材文字。附件與外部連結的內容需另外選擇檔案或貼上文字。</p>}
       {restoredFile && <p className={styles.note} role="status">已從「{restoredFile}」還原閱讀進度。目前顯示的是進度檔中的教材副本，教材可能已更新，請對照課程內容。</p>}
       <details className={styles.import}>

@@ -225,7 +225,6 @@ function DiningContent({
   return (
     <AIDetailScreen
       title="校園餐廳"
-      subtitle="選店、看菜單，再決定吃什麼。"
       onBack={navigation?.goBack}
       keyboardShouldPersistTaps="handled"
       rightAction={

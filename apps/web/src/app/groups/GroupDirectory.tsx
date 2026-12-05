@@ -367,11 +367,6 @@ export function GroupDirectory({
       schoolName={school.name}
       schoolCode={school.code}
       title={mode === 'clubs' ? '我的社團' : '我的群組'}
-      subtitle={
-        mode === 'clubs'
-          ? '生活 › 社團：查看我的社團與學校名單。'
-          : '課程、社團與讀書會，都從你已加入的群組開始。'
-      }
     >
       <nav className={styles.navigation} aria-label="校園群組">
         <Link

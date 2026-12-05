@@ -16,7 +16,7 @@ import { FoodOrders } from './FoodOrders';
 import { clearAllFoodPendingForAccount } from './foodPersistence';
 import { foodMoney, useFoodDraft, useFoodRead, type FoodDraftCache } from './foodState';
 import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
-import { foodPageSubtitle } from '@campus/shared/src/foodPageCopy';
+import { FOOD_PAGE_SUBTITLE_WHEN_ORDERING_OFF } from '@campus/shared/src/foodPageCopy';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import styles from './Food.module.css';
 
@@ -79,7 +79,7 @@ export function FoodWorkspace({
   const checkingAccount = !hydrated || auth.loading;
   const nativeAccount = auth.session ? (
     <>
-      <p className={styles.muted}>{foodPageSubtitle(orderingOn)}</p>
+      {!orderingOn && <p className={styles.muted}>{FOOD_PAGE_SUBTITLE_WHEN_ORDERING_OFF}</p>}
       <FoodAccount
         key={`${auth.session.platformAccountId}:${auth.session.context}`}
         accountId={auth.session.platformAccountId}
@@ -94,7 +94,7 @@ export function FoodWorkspace({
     </>
   ) : null;
   return (
-    <SiteShell title="點餐與取餐" subtitle="查看餐點、訂單與取餐進度。">
+    <SiteShell title="點餐與取餐">
       <div className={styles.stack}>
         {cleanupError ? <p role="alert">{cleanupError}</p> : null}
         <nav className={styles.serviceNav} aria-label="餐飲服務">
@@ -346,10 +346,7 @@ function FoodLocations({
   return (
     <div className={styles.stack}>
       <div className={styles.bar}>
-        <div>
-          <h2>選一家店</h2>
-          <p className={styles.muted}>依樓層或區域找到店家，選餐後再確認取餐時間與金額。</p>
-        </div>
+        <h2>選一家店</h2>
         <Button disabled={locations.loading} onClick={() => void locations.reload()}>
           更新店家
         </Button>

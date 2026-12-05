@@ -133,17 +133,17 @@ export default function LoginLandingScreen() {
 
   const publicServices = (
     [
-      ['Map', '校園地圖', '搜尋地點、查看位置與步行路線'],
-      ['Library', '圖書館', `搜尋${school.name}的館藏與官方服務`],
-      ['SchoolInfo', '學校資訊', '查看官方總機、網站與名錄地址'],
+      ['Map', '校園地圖'],
+      ['Library', '圖書館'],
+      ['SchoolInfo', '學校資訊'],
       ['StudentCard', '數位學生證', '出示學生證，或核對對方的校園身分'],
-      ['BusSchedule', '公車查詢', '查看站點與官方到站資訊'],
-      ['公告總覽', '公開公告', `查看${school.name}發布的消息`],
-      ['活動總覽', '校園活動', '瀏覽活動與講座，查看已收藏的場次'],
-      ['CourseCatalog', '課綱查詢', `查看${school.name}課綱或校方課程查詢入口`],
-      ['Health', '校園健康', `查看${school.name}諮商、就醫與健康檢查資訊`],
-      ['Dormitory', '宿舍服務', `查看${school.name}報修管道與入住事項；設備問題只存成個人備忘`],
-      ['Career', '職涯資訊', `前往${school.name}職涯與就業輔導公開資訊`],
+      ['BusSchedule', '公車查詢'],
+      ['公告總覽', '公開公告'],
+      ['活動總覽', '校園活動'],
+      ['CourseCatalog', '課綱查詢'],
+      ['Health', '校園健康'],
+      ['Dormitory', '宿舍服務', '設備問題僅存為個人備忘'],
+      ['Career', '職涯資訊'],
     ] as const
   ).filter(([route]) => platformReady || !guestCampusServices.some((service) => service.route === route));
 
@@ -161,8 +161,8 @@ export default function LoginLandingScreen() {
       </Pressable>
       <Text style={s.note}>
         {workspaceFirst
-          ? '先登入 nuni，再連接自己的靜宜帳號，即可查看課程、作業、公告與教材。'
-          : '連接自己的靜宜帳號，即可在 App 查看課程、作業、公告與教材。'}
+          ? '需登入 nuni 並連接靜宜帳號。'
+          : '需連接自己的靜宜帳號。'}
       </Text>
     </>
   );
@@ -179,7 +179,7 @@ export default function LoginLandingScreen() {
       >
         <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
       </Pressable>
-      <Text style={s.note}>在校方網站登入即可查看自己的課程。這個入口不會同步資料到 nuni，也不會綁定 Google 帳號。</Text>
+      <Text style={s.note}>在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。</Text>
       {tronClassOpenFailed && (
         <Text accessibilityRole="alert" style={s.note} testID="school-tronclass-open-failed">
           無法開啟學校網站，請稍後再試。
@@ -191,16 +191,16 @@ export default function LoginLandingScreen() {
   const schoolPanel = hasSchool ? (
     <View style={s.flatSection}>
       <Text accessibilityRole="header" style={s.sectionTitle}>
-        {schoolEntry && !schoolFirst ? '學校帳號與資料' : '從學校資料開始'}
+        {schoolEntry && !schoolFirst ? '學校帳號與資料' : '匯入學校資料'}
       </Text>
       <Text style={s.body} testID={schoolEntry ? undefined : 'school-login-hint'}>
         {schoolEntry
-          ? '手動匯入仍可獨立使用，不需要登入學校；校方資料的連線狀態與平台帳號分別確認。'
+          ? '手動匯入免登入學校帳號。'
           : schoolLoginState === 'error'
-            ? '暫時無法確認學校登入方式，請重新確認。你仍可匯入自己的資料或使用公開資訊。'
+            ? '暫時無法確認學校登入方式，仍可手動匯入。'
             : checkingSchoolLogin
-              ? '正在確認學校登入方式；你也可以先匯入自己的課表、成績或活動。'
-              : '尚未開放學號直接登入；你仍可匯入自己從校務系統取得的資料。'}
+              ? '正在確認學校登入方式…'
+              : '尚未開放學號登入，可手動匯入。'}
       </Text>
       {schoolLoginState === 'error' ? (
         <Pressable
@@ -227,7 +227,7 @@ export default function LoginLandingScreen() {
       >
         <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
       </Pressable>
-      <Text style={s.note}>支援學校網頁 HTML 存檔、截圖、PDF、CSV；先選表格並核對內容，不需要提供校務密碼。</Text>
+      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽。</Text>
     </View>
   ) : null;
   return (
@@ -270,7 +270,7 @@ export default function LoginLandingScreen() {
 
         {showWorkEntries && (
           <View style={s.workSheet}>
-            <Text accessibilityRole="header" style={s.sectionLabel}>選擇工作入口</Text>
+            <Text style={s.note}>店家與教師使用 Google 帳號。校方人員與管理員需使用已授權帳號。</Text>
             <View style={s.dividedList}>
               {workEntries.map((entry, index) => (
                 <Pressable
@@ -291,7 +291,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>{entry.title}</Text>
-                    <Text style={s.rowDetail}>{entry.detail}</Text>
                   </View>
                   <Ionicons
                     name={'path' in entry ? 'open-outline' : 'chevron-forward'}
@@ -316,8 +315,8 @@ export default function LoginLandingScreen() {
                 : schoolFirst
                   ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
                   : hasSchool
-                    ? '校園公開資訊免登入。'
-                    : '免登入。先選服務，再選擇要瀏覽的學校。'}
+                    ? '公開服務免登入'
+                    : '免登入，可先選擇校園服務。'}
             </Text>
           )}
           {currentClassCue ? (
@@ -377,8 +376,7 @@ export default function LoginLandingScreen() {
         </View>
         {schoolFirst && (
           <View style={s.flatSection}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>使用學校帳號開始</Text>
-            <Text style={s.body}>前往 {school.name} 的帳號驗證，依學校授權取得可用的校園與課程資料。</Text>
+            <Text accessibilityRole="header" style={s.sectionTitle}>學校帳號</Text>
             {schoolSignIn}
           </View>
         )}
@@ -396,19 +394,8 @@ export default function LoginLandingScreen() {
                 {platformReady ? '我的 nuni' : 'Google 帳號'}
               </Text>
             </View>
-            {!platformReady ? (
-              <>
-                <Text style={s.body}>
-                  用 Google 帳號修課、交作業及查看訂單。網頁與 App 使用同一個帳號。
-                </Text>
-                <Text style={s.note}>
-                  校方私人資料、已驗證學生服務與店家管理，仍依各服務的資格與授權開放。
-                </Text>
-              </>
-            ) : (
-              <Text style={s.body}>
-                修課與授課依每門課的資格顯示，先選課程就能接續作業或教學工作。
-              </Text>
+            {!platformReady && (
+              <Text style={s.body}>網頁與 App 共用 Google 帳號。校方資料與店家管理需另行授權。</Text>
             )}
             {auth.pendingLogout || auth.error ? (
               <View style={s.alertBox}>
@@ -443,7 +430,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>點餐與訂單</Text>
-                    <Text style={s.rowDetail}>查看已開放門市與自己的訂單</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
                 </Pressable>
@@ -454,7 +440,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>帳號與資格</Text>
-                    <Text style={s.rowDetail}>確認學校資格、帳號與登入狀態</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
                 </Pressable>
@@ -466,7 +451,6 @@ export default function LoginLandingScreen() {
                   >
                     <View style={s.rowCopy}>
                       <Text style={s.rowTitle}>平台管理（網頁）</Text>
-                      <Text style={s.rowDetail}>處理平台待辦與查閱操作紀錄</Text>
                     </View>
                     <Ionicons name="open-outline" size={16} color={theme.colors.muted} />
                   </Pressable>
@@ -484,7 +468,7 @@ export default function LoginLandingScreen() {
         >
           <View style={s.rowCopy}>
             <Text style={s.rowTitle}>{TRONCLASS_LOGIN_DIRECTORY.label}</Text>
-            <Text style={s.rowDetail}>{TRONCLASS_LOGIN_DIRECTORY.description}</Text>
+            {!tronClassEntry ? <Text style={s.rowDetail}>官網登入不會同步課程到 nuni。</Text> : null}
           </View>
           <Ionicons name="open-outline" size={17} color={theme.colors.muted} />
         </Pressable>
@@ -517,7 +501,6 @@ export default function LoginLandingScreen() {
             >
               <View style={s.rowCopy}>
                 <Text style={s.rowTitle}>個人行事曆</Text>
-                <Text style={s.rowDetail}>查看自己的活動、考試與接下來的安排</Text>
               </View>
               <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
             </Pressable>
@@ -529,21 +512,17 @@ export default function LoginLandingScreen() {
         </View>
 
         <View style={s.flatSection}>
-          <View style={s.sectionHeaderRow}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>失物招領</Text>
-          </View>
-          <Text style={s.body}>
-            用 Google 帳號刊登遺失或拾獲資訊，查看聯絡方式，並管理自己的刊登。
-          </Text>
           <Pressable
             testID="platform-lost-found-start"
             accessibilityRole="button"
             accessibilityLabel="開啟平台失物招領"
+            accessibilityHint="需登入 Google 帳號"
             style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
             onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
           >
-            <Text style={s.secondaryActionText}>開啟失物招領 →</Text>
+            <Text style={s.secondaryActionText}>失物招領 →</Text>
           </Pressable>
+          <Text style={s.note}>需登入 Google 帳號</Text>
         </View>
         {schoolPanel}
         {hasSchool && (
@@ -560,6 +539,7 @@ export default function LoginLandingScreen() {
                   testID={`public-${route}`}
                   accessibilityRole="button"
                   accessibilityLabel={title}
+                  accessibilityHint={detail}
                   style={({ pressed }) => [
                     s.directoryRow,
                     index > 0 && s.rowDivider,
@@ -569,7 +549,7 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>{title}</Text>
-                    <Text style={s.rowDetail}>{detail}</Text>
+                    {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
                   </View>
                   <Text
                     style={s.rowArrow}
@@ -598,7 +578,6 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>個人行事曆</Text>
-                    <Text style={s.rowDetail}>新增、編輯自己的活動與考試；不必學校帳號。</Text>
                   </View>
                   <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
                 </Pressable>
@@ -608,12 +587,6 @@ export default function LoginLandingScreen() {
         )}
 
         <View style={s.demoSection}>
-          <Text accessibilityRole="header" style={s.demoTitle}>
-            口試示範工作區
-          </Text>
-          <Text style={s.note}>
-            本機示範資料，涵蓋學生、教師、校方、店家與平台營運。不會登入真實校園，也不會寫入正式資料庫。
-          </Text>
           <Pressable
             testID="oral-exam-demo-start"
             accessibilityRole="button"
@@ -621,8 +594,9 @@ export default function LoginLandingScreen() {
             style={({ pressed }) => [s.quietLinkButton, pressed && s.rowPressed]}
             onPress={() => safeNavigate(navigation, 'OralExamDemo')}
           >
-            <Text style={s.quietLinkText}>開啟口試示範 →</Text>
+            <Text style={s.quietLinkText}>口試示範工作區 →</Text>
           </Pressable>
+          <Text style={s.note}>使用本機示範資料，不會寫入正式資料庫。</Text>
         </View>
 
       </ScrollView>
@@ -697,15 +671,6 @@ const createStyles = () =>
       borderWidth: 1,
       borderColor: theme.colors.border,
       borderRadius: 10,
-    },
-    sectionLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 19,
-      fontWeight: '600',
-      paddingBottom: 8,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
     },
     hero: {
       paddingTop: 28,
@@ -859,14 +824,14 @@ const createStyles = () =>
       borderTopColor: theme.colors.border,
     },
     listRow: {
-      minHeight: 56,
+      minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       paddingVertical: 12,
     },
     directoryRow: {
-      minHeight: 64,
+      minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 14,
@@ -923,12 +888,6 @@ const createStyles = () =>
       paddingTop: 18,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.border,
-    },
-    demoTitle: {
-      color: theme.colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: '600',
     },
     quietLinkButton: {
       minHeight: 44,

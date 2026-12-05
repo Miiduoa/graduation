@@ -8,7 +8,6 @@ import { CampusIcon } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  SERVICE_ACCESS,
   directoryServiceStatus,
   secondaryCampusServices,
   type CampusService,
@@ -172,25 +171,26 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child, index) => (
-              <li key={child.href}>
-                <Link
-                  href={campusServiceHref(child.href, scope)}
-                  data-service-href={child.href}
-                  onClick={(event) => onVisit(event, child.href)}
-                  aria-label={child.name}
-                  aria-describedby={
-                    child.access === 'public' ? undefined : `${id}-child-${index}`
-                  }
-                >
-                  <span>{child.name}</span>
-                  {child.access !== 'public' && (
-                    <small id={`${id}-child-${index}`}>{SERVICE_ACCESS[child.access]}</small>
-                  )}
-                  <CampusIcon name="arrow" size={16} />
-                </Link>
-              </li>
-            ))}
+            {children.map((child, index) => {
+              const status = directoryServiceStatus(child);
+              const parts = [...status.notes, status.access];
+              const statusId = `${id}-child-${index}`;
+              return (
+                <li key={child.href}>
+                  <Link
+                    href={campusServiceHref(child.href, scope)}
+                    data-service-href={child.href}
+                    onClick={(event) => onVisit(event, child.href)}
+                    aria-label={child.name}
+                    aria-describedby={statusId}
+                  >
+                    <span>{child.name}</span>
+                    <small id={statusId}>{parts.join(' · ')}</small>
+                    <CampusIcon name="arrow" size={16} />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

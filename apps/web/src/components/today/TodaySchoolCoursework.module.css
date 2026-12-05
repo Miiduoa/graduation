@@ -16,7 +16,6 @@
 }
 .heading h2, .group h3, .section p { margin: 0; }
 .heading h2 { font-size: var(--font-section-title-size, 1.25rem); line-height: 1.4; }
-.source { color: var(--muted); font-size: var(--font-body-sm-size); line-height: 1.6; }
 .meta { color: var(--muted); font-size: var(--font-body-sm-size); line-height: 1.7; overflow-wrap: anywhere; }
 .link, .button {
   display: inline-flex;

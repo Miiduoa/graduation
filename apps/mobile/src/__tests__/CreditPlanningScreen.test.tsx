@@ -45,7 +45,7 @@ jest.mock('../features/academics/creditPlanRepository', () => ({
   portableCreditPlanJson: (plan: unknown) => JSON.stringify(plan),
 }));
 
-const hero = '把未來的學分，排成可執行的計畫。';
+const hero = '已確認採計（手填）';
 const read = jest.mocked(readMobileCreditPlan);
 const write = jest.mocked(writeMobileCreditPlan);
 const pick = jest.mocked(getDocumentAsync);

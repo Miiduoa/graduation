@@ -239,10 +239,7 @@ export function StudyAgenda({
   return (
     <section className={styles.agenda} aria-labelledby="study-agenda-title" aria-busy={reading}>
       <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.kicker}>課業待辦</p>
-          <h2 id="study-agenda-title">接下來要做的事</h2>
-        </div>
+        <h2 id="study-agenda-title">課業待辦</h2>
         <button
           type="button"
           className={styles.textButton}

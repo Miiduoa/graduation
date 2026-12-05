@@ -89,12 +89,10 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
       <AISection title="在 App 內調整">
         <AIRow
           title="外觀"
-          subtitle="選擇淺色或深色模式"
           onPress={() => navigation?.navigate?.('Settings')}
         />
         <AIRow
           title="回報閱讀或操作問題"
-          subtitle="告訴我們遇到問題的頁面與操作方式"
           onPress={() => navigation?.navigate?.('Feedback')}
         />
       </AISection>

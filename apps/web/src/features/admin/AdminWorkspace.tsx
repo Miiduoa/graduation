@@ -347,7 +347,6 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                 <h1 ref={headingRef} tabIndex={-1} className={styles.workspaceTitle}>
                   {meta.heading}
                 </h1>
-                <p className={styles.muted}>{meta.purpose}</p>
               </div>
               <div className={styles.mobileSecondary}>
                 <button

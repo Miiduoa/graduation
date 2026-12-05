@@ -36,7 +36,6 @@ export function GlobalRecovery({ onRetry }: { onRetry: () => void }) {
             <path d="M19.5 8A8 8 0 1 0 20 15M19.5 8V3m0 5h-5" />
           </svg>
         </span>
-        <p className={styles.eyebrow}>稍等一下</p>
         <h1 id="recovery-title" ref={heading} tabIndex={-1}>nuni 暫時打不開</h1>
         <p className={styles.description}>
           這次載入沒有完成。可以先再試一次，或重新載入目前的頁面。

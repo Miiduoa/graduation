@@ -113,7 +113,7 @@ it.each([false, true])('offers a retry after a failed availability check without
   mockTronClassEnabled = lmsEnabled;
   mockAvailabilityState = 'error';
   const view = await landing();
-  expect(view.queryByText('尚未開放學號直接登入；你仍可匯入自己從校務系統取得的資料。')).toBeNull();
+  expect(view.queryByText('尚未開放學號登入，可手動匯入。')).toBeNull();
   expect(view.queryByTestId('school-login-start')).toBeNull();
   jest.mocked(loadSchoolLoginProviderKinds).mockImplementationOnce(async () => {
     mockAvailabilityState = undefined;
@@ -285,7 +285,7 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('Google 帳號');
     expect(view.getByLabelText('Google 帳號')).toBe(googleHeading);
     expect(view.getByText('Google 帳號')).toBeTruthy();
-    expect(view.getByText('用 Google 帳號修課、交作業及查看訂單。網頁與 App 使用同一個帳號。')).toBeTruthy();
+    expect(view.getByText('網頁與 App 共用 Google 帳號。校方資料與店家管理需另行授權。')).toBeTruthy();
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
   expect(safeNavigate).toHaveBeenCalledTimes(1);

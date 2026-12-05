@@ -364,11 +364,7 @@ export function CampusPersonalization({
           <h2 id={`${id}-title`}>
             {editing || !preferences.configured ? '首頁偏好' : '依偏好推薦的服務'}
           </h2>
-          <p className={styles.intro}>
-            {editing || !preferences.configured
-              ? '依年級及近期要做的事，選擇首頁顯示的服務。'
-              : summary}
-          </p>
+          {!editing && preferences.configured && summary && <p className={styles.intro}>{summary}</p>}
         </div>
         {!editing ? (
           <button
@@ -385,9 +381,7 @@ export function CampusPersonalization({
           </button>
         ) : null}
       </div>
-      {editing || preferences.configured ? (
-        <p className={styles.storage}>此裝置記住你的選擇，隨時可以調整。</p>
-      ) : null}
+      {editing && <p className={styles.storage}>偏好儲存在這台裝置。</p>}
       {storageError || failed ? (
         <p ref={saveError} className={styles.error} role="alert" tabIndex={-1}>
           {storageError || '這次未能儲存。你的選擇還在，請稍後再試。'}
@@ -417,7 +411,11 @@ export function CampusPersonalization({
               <h3>{recommendations.phase.label}</h3>
               <span>{PHASE_SOURCES[recommendations.phase.source]}</span>
             </div>
-            <p>{recommendations.phase.reason}</p>
+            {recommendations.phase.source === 'manual' && override ? (
+              <p>{override.startDate} 至 {override.endDate}</p>
+            ) : recommendations.phase.source === 'event' ? (
+              <p>{recommendations.phase.reason}</p>
+            ) : null}
             {expired ? (
               <p className={styles.hint}>
                 先前設定的{phaseLabel(override.kind)}已在 {override.endDate} 結束。
@@ -432,11 +430,7 @@ export function CampusPersonalization({
             {recommendations.recommendations.slice(0, 3).map((item) => (
               <li key={item.id}>
                 <Link href={item.href} className={styles.recommendation}>
-                  <span className={styles.recommendationBody}>
-                    <strong>{item.title}</strong>
-                    <span>{item.description}</span>
-                    <small>因為{item.reason.replace(/^因為[，、：\s]*/u, '')}</small>
-                  </span>
+                  <strong>{item.title}</strong>
                   <span className={styles.arrow} aria-hidden="true">
                     →
                   </span>
