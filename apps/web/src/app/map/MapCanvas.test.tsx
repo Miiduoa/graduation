@@ -320,10 +320,18 @@ it('preserves a chosen route overview across equivalent place refreshes but focu
     expect(setView).not.toHaveBeenCalled();
     expect(fit).not.toHaveBeenCalled();
 
+    // Explicitly choosing the same destination must still center the map.
+    view.rerender(
+      <MapCanvas locations={[refreshed, refreshedGate]} selected={refreshed}
+        route={[refreshedGate, refreshed]} onSelect={select} focusRevision={1} />,
+    );
+    expect(setView).toHaveBeenCalledWith([refreshed.lat, refreshed.lng], 18);
+    setView.mockClear();
+
     const moved = { ...refreshed, lat: refreshed.lat + 0.001 };
     view.rerender(
       <MapCanvas locations={[moved, refreshedGate]} selected={moved}
-        route={[refreshedGate, moved]} onSelect={select} />,
+        route={[refreshedGate, moved]} onSelect={select} focusRevision={1} />,
     );
     expect(setView).toHaveBeenCalledWith([moved.lat, moved.lng], 18);
     expect(select).not.toHaveBeenCalled();

@@ -14,6 +14,7 @@ export default function MapCanvas({
   route,
   onSelect,
   myLocation = null,
+  focusRevision = 0,
 }: {
   schoolName?: string;
   locations: MapLocation[];
@@ -21,6 +22,8 @@ export default function MapCanvas({
   route: [MapLocation, MapLocation] | null;
   onSelect: (location: MapLocation) => void;
   myLocation?: MapCoordinate | null;
+  /** Changes only for explicit user requests to focus a place again. */
+  focusRevision?: number;
 }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [runtime, setRuntime] = useState<{ map: LeafletMap; L: LeafletModule } | null>(null);
@@ -186,7 +189,7 @@ export default function MapCanvas({
     // Preserve a manually chosen overview (or pan) until camera inputs actually change.
     const pointKey = (place: MapLocation) => [place.id, place.lat, place.lng];
     const key = JSON.stringify([
-      selected ? pointKey(selected) : null,
+      selected ? [pointKey(selected), focusRevision] : null,
       route ? route.map(pointKey) : null,
       !selected && !route ? locations.map(pointKey) : null,
     ]);
@@ -203,7 +206,7 @@ export default function MapCanvas({
       }
     }
     lastCamera.current = { map, key };
-  }, [runtime, selected, route, locations]);
+  }, [runtime, selected, route, locations, focusRevision]);
 
   return (
     <div className={styles.mapFrame}>

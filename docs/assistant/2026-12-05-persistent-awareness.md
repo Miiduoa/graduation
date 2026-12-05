@@ -61,11 +61,11 @@ API 使用真正的 `sessions/current` 解析平台帳號，Web 保留 cookie／
 | `CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` | 在 Node instrumentation 啟動背景來源核對。 |
 | `CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true` | 正式通知 host 安裝 fresh-source guard 後，才接到既有外部通知管線。 |
 
-此提交提供可測的程式與 migration／host extension 候選。2026-12-05 已唯讀核對 Neon production branch metadata：284 已於台灣時間 2026-11-28 安裝，本輪 285 的三張表仍不存在；尚未核對 serving 程序的實際連線綁定。正式部署仍要將 285 加入現況 nuni-api 的完整 migration manifest、建立相容映像及核對 runtime grants，並套用通知 worker 的 guard／延期接線。既有 `nuni_web_files` 對部分來源及通知沒有表層權限，逐欄 query 授權與 serving Web 實際選用角色仍待核對，不能假定現有 fallback 連線可直接啟用。
+nuni-api 建置已可把 285 與通知守衛打進候選／相容回滾映像，見 `deploy/nuni-api/agent-awareness/`。2026-12-05 已唯讀核對 Neon production branch metadata：284 已於台灣時間 2026-11-28 安裝，本輪 285 的三張表仍不存在；尚未核對 serving 程序的實際連線綁定。正式部署仍要在授權 checkout 上建映像、審查 runtime grants，並確認 NotificationDeliveryWorker 已包上 fresh-source guard。既有 `nuni_web_files` 對部分來源及通知沒有表層權限，逐欄 query 授權與 serving Web 實際選用角色仍待核對，不能假定現有 fallback 連線可直接啟用。審查用 GRANT 清單不得從映像執行。
 
 不能用已封存的 nuni-prod main 當作現況正式映像；文件先前保存的正式 tree prefix `2e7cc189…` 是歷史證據，尚未重新核對現行 serving digest。需取得現況授權 checkout 及部署管道，才能完成 host 套用驗收。詳細交易、migration、唯讀核對結果和外送接線見 `deploy/nuni-api/agent-awareness/README.md`。
 
-PR 仍遵循既有必須檢查與真正 GitHub App 的 `審查通過`。這次 CI 修改只增加共用契約與 PostgreSQL regression suite；對應 workflow blob 經獨立差異核對後更新。publication hold、pilot allowlist 與既有檢查沒有調整。
+PR 仍遵循既有必須檢查與真正 GitHub App 的 `審查通過`。這次 CI 只在既有 Security Gates 步驟加跑 285 封裝測試；workflow blob 已對應更新。publication hold、pilot allowlist 與既有檢查沒有調整。
 
 ## 驗證範圍
 
