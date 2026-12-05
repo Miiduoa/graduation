@@ -293,3 +293,43 @@ it('fits both confirmed route markers on demand without changing the selected pl
     view.unmount();
   }
 });
+
+it('preserves a chosen route overview across equivalent place refreshes but focuses a changed destination', async () => {
+  const select = vi.fn();
+  const view = render(
+    <MapCanvas locations={[library, gate]} selected={library} route={[gate, library]} onSelect={select} />,
+  );
+  const overview = screen.getByRole('button', { name: '查看起終點' });
+  await waitFor(() => expect((overview as HTMLButtonElement).disabled).toBe(false));
+  const map = vi.mocked(L.map).mock.results.at(-1)!.value as L.Map;
+  const fit = vi.spyOn(map, 'fitBounds');
+  const setView = vi.spyOn(map, 'setView');
+  try {
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
+    fit.mockClear();
+    setView.mockClear();
+
+    // The server can return fresh objects (including updated labels) at the same coordinates.
+    const refreshed = { ...library, description: 'updated description' };
+    const refreshedGate = { ...gate };
+    view.rerender(
+      <MapCanvas locations={[refreshed, refreshedGate]} selected={refreshed}
+        route={[refreshedGate, refreshed]} onSelect={select} />,
+    );
+    expect(setView).not.toHaveBeenCalled();
+    expect(fit).not.toHaveBeenCalled();
+
+    const moved = { ...refreshed, lat: refreshed.lat + 0.001 };
+    view.rerender(
+      <MapCanvas locations={[moved, refreshedGate]} selected={moved}
+        route={[refreshedGate, moved]} onSelect={select} />,
+    );
+    expect(setView).toHaveBeenCalledWith([moved.lat, moved.lng], 18);
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    fit.mockRestore();
+    setView.mockRestore();
+    view.unmount();
+  }
+});
