@@ -1,38 +1,21 @@
 .welcome {
   container: today-welcome / inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 28px 36px;
-  padding: 28px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: var(--surface);
+  gap: 20px 40px;
 }
 
 .intro {
-  position: relative;
+  grid-column: 1;
   min-width: 0;
   padding-block: 4px;
 }
 
-.setup,
-.setup + .shortcuts {
-  grid-column: 1 / -1;
-}
-
-.eyebrow {
-  margin: 0 0 12px;
-  color: var(--brand);
-  font-size: var(--font-label-size);
-  font-weight: 600;
-  line-height: 1.5;
-}
-
 .intro h2 {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   color: var(--text);
-  font-size: calc(var(--font-h2-size, 1.25rem) + 0.5rem);
+  font-size: var(--font-h2-size, 1.25rem);
   font-weight: 650;
   line-height: 1.35;
   letter-spacing: -0.025em;
@@ -40,20 +23,12 @@
   text-wrap: balance;
 }
 
-.description {
-  max-width: 30em;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: 1.8;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 18px;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .welcome .primary,
@@ -101,10 +76,12 @@
   min-width: 0;
 }
 
+.welcome > .shortcuts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
 .shortcutHeading {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
   padding-block: 4px 14px;
 }
 
@@ -114,13 +91,6 @@
   font-size: var(--font-body-size);
   font-weight: 650;
   line-height: 1.5;
-}
-
-.shortcutHeading p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
 }
 
 .serviceSearch {
@@ -196,11 +166,11 @@
 .shortcut {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 78px;
-  padding: 16px 2px;
+  min-height: 56px;
+  padding: 12px 2px;
   border-top: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
@@ -210,63 +180,34 @@
 }
 
 .shortcut > svg {
-  margin-top: 2px;
   color: var(--brand);
 }
 
-.shortcut :is(strong, small) {
+.shortcut span {
   display: block;
   overflow-wrap: anywhere;
-}
-
-.shortcut strong {
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   line-height: 1.6;
 }
 
-.shortcut small {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  line-height: 1.6;
-}
-
 .accountStep {
-  grid-column: 1 / -1;
+  grid-column: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-}
-
-.accountCopy {
-  display: flex;
-  flex: 1 1 18rem;
-  align-items: flex-start;
-  gap: 12px;
   min-width: 0;
-  color: var(--muted);
-}
-
-.accountCopy svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.accountCopy p {
-  margin: 0;
-  font-size: var(--font-body-sm-size);
-  line-height: 1.7;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .accountStep a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  max-width: 100%;
   padding-block: 8px;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
@@ -274,6 +215,7 @@
   line-height: 1.5;
   text-decoration: underline;
   text-underline-offset: 5px;
+  overflow-wrap: anywhere;
 }
 
 .courseActions {
@@ -286,7 +228,6 @@
   padding-top: 12px;
 }
 
-.setup + .shortcuts .shortcutGrid,
 .standalone .shortcutGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0 28px;
@@ -310,39 +251,16 @@
   border-radius: 5px;
 }
 
-/* The photograph supports the selected-campus setup only when its text has
-   room. Inline campus selection and enlarged text keep the full reading width. */
-@container today-welcome (min-width: 48rem) {
-  .setup {
-    min-height: 15rem;
-    padding: 28px;
-    padding-inline-end: calc(40% + 28px);
-    border-radius: var(--radius-sm);
-    background: var(--bg-soft);
-  }
-
-  .setup::after {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    width: 40%;
-    border-start-end-radius: inherit;
-    border-end-end-radius: inherit;
-    background: url('./timetable-notebook.webp') center / cover no-repeat;
-    pointer-events: none;
-  }
-}
-
 @container today-welcome (max-width: 42rem) {
   .intro,
+  .accountStep,
   .welcome > .shortcuts {
     grid-column: 1 / -1;
+    grid-row: auto;
   }
 }
 
 @container welcome-shortcuts (max-width: 40rem) {
-  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 20px;
@@ -351,7 +269,6 @@
 
 @container welcome-shortcuts (max-width: 16rem) {
   .shortcutGrid,
-  .setup + .shortcuts .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -359,18 +276,7 @@
 
 @media (max-width: 700px) {
   .welcome {
-    gap: 22px;
-    padding: 20px;
-    border-radius: 16px;
-  }
-  .intro h2 {
-    font-size: calc(var(--font-h2-size, 1.25rem) + 0.25rem);
-  }
-  .actions {
-    margin-top: 18px;
-  }
-  .shortcut {
-    padding-block: 12px;
+    gap: 20px;
   }
 }
 
@@ -399,11 +305,6 @@
 }
 
 @media (prefers-contrast: more) {
-  .description,
-  .shortcut small,
-  .accountCopy {
-    color: var(--text);
-  }
   .shortcut {
     border-color: var(--border-strong);
   }
@@ -413,17 +314,9 @@
   .welcome .primary {
     border-color: ButtonText;
   }
-  .welcome,
   .shortcut,
   .accountStep {
     border-color: CanvasText;
-  }
-  .setup::after {
-    display: none;
-  }
-  .setup {
-    min-height: 0;
-    padding: 0;
   }
   .searchField,
   .serviceSearch button {

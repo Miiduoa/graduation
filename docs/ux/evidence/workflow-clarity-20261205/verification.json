@@ -1,0 +1,938 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "recordedAtUtc": "2026-12-05T02:12:04.579309+00:00",
+  "repository": "Miiduoa/graduation",
+  "branch": "feat/ui-workflow-clarity-20261205",
+  "baseCommit": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+  "versionScope": "Uncommitted source files at the listed SHA-256 values. Publication must compare the Git tree; the base commit alone does not identify these changes.",
+  "runtime": {
+    "node": "22.23.5",
+    "vitest": "4.1.12",
+    "jest": "29.7.0",
+    "playwright": "1.56.0",
+    "chromium": "141.0.7390.37"
+  },
+  "web": {
+    "uniqueTestFiles": 12,
+    "uniqueTestsPassed": 324,
+    "rootTests": [
+      {
+        "path": "apps/web/src/components/AssistantWorkspace.integration.test.tsx",
+        "passed": 29,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceProvider.test.tsx",
+        "passed": 50,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/components/TodayCampusEntry.test.tsx",
+        "passed": 66,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.test.tsx",
+        "passed": 59,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/components/today/TeacherToday.test.tsx",
+        "passed": 17,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.test.tsx",
+        "passed": 7,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.inlineWorkspace.test.tsx",
+        "passed": 9,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.test.tsx",
+        "passed": 25,
+        "failed": 0
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.workspaceScroll.test.tsx",
+        "passed": 5,
+        "failed": 0
+      }
+    ],
+    "rootReporterSha256": "5e0d5aabc3b9d0845a3695411d5bfd4cdbd84267facd489e4d62b476ee6e2ca2",
+    "teacherFinalRerun": {
+      "passed": 17,
+      "failed": 0,
+      "reason": "Removed unsupported Testing Library role option found by TypeScript; not counted again.",
+      "reportSha256": "3181b1eb9be799fe8e919af173c1f31235988023e2fbc3764cdcbd08243680d3"
+    },
+    "course": {
+      "recordCreatedAt": "2026-12-05T02:06:06.803762+00:00",
+      "provenance": {
+        "kind": "transcription-of-observed-tool-terminal-results",
+        "note": "No standalone raw Vitest log, Vitest JSON reporter output, or ESLint log was saved. This file transcribes the final observed commands and returned terminal results; it is not newly executed test output. No tests or lint were rerun to create this record.",
+        "agent": "/root/web_directory_cleanup"
+      },
+      "runtime": {
+        "nodeExecutable": "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+        "nodePackageVersion": "22.23.5",
+        "nodeVersionSource": "node-linux-x64/package.json beside the executable, inspected after verification",
+        "platformFromRuntimePackage": "linux",
+        "architectureFromRuntimePackage": "x64",
+        "vitestVersionFromTerminal": "4.1.12",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/web"
+      },
+      "tests": {
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/vitest/vitest.mjs",
+          "run",
+          "src/app/course/[courseId]/page.test.tsx",
+          "src/lib/courseWorkLanding.test.ts",
+          "src/lib/courseWork.test.ts",
+          "--maxWorkers=2"
+        ],
+        "files": [
+          "src/app/course/[courseId]/page.test.tsx",
+          "src/lib/courseWorkLanding.test.ts",
+          "src/lib/courseWork.test.ts"
+        ],
+        "observedToolSessionId": 66315,
+        "toolOutputChunkIds": [
+          "d1667e",
+          "17d95f"
+        ],
+        "exitCode": 0,
+        "passedFiles": 3,
+        "totalFiles": 3,
+        "passedTests": 57,
+        "totalTests": 57,
+        "startTimeAsPrinted": "02:04:07",
+        "printedStartTimeTimezone": "not provided by Vitest output",
+        "durationSeconds": 11.81,
+        "terminalSummary": "Test Files  3 passed (3)\n     Tests  57 passed (57)\n  Start at  02:04:07\n  Duration  11.81s (transform 4.16s, setup 701ms, import 5.45s, tests 5.31s, environment 3.22s)",
+        "nonFailingStartupWarnings": [
+          "UNDICI-EHPA: EnvHttpProxyAgent is experimental",
+          "Vite configLoader native compatibility notice: ESM syntax in CommonJS vitest.config.ts"
+        ]
+      },
+      "eslint": {
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/eslint/bin/eslint.js",
+          "src/app/course/[courseId]/page.tsx",
+          "src/app/course/[courseId]/page.test.tsx"
+        ],
+        "observedToolSessionId": 21081,
+        "toolOutputChunkIds": [
+          "6a335a",
+          "1e1aea"
+        ],
+        "exitCode": 0,
+        "reportedLintDiagnostics": [],
+        "nonFailingStartupWarnings": [
+          "UNDICI-EHPA: EnvHttpProxyAgent is experimental"
+        ],
+        "terminalCompletionOutput": ""
+      },
+      "diffCheck": {
+        "command": [
+          "git",
+          "diff",
+          "--check"
+        ],
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation",
+        "exitCode": 0,
+        "toolOutputChunkId": "8ee6b6",
+        "terminalOutput": ""
+      },
+      "sourceHashesAtRecordCreation": [
+        {
+          "path": "apps/web/src/app/course/[courseId]/page.tsx",
+          "sha256": "947a090933db4c2e558f7b508ea9039b270247d5022a6aa9b33203cf454afcc1"
+        },
+        {
+          "path": "apps/web/src/app/course/[courseId]/courseWorkspace.module.css",
+          "sha256": "13c4694b797bf1f2e1bfdcde41fb19705966840ca1e62a2f60ea4b707c01cf8e"
+        },
+        {
+          "path": "apps/web/src/app/course/[courseId]/page.test.tsx",
+          "sha256": "bf8ce7c6b3245688362ebba1f754b30d9befb5a92f8c05a260d62f4eb6a39d4e"
+        },
+        {
+          "path": "apps/web/src/lib/courseWorkLanding.test.ts",
+          "sha256": "ea2997d08fc1553a8efe42f28eb116c8a3c3581d9d7ceda61aca73b389d3a2a1"
+        },
+        {
+          "path": "apps/web/src/lib/courseWork.test.ts",
+          "sha256": "e2d75fa0b21bf747bbf36d24381386da606de8c14d09242d70491c7d2b93c667"
+        }
+      ],
+      "browserEvidence": {
+        "report": "artifacts/ui-workflow-clarity/course-proof/visual-check.json",
+        "sourceManifest": "artifacts/ui-workflow-clarity/course-proof/source-sha256.json",
+        "passedScenarios": 8,
+        "scope": "Actual CoursePage/SiteShell/AppFrame and CSS; synthetic school/student/course data; browser requests restricted to the local fixture origin and submissions blocked. This does not verify production permissions or API responses."
+      },
+      "reproductionFixtureDirectory": "scripts/qa/course-interface",
+      "recordUpdatedAt": "2026-12-05T02:09:58.052031+00:00",
+      "originalScratchFixtureDirectory": "/workspace/scratch/d2453c78d0d3/course-ui-proof",
+      "portableProof": {
+        "provenance": "Executed repository fixture, not a transcription of prior scratch browser checks.",
+        "directory": "scripts/qa/course-interface",
+        "readme": "scripts/qa/course-interface/README.md",
+        "commands": [
+          "node scripts/qa/course-interface/build.mjs",
+          "python3 scripts/qa/course-interface/check.py"
+        ],
+        "runtimeEnvironmentNote": "This run selected the existing Playwright Python installation via PYTHONPATH and Chromium via PLAYWRIGHT_EXECUTABLE_PATH; no machine-specific paths are embedded in the fixture scripts.",
+        "toolOutputChunkIds": [
+          "db9325",
+          "6b9f73",
+          "6201a8"
+        ],
+        "exitCode": 0,
+        "startedAt": "2026-12-05T02:09:22.389128+00:00",
+        "finishedAt": "2026-12-05T02:09:39.312497+00:00",
+        "runtime": {
+          "python": "3.12.16",
+          "playwright": "1.56.0",
+          "chromium": "141.0.7390.37"
+        },
+        "expectedScenarios": 8,
+        "passedScenarios": 8,
+        "sourceHashesBefore": {
+          "passed": true,
+          "sourceFiles": 349,
+          "bundleFiles": 4,
+          "manifestSha256": "012f4d3ebe0898f5977c6c1a983f431609dfb2656da02423085affd54ef1962e",
+          "gitHeadAtBuild": "cd264b104c762b0b6e5a722b7477a53574d5af30"
+        },
+        "sourceHashesAfter": {
+          "passed": true,
+          "sourceFiles": 349,
+          "bundleFiles": 4,
+          "manifestSha256": "012f4d3ebe0898f5977c6c1a983f431609dfb2656da02423085affd54ef1962e",
+          "gitHeadAtBuild": "cd264b104c762b0b6e5a722b7477a53574d5af30"
+        },
+        "networkIsolation": {
+          "policy": "Only the temporary local server origin is allowed; context routes block all other requests, all WebSockets are blocked, and service workers are blocked. Request and response events are recorded.",
+          "localRequests": 46,
+          "externalRequestsAttempted": 0,
+          "blockedExternalRequests": 0,
+          "blockedWebSockets": 0,
+          "unexpectedExternalResponses": 0,
+          "submissionWrites": 0
+        },
+        "files": [
+          {
+            "path": "scripts/qa/course-interface/boundaries.tsx",
+            "sha256": "197a124a71f19eee5033e918ee3afe3c8f3f2cc6c63dd45aa100ba04f9cb4881"
+          },
+          {
+            "path": "scripts/qa/course-interface/fixture.tsx",
+            "sha256": "73f71ef384d19da1350fee10db3cfa6593ada6b4900c59e70ed0982f721842be"
+          },
+          {
+            "path": "scripts/qa/course-interface/build.mjs",
+            "sha256": "c46bcb68e609283e6a8ebe0ab384b1cbc98e9a32d6b86ec50594bfbb83ed862c"
+          },
+          {
+            "path": "scripts/qa/course-interface/check.py",
+            "sha256": "44c1c6eb3f99d6a1983882526461a9afd87dc2a583be809d6d045cdbc25fa1b4"
+          },
+          {
+            "path": "scripts/qa/course-interface/README.md",
+            "sha256": "4d7a722f3c681da1a673faf43f3e32ec6b42e6eec79dbea905685fcf4ea7ada2"
+          }
+        ],
+        "artifacts": [
+          {
+            "path": "artifacts/ui-workflow-clarity/course-proof/visual-check.json",
+            "sha256": "f1f018aad2164775c4b53b3b37f49d505bdd104add725ba0e298ef2eae777060"
+          },
+          {
+            "path": "artifacts/ui-workflow-clarity/course-proof/source-sha256.json",
+            "sha256": "012f4d3ebe0898f5977c6c1a983f431609dfb2656da02423085affd54ef1962e"
+          },
+          {
+            "path": "artifacts/ui-workflow-clarity/course-proof/course-mobile-light.png",
+            "sha256": "b083fc9665c5222c45d6201ae020367129d192f6509656cdf011586b36a28cf0"
+          },
+          {
+            "path": "artifacts/ui-workflow-clarity/course-proof/course-desktop-dark.png",
+            "sha256": "a0dfb875873cc1763380ae588676b5a09dcb02f963ec8114ac72fe723cddfa07"
+          }
+        ],
+        "unitTestsRerun": false,
+        "productLintRerun": false,
+        "gitDiffCheck": {
+          "exitCode": 0,
+          "toolOutputChunkId": "d3d89e"
+        }
+      }
+    },
+    "typecheck": {
+      "command": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit --incremental false",
+      "exitCode": 0,
+      "diagnostics": 0
+    },
+    "lint": {
+      "rootChangedFilesExitCode": 0,
+      "courseChangedFilesExitCode": 0,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "mobile": {
+    "schema_version": 1,
+    "recorded_at_utc": "2026-12-05T02:06:41.024335+00:00",
+    "evidence_type": "mixed_native_runner_reports_and_tool_output_transcriptions",
+    "native_jest_json_generated": true,
+    "provenance": "Earlier commands were observed through exec_command/write_stdin and their .log files explicitly identify themselves as post-run transcriptions. assistant_final_selected has an actual native Jest JSON report, an original redirected process log, and source SHA256 captured before and after the run.",
+    "repository": "Miiduoa/graduation",
+    "worktree": {
+      "path": "/workspace/scratch/d2453c78d0d3/graduation",
+      "branch": "feat/ui-workflow-clarity-20261205",
+      "head": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+      "uncommitted_changes_tested": true
+    },
+    "runtime": {
+      "node_executable": "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+      "node_major": 22,
+      "dependency_overlay": "existing installed packages; @campus/shared resolves to this checkout"
+    },
+    "changed_source_sha256": [
+      {
+        "path": "apps/mobile/src/screens/LearnAiFirstScreen.tsx",
+        "sha256": "a9761b9476d763cee2228b1d1800a59bee3c8d8bb45bed129c82e5c0102b494a"
+      },
+      {
+        "path": "apps/mobile/src/screens/CourseHubAiFirstScreen.tsx",
+        "sha256": "7aacc205f6d93fb84aab1a22edc10f878dbec2862cd9eda7ecf4f556d0df68d1"
+      },
+      {
+        "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+        "sha256": "c2138d820ab5ad4032f6bdcdab8d9b150a9cc8ca7cfcb741d472c1395bb96514"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantWorkContextPicker.tsx",
+        "sha256": "f0dd0fe85adfd1c6cfea61341c75b85ea41a5d3f4f4e3a32f6f10f49bb426ead"
+      },
+      {
+        "path": "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx",
+        "sha256": "7302531fcb87124285008e3a3a5db4739305fe701c0d354e1b726b9e7c8a3e2c"
+      },
+      {
+        "path": "apps/mobile/src/__tests__/CourseHubScreen.test.tsx",
+        "sha256": "de38f8e0cceb7d3b3175fedcde764fc3b496f6cb8b8535fe9e17e97456a8fec1"
+      }
+    ],
+    "fingerprint_caveat": "The initial SHA256 list was captured after the historical runs. A display-only context prefix had changed during the historical assistant run. The final assistant calibration repeated exactly its nine previously passing cases against frozen code, captured all six file hashes before and after, and found them unchanged and identical to changed_source_sha256. Learn final rerun covers its last accessibilityLabel change. The full assistant suite has not passed; the known baseline timeout is explicitly outside the final selected run.",
+    "jest_runs": [
+      {
+        "id": "full_interrupted",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/LearnAiFirstScreen.test.tsx",
+          "src/__tests__/CourseHubScreen.test.tsx",
+          "src/__tests__/CampusAssistantScreen.test.tsx",
+          "src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx"
+        ],
+        "exit_code": 130,
+        "status": "interrupted_without_suite_results",
+        "logEvidence": {
+          "provenance": "observed output transcription",
+          "content": "Evidence transcription from observed exec_command/write_stdin output.\nThe original command did not write a native Jest JSON report or a disk log.\nThis file was written after the run; it contains relevant observed output excerpts.\nNo tests were rerun to create this evidence.\n\nCommand: node ../../node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/__tests__/LearnAiFirstScreen.test.tsx src/__tests__/CourseHubScreen.test.tsx src/__tests__/CampusAssistantScreen.test.tsx src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx\nTool session: 63409\nExit code: 130\nThe command was interrupted after an extended period without a suite result.\nNo test pass/fail summary was observed. This is not a passing run.\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      },
+      {
+        "id": "learning_coursehub",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/LearnAiFirstScreen.test.tsx",
+          "src/__tests__/CourseHubScreen.test.tsx"
+        ],
+        "exit_code": 0,
+        "suites": {
+          "passed": 2,
+          "total": 2
+        },
+        "tests": {
+          "passed": 28,
+          "total": 28
+        },
+        "elapsed_seconds": 14.053,
+        "logEvidence": {
+          "provenance": "observed output transcription",
+          "content": "Evidence transcription from observed exec_command/write_stdin output.\nThe original command did not write a native Jest JSON report or a disk log.\nThis file was written after the run; it contains relevant observed output excerpts.\nNo tests were rerun to create this evidence.\n\nTool session: 54539\nExit code: 0\nPASS src/__tests__/CourseHubScreen.test.tsx (7.687 s)\nPASS src/__tests__/LearnAiFirstScreen.test.tsx\n\nTest Suites: 2 passed, 2 total\nTests:       28 passed, 28 total\nSnapshots:   0 total\nTime:        14.053 s\nRan all test suites within paths \"src/__tests__/LearnAiFirstScreen.test.tsx\", \"src/__tests__/CourseHubScreen.test.tsx\".\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      },
+      {
+        "id": "assistant_targeted",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+        "command": [
+          "timeout",
+          "150s",
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/CampusAssistantScreen.test.tsx",
+          "src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+          "--testNamePattern=suggested questions|work context|an exploration entry|a proposal is clearly|a server proposal|the multi-event shortcut"
+        ],
+        "exit_code": 1,
+        "suites": {
+          "passed": 1,
+          "failed": 1,
+          "total": 2
+        },
+        "tests": {
+          "passed": 9,
+          "failed": 1,
+          "skipped": 131,
+          "total": 141
+        },
+        "elapsed_seconds": 95.003,
+        "failed_cases": [
+          {
+            "name": "work contexts are explicit on the platform route and isolate professional tasks, drafts and chat",
+            "reason": "Exceeded timeout of 15000 ms",
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "line": 2257
+          }
+        ],
+        "passed_cases": [
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "a proposal is clearly unsent and double press cannot execute or duplicate a request"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "suggested questions fill an editable draft without calling the backend until submitted"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "a server proposal requires review and a second explicit tap before writing"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on account change"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on session change"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on school change"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview"
+          },
+          {
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "an exploration entry opens the selected platform context with a draft and never sends automatically"
+          },
+          {
+            "file": "src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+            "name": "the multi-event shortcut only fills an editable draft until the user sends and confirms it"
+          }
+        ],
+        "passed_case_name_basis": "Enumerated the selected existing cases using the testNamePattern and parameterized names; observed aggregate was 9 passed, 1 failed, with only the stated failure. The runner did not print individual passed-case lines.",
+        "logEvidence": {
+          "provenance": "observed output transcription",
+          "content": "Evidence transcription from observed exec_command/write_stdin output.\nThe original command did not write a native Jest JSON report or a disk log.\nThis file was written after the run; it contains relevant observed output excerpts.\nNo tests were rerun to create this evidence.\n\nTool session: 65371\nExit code: 1\nFAIL src/__tests__/CampusAssistantScreen.test.tsx (71.789 s)\n  ● work contexts are explicit on the platform route and isolate professional tasks, drafts and chat\n\n    thrown: \"Exceeded timeout of 15000 ms for a test.\n    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.\"\n\n      2255 | }\n      2256 |\n    > 2257 | test('work contexts are explicit on the platform route and isolate professional tasks, drafts and chat', async () => {\n           | ^\n      2258 |   const campus = render(<CampusAssistantScreen />);\n      2259 |   expect(campus.queryByRole('button', { name: '切換工作情境' })).toBeNull();\n      2260 |   campus.unmount();\n\n      at Object.test (src/__tests__/CampusAssistantScreen.test.tsx:2257:1)\n\nPASS src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx (18.672 s)\n\nTest Suites: 1 failed, 1 passed, 2 total\nTests:       1 failed, 131 skipped, 9 passed, 141 total\nSnapshots:   0 total\nTime:        95.003 s\nRan all test suites within paths \"src/__tests__/CampusAssistantScreen.test.tsx\", \"src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx\".\n\nSelection pattern:\nsuggested questions|work context|an exploration entry|a proposal is clearly|a server proposal|the multi-event shortcut\n\nThe runner emitted aggregate counts and the failed case, not a per-pass list.\nThe nine pass names in mobile-verification.json are derived by enumerating the\nselected existing cases and excluding this sole failed case.\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      },
+      {
+        "id": "learning_accessibility_final",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/LearnAiFirstScreen.test.tsx"
+        ],
+        "exit_code": 0,
+        "suites": {
+          "passed": 1,
+          "total": 1
+        },
+        "tests": {
+          "passed": 6,
+          "total": 6
+        },
+        "elapsed_seconds": 5.719,
+        "coverage_note": "Existing navigation test resolves the exact accessible button name 資料結構，1 份作業，開啟課程 and validates the CourseHub route. These six tests are a rerun of cases included in learning_coursehub, not six additional unique passes.",
+        "logEvidence": {
+          "provenance": "observed output transcription",
+          "content": "Evidence transcription from observed exec_command/write_stdin output.\nThe original command did not write a native Jest JSON report or a disk log.\nThis file was written after the run; it contains relevant observed output excerpts.\nNo tests were rerun to create this evidence.\n\nTool session: 5737\nExit code: 0\nPASS src/__tests__/LearnAiFirstScreen.test.tsx\n  ✓ a course task opens that assignment instead of the class feed (852 ms)\n  ✓ a course card opens the materials cabinet instead of the class feed (93 ms)\n  ✓ offers the Providence coursework destination only when enabled (145 ms)\n  ✓ filters real tasks by course and search term without changing the course membership list (252 ms)\n  ✓ initially renders a manageable number of tasks and reveals remaining items on demand (171 ms)\n  ✓ 課務分區直接切換既有頁面，重按目前分區保留作業搜尋 (81 ms)\n\nTest Suites: 1 passed, 1 total\nTests:       6 passed, 6 total\nSnapshots:   0 total\nTime:        5.719 s\nRan all test suites within paths \"src/__tests__/LearnAiFirstScreen.test.tsx\".\n\nThis run followed the accessibilityLabel change. The existing course-navigation test\nmatches the exact accessible name: 資料結構，1 份作業，開啟課程.\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      },
+      {
+        "id": "assistant_timeout_baseline",
+        "cwd": "/workspace/scratch/d2453c78d0d3/mobile-ui-baseline/apps/mobile",
+        "head": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+        "product_source": "unmodified detached main worktree",
+        "command": [
+          "timeout",
+          "90s",
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/CampusAssistantScreen.test.tsx",
+          "--testNamePattern=^work contexts are explicit"
+        ],
+        "exit_code": 1,
+        "suites": {
+          "failed": 1,
+          "total": 1
+        },
+        "tests": {
+          "failed": 1,
+          "skipped": 123,
+          "total": 124
+        },
+        "elapsed_seconds": 61.348,
+        "failed_cases": [
+          {
+            "name": "work contexts are explicit on the platform route and isolate professional tasks, drafts and chat",
+            "reason": "Exceeded timeout of 15000 ms",
+            "reported_case_duration_ms": 24468,
+            "file": "src/__tests__/CampusAssistantScreen.test.tsx",
+            "line": 2257
+          }
+        ],
+        "additional_warning": "A worker process has failed to exit gracefully and has been force exited.",
+        "logEvidence": {
+          "provenance": "observed output transcription",
+          "content": "Evidence transcription from observed exec_command/write_stdin output.\nThe original command did not write a native Jest JSON report or a disk log.\nThis file was written after the run; it contains relevant observed output excerpts.\nNo tests were rerun to create this evidence.\n\nTool session: 69587\nBaseline HEAD: cd264b104c762b0b6e5a722b7477a53574d5af30\nBaseline checkout: /workspace/scratch/d2453c78d0d3/mobile-ui-baseline\nExit code: 1\nFAIL src/__tests__/CampusAssistantScreen.test.tsx (59.158 s)\n  ✕ work contexts are explicit on the platform route and isolate professional tasks, drafts and chat (24468 ms)\n\n  ● work contexts are explicit on the platform route and isolate professional tasks, drafts and chat\n\n    thrown: \"Exceeded timeout of 15000 ms for a test.\n    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.\"\n\n      2255 | }\n      2256 |\n    > 2257 | test('work contexts are explicit on the platform route and isolate professional tasks, drafts and chat', async () => {\n           | ^\n      2258 |   const campus = render(<CampusAssistantScreen />);\n      2259 |   expect(campus.queryByRole('button', { name: '切換工作情境' })).toBeNull();\n      2260 |   campus.unmount();\n\n      at Object.test (src/__tests__/CampusAssistantScreen.test.tsx:2257:1)\n\nA worker process has failed to exit gracefully and has been force exited. This is likely caused by tests leaking due to improper teardown. Try running with --detectOpenHandles to find leaks. Active timers can also cause this, ensure that .unref() was called on them.\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 123 skipped, 124 total\nSnapshots:   0 total\nTime:        61.348 s\nRan all test suites within paths \"src/__tests__/CampusAssistantScreen.test.tsx\".\n\nUnrelated skipped-case lines are omitted from this excerpt.\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      },
+      {
+        "id": "assistant_final_selected",
+        "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+        "command": [
+          "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+          "../../node_modules/jest/bin/jest.js",
+          "--runInBand",
+          "--runTestsByPath",
+          "src/__tests__/CampusAssistantScreen.test.tsx",
+          "src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+          "--testNamePattern=^(a proposal is clearly unsent and double press cannot execute or duplicate a request|suggested questions fill an editable draft without calling the backend until submitted|a server proposal requires review and a second explicit tap before writing|work context and drafts reset on (account|session|school) change|switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview|an exploration entry opens the selected platform context with a draft and never sends automatically|the multi-event shortcut only fills an editable draft until the user sends and confirms it)$",
+          "--json",
+          "--outputFile=/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final.jest.json"
+        ],
+        "head_before": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+        "head_after": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+        "exit_code": 0,
+        "evidence_type": "native_jest_json_and_original_redirected_log",
+        "native_jest_json": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final.jest.json",
+        "source_fingerprint_proof": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final-source-sha256.json",
+        "source_unchanged": true,
+        "matches_frozen_six_file_fingerprints": true,
+        "suites": {
+          "passed": 2,
+          "failed": 0,
+          "total": 2
+        },
+        "tests": {
+          "passed": 9,
+          "failed": 0,
+          "skipped": 132,
+          "total": 141
+        },
+        "passed_cases": [
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "a proposal is clearly unsent and double press cannot execute or duplicate a request",
+            "duration_ms": 865
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "suggested questions fill an editable draft without calling the backend until submitted",
+            "duration_ms": 170
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "a server proposal requires review and a second explicit tap before writing",
+            "duration_ms": 238
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on account change",
+            "duration_ms": 10040
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on session change",
+            "duration_ms": 13071
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "work context and drafts reset on school change",
+            "duration_ms": 11221
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview",
+            "duration_ms": 12806
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+            "name": "an exploration entry opens the selected platform context with a draft and never sends automatically",
+            "duration_ms": 3646
+          },
+          {
+            "file": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile/src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+            "name": "the multi-event shortcut only fills an editable draft until the user sends and confirms it",
+            "duration_ms": 5116
+          }
+        ],
+        "passed_case_name_basis": "Exact native Jest assertionResults with status passed.",
+        "excluded_known_baseline_timeout": "work contexts are explicit on the platform route and isolate professional tasks, drafts and chat",
+        "test_timeout_unchanged_ms": 15000,
+        "started_at_utc": "2026-12-05T02:07:22.172664+00:00",
+        "finished_at_utc": "2026-12-05T02:08:32.614025+00:00",
+        "repeat_count_note": "These nine cases repeat the earlier nine passed assistant cases. They are not nine additional unique tests.",
+        "logEvidence": {
+          "provenance": "original redirected log",
+          "content": "(node:7) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:22) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\nPASS src/__tests__/CampusAssistantScreen.test.tsx (56.652 s)\n(node:30) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\nPASS src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx (9.132 s)\n\nTest Suites: 2 passed, 2 total\nTests:       132 skipped, 9 passed, 141 total\nSnapshots:   0 total\nTime:        68.641 s, estimated 91 s\nRan all test suites within paths \"src/__tests__/CampusAssistantScreen.test.tsx\", \"src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx\".\nTest results written to: ../../artifacts/ui-workflow-clarity/mobile-assistant-final.jest.json\n",
+          "scope": "Last 14000 characters of the stated log/transcript; not a complete runner report."
+        }
+      }
+    ],
+    "eslint": {
+      "current": {
+        "exit_code": 0,
+        "errors": 0,
+        "warnings": [
+          {
+            "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+            "line": 353,
+            "column": 6,
+            "rule": "react-hooks/exhaustive-deps",
+            "missing_dependency": "sense"
+          },
+          {
+            "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+            "line": 476,
+            "column": 6,
+            "rule": "react-hooks/exhaustive-deps",
+            "missing_dependency": "current"
+          }
+        ],
+        "files": [
+          "apps/mobile/src/screens/LearnAiFirstScreen.tsx",
+          "apps/mobile/src/screens/CourseHubAiFirstScreen.tsx",
+          "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+          "apps/mobile/src/screens/AssistantWorkContextPicker.tsx",
+          "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx",
+          "apps/mobile/src/__tests__/CourseHubScreen.test.tsx"
+        ],
+        "log": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-eslint-current.log"
+      },
+      "baseline": {
+        "exit_code": 0,
+        "errors": 0,
+        "warnings": [
+          {
+            "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+            "line": 353,
+            "column": 6,
+            "rule": "react-hooks/exhaustive-deps",
+            "missing_dependency": "sense"
+          },
+          {
+            "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+            "line": 476,
+            "column": 6,
+            "rule": "react-hooks/exhaustive-deps",
+            "missing_dependency": "current"
+          }
+        ],
+        "input": "git show HEAD:apps/mobile/src/screens/CampusAssistantScreen.tsx | node node_modules/eslint/bin/eslint.js --stdin --stdin-filename apps/mobile/src/screens/CampusAssistantScreen.tsx",
+        "head": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+        "log": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-eslint-baseline.log"
+      },
+      "comparison": "Both warnings reproduce on the unmodified HEAD source. No ESLint error was observed."
+    },
+    "diff_check": {
+      "command": "git diff --check -- <six changed mobile files>",
+      "exit_code": 0,
+      "output": ""
+    },
+    "conclusion": {
+      "unique_selected_tests_passed": 37,
+      "selected_test_failures": 1,
+      "failure_reproduced_on_baseline": true,
+      "full_assistant_suite_passed": false,
+      "test_timeouts_or_skip_annotations_changed": false,
+      "native_simulator_verified": false,
+      "physical_device_voiceover_verified": false,
+      "final_selected_assistant_tests_passed": 9,
+      "final_selected_assistant_test_failures": 0,
+      "final_assistant_source_unchanged": true,
+      "final_assistant_cases_bound_to_frozen_sha256": true
+    },
+    "limitations": [
+      "Historical Jest reports are tool-output transcriptions; only assistant_final_selected has a native JSON report and original redirected log.",
+      "Full assistant suite was interrupted and must not be reported as passing.",
+      "The work-context isolation case timed out in the earlier selected run and on unmodified main. It is explicitly excluded from the final nine-case calibration.",
+      "The final 132 skipped cases reflect the exact CLI selection, not added skip annotations.",
+      "The final assistant selection is bound to before/after SHA256 of frozen worktree files; it does not assert that the full suite passed at a final committed HEAD.",
+      "No native simulator, device screenshot, or physical VoiceOver verification was performed."
+    ],
+    "native_final_assertions": [
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "a proposal is clearly unsent and double press cannot execute or duplicate a request",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "suggested questions fill an editable draft without calling the backend until submitted",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "a server proposal requires review and a second explicit tap before writing",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "work context and drafts reset on account change",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "work context and drafts reset on session change",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "work context and drafts reset on school change",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/CampusAssistantScreen.test.tsx",
+        "case": "an exploration entry opens the selected platform context with a draft and never sends automatically",
+        "status": "passed"
+      },
+      {
+        "file": "apps/mobile/src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+        "case": "the multi-event shortcut only fills an editable draft until the user sends and confirms it",
+        "status": "passed"
+      }
+    ],
+    "native_final_report_sha256": "e0f33ee2edb796a656d06906e818614331eb50506c3bc2a80405b03eacf5006b",
+    "final_source_evidence": {
+      "started_at_utc": "2026-12-05T02:07:22.172664+00:00",
+      "head_before": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+      "source_sha256_before": {
+        "apps/mobile/src/screens/LearnAiFirstScreen.tsx": "a9761b9476d763cee2228b1d1800a59bee3c8d8bb45bed129c82e5c0102b494a",
+        "apps/mobile/src/screens/CourseHubAiFirstScreen.tsx": "7aacc205f6d93fb84aab1a22edc10f878dbec2862cd9eda7ecf4f556d0df68d1",
+        "apps/mobile/src/screens/CampusAssistantScreen.tsx": "c2138d820ab5ad4032f6bdcdab8d9b150a9cc8ca7cfcb741d472c1395bb96514",
+        "apps/mobile/src/screens/AssistantWorkContextPicker.tsx": "f0dd0fe85adfd1c6cfea61341c75b85ea41a5d3f4f4e3a32f6f10f49bb426ead",
+        "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx": "7302531fcb87124285008e3a3a5db4739305fe701c0d354e1b726b9e7c8a3e2c",
+        "apps/mobile/src/__tests__/CourseHubScreen.test.tsx": "de38f8e0cceb7d3b3175fedcde764fc3b496f6cb8b8535fe9e17e97456a8fec1"
+      },
+      "cwd": "/workspace/scratch/d2453c78d0d3/graduation/apps/mobile",
+      "command": [
+        "/workspace/scratch/c42faea68d56/campus-node-runtime/node_modules/node-linux-x64/bin/node",
+        "../../node_modules/jest/bin/jest.js",
+        "--runInBand",
+        "--runTestsByPath",
+        "src/__tests__/CampusAssistantScreen.test.tsx",
+        "src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx",
+        "--testNamePattern=^(a proposal is clearly unsent and double press cannot execute or duplicate a request|suggested questions fill an editable draft without calling the backend until submitted|a server proposal requires review and a second explicit tap before writing|work context and drafts reset on (account|session|school) change|switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview|an exploration entry opens the selected platform context with a draft and never sends automatically|the multi-event shortcut only fills an editable draft until the user sends and confirms it)$",
+        "--json",
+        "--outputFile=/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final.jest.json"
+      ],
+      "test_timeout_unchanged_ms": 15000,
+      "excluded_known_baseline_timeout": "work contexts are explicit on the platform route and isolate professional tasks, drafts and chat",
+      "native_jest_json": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final.jest.json",
+      "log": "/workspace/scratch/d2453c78d0d3/graduation/artifacts/ui-workflow-clarity/mobile-assistant-final.log",
+      "status": "finished",
+      "exit_code": 0,
+      "finished_at_utc": "2026-12-05T02:08:32.614025+00:00",
+      "head_after": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+      "source_sha256_after": {
+        "apps/mobile/src/screens/LearnAiFirstScreen.tsx": "a9761b9476d763cee2228b1d1800a59bee3c8d8bb45bed129c82e5c0102b494a",
+        "apps/mobile/src/screens/CourseHubAiFirstScreen.tsx": "7aacc205f6d93fb84aab1a22edc10f878dbec2862cd9eda7ecf4f556d0df68d1",
+        "apps/mobile/src/screens/CampusAssistantScreen.tsx": "c2138d820ab5ad4032f6bdcdab8d9b150a9cc8ca7cfcb741d472c1395bb96514",
+        "apps/mobile/src/screens/AssistantWorkContextPicker.tsx": "f0dd0fe85adfd1c6cfea61341c75b85ea41a5d3f4f4e3a32f6f10f49bb426ead",
+        "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx": "7302531fcb87124285008e3a3a5db4739305fe701c0d354e1b726b9e7c8a3e2c",
+        "apps/mobile/src/__tests__/CourseHubScreen.test.tsx": "de38f8e0cceb7d3b3175fedcde764fc3b496f6cb8b8535fe9e17e97456a8fec1"
+      },
+      "source_unchanged": true
+    }
+  },
+  "browserSummary": {
+    "firstValue": {
+      "configurations": 6,
+      "checks": 96,
+      "passed": true
+    },
+    "assistantWorkspace": {
+      "configurations": 20,
+      "checks": 161,
+      "passed": true
+    },
+    "course": {
+      "configurations": 8,
+      "passed": true
+    },
+    "details": "browser-summary.json",
+    "sourceManifests": "browser-sources.json"
+  },
+  "uiDesignGate": {
+    "unitTestsPassed": 8,
+    "diffCheckPassed": true,
+    "baseCommit": "cd264b104c762b0b6e5a722b7477a53574d5af30"
+  },
+  "independentReview": "Root, mobile and course changes reviewed. Fixed mobile count accessibility label; no outstanding blocking findings at freeze.",
+  "changedSourceSha256": [
+    {
+      "path": "apps/mobile/src/__tests__/CourseHubScreen.test.tsx",
+      "sha256": "de38f8e0cceb7d3b3175fedcde764fc3b496f6cb8b8535fe9e17e97456a8fec1"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx",
+      "sha256": "7302531fcb87124285008e3a3a5db4739305fe701c0d354e1b726b9e7c8a3e2c"
+    },
+    {
+      "path": "apps/mobile/src/screens/AssistantWorkContextPicker.tsx",
+      "sha256": "f0dd0fe85adfd1c6cfea61341c75b85ea41a5d3f4f4e3a32f6f10f49bb426ead"
+    },
+    {
+      "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+      "sha256": "c2138d820ab5ad4032f6bdcdab8d9b150a9cc8ca7cfcb741d472c1395bb96514"
+    },
+    {
+      "path": "apps/mobile/src/screens/CourseHubAiFirstScreen.tsx",
+      "sha256": "7aacc205f6d93fb84aab1a22edc10f878dbec2862cd9eda7ecf4f556d0df68d1"
+    },
+    {
+      "path": "apps/mobile/src/screens/LearnAiFirstScreen.tsx",
+      "sha256": "a9761b9476d763cee2228b1d1800a59bee3c8d8bb45bed129c82e5c0102b494a"
+    },
+    {
+      "path": "apps/web/src/app/course/[courseId]/courseWorkspace.module.css",
+      "sha256": "13c4694b797bf1f2e1bfdcde41fb19705966840ca1e62a2f60ea4b707c01cf8e"
+    },
+    {
+      "path": "apps/web/src/app/course/[courseId]/page.test.tsx",
+      "sha256": "bf8ce7c6b3245688362ebba1f754b30d9befb5a92f8c05a260d62f4eb6a39d4e"
+    },
+    {
+      "path": "apps/web/src/app/course/[courseId]/page.tsx",
+      "sha256": "947a090933db4c2e558f7b508ea9039b270247d5022a6aa9b33203cf454afcc1"
+    },
+    {
+      "path": "apps/web/src/components/AssistantWorkspaceEntry.tsx",
+      "sha256": "23f06a7b908a935aab11d4b546b9928dd54c6b13f426b201c39c1de937c8ecef"
+    },
+    {
+      "path": "apps/web/src/components/TodayCampusEntry.module.css",
+      "sha256": "c8078a68a8b487662332fa2dce2ba7a13508cf80d203650d74ae752e836bb127"
+    },
+    {
+      "path": "apps/web/src/components/today/TeacherToday.test.tsx",
+      "sha256": "69f3cebfcca7f829a53734d00a7bf70a2721a7c95a6b9dd39783035a6d86d3c2"
+    },
+    {
+      "path": "apps/web/src/components/today/TeacherToday.tsx",
+      "sha256": "7b73da72dbfbca276b54d385ad6121bdc0bcfc42de304bdb80ea47d47a449ef9"
+    },
+    {
+      "path": "apps/web/src/components/today/TodayWelcome.module.css",
+      "sha256": "6e728d692638acf6bff51cbd6ceeeb6ebffc72341362d94d3120498fde725d41"
+    },
+    {
+      "path": "apps/web/src/components/today/TodayWelcome.tsx",
+      "sha256": "1092643d4fa262f922ef564e33a0bf5454386d309461959d98b252af42162f9f"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/AssistantReply.module.css",
+      "sha256": "3e3b6c85a9c27bddcb18270ec0fb17fe448cf32b642476ca3633f689945b2cae"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/AssistantThread.tsx",
+      "sha256": "57929d8966d18a67e2ac8cbf65e8c62e0f580e148266e682f146f69f1eb2d8b4"
+    },
+    {
+      "path": "scripts/qa/ai-workspace/check.py",
+      "sha256": "85b91602493eac548b192dc2fb94281f36db9938482928bf6ad93182e121b33a"
+    },
+    {
+      "path": "scripts/qa/course-interface/README.md",
+      "sha256": "4d7a722f3c681da1a673faf43f3e32ec6b42e6eec79dbea905685fcf4ea7ada2"
+    },
+    {
+      "path": "scripts/qa/course-interface/boundaries.tsx",
+      "sha256": "197a124a71f19eee5033e918ee3afe3c8f3f2cc6c63dd45aa100ba04f9cb4881"
+    },
+    {
+      "path": "scripts/qa/course-interface/build.mjs",
+      "sha256": "c46bcb68e609283e6a8ebe0ab384b1cbc98e9a32d6b86ec50594bfbb83ed862c"
+    },
+    {
+      "path": "scripts/qa/course-interface/check.py",
+      "sha256": "44c1c6eb3f99d6a1983882526461a9afd87dc2a583be809d6d045cdbc25fa1b4"
+    },
+    {
+      "path": "scripts/qa/course-interface/fixture.tsx",
+      "sha256": "73f71ef384d19da1350fee10db3cfa6593ada6b4900c59e70ed0982f721842be"
+    },
+    {
+      "path": "scripts/qa/first-value/check.py",
+      "sha256": "ab24f39a5883771243460f4633aed6ae54333e6f8f72846f2a7cd57c21aa3860"
+    }
+  ],
+  "limitations": [
+    "One existing Mobile work-context isolation test times out on both changed and unmodified base; full assistant suite is not reported as passing.",
+    "Browsers use synthetic account/course data and isolated transport, not production permissions or real account login.",
+    "No native simulator, physical device, VoiceOver or production deployment verification.",
+    "Required GitHub checks and review must be inspected on the exact published head."
+  ],
+  "screenshots": [
+    {
+      "path": "course-mobile-light.png",
+      "sha256": "b083fc9665c5222c45d6201ae020367129d192f6509656cdf011586b36a28cf0",
+      "synthetic": true
+    },
+    {
+      "path": "course-desktop-dark.png",
+      "sha256": "a0dfb875873cc1763380ae588676b5a09dcb02f963ec8114ac72fe723cddfa07",
+      "synthetic": true
+    }
+  ]
+}

@@ -165,14 +165,14 @@ async def check_journey(page, config, report):
     await starter.focus()
     keyboard_targets = [
         product.get_by_role('link', name='手動建立課表', exact=True),
-        product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
-        product.get_by_role('button', name='搜尋', exact=True),
-        product.get_by_role('link', name=re.compile(r'^找教室\s*校園地圖$')),
-        product.get_by_role('link', name=re.compile(r'^查公車\s*路線與到站時間$')),
-        product.get_by_role('link', name=re.compile(r'^找餐廳\s*菜單與營業資訊$')),
-        product.get_by_role('link', name=re.compile(r'^查館藏\s*借閱與續借入口$')),
         product.get_by_role('link', name='加入 nuni 課程', exact=True),
         product.get_by_role('link', name='查看行事曆', exact=True),
+        product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
+        product.get_by_role('button', name='搜尋', exact=True),
+        product.get_by_role('link', name='找教室', exact=True),
+        product.get_by_role('link', name='查公車', exact=True),
+        product.get_by_role('link', name='找餐廳', exact=True),
+        product.get_by_role('link', name='查館藏', exact=True),
     ]
     for target in keyboard_targets:
         await page.keyboard.press('Tab')
@@ -207,7 +207,7 @@ async def check_journey(page, config, report):
     await draft.fill('合成草稿：等等再整理明天的安排。')
     for focus_target in (
         product.get_by_role('link', name='查看行事曆', exact=True),
-        product.get_by_role('link', name=re.compile(r'^查公車\s*路線與到站時間$')),
+        product.get_by_role('link', name='查公車', exact=True),
     ):
         await page.evaluate("window.__firstValueQA.selectScenario('setup')")
         await expect(welcome).to_be_visible()
@@ -385,7 +385,7 @@ async def check_journey(page, config, report):
 
     # Exercise a real anchor using the explicit Next routing boundary, and
     # compare its href with the resulting browser URL and navigation ledger.
-    bus = product.get_by_role('link', name=re.compile(r'^查公車\s*路線與到站時間$'))
+    bus = product.get_by_role('link', name='查公車', exact=True)
     href = await bus.get_attribute('href')
     await bus.focus()
     await page.keyboard.press('Enter')

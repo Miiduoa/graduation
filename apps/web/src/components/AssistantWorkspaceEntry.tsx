@@ -59,16 +59,9 @@ export function AssistantWorkspaceEntry({
   return (
     <section className={styles.starter} aria-labelledby={`${id}-title`}>
       <div className={styles.starterHeading}>
-        <h2 id={`${id}-title`}>今天想完成什麼？</h2>
+        <h2 id={`${id}-title`}>詢問助理</h2>
         <Link href={campusServiceHref('/explore', campusSearch)} className={styles.exploreLink}>探索用法</Link>
       </div>
-      <p className={styles.starterDescription}>
-        {personal
-          ? workflow.id === 'student'
-            ? '查課表與待辦，或安排接下來的時間。'
-            : workflow.purpose
-          : '查地點、公車或活動，也可以先寫下問題。'}
-      </p>
       <form
         className={styles.starterComposer}
         aria-label="開始校園任務"
@@ -88,7 +81,7 @@ export function AssistantWorkspaceEntry({
           disabled={workspace.paused}
           value={workspace.draft}
           placeholder={placeholder}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={workspace.paused ? `${id}-hint` : undefined}
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -104,13 +97,7 @@ export function AssistantWorkspaceEntry({
           }}
         />
         <div className={styles.composerFooter}>
-          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused
-              ? '正在確認登入與校園…'
-              : workspace.hasStarted
-                ? '接續這個分頁的對話與草稿，確認後再送出'
-                : '先帶入助理，確認內容後再送出'}
-          </span>
+          {workspace.paused && <span id={`${id}-hint`} role="status">正在確認登入與校園…</span>}
           <button
             type="submit"
             disabled={workspace.paused}
@@ -118,7 +105,7 @@ export function AssistantWorkspaceEntry({
             aria-controls="campus-assistant-workspace"
             aria-expanded={workspace.open}
           >
-            {workspace.hasStarted ? '接續任務' : '開啟任務'}
+            {workspace.hasStarted ? '接續任務' : '開啟助理'}
             <CampusIcon name="arrow" size={17} />
           </button>
         </div>

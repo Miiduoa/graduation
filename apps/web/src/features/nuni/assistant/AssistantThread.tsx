@@ -425,7 +425,6 @@ export function AssistantThread({
         {(!inline || fullWorkspace) && turns.length === 0 && !pending ? (
           <div className={styles.empty}>
             <h2>{taskProfile === 'student' ? fullWorkspace ? '今天想完成什麼？' : '今天想問什麼？' : profile.title}</h2>
-            <p>{fullWorkspace ? workflow.purpose : taskProfile === 'student' ? '選一個問題後，可以在下方修改再送出。安排個人行程時，會先提供確認卡。' : profile.description}</p>
             <div className={styles.chips}>
               {(fullWorkspace ? suggestions.slice(0, 3) : suggestions).map((phrase) => (
                 <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>
