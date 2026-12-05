@@ -49,6 +49,8 @@ SCENARIOS = [
      'coursework': 'normal', 'workspaceConfirm': True},
     {'name': 'workspace-confirm-large-text', 'width': 320, 'height': 740, 'theme': 'light', 'text': '200',
      'coursework': 'normal', 'workspaceConfirm': True},
+    {'name': 'awareness-settings-desktop', 'width': 1440, 'height': 1000, 'theme': 'light', 'awareness': True},
+    {'name': 'awareness-settings-phone', 'width': 390, 'height': 844, 'theme': 'dark', 'awareness': True},
 ]
 
 
@@ -452,11 +454,115 @@ async def check_guest_mixed_shortcuts(page, report, config):
         'Mixed guest wayfinding and bus request shows both scoped links; explicit bus navigation preserves campus without a model request')
 
 
+async def check_awareness_settings(page, report):
+    await expect(page.get_by_role('textbox', name='想完成的事', exact=True)).to_be_visible()
+    initial = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert all(row['method'] == 'GET' for row in initial['requests']), initial
+    await page.get_by_role('textbox', name='想完成的事', exact=True).fill('記住偏好：我喜歡早上讀書')
+    await page.get_by_role('button', name='開啟助理', exact=True).click()
+    panel = page.get_by_role('region', name='校園助理', exact=True)
+    field = panel.get_by_role('textbox', name='問題', exact=True)
+    await expect(panel.get_by_role('checkbox')).not_to_be_checked()
+    await expect(panel.get_by_role('button', name='送出', exact=True)).to_be_enabled()
+    await panel.get_by_role('button', name='送出', exact=True).click()
+    await expect(panel.get_by_text(re.compile('^已記住：我喜歡早上讀書'))).to_be_visible()
+    await field.fill('你記得我什麼')
+    await panel.get_by_role('button', name='送出', exact=True).click()
+    await expect(panel.get_by_text(re.compile('^你明確保存的記憶：'))).to_be_visible()
+    await expect(panel.get_by_role('checkbox')).not_to_be_checked()
+    conversational = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert not [row for row in conversational['requests'] if row['path'].endswith('/ask')], conversational
+    assert conversational['awareness'][0]['memories'][0]['text'] == '我喜歡早上讀書', conversational
+    await panel.get_by_role('button', name='收合', exact=True).click()
+    report['checks'].append('The real composer saves an explicit memory and reads it back before cloud consent, using confirmed account receipts without any model request')
+
+    await page.evaluate("window.__aiWorkspaceQA.navigate('/settings?section=assistant&schoolId=pu')")
+    settings = page.get_by_role('region', name='記憶與持續留意設定', exact=True)
+    enabled = settings.get_by_role('switch', name='在伺服器持續留意', exact=True)
+    await expect(enabled).to_be_enabled()
+    await expect(enabled).not_to_be_checked()
+    assert await settings.locator('details').evaluate_all('nodes => nodes.every(node => !node.open)')
+    report['checks'].append('Real account memory settings start collapsed and disabled; mounting performs snapshot reads only')
+
+    await enabled.check()
+    await settings.locator('summary').filter(has_text='資料來源與提醒方式').click()
+    await settings.get_by_role('combobox', name='提醒頻率', exact=True).select_option('hourly')
+    await page.evaluate('''() => {
+      const value = window.__aiWorkspaceQA.snapshot().awareness[0];
+      window.__aiWorkspaceQA.changeAwarenessFromOtherDevice({type:'preferences.update',
+        preferences:{...value.preferences,quietHours:{...value.preferences.quietHours,end:'09:00'}}});
+    }''')
+    await settings.get_by_role('button', name='儲存記憶與提醒設定', exact=True).click()
+    await expect(settings.get_by_role('alert')).to_contain_text('變更仍保留')
+    await expect(enabled).to_be_checked()
+    await settings.get_by_role('button', name='讀取最新版本並保留變更', exact=True).click()
+    await expect(enabled).to_be_enabled()
+    await expect(settings.get_by_role('combobox', name='提醒頻率', exact=True)).to_have_value('hourly')
+    await expect(settings.get_by_label('勿擾結束', exact=True)).to_have_value('09:00')
+    await settings.get_by_role('button', name='儲存記憶與提醒設定', exact=True).click()
+    await expect(settings.get_by_text('記憶與提醒設定已同步至帳號。', exact=True)).to_be_visible()
+    await expect(enabled).to_be_enabled()
+    await settings.get_by_role('button', name='重新檢查來源', exact=True).click()
+    await expect(settings.get_by_text('已連線', exact=True).first).to_be_visible()
+    report['checks'].append('CAS conflict preserves the draft and merges only changed fields; source scanning requires its own explicit click')
+
+    await settings.locator('summary').filter(has_text='記住的事').click()
+    await settings.get_by_role('button', name='新增記憶', exact=True).click()
+    await settings.get_by_role('textbox', name='記憶內容', exact=True).fill('合成偏好：週三下午有社團活動')
+    await settings.get_by_role('button', name='儲存記憶', exact=True).click()
+    await expect(settings.get_by_text('記憶已儲存，其他裝置可讀取。', exact=True)).to_be_visible()
+    await expect(enabled).to_be_enabled()
+    before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    alpha = next(item for item in before['awareness'] if item['schoolId'] == 'pu' and item['memories'])
+    memory_id = next(item['id'] for item in alpha['memories'] if item['text'] == '合成偏好：週三下午有社團活動')
+    await settings.get_by_role('button', name='修改記憶：合成偏好：週三下午有社團活動', exact=True).click()
+    await settings.get_by_role('textbox', name='記憶內容', exact=True).fill('合成偏好：週三下午先保留給社團')
+    await settings.get_by_role('button', name='儲存記憶', exact=True).click()
+    await expect(settings.get_by_text('合成偏好：週三下午先保留給社團', exact=True)).to_be_visible()
+    await expect(enabled).to_be_enabled()
+    await inspect_layout(page, report, 'memory-settings')
+
+    await page.evaluate('window.__aiWorkspaceQA.switchAccount()')
+    await expect(enabled).to_be_enabled()
+    await expect(enabled).not_to_be_checked()
+    await expect(settings.get_by_text('合成偏好：週三下午先保留給社團', exact=True)).to_have_count(0)
+    await page.evaluate('window.__aiWorkspaceQA.switchAccount()')
+    await expect(enabled).to_be_enabled()
+    await expect(enabled).to_be_checked()
+    await settings.locator('summary').filter(has_text='記住的事').click()
+    await expect(settings.get_by_text('合成偏好：週三下午先保留給社團', exact=True)).to_be_visible()
+    await page.evaluate("window.__aiWorkspaceQA.selectCampus('ntu')")
+    await expect(enabled).to_be_enabled()
+    await expect(enabled).not_to_be_checked()
+    await expect(settings.get_by_text('合成偏好：週三下午先保留給社團', exact=True)).to_have_count(0)
+    await page.evaluate("window.__aiWorkspaceQA.selectCampus('pu')")
+    await expect(enabled).to_be_enabled()
+    await settings.locator('summary').filter(has_text='記住的事').click()
+    await settings.get_by_role('button', name='清除全部記憶', exact=True).click()
+    before_clear = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert any(item['id'] == memory_id for item in next(value for value in before_clear['awareness'] if value['accountId'] == alpha['accountId'] and value['schoolId'] == 'pu')['memories'])
+    await settings.get_by_role('button', name='確認清除全部記憶', exact=True).click()
+    await expect(settings.get_by_text('帳號中的記憶已清除。', exact=True)).to_be_visible()
+    final = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+    assert all(not item['memories'] for item in final['awareness']), final
+    writes = [row for row in final['requests'] if row['path'] == '/api/nuni/agent-awareness' and row['method'] == 'POST']
+    upserts = [row for row in writes if row['body']['command']['type'] == 'memory.upsert' and row['body']['command']['memory']['text'].startswith('合成偏好：')]
+    assert len(upserts) == 2 and all(row['body']['command']['memory']['id'] == memory_id for row in upserts), writes
+    assert all(row['body']['schoolId'] == 'pu' and row['session'] == 'a' * 43 for row in writes), writes
+    assert len([row for row in final['requests'] if row['path'].endswith('/agent-awareness/refresh')]) == 1, final
+    assert not [row for row in final['requests'] if row['path'].endswith(('/ask', '/plan', '/confirm'))], final
+    report['checks'].append('Memory create/edit retain the same id; switching account/campus hides data and returning restores only that server scope')
+    report['checks'].append('Clearing requires explicit confirmation, is scoped to the original account/campus, and makes no model or source-write request')
+
+
 async def run_scenario(browser, origin, config):
     report = {'config': config, 'status': 'running', 'checks': [], 'screenshots': [], 'geometry': []}
     context = await browser.new_context(viewport={'width': config['width'], 'height': config['height']},
                                         color_scheme=config['theme'], reduced_motion=config.get('motion', 'no-preference'))
     page = await context.new_page()
+    # Source records and Today use this synthetic instant. Keep native timers
+    # running while preventing a scheduled fixture event from aging into the past.
+    await page.clock.set_fixed_time('2026-11-24T00:30:00.000Z')
     errors, console_messages, external, unexpected_assets = [], [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda message: console_messages.append({'type': message.type, 'text': message.text})
@@ -478,6 +584,13 @@ async def run_scenario(browser, origin, config):
     try:
         query = urlencode({key: config[key] for key in ('theme', 'text', 'motion', 'appMotion', 'coursework') if key in config})
         await page.goto(origin + '/?' + query)
+        if config.get('awareness'):
+            await check_awareness_settings(page, report)
+            ledger = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
+            assert not ledger['unexpected'], ledger
+            assert not errors and not console_messages and not external and not unexpected_assets, (errors, console_messages, external, unexpected_assets)
+            report.update({'status': 'passed', 'ledger': ledger})
+            return report
         if config.get('coursework'):
             if config.get('workspaceConfirm'):
                 await check_workspace_confirmation(page, report)

@@ -449,7 +449,6 @@ export default function OrdersPage() {
   return (
     <SiteShell
       title="我的訂單"
-      subtitle="查看目前校園的訂單、取餐號碼與處理進度。"
       schoolName={ready ? campus.schoolName : undefined}
     >
       <div className={styles.page}>

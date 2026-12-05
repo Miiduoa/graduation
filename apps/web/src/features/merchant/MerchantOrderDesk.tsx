@@ -425,7 +425,6 @@ export function MerchantOrderDesk({
           <section aria-label="待處理訂單" className={styles.stack}>
             <div>
               <h3>待處理訂單</h3>
-              <p className={styles.muted}>先處理待收款與確認，再進行備餐與取餐。</p>
             </div>
             <div className={deskStyles.filters}>
               <nav aria-label="訂單篩選" aria-describedby={queueHintId}>

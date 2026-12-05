@@ -58,11 +58,7 @@ export default function BulkImportMembersPage() {
   return (
     <RequireAdmin>
       <h2>批量匯入課程成員</h2>
-      <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-        依 email 對應既有 Supabase 使用者寫入 course_members。使用者須已註冊（可先跑 Edge Function{' '}
-        <code>sync-external-directory</code>
-        發邀請）。
-      </p>
+      <p style={{ color: 'var(--muted)', fontSize: 14 }}>成員須先註冊，匯入時以電子郵件比對帳號。</p>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 16 }}>
         <span>課程 UUID</span>

@@ -48,11 +48,7 @@ export default function ExportJobsPage() {
   return (
     <RequireAdmin>
       <h2>匯出任務（非同步）</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        報表匯出任務由各報表頁「入列」後寫入 <code>report_export_jobs</code>；外部 worker（Edge function 或 cron）
-        以 <code>report_export_jobs_claim_next</code> 取出處理；完成時 <code>storage_path</code> 會指到簽名儲存物件路徑。
-        頁面每 8 秒自動重整。
-      </p>
+      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>清單每 8 秒更新一次。</p>
 
       <button
         type="button"

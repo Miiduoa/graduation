@@ -45,16 +45,16 @@ describe('personal credit workspace', () => {
     fireEvent.change(recognized, { target: { value: '60' } });
     fireEvent.change(screen.getByLabelText('希望累計的學分'), { target: { value: '128' } });
     fireEvent.change(screen.getByLabelText('預計再修學分'), { target: { value: '20' } });
-    const panel = screen.getByRole('region', { name: '距離你的修課目標，還需要什麼？' });
+    const panel = screen.getByRole('region', { name: '學分缺口試算' });
     expect(panel.textContent).toContain('每學期平均還需17');
-    expect(panel.textContent).toContain('尚未分配學期68');
+    expect(panel.textContent).toContain('未排入學期的學分68');
     expect(panel.textContent).toContain('全部規劃通過仍缺48');
-    expect(panel.textContent).toContain('不會私自把其他預計學分塞進某個學期');
+    expect(panel.textContent).toContain('累積學分只含已排入學期的課程');
     expect(panel.textContent).toContain('累積 60');
 
     fireEvent.change(screen.getByLabelText('課程名稱'), { target: { value: '程式設計' } });
     fireEvent.click(screen.getByRole('button', { name: '加入規劃' }));
-    expect(panel.textContent).toContain('尚未分配學期65');
+    expect(panel.textContent).toContain('未排入學期的學分65');
     expect(panel.textContent).toContain('累積 63');
     expect(panel.textContent).toContain('個人總學分目標');
   });
@@ -105,7 +105,7 @@ describe('personal credit workspace', () => {
     fireEvent.change(screen.getByLabelText('課程名稱'), { target: { value: '資料庫系統' } });
     fireEvent.change(screen.getByLabelText('類別（自行分類）'), { target: { value: 'required' } });
     fireEvent.click(screen.getByRole('button', { name: '加入規劃' }));
-    fireEvent.click(screen.getByText('進階檢查：分類門檻與非學分條件'));
+    fireEvent.click(screen.getByText('分類門檻與非學分條件（選填）'));
     fireEvent.change(screen.getByLabelText('必修已確認採計學分'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('必修目標門檻'), { target: { value: '30' } });
     expect(screen.getByText(/此類還差 7 學分/)).toBeTruthy();
