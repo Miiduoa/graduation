@@ -132,7 +132,6 @@ export function CourseEditor({
                 >
                   {TIMETABLE_COURSE_WORK_LABEL}
                 </Link>
-                <p className={styles.hint}>除了編輯格位，也可開啟這門課的作業與教材。</p>
               </div>
             ) : null}
             {moved && <p className={styles.feedback}>時間變更：{courseTimeLabel(initial, periodProfile)} → {courseTimeLabel(course, periodProfile)}。儲存後才會更新個人課表。</p>}

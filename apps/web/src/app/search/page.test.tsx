@@ -135,7 +135,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   expandDirectory();
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
-  expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
+  expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: /^宿舍/ }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: /^課程與群組/ }).getAttribute('href')).toBe('/groups');
   expect(screen.getByRole('link', { name: /^成績回饋/ }).getAttribute('href')).toBe(
@@ -148,7 +148,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   const serviceRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(serviceRoutes).toContain('/leave');
   expect(serviceRoutes).toContain('/leave/review');
-  const profile = screen.getByRole('link', { name: /個人資料 查看帳號資料/ });
+  const profile = screen.getByRole('link', { name: /^個人資料 依帳號查看$/ });
   const destination = new URL(profile.getAttribute('href')!, 'https://campus.example');
   expect(destination.pathname).toBe('/profile');
   expect(destination.searchParams.get('schoolId')).toBeNull();
@@ -381,10 +381,10 @@ it('restores filters after navigation and ignores unsupported categories', () =>
 it('shows a school login limitation before opening a service without hiding its entry', () => {
   const view = render(<SearchPage />);
   expandDirectory();
-  expect(screen.getByRole('link', { name: /^成績 查詢/ }).textContent).toContain('尚未開放登入');
+  expect(screen.getByRole('link', { name: /^成績 學校帳號/ }).textContent).toContain('尚未開放登入');
   options.studentId = true;
   view.rerender(<SearchPage />);
-  expect(screen.getByRole('link', { name: /^成績 查詢/ }).textContent).not.toContain(
+  expect(screen.getByRole('link', { name: /^成績 學校帳號/ }).textContent).not.toContain(
     '尚未開放登入',
   );
 });

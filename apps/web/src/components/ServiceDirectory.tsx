@@ -8,8 +8,7 @@ import { CampusIcon } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  SERVICE_ACCESS,
-  directoryServiceStatus,
+  serviceAccessConditions,
   secondaryCampusServices,
   type CampusService,
 } from '@/lib/campusServices';
@@ -127,11 +126,7 @@ function ServiceRow({
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const { access, notes } = directoryServiceStatus(service);
-  const statusIds = [
-    ...notes.map((_, index) => `${id}-note-${index}`),
-    `${id}-access`,
-  ];
+  const conditions = serviceAccessConditions(service);
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
@@ -145,7 +140,7 @@ function ServiceRow({
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={statusIds.join(' ')}
+        aria-describedby={conditions.length ? `${id}-access` : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -156,14 +151,11 @@ function ServiceRow({
             {recommended && <span className={styles.recommended}>從這裡開始</span>}
           </div>
         </div>
-        <span className={styles.access}>
-          {notes.map((note, index) => (
-            <span key={note} id={`${id}-note-${index}`}>
-              {note}
-            </span>
-          ))}
-          <span id={`${id}-access`}>{access}</span>
-        </span>
+        {conditions.length > 0 && (
+          <span id={`${id}-access`} className={styles.access}>
+            {conditions.map((condition) => <span key={condition}>{condition}</span>)}
+          </span>
+        )}
         <CampusIcon name="arrow" size={18} />
       </Link>
       {children.length > 0 && (
@@ -172,25 +164,25 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child, index) => (
-              <li key={child.href}>
-                <Link
-                  href={campusServiceHref(child.href, scope)}
-                  data-service-href={child.href}
-                  onClick={(event) => onVisit(event, child.href)}
-                  aria-label={child.name}
-                  aria-describedby={
-                    child.access === 'public' ? undefined : `${id}-child-${index}`
-                  }
-                >
-                  <span>{child.name}</span>
-                  {child.access !== 'public' && (
-                    <small id={`${id}-child-${index}`}>{SERVICE_ACCESS[child.access]}</small>
-                  )}
-                  <CampusIcon name="arrow" size={16} />
-                </Link>
-              </li>
-            ))}
+            {children.map((child, index) => {
+              const condition = serviceAccessConditions(child).join(' · ');
+              const conditionId = `${id}-child-${index}`;
+              return (
+                <li key={child.href}>
+                  <Link
+                    href={campusServiceHref(child.href, scope)}
+                    data-service-href={child.href}
+                    onClick={(event) => onVisit(event, child.href)}
+                    aria-label={child.name}
+                    aria-describedby={condition ? conditionId : undefined}
+                  >
+                    <span>{child.name}</span>
+                    {condition && <small id={conditionId}>{condition}</small>}
+                    <CampusIcon name="arrow" size={16} />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

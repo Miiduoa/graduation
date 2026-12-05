@@ -127,17 +127,12 @@
   opacity: 0.6;
 }
 
-.searchHint,
 .voiceHelp {
   margin: 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.65;
   overflow-wrap: anywhere;
-}
-
-.searchHint {
-  margin-top: -4px;
 }
 
 .voiceHelp {
@@ -220,10 +215,6 @@
   cursor: pointer;
 }
 
-.resultSummary .browseHelp {
-  margin-top: 4px;
-}
-
 .smartResults {
   display: grid;
   gap: 12px;
@@ -282,12 +273,6 @@
   font-weight: 600;
 }
 
-.smartAction small {
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-}
-
 .smartAction > span[aria-hidden] {
   position: absolute;
   right: 14px;
@@ -313,8 +298,6 @@
   font-family: var(--font-heading);
 }
 
-.categoryHeading p,
-.service p,
 .empty p {
   margin: 0;
   color: var(--muted);
@@ -395,12 +378,16 @@
 }
 
 .service > div {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
   min-width: 0;
 }
 
 .service h3 {
-  margin: 0 0 5px;
+  margin: 0;
   font-size: var(--font-body-size);
   line-height: 1.5;
   font-weight: 600;
@@ -424,8 +411,6 @@
 }
 
 .access {
-  display: block;
-  margin-top: 7px;
   font-size: var(--font-body-sm-size);
   line-height: 1.5;
   color: var(--muted);

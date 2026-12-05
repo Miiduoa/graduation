@@ -40,11 +40,6 @@ export function AccountDemoDining({
         <div>
           <p className={styles.eyebrow}>本人帳號 · 合成示範資料</p>
           <h2 id={titleId}>{view === 'student' ? '今日菜單與取餐單' : '門市訂單'}</h2>
-          <p className={styles.intro}>
-            {view === 'student'
-              ? '確認餐點後建立訂單，接著在取餐單查看備餐進度。'
-              : '查看收到的訂單，完成備餐後更新取餐狀態。'}
-          </p>
         </div>
         <nav className={styles.nativeLinks} aria-label="餐飲功能導覽">
           <Link href={view === 'student' ? merchantHref : studentHref}>

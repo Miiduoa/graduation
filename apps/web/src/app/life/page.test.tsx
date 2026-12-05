@@ -127,7 +127,7 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
   fireEvent.change(search, { target: { value: '維修' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
-  expect(screen.getByText('可直接使用，資料保存在這台裝置')).toBeTruthy();
+  expect(screen.getByText('儲存在此裝置')).toBeTruthy();
 });
 
 it('失物招領的帳號說明與主服務目錄一致，不再寫成只能用學校帳號', () => {
@@ -138,7 +138,7 @@ it('失物招領的帳號說明與主服務目錄一致，不再寫成只能用�
   const link = screen.getByRole('link', { name: '失物招領' });
   expect(link.getAttribute('href')).toBe('/lost-found');
   expect(within(link).getByText('Google 帳號')).toBeTruthy();
-  expect(within(link).getByText('用 Google 帳號查看、刊登與管理失物')).toBeTruthy();
+  expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toBe('Google 帳號');
 });
 
 it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {
@@ -325,7 +325,7 @@ it('校園資源可以找到免登入職涯頁，搜尋保留學校且不轉送�
     target: { value: '校內工讀' },
   });
   const link = screen.getByRole('link', { name: '職涯' });
-  expect(within(link).getByText('可直接瀏覽')).toBeTruthy();
+  expect(within(link).queryByText('可直接瀏覽')).toBeNull();
   const href = new URL(link.getAttribute('href')!, 'https://nuni.tw');
   expect(href.pathname).toBe('/career');
   expect(href.searchParams.get('schoolId')).toBe('pu');

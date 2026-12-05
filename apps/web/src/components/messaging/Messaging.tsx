@@ -167,11 +167,7 @@ export function MessagingShell({
   return (
     <SiteShell
       title={title}
-      subtitle={
-        subtitle ?? (section === 'notifications'
-          ? '課程、活動與服務的新消息，都在這裡。'
-          : '接著上次的話題，與校園裡的人保持聯繫。')
-      }
+      subtitle={subtitle}
       schoolName={session ? findSchoolById(session.schoolId)?.name : undefined}
     >
       <div className={styles.stack}>
@@ -262,7 +258,6 @@ export function PrivateConversationList({ session }: { session: MessagingSession
     <div className={styles.stack}>
       <div className={styles.inboxHeading}>
         <div>
-          <p className={styles.overline}>校內私訊</p>
           <h2>我的對話</h2>
           <p className={styles.muted}>只有目前帳號所屬學校、且你是成員的對話會出現在這裡。</p>
         </div>
@@ -616,13 +611,10 @@ export function PrivateConversationView({
         <>
           <div className={styles.chatHeader}>
             <div>
-              <p className={styles.overline}>{state.data.exists === false ? '開始對話' : '對話內容'}</p>
               <h2>{state.data.conversation.peerName || '同學'}</h2>
-              <p className={styles.muted}>
-                {state.data.exists === false
-                  ? '傳送第一則訊息，向同學打聲招呼。'
-                  : '顯示最近 100 則訊息；搜尋僅查詢目前載入的內容。'}
-              </p>
+              {state.data.exists !== false && (
+                <p className={styles.muted}>顯示最近 100 則訊息，搜尋範圍限於已載入的內容。</p>
+              )}
             </div>
             {state.data.exists !== false && (isConversationUnread({
               uid: session.uid,

@@ -13,7 +13,6 @@ export default function NewDmPage({ searchParams }: {
   return (
     <MessagingShell
       title="新增訊息"
-      subtitle="尋找同校同學，傳送文字或照片開啟對話。"
       returnUrl={returnUrl}
     >
       {(session) => <NewPrivateConversation session={session} peerUid={peerUid} />}

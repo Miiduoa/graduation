@@ -619,6 +619,10 @@
     text-align: start;
   }
 }
+.service:not(:has(> .access)) {
+  grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
+  grid-template-areas: 'icon body go';
+}
 /* Use a single search row on compact phones. At larger text sizes, give
    the input its own line again once even the icon action would crowd it. */
 @container service-directory-finder (max-width: 21em) {

@@ -37,7 +37,7 @@ const sections = [
 
 export default function TermsPage() {
   return (
-    <SiteShell title="使用條款" subtitle="使用 nuni 前，請先了解服務範圍與帳號責任。">
+    <SiteShell title="使用條款">
       <div className={styles.documentLayout}>
         <nav className={styles.contents} aria-label="使用條款章節">
           <p>本頁內容</p>
