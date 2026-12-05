@@ -64,8 +64,12 @@ def fetch(root, name, repo, revision):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    root = parser.parse_args().directory
+    parser.add_argument("--student-only", action="store_true", help="Fetch only the base needed for inference")
+    args = parser.parse_args()
+    root = args.directory
+    names = ("student",) if args.student_only else MODELS
     with ThreadPoolExecutor(max_workers=2) as executor:
-        jobs = {name: executor.submit(fetch, root, name, *src) for name, src in MODELS.items()}
+        jobs = {name: executor.submit(fetch, root, name, *MODELS[name]) for name in names}
         receipt = {name: job.result() for name, job in jobs.items()}
-    (root / "models.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    filename = "student-model.json" if args.student_only else "models.json"
+    (root / filename).write_text(json.dumps(receipt, indent=2) + "\n")
