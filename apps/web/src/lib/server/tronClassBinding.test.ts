@@ -179,6 +179,39 @@ describe('independent TronClass binding', () => {
     expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, revision: linked.revision });
   });
 
+  it.each([
+    ['account', { account: '410987654' }],
+    ['display name', { userName: '學生乙' }],
+    ['expiry', { expiresAt: NOW + TRONCLASS_BINDING_TTL_MS + 1000 }],
+    ['update time', { updatedAt: NOW + 1000 }],
+  ] as const)('does not publish stale connection metadata when %s changes under the same revision', async (_label, mutation) => {
+    const { db, docs, login, clock } = setup();
+    let changedRow: Record<string, unknown> | undefined;
+    const racingDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath()) {
+            const row = docs.get(path);
+            if (row?.state === 'connected') {
+              changedRow = { ...row, ...mutation };
+              docs.set(path, changedRow);
+            }
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: racingDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    await expect(service.connect(OWNER, input()))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(changedRow).toBeDefined();
+    expect(docs.get(bindingPath())).toEqual(changedRow);
+  });
+
   it('does not return a successful connection if the verified user changes before the final read', async () => {
     const { db, docs, login, clock } = setup();
     const racingDb: TronClassBindingStore = {
