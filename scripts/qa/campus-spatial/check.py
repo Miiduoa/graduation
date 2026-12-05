@@ -35,6 +35,7 @@ LIBRARY = {
     "source": "https://www.openstreetmap.org/way/255784049",
 }
 ZHUGU = {"id": "pu-zhugu", "name": "主顧樓", "lat": 24.226939, "lng": 120.583587}
+GELUN = {"id": "pu-gelun", "name": "格倫樓", "lat": 24.226197, "lng": 120.583373}
 
 PROBE = """(() => {
   const probe = { clears: 0, draws: 0, contexts: 0,
@@ -580,6 +581,54 @@ async def classroom_verified_code(page, _requests, _resources):
     await page.screenshot(path=str(OUT / "map-classroom-verified-code.png"), full_page=True)
     return {"query": "PH303", "verifiedBuilding": ZHUGU, "roomOrFloorInferred": False,
             "navigationHref": href}
+
+
+async def classroom_published_department_room(page, _requests, _resources):
+    # The official department page explicitly lists G215、217、219 as
+    # discussion rooms. This checks the existing outdoor marker, not a floor.
+    result = await open_map_fixture(page, "pu", "G217")
+    await expect(result).to_contain_text("可對應「格倫樓」的位置。")
+    await expect(result).to_contain_text("並非已核實的入口或室內教室")
+    href = await assert_walking_link(
+        result.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True), GELUN
+    )
+    apple_link = result.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)
+    apple_href = await apple_link.get_attribute("href")
+    apple_url = urlparse(apple_href)
+    apple_params = parse_qs(apple_url.query)
+    assert (apple_url.scheme, apple_url.netloc, apple_url.path) == ("https", "maps.apple.com", "/"), apple_href
+    assert apple_params.get("dirflg") == ["w"] and "saddr" not in apple_params, apple_href
+    assert [float(v) for v in apple_params["daddr"][0].split(",")] == [GELUN["lat"], GELUN["lng"]], apple_href
+    await expect(apple_link).to_have_attribute("target", "_blank")
+    assert {"noopener", "noreferrer"} <= set((await apple_link.get_attribute("rel")).split())
+    details = page.get_by_role("region", name="地點詳情", exact=True)
+    await expect(details.get_by_role("heading", name=GELUN["name"], exact=True)).to_be_visible()
+    await open_explorer(page)
+    await expect(selector_for(page)).to_have_value(GELUN["id"])
+    await expect(selector_for(page).locator("option")).to_have_count(1)
+    await assert_walking_link(dialog_for(page).get_by_role("link", name="開啟步行導航", exact=True), GELUN)
+    graphics = await assert_webgl(page)
+    await page.screenshot(path=str(OUT / "map-classroom-published-department-room.png"), full_page=True)
+    await page.keyboard.press("Escape")
+    await expect(dialog_for(page)).to_have_count(0)
+
+    # Unknown adjacent numbers must not inherit the published room identity.
+    unknown = await open_map_fixture(page, "pu", "G218")
+    await expect(unknown).to_contain_text("目前地點資料無法確認這間教室的位置。")
+    await expect(page.get_by_role("region", name="地點詳情", exact=True)).to_have_count(0)
+    await expect(unknown.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True)).to_have_count(0)
+    await expect(unknown.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_count(0)
+
+    # A different school must not inherit the Providence published-code alias.
+    foreign = await open_map_fixture(page, "qa-campus", "G217")
+    await expect(foreign).to_contain_text("目前地點資料無法確認這間教室的位置。")
+    await expect(page.get_by_role("region", name="地點詳情", exact=True)).to_have_count(0)
+    await expect(foreign.get_by_role("link", name="使用 Google 地圖前往格倫樓", exact=True)).to_have_count(0)
+    await expect(foreign.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_count(0)
+    return {"query": "G217", "resolvedBuilding": GELUN, "navigationHref": href,
+            "appleNavigationHref": apple_href, "webgl": graphics,
+            "unknownAdjacentCodeRejected": True, "foreignCampusCodeRejected": True,
+            "roomOrFloorInferred": False}
 
 
 async def classroom_destination_first(page, _requests, _resources):
@@ -1537,6 +1586,185 @@ async def official_hall_floors(page, _requests, _resources):
             "offlineOverpass": True, "layout": layout}
 
 
+async def official_entrance_references(page, _requests, _resources, large_text=False):
+    """University text accompanies the same building in 2D and real WebGL.
+
+    The PDF row is a published position reference, never door geometry or an
+    assertion that an entrance is open. Do not visit the external PDF/maps.
+    """
+    await open_map_fixture(page, "pu", "格倫樓")
+    if large_text:
+        await page.evaluate("""() => {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.style.fontSize = '32px';
+        }""")
+    hall = {"id": "pu-gelun", "name": "格倫樓", "lat": 24.226197, "lng": 120.583373}
+    source_url = "https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3"
+    suffix = "320-dark-200" if large_text else str(page.viewport_size["width"])
+
+    async def check_navigation_order(container, google_name, apple_name, mode):
+        google = container.get_by_role("link", name=google_name, exact=True)
+        apple = container.get_by_role("link", name=apple_name, exact=True)
+        card = container.get_by_role("region", name="校方出入口參考", exact=True)
+        note_id = await google.get_attribute("aria-describedby")
+        assert note_id and await apple.get_attribute("aria-describedby") == note_id
+        note_element = container.locator(f'[id="{note_id}"]')
+        await expect(note_element).to_be_visible()
+        await expect(note_element).to_contain_text("並非已核實的校舍入口")
+        await expect(note_element).to_contain_text("請依現場指標確認")
+        note = await container.evaluate("""(root, id) => {
+          const note = document.getElementById(id);
+          const matches = [...document.querySelectorAll('[id]')].filter(el => el.id === id);
+          if (!note) return null;
+          return { unique: matches.length === 1, withinDetail: root.contains(note),
+            fontSize: parseFloat(getComputedStyle(note).fontSize),
+            rootFontSize: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+        }""", note_id)
+        assert note and note["unique"] and note["withinDetail"], note
+        assert note["fontSize"] >= note["rootFontSize"], note
+        assert await google.evaluate("""el => Boolean(
+          document.getElementById(el.getAttribute('aria-describedby'))
+            .compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+        before = "(first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)"
+        assert await google.evaluate(before, await apple.element_handle())
+        assert await apple.evaluate(before, await card.element_handle())
+        controls = [google, apple]
+        return_to_map = None
+        if mode == "spatial":
+            return_to_map = container.get_by_role("button", name="在平面地圖查看", exact=True)
+            assert await apple.evaluate(before, await return_to_map.element_handle())
+            assert await return_to_map.evaluate(before, await card.element_handle())
+            controls.append(return_to_map)
+        note_box, card_box = await note_element.bounding_box(), await card.bounding_box()
+        assert note_box and card_box
+        for control in controls:
+            box = await control.bounding_box()
+            assert box and note_box["y"] + note_box["height"] <= box["y"] + 1
+            assert box["y"] + box["height"] <= card_box["y"] + 1
+        await google.focus()
+        await google.scroll_into_view_if_needed()
+        await expect(google).to_be_in_viewport()
+        await page.screenshot(path=str(OUT / f"navigation-{mode}-{suffix}.png"))
+        await page.keyboard.press("Tab")
+        await expect(apple).to_be_focused()
+        keyboard_order = ["Google", "Apple"]
+        if return_to_map is not None:
+            await page.keyboard.press("Tab")
+            await expect(return_to_map).to_be_focused()
+            keyboard_order.append("平面地圖")
+        return {"note": note, "keyboardOrder": keyboard_order,
+                "navigationBeforeReference": True}
+
+    async def check_reference(container, heading_level, mode):
+        card = container.get_by_role("region", name="校方出入口參考", exact=True)
+        heading = card.get_by_role("heading", name="校方出入口參考", level=heading_level)
+        await expect(heading).to_be_visible()
+        await expect(card).to_contain_text("避難層出入口")
+        assert await card.get_by_role("listitem").all_text_contents() == ["1 樓南側", "3 樓東側"]
+        await expect(card.get_by_text("開放狀態未核實，請依現場標示確認。", exact=True)).to_be_visible()
+        details = card.locator("details")
+        summary = details.locator("summary")
+        await expect(summary).to_have_text("來源與說明")
+        assert await details.evaluate("el => el.open") is False
+        await expect(card.get_by_text("食營實習大樓(格倫樓)", exact=True)).to_be_hidden()
+        await expect(card.get_by_role("link")).to_have_count(0)
+        collapsed_height = await card.evaluate("el => el.getBoundingClientRect().height")
+        await heading.scroll_into_view_if_needed()
+        # A tall element inside the modal scrollport cannot be captured by an
+        # element screenshot without including clipped background content.
+        await page.screenshot(path=str(OUT / f"official-entrance-{mode}-{suffix}-collapsed.png"))
+        await page.keyboard.press("Tab")
+        await summary.focus()
+        await summary.scroll_into_view_if_needed()
+        await expect(summary).to_be_in_viewport()
+        summary_focus = await summary.evaluate("""el => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return { width: rect.width, height: rect.height,
+            focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle,
+            outlineWidth: parseFloat(style.outlineWidth) };
+        }""")
+        assert summary_focus["width"] >= 43.5 and summary_focus["height"] >= 43.5, summary_focus
+        assert summary_focus["focusVisible"] and summary_focus["outline"] != "none" and summary_focus["outlineWidth"] >= 3, summary_focus
+        await summary.press("Space")
+        assert await details.evaluate("el => el.open") is True
+        await expect(card.get_by_text("食營實習大樓(格倫樓)", exact=True)).to_be_visible()
+        await expect(card).to_contain_text("入口座標與當日開放狀態尚未核實")
+        await expect(card).to_contain_text("原表未註明更新日期")
+        await expect(card.locator("time")).to_have_attribute("datetime", "2026-12-04")
+        link = card.get_by_role("link", name="查看校方原表（PDF 第 3 頁）", exact=True)
+        await expect(link).to_have_attribute("href", source_url)
+        await expect(link).to_have_attribute("target", "_blank")
+        assert {"noopener", "noreferrer"} <= set((await link.get_attribute("rel")).split())
+        await page.keyboard.press("Tab")
+        await expect(link).to_be_focused()
+        await link.scroll_into_view_if_needed()
+        await expect(link).to_be_in_viewport()
+        measurements = await link.evaluate("""el => {
+          const rect = el.getBoundingClientRect();
+          const card = el.closest('section');
+          const style = getComputedStyle(el);
+          return { width: rect.width, height: rect.height, left: rect.left, right: rect.right,
+            viewport: innerWidth, cardOverflow: card.scrollWidth > card.clientWidth + 1,
+            pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+            focusVisible: el.matches(':focus-visible'), outline: style.outlineStyle,
+            outlineWidth: parseFloat(style.outlineWidth) };
+        }""")
+        assert measurements["width"] >= 43.5 and measurements["height"] >= 43.5, measurements
+        assert measurements["left"] >= -1 and measurements["right"] <= measurements["viewport"] + 1, measurements
+        assert not measurements["cardOverflow"] and not measurements["pageOverflow"], measurements
+        assert measurements["focusVisible"] and measurements["outline"] != "none" and measurements["outlineWidth"] >= 3, measurements
+        expanded_height = await card.evaluate("el => el.getBoundingClientRect().height")
+        assert expanded_height > collapsed_height, {"collapsed": collapsed_height, "expanded": expanded_height}
+        await page.screenshot(path=str(OUT / f"official-entrance-{mode}-{suffix}-source.png"))
+        await summary.focus()
+        await summary.press("Enter")
+        assert await details.evaluate("el => el.open") is False
+        await expect(summary).to_be_focused()
+        await expect(card.get_by_role("link")).to_have_count(0)
+        measurements.update({"summaryFocus": summary_focus, "collapsedHeight": collapsed_height,
+                             "expandedHeight": expanded_height, "keyboardToggle": True})
+        return card, measurements
+
+    detail = page.get_by_role("region", name="地點詳情", exact=True)
+    flat_navigation = await check_navigation_order(
+        detail, "從目前位置導航", "使用 Apple 地圖從目前位置導航", "map")
+    _card, flat_layout = await check_reference(detail, 3, "map")
+    navigation = await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall)
+    apple = detail.get_by_role("link", name="使用 Apple 地圖從目前位置導航", exact=True)
+    apple_href = await apple.get_attribute("href")
+    apple_query = parse_qs(urlparse(apple_href).query)
+    assert apple_query.get("daddr") == [f"{hall['lat']},{hall['lng']}"] and apple_query.get("dirflg") == ["w"], apple_href
+    assert "saddr" not in apple_query, apple_href
+
+    await page.get_by_role("button", name="空間導覽", exact=True).click()
+    dialog = dialog_for(page)
+    await expect(dialog).to_be_visible()
+    # At 320px with 200% text, the heading can put the scene below the
+    # modal scrollport. Production correctly defers WebGL until it is visible.
+    await page.locator(SCENE).scroll_into_view_if_needed()
+    await ready(page)
+    graphics = await assert_webgl(page)
+    spatial_navigation = await check_navigation_order(
+        dialog, "開啟步行導航", "開啟 Apple 地圖步行導航", "spatial")
+    _spatial_card, spatial_layout = await check_reference(dialog, 4, "spatial")
+    assert await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航", exact=True), hall) == navigation
+    await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_attribute("href", apple_href)
+    await assert_layout(page)
+    await dialog.get_by_role("button", name="在平面地圖查看", exact=True).click()
+    await expect(dialog_for(page)).to_have_count(0)
+    await expect(detail.get_by_role("region", name="校方出入口參考", exact=True)).to_be_visible()
+    assert await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall) == navigation
+
+    await open_map_fixture(page, "qa-campus", "測試教學101")
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
+    return {"publishedColumn": "避難層出入口", "source": source_url,
+            "positions": ["1 樓南側", "3 樓東側"], "sourceUpdateDate": None,
+            "navigationDestinationUnchanged": True, "foreignCampusReferenceAbsent": True,
+            "flatNavigation": flat_navigation, "spatialNavigation": spatial_navigation,
+            "flatLayout": flat_layout, "spatialLayout": spatial_layout, "webgl": graphics}
+
+
 async def mobile(page, _requests, _resources):
     await open_explorer(page)
     layout = await assert_layout(page)
@@ -1806,6 +2034,9 @@ async def main():
                     ("observed-building-volumes-390", {"width": 390, "height": 844}, observed_building_volumes),
                     ("partial-osm-warning-390", {"width": 390, "height": 844}, partial_osm_warning),
                     ("official-hall-floors-320", {"width": 320, "height": 568}, official_hall_floors),
+                    ("official-entrance-reference-390", {"width": 390, "height": 844}, official_entrance_references),
+                    ("official-entrance-reference-320-dark-200", {"width": 320, "height": 568},
+                     functools.partial(official_entrance_references, large_text=True)),
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
                     ("dark-large-text", {"width": 390, "height": 844}, dark_large_text),
@@ -1813,6 +2044,7 @@ async def main():
                     ("context-loss", {"width": 1440, "height": 1000}, context_loss),
                     ("map-classroom-unique", {"width": 390, "height": 844}, classroom_unique),
                     ("map-classroom-verified-code", {"width": 390, "height": 844}, classroom_verified_code),
+                    ("map-classroom-published-department-room", {"width": 390, "height": 844}, classroom_published_department_room),
                     ("map-classroom-destination-first", {"width": 390, "height": 844}, classroom_destination_first),
                     ("map-classroom-ambiguous", {"width": 390, "height": 844}, classroom_ambiguous),
                     ("map-classroom-unknown", {"width": 320, "height": 568}, classroom_unknown),

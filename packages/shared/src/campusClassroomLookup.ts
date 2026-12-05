@@ -368,16 +368,68 @@ const PROVIDENCE_OFFICIAL_ALIASES = new Map<string, readonly string[]>([
   ['pu-monastery', ['Our Lady of Providence Convent']],
 ]);
 
-// Public venue names are exact lookup-only hints, not alternative building
+// Public venue names and published room codes are exact lookup-only hints, not alternative building
 // identities or room coordinates. Source: official campus directory
 // https://c067.pu.edu.tw/p/412-1121-4218.php (checked 2026-12-02).
 // Keep them separate from building aliases so arbitrary appended room/floor
 // strings and Firestore identity overrides cannot be authorized by a venue.
 const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
-  ['pu-renyuan', ['國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳']],
-  ['pu-boduo', ['小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場']],
+  // Official venue equipment list, revision 2026-09-02, p.3:
+  // https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-2.pdf
+  // Exact venue labels/room code only; the marker is still the outdoor hall.
+  ['pu-renyuan', [
+    '國際會議廳', '任垣樓國際會議廳', '任垣樓 國際會議廳',
+    '任垣講堂', '任垣樓441創客工作室', '任垣樓 441 創客工作室',
+    '3C-308', '任垣樓3C-308創新學習教室', '任垣樓 3C-308 創新學習教室',
+    // OITS computer-room booking list and office footer (checked 2026-12-04):
+    // https://oits.pu.edu.tw/p/406-1002-2650,r207.php?Lang=zh-tw
+    // The venue management rules (2026-09-02, art. 2, p. 1) place OITS
+    // computer rooms in Renyuan and separately list Zhu Gu third-floor rooms:
+    // https://dbs.pu.edu.tw/var/file/69/1069/img/1196/site-1-1.pdf
+    // Cross-referenced building lookup only; no entrance or access claim.
+    '計107', '計201', '計203', '計205', '計206', '計208',
+    '計301', '計303', '計306', '計308', '計310',
+  ]],
+  ['pu-boduo', [
+    '小劇場', '伯鐸樓小劇場', '伯鐸樓 小劇場',
+    '伯鐸樓101小劇場', '伯鐸樓 101 小劇場',
+  ]],
+  ['pu-zhugu', [
+    '主顧樓115演講廳', '主顧樓 115 演講廳',
+    // OITS hardware list explicitly uses these shortened classroom codes:
+    // https://oits.pu.edu.tw/p/406-1002-2653,r207.php?Lang=zh-tw
+    // The booking list uses 主顧316 etc.; existing full-name matching remains.
+    '主316', '主320', '主322', '主324',
+    // Department of Information Management published lab directory (checked 2026-12-04):
+    // https://c078.pu.edu.tw/p/412-1141-4886.php?Lang=zh-tw
+    // Exact names and published name/code combinations only; no access or indoor route claim.
+    'APP與人機互動實驗室', 'APP與人機互動實驗室(主顧403)',
+    '企業資源規劃實驗室', '企業資源規劃實驗室(主顧405)',
+    '物聯網與行動裝置應用實驗室', '物聯網與行動裝置應用實驗室(主顧407)',
+    '資料庫與資料探勘實驗室', '資料庫與資料探勘實驗室(主顧409)',
+    '資訊安全與網路管理實驗室', '資訊安全與網路管理實驗室(主顧411)',
+    '多媒體技術與應用實驗室', '多媒體技術與應用實驗室(主顧413)',
+    '人工智慧應用實驗室', '人工智慧應用實驗室(主顧415)',
+  ]],
+  ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
+  ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
+  ['pu-wenxing', ['文興樓一樓會議廳']],
   ['pu-library', ['蓋夏廳', '蓋夏圖書館蓋夏廳', '蓋夏圖書館 蓋夏廳']],
   ['pu-fangji', ['惠三廳', '方濟樓惠三廳', '方濟樓 惠三廳']],
+  // Exact published teaching-space identifiers, not a general G/格 prefix.
+  // Food & Nutrition: https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
+  // Tourism: https://c050.pu.edu.tw/p/404-1083-4501.php?Lang=zh-tw
+  // Checked 2026-12-04: the food department explicitly groups G215、217、219
+  // as discussion rooms and lists G102 as its office. Tourism lists its
+  // office as 格倫樓603 in the site footer. Expand only those explicit entries;
+  // no general G/格 prefix, room coordinates, floor inference, entrance,
+  // access permission or indoor route.
+  ['pu-gelun', [
+    'G102', 'G113', 'G127', 'G215', 'G217', 'G219', 'G307', 'G325', 'G327',
+    'G402', 'G412', 'G415', 'G417', 'G511', 'G513',
+    '格501', '格502', '格504', '格506', '格512', '格516', '格518',
+    '格602', '格603', '格604', '格606', '格608', '格610', '格614', '格616',
+  ]],
 ]);
 
 function matchesSourcedProvidenceVenue(query: string, published: CampusMapPlaceLike): boolean {
@@ -511,6 +563,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   }
   // Single-candidate classification must also reject duplicate IDs in the
   // full school batch; otherwise filtering first can hide an ambiguous marker.
+  const fullCatalogueRows = new Map<string, CampusMapPlaceLike>();
   if (Array.isArray(publicNameLocations) && publicNameLocations !== locations) {
     const publicCounts = new Map<string, number>();
     for (const location of publicNameLocations) {
@@ -519,6 +572,7 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
           !isCandidateInSchoolScope(location, school)) continue;
       const id = location.id.trim();
       publicCounts.set(id, (publicCounts.get(id) ?? 0) + 1);
+      fullCatalogueRows.set(id, location);
       if (publicCounts.get(id)! > 1) counts.set(id, 2);
     }
   }
@@ -551,6 +605,18 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Once the supplied name is verified, use the catalog name for attribution's
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
+    // A filtered 3D point may be stale while the full catalogue has removed
+    // or replaced that same ID. Never route a published alias to the old
+    // marker, even if both coordinates individually pass the source radius.
+    // Compare destination fields, not object identity or descriptive text.
+    if (published && publicNameLocations !== locations) {
+      const current = fullCatalogueRows.get(location.id);
+      if (!current || current.id !== location.id ||
+          current.name !== location.name || current.category !== location.category ||
+          current.lat !== location.lat || current.lng !== location.lng ||
+          current.building !== location.building || current.floor !== location.floor ||
+          hasTransitStopIdentity(current, publicSchool)) continue;
+    }
     const aliases = published ? PROVIDENCE_OFFICIAL_ALIASES.get(published.id) : undefined;
     if (
       published &&
