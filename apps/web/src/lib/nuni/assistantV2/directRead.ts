@@ -1,6 +1,7 @@
 import { addDays, clip, eventArgs, taipeiDate, type Obj } from './contracts';
 import { eventInterval } from './actions';
 import { parseAssistantCourseworkTargets } from '../../assistantCoursework';
+import { withoutDeclinedPlanning } from './planningIntent';
 
 export type DirectRead = {
   kind: 'schedule' | 'next-class' | 'calendar' | 'due-work';
@@ -45,6 +46,7 @@ function hasOnlySupportedReadTerms(text: string): boolean {
 /** Only unambiguous information requests get automatic, read-only retrieval. */
 export function directReads(question: string, now: number): DirectRead[] {
   if (question.length > 1000 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question)) return [];
+  question = withoutDeclinedPlanning(question);
   const text = question.normalize('NFKC').trim();
   if (
     /[「」『』“”"'`]|不要|不用|不必|無須|不需要|不想|不是要|先別|別幫|翻譯|這句話|假設|如果|例如|範例|曾經|之前|昨天|前天/.test(text) ||
