@@ -415,7 +415,7 @@ function subscribeAppearance(notify: () => void) {
   };
 }
 
-function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, onSelect, footprints, manualStart, onManualStart }: {
+function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, onSelect, footprints, manualStart, onManualStart, onControlsReady }: {
   model: ReturnType<typeof buildCampusSpatialModel>;
   selectedId: string | null;
   overhead: boolean;
@@ -425,6 +425,7 @@ function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, on
   footprints: readonly ProvidenceFootprint[];
   manualStart: number;
   onManualStart: () => void;
+  onControlsReady: () => void;
 }) {
   const appearance = useSyncExternalStore(subscribeAppearance, readAppearance, () => 'reduced:light');
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -1076,6 +1077,11 @@ function SpatialCanvas({ model, selectedId, overhead, camera, onCameraChange, on
       }
     }
   }, [paused, status, host]);
+  useLayoutEffect(() => {
+    // Rebuilding the scene temporarily removes the toolbar above the picker.
+    // Notify after its ready-state DOM has been restored, not on model changes.
+    if (status === 'ready') onControlsReady();
+  }, [status, onControlsReady]);
   return (
     <>
     <div ref={sceneContainer} className={styles.scene} data-spatial-state={status}>
@@ -1250,6 +1256,12 @@ function matchesPublishedUnitFloor(school: string, location: MapLocation, terms:
     .some((alias) => normalizeSpatialSearch(alias) === units[0]);
 }
 
+function revealFocusedSearchControl(target: HTMLElement | null) {
+  if (!target?.isConnected || target.ownerDocument.activeElement !== target) return;
+  try { target.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); }
+  catch { /* Keep the recovered focus in WebViews without scrolling support. */ }
+}
+
 function SpatialDialog({ school, locations, sourceLocations = locations, selected, mapRoute, onSelect, onClose, manualStart, onManualStart }: Props & {
   onClose: () => void;
   manualStart: number;
@@ -1390,6 +1402,15 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const destinationPickerRef = useRef<HTMLSelectElement>(null);
   const unavailableReturnRef = useRef<HTMLButtonElement>(null);
   const removedSearchFocus = useRef<HTMLElement | null>(null);
+  const recoveredSearchFocus = useRef<HTMLElement | null>(null);
+  const clearRecoveredSearchFocus = useCallback(() => { recoveredSearchFocus.current = null; }, []);
+  const onControlsReady = useCallback(() => {
+    const target = recoveredSearchFocus.current;
+    // Consume before scrolling; layout or visibility events must not reuse it.
+    recoveredSearchFocus.current = null;
+    revealFocusedSearchControl(target);
+  }, []);
+  useLayoutEffect(() => clearRecoveredSearchFocus, [clearRecoveredSearchFocus]);
   // Callback-ref cleanup runs before removal. Remember only focus owned by
   // disappearing search controls, not every catalogue update or render.
   const trackSearchControl = useCallback((node: HTMLElement | null) => {
@@ -1409,6 +1430,10 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     };
   }, [trackSearchControl]);
   useLayoutEffect(() => {
+    const recovered = recoveredSearchFocus.current;
+    if (recovered && (!recovered.isConnected || recovered.ownerDocument.activeElement !== recovered)) {
+      recoveredSearchFocus.current = null;
+    }
     const previous = removedSearchFocus.current;
     removedSearchFocus.current = null;
     const target = destinationPickerRef.current ?? unavailableReturnRef.current;
@@ -1420,8 +1445,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
       // Removing search controls changes the modal layout. Reveal the new
       // focus explicitly instead of relying on native focus scrolling.
       if (target.isConnected && target.ownerDocument.activeElement === target) {
-        try { target.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); }
-        catch { /* Keep the recovered focus in WebViews without scrolling support. */ }
+        recoveredSearchFocus.current = target;
+        revealFocusedSearchControl(target);
       }
     }
   });
@@ -2221,7 +2246,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
           <p>{model.unavailableReason === 'area-too-large'
             ? '這組地點的範圍超出單一校區，請縮小地圖篩選範圍後再開啟導覽。'
             : '目前沒有可用的地點座標。'}</p>
-          <button ref={unavailableReturnRef} className="btn" type="button" onClick={onClose}>返回平面地圖</button>
+          <button ref={unavailableReturnRef} className="btn" type="button" onBlur={clearRecoveredSearchFocus} onClick={onClose}>返回平面地圖</button>
         </div>
       ) : (
         <div className={styles.layout}>
@@ -2236,6 +2261,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               footprints={visibleFootprints}
               manualStart={manualStart}
               onManualStart={onManualStart}
+              onControlsReady={onControlsReady}
             />
             <div className={styles.viewTools} role="group" aria-label="導覽視角">
               <button className="btn" type="button" aria-pressed={showOverview} onClick={() => {
@@ -2434,7 +2460,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   )}
                 </>}
                 <label htmlFor={selectId}>想去哪裡</label>
-                <select ref={destinationPickerRef} id={selectId} value={place?.id ?? ''} onChange={(event) => selectPlace(event.target.value)}>
+                <select ref={destinationPickerRef} id={selectId} value={place?.id ?? ''} onBlur={clearRecoveredSearchFocus} onChange={(event) => selectPlace(event.target.value)}>
                   {!place && <option value="" disabled>請選擇地點</option>}
                   {pickerPoints.map((point) => <option key={point.id} value={point.id}>{optionLabels.get(point.id) ?? point.name}</option>)}
                 </select>

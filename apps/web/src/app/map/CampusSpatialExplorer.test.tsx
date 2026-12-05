@@ -368,6 +368,57 @@ it('hands removed search focus to the existing return action when no valid coord
   expect(screen.queryByRole('dialog', { name: '校園空間導覽' })).toBeNull();
 });
 
+it.each(['retained', 'other-control', 'leave-and-return', 'unmount'] as const)(
+  'rechecks recovered search visibility after late controls become ready (%s)', async (focusMove) => {
+    const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+    const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+    const dialog = within(await open());
+    const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+    const picker = dialog.getByRole('combobox', { name: '想去哪裡' });
+    const toolbarAtReveal: boolean[] = [];
+    const reveal = vi.fn(() => {
+      toolbarAtReveal.push(Boolean(dialog.queryByRole('group', { name: '調整空間視角' })));
+    });
+    Object.defineProperty(picker, 'scrollIntoView', { configurable: true, value: reveal });
+    // Hold the replacement scene in its real deferred state. Its toolbar
+    // returns in a later ready commit, after the parent's initial handoff.
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { intersection = callback; }
+      observe(target: Element) {
+        intersection?.([observerEntry(target, false)], this as unknown as IntersectionObserver);
+      }
+      disconnect = disconnect;
+    });
+    act(() => search.focus());
+    view.rerender(<CampusSpatialExplorer {...props} locations={[places[1]]} />);
+    expect(document.activeElement).toBe(picker);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(dialog.queryByRole('group', { name: '調整空間視角' })).toBeNull();
+    const host = dialog.getByRole('group', { name: '校園地點空間圖' });
+    const resume = intersection!;
+    const focus = vi.spyOn(picker, 'focus');
+    const other = dialog.getByRole('button', { name: '俯視' });
+    if (focusMove === 'unmount') {
+      view.unmount();
+    } else if (focusMove !== 'retained') {
+      act(() => other.focus());
+      if (focusMove === 'leave-and-return') act(() => picker.focus());
+    }
+    focus.mockClear();
+    await act(async () => {
+      resume([observerEntry(host, true, new DOMRect(0, 0, 400, 300))], {} as IntersectionObserver);
+    });
+    if (focusMove !== 'unmount') {
+      await waitFor(() => expect(dialog.getByRole('group', { name: '調整空間視角' })).toBeTruthy());
+      expect(document.activeElement).toBe(focusMove === 'other-control' ? other : picker);
+    }
+    expect(focus).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(focusMove === 'retained' ? 2 : 1);
+    if (focusMove === 'retained') expect(toolbarAtReveal.at(-1)).toBe(true);
+    focus.mockRestore();
+  },
+);
+
 it('finds destinations by recorded facilities without changing or starting navigation', async () => {
   // Synthetic facility records; not a claim of physical accessibility.
   const facilityPlaces: MapLocation[] = [

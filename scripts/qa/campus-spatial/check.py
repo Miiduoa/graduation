@@ -1883,6 +1883,17 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         await expect(picker).to_have_value("")
         await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
         await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_count(0)
+        late_controls = owner == "clear" and not large_text
+        if late_controls:
+            await expect(picker, "clear: focus must recover before the renderer finishes").to_be_focused()
+            # This viewport exposes the canvas during the catalogue shrink.
+            # Its real renderer restores a toolbar above the recovered focus;
+            # checking only the earlier, shorter layout misses the regression.
+            markers = page.locator("[data-spatial-marker]")
+            await expect(markers).to_have_count(1, timeout=20_000)
+            await expect(markers).to_have_attribute("data-spatial-marker", LIBRARY["id"])
+            await expect(page.locator(SCENE)).to_have_attribute("data-spatial-state", "ready", timeout=20_000)
+            await expect(dialog.get_by_role("group", name="調整空間視角", exact=True)).to_be_visible()
         if owner == "other-control":
             await expect(other).to_be_focused()
         else:
@@ -1910,7 +1921,8 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         await expect(search).to_have_value("")
         await expect(google).to_be_focused()
         observations.append({"previousOwner": owner, "afterRefresh": focus,
-                             "noAutomaticDestination": True, "keyboardNavigationContinued": True})
+                             "noAutomaticDestination": True, "keyboardNavigationContinued": True,
+                             "lateControlsVerified": late_controls})
 
     # Nonempty but unusable source coordinates retain the native modal's
     # recovery screen. Its existing return button is the next available target.
