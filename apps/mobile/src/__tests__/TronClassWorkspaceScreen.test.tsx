@@ -1505,6 +1505,36 @@ it('requests the selected course explicitly and downloads its authorized materia
   await waitFor(() => expect(fileBytes.has(sharedUri)).toBe(false));
   expect(deleted).toContain(sharedUri);
 });
+it.each(['student-a', 'student-b'])(
+  'refreshes material download binding conflicts without replay or sharing: %s',
+  async account => {
+    mockSnapshot = { ...snapshot, materials: [material] };
+    mockDownload.mockImplementationOnce(async () => {
+      mockConnection = { ...connection, revision: nextRevision, account,
+        studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+      throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    await chooseCourse(view);
+    fireEvent.press(await view.findByRole('button', { name: '教材' }));
+    fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(2);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockShare).not.toHaveBeenCalled();
+    expect(view.queryByRole('button', { name: '下載並分享：講義.pdf' })).toBeNull();
+    for (const input of [...actions('courses'), ...actions('sync')])
+      expect(input.revision).toBe(revision);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockShare).not.toHaveBeenCalled();
+  },
+);
+
 it('does not expose a revoked material download even when its source URL is present', async () => {
   mockBffRequest.mockImplementation((path, context, input) =>
     input.action === 'sync' && input.courseId === 10
