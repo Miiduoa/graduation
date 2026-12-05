@@ -5,9 +5,14 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import { useSearchParams } from 'next/navigation';
 import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
+import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { SERVICE_ACCESS, secondaryCampusServices, type CampusService } from '@/lib/campusServices';
+import {
+  directoryServiceStatus,
+  secondaryCampusServices,
+  type CampusService,
+} from '@/lib/campusServices';
 import {
   SERVICE_JOURNEY_GROUPS,
   journeyServices,
@@ -22,18 +27,6 @@ import {
 import styles from './ServiceDirectory.module.css';
 
 const DIRECTORY_RETURN_STATE = '__campusServiceDirectoryReturn';
-const GROUP_DESCRIPTIONS: Record<ServiceJourney, Record<string, string>> = {
-  life: {
-    travel: '找教室、確認路線與公車。',
-    daily: '找餐廳，接續用餐與住宿的事。',
-    resources: '查館藏、活動與校園資訊。',
-  },
-  connect: {
-    topics: '看看校園近況，接續感興趣的話題。',
-    people: '找朋友，開啟自己的對話。',
-    updates: '追蹤學校公告與自己的通知。',
-  },
-};
 type DirectoryReturn = {
   token: string;
   journey: ServiceJourney;
@@ -134,6 +127,11 @@ function ServiceRow({
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
+  const { access, notes } = directoryServiceStatus(service);
+  const statusIds = [
+    ...notes.map((_, index) => `${id}-note-${index}`),
+    `${id}-access`,
+  ];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
@@ -147,7 +145,7 @@ function ServiceRow({
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-description ${id}-access`}
+        aria-describedby={statusIds.join(' ')}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -157,16 +155,17 @@ function ServiceRow({
             <Heading id={`${id}-name`}>{service.name}</Heading>
             {recommended && <span className={styles.recommended}>從這裡開始</span>}
           </div>
-          <p id={`${id}-description`}>{service.text}</p>
         </div>
-        <span
-          id={`${id}-access`}
-          className={styles.access}
-          data-direct-access={isDirectlyAvailable(service) || undefined}
-        >
-          {SERVICE_ACCESS[service.access]}
+        <span className={styles.access}>
+          {notes.map((note, index) => (
+            <span key={note} id={`${id}-note-${index}`}>
+              {note}
+            </span>
+          ))}
+          <span id={`${id}-access`}>{access}</span>
         </span>
         <CampusIcon name="arrow" size={18} />
+        <NavigationLinkFeedback label={service.name} />
       </Link>
       {children.length > 0 && (
         <details className={styles.related}>
@@ -174,21 +173,27 @@ function ServiceRow({
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
-            {children.map((child, index) => (
-              <li key={child.href}>
-                <Link
-                  href={campusServiceHref(child.href, scope)}
-                  data-service-href={child.href}
-                  onClick={(event) => onVisit(event, child.href)}
-                  aria-label={child.name}
-                  aria-describedby={`${id}-child-${index}`}
-                >
-                  <span>{child.name}</span>
-                  <small id={`${id}-child-${index}`}>{SERVICE_ACCESS[child.access]}</small>
-                  <CampusIcon name="arrow" size={16} />
-                </Link>
-              </li>
-            ))}
+            {children.map((child, index) => {
+              const status = directoryServiceStatus(child);
+              const parts = [...status.notes, status.access];
+              const statusId = `${id}-child-${index}`;
+              return (
+                <li key={child.href}>
+                  <Link
+                    href={campusServiceHref(child.href, scope)}
+                    data-service-href={child.href}
+                    onClick={(event) => onVisit(event, child.href)}
+                    aria-label={child.name}
+                    aria-describedby={statusId}
+                  >
+                    <span>{child.name}</span>
+                    <small id={statusId}>{parts.join(' · ')}</small>
+                    <CampusIcon name="arrow" size={16} />
+                    <NavigationLinkFeedback label={child.name} />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
@@ -213,6 +218,8 @@ export function ServiceDirectory({
   const id = useId();
   const composing = useRef(false);
   const search = useRef<HTMLInputElement>(null);
+  const allCategories = useRef<HTMLButtonElement>(null);
+  const publicFilter = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const directory = useRef<HTMLDivElement>(null);
   const historyReturn = useSyncExternalStore(
@@ -406,6 +413,19 @@ export function ServiceDirectory({
     search.current?.focus();
   }
 
+  function removeFilter(filter: 'query' | 'group' | 'publicOnly') {
+    if (filter === 'query') {
+      updateFilters({ ...filters, query: '' });
+      search.current?.focus();
+    } else if (filter === 'group') {
+      updateFilters({ ...filters, group: 'all' });
+      allCategories.current?.focus();
+    } else {
+      updateFilters({ ...filters, publicOnly: false });
+      publicFilter.current?.focus();
+    }
+  }
+
   const renderServices = (services: readonly CampusService[], grouped = false) => (
     <ul className={styles.serviceList}>
       {services.map((service) => (
@@ -428,10 +448,6 @@ export function ServiceDirectory({
     <div ref={directory} className={styles.directory}>
       {introduction && <p className={styles.introduction}>{introduction}</p>}
       <div className={styles.finder}>
-        <div className={styles.finderHeading}>
-          <p>{journey === 'life' ? '今天在校園，想先做什麼？' : '找到你關心的人與消息。'}</p>
-          <span>選個分類，或直接搜尋。</span>
-        </div>
         <form
           role="search"
           aria-label={journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
@@ -509,6 +525,7 @@ export function ServiceDirectory({
             {[{ id: 'all', label: '全部' }, ...groups].map((group) => (
               <button
                 key={group.id}
+                ref={group.id === 'all' ? allCategories : undefined}
                 type="button"
                 aria-pressed={filters.group === group.id}
                 aria-label={group.label}
@@ -528,6 +545,7 @@ export function ServiceDirectory({
           </div>
           <label className={styles.publicFilter}>
             <input
+              ref={publicFilter}
               type="checkbox"
               checked={Boolean(filters.publicOnly)}
               onChange={(event) => updateFilters({ ...filters, publicOnly: event.target.checked })}
@@ -536,6 +554,46 @@ export function ServiceDirectory({
             只看免登入服務
           </label>
         </div>
+        {filtering && (
+          <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
+            {searching && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label={`移除關鍵字「${filters.query.trim()}」`}
+                aria-controls={resultsId}
+                onClick={() => removeFilter('query')}
+              >
+                <span>「{filters.query.trim()}」</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+            {filters.group !== 'all' && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label={`移除分類「${groups.find((group) => group.id === filters.group)?.label}」`}
+                aria-controls={resultsId}
+                onClick={() => removeFilter('group')}
+              >
+                <span>{groups.find((group) => group.id === filters.group)?.label}</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+            {filters.publicOnly && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label="移除免登入限制"
+                aria-controls={resultsId}
+                onClick={() => removeFilter('publicOnly')}
+              >
+                <span>免登入</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <section id={resultsId} aria-label="服務搜尋結果">
@@ -591,6 +649,16 @@ export function ServiceDirectory({
                     <CampusIcon name="arrow" size={16} />
                   </button>
                 )}
+                {filters.publicOnly && (
+                  <button
+                    type="button"
+                    className={styles.recoveryAction}
+                    onClick={() => removeFilter('publicOnly')}
+                  >
+                    不限登入狀態
+                    <CampusIcon name="arrow" size={16} />
+                  </button>
+                )}
               </div>
             )}
           </>
@@ -608,10 +676,7 @@ export function ServiceDirectory({
                   aria-labelledby={`${id}-${group.id}`}
                 >
                   <div className={`${styles.sectionHeading} ${styles.groupHeading}`}>
-                    <div>
-                      <h3 id={`${id}-${group.id}`}>{group.label}</h3>
-                      <p>{GROUP_DESCRIPTIONS[journey][group.id]}</p>
-                    </div>
+                    <h3 id={`${id}-${group.id}`}>{group.label}</h3>
                   </div>
                   {renderServices(services, true)}
                 </section>

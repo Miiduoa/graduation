@@ -20,6 +20,7 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
+import { serviceAccessConditions } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -340,11 +341,7 @@ export function QuickCampusEntry({
             搜尋服務
           </h2>
         ) : (
-          <div>
-            <p className={styles.eyebrow}>快速開始</p>
-            <h2 id={`${id}-title`}>想做什麼？從這裡開始。</h2>
-            <p className={styles.subtitle}>先找到服務，也可以把需求交給校園助理接著處理。</p>
-          </div>
+          <h2 id={`${id}-title`}>校園服務</h2>
         )}
         <Link
           className={styles.allServices}
@@ -515,36 +512,41 @@ export function QuickCampusEntry({
                 {semanticActions ? 'AI 建議先開啟' : '基本快速入口'}
               </p>
               <div className={styles.actionGrid}>
-                {actions.map((action) => (
-                  <Link
-                    key={action.href}
-                    href={route(action.href, action.serviceId)}
-                    className={styles.action}
-                    onClick={navigateQuick}
-                  >
-                    <span>
-                      <strong>{action.name}</strong>
-                      <small>{action.text}</small>
-                      {aiResult?.previews
-                        ?.filter((preview) => preview.destination === action.destination)
-                        .map((preview) => (
-                          <span key={preview.destination} className={styles.serviceSnapshot}>
-                            <span>
-                              {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
-                              {preview.message}
-                            </span>
-                            {preview.items.map((item, index) => (
-                              <span key={index} className={styles.snapshotItem}>
-                                {item.title}
-                                {item.detail ? ' · ' + item.detail : ''}
+                {actions.map((action) => {
+                  const condition = serviceAccessConditions(action).join(' · ');
+                  return (
+                    <Link
+                      key={action.href}
+                      href={route(action.href, action.serviceId)}
+                      className={styles.action}
+                      onClick={navigateQuick}
+                    >
+                      <span>
+                        <span className={styles.actionHeading}>
+                          <strong>{action.name}</strong>
+                          {condition && <span className={styles.availability}>{condition}</span>}
+                        </span>
+                        {aiResult?.previews
+                          ?.filter((preview) => preview.destination === action.destination)
+                          .map((preview) => (
+                            <span key={preview.destination} className={styles.serviceSnapshot}>
+                              <span>
+                                {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
+                                {preview.message}
                               </span>
-                            ))}
-                          </span>
-                        ))}
-                    </span>
-                    <CampusIcon name="arrow" size={18} />
-                  </Link>
-                ))}
+                              {preview.items.map((item, index) => (
+                                <span key={index} className={styles.snapshotItem}>
+                                  {item.title}
+                                  {item.detail ? ' · ' + item.detail : ''}
+                                </span>
+                              ))}
+                            </span>
+                          ))}
+                      </span>
+                      <CampusIcon name="arrow" size={18} />
+                    </Link>
+                  );
+                })}
               </div>
             </>
           ) : !publicAnswer && !publicIntent && aiResult?.status !== 'clarify' ? (

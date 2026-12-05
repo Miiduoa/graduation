@@ -880,7 +880,7 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
           })()}
         </Card>
 
-        <Card title="iCal 同步" subtitle="匯入/匯出行事曆">
+        <Card title="iCal 同步">
           <View style={{ gap: 14 }}>
             <View>
               <SectionTitle text="匯入外部行事曆" />

@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+.menu :is(summary, a, button) {
+  touch-action: manipulation;
+}
+
 .menu > summary {
   container-name: navigation-search;
   container-type: inline-size;
@@ -145,6 +149,10 @@
   background: var(--bg);
 }
 
+.searchField:focus-within {
+  border-color: var(--focus-ring);
+}
+
 .searchField > svg {
   flex-shrink: 0;
   color: var(--muted);
@@ -207,6 +215,13 @@
   font-family: inherit;
   font-size: var(--font-label-sm-size);
   white-space: nowrap;
+}
+
+.searchHint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
 }
 
 .filters {
@@ -272,6 +287,7 @@
 .menuContents {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 1 auto;
   gap: 24px 28px;
   min-height: 0;
   padding: 16px 28px 28px;
@@ -492,20 +508,11 @@
   .menuPanel {
     position: fixed;
     top: calc(var(--navigation-header-bottom, calc(68px + env(safe-area-inset-top, 0px))) + 8px);
-    bottom: auto;
+    bottom: calc(var(--mobile-nav-offset, 72px) + 8px);
     left: max(12px, env(safe-area-inset-left, 0px));
     right: max(12px, env(safe-area-inset-right, 0px));
     width: auto;
-    max-height: max(
-      0px,
-      min(
-        72dvh,
-        calc(
-          100dvh - var(--mobile-nav-offset, 72px) -
-            var(--navigation-header-bottom, calc(68px + env(safe-area-inset-top, 0px))) - 16px
-        )
-      )
-    );
+    max-height: none;
     border-radius: var(--radius);
     animation-name: reveal;
   }

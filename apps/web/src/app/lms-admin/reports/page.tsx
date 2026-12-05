@@ -321,11 +321,8 @@ export default function AdminReportsPage() {
 
   return (
     <RequireAdmin>
-      <h2>商用對齊：成績／測驗／互動課堂報表</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        報表底層為 view／materialized view，RLS 仍由各業務表強制；平台管理員以 admin_* RPC 取得；
-        大量匯出請以「入列匯出任務」走非同步 Worker（避免瀏覽器拖慢）。
-      </p>
+      <h2>成績與課堂活動報表</h2>
+      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>大量匯出可使用「入列匯出任務」。</p>
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end', marginTop: 20 }}>

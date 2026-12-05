@@ -48,7 +48,6 @@ function SchoolCreditRecords({ records }: { records: AcademicGradeResponse }) {
         <div className={styles.metric}>
           <p>已取得的學期</p>
           <strong>{new Set(records.grades.map((grade) => grade.semester)).size}</strong>
-          <small>依學校回傳的成績資料</small>
         </div>
         <div className={styles.metric}>
           <p>課程紀錄</p>
@@ -123,7 +122,6 @@ export default function CreditPlannerPage() {
     <AcademicPage
       kind="grades"
       title="學分規劃"
-      subtitle="設定畢業學分目標，試算各學期要修的課。"
       closedAlternative="學分請先到學校的 e 校園或向系辦確認；下方個人試算仍可使用。"
       workspace={({ userId, schoolId, schoolName }) => (
         <>

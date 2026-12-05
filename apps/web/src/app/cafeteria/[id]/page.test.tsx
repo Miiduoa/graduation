@@ -112,7 +112,7 @@ it('lets a regular account open a storefront and leave to the shop order page', 
     );
   });
   expect(await screen.findByText('紙感小店')).toBeTruthy();
-  expect(screen.getByText('菜單與店家資訊')).toBeTruthy();
+  expect(screen.queryByText('菜單與店家資訊')).toBeNull();
   expect(screen.queryByText('店家自己的主頁。一般帳號即可查看、追蹤與留言。')).toBeNull();
   expect(
     screen.queryByText('價格、是否賣完、是否接單以店家訂餐頁為準。Nuni 不處理這筆的付款與退款。'),
