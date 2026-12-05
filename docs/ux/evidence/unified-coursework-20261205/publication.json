@@ -17,6 +17,40 @@
     "scope": "Web standalone build, browser checks and the original Mobile product snapshot"
   },
   "latestCode": {
+    "localCommit": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
+    "githubCommit": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+    "localTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "githubTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files",
+      "One Mobile CourseHub subtitle condition and two assertions in its existing test",
+      "Exact missing historical Git object retrieval in two verification files"
+    ],
+    "applicationSourcesUnchangedFromRuntime": false,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
+    "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
+    "note": "Only two verification files changed after the previous publication; application bytes are unchanged. Both full code trees were compared exactly.",
+    "parent": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
+    "historyFetchVerification": "ci-history-fetch/evidence.zip",
+    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": true
+  },
+  "note": "The connected GitHub Git Data API preserves identical file bytes and modes; only commit metadata and integration parent arrangement differ. The following evidence commit changes documents and artifacts only. No production release or school write is implied.",
+  "previousCode": {
+    "localCommit": "c5644cc6a17ad651a9c5b0eeaadf3d281bc1e54e",
+    "githubCommit": "cac453126e02afa41286463da2eaa98089f764e6",
+    "localTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
+    "githubTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files"
+    ],
+    "applicationSourcesUnchangedFromRuntime": true
+  },
+  "beforeHistoryFetchCode": {
     "localCommit": "aafefc5a9a4611467aad8d3cb07e2d0c85a8a4e5",
     "githubCommit": "01e999af95d8abf6e47a0d5d5f828f33b1050847",
     "localTree": "dd6224cdbc87f89dd9ed053c8787f0525faffa04",
@@ -32,18 +66,5 @@
     "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
     "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
     "note": "All other latest-main UI changes were already present. The final merge did not change Web, shared or backend source bytes."
-  },
-  "note": "The connected GitHub Git Data API preserves identical file bytes and modes; only commit metadata and integration parent arrangement differ. The following evidence commit changes documents and artifacts only. No production release or school write is implied.",
-  "previousCode": {
-    "localCommit": "c5644cc6a17ad651a9c5b0eeaadf3d281bc1e54e",
-    "githubCommit": "cac453126e02afa41286463da2eaa98089f764e6",
-    "localTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
-    "githubTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
-    "treeEqualityVerified": true,
-    "changesAfterRuntime": [
-      "Three Mobile test-boundary fixes",
-      "Four exact historical source-digest verification files"
-    ],
-    "applicationSourcesUnchangedFromRuntime": true
   }
 }

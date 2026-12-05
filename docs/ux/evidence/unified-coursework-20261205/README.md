@@ -10,12 +10,12 @@
 | 完成 Web 建置與瀏覽器驗證的本機來源 | `81fe1c18a20567b54b6a66d2c88af218e176c662` |
 | GitHub 相同 Web runtime 來源 tree | [`497cd02b3a0d8234446674be25a051719ffaa360`](https://github.com/Miiduoa/graduation/commit/497cd02b3a0d8234446674be25a051719ffaa360) |
 | Runtime tree | `a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1` |
-| 最終程式與測試提交 | [`01e999af95d8abf6e47a0d5d5f828f33b1050847`](https://github.com/Miiduoa/graduation/commit/01e999af95d8abf6e47a0d5d5f828f33b1050847) |
-| 最終 code tree | `dd6224cdbc87f89dd9ed053c8787f0525faffa04` |
+| 最終程式與測試提交 | [`c90fb119dd24c26ae879ae191cba8a3278a8c6d2`](https://github.com/Miiduoa/graduation/commit/c90fb119dd24c26ae879ae191cba8a3278a8c6d2) |
+| 最終 code tree | `bb4dd7424509345884019250c2941607518c11dd` |
 | Next standalone build ID | `vGRPL1l-NMYbKjn82WgTC` |
 | 最終建置／型別檢查 | Node `22.23.5`、Next `16.4.5` |
 
-Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes 完全未變。後續修改包含三個 Mobile 測試邊界、四個歷史來源雜湊驗證檔，以及最新 main 合併時的一行 Mobile CourseHub 標頭條件與原測試的兩個斷言：未知課程不再顯示 nuni 課程標籤，TronClass 仍使用專用 Workspace。Mobile 已針對最後來源重新驗證；不將先前產品完全未變的說法延用到這一行修改。本機與 GitHub 各 snapshot 的完整 tree 已逐一核對相同，見 [publication.json](publication.json)。後續提交只整理驗收文件與附件。
+Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes 完全未變。後續修改包含三個 Mobile 測試邊界、四個歷史來源雜湊驗證檔，以及最新 main 合併時的一行 Mobile CourseHub 標頭條件與原測試的兩個斷言：未知課程不再顯示 nuni 課程標籤，TronClass 仍使用專用 Workspace。Mobile 已針對最後來源重新驗證；不將先前產品完全未變的說法延用到這一行修改。本機與 GitHub 各 snapshot 的完整 tree 已逐一核對相同，見 [publication.json](publication.json)。最後又補正乾淨 CI checkout 缺少 squash 前歷史物件的取回流程，只更動兩個安全驗證腳本，應用 bytes 不變；原 43 個測試加 4 個真實 Git 案例，共 47 個通過。後續提交只整理驗收文件與附件。
 
 ## 最新已通過項目
 
@@ -34,8 +34,8 @@ Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes
 | 儲存計畫／修改計畫原瀏覽器腳本 | 14／14、55／55 情境全過 |
 | Scraper | 初次整合的 205 個案例通過，後續未修改 scraper |
 | 原 Auth／Firestore emulator acceptance | 原 verifier exit 0，實際本機登入、token 驗證、持久化、帳號隔離與 revision 競態皆過 |
-| 歷史來源 digest 驗證 | 102／102 重算一致、43／43 tests、110／110 新 commit 同位置 scanner 控制成功偵測 |
-| Gitleaks 8.24.3 | 原 CI 36 commits 範圍與 81fe1c18 的完整 2,126 commits 歷史均 exit 0、0 finding |
+| 歷史來源 digest 驗證 | 102／102 重算一致、47／47 tests、110／110 新 commit 同位置 scanner 控制成功偵測 |
+| Gitleaks 8.24.3 | 原 CI 範圍、81fe1c18 歷史及實際 GitHub bb6cf18b 的完整 2,127 commits 歷史均 exit 0、0 finding；最後 child 掃描記於 PR |
 
 數量按每個唯一測試檔保留最新結果，重跑不累加；不是所有檔案在最後 HEAD 一次完整重跑。189 個選定測試檔的 bytes 均與最終 code commit 相同，但這不代表所有歷史執行環境與相依程式樹都相同。早期 broad 批次使用 Node 24；最後受影響的回歸、型別、建置與 UI 驗收使用 Node 22。main `56941bfb` 的 33 檔介面整理原已包含於本輪；最後整合只改動上述 Mobile 標頭條件，保留來源比對與最小驗證。原執行未記錄 execution head 的項目保留 null，另列可由檔案 SHA 證明的來源 snapshot，沒有補造執行紀錄。
 
@@ -50,6 +50,8 @@ Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes
 5. 三個 Mobile fixtures 分別修正多 listener 清理、可及按鈕 callback 定位、僅重設 suite 自有 mock。原舊回應與切校後舊 callback 不得開啟來源的保證保留。
 6. 安全掃描將原歷史報告 4 個與本輪證據 98 個來源 SHA256 誤認為金鑰。每筆都以原 Git bytes 重算，並由另一份獨立程序對公開產品來源核對；例外僅限固定 commit／path／rule／line 及 blob。沒有整段排除檔案或修改預設 scanner 規則；新 commit 的相同 110 位置仍由真 scanner 偵測。
 
+7. 新的乾淨 GitHub runner 缺少 squash 前固定 Podfile commit。已加入嚴格 SHA 取回與 commit 身份檢查，保留 HEAD／FETCH_HEAD／refs 和原全部 blob pins；47 個驗證測試與 110 個 scanner 控制通過。五項原 browser CI 與 Mobile Agent 在父版 bb6cf18b 已遠端通過，完整結果和版本邊界見 [最後 CI 補正](ci-history-fetch/README.md)。
+
 ## 畫面與完整資料
 
 - [手機課程入口](browser/mobile-courses.png)
@@ -59,6 +61,7 @@ Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes
 - [最新 97 張課務畫面與原始報告](browser/all-captures.zip)
 - [最新數量與來源摘要](current-verification.json)
 - [CI 補正、最新 main、完整校園截圖與原始驗證檔](ci-followup/evidence.zip)
+- [乾淨環境的歷史 Git 物件修正與父版遠端結果](ci-history-fetch/evidence.zip)
 
 所有學校／帳號資料都是合成 fixture。課務腳本開啟整合旗標；校園通用腳本維持原 CI 的關閉旗標及原 40 項服務斷言，兩者各自保留環境紀錄。`classroom-with-account-service-fallback.png` 中的帳號重試提示來自刻意未配置的本機 503 回覆，證明課程入口與草稿仍可操作，不代表帳號服務皆正常。模擬收件回條不是校方真人收件證據。
 

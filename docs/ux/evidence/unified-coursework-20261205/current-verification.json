@@ -4,8 +4,8 @@
   "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
   "verifiedRuntimeCommit": "497cd02b3a0d8234446674be25a051719ffaa360",
   "verifiedRuntimeTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
-  "finalCodeCommit": "01e999af95d8abf6e47a0d5d5f828f33b1050847",
-  "finalCodeTree": "dd6224cdbc87f89dd9ed053c8787f0525faffa04",
+  "finalCodeCommit": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+  "finalCodeTree": "bb4dd7424509345884019250c2941607518c11dd",
   "buildId": "vGRPL1l-NMYbKjn82WgTC",
   "applicationSourcesUnchangedAfterRuntimeVerification": false,
   "web": {
@@ -70,13 +70,15 @@
   },
   "security": {
     "provenHistoricalDigests": 102,
-    "verifierTestsPassed": 43,
+    "verifierTestsPassed": 47,
     "newCommitScannerControlsDetected": 110,
     "scanner": "8.24.3",
-    "fullHistoryScanSource": "81fe1c18a20567b54b6a66d2c88af218e176c662",
-    "fullHistoryCommits": 2126,
+    "fullHistoryScanSource": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "fullHistoryCommits": 2127,
     "fullHistoryFindings": 0,
-    "independentHumanReviewStillRequired": true
+    "independentHumanReviewStillRequired": true,
+    "historicalObjectFetchTestsAdded": 4,
+    "finalChildScanEvidence": "See current PR body; it is recorded after the immutable evidence commit is created."
   },
   "originalEmulatorAcceptance": {
     "verified": true,
@@ -115,5 +117,18 @@
     "typecheckSeconds": 31.836,
     "lintExitCode": 0,
     "typecheckSourceStable": true
+  },
+  "historyFetchRepair": {
+    "localCode": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
+    "githubCode": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+    "applicationSourcesUnchangedFromParent": true,
+    "historicalPinsAndRulesUnchanged": true,
+    "evidenceArchive": "ci-history-fetch/evidence.zip",
+    "originalFailureRun": 47490223088,
+    "originalFailureJob": 145581018122,
+    "parentCiHead": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "parentBrowserWorkflowsPassed": 5,
+    "parentMobileAgentSuites": 76,
+    "parentMobileAgentCasesPassed": 3235
   }
 }
