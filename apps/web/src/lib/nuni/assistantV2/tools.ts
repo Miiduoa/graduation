@@ -1,6 +1,7 @@
 import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food';
 import { operationSignal, withOperationSignal } from './operation';
-import { informationKinds } from './information';
+import { genericOrderQuestion, informationKinds } from './information';
+import { withoutDeclinedPlanning } from './planningIntent';
 import { augmentToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
@@ -344,6 +345,7 @@ export function studyTitle(title: string): string {
   return ('寫作業：' + clean.replace(/作業(?:作業)+/g, '作業')).slice(0, 120);
 }
 export function scheduleIntent(question: string): boolean {
+  question = withoutDeclinedPlanning(question);
   return (
     /規劃|安排|排寫|留.?(?:一)?小時/.test(question) ||
     /幫我排(?!隊)[\s\S]{0,12}(?:時間|作業|讀書|寫|小時)/.test(question) ||
@@ -351,9 +353,11 @@ export function scheduleIntent(question: string): boolean {
   );
 }
 export function studyPlanSelect(question: string): boolean {
+  question = withoutDeclinedPlanning(question);
   return /規劃|安排|排寫/.test(question) || /幫我排(?!隊)/.test(question);
 }
 export function personalSlotSelect(question: string): boolean {
+  question = withoutDeclinedPlanning(question);
   return (
     /留.?(?:一)?小時/.test(question) ||
     /幫我留(?!言)[\s\S]{0,12}(?:時間|作業|讀書|寫|小時)/.test(question) ||
@@ -484,6 +488,7 @@ const dedicatedRead = (name: string) => isRoleWorkspaceTool(name) || name === 'g
 // One executable reader/proposal per explicitly requested domain takes precedence
 // over optional context and secondary tools when the eight-tool budget is full.
 function requestedToolDomains(question: string, simulation: boolean, schoolId = ''): [string, string][] {
+  question = withoutDeclinedPlanning(question);
   const connected = connectedServiceReads(question);
   const dedicated = connected.filter(read => dedicatedRead(read.tool));
   if (dedicated.length) {
@@ -525,7 +530,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
   add(campusLookup && /圖書館|怎麼走|地圖/.test(campusQuestion), '校園資訊', 'get_campus_info');
   add(campusLookup && /公告/.test(campusQuestion) && !/開啟|打開|前往|進入/.test(campusQuestion), '學生公告', 'get_campus_announcements');
   add(campusLookup && /活動/.test(campusQuestion) && !/開啟|打開|前往|進入|報名/.test(campusQuestion), '公開活動', 'get_campus_events');
-  add(foodOrderIntent(question) || /點餐|菜單|便當/.test(question), '點餐',
+  add(foodOrderIntent(question) || (/點餐|菜單|便當/.test(question) && !genericOrderQuestion(question)), '點餐',
     /再點|跟上次一樣/.test(question) ? 'reorder_last_food_order' : 'get_food_menu');
   add(/吃|中午|餐廳/.test(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
   add(/課|有空|下午|行程/.test(question) && !studyPlanSelect(question), '課表／行程', 'get_schedule');
@@ -556,6 +561,7 @@ export function toolSelectionNotice(question: string, simulation: boolean, compl
     : '';
 }
 export function selectTools(question: string, simulation: boolean, schoolId = ''): string[] {
+  question = withoutDeclinedPlanning(question);
   const existing = selectRuleTools(question, simulation, schoolId);
   const retrievalTools = new Set<string>(Object.values(TOOL_RETRIEVAL_DOMAINS).flat());
   // Include known simulation-only domains in this scope check. A missing live
@@ -633,7 +639,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
       'get_food_order',
       'reorder_last_food_order',
     );
-  else if (/點餐|菜單|便當/.test(question)) add('get_food_locations', 'get_food_menu');
+  else if (/點餐|菜單|便當/.test(question) && !genericOrderQuestion(question)) add('get_food_locations', 'get_food_menu');
   if (/社團/.test(question)) add('list_clubs', 'get_club_feed');
   if (/圖書館|怎麼走|公車|交通|到站|地圖|公告|活動/.test(question))
     add('get_campus_info', 'get_transit');

@@ -264,8 +264,10 @@ it('filters visible destinations without silently replacing the selected navigat
   expect(scene.create).toHaveBeenCalledTimes(1);
 
   fireEvent.change(search, { target: { value: '不存在的教室' } });
+  act(() => search.focus());
   view.rerender(<CampusSpatialExplorer {...props} locations={[classrooms[2]]} />);
   expect(dialog.queryByRole('searchbox', { name: '搜尋導覽地點' })).toBeNull();
+  expect(document.activeElement).toBe(picker);
   expect(values()).toEqual(['', 'c']);
   expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
 
@@ -280,6 +282,142 @@ it('filters visible destinations without silently replacing the selected navigat
   fireEvent.change(picker, { target: { value: 'c' } });
   expect(destination()).toBe('24.229,120.58');
 });
+
+it.each(['clear', 'confirm'] as const)('hands focus from the removed %s search control to the unselected picker', async (control) => {
+  const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = within(await open());
+  fireEvent.change(dialog.getByRole('searchbox', { name: '搜尋導覽地點' }), { target: { value: '宿舍' } });
+  const button = control === 'clear'
+    ? dialog.getByRole('button', { name: '清除地點搜尋' })
+    : dialog.getByRole('button', { name: '選擇：本校宿舍' });
+  act(() => button.focus());
+  expect(document.activeElement).toBe(button);
+
+  view.rerender(<CampusSpatialExplorer {...props} locations={[places[1]]} />);
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  expect(button.isConnected).toBe(false);
+  expect(document.activeElement).toBe(picker);
+  expect(picker.value).toBe('');
+  expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', places[1].id]);
+  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(props.onSelect).not.toHaveBeenCalled();
+});
+
+it('hands focus to the picker when a refreshed search becomes ambiguous and removes its confirmation', async () => {
+  const props = { school: 'other-school', selected: null, onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' }) as HTMLInputElement;
+  fireEvent.change(search, { target: { value: '宿舍' } });
+  const confirm = dialog.getByRole('button', { name: '選擇：本校宿舍' });
+  act(() => confirm.focus());
+
+  const otherDorm = { ...places[1], id: 'other-dorm', name: '另一間宿舍', lat: 24.229 };
+  view.rerender(<CampusSpatialExplorer {...props} locations={[...places, otherDorm]} />);
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  expect(confirm.isConnected).toBe(false);
+  expect(search.value).toBe('宿舍');
+  expect(document.activeElement).toBe(picker);
+  expect(picker.value).toBe('');
+  expect(dialog.getByText(/找到 2 個地點/)).toBeTruthy();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(props.onSelect).not.toHaveBeenCalled();
+});
+
+it.each(['navigation', 'picker', 'blur'] as const)('does not recover search focus after a deliberate move to %s', async (focusTarget) => {
+  const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const navigation = dialog.getByRole('link', { name: '開啟步行導航' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  const destination = navigation.getAttribute('href');
+  const focused = focusTarget === 'navigation' ? navigation : focusTarget === 'picker' ? picker : document.body;
+  act(() => {
+    search.focus();
+    if (focusTarget === 'blur') search.blur();
+    else focused.focus();
+  });
+  expect(document.activeElement).toBe(focused);
+
+  view.rerender(<CampusSpatialExplorer {...props} locations={[places[0]]} />);
+  expect(search.isConnected).toBe(false);
+  expect(document.activeElement).toBe(focused);
+  expect(picker.value).toBe(places[0].id);
+  expect(navigation.getAttribute('href')).toBe(destination);
+  view.rerender(<CampusSpatialExplorer {...props} locations={places} />);
+  expect(document.activeElement).toBe(focused);
+});
+
+it('hands removed search focus to the existing return action when no valid coordinates remain', async () => {
+  const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+  const dialog = within(await open());
+  act(() => dialog.getByRole('searchbox', { name: '搜尋導覽地點' }).focus());
+
+  view.rerender(<CampusSpatialExplorer {...props} locations={[{ ...places[0], lat: NaN }]} />);
+  const back = dialog.getByRole('button', { name: '返回平面地圖' });
+  expect(document.activeElement).toBe(back);
+  expect(dialog.getByText('目前沒有可用的地點座標。')).toBeTruthy();
+  expect(dialog.queryByRole('combobox', { name: '想去哪裡' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(props.onSelect).not.toHaveBeenCalled();
+  fireEvent.click(back);
+  expect(screen.queryByRole('dialog', { name: '校園空間導覽' })).toBeNull();
+});
+
+it.each(['retained', 'other-control', 'leave-and-return', 'unmount'] as const)(
+  'rechecks recovered search visibility after late controls become ready (%s)', async (focusMove) => {
+    const props = { school: 'other-school', selected: places[0], onSelect: vi.fn() };
+    const view = render(<CampusSpatialExplorer {...props} locations={places} />);
+    const dialog = within(await open());
+    const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+    const picker = dialog.getByRole('combobox', { name: '想去哪裡' });
+    const toolbarAtReveal: boolean[] = [];
+    const reveal = vi.fn(() => {
+      toolbarAtReveal.push(Boolean(dialog.queryByRole('group', { name: '調整空間視角' })));
+    });
+    Object.defineProperty(picker, 'scrollIntoView', { configurable: true, value: reveal });
+    // Hold the replacement scene in its real deferred state. Its toolbar
+    // returns in a later ready commit, after the parent's initial handoff.
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { intersection = callback; }
+      observe(target: Element) {
+        intersection?.([observerEntry(target, false)], this as unknown as IntersectionObserver);
+      }
+      disconnect = disconnect;
+    });
+    act(() => search.focus());
+    view.rerender(<CampusSpatialExplorer {...props} locations={[places[1]]} />);
+    expect(document.activeElement).toBe(picker);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(dialog.queryByRole('group', { name: '調整空間視角' })).toBeNull();
+    const host = dialog.getByRole('group', { name: '校園地點空間圖' });
+    const resume = intersection!;
+    const focus = vi.spyOn(picker, 'focus');
+    const other = dialog.getByRole('button', { name: '俯視' });
+    if (focusMove === 'unmount') {
+      view.unmount();
+    } else if (focusMove !== 'retained') {
+      act(() => other.focus());
+      if (focusMove === 'leave-and-return') act(() => picker.focus());
+    }
+    focus.mockClear();
+    await act(async () => {
+      resume([observerEntry(host, true, new DOMRect(0, 0, 400, 300))], {} as IntersectionObserver);
+    });
+    if (focusMove !== 'unmount') {
+      await waitFor(() => expect(dialog.getByRole('group', { name: '調整空間視角' })).toBeTruthy());
+      expect(document.activeElement).toBe(focusMove === 'other-control' ? other : picker);
+    }
+    expect(focus).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(focusMove === 'retained' ? 2 : 1);
+    if (focusMove === 'retained') expect(toolbarAtReveal.at(-1)).toBe(true);
+    focus.mockRestore();
+  },
+);
 
 it('finds destinations by recorded facilities without changing or starting navigation', async () => {
   // Synthetic facility records; not a claim of physical accessibility.
