@@ -438,6 +438,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
@@ -485,10 +486,20 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally { if (matches()) setCourseLoading(false); }
+  }
+  function recoverReadConflict(failure: unknown): boolean {
+    if (!(failure instanceof NuniError) || failure.code !== 'TRONCLASS_BINDING_CHANGED') return false;
+    // Invalidate both read generations before resolving the new connection.
+    // lost() marks consent as changed; load() must not read replacement
+    // coursework until the user explicitly confirms the school account.
+    lost(failure);
+    void load(true);
+    return true;
   }
   function lost(failure: unknown) {
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
