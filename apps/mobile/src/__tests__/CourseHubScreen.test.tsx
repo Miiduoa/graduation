@@ -115,7 +115,7 @@ test('partial read failures stay distinct and published files open in the existi
   const view = render(<CourseHub route={route} navigation={navigation} />);
   await view.findByText('課堂閱讀');
   expect(view.getByText('作業讀取失敗，請更新課程資料後重試。')).toBeTruthy();
-  expect(view.getByText(/目前沒有課程檔案上傳路徑/)).toBeTruthy();
+  expect(view.queryByRole('button', { name: /上傳/ })).toBeNull();
   fireEvent.press(view.getByText('開啟教材：課堂閱讀'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'CourseMaterialViewer', {
     url: 'https://school.test/reading',

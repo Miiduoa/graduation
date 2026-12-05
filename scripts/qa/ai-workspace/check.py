@@ -174,7 +174,7 @@ async def check_coursework(page, report):
     started = time.perf_counter()
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
     journey['steps'].append('enter task')
-    await page.get_by_role('button', name='開啟任務', exact=True).click()
+    await page.get_by_role('button', name='開啟助理', exact=True).click()
     journey['steps'].append('open task')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     await expect(panel.get_by_role('textbox', name='問題', exact=True)).to_have_value('幫我規劃資料模型的準備時間')
@@ -289,7 +289,7 @@ async def check_coursework(page, report):
 async def check_workspace_confirmation(page, report):
     """The real pending card survives expansion; its confirm remains reachable."""
     await page.get_by_role('textbox', name='想完成的事', exact=True).fill('幫我規劃資料模型的準備時間')
-    await page.get_by_role('button', name='開啟任務', exact=True).click()
+    await page.get_by_role('button', name='開啟助理', exact=True).click()
     panel = page.get_by_role('region', name='校園助理', exact=True)
     await panel.get_by_role('checkbox').check()
     await panel.get_by_role('button', name='送出', exact=True).click()
@@ -495,7 +495,7 @@ async def run_scenario(browser, origin, config):
         # Large type may increase the header; the composer must remain reachable
         # without horizontal scrolling. Default text has a strict first-screen check.
         if config.get('text') != '200':
-            for control in (home_input, page.get_by_role('button', name='開啟任務', exact=True)):
+            for control in (home_input, page.get_by_role('button', name='開啟助理', exact=True)):
                 box = await control.bounding_box()
                 assert box and box['height'] >= 44, box
                 assert box['y'] >= 0 and box['y'] + box['height'] <= config['height'], box
@@ -528,7 +528,7 @@ async def run_scenario(browser, origin, config):
 
         prompt = '幫我整理讀書方法'
         await home_input.fill(prompt)
-        await page.get_by_role('button', name='開啟任務', exact=True).click()
+        await page.get_by_role('button', name='開啟助理', exact=True).click()
         panel = page.get_by_role('region', name='校園助理', exact=True)
         field = panel.get_by_role('textbox', name='問題', exact=True)
         await expect(field).to_have_value(prompt)
@@ -614,7 +614,7 @@ async def run_scenario(browser, origin, config):
         await page.evaluate('window.__aiWorkspaceQA.switchAccount()')
         await expect(panel).to_have_count(0)
         await expect(home_input).to_have_value('')
-        await page.get_by_role('button', name='開啟任務', exact=True).click()
+        await page.get_by_role('button', name='開啟助理', exact=True).click()
         await expect(field).to_have_value('')
         await expect(panel.get_by_text(answer, exact=True)).to_have_count(0)
         await field.fill('第二個身分的私人草稿')
@@ -625,7 +625,7 @@ async def run_scenario(browser, origin, config):
 
         await page.evaluate('window.__aiWorkspaceQA.setGuest(true)')
         await home_input.fill('library catalog')
-        await page.get_by_role('button', name='開啟任務', exact=True).click()
+        await page.get_by_role('button', name='開啟助理', exact=True).click()
         search = panel.get_by_role('searchbox')
         await expect(search).to_have_value('library catalog')
         await expect(panel.get_by_role('link').filter(has_text='圖書館').first).to_be_visible()

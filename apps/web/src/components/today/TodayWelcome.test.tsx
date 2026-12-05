@@ -11,6 +11,7 @@ it('starts with the actual timetable task and keeps four campus services navigab
   );
   const hero = screen.getByRole('region', { name: '建立第一份課表' });
   expect(within(hero).getByRole('heading', { level: 2 }).textContent).toBe('建立第一份課表');
+  expect(within(hero).getByText('課表與公開資訊可先看；作業與通知請登入後查看。')).toBeTruthy();
   expect(screen.queryByText('你的校園日常')).toBeNull();
   expect(screen.queryByText('免登入')).toBeNull();
   expect(within(hero).getByRole('link', { name: '匯入我的課表' }).getAttribute('href')).toBe(
@@ -21,6 +22,12 @@ it('starts with the actual timetable task and keeps four campus services navigab
   );
   const shortcuts = within(hero).getByRole('navigation', { name: '常用校園服務' });
   const anchors = within(shortcuts).getAllByRole('link');
+  expect(anchors.map((anchor) => anchor.getAttribute('aria-label'))).toEqual([
+    '找教室，校園地圖',
+    '查公車，路線與到站時間',
+    '找餐廳，菜單與營業資訊',
+    '查館藏，借閱與續借入口',
+  ]);
   expect(anchors.map((anchor) => anchor.getAttribute('href'))).toEqual([
     '/map?campus=ntu',
     '/bus?campus=ntu',
@@ -57,7 +64,7 @@ it('guides an unselected guest to choose a campus while keeping public services 
   expect(screen.getByRole('link', { name: '先看生活服務' }).getAttribute('href')).toBe(
     '/life?campus=all',
   );
-  expect(screen.getByRole('link', { name: /找教室/ }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '找教室，校園地圖' }).getAttribute('href')).toBe(
     '/map?campus=all',
   );
   expect(screen.queryByRole('link', { name: '匯入我的課表' })).toBeNull();

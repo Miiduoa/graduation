@@ -1,0 +1,221 @@
+{
+  "baseHead": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "scope": "Final modified working tree; source hashes pin the tested product files. Browser evidence uses real components with synthetic account/campus/router data, not production API or native-device verification.",
+  "web": {
+    "suiteFiles": 14,
+    "passed": 659,
+    "failed": 0,
+    "files": [
+      {
+        "path": "apps/web/src/app/page.test.tsx",
+        "tests": 75,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/AccountIdentity.test.tsx",
+        "tests": 12,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.test.tsx",
+        "tests": 82,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/DirectoryVisit.test.tsx",
+        "tests": 3,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/ExploreExperiences.test.tsx",
+        "tests": 6,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/ExploreReturn.integration.test.tsx",
+        "tests": 5,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.test.tsx",
+        "tests": 68,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusPublicCourse.test.tsx",
+        "tests": 8,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/components/ServiceDirectory.test.tsx",
+        "tests": 34,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/lib/quickCampusActions.test.ts",
+        "tests": 258,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/app/connect/page.test.tsx",
+        "tests": 9,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/app/profile/page.test.tsx",
+        "tests": 23,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/app/settings/page.test.tsx",
+        "tests": 43,
+        "status": "passed"
+      },
+      {
+        "path": "apps/web/src/app/auth/account/page.test.tsx",
+        "tests": 33,
+        "status": "passed"
+      }
+    ]
+  },
+  "mobile": {
+    "suiteFiles": 3,
+    "passed": 55,
+    "failed": 0,
+    "files": [
+      "ExploreScreen.test.tsx",
+      "SettingsAiFirstScreen.test.tsx",
+      "ProductionLandingScreens.test.tsx"
+    ]
+  },
+  "typecheck": {
+    "web": "passed",
+    "node": "22.23.5",
+    "heapMB": 4096
+  },
+  "eslint": {
+    "modifiedWebFiles": 13,
+    "webErrors": 0,
+    "webWarnings": 1,
+    "webWarning": "Existing settings react-hooks/set-state-in-effect; verified on baseline",
+    "modifiedMobileFiles": 5,
+    "mobileErrors": 0,
+    "mobileWarnings": 0
+  },
+  "uiGate": {
+    "testsPassed": 8,
+    "baselineDiff": "passed"
+  },
+  "browser": {
+    "report": "visual-summary.json",
+    "standardConfigurations": 6,
+    "largeTextConfigurations": 2,
+    "result": "passed"
+  },
+  "sourceFiles": [
+    {
+      "path": "apps/mobile/src/__tests__/ExploreScreen.test.tsx",
+      "digest": "sha256:d07ceedc81ce4d122c7eecb7806f333f88537d35eb03f81fa785faafa14e0737"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/SettingsAiFirstScreen.test.tsx",
+      "digest": "sha256:89d38a72c599479f47007a93053603ffeb5e5d2dd5719a88a75653acb468cdf8"
+    },
+    {
+      "path": "apps/mobile/src/screens/ExploreScreen.tsx",
+      "digest": "sha256:b09ab902b1f9e4d31e0a4880304acba6590b879392d7688f26c10eca8d27b6d9"
+    },
+    {
+      "path": "apps/mobile/src/screens/MeAiFirstScreen.tsx",
+      "digest": "sha256:d5614ac37552d33045cfbc9277865fe23201e08d492985219a00886cf31844fd"
+    },
+    {
+      "path": "apps/mobile/src/screens/SettingsAiFirstScreen.tsx",
+      "digest": "sha256:8872a07e8d8dc7c1d3682aea1ad9ecaa6699360ee112dea12772ba81c8c8ce34"
+    },
+    {
+      "path": "apps/web/src/app/connect/page.test.tsx",
+      "digest": "sha256:75a13e393d7aa6b5dbcd157fbb04d3e8994b08222167ef8cbff400fc0e0cda98"
+    },
+    {
+      "path": "apps/web/src/app/explore/page.tsx",
+      "digest": "sha256:2ecbf5986d1624b4e0aa38d5e77f36e143fd76fd55d9337381aaffe6de677798"
+    },
+    {
+      "path": "apps/web/src/app/profile/page.tsx",
+      "digest": "sha256:010eb3701f25671c9fb9b579eb9e127f457a17a32d34b7e7db5b2ffb0ce896ac"
+    },
+    {
+      "path": "apps/web/src/app/profile/profile.module.css",
+      "digest": "sha256:44a05ee0ff97d5b2daccc7364496ac1ad090be1732101391a618071d09a6bffb"
+    },
+    {
+      "path": "apps/web/src/app/settings/page.tsx",
+      "digest": "sha256:554a19378b6ad8cbcca5c768b51e1bb193ac84ab9716fa5d90210dc80b753a09"
+    },
+    {
+      "path": "apps/web/src/app/settings/settings.module.css",
+      "digest": "sha256:62b620168157c9ad3e346bc3169f6a667378375041a23f6e8df6296135f27bf5"
+    },
+    {
+      "path": "apps/web/src/components/AccountRoleLinks.module.css",
+      "digest": "sha256:2b2dd6db58ec3e4ba70783221ad0b928b0da9373b33b6a65de4b0c83d8393748"
+    },
+    {
+      "path": "apps/web/src/components/AccountRoleLinks.tsx",
+      "digest": "sha256:d316bbd0c8c7c3f0e6553f815590c6258e8d5151d401857fe6047c35a3b73fda"
+    },
+    {
+      "path": "apps/web/src/components/AccountWorkspaces.module.css",
+      "digest": "sha256:e54a3a4b624145721ba7089f604d0efe643c95bd6a8784f32e147d2e5ff3620f"
+    },
+    {
+      "path": "apps/web/src/components/AccountWorkspaces.tsx",
+      "digest": "sha256:0779c616b5eab253a709b1c95fcf1918564974dd675a24dc996f23893d0dafb5"
+    },
+    {
+      "path": "apps/web/src/components/AssistantServiceLinks.module.css",
+      "digest": "sha256:45d437a52b71a366d66744d5888521b4dd27073d739065c56981c82794de82c1"
+    },
+    {
+      "path": "apps/web/src/components/AssistantServiceLinks.tsx",
+      "digest": "sha256:186b4f0b4de60ff105150fbde89026b10325a49ded1dcbe19e3f700e50ef3520"
+    },
+    {
+      "path": "apps/web/src/components/CampusServiceMenu.tsx",
+      "digest": "sha256:00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
+    },
+    {
+      "path": "apps/web/src/components/ExploreExperiences.module.css",
+      "digest": "sha256:fb4eb16019a4e42b61261f8c599af7b012d3d8be206be6cfdaead38ccc84646f"
+    },
+    {
+      "path": "apps/web/src/components/ExploreExperiences.tsx",
+      "digest": "sha256:baf8012bcc9bd8377c9b646f1dac72f6369c81e704a8ba98bcec25ab3e3081e3"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.module.css",
+      "digest": "sha256:d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.test.tsx",
+      "digest": "sha256:0fc0571e2cb96fbb0b08d2f60e7c0150fca12fee95887e384b7089106f67a934"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.tsx",
+      "digest": "sha256:73bfff9b23b78fa47b76f8e7626ea882cd7b82610585b0b33793291c0df1a162"
+    },
+    {
+      "path": "apps/web/src/components/ServiceDirectory.module.css",
+      "digest": "sha256:61c9e1b52177dafe5d308e763d0b50fd0dc60d063db9105b62c20853bcd0cd7a"
+    },
+    {
+      "path": "apps/web/src/components/ServiceDirectory.tsx",
+      "digest": "sha256:3ae00ec3d263b86922927cf0dd83abadc114554e604dcf14c6b3dbf96cfd4751"
+    },
+    {
+      "path": "apps/web/src/lib/quickCampusActions.ts",
+      "digest": "sha256:f5cb0472548ddbfc39f037b57fe9c3a35687d14d6fd75e0cb7e553da269c10c5"
+    }
+  ]
+}

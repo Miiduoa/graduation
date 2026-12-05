@@ -352,6 +352,7 @@ export function AIRow({
   icon,
   title,
   subtitle,
+  hint,
   tag,
   tagTone = 'muted',
   right,
@@ -363,6 +364,7 @@ export function AIRow({
   icon?: string;
   title: string;
   subtitle?: string;
+  hint?: string;
   tag?: string;
   tagTone?: 'ai' | 'success' | 'warning' | 'danger' | 'muted';
   right?: React.ReactNode;
@@ -415,7 +417,7 @@ export function AIRow({
       accessibilityRole={interactive ? 'button' : undefined}
       accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={tag ? [title, tag].join('，') : title}
-      accessibilityHint={subtitle}
+      accessibilityHint={hint ?? subtitle}
       style={[styles.row, groupedStyle, disabled && { opacity: 0.52 }]}
     >
       {icon ? (
