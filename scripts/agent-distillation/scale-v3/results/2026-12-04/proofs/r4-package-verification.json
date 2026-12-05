@@ -1,0 +1,14 @@
+{
+  "archiveName": "nuni-qwen3-lora-scale-v3-r4-checkpoint.zip",
+  "archiveSha256": "916161f6663669a97689a193aaec47f734e5db7f32b09fdccd1a13a60e47a539",
+  "verifiedPayloadMembers": 26,
+  "artifactFingerprintVerified": true,
+  "includedCheckpointSteps": [
+    200,
+    300
+  ],
+  "latestDurableStep": 300,
+  "selectedStep": 300,
+  "baseWeightsIncluded": false,
+  "independentAcceptanceComplete": false
+}

@@ -1,0 +1,13 @@
+{
+  "format": "nuni-regression-scope-clarification-v1",
+  "recordedAt": "2026-12-04T14:08:30.106221+00:00",
+  "originalPrimary48IdsAndOrderVerified": true,
+  "source96FileParsedForIntegrityAndSchemaVerification": true,
+  "selectedPrimaryCasesSentToEachModel": 48,
+  "reserved48CasesSentToModel": 0,
+  "reserved48GeneratedOutputs": 0,
+  "reserved48QuestionsReviewedForDiagnosis": false,
+  "clarifiesField": "execution-start.json and execution-exit.json reserved48ReadOrGenerated=false means no reserved48 model evaluation or question/answer analysis; it does not mean that the containing original96 source bytes were never programmatically read. Original execution receipts are preserved unchanged.",
+  "independentAcceptanceComplete": false,
+  "productionActivated": false
+}

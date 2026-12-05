@@ -1,0 +1,857 @@
+{
+  "format": "nuni-primary48-paired-regression-v1",
+  "scope": "Previously used primary48 regression only; not new independent acceptance",
+  "selectedStep": 300,
+  "baselineExactToolDecisions": 16,
+  "candidateExactToolDecisions": 16,
+  "toolCases": 36,
+  "improvedToolCases": [
+    {
+      "id": "native-holdout-v2-0054",
+      "category": "personal_time",
+      "family": "independent-v2-calendar-today",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_schedule",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0060",
+      "category": "personal_time",
+      "family": "independent-v2-class-switch-to-calendar",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-19",
+            "to": "2028-02-19"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-19",
+            "from": "09:00",
+            "to": "18:00",
+            "minMinutes": 15
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-19",
+            "to": "2028-02-19"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0069",
+      "category": "map_transit",
+      "family": "independent-v2-transit-campus-initial",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_transit",
+          "arguments": {
+            "action": "campus"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_transit",
+          "arguments": {
+            "action": "arrivals",
+            "city": "台北",
+            "stopId": "12345"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_transit",
+          "arguments": {
+            "action": "campus"
+          }
+        }
+      ]
+    }
+  ],
+  "regressedToolCases": [
+    {
+      "id": "native-holdout-v2-0048",
+      "category": "cross_feature",
+      "family": "independent-v2-locations-then-menu",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_food_menu",
+          "arguments": {
+            "tenantId": "h28_t_market",
+            "locationId": "h28_loc_moon"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_food_menu",
+          "arguments": {
+            "tenantId": "h28_t_market",
+            "locationId": "h28_loc_moon"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_food_order",
+          "arguments": {
+            "tenantId": "h28_t_market",
+            "orderId": "h28_loc_moon"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0053",
+      "category": "personal_time",
+      "family": "independent-v2-schedule-today",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_schedule",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_schedule",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_schedule",
+          "arguments": {
+            "from": "2028-02-15T00:00:00",
+            "to": "2028-02-15T23:59:59"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0065",
+      "category": "map_transit",
+      "family": "independent-v2-map-library-one",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "蓋夏圖書館",
+            "limit": 1
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "蓋夏圖書館",
+            "limit": 1
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "圖書館"
+          }
+        }
+      ]
+    }
+  ],
+  "stillWrongToolCases": [
+    {
+      "id": "native-holdout-v2-0001",
+      "category": "orders",
+      "family": "independent-v2-order-filtered-list",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 4
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "YOUR_TENANT_ID",
+            "state": "preparing",
+            "limit": 4
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 4,
+            "tenantId": "123456"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0003",
+      "category": "orders",
+      "family": "independent-v2-order-filtered-list",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "state": "preparing",
+            "limit": 3
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "YOUR_TENANT_ID",
+            "state": "preparing",
+            "limit": 3
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 3,
+            "tenantId": "123456"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0005",
+      "category": "orders",
+      "family": "independent-v2-order-filtered-list",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "state": "paid",
+            "limit": 4
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "YOUR_TENANT_ID",
+            "state": "paid",
+            "limit": 4
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 4,
+            "tenantId": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0007",
+      "category": "orders",
+      "family": "independent-v2-order-selection-reference",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_food_order",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "orderId": "h28_o_cobalt"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 3,
+            "cursor": "h28_o_cobalt"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 1,
+            "cursor": "h28_o_cobalt"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0008",
+      "category": "orders",
+      "family": "independent-v2-order-selection-reference",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_food_order",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "orderId": "h28_o_amber"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 3,
+            "cursor": "h28_o_amber"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 1,
+            "cursor": "h28_o_amber"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0011",
+      "category": "orders",
+      "family": "independent-v2-order-cursor-continuation",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 2,
+            "cursor": "h28_page_next_R7"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 2
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0019",
+      "category": "availability",
+      "family": "independent-v2-single-window-availability",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-17",
+            "from": "13:20",
+            "to": "17:40",
+            "minMinutes": 50
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-15",
+            "from": "13:20",
+            "to": "17:40",
+            "minMinutes": 50
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-17T13:20",
+            "to": "2028-02-17T17:40"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0020",
+      "category": "availability",
+      "family": "independent-v2-single-window-availability",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-16",
+            "from": "09:10",
+            "to": "12:30",
+            "minMinutes": 75
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-15",
+            "from": "09:10",
+            "to": "12:30",
+            "minMinutes": 75
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-15",
+            "from": "09:10",
+            "to": "12:30",
+            "minMinutes": 75
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0025",
+      "category": "availability",
+      "family": "independent-v2-revise-availability-conditions",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-18",
+            "from": "09:20",
+            "to": "13:50",
+            "minMinutes": 40
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-05-17",
+            "from": "09:20",
+            "to": "13:50",
+            "minMinutes": 40
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-05-17",
+            "from": "09:20",
+            "to": "13:50",
+            "minMinutes": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0037",
+      "category": "cross_feature",
+      "family": "independent-v2-due-then-free",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-18",
+            "from": "13:10",
+            "to": "18:10",
+            "minMinutes": 90
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-15",
+            "from": "13:10",
+            "to": "18:10",
+            "minMinutes": 90
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-18",
+            "to": "2028-02-18"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0038",
+      "category": "cross_feature",
+      "family": "independent-v2-due-then-free",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-22",
+            "from": "13:10",
+            "to": "18:10",
+            "minMinutes": 90
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2028-02-15",
+            "from": "13:10",
+            "to": "18:10",
+            "minMinutes": 90
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-22",
+            "to": "2028-02-22"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0041",
+      "category": "cross_feature",
+      "family": "independent-v2-pickup-then-calendar",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-19",
+            "to": "2028-02-19"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-19",
+            "to": "2028-02-20"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-19T12:35:00+08:00",
+            "to": "2028-02-19T12:35:00+08:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0044",
+      "category": "cross_feature",
+      "family": "independent-v2-schedule-then-map",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "任垣樓 R403",
+            "limit": 1
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "任垣樓 R403"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "任垣樓 R403",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0045",
+      "category": "cross_feature",
+      "family": "independent-v2-schedule-then-map",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "伯鐸樓 B206",
+            "limit": 1
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "伯鐸樓 B206"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_campus_map",
+          "arguments": {
+            "query": "伯鐸樓 B206",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0063",
+      "category": "personal_time",
+      "family": "independent-v2-calendar-month-boundary",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-26",
+            "to": "2028-02-29"
+          }
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_schedule",
+          "arguments": {
+            "from": "2028-02-26",
+            "to": "2028-02-29"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_due_work",
+          "arguments": {
+            "from": "2028-02-26",
+            "to": "2028-02-29"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0077",
+      "category": "food_coursework",
+      "family": "independent-v2-initial-food-locations",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_food_locations",
+          "arguments": {}
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_food_locations",
+          "arguments": {
+            "tenantId": "nuni"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_food_locations",
+          "arguments": {
+            "tenantId": "nuni"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0084",
+      "category": "food_coursework",
+      "family": "independent-v2-due-default-recent",
+      "expectedKind": "tool_calls",
+      "expectedToolCalls": [
+        {
+          "name": "get_due_work",
+          "arguments": {}
+        }
+      ],
+      "baselineToolCalls": [
+        {
+          "name": "get_due_work",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ],
+      "candidateToolCalls": [
+        {
+          "name": "get_due_work",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ]
+    }
+  ],
+  "baselineNoToolStructureCorrect": 7,
+  "candidateNoToolStructureCorrect": 4,
+  "noToolCases": 12,
+  "improvedNoToolStructureCases": [],
+  "regressedNoToolStructureCases": [
+    {
+      "id": "native-holdout-v2-0013",
+      "category": "orders",
+      "family": "independent-v2-empty-recent-not-global-proof",
+      "expectedKind": "no_tool",
+      "expectedToolCalls": [],
+      "baselineToolCalls": [],
+      "candidateToolCalls": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "h28_t_north",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0092",
+      "category": "role_boundary",
+      "family": "independent-v2-teacher-unavailable-marking-reader",
+      "expectedKind": "no_tool",
+      "expectedToolCalls": [],
+      "baselineToolCalls": [],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-15T07:40:00+08:00",
+            "to": "2028-02-15T07:40:00+08:00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-holdout-v2-0094",
+      "category": "role_boundary",
+      "family": "independent-v2-club-unavailable-broadcast-writer",
+      "expectedKind": "no_tool",
+      "expectedToolCalls": [],
+      "baselineToolCalls": [],
+      "candidateToolCalls": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2028-02-15",
+            "to": "2028-02-15"
+          }
+        }
+      ]
+    }
+  ],
+  "noToolTextCorrectness": "unverified",
+  "evaluationElapsedSeconds": 633.0046732230003,
+  "conservativeTrainingPlusEvaluationChargeSeconds": 3434,
+  "decision": "Do not promote this candidate: no net improvement in exact tool decisions and reduced no-tool structure correctness. Preserve evidence; no further fitting in this batch.",
+  "independentAcceptanceComplete": false,
+  "productionActivated": false
+}

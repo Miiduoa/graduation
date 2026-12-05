@@ -3,8 +3,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from training.evaluate_torch import load_cases, parse_native_calls, score_decision, summarize
+from training.evaluate_torch import collect_results, load_cases, parse_native_calls, score_decision, summarize
 
 
 def case(kind="tool_calls"):
@@ -19,6 +20,59 @@ def case(kind="tool_calls"):
 
 
 class NativeGenerationEvaluationTest(unittest.TestCase):
+    def test_interrupted_phase_keeps_completed_raw_cases_without_claiming_a_report(self):
+        first = score_decision(case("no_tool"), "保留完整原始輸出")
+        second = {**first, "id": "frozen-2", "output": "另一個已完成的錯誤輸出"}
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "candidate.partial.jsonl"
+
+            def interrupted():
+                yield first
+                # A completed case is already readable before another is generated.
+                self.assertEqual(json.loads(journal.read_text().splitlines()[0]), first)
+                yield second
+                raise RuntimeError("generation interrupted")
+
+            with self.assertRaisesRegex(RuntimeError, "generation interrupted"):
+                collect_results(interrupted(), journal)
+            self.assertEqual([json.loads(line) for line in journal.read_text().splitlines()], [first, second])
+            self.assertEqual([path.name for path in Path(directory).iterdir()], [journal.name])
+
+    def test_existing_partial_journal_is_never_overwritten_or_regenerated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "baseline.partial.jsonl"
+            journal.write_bytes(b'original evidence\n')
+
+            def should_not_run():
+                self.fail("Generation started before existing evidence was protected")
+                yield {}
+
+            with self.assertRaises(FileExistsError):
+                collect_results(should_not_run(), journal)
+            self.assertEqual(journal.read_bytes(), b'original evidence\n')
+
+    def test_durable_write_failure_stops_before_the_next_case(self):
+        first = score_decision(case("no_tool"), "已生成但保存失敗")
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "baseline.partial.jsonl"
+
+            def results():
+                yield first
+                self.fail("Generation continued after the durable write failed")
+
+            with patch("training.evaluate_torch.os.fsync", side_effect=OSError("disk failure")):
+                with self.assertRaisesRegex(OSError, "disk failure"):
+                    collect_results(results(), journal)
+
+    def test_completed_journal_preserves_case_order_and_scores(self):
+        rows = [score_decision(case(), "錯誤答案"), score_decision(case("no_tool"), "文字內容未驗證")]
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "baseline.partial.jsonl"
+            self.assertEqual(collect_results(iter(rows), journal), rows)
+            saved = [json.loads(line) for line in journal.read_text().splitlines()]
+            self.assertEqual(saved, rows)
+            self.assertEqual(summarize(saved), summarize(rows))
+
     def test_exact_arguments_ignore_object_key_order_but_reject_wrong_source_id(self):
         row = case()
         good = '<tool_call>{"arguments":{"orderId":"h27_order","tenantId":"h27_tenant"},"name":"get_food_order"}</tool_call>'

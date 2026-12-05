@@ -10,6 +10,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -74,6 +75,66 @@ def checkpoint_snapshot(run: Path, relative: str, inputs: dict, input_sha: str) 
     return manifest, {f'run/{relative}/{name}': payload for name, payload in data.items()}
 
 
+def verify_checkpoint_measurement(checkpoint: dict, expected_nll: float) -> None:
+    nll = checkpoint.get('validation_nll')
+    if type(nll) not in (int, float) or not math.isfinite(nll) or nll < 0:
+        raise ValueError('Durable checkpoint has an invalid validation NLL')
+    if nll != expected_nll:
+        raise ValueError('Durable checkpoint differs from its validation measurement')
+
+
+def provisional_best_snapshot(run: Path, report: dict, inputs: dict, input_sha: str,
+                              latest_step: int, latest: dict) -> tuple[dict | None, dict[str, bytes], list[int]]:
+    """Preserve verified calibration checkpoints and identify their best.
+
+    An unfinished report has no candidate manifest. Its validation history must
+    agree with the durable checkpoint manifests before it can identify a
+    provisional best. Keep every verified measurement's checkpoint so a
+    restored archive can verify the same history and be packaged again. A
+    newer checkpoint than the captured report requires a coherent new capture
+    instead of silently omitting its measurement.
+    """
+    before, completed = report.get('steps_before_run'), report['completed_steps']
+    if (type(before) is not int or not 0 <= before <= completed or
+            type(report.get('steps_this_run')) is not int or
+            report['steps_this_run'] != completed - before):
+        raise ValueError('Unfinished report lacks consistent optimizer progress')
+    if latest_step > completed:
+        raise ValueError('Checkpoint advanced beyond the report snapshot; retry packaging')
+    history = report.get('validation_history')
+    if not isinstance(history, list) or not history:
+        raise ValueError('Unfinished report lacks its validation history')
+    best, calibration_data, previous = None, {}, None
+    measured_steps = set()
+    for index, measurement in enumerate(history):
+        if (not isinstance(measurement, dict) or type(measurement.get('step')) is not int or
+                type(measurement.get('nll')) not in (int, float) or
+                not math.isfinite(measurement['nll']) or measurement['nll'] < 0):
+            raise ValueError('Invalid unfinished validation measurement')
+        step, nll = measurement['step'], measurement['nll']
+        if ((index == 0 and (measurement.get('kind') != 'starting_model' or step != before)) or
+                (index > 0 and (measurement.get('kind') != 'trained_checkpoint' or
+                               not before < step <= completed or step <= previous))):
+            raise ValueError('Unfinished validation history is outside its optimizer run')
+        previous = step
+        if step == 0:
+            continue
+        if step > latest_step:
+            raise ValueError('Recorded validation checkpoint is not durably available in the captured inventory')
+        measured_steps.add(step)
+        relative = f'checkpoints/step-{step:06d}'
+        checkpoint, data = checkpoint_snapshot(run, relative, inputs, input_sha)
+        verify_checkpoint_measurement(checkpoint, nll)
+        if step == latest_step and canonical(checkpoint) != canonical(latest):
+            raise ValueError('Latest checkpoint changed during capture; retry packaging')
+        calibration_data.update(data)
+        if best is None or nll < best['validation_nll']:
+            best = checkpoint
+    if latest.get('validation_nll') is not None and latest_step not in measured_steps:
+        raise ValueError('Latest validation checkpoint is absent from the report snapshot; retry packaging')
+    return best, calibration_data, sorted(measured_steps)
+
+
 def _requirements(inputs: dict) -> bytes:
     versions = inputs.get('versions', {})
     required = ('torch', 'transformers', 'peft', 'tokenizers', 'safetensors',
@@ -89,7 +150,7 @@ def _requirements(inputs: dict) -> bytes:
 
 
 def _restore_text(state: str, latest: int, report_step: int, selected: int | None,
-                  downloader: bool) -> bytes:
+                  downloader: bool, provisional_best: int | None = None) -> bytes:
     base_instruction = (
         'From the extracted source/ directory, run:\n\n'
         '    python -m training.download_base --output /absolute/path/to/base\n'
@@ -113,6 +174,7 @@ Package state: {state}
 Saved checkpoint step: {latest}
 Training report snapshot step: {report_step}
 Selected candidate step: {selected if selected is not None else 'not captured'}
+Provisional validation-best step: {provisional_best if provisional_best is not None else 'not captured'}
 
 The saved checkpoint is the weight/optimizer recovery boundary. A report may
 describe later in-memory steps; those later weights are NOT in this archive.
@@ -141,6 +203,17 @@ The original training_report.json is a snapshot, not a claim that the run ended.
 
 optimizer.pt preserves the trainer's optimizer, Torch RNG state and step in one
 hashed file. selected/ has no optimizer and must never be used as --resume.
+An unfinished run's provisional validation-best checkpoint is preserved
+separately from the latest recovery point. It is not a finalized candidate.
+All recorded, verified calibration checkpoints are included so restoring and
+repackaging preserves the evidence behind that provisional selection.
+Keep it when resuming: the trainer's next run records only that run's validation
+history, so final experiment selection must also consider earlier frozen
+calibration points rather than discard a better checkpoint from a prior run.
+For a finalized candidate, every still-available measured checkpoint is also
+preserved. Older archives may omit nonwinning checkpoints; their absence does
+not change the recorded candidate selection. This package never promotes a
+time-limit boundary checkpoint to an approved experiment calibration point.
 The archive adds no credentials, held-out cases, generation outputs or base model.
 {candidate_instruction}
 '''
@@ -197,6 +270,7 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
 
     candidate_path = run / CANDIDATE_MANIFEST
     state, selected_step, checkpoint_steps = 'checkpoint_snapshot', None, [latest_step]
+    provisional_best_step, provisional_best_nll = None, None
     if candidate_path.exists() or candidate_path.is_symlink():
         verified = verify_candidate(run, model)['manifest']
         candidate_bytes = capture(run, CANDIDATE_MANIFEST)
@@ -208,8 +282,8 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
         selected = candidate['selected_checkpoint']
         selected_step = selected['step']
         selected_manifest, selected_data = checkpoint_snapshot(run, selected['relative_path'], inputs, input_sha)
+        verify_checkpoint_measurement(selected_manifest, selected['validation_nll'])
         if (selected_manifest['step'] != selected_step or
-                selected_manifest['validation_nll'] != selected['validation_nll'] or
                 any(selected_manifest['files'][name] != candidate['adapter_files'][name]
                     for name in ADAPTER_FILES)):
             raise ValueError('Captured selected checkpoint differs from the verified candidate')
@@ -220,12 +294,43 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
                 raise ValueError('Selected adapter changed during capture')
             files[f'run/selected/{name}'] = data
         files[f'run/{CANDIDATE_MANIFEST}'] = candidate_bytes
-        checkpoint_steps = sorted(set([latest_step, selected_step]))
+        included_steps = {latest_step, selected_step}
+        # A bounded stop can select an off-schedule checkpoint. Preserve earlier
+        # measured points for the experiment's predeclared selection policy.
+        # Legacy finalized archives intentionally retained only latest/selected;
+        # absent nonwinning points are optional, but present evidence must verify.
+        for measurement in report['validation_history']:
+            step = measurement['step']
+            if step == 0:
+                continue
+            relative = f'checkpoints/step-{step:06d}'
+            checkpoint_dir = run / relative
+            if not checkpoint_dir.exists() and not checkpoint_dir.is_symlink():
+                if step in (latest_step, selected_step):
+                    raise ValueError('Required candidate checkpoint disappeared during capture')
+                continue
+            checkpoint, data = checkpoint_snapshot(run, relative, inputs, input_sha)
+            verify_checkpoint_measurement(checkpoint, measurement['nll'])
+            if ((step == latest_step and canonical(checkpoint) != canonical(latest)) or
+                    (step == selected_step and canonical(checkpoint) != canonical(selected_manifest))):
+                raise ValueError('Candidate checkpoint changed during capture; retry packaging')
+            files.update(data)
+            included_steps.add(step)
+        checkpoint_steps = sorted(included_steps)
         state = 'verified_candidate'
     elif report.get('status') in ('completed', 'bounded_stop'):
         raise ValueError('Candidate finalization is incomplete; retry after the manifest is saved')
     elif report.get('status') not in ('training', 'failed'):
         raise ValueError('Unsupported unfinished training status')
+    else:
+        provisional, calibration_data, calibration_steps = provisional_best_snapshot(
+            run, report, inputs, input_sha, latest_step, latest,
+        )
+        files.update(calibration_data)
+        checkpoint_steps = sorted({latest_step, *calibration_steps})
+        if provisional is not None:
+            provisional_best_step = provisional['step']
+            provisional_best_nll = provisional['validation_nll']
 
     # Runtime code comes from the actual input snapshots, so restoring later
     # does not silently substitute a newer trainer or converter.
@@ -237,7 +342,9 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
     downloader = (identity['repository'], identity['revision']) == (download_base.REPOSITORY, download_base.REVISION)
     if downloader:
         files['source/training/download_base.py'] = unlinked_path(Path(download_base.__file__)).read_bytes()
-    files['RESTORE.md'] = _restore_text(state, latest_step, report['completed_steps'], selected_step, downloader)
+    files['RESTORE.md'] = _restore_text(
+        state, latest_step, report['completed_steps'], selected_step, downloader, provisional_best_step,
+    )
     artifact = with_fingerprint({
         'format': 'nuni-torch-checkpoint-package-v1', 'created_at': datetime.now(timezone.utc).isoformat(),
         'state': state, 'evaluation_status': 'not_evaluated', 'production_activated': False,
@@ -245,6 +352,8 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
         'contract_fingerprint': inputs['contract_fingerprint'],
         'saved_checkpoint_step': latest_step, 'report_snapshot_step': report['completed_steps'],
         'report_status_snapshot': report['status'], 'selected_checkpoint_step': selected_step,
+        'provisional_best_checkpoint_step': provisional_best_step,
+        'provisional_best_validation_nll': provisional_best_nll,
         'included_checkpoint_steps': checkpoint_steps, 'optimizer_rng_storage': 'optimizer.pt',
         'weights_after_saved_checkpoint_included': False,
         'files': {safe_member(name): {'sha256': sha_bytes(data), 'bytes': len(data)}
@@ -274,6 +383,8 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
             'bytes': output.stat().st_size, 'manifest_sha256': sha_bytes(manifest_bytes),
             'state': state, 'saved_checkpoint_step': latest_step,
             'report_snapshot_step': report['completed_steps'], 'selected_checkpoint_step': selected_step,
+            'provisional_best_checkpoint_step': provisional_best_step,
+            'provisional_best_validation_nll': provisional_best_nll,
             'included_checkpoint_steps': checkpoint_steps, 'members': len(files),
             'base_weights_included': False, 'evaluated': False, 'production_activated': False}
 

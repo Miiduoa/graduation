@@ -1,0 +1,31 @@
+{
+  "format": "nuni-frozen-source-equivalence-v1",
+  "checkedRepositoryHead": "aca59aace6c41e97bffc3f590f1245281a9ff950",
+  "originalTrainingGitCommit": "unknown",
+  "trainingExecutionSource": "archived v3/source",
+  "coreFiles": [
+    {
+      "file": "torch_distill.py",
+      "sha256": "d595638d5236fc7f389fb8b062a35a8f381a27a62dec14f80c25cb96bb061f42",
+      "matchesRepositorySource": true
+    },
+    {
+      "file": "distillation_data.py",
+      "sha256": "f6d2c8ad5b2f24b67f595ac321f3ec15ff5b8699c8ce4427fd64926d8f0be30e",
+      "matchesRepositorySource": true
+    },
+    {
+      "file": "native_read_tools.json",
+      "sha256": "57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32",
+      "matchesRepositorySource": true
+    },
+    {
+      "file": "download_base.py",
+      "sha256": "62c5c37c7a15e1ee229d40d68173db489a86df05e6894949c092aaf4be3c3d21",
+      "matchesRepositorySource": true
+    }
+  ],
+  "archivedInitEmpty": true,
+  "archivedInitMatchesRepository": false,
+  "claim": "The actual continuation uses archived sources; identical core source bytes do not establish the original Git commit."
+}

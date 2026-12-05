@@ -1,0 +1,20 @@
+{
+  "output": "/workspace/scratch/7e1da1849b51/training-recovery/artifacts/nuni-qwen3-lora-scale-v3-r4-checkpoint.zip",
+  "sha256": "916161f6663669a97689a193aaec47f734e5db7f32b09fdccd1a13a60e47a539",
+  "bytes": 30078582,
+  "manifest_sha256": "981e0e7f06ecb5a177259ca3134d44f2a85c73b530866ced152ba3896878d2f3",
+  "state": "verified_candidate",
+  "saved_checkpoint_step": 300,
+  "report_snapshot_step": 300,
+  "selected_checkpoint_step": 300,
+  "provisional_best_checkpoint_step": null,
+  "provisional_best_validation_nll": null,
+  "included_checkpoint_steps": [
+    200,
+    300
+  ],
+  "members": 27,
+  "base_weights_included": false,
+  "evaluated": false,
+  "production_activated": false
+}
