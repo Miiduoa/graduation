@@ -503,11 +503,50 @@ describe('independent TronClass binding', () => {
     const remove = vi.spyOn(controller.signal, 'removeEventListener');
     const status = await service.connect(OWNER, input(), controller.signal);
     const registered = add.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener);
-    // Retention, platform closure import, catch-up, store and login waits; each listener is removed.
-    expect(registered).toHaveLength(5);
+    // Retention, platform closure import, catch-up, store, login and final read waits; each listener is removed.
+    expect(registered).toHaveLength(6);
     expect(remove.mock.calls.filter(([event]) => event === 'abort').map(([, listener]) => listener)).toEqual(registered);
     controller.abort();
     expect(await service.getStatus(OWNER)).toEqual(status);
+  });
+
+  it('stops waiting for a final status read after cancellation without undoing the committed binding', async () => {
+    const { db, docs, login, clock } = setup();
+    const controller = new AbortController();
+    let started = false;
+    let release!: () => void;
+    const delayedDb: TronClassBindingStore = {
+      ...db,
+      doc: (path) => {
+        const ref = db.doc(path);
+        return { ...ref, get: async () => {
+          if (path === bindingPath() && !started) {
+            started = true;
+            await new Promise<void>((resolve) => { release = resolve; });
+          }
+          return ref.get();
+        } };
+      },
+    };
+    const service = createTronClassBindingService({ db: delayedDb, login, now: () => clock.value,
+      encryptionSecret: SECRET });
+    let outcome: unknown;
+    const pending = service.connect(OWNER, input(), controller.signal).then(
+      value => { outcome = value; }, error => { outcome = error; });
+    await vi.waitFor(() => expect(started).toBe(true));
+    const committed = structuredClone(docs.get(bindingPath()));
+    expect(committed).toMatchObject({ state: 'connected' });
+    controller.abort();
+    try {
+      // The provider is still blocked; cancellation must not depend on its result.
+      await vi.waitFor(() => expect(outcome).toMatchObject({ status: 499, code: 'TRONCLASS_LOGIN_CANCELLED' }));
+    } finally {
+      release();
+      await pending;
+    }
+    expect(login).toHaveBeenCalledOnce();
+    expect(docs.get(bindingPath())).toEqual(committed);
+    expect(await service.getStatus(OWNER)).toMatchObject({ connected: true, revision: committed?.revision });
   });
 
   it('cannot resurrect a pending first connection after unlink', async () => {
