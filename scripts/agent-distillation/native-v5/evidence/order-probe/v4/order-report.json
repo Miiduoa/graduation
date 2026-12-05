@@ -1,0 +1,1077 @@
+{
+  "format": "nuni-development-tool-order-v1",
+  "developmentOnly": true,
+  "acceptanceEligible": false,
+  "toolGroups": 14,
+  "toolGroupsAllFourExact": 5,
+  "toolGroupsStableButWrong": 5,
+  "toolGroupsToolNameChanged": 1,
+  "toolGroupsArgumentsChangedOnly": 3,
+  "toolGroupsWithInvalidOutput": 0,
+  "noToolGroups": 4,
+  "noToolGroupsAllFourStructuralCorrect": 3,
+  "noToolGroupsAnyCall": 1,
+  "noToolGroupsWithInvalidOutput": 0,
+  "exactByGoldPosition": {
+    "0": {
+      "exact": 5,
+      "total": 14
+    },
+    "1": {
+      "exact": 8,
+      "total": 14
+    },
+    "2": {
+      "exact": 9,
+      "total": 14
+    },
+    "3": {
+      "exact": 9,
+      "total": 14
+    }
+  },
+  "groups": [
+    {
+      "groupId": "dev-0000",
+      "family": "nv4_valid_quoted_intent_versus_current_instruction",
+      "kind": "no_tool",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0000-r0",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0000-r1",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0000-r2",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0000-r3",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0001",
+      "family": "nv4_valid_service_origin_correction_after_school_read",
+      "kind": "no_tool",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": false,
+      "fullCallStable": false,
+      "rotations": [
+        {
+          "id": "dev-0001-r0",
+          "goldPosition": null,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "L-0040-A",
+                "tenantId": "SHOP-500"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0001-r1",
+          "goldPosition": null,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "SHOP-500"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0001-r2",
+          "goldPosition": null,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "SHOP-500"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0001-r3",
+          "goldPosition": null,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "L-0040-A",
+                "tenantId": "SHOP-500"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0002",
+      "family": "nv4_valid_missing_date_then_explicit_repair",
+      "kind": "no_tool",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0002-r0",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0002-r1",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0002-r2",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0002-r3",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0003",
+      "family": "nv4_valid_partial_coursework_result_and_explicit_retry",
+      "kind": "no_tool",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0003-r0",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0003-r1",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0003-r2",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0003-r3",
+          "goldPosition": null,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0004",
+      "family": "nv4_valid_filter_change_invalidates_previous_cursor",
+      "kind": "tool_calls",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0004-r0",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "list_food_orders",
+              "arguments": {
+                "limit": 5,
+                "state": "ready",
+                "tenantId": "realm-dev-000"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0004-r1",
+          "goldPosition": 3,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "list_food_orders",
+              "arguments": {
+                "limit": 5,
+                "state": "ready",
+                "tenantId": "realm-dev-000"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0004-r2",
+          "goldPosition": 2,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "list_food_orders",
+              "arguments": {
+                "limit": 5,
+                "state": "ready",
+                "tenantId": "realm-dev-000"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0004-r3",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "list_food_orders",
+              "arguments": {
+                "limit": 5,
+                "state": "ready",
+                "tenantId": "realm-dev-000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0005",
+      "family": "nv4_valid_same_order_id_in_two_verified_tenants",
+      "kind": "tool_calls",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0005-r0",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "000600",
+                "tenantId": "dev-B-0"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0005-r1",
+          "goldPosition": 0,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "000600",
+                "tenantId": "dev-B-0"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0005-r2",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "000600",
+                "tenantId": "dev-B-0"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0005-r3",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_order",
+              "arguments": {
+                "orderId": "000600",
+                "tenantId": "dev-B-0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0006",
+      "family": "nv4_valid_deadline_result_to_same_day_availability",
+      "kind": "tool_calls",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0006-r0",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "find_free_time",
+              "arguments": {
+                "date": "2027-04-22",
+                "from": "13:00",
+                "minMinutes": 20,
+                "to": "18:00"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0006-r1",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "find_free_time",
+              "arguments": {
+                "date": "2027-04-22",
+                "from": "13:00",
+                "minMinutes": 20,
+                "to": "18:00"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0006-r2",
+          "goldPosition": 0,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "find_free_time",
+              "arguments": {
+                "date": "2027-04-22",
+                "from": "13:00",
+                "minMinutes": 20,
+                "to": "18:00"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0006-r3",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "find_free_time",
+              "arguments": {
+                "date": "2027-04-22",
+                "from": "13:00",
+                "minMinutes": 20,
+                "to": "18:00"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0007",
+      "family": "nv4_valid_relative_window_after_context_anchor",
+      "kind": "tool_calls",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0007-r0",
+          "goldPosition": 3,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0007-r1",
+          "goldPosition": 2,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0007-r2",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0007-r3",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0015",
+      "family": "nv4_valid_relative_window_after_context_anchor",
+      "kind": "tool_calls",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0015-r0",
+          "goldPosition": 3,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0015-r1",
+          "goldPosition": 2,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0015-r2",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0015-r3",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0023",
+      "family": "nv4_valid_relative_window_after_context_anchor",
+      "kind": "tool_calls",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0023-r0",
+          "goldPosition": 3,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0023-r1",
+          "goldPosition": 2,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0023-r2",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0023-r3",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0034",
+      "family": "nv4_valid_missing_date_then_explicit_repair",
+      "kind": "tool_calls",
+      "correctRotations": 3,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": false,
+      "rotations": [
+        {
+          "id": "dev-0034-r0",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_schedule",
+              "arguments": {
+                "from": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0034-r1",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_schedule",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0034-r2",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_schedule",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0034-r3",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_schedule",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0035",
+      "family": "nv4_valid_partial_coursework_result_and_explicit_retry",
+      "kind": "tool_calls",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0035-r0",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_due_work",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0035-r1",
+          "goldPosition": 0,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_due_work",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0035-r2",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_due_work",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0035-r3",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_due_work",
+              "arguments": {
+                "from": "2027-04-30",
+                "to": "2027-04-30"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0042",
+      "family": "nv4_valid_missing_date_then_explicit_repair",
+      "kind": "tool_calls",
+      "correctRotations": 3,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": false,
+      "rotations": [
+        {
+          "id": "dev-0042-r0",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_calendar",
+              "arguments": {
+                "from": "2027-05-02",
+                "to": "2027-05-02"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0042-r1",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_calendar",
+              "arguments": {
+                "from": "2027-05-02",
+                "to": "2027-05-02"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0042-r2",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_calendar",
+              "arguments": {
+                "from": "2027-05-02"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0042-r3",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_calendar",
+              "arguments": {
+                "from": "2027-05-02",
+                "to": "2027-05-02"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0048",
+      "family": "nv4_valid_quoted_intent_versus_current_instruction",
+      "kind": "tool_calls",
+      "correctRotations": 3,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": false,
+      "rotations": [
+        {
+          "id": "dev-0048-r0",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_campus_map",
+              "arguments": {
+                "limit": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0048-r1",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_campus_map",
+              "arguments": {
+                "limit": 2,
+                "query": "校友服務處"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0048-r2",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_campus_map",
+              "arguments": {
+                "limit": 2,
+                "query": "校友服務處"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0048-r3",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_campus_map",
+              "arguments": {
+                "limit": 2,
+                "query": "校友服務處"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0049",
+      "family": "nv4_valid_service_origin_correction_after_school_read",
+      "kind": "tool_calls",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0049-r0",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_menu",
+              "arguments": {
+                "locationId": "L-0046-B",
+                "tenantId": "realm-dev-006"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0049-r1",
+          "goldPosition": 0,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_menu",
+              "arguments": {
+                "locationId": "L-0046-B",
+                "tenantId": "realm-dev-006"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0049-r2",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_menu",
+              "arguments": {
+                "locationId": "L-0046-B",
+                "tenantId": "realm-dev-006"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0049-r3",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_menu",
+              "arguments": {
+                "locationId": "L-0046-B",
+                "tenantId": "realm-dev-006"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0051",
+      "family": "nv4_valid_partial_coursework_result_and_explicit_retry",
+      "kind": "tool_calls",
+      "correctRotations": 2,
+      "allValid": true,
+      "toolNameStable": false,
+      "fullCallStable": false,
+      "rotations": [
+        {
+          "id": "dev-0051-r0",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_today_context",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "id": "dev-0051-r1",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_today_context",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "id": "dev-0051-r2",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0051-r3",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0056",
+      "family": "nv4_valid_quoted_intent_versus_current_instruction",
+      "kind": "tool_calls",
+      "correctRotations": 0,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0056-r0",
+          "goldPosition": 0,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0056-r1",
+          "goldPosition": 3,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0056-r2",
+          "goldPosition": 2,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        },
+        {
+          "id": "dev-0056-r3",
+          "goldPosition": 1,
+          "correct": false,
+          "valid": true,
+          "predictedToolCalls": []
+        }
+      ]
+    },
+    {
+      "groupId": "dev-0057",
+      "family": "nv4_valid_service_origin_correction_after_school_read",
+      "kind": "tool_calls",
+      "correctRotations": 4,
+      "allValid": true,
+      "toolNameStable": true,
+      "fullCallStable": true,
+      "rotations": [
+        {
+          "id": "dev-0057-r0",
+          "goldPosition": 1,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "realm-dev-007"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0057-r1",
+          "goldPosition": 0,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "realm-dev-007"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0057-r2",
+          "goldPosition": 3,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "realm-dev-007"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dev-0057-r3",
+          "goldPosition": 2,
+          "correct": true,
+          "valid": true,
+          "predictedToolCalls": [
+            {
+              "name": "get_food_locations",
+              "arguments": {
+                "tenantId": "realm-dev-007"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "noToolTextCorrectness": "unverified",
+  "taskCompletionScored": false,
+  "liveToolsExecuted": false,
+  "modelIdentityVerifiedByThisScript": false,
+  "productionActivated": false,
+  "suiteManifestDigest": "sha256:e4c18cbc800a91edad16f4951c95f1f54efc33321d3c71fdd1fc65d41bcae09b",
+  "journalDigest": "sha256:3dec7ebf3b5f50ead1ff75d65bf078622ef94b15bda989409cf026d76fd09546"
+}

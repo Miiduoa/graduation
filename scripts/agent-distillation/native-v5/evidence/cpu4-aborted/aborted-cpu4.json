@@ -1,0 +1,16 @@
+{
+  "format": "nuni-native-v5-aborted-attempt-v1",
+  "startedAt": "2026-12-05T02:24:20.349515+00:00",
+  "interruptionRequestedAt": "2026-12-05T02:31:39.268700+00:00",
+  "confirmedExitCode": 130,
+  "elapsedSecondsUpperBound": 443.91919797499986,
+  "elapsedEvidence": "Interrupt request monotonic minus launch monotonic plus conservative 5-second allowance; containing tool call completed in 0.6 seconds.",
+  "lastPersistedReportedSteps": 1,
+  "actualCompletedUpdatesKnown": false,
+  "retainedCheckpointSteps": 0,
+  "candidateManifestExists": false,
+  "heldoutRead": false,
+  "productionActivated": false,
+  "reason": "Measured CPU throughput cannot complete 120 updates and two 64-row calibrations under 1500 seconds at four threads.",
+  "sourceReportDigest": "sha256:7544fd6c225fc83a039fccc3f55f10c46fb2f6528d950f7702eb6831c32e2345"
+}

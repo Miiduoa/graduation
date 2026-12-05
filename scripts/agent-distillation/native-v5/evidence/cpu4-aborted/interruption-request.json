@@ -1,0 +1,13 @@
+{
+  "format": "nuni-native-v5-cpu-budget-interruption-v1",
+  "requestedAt": "2026-12-05T02:31:39.268700+00:00",
+  "requestedMonotonic": 3786.38973511,
+  "reason": "Four-thread initial calibration plus measured 13.182341742-second first step cannot complete planned 120 steps within 1500 seconds; CPU-only redesign before heldout access.",
+  "lastReportedSteps": 1,
+  "reportSha256": "7544fd6c225fc83a039fccc3f55f10c46fb2f6528d950f7702eb6831c32e2345",
+  "reportElapsed": 307.54103623599985,
+  "retainedCheckpointDirectories": [],
+  "heldoutRead": false,
+  "candidateAccepted": false,
+  "warning": "Parent interruption may not allow trainer to save a final checkpoint; last reported steps are a lower bound, not a retained-weight claim."
+}

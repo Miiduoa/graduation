@@ -21,8 +21,10 @@ results, and order scope. No fabricated result field is used as evidence.
 
 ## Frozen inputs and honest scope
 
-- `training-plan.json` records the pre-fit settings, budgets, eligible
-  checkpoints, input digests, and independent acceptance digests.
+- `training-plan.json` retains the original four-thread plan.
+  `training-plan-cpu8.json` records the subsequent CPU-only amendment, including
+  the original attempt's cost. Both retain the same data, learning settings,
+  eligible checkpoints, and independent correctness gates.
 - `build_data.py` deterministically creates 240 training rows from 20 recipe
   families and 64 calibration rows from eight compositional families.
 - The seed-17 training order exposes each of the 20 families once per 20
@@ -49,16 +51,33 @@ training limit. Corpus counts are not claims about completed optimizer updates.
 
 The pinned base is `Qwen/Qwen3-0.6B` at revision
 `c1899de289a04d12100db370d81485cdf75e47ca`. The existing audited trainer is
-unchanged: BF16 on CPU, four threads, batch one, rank-eight LoRA on `q_proj` and
+unchanged: BF16 on CPU, eight threads, batch one, rank-eight LoRA on `q_proj` and
 `v_proj`, alpha 16, seed 17, learning rate 0.00005, and assistant-only loss.
 
-Two bounded segments run sequentially. Segment r1 requests 120 updates from the
-fresh base; r2 requests 120 additional updates from the verified r1 optimizer
-checkpoint at step 120. Each segment has a 1,400-second internal limit and a
-1,500-second process limit. Checkpoints every 60 updates include optimizer and
-RNG state. r1 must complete and its archive must be verified and saved before
-r2 starts. A timeout or partial run remains a preserved failure, not a complete
+Two bounded CPU8 segments run sequentially. Segment r1 requests 120 updates from
+the fresh base; r2 requests 120 additional updates from the verified r1
+optimizer checkpoint at step 120. Each segment has a 1,400-second internal
+limit. Its external limit is the smaller of 1,500 seconds and the remaining
+cumulative fitting budget; the 15-second termination grace is included within
+that external limit. Checkpoints every 60 updates include optimizer and RNG
+state. r1 must complete and its archive must be verified and saved before r2
+starts. A timeout or partial run remains a preserved failure, not a complete
 240-update result.
+
+The original four-thread attempt had about 294 seconds of setup/calibration
+and a measured 13.182-second first update, making the planned 120 updates plus
+final calibration infeasible within its bound. It was interrupted with exit
+130. Its last persisted report records one update; additional unreported
+updates are unknown, and **zero checkpoint steps were retained**. It is not a
+candidate or a resumable model. `evidence/cpu4-aborted/` preserves that attempt.
+
+The CPU8 amendment was frozen before restarting from the clean base and before
+reading independent holdout contents. It changes only CPU thread allocation;
+both comparison models will use eight threads. The failed attempt is charged
+a conservative 443.919-second upper bound, leaving 2,556.081 seconds of the
+original 3,000-second cumulative fitting budget. The original 4,800-second
+overall experiment clock is not reset. No learning-rate, example, or
+acceptance-threshold change was chosen from its calibration score.
 
 Only steps 120 and 240 are eligible. The lower token-weighted assistant
 calibration NLL wins; an exact tie retains step 120. The original plan and
@@ -79,7 +98,7 @@ python -B -m training.torch_distill \
   --dataset-manifest "$V5_DIR/data/manifest.json" \
   --output "$RUN_DIR" --steps 120 --max-seconds 1400 \
   --max-seq-length 1536 --rank 8 --learning-rate 0.00005 \
-  --threads 4 --seed 17 --dtype bfloat16 \
+  --threads 8 --seed 17 --dtype bfloat16 \
   --checkpoint-every 60 --eval-every 120 --valid-limit 64
 ```
 
@@ -92,7 +111,7 @@ weights and optimizer archives stay outside Git.
 
 The independent acceptance set contains 48 tool decisions and 16 no-tool
 decisions. It was frozen at 2026-12-05T02:00:01Z, before training. Each phase
-runs in a fresh process with the same pinned base, BF16, four threads, greedy
+runs in a fresh process with the same pinned base, BF16, eight threads, greedy
 decoding, thinking disabled, and at most 192 new tokens. The hard limit is 800
 seconds per phase. Both phases must complete all 64 cases.
 
@@ -115,6 +134,28 @@ diagnoses sensitivity and stable errors in base/v4. It cannot serve as v5
 independent acceptance or supply a claim of 72 independent tasks. Its original
 phase source is retained separately because that run started before two new
 development-input guards were added.
+
+The completed diagnostic is retained under `evidence/order-probe/`, including
+both raw journals, model/source identities, exact suite bytes, original runner
+and scorer sources, and rescored reports:
+
+| Development-only measurement | Base | v4 selected step 100 |
+| --- | ---: | ---: |
+| Exact tool plus every argument | 13 / 56 | 31 / 56 |
+| Tool groups correct in all four rotations | 1 / 14 | 5 / 14 |
+| Tool groups stable but wrong in all rotations | 9 / 14 | 5 / 14 |
+| Tool name changes with rotation | 2 / 14 | 1 / 14 |
+| Only arguments change with rotation | 2 / 14 | 3 / 14 |
+| No-tool structural decisions | 12 / 16 | 12 / 16 |
+| Phase duration | 934.919 s | 545.730 s |
+
+v4 improves 21 rotated tool decisions and regresses three, with zero parse,
+undeclared-tool, or truncation errors. No-tool semantics were not scored in
+this diagnostic. Different competing CPU work during the two phases makes
+these durations unsuitable for a speed comparison. The 1,480.649-second total
+stays inside its separate 2,400-second budget. These results demonstrate
+learning on related development examples while leaving stable mistakes and
+order sensitivity; they do not overturn v4's failed independent acceptance.
 
 ## Focused verification
 

@@ -1,0 +1,28 @@
+{
+  "acceptanceEligible": false,
+  "dataDigest": "sha256:51a038eb7e0a1da49a15393b3c2b7e95dd04aecf8edce8c533dcd519d91e7d58",
+  "developmentOnly": true,
+  "families": 8,
+  "format": "nuni-development-tool-order-v1",
+  "goldPositionCounts": {
+    "0": 14,
+    "1": 14,
+    "2": 14,
+    "3": 14
+  },
+  "groups": 18,
+  "liveToolsExecuted": false,
+  "modelGenerationPerformed": false,
+  "productionActivated": false,
+  "rows": 72,
+  "selection": "first validation row per family and target tool/abstention; four cyclic rotations",
+  "source": {
+    "archiveDigest": "sha256:a8b24fc84c6ccb85a473d2566a614724ee149f73e93791e974dd96e274c4d5aa",
+    "datasetManifestDigest": "sha256:0a76fd0aa82a1ba0e7e9b55b64e3d65bb22b412c6b6aaeff48cd2ae159ee78b3",
+    "sourceFamilies": 8,
+    "sourceRows": 64,
+    "split": "valid",
+    "validationDigest": "sha256:86a6cbffe3e8e88165a5bf681b5b49479288ff8f2bdf6cc1bbce71b7061b8ffa"
+  },
+  "toolRows": 56
+}

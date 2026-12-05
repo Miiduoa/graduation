@@ -1,0 +1,34 @@
+{
+  "identitySha256": "0af2e6e175118fa95a47a1b90a95bb738939bef004d49ae258196317cc4b6f64",
+  "rawSha256": "7ca028f7ed29dd19889f57e1d8e83145c21f336027b651ea6c1948b35414477b",
+  "summary": {
+    "cases": 72,
+    "toolCases": 56,
+    "exactToolDecisions": 13,
+    "exactToolDecisionRate": 0.23214285714285715,
+    "noToolCases": 16,
+    "noToolStructureCorrect": 12,
+    "noToolTextCorrectness": "unverified",
+    "casesWithUndeclaredTools": 0,
+    "casesWithParseErrors": 0,
+    "truncatedCases": 0,
+    "categories": {
+      "development_order_probe": {
+        "toolCases": 56,
+        "exactToolDecisions": 13
+      }
+    },
+    "taskCompletionScored": false,
+    "liveToolsExecuted": false
+  },
+  "proof": {
+    "rows": 72,
+    "developmentOnly": true,
+    "acceptanceEligible": false
+  },
+  "seconds": 934.9189643869997,
+  "inputsUnchanged": true,
+  "completed": true,
+  "liveToolsExecuted": false,
+  "productionActivated": false
+}

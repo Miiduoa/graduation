@@ -1,0 +1,51 @@
+{
+  "format": "nuni-native-v5-cpu8-scorer-review-v1",
+  "createdAt": "2026-12-05T02:42:14.177716+00:00",
+  "sourceHashes": {
+    "score_acceptance.py": "d6df7d38c9e3c156ce0ecb6af40e91d6536879abab9e2098418972df5b184660",
+    "test_score_guards.py": "0d855584178177796e5cb0422017069b6fdf33b84dd9e068177cd63951f89793",
+    "create_blind_packet.py": "004bea68fe4b5d001f90650fc1c7c5b9f66aaaf05857a5af033fff66577c26b8",
+    "training-plan.json": "1ff750a4c6f7f810053caf96137e808ca4fd5947d1b5707b134ea8ff07302181",
+    "training-plan-cpu8.json": "e085cd526c6337d0df8f9b83db3add29387513905e7034395efb770dfd38d66d",
+    "evidence/protocol-history/score_acceptance-cpu4.py.txt": "585d3a74ff1a60f4c08bd684c5b551b05fec8bfa6a577f36405d2458e7966982"
+  },
+  "scorerLines": 400,
+  "fakeTests": {
+    "command": "python3 -B -m unittest discover -s scripts/agent-distillation/native-v5 -p 'test_score_guards.py' -v",
+    "tests": 35,
+    "failures": 0,
+    "errors": 0,
+    "runSeconds": 0.406
+  },
+  "originalPlanPreserved": true,
+  "dataAndLearningConfigUnchanged": true,
+  "selectionAndAcceptanceGatesUnchanged": true,
+  "performanceChanges": {
+    "trainingThreads": 8,
+    "acceptanceThreads": 8
+  },
+  "checks": [
+    "selection scorer self-digest",
+    "original wall-clock immutable",
+    "aborted receipt pinned and included in cumulative fit",
+    "two completed 120-step segments only",
+    "external launches successful and within dynamic hard caps",
+    "15-second termination grace included inside hard caps",
+    "launch argv bound to verified input learning settings and targets",
+    "strict raw-output rescoring",
+    "blind packet and independent review binding",
+    "completed launches must precede the fixed selection freeze timestamp and original 4800-second deadline"
+  ],
+  "realTrainingRowsReadInThisReview": false,
+  "realModelOutputsReadInThisReview": false,
+  "heldoutContentsReadInThisReview": false,
+  "trainerCoreDataOrEvaluatorModified": false,
+  "reviewType": "AI code review plus fabricated fixture tests",
+  "humanApproval": false,
+  "productionActivated": false,
+  "supersedesReceipt": {
+    "path": "evidence/protocol-history/cpu8-scorer-review.json",
+    "sha256": "8203d8844f38efbc648dcf0eb1ef46b6abbda2bf2cb7b3192c8e4067d659aecf",
+    "reason": "Independent review identified a freeze chronology gap; future completion and original deadline now fail before any heldout access."
+  }
+}

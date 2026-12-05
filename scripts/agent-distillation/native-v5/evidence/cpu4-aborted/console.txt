@@ -1,0 +1,5 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 3938.84it/s]
+/workspace/scratch/8cc941f7dbb3/training-runtime/venv/lib/python3.12/site-packages/transformers/modeling_utils.py:3206: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+{"event": "training_started", "step": 0, "validation_nll": 1.018712814100596, "trainable_parameters": 1146880, "tokenization": {"train": {"rows": 240, "max_tokens": 901, "total_input_tokens": 159599, "total_target_tokens": 7521, "exact_prefix_alignment": true, "truncated_rows": 0}, "valid": {"rows": 64, "max_tokens": 855, "total_input_tokens": 46060, "total_target_tokens": 1976, "exact_prefix_alignment": true, "truncated_rows": 0}}}
+{"event": "train_step", "step": 1, "train_row": 207, "loss": 0.10381323844194412, "gradient_norm": 4.97749662399292, "input_tokens": 565, "target_tokens": 45, "seconds": 13.182341742000062}
