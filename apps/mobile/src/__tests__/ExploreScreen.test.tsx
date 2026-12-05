@@ -46,7 +46,9 @@ test('a guest can explore with no school selected and prefill a question without
 test('platform teaching starts a supported native work plan instead of claiming an overview read', () => {
   mockAccount = { platformAccountId: 'account-a', context: 'platform-context' };
   const view = render(<ExploreScreen navigation={navigation} route={{ params: { workContext: 'teacher' } }} />);
-  expect(view.getByText('依自己的課表與個人行程找備課時段，核對後再建立行程。')).toBeTruthy();
+  expect(view.getByLabelText('試著問 nuni：安排備課時段').props.accessibilityHint).toBe(
+    '依自己的課表與個人行程找備課時段，核對後再建立行程。',
+  );
   fireEvent.press(view.getByLabelText('試著問 nuni：安排備課時段'));
   expect(navigation.navigate).toHaveBeenCalledWith('NuniTimetableAssistant', expect.objectContaining({ prompt: '安排明天下午一小時備課', taskProfile: 'teacher' }));
   expect(view.queryByText('從授課概況回到課程，處理作業與測驗。')).toBeNull();
