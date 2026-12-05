@@ -724,6 +724,27 @@ describe('controlled spatial camera input', () => {
     expect(onCameraChange).toHaveBeenCalledTimes(2);
   });
 
+  it.each([false, true])('preserves controlled zoom during rotation (already claimed=%s)', (claimed) => {
+    const { container, setView, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    if (claimed) {
+      pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 200 });
+      expect(captured.has(1)).toBe(true);
+    }
+    setView({ zoom: 1.75 });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    expect(onCameraChange.mock.calls.at(-1)![0].zoom).toBe(1.75);
+    expect(onCameraChange.mock.calls.at(-1)![0].bearing).toBeCloseTo(DEFAULT_SPATIAL_BEARING + 45, 8);
+    setView({ zoom: 2 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 500, buttons: 0 });
+    expect(onCameraChange.mock.calls.at(-1)![0].zoom).toBe(2);
+    expect(onCameraChange.mock.calls.at(-1)![0].bearing).toBeCloseTo(DEFAULT_SPATIAL_BEARING + 90, 8);
+    expect(captured.size).toBe(0);
+    drawFrame();
+    expect(frames.size).toBe(0);
+  });
+
   it.each([2, 4])('ends a primary mouse drag when only button mask %s remains', (buttons) => {
     const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
     drawFrame();
