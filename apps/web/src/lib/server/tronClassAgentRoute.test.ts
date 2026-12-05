@@ -27,6 +27,27 @@ function fixture() {
     }), dependencies);
   return { request, dependencies, authenticate, grants, read, prepare };
 }
+
+it.each(['prepare', 'ask'] as const)('negotiates group history for new and installed Agent clients in %s', async action => {
+  const f = fixture();
+  const course = { id: 101, name: '測試', code: '', semester: null, status: '', teachers: [], href: '' };
+  const homework = { id: 201, courseId: 101, courseName: course.name, title: '期末報告', description: '', deadline: null,
+    deadlineLabel: '', submitted: false, href: '' };
+  f.dependencies.read = async () => ({ revision, fetchedAt: '2026-11-13T00:00:00.000Z', courses: [course], homework: [homework],
+    announcements: [], materials: [], errors: [], partial: false });
+  f.prepare.mockResolvedValue({ courseId: 101, homeworkId: 201, revision,
+    history: { state: 'group-available', latestId: '701', entries: [{ id: '701' }] } });
+  const command = { action, courseId: 101, homeworkId: 201, revision,
+    ...(action === 'ask' ? { question: '幫我準備 TronClass 作業' } : {}) };
+  for (const supported of [true, false]) {
+    const response = await f.request(command, supported ? { headers: { 'X-TronClass-Group-History': '1' } } : {});
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect((action === 'ask' ? body.preparation : body).history).toMatchObject(supported
+      ? { state: 'group-available', latestId: '701' }
+      : { state: 'group-unsupported', latestId: null, entries: [] });
+  }
+});
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
 afterEach(() => vi.unstubAllEnvs());
 

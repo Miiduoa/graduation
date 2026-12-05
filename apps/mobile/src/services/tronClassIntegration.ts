@@ -2,6 +2,7 @@ import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
+import { decodeTronClassCourseExams, decodeTronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import {
   isTronClassSubmissionHistory,
@@ -409,6 +410,21 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       );
       if (result.connected) return invalid();
       return result;
+    },
+    async exams({ courseId, revision: expectedRevision }: { courseId: number; revision: string }, signal?: AbortSignal) {
+      if (!id(courseId) || !revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      const value = decodeTronClassCourseExams(await request('exams', { courseId, revision: expectedRevision }, signal));
+      if (!value || value.courseId !== courseId) return invalid();
+      return sameRevision(value, expectedRevision);
+    },
+    async examScore(
+      { courseId, examId, revision: expectedRevision }: { courseId: number; examId: number; revision: string },
+      signal?: AbortSignal,
+    ) {
+      if (!id(courseId) || !id(examId) || !revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      const value = decodeTronClassExamScore(await request('exam-score', { courseId, examId, revision: expectedRevision }, signal));
+      if (!value || value.courseId !== courseId || value.examId !== examId) return invalid();
+      return sameRevision(value, expectedRevision);
     },
     async courses(expectedRevision: string) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');

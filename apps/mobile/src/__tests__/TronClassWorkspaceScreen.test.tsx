@@ -30,6 +30,7 @@ import { fileBytes, directories, deleted, resetFileSystem } from './fixtures/tro
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
 const accountB = 'pa_22222222-2222-4222-8222-222222222222';
+const mockOpenBrowser = jest.fn();
 const mockBffRequest = jest.fn();
 const mockUpload = jest.fn();
 const mockDownload = jest.fn();
@@ -53,8 +54,11 @@ let mockId = 0;
 let mockSubmissionDownloadEnabled = true;
 
 jest.mock('../services/tronClassDataEnabled', () => ({
+  ...jest.requireActual('../services/tronClassDataEnabled'),
   isTronClassDataFetchEnabled: jest.fn(),
 }));
+
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...args: unknown[]) => mockOpenBrowser(...args) }));
 
 jest.mock('../state/nuniSession', () => ({
   useNuniSession: () => ({
@@ -206,6 +210,7 @@ beforeEach(async () => {
   });
   mockBffRequest.mockImplementation(defaultRequest);
   mockDocument.mockResolvedValue({ canceled: true });
+  mockOpenBrowser.mockResolvedValue({ type: 'dismiss' });
   mockUpload.mockImplementation(async (_path, _context, bytes, contentType, query) => ({
     status: 'uploaded',
     fileId: query.fileId,
@@ -250,7 +255,7 @@ async function openAssignment(view: ReturnType<typeof render>) {
 async function previewDraft(view: ReturnType<typeof render>, content = '我的答案') {
   fireEvent.changeText(view.getByLabelText('作業內容'), content);
   fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
+  await view.findByText(/^(確認這次作業內容|作業草稿預覽)$/);
   await waitFor(() => expect(view.queryByLabelText('正在準備預覽並重新核對作業…')).toBeNull());
 }
 async function confirmAndSend(view: ReturnType<typeof render>) {
@@ -280,9 +285,121 @@ it.each([true, false])('offers the school homework page only when needed (%s)', 
   } else {
     expect(external).toBeTruthy();
     fireEvent.press(external!);
-    expect(openURL).toHaveBeenCalledWith(homework.href);
+    expect(mockOpenBrowser).toHaveBeenCalledWith(homework.href);
+    expect(openURL).not.toHaveBeenCalled();
+    expect(view.getByRole('button', { name: '返回作業清單' })).toBeTruthy();
   }
   expect(actions('submit')).toHaveLength(0);
+});
+
+it('opens the selected course score page inside the app, including courses picked from the directory', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  expect(view.queryByRole('button', { name: '查看校方課程成績' })).toBeNull();
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '成績與其他活動' }));
+  fireEvent.press(await view.findByRole('button', { name: '查看校方課程成績' }));
+  expect(mockOpenBrowser).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/course/10/score#/');
+  fireEvent.press(view.getByRole('button', { name: '開啟校方課程活動' }));
+  expect(mockOpenBrowser).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/course/10/content');
+  expect(actions('exams')).toHaveLength(0);
+  expect(view.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+});
+
+it('looks up exams on demand, retries a failed read, and opens the selected school exam without submitting', async () => {
+  let reads = 0;
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action !== 'exams') return defaultRequest(path, context, input);
+    if (++reads === 1) throw new Error('offline');
+    return { courseId: 10, revision, exams: [
+      { id: 42, title: '口語期中測驗', startsAt: '2026-12-10T01:00:00.000Z', endsAt: null },
+    ] };
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  expect(actions('exams')).toHaveLength(0);
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  fireEvent.press(await view.findByRole('button', { name: '重試讀取測驗' }));
+  const open = await view.findByRole('button', { name: '開啟校方測驗：口語期中測驗' });
+  expect(view.getByText('開始時間：2026/12/10 上午9:00')).toBeTruthy();
+  expect(view.getByText('截止時間：未提供')).toBeTruthy();
+  expect(actions('exams')).toEqual(Array(2).fill({ action: 'exams', revision, courseId: 10 }));
+  mockOpenBrowser.mockRejectedValueOnce(new Error('unavailable'));
+  fireEvent.press(open);
+  expect(await view.findByText('無法開啟校方測驗頁面，請再試一次。')).toBeTruthy();
+  fireEvent.press(open);
+  expect(mockOpenBrowser).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/course/10/content#/exam/42');
+  expect(actions('submit')).toHaveLength(0);
+});
+
+it.each([
+  { state: 'published', score: 0, text: '我的測驗成績：0' },
+  { state: 'published', score: 8.5, text: '我的測驗成績：8.5' },
+  { state: 'unpublished', score: null, text: '校方尚未公布這份測驗的成績。' },
+  { state: 'unavailable', score: null, text: '目前無法確認這份測驗的成績。' },
+])('reads only the selected exam score and distinguishes school publication states ($state, $score)', async ({ state, score, text }) => {
+  let reads = 0;
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action === 'exams') return { courseId: 10, revision, exams: [
+      { id: 42, title: '測驗甲', startsAt: null, endsAt: null },
+      { id: 43, title: '測驗乙', startsAt: null, endsAt: null },
+    ] };
+    if (input.action === 'exam-score') {
+      if (++reads === 1) throw new Error('offline');
+      return { courseId: 10, revision, examId: 42, state, score };
+    }
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { courseId: '10', view: 'exams' } }} />);
+  const show = await view.findByRole('button', { name: '查看我的成績：測驗甲' });
+  expect(actions('exam-score')).toHaveLength(0);
+  fireEvent.press(show);
+  fireEvent.press(await view.findByRole('button', { name: '重試讀取成績：測驗甲' }));
+  expect(await view.findByText(text)).toBeTruthy();
+  expect(actions('exam-score')).toEqual(Array(2).fill({ action: 'exam-score', courseId: 10, examId: 42, revision }));
+  expect(view.getByRole('button', { name: '查看我的成績：測驗乙' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '收起我的成績：測驗甲' }));
+  expect(view.queryByText(text)).toBeNull();
+  expect(actions('exam-score')).toHaveLength(2);
+  expect(mockOpenBrowser).not.toHaveBeenCalled();
+});
+
+it('keeps a late personal grade out of another course with the same exam id', async () => {
+  let finish: (value: unknown) => void = () => { throw new Error('score read not started'); };
+  mockSnapshot = { ...snapshot, courses: [...snapshot.courses, { ...snapshot.courses[0]!, id: 11, name: '倫理學' }] };
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action === 'exams') return { courseId: input.courseId, revision, exams: [
+      { id: 42, title: '測驗', startsAt: null, endsAt: null },
+    ] };
+    if (input.action === 'exam-score') return new Promise(resolve => { finish = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { courseId: '10', view: 'exams' } }} />);
+  fireEvent.press(await view.findByRole('button', { name: '查看我的成績：測驗' }));
+  await view.findByLabelText('正在讀取我的成績');
+  view.rerender(<TronClassWorkspaceScreen route={{ params: { courseId: '11', view: 'exams' } }} />);
+  expect(await view.findByRole('button', { name: '查看我的成績：測驗' })).toBeEnabled();
+  await act(async () => finish({ courseId: 10, revision, examId: 42, state: 'published', score: 77 }));
+  expect(view.queryByText('我的測驗成績：77')).toBeNull();
+  expect(actions('exam-score')).toHaveLength(1);
+});
+
+it('discards a late exam list after a switch to another course', async () => {
+  let finish: (value: unknown) => void = () => { throw new Error('exam read not started'); };
+  mockSnapshot = { ...snapshot, courses: [...snapshot.courses, { ...snapshot.courses[0]!, name: '倫理學', id: 11 }] };
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action !== 'exams') return defaultRequest(path, context, input);
+    if (input.courseId === 10) return new Promise(resolve => { finish = resolve; });
+    return { courseId: 11, revision, exams: [] };
+  });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { courseId: '10', view: 'exams' } }} />);
+  await waitFor(() => expect(actions('exams')).toHaveLength(1));
+  view.rerender(<TronClassWorkspaceScreen route={{ params: { courseId: '11', view: 'exams' } }} />);
+  expect(await view.findByText('這門課目前沒有可查看的測驗。')).toBeTruthy();
+  await act(async () => finish({ courseId: 10, revision, exams: [
+    { id: 42, title: '舊課程測驗', startsAt: null, endsAt: null },
+  ] }));
+  expect(view.queryByText('舊課程測驗')).toBeNull();
+  expect(mockOpenBrowser).not.toHaveBeenCalled();
 });
 
 it('opens the requested bound homework and never substitutes another visible task', async () => {
@@ -294,6 +411,36 @@ it('opens the requested bound homework and never substitutes another visible tas
   await waitFor(() => expect(actions('prepare')).toEqual([{ action: 'prepare', revision, courseId: 10, homeworkId: 20 }]));
   expect(openURL).not.toHaveBeenCalled();
   expect(actions('submit')).toHaveLength(0);
+});
+
+it('opens a homework deep link after the course directory confirms its string identifiers', async () => {
+  const view = render(<TronClassWorkspaceScreen route={{ params: { campus: 'pu', courseId: '10', homeworkId: '20' } }} />);
+  await view.findByRole('button', { name: '返回作業清單' });
+  expect(actions('courses')).toHaveLength(1);
+  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+  expect(actions('prepare')).toEqual([{ action: 'prepare', revision, courseId: 10, homeworkId: 20 }]);
+});
+
+it.each([['materials', '校方教材'], ['announcements', '校方公告']])(
+  'opens the %s tab from a school course link and defaults to homework on subsequent course selection', async (tab, heading) => {
+    const view = render(<TronClassWorkspaceScreen route={{ params: { schoolId: 'tw-pu', courseId: '10', view: tab } }} />);
+    await view.findByText(heading);
+    expect(actions('prepare')).toHaveLength(0);
+    await chooseCourse(view);
+    expect(await view.findByRole('button', { name: homework.title })).toBeTruthy();
+    expect(view.queryByText(heading)).toBeNull();
+  },
+);
+
+it.each([
+  { campus: 'pu', schoolId: 'nthu', courseId: '10' }, { campus: ['pu', 'nthu'], courseId: '10' },
+  { homeworkId: '20' }, { courseId: '0010' }, { courseId: '1e1' }, { courseId: '9007199254740992' },
+  { courseId: ['10', '11'] }, { courseId: '10', homeworkId: '0' },
+  { courseId: '10', view: 'unknown' }, { courseId: '10', homeworkId: '20', view: 'materials' },
+])('rejects an ambiguous course/workspace deep link before reading a binding (%j)', (params) => {
+  const view = render(<TronClassWorkspaceScreen route={{ params }} />);
+  expect(view.getByRole('alert')).toHaveTextContent('這個連結的校園、課程或作業資料無法辨識。請返回重新選擇。');
+  expect(mockBffRequest).not.toHaveBeenCalled();
 });
 
 it('requires a current school profile for a Firebase-only course handoff and supports an independent platform session', async () => {
@@ -316,7 +463,8 @@ it('offers an independent school login on the unbound screen without establishin
   const independent = await view.findByRole('button', { name: '只登入校方網站' });
   expect(openURL).not.toHaveBeenCalled();
   fireEvent.press(independent);
-  expect(openURL).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/');
+  expect(mockOpenBrowser).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/');
+  expect(openURL).not.toHaveBeenCalled();
   expect(actions('connect')).toHaveLength(0);
   expect(actions('courses')).toHaveLength(0);
   expect(actions('sync')).toHaveLength(0);
@@ -366,11 +514,91 @@ it('shows personal school windows and drafts without enabling the native writer'
   expect(view.getByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeTruthy();
   expect(view.getByRole('button', { name: '在校方網站查看作業' })).toBeTruthy();
   await previewDraft(view);
-  fireEvent(view.getByLabelText('我已確認要把這份作業送至校方'), 'valueChange', true);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByLabelText('我已確認要把這份作業送至校方')).toBeNull();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
 });
+
+it.each(['draft', 'returned'] as const)('continues a complete %s school version in the native editor and retains chosen files', async (state) => {
+  mockPreparation = { ...preparation, history: { ...submissionHistory, entries: [
+    { ...submissionHistory.entries[0], state },
+    { ...submissionHistory.entries[0], state, id: '31', isLatest: false, contentTruncated: true },
+    { ...submissionHistory.entries[0], id: '32', isLatest: false },
+  ] } };
+  mockDocument.mockResolvedValueOnce({ canceled: false, assets: [{ name: '本機附件.pdf',
+    uri: 'file:///cache/picked-answer.pdf', size: 3, mimeType: 'application/pdf' }] });
+  const view = render(<TronClassWorkspaceScreen />);
+  await openAssignment(view);
+  fireEvent.press(view.getByRole('button', { name: '選擇作業附件' }));
+  await view.findByText('本機附件.pdf · 3 B');
+  expect(view.queryByRole('button', { name: '用版本 31 的文字接著寫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '用版本 32 的文字接著寫' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '用版本 30 的文字接著寫' }));
+  expect(view.getByLabelText('作業內容').props.value).toBe('先前版本的答案');
+  expect(view.getByText('本機附件.pdf · 3 B')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '用版本 30 的文字接著寫' })).toBeNull();
+  fireEvent.changeText(view.getByLabelText('作業內容'), '我的修改');
+  fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+  fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
+  await view.findByDisplayValue('我的修改');
+  expect(view.getByText('本機附件.pdf · 3 B')).toBeTruthy();
+  expect(mockUpload).not.toHaveBeenCalled();
+  expect(actions('submit')).toHaveLength(0);
+});
+
+it.each([true, false])('shows the scoped group submission history with records=%s', async (hasRecords) => {
+  mockPreparation = { ...preparation, history: {
+    ...submissionHistory, state: 'group-available', latestId: hasRecords ? '30' : null,
+    entries: hasRecords ? [{ ...submissionHistory.entries[0], state: 'returned', content: '', attachments: [] }] : [],
+  } };
+  const view = render(<TronClassWorkspaceScreen />);
+  await openAssignment(view);
+  expect(view.getByText('小組繳交紀錄')).toBeTruthy();
+  expect(view.getByText(hasRecords ? '版本 30（校方標示最新） · 退回' : '校方目前未提供你的小組繳交紀錄。')).toBeTruthy();
+  expect(view.queryByText('目前無法讀取歷次紀錄。')).toBeNull();
+  expect(view.queryByRole('button', { name: '用版本 30 的文字接著寫' })).toBeNull();
+  expect(mockSubmissionDownload).not.toHaveBeenCalled();
+});
+
+it.each(['accepted', 'format-rejected', 'owner-changed'] as const)(
+  'copies a returned attachment into the current local draft only while permitted (%s)', async (outcome) => {
+    mockPreparation = { ...preparation, allowedContentTypes: ['application/pdf'], history: {
+      ...submissionHistory, entries: [{ ...submissionHistory.entries[0], state: 'returned' }],
+    } };
+    let finish!: (value: unknown) => void;
+    mockSubmissionDownload.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const view = render(<TronClassWorkspaceScreen />);
+    await openAssignment(view);
+    fireEvent.changeText(view.getByLabelText('作業內容'), '本機已寫的文字');
+    fireEvent.press(view.getByRole('button', { name: '將 先前答案.pdf 加入本頁草稿' }));
+    await waitFor(() => expect(mockSubmissionDownload).toHaveBeenCalledTimes(1));
+    if (outcome === 'owner-changed') {
+      mockAuth.session = { platformAccountId: accountB, context: 'context-b' };
+      view.rerender(<TronClassWorkspaceScreen />);
+    }
+    await act(async () => finish({ bytes: new Uint8Array([4, 5, 6]), filename: '先前答案.pdf',
+      contentType: outcome === 'format-rejected' ? 'text/plain' : 'application/pdf' }));
+    if (outcome === 'accepted') {
+      expect(await view.findByText('已將 先前答案.pdf 加入本頁草稿。')).toBeTruthy();
+      expect(view.getByLabelText('作業內容').props.value).toBe('本機已寫的文字');
+      const copy = [...fileBytes.keys()].find((uri) => uri.endsWith('.draft'))!;
+      expect(Array.from(fileBytes.get(copy)!)).toEqual([4, 5, 6]);
+      fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
+      fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
+      await view.findByDisplayValue('本機已寫的文字');
+      fireEvent.press(view.getByRole('button', { name: '移除 先前答案.pdf' }));
+    } else if (outcome === 'format-rejected') {
+      expect(view.getByText(/其中有目前無法在 nuni 繳交的附件格式/)).toBeTruthy();
+      expect(view.getByLabelText('作業內容').props.value).toBe('本機已寫的文字');
+    }
+    expect([...fileBytes.keys()].filter((uri) => uri.endsWith('.draft'))).toHaveLength(0);
+    expect(mockShare).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(actions('submit')).toHaveLength(0);
+  },
+);
 
 it('retries an unavailable personal status without removing the native answer or existing school history', async () => {
   mockPreparation = { ...preparation, history: submissionHistory, availability: { ...availability, state: 'unavailable',
@@ -475,7 +703,7 @@ it.each(['submit', 'reconcile'] as const)(
       await confirmAndSend(view);
     } else await selectAssignment(view);
     await waitFor(() => expect(actions(action)).toHaveLength(1));
-    for (const name of ['返回作業清單', '重新連接或切換校方帳號', '解除 TronClass 連接', '重新整理課程清單']) {
+    for (const name of ['返回作業清單', '管理校方連線']) {
       expect(view.getByRole('button', { name })).toBeDisabled();
       fireEvent.press(view.getByRole('button', { name }));
     }
@@ -505,6 +733,31 @@ it.each(['platform', 'firebase'] as const)('identifies the account that will own
     expect(view.getByText(/這筆連接會儲存在目前登入 App 的帳號/)).toBeTruthy();
     expect(mockBffRequest).not.toHaveBeenCalled();
   }
+});
+
+it('keeps connection management collapsed while reading coursework and clears unlink confirmation on collapse', async () => {
+  const view = render(<TronClassWorkspaceScreen initialCourse={10} />);
+  await view.findByRole('button', { name: homework.title });
+  const manage = () => view.getByRole('button', { name: '管理校方連線' });
+  expect(manage()).toHaveAccessibilityState({ expanded: false });
+  expect(view.queryByRole('button', { name: '解除 TronClass 連接' })).toBeNull();
+  fireEvent.press(manage());
+  fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+  expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+  fireEvent.press(manage());
+  expect(view.queryByText('校方連線設定')).toBeNull();
+  fireEvent.press(manage());
+  expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新連接或切換校方帳號' }));
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'local-test-input');
+  fireEvent.press(view.getByRole('button', { name: '取消切換帳號' }));
+  expect(manage()).toHaveAccessibilityState({ expanded: false });
+  expect(view.queryByDisplayValue('local-test-input')).toBeNull();
+  expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('sync')).toHaveLength(1);
+  expect(actions('disconnect')).toHaveLength(0);
 });
 
 it('opens and refreshes only the course list until the student requests an assignment overview', async () => {
@@ -634,6 +887,7 @@ it.each([401, 403])('lets a late course success recover after directory %s', asy
     status === 401 ? 'FORBIDDEN' : 'TRONCLASS_COURSE_ACCESS_DENIED')));
   await view.findByText('目前無法完成這項操作，請稍後重試。');
   expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
   expect(view.getByRole('button', { name: '解除 TronClass 連接' })).toBeTruthy();
   await act(async () => finishSync(snapshot));
   await view.findByRole('button', { name: homework.title });
@@ -710,7 +964,8 @@ it('loads courses, distinguishes unknown submitted state and permits a read-only
   await openAssignment(view);
   expect(view.getByText('目前清單狀態：尚未確認')).toBeTruthy();
   await previewDraft(view);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
   expect(actions('prepare')).toHaveLength(2);
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
@@ -1194,7 +1449,8 @@ it('requires confirmed rules even if an older prepare response says canSubmit', 
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
   await previewDraft(view);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
 });
 it('uses explicitly empty current assignment content and a removed deadline without reviving stale list text', async () => {
   mockPreparation = { ...preparation, title: '新版題目', description: '', deadline: null };
@@ -1281,6 +1537,7 @@ it('clears local content before an explicit unlink even when the unlink reply is
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
   fireEvent.changeText(view.getByLabelText('作業內容'), '不應保留');
+  fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
   fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
   mockBffRequest.mockImplementationOnce(async () => {
     throw new NuniError(0, 'NETWORK_ERROR');
@@ -1740,7 +1997,7 @@ it('rejects a file selection in a second draft without deleting the first draft 
   fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
   await view.findByText('不能丟失的附件.pdf · 3 B');
   fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
+  await view.findByText('作業草稿預覽');
   expect(mockUpload).not.toHaveBeenCalled();
 });
 

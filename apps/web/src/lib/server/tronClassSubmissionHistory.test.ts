@@ -356,6 +356,72 @@ describe('read-only student submission history', () => {
     });
   });
 
+  describe('group submission version summary', () => {
+    const groupActivity = { ...activity, submit_by_group: true, group_set_id: 701 };
+    const group = { id: 702, course_id: scope.courseId, group_set_id: 701 };
+    const groupVersion = { ...submission, group_id: group.id, created_by: { id: 999 }, comment: '小組內文' };
+    function groupFixture() {
+      const { source, adapter } = fixture();
+      vi.mocked(source.fetchHomeworkActivity!).mockResolvedValue({ ok: true, value: groupActivity });
+      source.fetchMyHomeworkGroup = vi.fn(async () => ({ ok: true as const, value: { group } }));
+      source.fetchGroupSubmissionList = vi.fn(async () => ({ ok: true as const, value: { list: [groupVersion] } }));
+      return { source, adapter };
+    }
+    it('shows a scoped group version from a teammate through preparation without disclosing the work', async () => {
+      const { source, adapter } = groupFixture();
+      const history = await adapter.readSubmissionHistory!(binding, scope);
+      const entry = history.entries[0];
+      expect(history).toMatchObject({ state: 'group-available', latestId: '501' });
+      expect(entry).toEqual({ id: '501', state: 'submitted', isLatest: true, createdAt: '2026-11-15T10:00:00.000Z',
+        content: '', contentTruncated: false, attachments: [], hasOtherResources: false });
+      expect(source.fetchMyHomeworkGroup).toHaveBeenCalledTimes(2);
+      expect(source.fetchMyHomeworkGroup).toHaveBeenCalledWith(binding.cookies, 701, undefined);
+      expect(source.fetchGroupSubmissionList).toHaveBeenCalledExactlyOnceWith(binding.cookies, scope.homeworkId, group.id, undefined);
+      expect(source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+      expect(isTronClassSubmissionHistory(history, scope)).toBe(true);
+      for (const change of [{ content: '小組內文' }, { attachments: [{ name: '作業.pdf', size: 100 }] },
+        { contentTruncated: true }, { hasOtherResources: true }]) {
+        expect(isTronClassSubmissionHistory({ ...history, entries: [{ ...entry, ...change }] }, scope)).toBe(false);
+      }
+    });
+    it('can report a verified empty group list', async () => {
+      const { source } = groupFixture();
+      vi.mocked(source.fetchGroupSubmissionList!).mockResolvedValue({ ok: true, value: { list: [] } });
+      await expect(readTronClassSubmissionHistory(source, binding, scope, now)).resolves.toMatchObject({
+        state: 'group-available', latestId: null, entries: [],
+      });
+    });
+    it.each([{ group: null }, { group: { id: '702' } }, { group: { ...group, course_id: 888 } },
+      { group: { ...group, group_set_id: 999 } }, { group, errors: [] }])(
+      'stops before reading versions when membership is unavailable or contradictory: %j', async (membership) => {
+        const { source } = groupFixture();
+        vi.mocked(source.fetchMyHomeworkGroup!).mockResolvedValue({ ok: true, value: membership });
+        await expect(readTronClassSubmissionHistory(source, binding, scope, now)).rejects.toMatchObject({ code: 'TRONCLASS_HISTORY_UNAVAILABLE' });
+        expect(source.fetchGroupSubmissionList).not.toHaveBeenCalled();
+        expect(source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+      });
+    it.each([{ group_id: 703 }, { group_id: undefined }, { group: { id: 703 } },
+      { course_id: 998 }, { activity_id: 999 }, { hidden: true }])(
+      'rejects a version outside this group or assignment: %j', async change => {
+        const { source } = groupFixture();
+        vi.mocked(source.fetchGroupSubmissionList!).mockResolvedValue({
+          ok: true, value: { list: [{ ...groupVersion, ...change }] },
+        });
+        await expect(readTronClassSubmissionHistory(source, binding, scope, now)).rejects.toMatchObject({ code: 'TRONCLASS_HISTORY_UNAVAILABLE' });
+      });
+    it.each(['group', 'assignment'])('discards the summary if the %s changes during retrieval', async change => {
+      const { source } = groupFixture();
+      if (change === 'group') {
+        vi.mocked(source.fetchMyHomeworkGroup!).mockResolvedValueOnce({ ok: true, value: { group } })
+          .mockResolvedValueOnce({ ok: true, value: { group: { ...group, id: 703 } } });
+      } else {
+        vi.mocked(source.fetchHomeworkActivity!).mockResolvedValueOnce({ ok: true, value: groupActivity })
+          .mockResolvedValueOnce({ ok: true, value: { ...groupActivity, group_set_id: 704 } });
+      }
+      await expect(readTronClassSubmissionHistory(source, binding, scope, now)).rejects.toMatchObject({ code: 'TRONCLASS_HISTORY_UNAVAILABLE' });
+    });
+  });
+
   it('does not substitute a personal history for a group assignment', async () => {
     const { source } = fixture();
     vi.mocked(source.fetchHomeworkActivity!).mockResolvedValueOnce({ ok: true, value: { ...activity, submit_by_group: true } });

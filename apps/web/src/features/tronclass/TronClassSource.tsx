@@ -14,10 +14,10 @@ export function tronClassTime(value: string | null): string {
   }).format(date);
 }
 
-export function SourceLink({ href, children }: { href: string | null; children: React.ReactNode }) {
+export function SourceLink({ href, children, label }: { href: string | null; children: React.ReactNode; label?: string }) {
   const safe = safeTronClassHref(href);
   return safe ? (
-    <a className={styles.sourceLink} href={safe} target="_blank" rel="noopener noreferrer">
+    <a className={styles.sourceLink} href={safe} aria-label={label} target="_blank" rel="noopener noreferrer">
       {children}
       <span aria-hidden="true"> ↗</span>
     </a>

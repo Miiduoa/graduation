@@ -30,6 +30,8 @@ export function TronClassSubmissionHistory({
   history,
   sourceHref,
   onReuseText,
+  onReuseFile,
+  readingFile = false,
   onRetry,
   retryDisabled = false,
   attachmentDownload,
@@ -37,6 +39,8 @@ export function TronClassSubmissionHistory({
   history: History;
   sourceHref: string;
   onReuseText?: (text: string) => void;
+  onReuseFile?: (submissionId: string, uploadId: number) => void;
+  readingFile?: boolean;
   onRetry: () => void;
   retryDisabled?: boolean;
   attachmentDownload?: {
@@ -46,11 +50,12 @@ export function TronClassSubmissionHistory({
   };
 }) {
   const headingId = useId();
+  const group = history.state === 'group-available';
   const latest = history.entries.find((entry) => entry.isLatest && entry.id === history.latestId);
 
   return (
     <section className={styles.assignmentBrief} aria-labelledby={headingId}>
-      <h3 id={headingId}>TronClass 繳交紀錄</h3>
+      <h3 id={headingId}>{group ? '小組繳交紀錄' : 'TronClass 繳交紀錄'}</h3>
       <p className={styles.muted}>查詢時間：{tronClassTime(history.fetchedAt)}</p>
       {history.state === 'unavailable' ? (
         <div className={styles.notice}>
@@ -64,7 +69,7 @@ export function TronClassSubmissionHistory({
           這份作業採小組繳交，請開啟 TronClass 原作業查看小組紀錄。
         </p>
       ) : history.entries.length === 0 ? (
-        <p className={styles.muted}>目前未取得這份作業的繳交紀錄。</p>
+        <p className={styles.muted}>{group ? '校方目前未提供你的小組繳交紀錄。' : '目前未取得這份作業的繳交紀錄。'}</p>
       ) : (
         <>
           {latest ? (
@@ -72,16 +77,15 @@ export function TronClassSubmissionHistory({
           ) : (
             <p className={styles.muted}>校方未標示目前版本，可逐筆查看歷次內容。</p>
           )}
-          <ul className={styles.list} aria-label="歷次繳交內容">
+          <ul className={styles.list} aria-label={group ? '小組歷次繳交狀態' : '歷次繳交內容'}>
             {history.entries.map((entry) => {
               const isCurrent = entry.id === latest?.id;
+              const summary = `${isCurrent ? '目前版本' : '歷次紀錄'} · ${stateLabels[entry.state]} · 紀錄時間：${tronClassTime(entry.createdAt)}`;
+              if (group) return <li key={entry.id}>{summary}</li>;
               return (
                 <li key={entry.id}>
                   <details className={styles.previous} open={isCurrent}>
-                    <summary>
-                      {isCurrent ? '目前版本' : '歷次紀錄'} · {stateLabels[entry.state]}
-                      {' · '}紀錄時間：{tronClassTime(entry.createdAt)}
-                    </summary>
+                    <summary>{summary}</summary>
                     {entry.state === 'draft' && <p className={styles.muted}>這筆內容仍是草稿，尚未正式繳交。</p>}
                     {entry.state === 'returned' && <p className={styles.muted}>這個版本已退回重做，請查看原作業的要求。</p>}
                     {entry.state === 'teacher-marked' && <p className={styles.muted}>教師已標記繳交狀態，此紀錄未提供作業內容。</p>}
@@ -96,16 +100,21 @@ export function TronClassSubmissionHistory({
                     {entry.contentTruncated && <p className={styles.muted}>這裡只顯示部分文字，可到原作業查看完整內容。</p>}
                     {entry.attachments.length > 0 && (
                       <ul className={styles.fileLinks} aria-label="這筆紀錄的附件">
-                        {entry.attachments.map((file, index) => (
-                          <li key={`${index}:${file.name}`}>
-                            {file.name} · {fileSize(file.size)}
-                            {file.download && attachmentDownload && !retryDisabled && (
+                        {entry.attachments.map(({ name, size, download }, index) => (
+                          <li key={`${index}:${name}`}>
+                            {name} · {fileSize(size)}
+                            {download && onReuseFile && (entry.state === 'draft' || entry.state === 'returned') && (
+                              <button type="button" className={styles.textButton} disabled={readingFile}
+                                onClick={() => onReuseFile(entry.id, download.uploadId)}
+                                aria-label={`將 ${name} 加入本頁草稿`}>加入本頁草稿</button>
+                            )}
+                            {download && attachmentDownload && !retryDisabled && (
                               <TronClassSubmissionAttachmentDownload
-                                key={`${attachmentDownload.revision}:${history.courseId}:${history.homeworkId}:${entry.id}:${file.download.uploadId}`}
+                                key={`${attachmentDownload.revision}:${history.courseId}:${history.homeworkId}:${entry.id}:${download.uploadId}`}
                                 download={attachmentDownload.download}
                                 revision={attachmentDownload.revision}
                                 courseId={history.courseId} homeworkId={history.homeworkId}
-                                submissionId={entry.id} uploadId={file.download.uploadId} name={file.name}
+                                submissionId={entry.id} uploadId={download.uploadId} name={name}
                                 onConnectionChanged={attachmentDownload.onConnectionChanged}
                               />
                             )}
@@ -121,6 +130,7 @@ export function TronClassSubmissionHistory({
           </ul>
         </>
       )}
+      {readingFile && <p className={styles.muted} role="status">正在讀取校方附件…</p>}
       <SourceLink href={sourceHref}>查看 TronClass 原作業</SourceLink>
     </section>
   );

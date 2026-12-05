@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import { decodeTronClassPreparationCancellation } from '@campus/shared/src/tronClassSubmissionCancellation';
 import {
@@ -144,6 +144,9 @@ export function TronClassAssignment({
   const [cancelling, setCancelling] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
   const [draftRecovered, setDraftRecovered] = useState(false);
+  const [readingHistoryFile, setReadingHistoryFile] = useState(false);
+  const historyFileRead = useRef<AbortController | null>(null);
+  const appendHistoryFile = useRef<(file: File) => void>(() => {});
   const draftToRestore = useRef(!prepareOnly && initialDraft &&
     sameTronClassDraftScope(initialDraft, homework.courseId, homework.id) ? initialDraft : null);
   const [awaitingDraftRecovery, setAwaitingDraftRecovery] = useState(!prepareOnly && !!initialDraft &&
@@ -301,7 +304,51 @@ export function TronClassAssignment({
     });
   }
 
-  function addFiles(list: FileList | null) {
+  // The student can keep typing or changing local files while the school's file downloads.
+  useLayoutEffect(() => {
+    appendHistoryFile.current = (file) => {
+      if (addFiles([file])) setCopyMessage(`已將 ${file.name} 加入本頁草稿。`);
+    };
+  });
+
+  useLayoutEffect(() => () => {
+    historyFileRead.current?.abort();
+  }, [client, owner, revision, homework.courseId, homework.id]);
+
+  function cancelHistoryFileRead() {
+    historyFileRead.current?.abort();
+    historyFileRead.current = null;
+    setReadingHistoryFile(false);
+  }
+
+  async function reuseHistoryFile(submissionId: string, uploadId: number) {
+    if (!client.downloadSubmissionAttachment || historyFileRead.current || phase !== 'editing' ||
+      prepareOnly || !canAddAttachments || awaitingDraftRecovery) return;
+    const controller = new AbortController();
+    historyFileRead.current = controller;
+    setReadingHistoryFile(true);
+    setCopyMessage('');
+    setError('');
+    try {
+      const { blob, filename } = await client.downloadSubmissionAttachment({
+        courseId: homework.courseId, homeworkId: homework.id, submissionId, uploadId, revision,
+      }, controller.signal);
+      if (!controller.signal.aborted) appendHistoryFile.current(new File([blob], filename, { type: blob.type }));
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        if (connectionChanged(reason) || (reason instanceof TronClassRequestError &&
+          ['SESSION_CHANGED', 'SIGN_IN_REQUIRED'].includes(reason.code))) callbacks.current.onConnectionChanged(reason);
+        else setError(tronClassErrorMessage(reason));
+      }
+    } finally {
+      if (historyFileRead.current === controller) {
+        historyFileRead.current = null;
+        if (alive.current) setReadingHistoryFile(false);
+      }
+    }
+  }
+
+  function addFiles(list: FileList | File[] | null) {
     if (!list || working || phase !== 'editing') return;
     const next = [
       ...files,
@@ -321,6 +368,7 @@ export function TronClassAssignment({
     rememberLocalDraft(content, ready);
     setFiles(ready);
     setError('');
+    return true;
   }
 
   function validateFiles(values: Attachment[], preparationValue = editorPreparation): string | null {
@@ -366,6 +414,7 @@ export function TronClassAssignment({
       setError(issue);
       return;
     }
+    cancelHistoryFileRead();
     setError('');
     setConfirmed(false);
     setPhase('preview');
@@ -660,6 +709,7 @@ export function TronClassAssignment({
 
   function retryPreparation() {
     if (preparing || working) return;
+    cancelHistoryFileRead();
     setPreparing(true);
     setPrepareError('');
     setConfirmed(false);
@@ -902,8 +952,9 @@ export function TronClassAssignment({
           </p>}
           <div className={styles.actions}>
             {phase === 'editing' && !prepareOnly && <button className="btn"
-              disabled={working || awaitingDraftRecovery || (!content && !files.length)}
+              disabled={working || awaitingDraftRecovery || (!content && !files.length && !readingHistoryFile)}
               onClick={() => {
+                cancelHistoryFileRead();
                 setContent('');
                 setFiles([]);
                 setConfirmed(false);
@@ -980,6 +1031,9 @@ export function TronClassAssignment({
       {!preparing && !working && !prepareError && preparation?.history && !completed && phase !== 'unknown' && (
         <TronClassSubmissionHistory
           history={preparation.history}
+          onReuseFile={phase === 'editing' && !prepareOnly && restored && !awaitingDraftRecovery &&
+            canAddAttachments && client.downloadSubmissionAttachment ? reuseHistoryFile : undefined}
+          readingFile={readingHistoryFile}
           onReuseText={phase === 'editing' && restored && !awaitingDraftRecovery && !content ? (text) => {
             rememberLocalDraft(text, files);
             setContent(text);

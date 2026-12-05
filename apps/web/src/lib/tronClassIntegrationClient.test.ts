@@ -40,6 +40,22 @@ describe('TronClass client response boundary', () => {
     courses: [{ id: 101, name: '程式設計', code: 'CS01', teachers: ['王老師'], semester: '115-1',
       status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content' }], errors: [], partial: false };
 
+  it('accepts only the requested course and binding for the exam schedule', async () => {
+    const scope = { courseId: 101, revision: courseIndex.revision };
+    const exam = { id: 41, title: '課堂測驗', startsAt: null, endsAt: null };
+    for (const changed of [
+      { courseId: 102 }, { revision: 'c'.repeat(32) }, { exams: [exam, exam] },
+      { exams: [{ ...exam, endsAt: 'invalid' }] },
+    ]) {
+      expect(() => parseTronClassResult('exams', { ...scope, exams: [exam], ...changed }, scope)).toThrow();
+    }
+    const fetch = vi.fn().mockResolvedValue(Response.json({ ...scope, exams: [exam] }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(createTronClassClient({ kind: 'platform', context: 'context-a' }).exams(scope))
+      .resolves.toEqual({ ...scope, exams: [exam] });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'exams', ...scope });
+  });
+
   it('requests only the course picker and does not invent empty homework results', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(courseIndex), { headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetch);

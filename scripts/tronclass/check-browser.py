@@ -23,6 +23,10 @@ RUNTIME = ROOT / 'apps/web/.next/standalone/apps/web'
 OUT = Path(os.environ.get('TRONCLASS_BROWSER_OUTPUT', ROOT / 'artifacts/tronclass-browser')).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 NODE = os.environ.get('TRONCLASS_BROWSER_NODE') or shutil.which('node')
+MATERIAL_FILES = {
+    '301': ('synthetic-material.pdf', 'application/pdf', ROOT/'scripts/document-import/fixtures/text-two-pages.pdf'),
+    '302': ('synthetic-course-list.png', 'image/png', ROOT/'scripts/import-ai/fixtures/course-list.png'),
+}
 REVISION = 'a' * 32
 STAMP = '2026-11-18T06:30:00.000Z'
 CONNECTION = dict(schoolId='pu', connected=True, revision=REVISION, account='visual-only',
@@ -111,10 +115,13 @@ class Fixture:
             await route.fulfill(json=dict(revision=self.connection['revision'], version=None, updatedAt=None,
                 permissions=dict(readCourseData=False, downloadMaterials=False, prepareHomework=False)))
         elif url.path == '/api/tronclass/material-download':
-            self.actions.append({'action': 'downloadMaterial'})
-            data = b'%PDF-1.4\nsynthetic visual material\n%%EOF\n'
-            await route.fulfill(body=data, headers={'Content-Type': 'application/pdf', 'Content-Length': str(len(data)),
-                'Content-Disposition': "attachment; filename*=UTF-8''synthetic-material.pdf"})
+            body = req.post_data_json
+            assert body['courseId'] == 12 and body['activityId'] == 71 and body['revision'] == self.connection['revision']
+            name, mime, path = MATERIAL_FILES[body['uploadKey']]
+            self.actions.append(dict(action='downloadMaterial', uploadKey=body['uploadKey']))
+            data = path.read_bytes()
+            await route.fulfill(body=data, headers={'Content-Type': mime, 'Content-Length': str(len(data)),
+                'Content-Disposition': f"attachment; filename*=UTF-8''{name}"})
         elif url.path == '/api/tronclass':
             if req.method == 'PUT':
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -146,6 +153,15 @@ class Fixture:
             elif action == 'courses':
                 result = dict(kind='course-index', revision=self.connection['revision'], fetchedAt=STAMP,
                     courses=self.courses, errors=[], partial=False)
+            elif action == 'exam-score':
+                assert (body['courseId'], body['examId'], body['revision']) == (12, 81, self.connection['revision'])
+                result = dict(revision=self.connection['revision'], courseId=12, examId=81, state='published', score=0)
+            elif action == 'exams':
+                course = body['courseId']
+                assert body['revision'] == self.connection['revision'] and course in [row['id'] for row in self.courses]
+                result = dict(revision=self.connection['revision'], courseId=course,
+                    exams=[dict(id=81, title='資料庫期末測驗', startsAt='2026-12-10T01:00:00.000Z',
+                        endsAt='2026-12-10T03:00:00.000Z')] if course == 12 else [])
             elif action == 'sync':
                 course = body.get('courseId')
                 if self.mode == 'blocked' and course is None and self.first_overview:
@@ -160,8 +176,8 @@ class Fixture:
                         source='tronclass', href='https://tronclass.pu.edu.tw/course/12')],
                     materials=[] if course != 12 else [dict(id=71, courseId=12, courseName=self.courses[0]['name'],
                         title='專題報告範本', type='material', href='https://tronclass.pu.edu.tw/course/12/learning-activity#/71',
-                        files=[dict(name='synthetic-material.pdf', allowDownload=True,
-                            downloadHref='https://tronclass.pu.edu.tw/api/uploads/301/blob')])],
+                        files=[dict(name=file[0], allowDownload=True,
+                            downloadHref=f'https://tronclass.pu.edu.tw/api/uploads/{key}/blob') for key, file in MATERIAL_FILES.items()])],
                     errors=[], partial=False)
             elif action == 'prepare':
                 row = next(item for item in self.homework if item['id'] == body['homeworkId'])
@@ -217,6 +233,26 @@ async def capture(page, name, report, theme):
     assert metrics['theme'] == theme, f'{name}: theme was not applied'
     assert not metrics['horizontalOverflow'], f'{name}: horizontal overflow {metrics}'
     assert not metrics['overflowingElements'], f'{name}: clipped controls {metrics}'
+
+
+async def read_material_previews(page):
+    await page.get_by_role('button', name='閱讀 PDF 文字 synthetic-material.pdf', exact=True).click()
+    preview = page.get_by_role('region', name='synthetic-material.pdf 文字預覽')
+    await expect(preview).to_contain_text('English 3 A', timeout=30000)
+    await preview.get_by_role('button', name='下一頁', exact=True).click()
+    await expect(preview).to_contain_text('History')
+    await expect(preview.get_by_role('button', name='下一頁', exact=True)).to_be_disabled()
+    await preview.get_by_role('button', name='上一頁', exact=True).click()
+    await expect(preview).to_contain_text('English 3 A')
+    await page.get_by_role('button', name='關閉預覽 synthetic-material.pdf', exact=True).click()
+    await expect(preview).to_have_count(0)
+    await page.get_by_role('button', name='預覽圖片 synthetic-course-list.png', exact=True).click()
+    image = page.get_by_role('img', name='synthetic-course-list.png', exact=True)
+    await expect(image).to_be_visible()
+    assert await image.evaluate('async node => { await node.decode(); return node.naturalWidth > 0; }')
+    assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    await page.get_by_role('button', name='關閉預覽 synthetic-course-list.png', exact=True).click()
+    await expect(image).to_have_count(0)
 
 
 async def expect_recovered_draft(page, prefix, report):
@@ -323,6 +359,22 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page.get_by_role('button', name='狀態待確認，1 份', exact=True)).to_be_visible()
     await expect(page.get_by_role('button', name='已繳交，1 份', exact=True)).to_be_visible()
     await capture(page, prefix+'-course', report, theme)
+
+    await page.get_by_role('button', name='測驗', exact=True).click()
+    exam = page.get_by_role('list', name='測驗清單').get_by_role('listitem')
+    await expect(exam.get_by_role('heading', name='資料庫期末測驗', exact=True)).to_be_visible()
+    await expect(exam).to_contain_text('09:00')
+    await expect(exam).to_contain_text('11:00')
+    await expect(exam.get_by_role('link', name='到玩課雲開啟測驗')).to_have_attribute(
+        'href', 'https://tronclass.pu.edu.tw/course/12/content#/exam/81')
+    assert parse_qs(urlparse(page.url).query).get('view') == ['exams']
+    assert not any(row['action'] == 'exam-score' for row in fixture.actions)
+    await exam.get_by_role('button', name='查看成績：資料庫期末測驗').click()
+    await expect(exam.get_by_role('status')).to_have_text('成績 0 分')
+    await capture(page, prefix+'-course-exams', report, theme)
+    await exam.get_by_role('button', name='收起成績：資料庫期末測驗').click()
+    await expect(exam.get_by_text('成績 0 分')).to_have_count(0)
+    await page.get_by_role('button', name='作業', exact=True).click()
 
     await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
     await expect(work.get_by_role('listitem')).to_have_count(1)
@@ -521,6 +573,8 @@ async def run_today_homework_scenario(browser, origin, report):
         await link.focus()
         await link.press('Enter')
         await expect(page).to_have_url(origin + target)
+        workspace_link = page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='玩課雲課務', exact=True)
+        await expect(workspace_link).to_have_attribute('aria-current', 'page')
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
         prepared = {(row.get('courseId'), row.get('homeworkId')) for row in fixture.actions if row['action'] == 'prepare'}
@@ -623,11 +677,13 @@ async def run_browser(origin):
                         await page.get_by_role('button', name='教材', exact=True).click()
                         await expect(page.get_by_role('heading', name='專題報告範本')).to_be_visible()
                         await capture(page, prefix+'-materials', report, theme)
+                        await read_material_previews(page)
                         async with page.expect_download() as pending_download:
                             await page.get_by_role('button', name='下載 synthetic-material.pdf', exact=True).click()
                         download = await pending_download.value
                         assert download.suggested_filename == 'synthetic-material.pdf'
                         assert await download.failure() is None
+                        assert (await download.path()).read_bytes() == MATERIAL_FILES['301'][2].read_bytes()
                         await page.get_by_role('button', name='作業', exact=True).click()
                         await page.locator('#tronclass-homework-12-51').click()
                         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
@@ -695,7 +751,7 @@ def main():
         port = sock.getsockname()[1]
     origin = f'http://127.0.0.1:{port}'
     env = {'PATH':os.environ['PATH'], 'NODE_ENV':'production', 'PORT':str(port), 'HOSTNAME':'127.0.0.1',
-           'NEXT_TELEMETRY_DISABLED':'1'}
+           'NEXT_TELEMETRY_DISABLED':'1', 'TRONCLASS_INTEGRATION_ENABLED':'true'}
     with (OUT/'runtime.log').open('w') as log:
         server = subprocess.Popen([NODE,'server.js'],cwd=RUNTIME,env=env,stdout=log,stderr=subprocess.STDOUT)
         try:

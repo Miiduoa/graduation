@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
-import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import { createTronClassCourseExamsReader, createTronClassExamScoreReader, createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
@@ -28,6 +28,106 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  describe('the bound student’s published exam result', () => {
+    const exam = { id: 202, course_id: course.id, type: 'exam', published: true, title: '期中考', is_announce_score_time_passed: true };
+    const attempt = { id: 701, exam_id: exam.id, score: '0.0', submitted_at: '2026-04-17T02:00:00Z' };
+    const personal = { exam_final_score: null, exam_score: 0, submissions: [attempt] };
+    const student = '<input type="hidden" id="courseId" value="101"><input type="hidden" id="enrollment-is-student" value="True">';
+    function fixture() {
+      const { source, bindings } = setup();
+      const list = vi.fn<NonNullable<LmsReadonlySource['fetchCourseExams']>>().mockResolvedValue({ ok: true, value: [exam] });
+      const page = vi.fn<NonNullable<LmsReadonlySource['fetchCoursePage']>>().mockResolvedValue({ ok: true, value: student });
+      const attempts = vi.fn<NonNullable<LmsReadonlySource['fetchMyExamSubmissions']>>().mockResolvedValue({ ok: true, value: personal });
+      const read = createTronClassExamScoreReader({ bindings, source: { ...source,
+        fetchCourseExams: list, fetchCoursePage: page, fetchMyExamSubmissions: attempts } });
+      return { list, page, attempts, bindings, read: () => read('fixture:student', course.id, exam.id, binding.revision) };
+    }
+    it.each([[null, 0], [84, 84]])('returns a verified result with a final override of %s', async (finalScore, expected) => {
+      const f = fixture();
+      f.attempts.mockResolvedValue({ ok: true, value: { ...personal, exam_final_score: finalScore } });
+      expect(await f.read()).toEqual({ courseId: course.id, examId: exam.id, revision: binding.revision, state: 'published', score: expected });
+      expect(f.page).toHaveBeenCalledTimes(2);
+      expect(f.list).toHaveBeenCalledTimes(2);
+      expect(f.attempts).toHaveBeenCalledExactlyOnceWith(binding.cookies, exam.id, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+    it.each([
+      [{ is_announce_score_time_passed: false }, 'unpublished'], [{ is_announce_score_time_passed: undefined }, 'unavailable'],
+      [{ is_announce_score_time_passed: 1 }, 'unavailable'], [{ hidden: true }, 'unavailable'], [{ type: 'homework' }, 'unavailable'],
+      [{ publish_time: '2099-01-01T00:00:00Z' }, 'unavailable'], [{ id: 999 }, 'unavailable'],
+    ])('avoids fetching attempts without a visible, released exam %j', async (change, state) => {
+      const f = fixture();
+      f.list.mockResolvedValue({ ok: true, value: [{ ...exam, ...change as object }] });
+      await expect(f.read()).resolves.toMatchObject({ state, score: null });
+      expect(f.attempts).not.toHaveBeenCalled();
+    });
+    it.each([student.replace('True', 'False'), student.replace('101', '102'), ''])(
+      'requires positive server-rendered student enrollment before fetching attempts', async html => {
+        const f = fixture();
+        f.page.mockResolvedValue({ ok: true, value: html });
+        await expect(f.read()).resolves.toMatchObject({ state: 'unavailable', score: null });
+        expect(f.attempts).not.toHaveBeenCalled();
+      });
+    it.each([
+      { submissions: [] }, { student_id: 999 }, { exam_score: null }, { exam_final_score: 'bad' }, { error: 'partial' },
+      { submissions: [{ ...attempt, user_id: 999 }] }, { submissions: [{ ...attempt, exam_id: 998 }] },
+      { submissions: [{ ...attempt, submitted_at: null }] }, { submissions: [{ ...attempt, score: null }] },
+      { submissions: [attempt, attempt] },
+    ])('keeps an unconfirmed or ungraded result out of the response %j', async change => {
+      const f = fixture();
+      f.attempts.mockResolvedValue({ ok: true, value: { ...personal, ...change } });
+      await expect(f.read()).resolves.toMatchObject({ state: 'unavailable', score: null });
+    });
+    it('rechecks release and enrollment after a score was read', async () => {
+      const unpublished = fixture();
+      unpublished.list.mockResolvedValueOnce({ ok: true, value: [exam] })
+        .mockResolvedValueOnce({ ok: true, value: [{ ...exam, is_announce_score_time_passed: false }] });
+      await expect(unpublished.read()).resolves.toMatchObject({ state: 'unpublished', score: null });
+      const reassigned = fixture();
+      reassigned.page.mockResolvedValueOnce({ ok: true, value: student }).mockResolvedValueOnce({ ok: true, value: student.replace('True', 'False') });
+      await expect(reassigned.read()).resolves.toMatchObject({ state: 'unavailable', score: null });
+    });
+  });
+
+  describe('course exam schedule', () => {
+    const owner = 'platform:test';
+    it('reads one enrolled course and returns only visible schedule fields', async () => {
+      const { source, bindings } = setup();
+      source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: true, value: [
+        { id: 11, course_id: 101, title: '期中考', start_time: '2026-05-12 09:00:00',
+          correct_answers: ['private'], submission: { score: 82 } },
+        { id: 12, title: '未發布', published: false },
+        { id: 13, title: '預約發布', publish_time: '2100-01-01T00:00:00Z' },
+      ] });
+      const value = await createTronClassCourseExamsReader({ source, bindings })(owner, 101, binding.revision);
+      expect(value).toEqual({ courseId: 101, revision: binding.revision,
+        exams: [{ id: 11, title: '期中考', startsAt: '2026-05-12T01:00:00.000Z', endsAt: null }] });
+      expect(source.fetchCourseExams).toHaveBeenCalledExactlyOnceWith(binding.cookies, 101,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    });
+
+    it('rejects missing enrollment, mixed course data and revoked binding', async () => {
+      const { source, bindings } = setup();
+      source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: true, value: [{ id: 4, course_id: 7, title: '跨課' }] });
+      const read = createTronClassCourseExamsReader({ source, bindings });
+      await expect(read(owner, 7, binding.revision)).rejects.toMatchObject({ status: 403 });
+      expect(source.fetchCourseExams).not.toHaveBeenCalled();
+      await expect(read(owner, 101, binding.revision)).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_SOURCE' });
+      vi.mocked(source.fetchCourseExams).mockImplementationOnce(async () => {
+        bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+        return { ok: true, value: [] };
+      });
+      await expect(read(owner, 101, binding.revision)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    });
+
+    it('keeps a failed exam request distinguishable from an empty schedule', async () => {
+      const { source, bindings } = setup();
+      source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+      await expect(createTronClassCourseExamsReader({ source, bindings })(owner, 101, binding.revision))
+        .rejects.toMatchObject({ status: 503 });
+    });
+  });
+
   describe('reads with an authorized Agent binding snapshot', () => {
     const owner = 'platform:pa_fixture';
     const replacement = { ...binding, revision: 'revision_9876543210', cookies: { session: 'replacement-fixture' } };
@@ -124,6 +224,21 @@ describe('independent TronClass source', () => {
     expect(index).toMatchObject({ kind: 'course-index', partial: true, courses: [{ id: 101 }],
       errors: [{ courseId: null, area: 'courses' }] });
     expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it('can retry the same course link after a temporary failure to list upcoming courses', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses)
+      .mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('temporary school failure'))
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([course])
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const openCourse = () => reader('platform:pa_fixture', { courseId: course.id });
+    await expect(openCourse()).rejects.toMatchObject({ status: 503, code: 'TRONCLASS_SOURCE_UNAVAILABLE' });
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    await expect(openCourse()).resolves.toMatchObject({ homework: [{ id: assignment.id }] });
+    await expect(openCourse()).rejects.toMatchObject({ status: 403, code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
   });
 
   it('stops a guarded scoped read before contacting any private data feeds when the index becomes partial', async () => {

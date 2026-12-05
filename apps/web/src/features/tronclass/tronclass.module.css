@@ -326,6 +326,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
+.filters > button {
+  align-self: end;
+  justify-self: start;
+}
 .form .textField,
 .form label,
 .filters label {
@@ -445,7 +449,9 @@
 .itemContent {
   min-width: 0;
 }
-.itemContent h3 {
+.itemContent h3,
+.itemContent h4 {
+  overflow-wrap: anywhere;
   margin: 0;
 }
 .rowActions {
@@ -454,6 +460,12 @@
   flex-shrink: 0;
   align-items: flex-end;
   gap: 12px;
+}
+.examActions {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 .contentRow {
   padding: 24px 0;

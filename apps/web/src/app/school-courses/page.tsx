@@ -247,7 +247,12 @@ export default function SchoolCoursesPage() {
       ) : !user ? (
         <>
           <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} courseSearch={browse.schoolSearch} integrated={integrated} />
-          <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />
+          {integrated ? (
+            <details className={styles.status}>
+              <summary>查看校方課表對照與歷年課程</summary>
+              <SchoolAccountRequired returnUrl={returnUrl} alternative="連線後可查詢校方課表對照與歷年課程。" />
+            </details>
+          ) : <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />}
         </>
       ) : <Courses key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} returnUrl={returnUrl} />}
     </SiteShell>

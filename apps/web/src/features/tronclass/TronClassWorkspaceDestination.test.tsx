@@ -32,6 +32,9 @@ function school() {
   const index = { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [course], errors: [], partial: false };
   const directory = vi.fn(async () => index);
   const read = vi.fn(async () => snapshot);
+  const exam = { id: 71, title: '期末測驗', startsAt: '2026-12-10T01:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z' };
+  const exams = vi.fn(async () => Response.json({ courseId: course.id, revision, exams: [exam] }));
+  const score = vi.fn(async () => Response.json({ courseId: course.id, examId: exam.id, revision, state: 'published', score: 0 }));
   const calls: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/agent-permissions')) return Response.json({ revision, version: null, updatedAt: null,
@@ -42,12 +45,14 @@ function school() {
       case 'status': return Response.json({ schoolId: 'pu', connected: true, revision, account: 'fixture',
         userName: '測試學生', studentKey: 'c'.repeat(64), expiresAt: '2099-12-05T02:00:00.000Z' });
       case 'courses': return Response.json(await directory());
+      case 'exams': return exams();
+      case 'exam-score': return score();
       case 'sync': return Response.json(await read());
       case 'prepare': return Response.json(preparation);
       default: throw Error('Unexpected action ' + input.action);
     }
   }));
-  return { calls, read, directory, index };
+  return { calls, read, directory, index, exams, score };
 }
 
 beforeEach(() => { account.signedIn = true; account.owner = 'synthetic'; clearTronClassSnapshotContinuity(); });
@@ -62,7 +67,86 @@ it('opens only the requested assignment using current school membership and scop
   await screen.findByLabelText('作業內容');
   await waitFor(() => expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare']));
   expect(calls[2]).toMatchObject({ courseId: 12, revision });
-  expect(calls[3]).toMatchObject({ courseId: 12, homeworkId: 51, revision });
+  expect(calls[3]).toEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });
+  const prepare = vi.mocked(fetch).mock.calls.find(([, init]) => init?.body && JSON.parse(String(init.body)).action === 'prepare');
+  expect(new Headers(prepare?.[1]?.headers).get('X-TronClass-Group-History')).toBe('1');
+});
+
+it('opens a linked exam list with one scoped read, then fetches the other course contents on demand', async () => {
+  const { calls } = school();
+  render(await page({ courseId: '12', view: 'exams' }));
+  await screen.findByRole('heading', { name: '期末測驗' });
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'exams']);
+  expect(calls[2]).toEqual({ courseId: 12, revision, action: 'exams' });
+  expect(screen.getByText(/開始 12\/10.*09:00 · 截止 12\/10.*11:00/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /到玩課雲開啟測驗/ }).getAttribute('href'))
+    .toBe('https://tronclass.pu.edu.tw/course/12/content#/exam/71');
+  expect(screen.queryByText('目前沒有符合條件的資料。')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '作業' }));
+  await screen.findByRole('heading', { name: homework.title });
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'exams', 'sync']);
+});
+
+it.each([
+  ['published', 0, '成績 0 分'], ['unpublished', null, '校方尚未公布成績。'],
+  ['unavailable', null, '目前無法確認這份測驗的成績。'],
+])('reveals only the requested exam score and preserves school state %s', async (state, points, label) => {
+  const { calls, score } = school();
+  score.mockResolvedValueOnce(Response.json({ courseId: 12, examId: 71, revision, state, score: points }));
+  render(await page({ courseId: '12', view: 'exams' }));
+  const show = await screen.findByRole('button', { name: '查看成績：期末測驗' });
+  expect(score).not.toHaveBeenCalled();
+  fireEvent.click(show);
+  await screen.findByText(String(label));
+  expect(calls.at(-1)).toEqual({ action: 'exam-score', courseId: 12, examId: 71, revision });
+  fireEvent.click(screen.getByRole('button', { name: '收起成績：期末測驗' }));
+  expect(screen.queryByText(String(label))).toBeNull();
+});
+
+it('retries an incorrect exam scope and drops a result that arrives after the student hides it', async () => {
+  const { score } = school();
+  score.mockResolvedValueOnce(Response.json({ courseId: 12, examId: 72, revision, state: 'published', score: 95 }));
+  let finish!: (value: Response) => void;
+  score.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(await page({ courseId: '12', view: 'exams' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看成績：期末測驗' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('成績 95 分')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取成績' }));
+  fireEvent.click(screen.getByRole('button', { name: '收起成績：期末測驗' }));
+  await act(async () => finish(Response.json({ courseId: 12, examId: 71, revision, state: 'published', score: 84 })));
+  expect(screen.queryByText('成績 84 分')).toBeNull();
+});
+
+it('retries an unavailable exam list in place and hides its contents when access to the course is removed', async () => {
+  const { exams, directory, index } = school();
+  exams.mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_SOURCE_UNAVAILABLE' }, { status: 503 }));
+  render(await page({ courseId: '12', view: 'exams' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('目前沒有可查看的測驗。')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+  await screen.findByRole('heading', { name: '期末測驗' });
+  directory.mockResolvedValueOnce({ ...index, courses: [] });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取課程清單' }));
+  await screen.findByText('玩課雲目前沒有提供課程。');
+  expect(screen.queryByRole('link', { name: /到玩課雲開啟測驗/ })).toBeNull();
+});
+
+it('retires a delayed exam list on a different tab and lets the student request a fresh one', async () => {
+  const { exams } = school();
+  let finish!: (value: Response) => void;
+  exams.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(await page({ courseId: '12', view: 'exams' }));
+  await screen.findByText('正在讀取測驗…');
+  fireEvent.click(screen.getByRole('button', { name: '作業' }));
+  await screen.findByRole('heading', { name: homework.title });
+  await act(async () => finish(Response.json({ revision, courseId: 12,
+    exams: [{ id: 1, title: '較早讀取的測驗', startsAt: null, endsAt: null }] })));
+  expect(screen.queryByText('較早讀取的測驗')).toBeNull();
+  exams.mockResolvedValueOnce(Response.json({ courseId: 12, revision, exams: [] }));
+  fireEvent.click(screen.getByRole('button', { name: '測驗' }));
+  await screen.findByText('目前沒有可查看的測驗。');
+  expect(exams).toHaveBeenCalledTimes(2);
 });
 
 it('keeps the exact destination through the existing sign-in return validator', async () => {
@@ -109,6 +193,16 @@ it('ignores an older scoped response after a newer directory drops the target co
   await act(async () => finish(snapshot));
   expect(calls.map(row => row.action)).not.toContain('prepare');
   expect(screen.queryByText(homework.title)).toBeNull();
+});
+
+it.each([
+  { campus: 'nthu' }, { ...path, schoolId: 'nthu' }, { campus: ['pu', 'nthu'] },
+])('keeps the PU binding and its private course directory closed for another campus %o', async scope => {
+  const { calls } = school();
+  render(await page(scope));
+  expect(screen.getByRole('link', { name: '查看校方課程' }).getAttribute('href')).toBe('/school-courses');
+  expect(screen.queryByRole('heading', { name: '我的課程' })).toBeNull();
+  expect(calls).toHaveLength(0);
 });
 
 it('does not read a course or prepare an assignment when the link is malformed', async () => {
@@ -168,6 +262,19 @@ it('clears the consumed target after switching accounts even when course and hom
   expect(calls.map(row => row.action)).not.toContain('prepare');
 });
 
+it('returns focus to the course heading when the assignment row is disabled during a refresh', async () => {
+  const { read } = school();
+  render(await page());
+  const close = await screen.findByRole('button', { name: '返回作業清單' });
+  let finish!: (value: typeof snapshot) => void;
+  read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取這門課' }));
+  close.focus();
+  fireEvent.click(close);
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: course.name }));
+  await act(async () => finish(snapshot));
+});
+
 it('replaces the address as the student closes, reopens a draft, changes tabs and returns to the directory', async () => {
   const { calls } = school();
   window.history.replaceState(null, '', tronClassWorkspaceHref(12, 51));
@@ -194,7 +301,7 @@ it('replaces the address as the student closes, reopens a draft, changes tabs an
 it.each([
   { courseId: ['12', '13'] }, { courseId: '12', homeworkId: ['51', '52'] }, { courseId: '1.2' },
   { courseId: '0' }, { courseId: '9007199254740992' }, { homeworkId: '51' }, { view: 'materials' },
-  { courseId: '12', view: 'other' }, { ...path, view: 'materials' }, { ...path, schoolId: 'nthu' },
+  { courseId: '12', view: 'other' }, { ...path, view: 'materials' },
 ])('rejects ambiguous or malformed targets %o', input => {
   expect(parseTronClassWorkspaceDestination(input)).toBe('invalid');
 });
@@ -202,7 +309,7 @@ it.each([
 it('uses the directory for an unscoped link and round-trips the supported course views', () => {
   expect(parseTronClassWorkspaceDestination({ campus: 'pu' })).toBeNull();
   expect(tronClassWorkspaceHref(-1, 51)).toBe('/tronclass?campus=pu');
-  for (const view of ['materials', 'announcements'] as const) {
+  for (const view of ['materials', 'announcements', 'exams'] as const) {
     const url = new URL(tronClassWorkspaceHref(12, undefined, view), 'https://nuni.tw');
     expect(parseTronClassWorkspaceDestination(Object.fromEntries(url.searchParams))).toEqual({ courseId: 12, view });
   }

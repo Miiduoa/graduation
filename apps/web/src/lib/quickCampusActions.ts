@@ -1,6 +1,6 @@
 import { suggestCampusDestinations, type CampusQuickDestination } from '@campus/shared/src/campusIntent';
 import { assistantServiceHref, resolveAssistantServiceIntent, type AssistantServiceAudience, type AssistantServiceId } from '@campus/shared/src/assistantServices';
-import { CAMPUS_SERVICES, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
+import { CAMPUS_SERVICES, campusLmsServicePath, type CampusLmsMode, type CampusService, presentCampusService, visibleCampusServices } from './campusServices';
 
 type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'> & {
   destination: string;
@@ -10,28 +10,33 @@ type QuickCampusAction = Pick<CampusService, 'name' | 'text' | 'href' | 'access'
 
 export function resolveCampusActions(
   destinations: readonly CampusQuickDestination[],
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
 ): QuickCampusAction[] {
-  const services = visibleCampusServices(schoolLmsEnabled);
-  return destinations.flatMap((destination) => {
-    const href = destination === '/grades' ? '/grades?tab=semester' : destination;
+  const services = visibleCampusServices(lmsMode);
+  const actions: QuickCampusAction[] = [];
+  for (const destination of destinations) {
+    const href = destination === '/grades' ? '/grades?tab=semester' : campusLmsServicePath(destination, lmsMode);
     const service = services.find((item) => item.href === href);
-    return service ? [{ ...presentCampusService(service), destination }] : [];
-  });
+    if (service && !actions.some((action) => action.href === href)) {
+      actions.push({ ...presentCampusService(service), destination });
+    }
+  }
+  return actions;
 }
 
 /** Show shortcuts for known services only; no submission, payment or update is executed. */
 export function getQuickCampusActions(
   input: string,
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   audience: AssistantServiceAudience = 'school',
 ): QuickCampusAction[] {
   const intent = resolveAssistantServiceIntent(input);
   if (intent?.kind === 'open') {
-    const href = assistantServiceHref(intent.service.id, undefined, audience);
-    if (!href) return [];
-    const directoryService = CAMPUS_SERVICES.find((item) => item.href === href);
-    if (directoryService && !visibleCampusServices(schoolLmsEnabled).some((item) => item.href === href)) return [];
+    const requested = assistantServiceHref(intent.service.id, undefined, audience);
+    if (!requested) return [];
+    const href = campusLmsServicePath(requested, lmsMode);
+    const directoryService = visibleCampusServices(lmsMode).find((item) => item.href === href);
+    if (!directoryService && CAMPUS_SERVICES.some((item) => item.href === requested)) return [];
     // The directory's /orders row is school-only; generic orders keep their account-aware identity.
     const existing = intent.service.id === 'orders'
       ? undefined
@@ -39,7 +44,7 @@ export function getQuickCampusActions(
     return [{
       ...presentCampusService({
         name: existing?.name ?? intent.service.label,
-        text: intent.service.summary,
+        text: href !== requested && existing ? existing.text : intent.service.summary,
         href,
         access: existing?.access ?? 'account',
       }),
@@ -47,7 +52,7 @@ export function getQuickCampusActions(
       serviceId: intent.service.id,
     }];
   }
-  return resolveCampusActions(suggestCampusDestinations(input), schoolLmsEnabled);
+  return resolveCampusActions(suggestCampusDestinations(input), lmsMode);
 }
 
 export const QUICK_CAMPUS_EXAMPLES = [

@@ -1,3 +1,4 @@
+import type { TronClassCourseExams, TronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
@@ -25,6 +26,8 @@ import type {
 import type { LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 import { tronClassLmsReadonlySource } from './tronClassLmsSource';
 import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
+import { assertTronClassStudentEnrollment } from './tronClassCourseEnrollment';
+import { ownTronClassExamScore } from './tronClassExamScore';
 import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { isTronClassMaterialDownloadAllowed, tronClassMaterialUploadKey } from './tronClassMaterialFile';
 
@@ -378,6 +381,91 @@ export function createTronClassCourseIndexReader(dependencies: TronClassReaderDe
     }), signal, undefined, revision);
 }
 
+async function readVisibleCourseExams(
+  { binding, courses, errors, check, read, source, now }: CourseReadContext, courseId: number,
+) {
+  if (!courses.some(course => course.id === courseId)) {
+    if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+    throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+  }
+  const fetchExams = source.fetchCourseExams;
+  if (!fetchExams) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+  await check();
+  const response = await read(options => fetchExams(binding.cookies, courseId, options));
+  if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+  if (!Array.isArray(response.value) || response.value.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+  const seen = new Set<number>();
+  return response.value.flatMap(raw => {
+    const row = record(raw);
+    const id = positiveId(row.id);
+    if (!id || seen.has(id) || (row.course_id !== undefined && positiveId(row.course_id) !== courseId)) {
+      throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+    }
+    seen.add(id);
+    if (!isTronClassSourceVisible(row) ||
+      (row.is_published !== undefined && row.is_published !== true && row.is_published !== 1)) return [];
+    const publishTime = row.publish_time;
+    if (publishTime != null && publishTime !== '') {
+      const visibleFrom = time(publishTime);
+      if (!visibleFrom || Date.parse(visibleFrom) > now()) return [];
+    }
+    const title = text(row.title);
+    if (!title) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+    return [{ id, title, startsAt: time(row.start_time), endsAt: time(row.end_time), row }];
+  });
+}
+
+/** On-demand exam schedule for the selected course and current school identity. */
+export function createTronClassCourseExamsReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, courseId: number, revision: string, signal?: AbortSignal): Promise<TronClassCourseExams> =>
+    operation(ownerKey, async context => {
+      const exams = await readVisibleCourseExams(context, courseId);
+      return { courseId, revision: context.binding.revision, exams: exams.map(({ id, title, startsAt, endsAt }) =>
+        ({ id, title, startsAt, endsAt })) };
+    }, signal, undefined, revision);
+}
+
+export function createTronClassExamScoreReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, courseId: number, examId: number, revision: string, signal?: AbortSignal): Promise<TronClassExamScore> =>
+    operation(ownerKey, async (context): Promise<TronClassExamScore> => {
+      const { binding, source, read, check } = context;
+      const target = { courseId, examId, revision: binding.revision };
+      const publication = async () => {
+        const exams = await readVisibleCourseExams(context, courseId);
+        const exam = exams.find(item => item.id === examId)?.row;
+        if (!exam || exam.type !== 'exam') return null;
+        return typeof exam.is_announce_score_time_passed === 'boolean' ? exam.is_announce_score_time_passed : null;
+      };
+      const fetchPage = source.fetchCoursePage;
+      const fetchScore = source.fetchMyExamSubmissions;
+      const isStudent = async () => {
+        if (!fetchPage) return false;
+        await check();
+        const page = await read(options => fetchPage(binding.cookies, courseId, options));
+        if (!page.ok) return false;
+        try { assertTronClassStudentEnrollment(page.value, courseId); return true; }
+        catch { return false; }
+      };
+      // The school's grade sheet uses this same publication flag from /courses/{id}/exams.
+      // Missing or future publication never permits a personal submissions request.
+      const published = await publication();
+      if (!published) return { ...target, state: published === false ? 'unpublished' : 'unavailable', score: null };
+      if (!fetchScore || !await isStudent()) return { ...target, state: 'unavailable', score: null };
+      await check();
+      const response = await read(options => fetchScore(binding.cookies, examId, options));
+      if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const score = ownTronClassExamScore(response.value, courseId, examId, binding.userId);
+      if (score === null) return { ...target, state: 'unavailable', score: null };
+      const stillPublished = await publication();
+      if (!stillPublished || !await isStudent()) {
+        return { ...target, state: stillPublished === false ? 'unpublished' : 'unavailable', score: null };
+      }
+      return { ...target, state: 'published', score };
+    }, signal, undefined, revision);
+}
+
 export type TronClassSnapshotReadOptions = {
   courseId?: number;
   revision?: string;
@@ -428,6 +516,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       const include = resolveSnapshotInclude(options);
       const errors: TronClassSyncError[] = [...courseErrors];
       if (options.courseId && !courses.some((course) => course.id === options.courseId)) {
+        if (courseErrors.length > 0) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
       const selected = options.courseId

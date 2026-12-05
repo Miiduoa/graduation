@@ -34,12 +34,14 @@ function setup({ attachmentWritesEnabled = false } = {}) {
   const authenticate = vi.fn().mockResolvedValue({ ownerKey, provider: 'platform' });
   const read = vi.fn().mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z', courses: [], homework: [], errors: [], partial: false });
   const courses = vi.fn().mockResolvedValue({ kind: 'course-index', revision, fetchedAt: '2026-11-18T00:00:00.000Z', courses: [], errors: [], partial: false });
+  const exams = vi.fn().mockResolvedValue({ courseId: 101, revision, exams: [] });
+  const examScore = vi.fn().mockResolvedValue({ courseId: 101, examId: 202, revision, state: 'published', score: 0 });
   const getSubmissions = vi.fn().mockResolvedValue(submissions);
-  const dependencies = { bindings, authenticate, read, courses, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
+  const dependencies = { bindings, authenticate, read, courses, exams, examScore, submissions: getSubmissions, rateLimit: vi.fn() } as unknown as TronClassRouteDependencies;
   const request = (input: unknown, headers: Record<string, string> = {}) => handleTronClassIntegration(new NextRequest('https://nuni.tw/api/tronclass', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://nuni.tw', ...headers }, body: JSON.stringify(input),
   }), dependencies);
-  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses };
+  return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams };
 }
 
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
@@ -61,6 +63,18 @@ it('requires authentication before any binding or school access', async () => {
   expect(response.status).toBe(401);
   expect(read).not.toHaveBeenCalled();
   expect(bindings.getStatus).not.toHaveBeenCalled();
+});
+
+it('reads exams only with a checked course and binding and rechecks the actor before disclosure', async () => {
+  const { request, authenticate, exams, getSubmissions } = setup();
+  expect((await request({ action: 'exams', courseId: 101 })).status).toBe(422);
+  expect((await request({ action: 'exams', courseId: 0, revision })).status).toBe(422);
+  expect(exams).not.toHaveBeenCalled();
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal));
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'another-owner' });
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(409);
+  expect(getSubmissions).not.toHaveBeenCalled();
 });
 
 it('passes request cancellation to the sync reader separately from caller-supplied scope', async () => {
@@ -196,6 +210,20 @@ it('keeps course-picker reads separate from the six-sync budget while limiting b
     expect((await request({ action: 'status' })).status).toBe(200);
   }
   expect((await request({ action: 'status' })).status).toBe(429);
+});
+
+it('limits the exam schedule and individual results together without spending the coursework sync budget', async () => {
+  const { request, dependencies, authenticate } = setup();
+  delete dependencies.rateLimit;
+  authenticate.mockResolvedValue({ ownerKey: 'firebase:exam-rate-limit', provider: 'firebase' });
+  expect((await request({ action: 'exams', courseId: 101, revision })).status).toBe(200);
+  for (let i = 0; i < 14; i++) {
+    const response = await request({ action: 'exam-score', courseId: 101, examId: 202, revision });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ state: 'published', score: 0 });
+  }
+  expect((await request({ action: 'exam-score', courseId: 101, examId: 202, revision })).status).toBe(429);
+  expect((await request({ action: 'sync', courseId: 101, revision })).status).toBe(200);
 });
 
 it('preserves passwords exactly for the login adapter and omits them from its response', async () => {

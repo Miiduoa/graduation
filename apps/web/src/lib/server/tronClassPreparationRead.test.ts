@@ -42,6 +42,8 @@ function fixture(contractVerified = false,
     fetchHomeworkPage: vi.fn<LmsReadonlySource['fetchHomeworkPage']>(async () => page),
     fetchHomeworkActivity: vi.fn<NonNullable<LmsReadonlySource['fetchHomeworkActivity']>>(async () => detail),
     fetchStudentSubmissionList: vi.fn<NonNullable<LmsReadonlySource['fetchStudentSubmissionList']>>(async () => history),
+    fetchMyHomeworkGroup: vi.fn<NonNullable<LmsReadonlySource['fetchMyHomeworkGroup']>>(),
+    fetchGroupSubmissionList: vi.fn<NonNullable<LmsReadonlySource['fetchGroupSubmissionList']>>(),
     fetchActivities: vi.fn<LmsReadonlySource['fetchActivities']>(),
     fetchCourseAnnouncements: vi.fn<LmsReadonlySource['fetchCourseAnnouncements']>(),
     fetchSiteAnnouncements: vi.fn<LmsReadonlySource['fetchSiteAnnouncements']>(),
@@ -73,6 +75,34 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it('opens the group version summary through the workspace client, route and read-only preparation', async () => {
+  vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true');
+  const f = fixture();
+  const groupActivity = { ...activity, submit_by_group: true, group_set_id: 701 };
+  f.reads.fetchHomeworkPage.mockResolvedValue({ ok: true, value: { homework_activities: [groupActivity], total: 1 } });
+  f.reads.fetchHomeworkActivity.mockResolvedValue({ ok: true, value: groupActivity });
+  f.reads.fetchMyHomeworkGroup.mockResolvedValue({ ok: true, value: { group: { id: 702 } } });
+  f.reads.fetchGroupSubmissionList.mockResolvedValue({ ok: true, value: { list: [{
+    id: 501, group_id: 702, is_latest_version: true, is_draft: false, is_redo: false, submit_by_instructor: false,
+    created_at: '2026-11-15T10:00:00Z', comment: 'another member’s text',
+  }] } });
+  vi.stubGlobal('fetch', (path: string, init: RequestInit) => handleTronClassIntegration(
+    new NextRequest(`https://nuni.tw${path}`, { ...init, signal: init.signal ?? undefined }), {
+      authenticate: async () => ({ ownerKey: OWNER, provider: 'firebase' }), rateLimit: () => {},
+      submissions: async () => f.service,
+    }));
+  const client = createTronClassClient({ kind: 'firebase', getIdToken: async () => 'fixture' });
+  const result = await client.prepare(scope.courseId, scope.homeworkId, f.identity.revision);
+  expect(result).toMatchObject({ canSubmit: false, receipt: null, details: { submissionType: 'group' },
+    history: { state: 'group-available', latestId: '501', entries: [{ id: '501', state: 'submitted', content: '', attachments: [] }] } });
+  const legacy = await fetch('/api/tronclass', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'prepare', ...scope, revision: f.identity.revision }) });
+  expect(await legacy.json()).toMatchObject({ title: '測試作業',
+    history: { state: 'group-unsupported', latestId: null, entries: [] } });
+  expect(f.reads.fetchStudentSubmissionList).not.toHaveBeenCalled();
+  expect(f.db.runTransaction).not.toHaveBeenCalled();
 });
 
 it('rejects stale Agent and workspace selections before any school call, including native requests', async () => {

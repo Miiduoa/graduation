@@ -1,8 +1,8 @@
 import { schoolLmsPositiveId } from '@/app/school-lms/schoolLmsNavigation';
 
-type CourseView = 'announcements' | 'materials';
-export type TronClassCourseTarget = { courseId: number; homeworkId?: number; view?: CourseView };
-export type TronClassWorkspaceDestination = TronClassCourseTarget | 'invalid' | null;
+export type TronClassCourseView = 'announcements' | 'materials' | 'exams';
+export type TronClassCourseTarget = { courseId: number; homeworkId?: number; view?: TronClassCourseView };
+export type TronClassWorkspaceDestination = TronClassCourseTarget | 'invalid' | 'unsupported-school' | null;
 type SearchParams = Record<string, string | string[] | undefined>;
 
 function campusValues(params: SearchParams) {
@@ -17,10 +17,10 @@ export function isExplicitPuTronClassScope(params: SearchParams): boolean {
 
 export function parseTronClassWorkspaceDestination(params: SearchParams): TronClassWorkspaceDestination {
   const { courseId, homeworkId, view } = params;
+  if (campusValues(params).length && !isExplicitPuTronClassScope(params)) return 'unsupported-school';
   if (courseId === undefined && homeworkId === undefined && view === undefined) return null;
-  if (campusValues(params).length && !isExplicitPuTronClassScope(params)) return 'invalid';
   const course = typeof courseId === 'string' ? schoolLmsPositiveId(courseId) : null;
-  if (!course || (view !== undefined && view !== 'announcements' && view !== 'materials')) return 'invalid';
+  if (!course || (view !== undefined && view !== 'announcements' && view !== 'materials' && view !== 'exams')) return 'invalid';
   if (homeworkId !== undefined) {
     const homework = typeof homeworkId === 'string' ? schoolLmsPositiveId(homeworkId) : null;
     return homework && !view ? { courseId: course, homeworkId: homework } : 'invalid';
@@ -28,7 +28,7 @@ export function parseTronClassWorkspaceDestination(params: SearchParams): TronCl
   return view ? { courseId: course, view } : { courseId: course };
 }
 
-export function tronClassWorkspaceHref(courseId?: number, homeworkId?: number, view?: CourseView): string {
+export function tronClassWorkspaceHref(courseId?: number, homeworkId?: number, view?: TronClassCourseView): string {
   const base = '/tronclass?campus=pu';
   if (!courseId || !Number.isSafeInteger(courseId) || courseId < 1 ||
       (homeworkId !== undefined && (!Number.isSafeInteger(homeworkId) || homeworkId < 1 || view))) return base;
