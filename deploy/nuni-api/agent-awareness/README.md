@@ -6,7 +6,9 @@
 
 ## 資料與交易
 
-`285_platform_agent_awareness.sql` 是候選 migration；部署必須先核對完整現況 manifest 與編號。2026-12-05 透過 Neon 對 `nuni-prod-2` 的 production／`neondb` 做唯讀 metadata 核對，最新已登記 `284_tronclass_account_closure_outbox`，套用時間為 `2026-11-27T17:17:34.468075Z`（台灣時間 2026-11-28 01:17:34），checksum 為 `915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`；下列三張 awareness 表的 `to_regclass()` 都是 null。因此該 production branch 的 284 已安裝、本輪 285 尚未安裝。尚未取得 serving 程序的實際連線綁定；這項資料庫證據不會證明現行映像的 source、完整 manifest 或 runtime grants。仍由既有 migration runner 在同一交易處理 DDL、checksum 與 schema_migrations，並需有包含相同 manifest 的相容回滾映像，不能直接將候選 SQL 貼入正式資料庫。
+`285_platform_agent_awareness.sql` 已依 284 的方式列入 nuni-api 建置：`prepare.py` 把它寫進授權生產 API checkout 的 `apps/api/src/migrations/`，並一併放入通知守衛、host 組裝與 `notification-delivery-worker.patch`。SQL 位元組必須保持 SHA-256 `988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566`；本輪未改 DDL，也未做成冪等，以免 checksum 改變。授權來源必須已含位元組相符的 `284_tronclass_account_closure_outbox`（`915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`），不可用舊 283 候選 `2d7a325c`。`285_runtime_grants.review-only.sql` 只供審查，不會打進映像或 runner。
+
+2026-12-05 透過 Neon 對 `nuni-prod-2` 的 production／`neondb` 做唯讀 metadata 核對，最新已登記 `284_tronclass_account_closure_outbox`，套用時間為 `2026-11-27T17:17:34.468075Z`（台灣時間 2026-11-28 01:17:34），checksum 為 `915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`；下列三張表的 `to_regclass()` 都是 null。因此該 production branch 的 284 已安裝、本輪 285 尚未安裝。尚未取得 serving 程序的實際連線綁定；這項資料庫證據不會證明現行映像的 source、完整 manifest 或 runtime grants。仍由既有 migration runner 在同一交易處理 DDL、checksum 與 schema_migrations，並需有包含相同 manifest 的相容回滾映像，不能直接將 SQL 貼入正式資料庫。
 
 | 表 | 保存內容 |
 | --- | --- |
@@ -81,11 +83,50 @@ const worker = new NotificationDeliveryWorker(database, guardedProviders, { batc
 
 patch 以 `Miiduoa/nuni-prod@9de47b4b3492325e430562c37bcad552867162db/apps/api/src/notifications/notification-delivery-worker.ts` 為核對來源，只新增 deferral recognition 與參數化 defer reason，不修改 provider、授權或既有 quiet-hours 行為。
 
-graduation 的 TronClass closure manifest 先前記錄正式 tree prefix `2e7cc189`；這是歷史來源證據，尚未核對成 2026-12-05 的 serving image digest。已封存的 `nuni-prod` main `9de47b4…`、舊 security source `b0a10ac`、舊 283 candidate 不能當成完整現況。套用前必須在授權的現況正式 checkout 執行 `git apply --check`、審查差異並重跑該 host 的真實 NotificationDeliveryWorker/PostgreSQL suite，更新完整 source manifest/checksum。此候選不自行重建舊 API、套正式 migration、增加 GRANT 或部署。
+graduation 的 TronClass closure manifest 先前記錄正式 tree prefix `2e7cc189`；這是歷史來源證據，尚未核對成 2026-12-05 的 serving image digest。已封存的 `nuni-prod` main `9de47b4…`、舊 security source `b0a10ac`、舊 283 candidate 不能當成完整現況。`prepare.py` 會在授權 checkout 上執行 `git apply --check`，失敗即停止。套用前仍須審查差異並重跑該 host 的真實 NotificationDeliveryWorker/PostgreSQL suite。此封裝不自行重建舊 API、不套正式 migration、不套 GRANT、不部署。
+
+## 建置候選與相容回滾
+
+```sh
+python3 deploy/nuni-api/agent-awareness/prepare.py --verify-only
+python3 deploy/nuni-api/build.py --platform-awareness-candidate \
+  --platform-awareness-source /absolute/path/to/authorized-production-api-with-284 \
+  --prepare-only --output-dir /tmp/new-platform-awareness-context
+```
+
+授權來源必須已有 checksum 相符的 284 SQL。省略來源、或缺 284、或來源是 283 候選 tree，都會失敗。`testdata/notification-delivery-worker.9de47b4.ts` 只供 `git apply --check` 回歸，不是現況 serving 原始碼證明。
+
+相容回滾映像**不要**用 `deploy/nuni-api/composed/Dockerfile.rollback`（那是過期 digest `be815455`＋278／279／281）。改用本目錄 `Dockerfile.rollback`：以現況正式 `nuni-api` digest 為 `FROM`，只 COPY 285 SQL。建置時提供 64 位 hex digest（不要 `sha256:` 前綴）：
+
+```sh
+export NUNI_API_PRODUCTION_DIGEST=<現況正式映像 64 hex>
+python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
+  --prepare-only --output-dir /tmp/new-platform-awareness-rollback
+```
+
+現況正式映像應已含 284。相容包是「現況 digest ＋同一份 285 SQL」，資料庫不倒退。操作模式與 [composed/RUNBOOK.md](../composed/RUNBOOK.md) 的「先 migration、再切 API；失敗用相容包」相同，但基底與 COPY 檔改為本目錄。
+
+## 啟用順序（尚未執行）
+
+本目錄建立映像與文件，不連正式庫、不跑 migration、不部署、不開 worker、不套 GRANT。維運若啟用，順序如下，缺一步就停：
+
+1. 核對正式 `schema_migrations` 最新為 284，checksum 與上節相同；三張新表仍不存在。
+2. 審查 `285_runtime_grants.review-only.sql` 全文（A 節既有物件、B 節 285 新物件）。此步只做權限審查，**不執行 B 節 GRANT**（目標表與 `dispose_unavailable_account_agent_awareness()` 由 285 建立，此時尚不存在）。A 節針對已存在的表／函式，可在此步或 285 成功後套用。實際 Web 角色必須是 `nuni_web_files`；關帳 writer 若不是 `neondb_owner`，只替換既有 LOGIN 角色名稱，不建新角色。本檔不會被映像執行。
+3. 對正式庫建立 Neon branch 當還原點。本包裝不建立該 branch。
+4. 用已核驗候選映像跑既有一次性 migration 工作程序（`node apps/api/dist/migrate.js`）。成功必須 latest=`285_platform_agent_awareness` 且 checksum=`988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566`。
+5. 立刻把 nuni-api serving 切到含 285 的候選 digest。285 一登記，缺 285 的舊映像重啟會失敗。
+6. **285 成功後**，在既有安全管理連線執行 GRANT：若 A 節尚未套用則先套用 A 節，再套用 B 節（三張 awareness 表與 `dispose_unavailable_account_agent_awareness()`）。必須在開啟 worker 旗標之前完成。
+7. 確認 host 已用 `createAgentAwarenessGuardedProviders()` 包住既有 NotificationDeliveryWorker，並重跑該 host 的 worker／PostgreSQL suite。
+8. 才設 `CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` 啟動背景來源核對。
+9. 最後才設 `CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`。只開 worker 不會把提醒送進未保護的舊推播路徑。
+
+## 一步關閉
+
+兩個 runtime 旗標同時不要設成 `true`（Web 程序重載即可）。不倒退 schema、不刪 `schema_migrations`、不 DROP 新表。若映像本身必須撤下，切到「現況正式 digest＋同一份 285 SQL」的相容回滾映像，仍先關掉上述旗標。
 
 ## 權限與驗證
 
-schema 本身 REVOKE PUBLIC，沒有 GRANT。部署角色需依各 process 的實際 query 製作最小 grants；scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT 與 row-lock privileges、notifications INSERT 及現有 trigger 依賴。新 SQL 不會自行擴張這些權限。
+schema 本身 REVOKE PUBLIC，沒有 GRANT。最小表權清單見 [285_runtime_grants.review-only.sql](285_runtime_grants.review-only.sql)，不得從 API 映像或 runner 執行；權限審查在 285 之前，GRANT 執行在 285 成功之後、開啟 worker 之前（A 節既有物件可提前，B 節新物件必須在 285 之後）。scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。`enqueueSqlAgentAwarenessNotification()` 使用 `FOR SHARE OF p,a,person,tenant`，因此 `platform_tenant_personas`、`people`、`tenants` 除 SELECT 外還需要主鍵欄的最小 UPDATE（與 `platform_accounts UPDATE(id)` 相同），否則列鎖會 permission denied。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 `notifications` INSERT，以及 `notification_on_insert()` 為 SECURITY INVOKER 時同一角色在 inbox／preferences／history／attempts／jobs 與相關 SELECT／EXECUTE 上的權限。`web_push_subscriptions` 與 `identity_subjects` 的 SELECT 已依 nuni-prod `9de47b4` 的 192 `notification_on_insert()` 實際讀取欄位縮小。新 SQL 不會自行擴張這些權限。
 
 同次 production metadata 核對顯示，`nuni_web_files` 有 `platform_accounts` SELECT 與 `id` UPDATE，但未取得 `class_workspace_members`、`course_access_directory`、`course_access_requests`、`personal_import_ledgers`、`platform_tenant_personas` 的表層 SELECT，以及 `notifications` 的表層 INSERT。表層結果不排除既有欄位授權，尚須逐一核對實際 query 所需欄位；此結果也只描述已核對角色，未讀取正式連線密鑰或確認 serving Web 實際使用哪個角色。不能假定現有 `ASSIGNMENT_FILE_DATABASE_URL` fallback 已具備背景來源或通知權限；部署時須對實際選用的角色逐項核對。
 
