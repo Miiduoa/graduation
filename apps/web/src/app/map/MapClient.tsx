@@ -400,7 +400,7 @@ function MapContent({
   const selectLocation = useCallback((location: MapLocation) => {
     setSelection({ ...location });
     setFocusRevision((revision) => revision + 1);
-  }, []);
+  }, [setSelection, setFocusRevision]);
   const walkFrom = myLocation ?? (bundled ? PROVIDENCE_WALK_ORIGIN : null);
 
   const walkFromGate = Boolean(walkFrom && !myLocation);
