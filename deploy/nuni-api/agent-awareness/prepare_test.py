@@ -17,6 +17,7 @@ PREVIOUS_SQL_SHA256 = '915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7
 STALE_DIGEST = 'be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2'
 WORKER_FIXTURE = HERE / 'testdata/notification-delivery-worker.9de47b4.ts'
 WORKER_SHA256 = '469e6c9ba9130c240680255382505a8efcdda3f251b2b67e76307e01f2a10388'
+ENTRY_FIXTURE = HERE / 'testdata/notification-delivery-worker-entry.9de47b4.ts'
 PREVIOUS_SQL = HERE.parent / 'tronclass-account-closure/284_tronclass_account_closure_outbox.sql'
 
 
@@ -41,6 +42,7 @@ class PackagingTests(unittest.TestCase):
         (checkout / 'apps/api/src/app.ts').write_text('preserved API\n')
         (checkout / prepare.PREVIOUS_MIGRATION).write_bytes(PREVIOUS_SQL.read_bytes())
         (checkout / prepare.WORKER_TARGET).write_bytes(WORKER_FIXTURE.read_bytes())
+        (checkout / prepare.ENTRY_TARGET).write_bytes(ENTRY_FIXTURE.read_bytes())
         (checkout / '.gitignore').write_text('apps/api/src/ignored/\n')
         subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
         input_tree = prepare.git(checkout, 'write-tree')
@@ -82,6 +84,9 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('neondb_owner', grants)
         self.assertIsNone(re.search(r'(?im)^CREATE ROLE\b', grants))
         self.assertNotEqual(prepare.SQL_FILE, prepare.REVIEW_ONLY_GRANT)
+        self.assertTrue((HERE / prepare.GRANTS_SCRIPT).exists())
+        self.assertNotIn(f'deploy/nuni-api/agent-awareness/{prepare.GRANTS_SCRIPT}', prepare.OVERLAY_PATHS)
+        self.assertNotIn(f'deploy/nuni-api/agent-awareness/{prepare.REVIEW_ONLY_GRANT}', prepare.OVERLAY_PATHS)
 
     def test_worker_patch_applies_to_the_pinned_9de47b4_source(self):
         self.assertEqual(prepare.sha(WORKER_FIXTURE.read_bytes()), WORKER_SHA256)
@@ -91,9 +96,29 @@ class PackagingTests(unittest.TestCase):
             worker = checkout / prepare.WORKER_TARGET
             worker.parent.mkdir(parents=True)
             worker.write_bytes(WORKER_FIXTURE.read_bytes())
+            entry = checkout / prepare.ENTRY_TARGET
+            entry.parent.mkdir(parents=True, exist_ok=True)
+            entry.write_bytes(ENTRY_FIXTURE.read_bytes())
             subprocess.run(['git', 'add', '.'], cwd=checkout, check=True)
             subprocess.run(['git', 'apply', '--check', str(HERE / 'notification-delivery-worker.patch')],
                            cwd=checkout, check=True)
+            subprocess.run(['git', 'apply', '--check', str(HERE / 'notification-delivery-worker-entry.patch')],
+                           cwd=checkout, check=True)
+
+    def test_grants_script_unit_suite(self):
+        result = subprocess.run(
+            ['node', '--test', str(HERE / 'apply-285-grants.test.mjs')],
+            cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_calendar_class_expansion_matches_web_observation_ids(self):
+        result = subprocess.run(
+            ['node', '--experimental-strip-types', '--test', str(HERE / 'nuni-api-calendar.test.ts')],
+            cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        sources = (HERE / 'nuni-api-sources.ts').read_text()
+        self.assertIn("identifier('calendar', 'class'", sources)
+        self.assertIn('currentTermClassCalendarMeetings', sources)
 
     def test_source_drift_stops_before_clone_or_build(self):
         changed = {**prepare.metadata(), 'baseManifestSha256': '0' * 64}
@@ -122,6 +147,12 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(prepare.sha((output / prepare.MIGRATION).read_bytes()), SQL_SHA256)
             self.assertIn('agentAwarenessDeferredUntil', (output / prepare.WORKER_TARGET).read_text())
             self.assertTrue((output / prepare.GUARD_TARGET).exists())
+            entry = (output / prepare.ENTRY_TARGET).read_text()
+            self.assertIn('createAgentAwarenessGuardedProviders', entry)
+            self.assertIn('createNuniApiAgentAwarenessGuardHost', entry)
+            self.assertIn('guardedProviders', entry)
+            self.assertNotRegex(entry, r'new NotificationDeliveryWorker\(\s*database,\s*providers\s*,')
+            self.assertFalse((output / f'deploy/nuni-api/agent-awareness/{prepare.GRANTS_SCRIPT}').exists())
             self.assertEqual(len(tree), 40)
 
     def test_prepare_rejects_a_checkout_missing_284(self):
@@ -147,8 +178,26 @@ class PackagingTests(unittest.TestCase):
             patched = (checkout / prepare.WORKER_TARGET).read_text()
             self.assertIn('agentAwarenessDeferredUntil', patched)
             self.assertIn('AGENT_AWARENESS_RECHECK', patched)
+            entry = (checkout / prepare.ENTRY_TARGET).read_text()
+            self.assertIn('createAgentAwarenessGuardedProviders', entry)
+            self.assertIn('createNuniApiAgentAwarenessGuardHost', entry)
+            self.assertIn('import("./agent-awareness/production-host")', entry)
+            self.assertIn('import("./agent-awareness/nuni-api-host")', entry)
+            self.assertIn('new NotificationDeliveryWorker(\n    database,\n    guardedProviders,', entry)
             self.assertFalse((checkout / f'deploy/nuni-api/agent-awareness/{prepare.REVIEW_ONLY_GRANT}').exists())
+            self.assertFalse((checkout / f'deploy/nuni-api/agent-awareness/{prepare.GRANTS_SCRIPT}').exists())
+            for path, source in prepare.COPIED_SOURCES.items():
+                self.assertEqual(prepare.sha((checkout / path).read_bytes()), prepare.sha(source.read_bytes()))
             self.assertEqual(prepare.verify_checkout(checkout, {**manifest, 'candidateTree': tree}), tree)
+
+    def test_verify_fails_when_the_worker_entry_does_not_reference_the_guard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkout, manifest = self.fixture(directory)
+            with self.assertRaisesRegex(ValueError, 'createAgentAwarenessGuardedProviders'):
+                prepare.assert_guard_wired(checkout)
+            with patch.object(prepare, 'WORKER_PATCHES', (prepare.WORKER_PATCHES[0],)):
+                with self.assertRaisesRegex(ValueError, 'createAgentAwarenessGuardedProviders'):
+                    prepare.apply_extension(checkout, manifest)
 
     def test_wrong_input_and_untracked_runtime_files_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
