@@ -71,6 +71,7 @@ import {
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { AgentMemorySettings } from './AgentMemorySettings';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -874,8 +875,9 @@ function SettingsContent({
     return (
       <div className={styles.stack}>
         <SectionHeading title="助理權限">
-          設定助理可以代你完成哪些事。每項動作獨立授權，開啟後仍需每次確認。
+          管理記憶、持續留意的來源、提醒時機與代辦動作。
         </SectionHeading>
+        {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && <>
         {user && !isFirebaseConfigured() && (

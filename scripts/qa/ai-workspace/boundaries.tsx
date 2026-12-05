@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
+import { AGENT_AWARENESS_SOURCES, defaultAgentAwarenessPreferences, parseAgentAwarenessMutation,
+  type AgentAwarenessSnapshot, type AgentAwarenessCommand } from '@campus/shared/src/agentAwareness';
 import { readAssistantExecutionJournal } from '@/lib/assistantExecutionJournal';
 import { readPersonalImports } from '@/lib/personalImports';
 import { readTodayAgentFollowups } from '@/lib/todayAgentFollowups';
@@ -17,6 +19,15 @@ export const fixtureOptions = new URLSearchParams(location.search);
 export const courseworkScenario = fixtureOptions.get('coursework');
 if (courseworkScenario !== null && !['normal', 'read-failure'].includes(courseworkScenario))
   throw new Error('Unknown coursework fixture scenario');
+function taipeiDay(offsetDays: number) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + offsetDays * 86_400_000));
+}
+const courseworkStudyDate = taipeiDay(2);
 export const courseworkTask = {
   id: 'qa-work',
   courseId: 'qa-course',
@@ -63,7 +74,9 @@ const ledger = {
   navigations: [] as string[],
   unexpected: [] as string[],
 };
-const courseworkScope = { owner: 'platform:qa-alpha', schoolId: 'pu' };
+const accountIdFor = (owner: string) => owner === 'qa-alpha'
+  ? 'pa_11111111-1111-4111-8111-111111111111' : 'pa_22222222-2222-4222-8222-222222222222';
+const courseworkScope = { owner: 'platform:' + accountIdFor('qa-alpha'), schoolId: 'pu' };
 const courseworkContext = 'a'.repeat(43);
 const courseworkConversation = 'qa-chat-coursework-conversation';
 const courseworkCard = {
@@ -75,7 +88,7 @@ const courseworkCard = {
   destination: '個人行事曆',
   args: {
     title: '準備合成資料模型作業',
-    date: '2026-11-24',
+    date: courseworkStudyDate,
     allDay: false,
     startTime: '14:00',
     endTime: '14:30',
@@ -201,7 +214,7 @@ export function useNuniSession() {
     session: current.guest
       ? null
       : {
-          platformAccountId: current.owner,
+          platformAccountId: accountIdFor(current.owner),
           context: (current.owner === 'qa-alpha' ? 'a' : 'b').repeat(43),
         },
     loading: current.checking,
@@ -248,6 +261,73 @@ export async function browserUpload(path: string) {
 
 const json = (value: object, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+
+const awarenessAccounts = new Map<string, AgentAwarenessSnapshot>();
+function currentAwareness() {
+  if (state.guest || !state.schoolId) return unexpected('awareness-without-account-and-campus');
+  const accountId = accountIdFor(state.owner), schoolId = state.schoolId;
+  const key = JSON.stringify([accountId, schoolId]);
+  let value = awarenessAccounts.get(key);
+  if (!value) {
+    value = { version: 1, accountId, schoolId, revision: 0, serverTime: new Date().toISOString(),
+      preferences: defaultAgentAwarenessPreferences(), memories: [], observations: [], notifications: [],
+      sources: AGENT_AWARENESS_SOURCES.map(source => ({ source, status: 'disabled', coverage: 'none', checkedAt: null,
+        validUntil: null, itemCount: 0, message: null })), runtime: { status: 'paused', lastCheckedAt: null, nextCheckAt: null } };
+    awarenessAccounts.set(key, value);
+  }
+  value.serverTime = new Date().toISOString();
+  return value;
+}
+function mutateAwareness(command: AgentAwarenessCommand) {
+  const value = currentAwareness();
+  if (command.type === 'preferences.update') {
+    value.preferences = command.preferences;
+    value.runtime.status = command.preferences.enabled ? 'ready' : 'paused';
+  } else if (command.type === 'memory.upsert') {
+    const old = value.memories.find(memory => memory.id === command.memory.id);
+    value.memories = [...value.memories.filter(memory => memory.id !== command.memory.id),
+      { ...command.memory, createdAt: old?.createdAt ?? value.serverTime, updatedAt: value.serverTime }];
+  } else if (command.type === 'memory.delete') value.memories = value.memories.filter(memory => memory.id !== command.id);
+  else if (command.type === 'memory.clear') value.memories = [];
+  else value.notifications = value.notifications.map(item => item.id === command.id
+    ? { ...item, state: command.type === 'notification.read' ? 'read' : 'dismissed' } : item);
+  value.revision += 1;
+  return value;
+}
+function awarenessResponse(url: URL, request: typeof ledger.requests[number]) {
+  const context = (state.owner === 'qa-alpha' ? 'a' : 'b').repeat(43);
+  if (state.guest || state.checking || !state.schoolId || request.session !== context)
+    return unexpected('awareness-authority-mismatch');
+  if (request.method === 'GET') {
+    if (request.body || url.pathname !== '/api/nuni/agent-awareness' || url.searchParams.get('schoolId') !== state.schoolId)
+      return unexpected('awareness-read-scope-mismatch');
+    request.outcome = 'awareness-snapshot';
+    return json(currentAwareness());
+  }
+  if (url.pathname === '/api/nuni/agent-awareness/refresh') {
+    if (request.method !== 'POST' || !request.body || Object.keys(request.body).length !== 1 || request.body.schoolId !== state.schoolId)
+      return unexpected('awareness-source-refresh-scope-mismatch');
+    const value = currentAwareness();
+    if (value.preferences.enabled) {
+      value.runtime.lastCheckedAt = value.serverTime;
+      value.sources = value.sources.map(source => value.preferences.sources[source.source]
+        ? { ...source, status: source.source === 'tronclass' ? 'not_connected' : 'ready',
+          coverage: source.source === 'tronclass' ? 'none' : 'complete', checkedAt: value.serverTime,
+          validUntil: source.source === 'tronclass' ? null : new Date(Date.now() + 300_000).toISOString() }
+        : source);
+    }
+    request.outcome = 'awareness-explicit-source-refresh';
+    return json(value);
+  }
+  const input = parseAgentAwarenessMutation(request.body);
+  if (request.method !== 'POST' || input.schoolId !== state.schoolId) return unexpected('awareness-mutation-scope-mismatch');
+  if (input.expectedRevision !== currentAwareness().revision) {
+    request.outcome = 'awareness-revision-conflict';
+    return json({ error: 'AGENT_AWARENESS_REVISION_CONFLICT' }, 409);
+  }
+  request.outcome = 'awareness-confirmed';
+  return json(mutateAwareness(input.command));
+}
 
 function courseworkResponse(request: (typeof ledger.requests)[number]): Response {
   const { path, method, body, session } = request;
@@ -380,7 +460,7 @@ function courseworkResponse(request: (typeof ledger.requests)[number]): Response
       operation: 'coursework.followup',
       schoolId: 'pu',
       mutationId: courseworkCard.mutationId,
-      checkedAt: '2026-11-24T00:30:00.000Z',
+      checkedAt: new Date().toISOString(),
       status: 'scheduled',
       calendar: 'matching',
       event: { ...courseworkCard.args },
@@ -428,6 +508,8 @@ window.fetch = async (input, init) => {
   };
   ledger.requests.push(request);
   if (url.origin !== location.origin) return unexpected('external-fetch:' + url.origin);
+  if (url.pathname === '/api/nuni/agent-awareness' || url.pathname === '/api/nuni/agent-awareness/refresh')
+    return awarenessResponse(url, request);
   if (url.pathname === '/api/nuni/assistant/capability' && method === 'GET')
     return json({
       enabled: true,
@@ -460,6 +542,7 @@ Object.assign(window, {
     snapshot: () => ({
       state,
       ...ledger,
+      awareness: [...awarenessAccounts.values()],
       ...(courseworkScenario
         ? {
             coursework: {
@@ -470,7 +553,7 @@ Object.assign(window, {
               journal: readAssistantExecutionJournal(courseworkJournalScope),
               otherAccountProofs: readTodayAgentFollowups({
                 ...courseworkScope,
-                owner: 'platform:qa-beta',
+                owner: 'platform:' + accountIdFor('qa-beta'),
               }),
               otherSchoolProofs: readTodayAgentFollowups({ ...courseworkScope, schoolId: 'ntu' }),
               nativeLocks: typeof navigator.locks?.request === 'function',
@@ -484,6 +567,10 @@ Object.assign(window, {
     setGuest,
     setChecking,
     setCloudReady,
+    changeAwarenessFromOtherDevice: (command: AgentAwarenessCommand) => {
+      const current = currentAwareness();
+      mutateAwareness(parseAgentAwarenessMutation({ schoolId: current.schoolId, expectedRevision: current.revision, command }).command);
+    },
     setFollowupFailure: (failed: boolean) => {
       if (!courseworkScenario) return unexpected('coursework-controls-outside-scenario');
       courseworkServer.followupFailure = failed;
