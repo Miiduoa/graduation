@@ -1,6 +1,7 @@
 -- Review only. Do not apply from the API image, migration runner, prepare.py, or this PR.
 -- 285 SQL itself has REVOKE PUBLIC and no GRANT. These lines are the minimum privileges
--- implied by the actual Web queries and the invoker-rights closure trigger.
+-- implied by the actual Web queries, the invoker-rights closure trigger, and the
+-- SECURITY INVOKER notification_on_insert() chain.
 -- No CREATE ROLE. Substitute the existing LOGIN role that already UPDATE platform_accounts.state
 -- if it is not neondb_owner.
 
@@ -31,7 +32,54 @@ GRANT SELECT ON TABLE public.tenants TO nuni_web_files;
 -- Justification: JOIN tenants and FOR SHARE to confirm state IN ('provisioned','open'); also coursework SQL.
 
 GRANT INSERT ON TABLE public.notifications TO nuni_web_files;
--- Justification: sink INSERT template_key='platform-agent-awareness-v1'. Existing notification_on_insert() must keep its current owner/EXECUTE path; this line does not GRANT inbox or delivery-job tables.
+-- Justification: sink INSERT template_key='platform-agent-awareness-v1'. That INSERT fires notification_on_insert() as SECURITY INVOKER, so the same role needs the chain below.
+
+-- nuni_web_files: notification_on_insert() chain (SECURITY INVOKER).
+-- Source: Miiduoa/nuni-prod@9de47b4 apps/api/src/migrations/192_notification_sms_channel_and_mobile.sql
+-- (latest CREATE OR REPLACE of notification_on_insert and notification_enqueue_delivery_job).
+-- Table DDL: 032_notification_runtime.sql and 052_notification_delivery_jobs.sql.
+-- Both functions are LANGUAGE plpgsql with no SECURITY DEFINER, so they run as nuni_web_files.
+-- 032/052 use text primary keys; the trigger supplies attempt ids as NEW.id || ':in-app' etc.
+-- No sequences exist on these tables, so no SEQUENCE USAGE.
+
+GRANT INSERT, SELECT, UPDATE (unread_count, version, updated_at) ON TABLE public.notification_inboxes TO nuni_web_files;
+-- Justification: INSERT (tenant_id, person_id, unread_count, version, updated_at). ON CONFLICT DO UPDATE SET unread_count, version, updated_at and reads existing unread_count/version (needs SELECT). Does not UPDATE other columns.
+
+GRANT INSERT, SELECT ON TABLE public.notification_preferences TO nuni_web_files;
+-- Justification: INSERT (tenant_id, person_id) ON CONFLICT DO NOTHING, then SELECT default_push, default_email, default_sms, time_zone, quiet_hours_enabled, quiet_hours_starts_at_local, quiet_hours_ends_at_local, topic_overrides.
+
+GRANT INSERT ON TABLE public.notification_preference_history TO nuni_web_files;
+-- Justification: INSERT (tenant_id, person_id, version, snapshot, changed_by) ON CONFLICT DO NOTHING. Append-only; 032 forbids UPDATE/DELETE.
+
+GRANT INSERT ON TABLE public.notification_delivery_attempts TO nuni_web_files;
+-- Justification: INSERT four channel rows with caller-supplied text ids. Append-only; 032 forbids UPDATE/DELETE.
+
+GRANT INSERT ON TABLE public.notification_delivery_jobs TO nuni_web_files;
+-- Justification: AFTER INSERT ON notification_delivery_attempts, notification_enqueue_delivery_job() INSERT (tenant_id, notification_id, channel, next_attempt_number, next_run_at, last_reason_code) ON CONFLICT DO NOTHING.
+
+GRANT SELECT ON TABLE public.web_push_subscriptions TO nuni_web_files;
+-- Justification: EXISTS ... revoked_at IS NULL to decide push queued vs PUSH_NO_SUBSCRIBED_DEVICE.
+
+GRANT SELECT ON TABLE public.identity_subjects TO nuni_web_files;
+-- Justification: EXISTS active primary_email / primary_mobile for EMAIL_NO_VERIFIED_ADDRESS and SMS_NO_MOBILE_NUMBER.
+
+GRANT SELECT ON TABLE public.notification_channel_availability TO nuni_web_files;
+-- Justification: notification_channel_available(text) is LANGUAGE sql STABLE, SECURITY INVOKER, and SELECTs this table.
+
+GRANT EXECUTE ON FUNCTION public.notification_on_insert() TO nuni_web_files;
+-- Justification: AFTER INSERT ON notifications trigger. Skip if PUBLIC already EXECUTE or the role owns the function.
+
+GRANT EXECUTE ON FUNCTION public.notification_enqueue_delivery_job() TO nuni_web_files;
+-- Justification: AFTER INSERT ON notification_delivery_attempts trigger. Skip if PUBLIC already EXECUTE or the role owns the function.
+
+GRANT EXECUTE ON FUNCTION public.notification_channel_available(text) TO nuni_web_files;
+-- Justification: 192 calls it for email and sms availability. Skip if PUBLIC already EXECUTE.
+
+GRANT EXECUTE ON FUNCTION public.notification_quiet_hours_active(text, text, text, text, timestamptz) TO nuni_web_files;
+-- Justification: 070 helper called from 192 when quiet hours are enabled. Skip if PUBLIC already EXECUTE.
+
+GRANT EXECUTE ON FUNCTION public.notification_quiet_hours_resume_at(text, text, text, timestamptz) TO nuni_web_files;
+-- Justification: 070 helper for quiet-hours resume_at. Skip if PUBLIC already EXECUTE.
 
 -- nuni_web_files: reviewed-course source SQL (AGENT_REVIEWED_COURSES_SQL).
 GRANT SELECT ON TABLE public.class_workspace_members TO nuni_web_files;

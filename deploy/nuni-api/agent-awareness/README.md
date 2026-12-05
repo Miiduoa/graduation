@@ -125,7 +125,7 @@ python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
 
 ## 權限與驗證
 
-schema 本身 REVOKE PUBLIC，沒有 GRANT。最小表權清單見 [285_runtime_grants.review-only.sql](285_runtime_grants.review-only.sql)，不得從 API 映像或 runner 執行。scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT 與 row-lock privileges、notifications INSERT 及現有 trigger 依賴。新 SQL 不會自行擴張這些權限。
+schema 本身 REVOKE PUBLIC，沒有 GRANT。最小表權清單見 [285_runtime_grants.review-only.sql](285_runtime_grants.review-only.sql)，不得從 API 映像或 runner 執行。scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT、`notifications` INSERT，以及 `notification_on_insert()` 為 SECURITY INVOKER 時同一角色在 inbox／preferences／history／attempts／jobs 與相關 SELECT／EXECUTE 上的權限（見審查用 GRANT 註解；來源為 nuni-prod `9de47b4` 的 192）。新 SQL 不會自行擴張這些權限。
 
 同次 production metadata 核對顯示，`nuni_web_files` 有 `platform_accounts` SELECT 與 `id` UPDATE，但未取得 `class_workspace_members`、`course_access_directory`、`course_access_requests`、`personal_import_ledgers`、`platform_tenant_personas` 的表層 SELECT，以及 `notifications` 的表層 INSERT。表層結果不排除既有欄位授權，尚須逐一核對實際 query 所需欄位；此結果也只描述已核對角色，未讀取正式連線密鑰或確認 serving Web 實際使用哪個角色。不能假定現有 `ASSIGNMENT_FILE_DATABASE_URL` fallback 已具備背景來源或通知權限；部署時須對實際選用的角色逐項核對。
 
