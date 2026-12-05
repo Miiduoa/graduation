@@ -282,8 +282,10 @@ export function createCampusSpatialScene(
       cancelDrag();
       return;
     }
-    suppressDragClick = false;
     if (event.button !== 0 || !width) return;
+    // Only a deliberate primary press may clear a prior drag's click guard.
+    // A context-menu or auxiliary-button press must not re-enable stale clicks.
+    suppressDragClick = false;
     const target = event.target;
     if (target instanceof Element && target.closest('button, a, input, select, textarea, [contenteditable]')) return;
     drag = {

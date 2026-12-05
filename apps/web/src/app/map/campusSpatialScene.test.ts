@@ -844,6 +844,34 @@ describe('controlled spatial camera input', () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
+  it.each([1, 2])('keeps the drag click guard after auxiliary mouse button %s', (button) => {
+    const { container, onSelect, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    const label = [...container.querySelectorAll('button')].find((item) => !item.hidden)!;
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 300, buttons: 0 });
+    expect(captured.size).toBe(0);
+
+    // An auxiliary press is not a fresh primary tap and must not clear the guard.
+    pointer(label, 'pointerdown', { pointerType: 'mouse', button, buttons: button === 1 ? 4 : 2 });
+    pointer(label, 'pointerup', { pointerType: 'mouse', button, buttons: 0 });
+    const staleClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(staleClick);
+    expect(staleClick.defaultPrevented).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // A deliberate primary press and keyboard activation remain available.
+    pointer(label, 'pointerdown', { pointerType: 'mouse' });
+    pointer(label, 'pointerup', { pointerType: 'mouse', buttons: 0 });
+    const deliberateClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(deliberateClick);
+    expect(deliberateClick.defaultPrevented).toBe(false);
+    label.click();
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a second touch from turning a claimed drag into an accidental place selection', () => {
     const { container, onSelect, onCameraChange, captured } = setupControlled();
     drawFrame();
