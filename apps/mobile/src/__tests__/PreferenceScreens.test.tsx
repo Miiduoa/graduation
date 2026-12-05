@@ -179,10 +179,13 @@ test('help uses actual version and feedback route, with searchable answers and n
   expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
 });
 
-test('accessibility displays live system state and cleans up every system and shared motion subscription', async () => {
+test('accessibility shares a single native motion observer and cleans up every subscription', async () => {
   const initialReader = deferred<boolean>();
+  const initialMotion = deferred<boolean>();
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockReturnValue(initialReader.promise);
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const readMotion = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockReturnValue(initialMotion.promise);
   const listeners: Record<string, Set<(enabled: boolean) => void>> = {};
   const subscriptions: { event: string; remove: jest.Mock }[] = [];
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((event, listener) => {
@@ -195,18 +198,23 @@ test('accessibility displays live system state and cleans up every system and sh
   });
   const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
   const view = render(wrap(<AccessibilitySettingsScreen navigation={navigation} />));
-  await waitFor(() => expect(view.getByText('未開啟')).toBeTruthy());
+  await waitFor(() => expect(readMotion).toHaveBeenCalledTimes(1));
+  expect(view.getAllByText('正在讀取…')).toHaveLength(2);
   act(() => listeners.screenReaderChanged.forEach((notify) => notify(true)));
   await act(async () => initialReader.resolve(false));
   expect(view.getByText('已開啟')).toBeTruthy();
   act(() => listeners.reduceMotionChanged.forEach((notify) => notify(true)));
+  await act(async () => initialMotion.resolve(false));
   expect(view.getAllByText('已開啟')).toHaveLength(2);
+  act(() => listeners.reduceMotionChanged.forEach((notify) => notify(false)));
+  expect(view.getByText('未開啟')).toBeTruthy();
+  expect(view.getByText('已開啟')).toBeTruthy();
   expect(view.queryAllByRole('switch')).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
   expect(openSettings).toHaveBeenCalledTimes(1);
-  // The screen reads two statuses; all animated controls share one extra motion observer.
+  // The settings row and animated controls must share the same native observer.
+  expect(readMotion).toHaveBeenCalledTimes(1);
   expect(subscriptions.map(({ event }) => event).sort()).toEqual([
-    'reduceMotionChanged',
     'reduceMotionChanged',
     'screenReaderChanged',
   ]);
