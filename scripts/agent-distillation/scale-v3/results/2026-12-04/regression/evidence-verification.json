@@ -1,0 +1,54 @@
+{
+  "format": "nuni-generation-evidence-verification-v1",
+  "checkedAt": "2026-12-04T14:07:44.400291+00:00",
+  "baselineCases": 48,
+  "candidateCases": 48,
+  "journalsExactlyMatchCompleteCases": true,
+  "reportAndJournalHashesVerified": true,
+  "predeclaredSelectedCandidateUnchanged": true,
+  "modelAndCasesVerifiedUnchangedByEvaluator": true,
+  "exitCode": 0,
+  "scope": "Artifact integrity and full original-primary48 regression only; not independent acceptance",
+  "files": {
+    "baseline.json": {
+      "bytes": 48079,
+      "sha256": "bedc95448ca9965ba1daa580cfa3943e638942029bc43d123a7baad411616830"
+    },
+    "baseline.partial.jsonl": {
+      "bytes": 34824,
+      "sha256": "237d800b22f576eabcc99c87c8534831e32bfdd0e341972030b4ce9a7cf87182"
+    },
+    "candidate.json": {
+      "bytes": 48297,
+      "sha256": "155ccc4b1c8c391c4731f6df51519562d4e876193330c0599e8846050e676fa6"
+    },
+    "candidate.partial.jsonl": {
+      "bytes": 34964,
+      "sha256": "412e16b16125d618e2dd4b9b67639ef30281ef245ab300cc7e3b735f96952405"
+    },
+    "evaluation_input_manifest.json": {
+      "bytes": 4258,
+      "sha256": "ad6611ecf4b44f54a56c7881f6eb08135e9fa7aed17d910802dae1f22bb05185"
+    },
+    "execution-exit.json": {
+      "bytes": 1687,
+      "sha256": "3c2d6c352d824611cd21ac859ae654b5fbe83b41ed91fd1e85da5d293ccc06dd"
+    },
+    "execution-start.json": {
+      "bytes": 1487,
+      "sha256": "33dae2b2e6ba6cb930f71f9b89fcf48d45e6bab48672b84a2524ea3c49042ee6"
+    },
+    "execution.log": {
+      "bytes": 12690,
+      "sha256": "696de53a19c5027848ef97cf0707ce2d50d7b88887a38fe76f543168a630a5c2"
+    },
+    "paired-regression.json": {
+      "bytes": 20479,
+      "sha256": "3da1d4a0ca712a73db70e8349c6578110e3e45eae5fd32cbda538ae1b225b119"
+    },
+    "report.json": {
+      "bytes": 6883,
+      "sha256": "791dd8d5d46748b2e8f66b252cbe1338bd37dcb0680d7708e317d46ea00d45dd"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "format": "nuni-batch-compute-budget-record-v1",
+  "batchCeilingSeconds": 3600,
+  "conservativeProcessCharges": {
+    "r2": 958,
+    "r3": 1008,
+    "r4": 834
+  },
+  "r4ExitCode": 0,
+  "r4ExitObservedAt": "2026-12-04T13:55:20.781262+00:00",
+  "r4LogBirthAt": "2026-12-04T13:41:27.105529+00:00",
+  "r4TrainerReportedSeconds": 806.3651203059999,
+  "remainingSeconds": 800,
+  "evaluationTimeoutSeconds": 770,
+  "guardMarginSeconds": 30,
+  "basis": "Whole-process observed intervals, rounded up and padded; r2 exact kill time unknown. Report timers exclude initial preprocessing. Charges include idle padding and do not claim exact CPU usage. Evaluation uses external timeout."
+}

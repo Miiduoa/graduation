@@ -1,0 +1,19 @@
+{
+  "recordedAt": "2026-12-04T13:24:22.699538+00:00",
+  "failedAttempt": "scale-v3-r2",
+  "exitCode": 137,
+  "cause": "unknown; no available cgroup or kernel OOM evidence",
+  "lastReportCompletedStep": 190,
+  "lastDurableStep": 100,
+  "retainedAdditionalUpdates": 0,
+  "recordedUnretainedUpdates": 90,
+  "nextAttempt": "scale-v3-r3",
+  "additionalStepBudget": 100,
+  "maxSeconds": 1200,
+  "allocatorEnvironment": {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072"
+  },
+  "reason": "Retry same frozen contract in shorter process with less allocator retention; no model/dtype/data/version/hyperparameter changes",
+  "frozenContract": "e2254de375159145f568bc8a72da4e3bca61e63d817f3d890b4403312e125bb9"
+}

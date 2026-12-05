@@ -1,0 +1,23 @@
+{
+  "archives": [
+    {
+      "version": "v2",
+      "members_verified": 27,
+      "contract_fingerprint": "bf56377177db33c7bae56ed6d8da8af463679bb599ec6f4684b02d2c14963ccd",
+      "included_checkpoint_steps": [
+        300,
+        800
+      ]
+    },
+    {
+      "version": "v3",
+      "members_verified": 20,
+      "contract_fingerprint": "e2254de375159145f568bc8a72da4e3bca61e63d817f3d890b4403312e125bb9",
+      "included_checkpoint_steps": [
+        100
+      ]
+    }
+  ],
+  "input_verification": "passed",
+  "fitting_started": false
+}

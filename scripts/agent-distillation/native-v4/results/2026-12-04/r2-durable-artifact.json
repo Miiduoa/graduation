@@ -1,0 +1,22 @@
+{
+  "format": "nuni-native-durable-artifact-v1",
+  "libraryFileId": "libfile_fde3_f-a38c13e83be88191bfa3a46fdf6284a6_423b1606fde48191a89aa0dc4096498e",
+  "status": "succeeded",
+  "localMetadataApplied": true,
+  "filename": "nuni-qwen3-native-v4-r2-checkpoints.zip",
+  "bytes": 29934773,
+  "sha256": "a8b24fc84c6ccb85a473d2566a614724ee149f73e93791e974dd96e274c4d5aa",
+  "artifactManifestSha256": "c354d21535035b35bae4b84b58b754c45028c3cd62b17fadbb942236600ae831",
+  "artifactFingerprint": "b0825b2a6f1fe74a8658c20dce2c32c2f3fa5b95d35b0917579ce643cc6101a4",
+  "savedCheckpointStep": 200,
+  "selectedCheckpointStep": 100,
+  "includedCheckpointSteps": [
+    100,
+    200
+  ],
+  "verifiedMembers": 27,
+  "allPayloadHashesVerified": true,
+  "candidateManifestSha256": "08c7c91bc244bcccb48646b830a0e82e06876ba32e233bb6abd7bc2bdb308fbc",
+  "evaluatedAtPackaging": false,
+  "productionActivated": false
+}

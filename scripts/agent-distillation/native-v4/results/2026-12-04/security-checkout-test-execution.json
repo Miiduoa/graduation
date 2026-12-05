@@ -1,0 +1,30 @@
+{
+  "format": "nuni-security-history-checkout-test-v1",
+  "startedAt": "2026-12-04T16:06:17.777009+00:00",
+  "durationSeconds": 0.44318738199945074,
+  "command": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "scripts/security/verify-gitleaks-history.test.mjs"
+  ],
+  "nodeVersion": "v24.22.3",
+  "exitCode": 0,
+  "counts": {
+    "tests": 47,
+    "pass": 47,
+    "fail": 0,
+    "skipped": 0
+  },
+  "sourceFilesSha256": {
+    "scripts/security/verify-gitleaks-history.mjs": "13460bb737fad82a8d43ef1c20a18c3467396b7c4c04bf35270c1ca0bb33f818",
+    "scripts/security/verify-gitleaks-history.test.mjs": "3af4143c5237f0c8a57884c3b4e63b2a4ede4d12908e3d976b713a1452306212"
+  },
+  "testLogSha256": "f00a49c22adfe3b611b4035632c1961e53a6bdf2d4adfb3ed3f37da81428fb8b",
+  "parentCommit": "30625647abc7e5bb32001564dd1acc06291851e7",
+  "priorHistoryFailureJob": "https://github.com/Miiduoa/graduation/actions/runs/47370361470/job/145171281913",
+  "priorGeneralSecuritySuccessJob": "https://github.com/Miiduoa/graduation/actions/runs/47370361528/job/145171283502",
+  "fullHistoryScannerRerunPending": true,
+  "independentHumanReviewRequired": true,
+  "modelTrainingOrEvaluationRerun": false
+}

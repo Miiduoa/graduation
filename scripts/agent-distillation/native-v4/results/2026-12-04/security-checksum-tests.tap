@@ -1,0 +1,47 @@
+✔ allows only a complete, same-position historical alias (3.928979ms)
+✔ rejects non-exact fingerprint "fixtures/example.txt:generic-api-key:17" (1.951044ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:../escape:key:1" (0.15897ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:/absolute:key:1" (0.215305ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures/*:key:1" (0.181083ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures//file:key:1" (0.20517ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:0" (0.171078ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\nextra" (0.169947ms)
+✔ rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\n" (0.500505ms)
+✔ rejects changed fingerprint position different.txt:generic-api-key:17 (1.167903ms)
+✔ rejects changed fingerprint position fixtures/example.txt:gcp-api-key:17 (0.758935ms)
+✔ rejects changed fingerprint position fixtures/example.txt:generic-api-key:18 (0.47743ms)
+✔ rejects changes to the pinned reviewed baseline (0.460155ms)
+✔ rejects a new finding with no prior reviewed fingerprint (0.404169ms)
+✔ rejects removal of an existing exception (0.554857ms)
+✔ rejects an undeclared extra exception (0.552514ms)
+✔ rejects duplicate aliases and duplicate ignore entries (0.879518ms)
+✔ requires identical complete file blobs (0.691514ms)
+✔ accepts only the two reviewed CLI privacy fixture squashes (1.248304ms)
+✔ rejects changed fixture commit, path, rule, line and full blob (1.940579ms)
+✔ fixture inventory rejects duplicates, malformed entries and undeclared ignore records (1.182034ms)
+✔ fails closed on missing blobs or lookup failures (0.583701ms)
+✔ allows only the reviewed TronClass main squash and requires its complete source blob (5.231355ms)
+✔ the dedicated emulator record does not increase the two test-script fixture limit (0.246932ms)
+✔ requires the reviewed full lockfile before allowing its podspec checksum fingerprints (0.382798ms)
+✔ deduplicates blob reads without weakening per-finding verification (0.15887ms)
+✔ positive-control markers stay deterministic and do not reuse one value across positions (0.440074ms)
+✔ public scan summaries never include the match, secret or unknown fields (0.49005ms)
+✔ the emulator alias preserves the public workflow reference and both strict privacy fixtures (1.833236ms)
+✔ one declared public workflow mapping extends the original exact inventory (0.607326ms)
+✔ the exact line and actual regular blob in both historical trees must match (0.869582ms)
+✔ allows only the reviewed policy squash fingerprint and complete blob (0.537501ms)
+✔ the squash line must still be the reviewed workflow object ID (0.461737ms)
+✔ proposed tokenizer checksums extend only the exact inventory and claim no human approval (1.301575ms)
+✔ every tokenizer fingerprint component, blob, filename and digest is immutable (20.216472ms)
+✔ tokenizer proposal rejects extra findings, missing findings, duplicates and approval claims (5.455104ms)
+✔ tokenizer checksum evidence verifies both complete historical blobs and exact metadata lines (24.486166ms)
+✔ tokenizer evidence fails closed on wrong tree identity, changed bytes or unavailable objects (0.976844ms)
+✔ all four tokenizer exception positions have distinct nonfunctional new-commit control markers (0.403069ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.239557

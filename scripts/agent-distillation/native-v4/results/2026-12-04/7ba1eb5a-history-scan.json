@@ -1,0 +1,29 @@
+{
+  "count": 4,
+  "findings": [
+    {
+      "rule": "generic-api-key",
+      "file": "scripts/agent-distillation/scale-v2/reports/web-contract.json",
+      "line": 123,
+      "commit": "f28155bb734e2b4170a39a3181827bea12e09e84"
+    },
+    {
+      "rule": "generic-api-key",
+      "file": "scripts/agent-distillation/scale-v2/reports/web-contract.json",
+      "line": 146,
+      "commit": "f28155bb734e2b4170a39a3181827bea12e09e84"
+    },
+    {
+      "rule": "generic-api-key",
+      "file": "scripts/agent-distillation/scale-v2/reports/web-contract.json",
+      "line": 147,
+      "commit": "f28155bb734e2b4170a39a3181827bea12e09e84"
+    },
+    {
+      "rule": "generic-api-key",
+      "file": "scripts/agent-distillation/scale-v2/reports/web-contract.json",
+      "line": 150,
+      "commit": "f28155bb734e2b4170a39a3181827bea12e09e84"
+    }
+  ]
+}

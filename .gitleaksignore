@@ -86,3 +86,21 @@ a818d9e02eb57cadd7fe0a0041a1fedba452e8a4:apps/mobile/ios/Podfile.lock:generic-ap
 5313e3dca4d731c7451181390bdbecb8842e33fa:scripts/merge-gate/policy.json:generic-api-key:18
 # Same public workflow object ID after the integration squash; the pin moved to line 19.
 905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19
+
+# Proposed exact exceptions, pending independent human review; no approval is claimed.
+# Pinned Qwen3-0.6B tokenizer SHA-256 metadata, verified against the original files.
+# The verifier pins both complete historical blobs and all four exact positions;
+# default rules must still detect new commits at the same paths and lines.
+22fe677cf17e61a4794bc2dc36afaf6c93e68c68:scripts/agent-distillation/scale-v3/results/2026-12-04/regression/evaluation_input_manifest.json:generic-api-key:78
+22fe677cf17e61a4794bc2dc36afaf6c93e68c68:scripts/agent-distillation/scale-v3/results/2026-12-04/regression/evaluation_input_manifest.json:generic-api-key:79
+22fe677cf17e61a4794bc2dc36afaf6c93e68c68:scripts/agent-distillation/scale-v3/results/2026-12-04/regression/report.json:generic-api-key:78
+22fe677cf17e61a4794bc2dc36afaf6c93e68c68:scripts/agent-distillation/scale-v3/results/2026-12-04/regression/report.json:generic-api-key:79
+
+# Separate proposed exact exceptions, pending independent human review.
+# These four sourceInputs SHA-256s are recomputed from pinned original source blobs.
+# The fixed complete report, exact lines and all source bytes must verify;
+# default rules must still reject new commits at the same positions.
+f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:123
+f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:146
+f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:147
+f28155bb734e2b4170a39a3181827bea12e09e84:scripts/agent-distillation/scale-v2/reports/web-contract.json:generic-api-key:150

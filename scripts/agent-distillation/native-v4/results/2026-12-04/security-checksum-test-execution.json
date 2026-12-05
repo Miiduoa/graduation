@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "scripts/security/verify-gitleaks-history.test.mjs"
+  ],
+  "returncode": 0,
+  "wallSeconds": 0.3289215564727783,
+  "scannerExecuted": false,
+  "humanApprovalGranted": false
+}

@@ -1,0 +1,139 @@
+{
+  "format": "nuni-native-pre-evaluation-publication-v1",
+  "preparedAt": "2026-12-04T15:26:31.417306+00:00",
+  "trainingSourceCommit": "57c0b0f66f40a0ed74a3ebbd05c8c8deac31108f",
+  "synchronizedMain": "f34923afadb646e8509195efc209176800119765",
+  "optimizerSteps": 200,
+  "selectedCheckpoint": 100,
+  "generationStarted": false,
+  "evaluationQuestionsParsed": false,
+  "selectionSha256": "b2e5205f9e7c8bbeb49791236586fbde9ee35cadef80623dd44b1e6c66685800",
+  "freezeSha256": "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba",
+  "evidenceFiles": {
+    "experiment-selection.json": {
+      "sha256": "b2e5205f9e7c8bbeb49791236586fbde9ee35cadef80623dd44b1e6c66685800",
+      "bytes": 30469
+    },
+    "comparison-freeze.json": {
+      "sha256": "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba",
+      "bytes": 16181
+    },
+    "compute-budget.json": {
+      "sha256": "87d37e29f8cb82222eb252d6fe32a8c2292d85df275ae94d0493777e2f704b59",
+      "bytes": 320
+    },
+    "r1-execution.json": {
+      "sha256": "fbe9ad0d469433523a47cb1c292955fb1fe4d11916242a77811222ca984ac0f0",
+      "bytes": 1879
+    },
+    "r2-execution.json": {
+      "sha256": "b4fcde88562f48c64cb820146d59b402a65507d8d9db1441288f3b2b9cb28a6c",
+      "bytes": 2009
+    },
+    "r1.log": {
+      "sha256": "949cc3b000a51b30acca29a9d5686a1051840addb1610571754bec5a8bdc6617",
+      "bytes": 3289
+    },
+    "r2.log": {
+      "sha256": "93453314fce61f05186a1f16a28b532adc18dae31cae8dadad820659210aec06",
+      "bytes": 3311
+    },
+    "r1-package.json": {
+      "sha256": "f3cee2b1cc7af4ea58a3511b5237a4fb7a5f34beeeb1c70552db156c0e61bede",
+      "bytes": 678
+    },
+    "r1-archive-verification.json": {
+      "sha256": "71992d0ac5a142f9815aad935ae49dcaed37151e5d83e27f48dea0261d3efd5b",
+      "bytes": 507
+    },
+    "r1-durable-artifact.json": {
+      "sha256": "4f20800daae3b5c5b167008f8d77d23877c21ac01f610fd679819ed170638218",
+      "bytes": 789
+    },
+    "selection-verification.log": {
+      "sha256": "dcf2eb5d151f2bfb11412c1158ce66710c1c919881d332e138dd84cdecdecd28",
+      "bytes": 95
+    },
+    "selection-verification-execution.json": {
+      "sha256": "c415f16f4f833ba9d1a495252b5ce36440ed59236dfca47b163d7101406813dc",
+      "bytes": 573
+    },
+    "selection-verification-v2.log": {
+      "sha256": "d34de1b835d3ff5345e2ea7ee915bbc0c47baab4037f7b7dcda6db14d4a1d902",
+      "bytes": 346
+    },
+    "selection-verification-v2-execution.json": {
+      "sha256": "cefd7d8b2f2f254e53c7e1c34e1d3ec55b7d5fee2097eba2739950b79382e05a",
+      "bytes": 488
+    },
+    "freeze.log": {
+      "sha256": "dab1085083ee60ab1981afe20dddb98fffec8049e1858610de1d50a056e30db5",
+      "bytes": 232
+    },
+    "freeze-execution.json": {
+      "sha256": "77379888187cc878e09521c6a7a9a260bace9db76f872442f41f5c60384c08b2",
+      "bytes": 1524
+    },
+    "freeze-command.json": {
+      "sha256": "26c1cce95bac90a530889015a59554150b26238d4fec767b86fff64b249e1616",
+      "bytes": 1506
+    },
+    "verify_experiment.py": {
+      "sha256": "4ace5845ad917bb1cdc8b6655c3e7dd556b07f11d95500bbef1f735e8b85a92f",
+      "bytes": 34183
+    },
+    "verify_experiment_v2.py": {
+      "sha256": "1c24c28a50aaaec2e0df9a64e6470d57fc7fddd5241cdd268b7c66a250432733",
+      "bytes": 36340
+    },
+    "create_blind_packet.py": {
+      "sha256": "e3abc519c1504323a96d36bfc69f4f944f1e0596371d8cba4e88ab96be11510d",
+      "bytes": 4491
+    },
+    "run_native_v4_segment.py": {
+      "sha256": "3e3806052172d9203223cdbce2f3e398f740b61079d694f4bde29166122f14dc",
+      "bytes": 4568
+    },
+    "run_native_v4_comparison.py": {
+      "sha256": "40b6bfb7dba914c5e1822c8f21308c51e9411623630d2d2a969b453e698ee3c5",
+      "bytes": 3953
+    },
+    "r1/training_input_manifest.json": {
+      "sha256": "a141247ac520b3a2ed630a61d2f9738d847aed30d1057ab4aec69d1c8766053e",
+      "bytes": 5292
+    },
+    "r1/training_report.json": {
+      "sha256": "8afab8d4b26b5017fc0bb2292b910c547cba05a4a3fbb8c1c8999c7e832e13a3",
+      "bytes": 25400
+    },
+    "r1/candidate_manifest.json": {
+      "sha256": "6fd560d19c319f2ef43df9fab86f63452af05ee850c5c8bec0a497b6cbcf28a7",
+      "bytes": 2380
+    },
+    "r1/checkpoint-000100-manifest.json": {
+      "sha256": "9a58657659e7585c99e50fb4f33e35fc57349a62a6e4b816ba0977727ed60705",
+      "bytes": 1850
+    },
+    "r2/training_input_manifest.json": {
+      "sha256": "9da959c5d6407ca58594b7d69e9a8824a563a514c30469372688e9bf98d48b8a",
+      "bytes": 5607
+    },
+    "r2/training_report.json": {
+      "sha256": "f508ca76023257cba32e1891b75aea811b8e977a59411bb1662d84b0e45040e3",
+      "bytes": 25683
+    },
+    "r2/candidate_manifest.json": {
+      "sha256": "08c7c91bc244bcccb48646b830a0e82e06876ba32e233bb6abd7bc2bdb308fbc",
+      "bytes": 2380
+    },
+    "r2/checkpoint-000100-manifest.json": {
+      "sha256": "e7199fe48619440e242925b67c80d08ddab494735695955266d07ce1e52841db",
+      "bytes": 1850
+    },
+    "r2/checkpoint-000200-manifest.json": {
+      "sha256": "b647c1c9e11ba8c5b5d0f0157133f3d3a76f112a0304d147ea79ba5e5591b148",
+      "bytes": 2908
+    }
+  },
+  "productionActivated": false
+}

@@ -1,0 +1,20 @@
+{
+  "output": "/workspace/scratch/6f9009143bb2/native-v4-training/artifacts/nuni-qwen3-native-v4-r2-checkpoints.zip",
+  "sha256": "a8b24fc84c6ccb85a473d2566a614724ee149f73e93791e974dd96e274c4d5aa",
+  "bytes": 29934773,
+  "manifest_sha256": "c354d21535035b35bae4b84b58b754c45028c3cd62b17fadbb942236600ae831",
+  "state": "verified_candidate",
+  "saved_checkpoint_step": 200,
+  "report_snapshot_step": 200,
+  "selected_checkpoint_step": 100,
+  "provisional_best_checkpoint_step": null,
+  "provisional_best_validation_nll": null,
+  "included_checkpoint_steps": [
+    100,
+    200
+  ],
+  "members": 27,
+  "base_weights_included": false,
+  "evaluated": false,
+  "production_activated": false
+}

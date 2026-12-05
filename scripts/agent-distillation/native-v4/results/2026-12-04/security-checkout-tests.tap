@@ -1,0 +1,292 @@
+TAP version 13
+# Subtest: allows only a complete, same-position historical alias
+ok 1 - allows only a complete, same-position historical alias
+  ---
+  duration_ms: 4.800203
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "fixtures/example.txt:generic-api-key:17"
+ok 2 - rejects non-exact fingerprint "fixtures/example.txt:generic-api-key:17"
+  ---
+  duration_ms: 0.935191
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:../escape:key:1"
+ok 3 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:../escape:key:1"
+  ---
+  duration_ms: 0.237649
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:/absolute:key:1"
+ok 4 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:/absolute:key:1"
+  ---
+  duration_ms: 0.196456
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures/*:key:1"
+ok 5 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures/*:key:1"
+  ---
+  duration_ms: 0.340894
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures//file:key:1"
+ok 6 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:fixtures//file:key:1"
+  ---
+  duration_ms: 0.315376
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:0"
+ok 7 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:0"
+  ---
+  duration_ms: 0.196046
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\\nextra"
+ok 8 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\\nextra"
+  ---
+  duration_ms: 0.188274
+  type: 'test'
+  ...
+# Subtest: rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\\n"
+ok 9 - rejects non-exact fingerprint "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:file:key:1\\n"
+  ---
+  duration_ms: 0.37102
+  type: 'test'
+  ...
+# Subtest: rejects changed fingerprint position different.txt:generic-api-key:17
+ok 10 - rejects changed fingerprint position different.txt:generic-api-key:17
+  ---
+  duration_ms: 1.467194
+  type: 'test'
+  ...
+# Subtest: rejects changed fingerprint position fixtures/example.txt:gcp-api-key:17
+ok 11 - rejects changed fingerprint position fixtures/example.txt:gcp-api-key:17
+  ---
+  duration_ms: 4.305977
+  type: 'test'
+  ...
+# Subtest: rejects changed fingerprint position fixtures/example.txt:generic-api-key:18
+ok 12 - rejects changed fingerprint position fixtures/example.txt:generic-api-key:18
+  ---
+  duration_ms: 0.746777
+  type: 'test'
+  ...
+# Subtest: rejects changes to the pinned reviewed baseline
+ok 13 - rejects changes to the pinned reviewed baseline
+  ---
+  duration_ms: 0.593816
+  type: 'test'
+  ...
+# Subtest: rejects a new finding with no prior reviewed fingerprint
+ok 14 - rejects a new finding with no prior reviewed fingerprint
+  ---
+  duration_ms: 0.347444
+  type: 'test'
+  ...
+# Subtest: rejects removal of an existing exception
+ok 15 - rejects removal of an existing exception
+  ---
+  duration_ms: 0.625634
+  type: 'test'
+  ...
+# Subtest: rejects an undeclared extra exception
+ok 16 - rejects an undeclared extra exception
+  ---
+  duration_ms: 0.665724
+  type: 'test'
+  ...
+# Subtest: rejects duplicate aliases and duplicate ignore entries
+ok 17 - rejects duplicate aliases and duplicate ignore entries
+  ---
+  duration_ms: 1.402487
+  type: 'test'
+  ...
+# Subtest: requires identical complete file blobs
+ok 18 - requires identical complete file blobs
+  ---
+  duration_ms: 0.759937
+  type: 'test'
+  ...
+# Subtest: accepts only the two reviewed CLI privacy fixture squashes
+ok 19 - accepts only the two reviewed CLI privacy fixture squashes
+  ---
+  duration_ms: 1.515166
+  type: 'test'
+  ...
+# Subtest: rejects changed fixture commit, path, rule, line and full blob
+ok 20 - rejects changed fixture commit, path, rule, line and full blob
+  ---
+  duration_ms: 1.735459
+  type: 'test'
+  ...
+# Subtest: fixture inventory rejects duplicates, malformed entries and undeclared ignore records
+ok 21 - fixture inventory rejects duplicates, malformed entries and undeclared ignore records
+  ---
+  duration_ms: 5.542798
+  type: 'test'
+  ...
+# Subtest: fails closed on missing blobs or lookup failures
+ok 22 - fails closed on missing blobs or lookup failures
+  ---
+  duration_ms: 0.570801
+  type: 'test'
+  ...
+# Subtest: allows only the reviewed TronClass main squash and requires its complete source blob
+ok 23 - allows only the reviewed TronClass main squash and requires its complete source blob
+  ---
+  duration_ms: 1.807278
+  type: 'test'
+  ...
+# Subtest: the dedicated emulator record does not increase the two test-script fixture limit
+ok 24 - the dedicated emulator record does not increase the two test-script fixture limit
+  ---
+  duration_ms: 0.285782
+  type: 'test'
+  ...
+# Subtest: requires the reviewed full lockfile before allowing its podspec checksum fingerprints
+ok 25 - requires the reviewed full lockfile before allowing its podspec checksum fingerprints
+  ---
+  duration_ms: 0.374986
+  type: 'test'
+  ...
+# Subtest: deduplicates blob reads without weakening per-finding verification
+ok 26 - deduplicates blob reads without weakening per-finding verification
+  ---
+  duration_ms: 0.398702
+  type: 'test'
+  ...
+# Subtest: positive-control markers stay deterministic and do not reuse one value across positions
+ok 27 - positive-control markers stay deterministic and do not reuse one value across positions
+  ---
+  duration_ms: 0.407215
+  type: 'test'
+  ...
+# Subtest: public scan summaries never include the match, secret or unknown fields
+ok 28 - public scan summaries never include the match, secret or unknown fields
+  ---
+  duration_ms: 0.297499
+  type: 'test'
+  ...
+# Subtest: the emulator alias preserves the public workflow reference and both strict privacy fixtures
+ok 29 - the emulator alias preserves the public workflow reference and both strict privacy fixtures
+  ---
+  duration_ms: 1.356457
+  type: 'test'
+  ...
+# Subtest: one declared public workflow mapping extends the original exact inventory
+ok 30 - one declared public workflow mapping extends the original exact inventory
+  ---
+  duration_ms: 0.681769
+  type: 'test'
+  ...
+# Subtest: the exact line and actual regular blob in both historical trees must match
+ok 31 - the exact line and actual regular blob in both historical trees must match
+  ---
+  duration_ms: 5.287123
+  type: 'test'
+  ...
+# Subtest: allows only the reviewed policy squash fingerprint and complete blob
+ok 32 - allows only the reviewed policy squash fingerprint and complete blob
+  ---
+  duration_ms: 0.812626
+  type: 'test'
+  ...
+# Subtest: the squash line must still be the reviewed workflow object ID
+ok 33 - the squash line must still be the reviewed workflow object ID
+  ---
+  duration_ms: 0.690241
+  type: 'test'
+  ...
+# Subtest: proposed tokenizer checksums extend only the exact inventory and claim no human approval
+ok 34 - proposed tokenizer checksums extend only the exact inventory and claim no human approval
+  ---
+  duration_ms: 1.646384
+  type: 'test'
+  ...
+# Subtest: every tokenizer fingerprint component, blob, filename and digest is immutable
+ok 35 - every tokenizer fingerprint component, blob, filename and digest is immutable
+  ---
+  duration_ms: 21.514414
+  type: 'test'
+  ...
+# Subtest: tokenizer proposal rejects extra findings, missing findings, duplicates and approval claims
+ok 36 - tokenizer proposal rejects extra findings, missing findings, duplicates and approval claims
+  ---
+  duration_ms: 15.656424
+  type: 'test'
+  ...
+# Subtest: tokenizer checksum evidence verifies both complete historical blobs and exact metadata lines
+ok 37 - tokenizer checksum evidence verifies both complete historical blobs and exact metadata lines
+  ---
+  duration_ms: 37.108344
+  type: 'test'
+  ...
+# Subtest: tokenizer evidence fails closed on wrong tree identity, changed bytes or unavailable objects
+ok 38 - tokenizer evidence fails closed on wrong tree identity, changed bytes or unavailable objects
+  ---
+  duration_ms: 1.069483
+  type: 'test'
+  ...
+# Subtest: all four tokenizer exception positions have distinct nonfunctional new-commit control markers
+ok 39 - all four tokenizer exception positions have distinct nonfunctional new-commit control markers
+  ---
+  duration_ms: 0.658714
+  type: 'test'
+  ...
+# Subtest: a missing historical object uses exact-origin commit, tree mode and byte-verified contents
+ok 40 - a missing historical object uses exact-origin commit, tree mode and byte-verified contents
+  ---
+  duration_ms: 1.641807
+  type: 'test'
+  ...
+# Subtest: valid local historical bytes do not use the API, while local failures are never masked
+ok 41 - valid local historical bytes do not use the API, while local failures are never masked
+  ---
+  duration_ms: 0.942302
+  type: 'test'
+  ...
+# Subtest: only an explicit missing commit or blob permits the local loader to return a fallback signal
+ok 42 - only an explicit missing commit or blob permits the local loader to return a fallback signal
+  ---
+  duration_ms: 1.017846
+  type: 'test'
+  ...
+# Subtest: the default local reader distinguishes absent objects from invalid paths and modes in a clean Git repo
+ok 43 - the default local reader distinguishes absent objects from invalid paths and modes in a clean Git repo
+  ---
+  duration_ms: 69.283295
+  type: 'test'
+  ...
+# Subtest: API fallback rejects altered commit, tree, mode, path, metadata, encoding and content digest
+ok 44 - API fallback rejects altered commit, tree, mode, path, metadata, encoding and content digest
+  ---
+  duration_ms: 4.529145
+  type: 'test'
+  ...
+# Subtest: API fallback refuses redirects, foreign origins, wrong refs and unavailable responses
+ok 45 - API fallback refuses redirects, foreign origins, wrong refs and unavailable responses
+  ---
+  duration_ms: 0.885557
+  type: 'test'
+  ...
+# Subtest: original public policy and workflow refs preload immutable content before the existing pure verifier
+ok 46 - original public policy and workflow refs preload immutable content before the existing pure verifier
+  ---
+  duration_ms: 0.699175
+  type: 'test'
+  ...
+# Subtest: the workflow wrapper preserves original, baseline and squash relationships without network or detached objects
+ok 47 - the workflow wrapper preserves original, baseline and squash relationships without network or detached objects
+  ---
+  duration_ms: 1.005988
+  type: 'test'
+  ...
+1..47
+# tests 47
+# suites 0
+# pass 47
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 369.344651

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "operation": "byte-identical-recovery-of-original-reserved48-data",
+  "sourceCommit": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "sourceManifestSha256": "5e83036cc632c65c93ca7dc4045c0df8325ac1b91757126af72fab6177c2918f",
+  "sourceDataSha256": "904548475e7d1431fd09789939ae9c383c380ae28ecba967eb18dd648a36a7ef",
+  "derivation": "Preserve original JSONL bytes and order; exclude IDs in original frozen manifest.primaryCaseIds.",
+  "outputFile": "reserved48.jsonl",
+  "outputSha256": "d41da61b93f21ae534f5d45cc77281d59c3feba3274170c0621fd46349f1ce87",
+  "outputBytes": 97672,
+  "outputRows": 48,
+  "expectedOutputSha256": "d41da61b93f21ae534f5d45cc77281d59c3feba3274170c0621fd46349f1ce87",
+  "exactOutputMatch": true,
+  "questionOrAnswerContentsDisclosed": false,
+  "newCasesAuthored": false,
+  "originalReservedManifestRecovered": false,
+  "expectedOriginalReservedManifestSha256": "f8f46997abdb94838f94210f8689f62dd4e26345c77b83b6b254e6a0ceba445b",
+  "v2OriginalRawEvaluationRecovered": false,
+  "evaluationExecuted": false,
+  "acceptanceStatus": "blocked-pending-original-manifest-recovery"
+}

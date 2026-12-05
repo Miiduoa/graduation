@@ -1,0 +1,21 @@
+{
+  "format": "nuni-native-compute-budget-evidence-v1",
+  "checkedAt": "2026-12-04T15:47:15.540290+00:00",
+  "fittingWallSeconds": 2114.9837081432343,
+  "generationWallSeconds": 770.252824306488,
+  "elapsedToGenerationCompletionSeconds": 3132.991136074066,
+  "maxFittingSeconds": 2400,
+  "maxGenerationSeconds": 1100,
+  "maxGlobalSeconds": 3600,
+  "checks": {
+    "fittingWithinLimit": true,
+    "generationWithinLimit": true,
+    "generationCompletedWithinGlobalDeadline": true,
+    "noBudgetTermination": true,
+    "allTrainingSegmentsCompleted": true,
+    "generationReportComplete": true
+  },
+  "evaluationReturncode": 2,
+  "returncodeMeaning": "completed comparison; frozen automated acceptance gates failed",
+  "allModelComputationStopped": true
+}

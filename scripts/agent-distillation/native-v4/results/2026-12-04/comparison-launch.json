@@ -1,0 +1,27 @@
+{
+  "startedEpoch": 1796398059.3150628,
+  "startedAt": "2026-12-04T15:27:39.315063+00:00",
+  "pid": 6,
+  "command": [
+    "/workspace/scratch/7e1da1849b51/training-recovery/torch-venv/bin/python",
+    "-B",
+    "/workspace/scratch/6f9009143bb2/graduation-native-v4/scripts/agent-distillation/native-v4/evaluate_comparison.py",
+    "--evaluate",
+    "--freeze-file",
+    "/workspace/scratch/6f9009143bb2/native-v4-training/comparison-freeze.json",
+    "--expected-freeze-sha256",
+    "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba"
+  ],
+  "environmentOverrides": {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072",
+    "TOKENIZERS_PARALLELISM": "false"
+  },
+  "sourceCommit": "57c0b0f66f40a0ed74a3ebbd05c8c8deac31108f",
+  "freezeSha256": "bb5e9b3d6ff461f177e47064578ab6f32a4424f5796d9ed5551711510d6d56ba",
+  "availableWallSeconds": 1100,
+  "outputDirectory": "/workspace/scratch/6f9009143bb2/native-v4-training/evaluations/native-v4-comparison"
+}

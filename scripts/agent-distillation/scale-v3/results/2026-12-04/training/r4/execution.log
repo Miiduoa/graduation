@@ -1,0 +1,19 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 4749.68it/s]
+/workspace/scratch/7e1da1849b51/training-recovery/torch-venv/lib/python3.12/site-packages/transformers/modeling_utils.py:3206: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+/workspace/scratch/7e1da1849b51/training-recovery/torch-venv/lib/python3.12/site-packages/peft/utils/save_and_load.py:364: UserWarning: Could not find a config file in /workspace/scratch/nuni-training-scale-20261203/model-cache/Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca - will assume that the vocabulary was not modified.
+  warnings.warn(
+{"event": "training_started", "step": 200, "validation_nll": 1.217511250923985, "trainable_parameters": 1146880, "tokenization": {"train": {"rows": 4755, "max_tokens": 1076, "total_input_tokens": 2674700, "total_target_tokens": 159214, "exact_prefix_alignment": true, "truncated_rows": 0}, "valid": {"rows": 1440, "max_tokens": 944, "total_input_tokens": 828598, "total_target_tokens": 51734, "exact_prefix_alignment": true, "truncated_rows": 0}}}
+{"event": "train_step", "step": 201, "train_row": 2529, "loss": 0.10546260327100754, "gradient_norm": 4.989991188049316, "input_tokens": 736, "target_tokens": 44, "seconds": 9.373703446000036}
+{"event": "train_step", "step": 210, "train_row": 2549, "loss": 0.01914885826408863, "gradient_norm": 1.7866827249526978, "input_tokens": 737, "target_tokens": 44, "seconds": 10.087673418000122}
+{"event": "train_step", "step": 220, "train_row": 1198, "loss": 0.002000777516514063, "gradient_norm": 0.11527757346630096, "input_tokens": 703, "target_tokens": 60, "seconds": 8.748988413999541}
+{"event": "train_step", "step": 230, "train_row": 750, "loss": 1.0637056827545166, "gradient_norm": 7.276200771331787, "input_tokens": 367, "target_tokens": 27, "seconds": 4.703601424999761}
+{"event": "train_step", "step": 240, "train_row": 100, "loss": 0.11893019080162048, "gradient_norm": 8.282417297363281, "input_tokens": 573, "target_tokens": 59, "seconds": 7.90601087199957}
+{"event": "train_step", "step": 250, "train_row": 2689, "loss": 4.4260392314754426e-05, "gradient_norm": 0.0012997803278267384, "input_tokens": 734, "target_tokens": 44, "seconds": 8.291601479000747}
+{"event": "train_step", "step": 260, "train_row": 4260, "loss": 9.862542356131598e-05, "gradient_norm": 0.002541439840570092, "input_tokens": 382, "target_tokens": 23, "seconds": 4.604080996999983}
+{"event": "train_step", "step": 270, "train_row": 2078, "loss": 0.033375322818756104, "gradient_norm": 6.951559543609619, "input_tokens": 754, "target_tokens": 60, "seconds": 9.01002102700022}
+{"event": "train_step", "step": 280, "train_row": 4182, "loss": 9.208335541188717e-05, "gradient_norm": 0.003238830715417862, "input_tokens": 382, "target_tokens": 23, "seconds": 5.524320442999851}
+{"event": "train_step", "step": 290, "train_row": 2252, "loss": 0.0010000908514484763, "gradient_norm": 0.07392966747283936, "input_tokens": 615, "target_tokens": 36, "seconds": 7.807603209000263}
+{"event": "validation", "step": 300, "nll": 1.192126762362647}
+{"event": "train_step", "step": 300, "train_row": 4063, "loss": 0.3596307635307312, "gradient_norm": 10.84398365020752, "input_tokens": 362, "target_tokens": 9, "seconds": 4.546523625000191}
+{"event": "candidate_saved", "steps_this_run": 100, "selected_step": 300, "selected_validation_nll": 1.192126762362647, "max_rss_kib": 3450696, "candidate_fingerprint": "d5d0cc375d3097a6e84a7b0b3b365c0409932d0960295ca51dbdb564964ee986"}

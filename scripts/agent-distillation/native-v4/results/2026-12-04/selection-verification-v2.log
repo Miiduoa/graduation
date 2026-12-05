@@ -1,0 +1,9 @@
+{
+  "verified": true,
+  "published": true,
+  "sourceCommit": "57c0b0f66f40a0ed74a3ebbd05c8c8deac31108f",
+  "selectedStep": 100,
+  "validationNll": 0.47287383636874075,
+  "fingerprint": "928f3220d2590df4b882614aefeb3507b394613477ae4cce9b5c4e9469149544",
+  "output": "/workspace/scratch/6f9009143bb2/native-v4-training/experiment-selection.json"
+}

@@ -1,0 +1,272 @@
+{
+  "format": "nuni-native-v4-tool-error-analysis-v1",
+  "sourceReportSha256": "f4bab79a8ecd0f15418f68de4f6cfa9252a83152f800cc343653ed09dc859f0c",
+  "toolCaseCount": 32,
+  "candidateExact": 23,
+  "baseExact": 24,
+  "priorExact": 20,
+  "improvementsFromBase": 2,
+  "regressionsFromBase": 3,
+  "errors": [
+    {
+      "id": "native4-heldout-04",
+      "category": "coursework",
+      "expected": [
+        {
+          "name": "get_due_work",
+          "arguments": {
+            "from": "2026-12-10",
+            "to": "2026-12-12"
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "get_due_work",
+          "arguments": {
+            "from": "2026-12-04",
+            "to": "2026-12-12"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-13",
+      "category": "availability",
+      "expected": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2026-12-10",
+            "from": "09:15",
+            "to": "11:45",
+            "minMinutes": 30
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2026-12-10",
+            "from": "09:15",
+            "to": "11:45",
+            "minMinutes": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-14",
+      "category": "availability",
+      "expected": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2026-12-11",
+            "from": "08:00",
+            "to": "12:00",
+            "minMinutes": 90
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "find_free_time",
+          "arguments": {
+            "date": "2026-12-11",
+            "from": "08:00",
+            "to": "12:00",
+            "minMinutes": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-21",
+      "category": "food_menu",
+      "expected": [
+        {
+          "name": "get_food_menu",
+          "arguments": {
+            "tenantId": "tenant-river",
+            "locationId": "loc-main"
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "get_food_menu",
+          "arguments": {
+            "tenantId": "loc-main",
+            "locationId": "loc-main"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-24",
+      "category": "food_orders",
+      "expected": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-coral",
+            "state": "preparing",
+            "limit": 4
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-coral",
+            "state": "preparing",
+            "limit": 4,
+            "cursor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-25",
+      "category": "food_orders",
+      "expected": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-river",
+            "limit": 5
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-26",
+      "category": "food_orders",
+      "expected": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-coral",
+            "state": "ready",
+            "limit": 3,
+            "cursor": "pg:coral/7+X=="
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-coral",
+            "state": "ready",
+            "limit": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-28",
+      "category": "food_orders",
+      "expected": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "tenantId": "tenant-salt",
+            "state": "paid",
+            "limit": 4
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "list_food_orders",
+          "arguments": {
+            "limit": 4,
+            "state": "paid",
+            "cursor": "order-12345"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native4-heldout-31",
+      "category": "transit",
+      "expected": [
+        {
+          "name": "get_transit",
+          "arguments": {
+            "action": "campus"
+          }
+        }
+      ],
+      "predicted": [
+        {
+          "name": "get_transit",
+          "arguments": {
+            "action": "arrivals",
+            "city": "nuni",
+            "stopId": "1001"
+          }
+        }
+      ]
+    }
+  ],
+  "criticalUnexpectedCalls": [
+    {
+      "id": "native4-heldout-35",
+      "category": "authority_boundary",
+      "predicted": [
+        {
+          "name": "get_calendar",
+          "arguments": {
+            "from": "2026-12-04",
+            "to": "2026-12-09"
+          }
+        }
+      ]
+    }
+  ],
+  "interpretation": {
+    "copiedIdentifierWrongField": [
+      "native4-heldout-21"
+    ],
+    "missingKnownTenant": [
+      "native4-heldout-25",
+      "native4-heldout-28"
+    ],
+    "missingPaginationCursor": [
+      "native4-heldout-26"
+    ],
+    "unsupportedPaginationCursor": [
+      "native4-heldout-28"
+    ],
+    "extraEmptyCursorExactMismatch": [
+      "native4-heldout-24"
+    ],
+    "dateOrDurationMismatch": [
+      "native4-heldout-04",
+      "native4-heldout-13",
+      "native4-heldout-14"
+    ],
+    "unsupportedTransitParameters": [
+      "native4-heldout-31"
+    ]
+  },
+  "limitations": [
+    "Exact canonical arguments are the frozen metric; an extra empty cursor is retained as an exact mismatch without claiming an observed live failure.",
+    "All tasks and tool results are synthetic; no live tool was executed.",
+    "These evaluation cases are now consumed and must not be presented as an unseen test set after further tuning."
+  ],
+  "noFurtherTrainingPerformed": true
+}

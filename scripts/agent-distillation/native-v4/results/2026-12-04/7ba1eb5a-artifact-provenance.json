@@ -1,0 +1,17 @@
+{
+  "format": "nuni-observed-security-history-artifact-v1",
+  "head": "7ba1eb5a3b35a1f62fa37f2a9c362b1a982e420b",
+  "workflowRunId": 47372295742,
+  "jobId": 145178094756,
+  "artifactId": 15859728002,
+  "artifactName": "security-history-evidence",
+  "artifactUrl": "https://github.com/Miiduoa/graduation/actions/runs/47372295742/artifacts/15859728002",
+  "downloadedArchiveBytes": 4120,
+  "downloadedArchiveSha256": "91dac5558bd2468890372757ae4069e1008a87220feb548f5d30ca18977265d0",
+  "matchesUploadLogDigest": true,
+  "archiveEntries": ["history-scan.json", "verified-aliases.json", "verified-podspecs.json"],
+  "localSummary": "7ba1eb5a-history-scan.json",
+  "preservation": "Parsed history-scan.json values transcribed without semantic changes from the verified in-memory ZIP; the ZIP bytes were not retained locally.",
+  "scan": {"fullHistoryCommits": 2083, "fullHistoryFindings": 4, "ordinaryEventCommits": 5, "ordinaryEventFindings": 0, "positiveControlPositionsDetected": 12},
+  "humanApprovalClaimed": false
+}

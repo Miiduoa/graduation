@@ -1,0 +1,13 @@
+{
+  "archiveSha256": "a8b24fc84c6ccb85a473d2566a614724ee149f73e93791e974dd96e274c4d5aa",
+  "archiveBytes": 29934773,
+  "verifiedMembers": 27,
+  "artifactManifestSha256": "c354d21535035b35bae4b84b58b754c45028c3cd62b17fadbb942236600ae831",
+  "artifactFingerprint": "b0825b2a6f1fe74a8658c20dce2c32c2f3fa5b95d35b0917579ce643cc6101a4",
+  "savedStep": 200,
+  "selectedStep": 100,
+  "baseWeightsIncluded": false,
+  "allPayloadHashesVerified": true,
+  "evaluationCompletedAtPackaging": false,
+  "productionActivated": false
+}
