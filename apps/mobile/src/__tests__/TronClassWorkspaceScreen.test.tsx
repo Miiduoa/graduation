@@ -1086,6 +1086,74 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['student-a', 'student-b'])(
+  'refreshes a native login CAS conflict without replaying credentials or reading the replacement account: %s',
+  async account => {
+    mockConnection = { ...disconnected };
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection, account, revision: nextRevision,
+          studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+        return Promise.reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+      }
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(actions('connect')).toHaveLength(1);
+  },
+);
+
+it('keeps login credentials cleared when the automatic conflict status read fails and retries only status', async () => {
+  mockConnection = { ...disconnected };
+  let failRefresh = false;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'connect') {
+      mockConnection = { ...connection, account: 'student-b', revision: nextRevision,
+        studentKey: 'f'.repeat(64) };
+      failRefresh = true;
+      return Promise.reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+    }
+    if (input.action === 'status' && failRefresh) {
+      failRefresh = false;
+      return Promise.reject(new NuniError(504, 'TRONCLASS_TIMEOUT'));
+    }
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+  fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+  await view.findByText(/請重新讀取連接狀態，不需再次輸入密碼。/);
+  expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+  expect(actions('status')).toHaveLength(2);
+  expect(actions('connect')).toHaveLength(1);
+  expect(actions('courses')).toHaveLength(0);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+  await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+  expect(actions('status')).toHaveLength(3);
+  expect(actions('connect')).toHaveLength(1);
+  expect(actions('courses')).toHaveLength(0);
+  expect(actions('sync')).toHaveLength(0);
+  expect(actions('prepare')).toHaveLength(0);
+  fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+  expect(actions('connect')).toHaveLength(1);
+});
+
 it.each([
   [0, 'NETWORK_ERROR', 'student-b'],
   [504, 'TRONCLASS_TIMEOUT', 'student-a'],
@@ -1305,6 +1373,33 @@ it.each([studentKey, 'f'.repeat(64)])(
     expect(view.queryByDisplayValue('private-password')).toBeNull();
   },
 );
+it.each(['student-a', 'student-b'])(
+  'dismisses stale unlink confirmation after a binding refresh: %s',
+  async account => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+    mockConnection = { ...connection, revision: nextRevision, account,
+      studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+    fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
+    if (account === 'student-b') {
+      const consent = await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+      expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+      fireEvent.press(consent);
+    }
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    // Only a newly initiated confirmation may unlink the observed revision.
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
+    expect(actions('disconnect')[0].expectedRevision).toBe(nextRevision);
+  },
+);
+
 it('clears local content before an explicit unlink even when the unlink reply is lost', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
@@ -1342,6 +1437,38 @@ it.each(['student-a', 'student-b'])(
     expect(actions('connect')).toHaveLength(0);
     for (const input of [...actions('courses'), ...actions('sync'), ...actions('prepare')])
       expect(input.revision).toBe(revision);
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(actions('disconnect')).toHaveLength(1);
+  },
+);
+
+it.each(['student-a', 'student-b'])(
+  'refreshes unlink binding conflicts without replay or reading unconfirmed coursework: %s',
+  async account => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await openAssignment(view);
+    fireEvent.changeText(view.getByLabelText('作業內容'), '舊連線草稿');
+    const readsBefore = actions('courses').length;
+    const syncBefore = actions('sync').length;
+    const statusBefore = actions('status').length;
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    mockBffRequest.mockImplementationOnce(async () => {
+      mockConnection = { ...connection, revision: nextRevision, account,
+        studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+      throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(statusBefore + 1);
+    expect(actions('courses')).toHaveLength(readsBefore);
+    expect(actions('sync')).toHaveLength(syncBefore);
+    expect(actions('disconnect')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    expect(view.queryByDisplayValue('舊連線草稿')).toBeNull();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
     await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
     expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
@@ -1505,6 +1632,36 @@ it('requests the selected course explicitly and downloads its authorized materia
   await waitFor(() => expect(fileBytes.has(sharedUri)).toBe(false));
   expect(deleted).toContain(sharedUri);
 });
+it.each(['student-a', 'student-b'])(
+  'refreshes material download binding conflicts without replay or sharing: %s',
+  async account => {
+    mockSnapshot = { ...snapshot, materials: [material] };
+    mockDownload.mockImplementationOnce(async () => {
+      mockConnection = { ...connection, revision: nextRevision, account,
+        studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+      throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    await chooseCourse(view);
+    fireEvent.press(await view.findByRole('button', { name: '教材' }));
+    fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(2);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockShare).not.toHaveBeenCalled();
+    expect(view.queryByRole('button', { name: '下載並分享：講義.pdf' })).toBeNull();
+    for (const input of [...actions('courses'), ...actions('sync')])
+      expect(input.revision).toBe(revision);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockShare).not.toHaveBeenCalled();
+  },
+);
+
 it('does not expose a revoked material download even when its source URL is present', async () => {
   mockBffRequest.mockImplementation((path, context, input) =>
     input.action === 'sync' && input.courseId === 10
