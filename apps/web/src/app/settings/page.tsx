@@ -74,6 +74,7 @@ import {
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { AssignmentWatchEditor } from './AssignmentWatchEditor';
 import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import styles from './settings.module.css';
@@ -884,9 +885,11 @@ function SettingsContent({
         {cloudEnabled && <div id="announcement-topics">
           <AnnouncementTopicEditor uid={user.uid} schoolId={selection?.selectedSchoolId ?? ''} />
         </div>}
-        {cloudEnabled && <div id="lecture-watch">
-          <LectureWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
-        </div>}
+        {cloudEnabled && <section id="watch-rules" aria-labelledby="watch-rules-title">
+          <h2 id="watch-rules-title">我的提醒條件</h2>
+          <div id="lecture-watch"><LectureWatchEditor schoolId={selection?.selectedSchoolId ?? ''} /></div>
+          <div id="assignment-due-watch"><AssignmentWatchEditor schoolId={selection?.selectedSchoolId ?? ''} /></div>
+        </section>}
       </div>
     );
   }

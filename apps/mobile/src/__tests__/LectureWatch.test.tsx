@@ -26,9 +26,21 @@ const mockDelete = jest.fn();
 const mockTimetable = jest.fn();
 const mockScope = () => ({ schoolId: mockState.schoolId, owner: mockState.owner });
 const scope = { uid: 'alice', schoolId: 'tw-pu', isCurrent: () => true };
-const ref = 'users/alice/lectureWatches/pu';
+const base = 'users/alice/lectureWatches/';
+const firstId = 'pu~mobile-1-abcdef';
+const ref = base + firstId;
+const assignmentRef = 'users/alice/assignmentWatches/pu';
+const mockNonce = jest.fn();
 const window = { weekday: 3, startMinute: 720, endMinute: 1080 };
-let cloud: StoredLectureWatch | null;
+const rows = new Map<string, Record<string, unknown>>();
+const first = () => rows.get(ref) as StoredLectureWatch | undefined;
+const metadata = { fromCache: false, hasPendingWrites: false };
+const item = (key: string) => ({
+  id: key.split('/').pop()!,
+  exists: () => rows.has(key),
+  data: () => rows.get(key),
+  metadata,
+});
 let deliver: ((snapshot: unknown) => void) | undefined;
 let appChange: ((status: string) => void) | undefined;
 const topicSnapshot = () => ({
@@ -37,24 +49,37 @@ const topicSnapshot = () => ({
   metadata: { fromCache: false, hasPendingWrites: false },
 });
 const snapshot = (cached = false, pending = false) => ({
-  exists: () => cloud !== null,
-  data: () => cloud,
+  docs: [...rows.keys()]
+    .filter((key) => key.startsWith(base) && rows.get(key)?.schoolId === 'pu')
+    .map(item),
   metadata: { fromCache: cached, hasPendingWrites: pending },
 });
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: mockState.uid } }) }));
+jest.mock('../state/school', () => ({
+  useSchool: () => ({
+    selectionReady: true,
+    schoolId: mockState.schoolId,
+    selection: { schoolId: mockState.schoolId },
+    school: { id: mockState.schoolId },
+  }),
+}));
 jest.mock('../state/personalImportScope', () => ({ usePersonalImportScope: () => mockScope() }));
 jest.mock('../firebase', () => ({
   getDb: () => ({}),
   isFirebaseMockMode: () => false,
   getAuthInstance: () => ({ currentUser: { uid: mockState.uid } }),
 }));
-jest.mock('../services/privateFileNonce', () => ({ privateFileNonce: () => 'phone-a' }));
+jest.mock('../services/privateFileNonce', () => ({ privateFileNonce: () => mockNonce() }));
 jest.mock('../services/personalTimetable', () => ({
   ...jest.requireActual('../services/personalTimetable'),
   loadOfflinePersonalTimetable: (...args: unknown[]) => mockTimetable(...args),
 }));
 jest.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...parts: string[]) => parts.join('/'),
+  collection: (_db: unknown, ...parts: string[]) => parts.join('/'),
+  query: (path: string) => path,
+  where: () => ({}),
+  getDocsFromServer: (...args: unknown[]) => mockRead(...args),
   onSnapshot: (...args: unknown[]) => mockSnapshot(...args),
   getDocFromServer: (...args: unknown[]) => mockRead(...args),
   runTransaction: async (_db: unknown, run: (transaction: unknown) => Promise<void>) =>
@@ -118,7 +143,7 @@ const flush = async () => {
 };
 const match = () =>
   lectureFitsAvailability(
-    cloud,
+    first(),
     Date.parse('2026-12-09T13:15:00+08:00'),
     Date.parse('2026-12-09T14:45:00+08:00'),
   );
@@ -130,13 +155,19 @@ beforeEach(async () => {
   });
   await AsyncStorage.clear();
   Object.assign(mockState, { uid: 'alice', owner: 'firebase:alice', schoolId: 'tw-pu' });
-  cloud = null;
+  rows.clear();
+  let count = 0;
+  mockNonce.mockReset().mockImplementation(() => 'mobile-' + ++count + '-abcdef');
   deliver = undefined;
   jest.clearAllMocks();
   mockTimetable.mockReset().mockResolvedValue(null);
-  mockSnapshot.mockImplementation((_key, _options, receive) => {
-    if (_key.includes('/settings/')) {
+  mockSnapshot.mockImplementation((key, _options, receive) => {
+    if (key.includes('/settings/')) {
       receive(topicSnapshot());
+      return () => {};
+    }
+    if (key.includes('/assignmentWatches/')) {
+      receive(item(key));
       return () => {};
     }
     deliver = receive;
@@ -146,20 +177,18 @@ beforeEach(async () => {
     };
   });
   mockRead.mockImplementation(async (key: string) =>
-    key.includes('/settings/') ? topicSnapshot() : snapshot(),
+    key.includes('/settings/')
+      ? topicSnapshot()
+      : key.endsWith('/lectureWatches')
+        ? snapshot()
+        : item(key),
   );
   mockBeforeGet.mockImplementation(async (key: string) =>
-    key.includes('/settings/') ? topicSnapshot() : snapshot(),
+    key.includes('/settings/') ? topicSnapshot() : item(key),
   );
-  mockSet.mockImplementation((_key, value) => {
-    cloud = value;
-  });
-  mockDelete.mockImplementation(() => {
-    cloud = null;
-  });
-  mockUpdate.mockImplementation((_key, value) => {
-    cloud = { ...cloud!, ...value };
-  });
+  mockSet.mockImplementation((key, value) => rows.set(key, value));
+  mockDelete.mockImplementation((key) => rows.delete(key));
+  mockUpdate.mockImplementation((key, value) => rows.set(key, { ...rows.get(key), ...value }));
   Object.defineProperty(AppState, 'currentState', {
     configurable: true,
     writable: true,
@@ -203,7 +232,7 @@ test('opening a proposed rule does not enroll; explicit save can confirm an empt
     ref,
     expect.objectContaining({
       schoolId: 'pu',
-      sourceId: 'phone-a',
+      sourceId: 'mobile-2-abcdef',
       availability: expect.objectContaining({ days: {} }),
     }),
   );
@@ -213,7 +242,7 @@ test('opening a proposed rule does not enroll; explicit save can confirm an empt
     records: [],
   });
   await act(async () => fireEvent.press(view.getByText('停止講座提醒')));
-  expect(cloud).toBeNull();
+  expect(first()).toBeUndefined();
   expect(view.getByText('尚未啟用講座提醒。')).toBeTruthy();
   await refreshLectureWatch(scope);
   expect(mockSet).toHaveBeenCalledTimes(1);
@@ -226,13 +255,13 @@ test('a provider follows scoped calendar/timetable changes and foreground withou
   expect(mockRead).not.toHaveBeenCalled();
   await changeLectureWatch(scope, null, window);
   expect(match()).toBe(true);
-  expect(JSON.stringify(cloud)).not.toMatch(/private|appointment|course/);
+  expect(JSON.stringify(first())).not.toMatch(/private|appointment|course/);
   await act(async () => {
     await putRecords([course, meeting]);
   });
   await flush();
   expect(match()).toBe(false);
-  expect(cloud!.availability.days['2026-12-09']).toEqual([720, 780, 900, 1080]);
+  expect(first()!.availability.days['2026-12-09']).toEqual([720, 780, 900, 1080]);
   AppState.currentState = 'background';
   await act(async () => {
     appChange?.('background');
@@ -247,7 +276,7 @@ test('a provider follows scoped calendar/timetable changes and foreground withou
   await AsyncStorage.removeItem(personalImportStorageKey(mockScope()));
   await act(async () => notifyTimetableChanged());
   await flush();
-  expect(cloud!.availability.days).toEqual({});
+  expect(first()!.availability.days).toEqual({});
   expect(mockTimetable).toHaveBeenCalledWith('alice', 'tw-pu');
   view.unmount();
 });
@@ -257,36 +286,36 @@ test('old provider cannot overwrite or resurrect an active rule after a takeover
   await changeLectureWatch(scope, null, window);
   await putRecords([course, meeting]);
   mockBeforeGet.mockImplementationOnce(async () => {
-    cloud = { ...cloud!, sourceId: 'other' };
-    return snapshot();
+    rows.set(ref, { ...first()!, sourceId: 'other' });
+    return item(ref);
   });
   await refreshLectureWatch(scope);
   expect(mockUpdate).not.toHaveBeenCalled();
-  const latest = cloud!;
-  await expect(changeLectureWatch(scope, { ...latest, sourceId: 'phone-a' }, null)).rejects.toThrow(
-    /其他裝置/,
-  );
+  const latest = first()!;
+  await expect(
+    changeLectureWatch(scope, { ...latest, id: firstId, sourceId: 'mobile-2-abcdef' }, null),
+  ).rejects.toThrow(/其他裝置/);
   expect(mockDelete).not.toHaveBeenCalled();
-  cloud = { ...latest, sourceId: 'phone-a' };
+  rows.set(ref, { ...latest, sourceId: 'mobile-2-abcdef' });
   mockBeforeGet.mockImplementationOnce(async () => {
-    cloud = null;
-    return snapshot();
+    rows.delete(ref);
+    return item(ref);
   });
   await refreshLectureWatch(scope);
-  expect(cloud).toBeNull();
+  expect(first()).toBeUndefined();
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 test('takeover requires its own explicit action; cache-only, pending and platform-owner snapshots never act as confirmed account settings', async () => {
   await changeLectureWatch(scope, null, window);
-  cloud = { ...cloud!, sourceId: 'other' };
+  rows.set(ref, { ...first()!, sourceId: 'other' });
   const view = render(<LectureWatchEditor schoolId="pu" />);
   await flush();
   const button = view.getByText('改由這台手機提供空檔並儲存');
-  expect(cloud!.sourceId).toBe('other');
+  expect(first()!.sourceId).toBe('other');
   fireEvent.press(view.getByText('週五'));
   await act(async () => fireEvent.press(button));
-  expect(cloud).toMatchObject({ sourceId: 'phone-a', weekday: 5 });
+  expect(first()).toMatchObject({ sourceId: 'mobile-2-abcdef', weekday: 5 });
   await act(async () => deliver?.(snapshot(true)));
   expect(view.queryByText('停止講座提醒')).toBeNull();
   await act(async () => deliver?.(snapshot(false, true)));
@@ -318,8 +347,130 @@ test('selecting a school alias with a different local ledger cannot silently rep
 
 test('enrollment rechecks current topics and refuses an interest removed on another device without reviving the rule', async () => {
   mockBeforeGet.mockImplementation(async (key: string) =>
-    key.includes('/settings/') ? { data: () => ({ topics: [] }) } : snapshot(),
+    key.includes('/settings/') ? { data: () => ({ topics: [] }) } : item(key),
   );
   await expect(changeLectureWatch(scope, null, window)).rejects.toThrow(/關鍵字/);
   expect(mockSet).not.toHaveBeenCalled();
+});
+
+async function watchChat(content: string) {
+  const answer = await askCampusAssistant({
+    scope: { uid: 'alice', schoolId: 'tw-pu' },
+    mode: 'campus',
+    isCurrent: () => true,
+    messages: [{ role: 'user', content }],
+  });
+  if (!answer.serviceSelection) throw new Error('missing rule draft');
+  const view = render(
+    <AssistantServiceReply
+      selection={answer.serviceSelection}
+      audience="campus"
+      schoolId="tw-pu"
+      navigation={{
+        navigate: jest.fn(),
+        getState: () => ({ routeNames: ['NotificationSettings'] }),
+      }}
+      disabled={false}
+      isCurrent={() => true}
+    />,
+  );
+  await flush();
+  return view;
+}
+
+test('two independent chat rules coexist, survive reopening, and a weekday-only edit preserves the lecture period and assignment', async () => {
+  const pair = await watchChat('週三下午有空就提醒我關注的講座；作業明天到期但我還沒交就提醒我');
+  expect(rows.size).toBe(0);
+  await act(async () => fireEvent.press(pair.getByText('確認啟用未繳作業提醒')));
+  expect(rows.get(assignmentRef)).toMatchObject({
+    kind: 'unsubmitted-due-tomorrow',
+    enabled: true,
+    schoolId: 'pu',
+  });
+  expect(mockTimetable).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(pair.getByText('確認啟用講座提醒')));
+  pair.unmount();
+  const untouched = rows.get(assignmentRef);
+  const lectureKey = [...rows.keys()].find((key) => key.startsWith(base))!;
+  expect(rows.get(lectureKey)).toMatchObject(window);
+  const edit = await watchChat('把講座改到週四');
+  expect(edit.getByText('每週四下午 12:00–18:00（台灣時間）')).toBeTruthy();
+  expect(rows.get(lectureKey)).toMatchObject(window);
+  await act(async () => fireEvent.press(edit.getByText('確認更新講座提醒')));
+  expect(rows.get(lectureKey)).toMatchObject({ ...window, weekday: 4 });
+  expect(rows.get(assignmentRef)).toBe(untouched);
+  expect(rows.size).toBe(2);
+  edit.unmount();
+  const list = await watchChat('我有哪些提醒條件');
+  expect(list.getByText(/選擇每週四下午/)).toBeTruthy();
+  expect(list.getByText('已啟用未繳作業提醒。')).toBeTruthy();
+  await act(async () => fireEvent.press(list.getByText('停止未繳作業提醒')));
+  expect(rows.has(assignmentRef)).toBe(false);
+  expect(rows.get(lectureKey)).toMatchObject({ ...window, weekday: 4 });
+});
+
+test('ambiguous lectures require a choice; naming the source period edits the exact legacy row without replacing its sibling', async () => {
+  await changeLectureWatch(scope, null, window, 'pu');
+  const siblingId = 'pu~second-lecture';
+  await changeLectureWatch(
+    scope,
+    null,
+    { weekday: 3, startMinute: 480, endMinute: 720 },
+    siblingId,
+  );
+  const untouched = rows.get(base + siblingId);
+  const ask = await watchChat('把講座改到週四');
+  expect(ask.getByText(/請選擇要改到週四的講座規則/)).toBeTruthy();
+  expect(ask.queryByText('確認更新講座提醒')).toBeNull();
+  fireEvent.press(ask.getByText(/選擇每週三上午/));
+  expect(ask.getByText('每週四上午 08:00–12:00（台灣時間）')).toBeTruthy();
+  ask.unmount();
+  const explicit = await watchChat('把週三下午的講座改到週四');
+  expect(explicit.queryByText(/選擇每週三上午/)).toBeNull();
+  await act(async () => fireEvent.press(explicit.getByText('確認更新講座提醒')));
+  expect(rows.get(base + 'pu')).toMatchObject({ ...window, weekday: 4 });
+  expect(rows.get(base + siblingId)).toBe(untouched);
+  await act(async () => fireEvent.press(explicit.getByText('停止講座提醒')));
+  expect(rows.has(base + 'pu')).toBe(false);
+  expect(rows.get(base + siblingId)).toBe(untouched);
+});
+
+test('unknown enrollment acknowledgment retries the same new document without duplicating it', async () => {
+  const initial = await watchChat('週三下午有空就提醒我關注的講座');
+  const originalRead = mockRead.getMockImplementation()!;
+  mockRead.mockImplementationOnce(async () => {
+    throw new Error('readback offline');
+  });
+  await act(async () => fireEvent.press(initial.getByText('確認啟用講座提醒')));
+  expect(rows.size).toBe(1);
+  expect(initial.getByText(/尚未確認規則變更/)).toBeTruthy();
+  mockRead.mockImplementation(originalRead);
+  await act(async () => fireEvent.press(initial.getByText('重新讀取講座提醒')));
+  await act(async () => fireEvent.press(initial.getByText('確認啟用講座提醒')));
+  expect(initial.getByText('停止講座提醒')).toBeTruthy();
+  expect(rows.size).toBe(1);
+  expect(mockSet).toHaveBeenCalledTimes(1);
+});
+
+test('refreshes each owned lecture projection from the same snapshot and skips another provider and the assignment rule', async () => {
+  await putRecords([course]);
+  await changeLectureWatch(scope, null, window, 'pu');
+  await changeLectureWatch(scope, null, { ...window, weekday: 4 }, 'pu~second-lecture');
+  rows.set(base + 'pu~foreign-source', { ...rows.get(base + 'pu'), sourceId: 'another-provider' });
+  rows.set(assignmentRef, {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    kind: 'unsubmitted-due-tomorrow',
+  });
+  const away = rows.get(base + 'pu~foreign-source');
+  const assignment = rows.get(assignmentRef);
+  await putRecords([]);
+  mockTimetable.mockClear();
+  await refreshLectureWatch(scope);
+  expect(mockTimetable).toHaveBeenCalledTimes(1);
+  expect(rows.get(base + 'pu')).toMatchObject({ availability: { days: {} } });
+  expect(rows.get(base + 'pu~second-lecture')).toMatchObject({ availability: { days: {} } });
+  expect(rows.get(base + 'pu~foreign-source')).toBe(away);
+  expect(rows.get(assignmentRef)).toBe(assignment);
 });

@@ -8594,3 +8594,54 @@ test('lecture watches accept only owner and active campus with a server-confirme
   await assertFails(own.doc(path).set(input));
   await assertSucceeds(own.doc(path).delete());
 });
+
+test('conditional rule IDs bind campus and private account across multiple courses and lecture rules', async () => {
+  await seedFirestore(async (db) => {
+    await db.doc('users/alice').set(campusBoundProfile('pu'));
+    await db.doc('schools/pu/members/alice').set(campusBoundMembership('pu'));
+  });
+  const own = testEnv.authenticatedContext('alice').firestore(),
+    other = testEnv.authenticatedContext('bob').firestore();
+  const lecture = {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    sourceId: 'web',
+    weekday: 3,
+    startMinute: 720,
+    endMinute: 1080,
+    updatedAt: serverTimestamp(),
+    availability: {
+      fromDate: '2026-12-05',
+      throughDate: '2026-12-09',
+      days: { '2026-12-09': [720, 1080] },
+    },
+  };
+  for (const id of ['pu', 'pu~abcdefgh', 'pu~12345678'])
+    await assertSucceeds(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  for (const id of ['pu~abc', 'fcu~abcdefgh', 'pu~abcdefgh~again'])
+    await assertFails(own.doc('users/alice/lectureWatches/' + id).set(lecture));
+  const watch = {
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: serverTimestamp(),
+  };
+  const path = 'users/alice/assignmentWatches/pu';
+  await assertSucceeds(own.doc(path).set(watch));
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(watch));
+  await assertFails(own.doc(path).set({ ...watch, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...watch, kind: 'all' }));
+  await assertFails(own.doc(path).set({ ...watch, updatedAt: new Date(0) }));
+  await assertFails(
+    own.doc('users/alice/assignmentWatchReceipts/fake').set({ conditionalCreated: true }),
+  );
+  await assertFails(own.doc('users/alice/notifications/fake').set({ type: 'assignment' }));
+  await seedFirestore((db) => db.doc('schools/pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(watch));
+  await assertSucceeds(own.doc(path).delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu~abcdefgh').delete());
+  await assertSucceeds(own.doc('users/alice/lectureWatches/pu').get());
+});

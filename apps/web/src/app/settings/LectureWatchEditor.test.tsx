@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   platform: '',
   school: 'pu',
   get: vi.fn(),
+  list: vi.fn(),
   txGet: vi.fn(),
   set: vi.fn(),
   update: vi.fn(),
@@ -41,12 +42,19 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
 }));
 vi.mock('firebase/firestore', () => ({
   getDocFromServer: api.get,
+  collection: (_: unknown, ...parts: string[]) => parts.join('/'),
+  query: (ref: string, school: string) => ({ ref, school }),
+  where: (_field: string, _op: string, school: string) => school,
+  getDocsFromServer: api.list,
   serverTimestamp: () => 'server',
-  doc: (_: unknown, ...parts: string[]) => parts.join('/'),
+  doc: (ref: unknown, ...parts: string[]) =>
+    (typeof ref === 'string' ? [ref, ...parts] : parts).join('/'),
   runTransaction: (_: unknown, work: (tx: unknown) => unknown) =>
     work({ get: api.txGet, set: api.set, update: api.update, delete: api.del }),
 }));
-const path = 'users/alice/lectureWatches/pu';
+const legacyPath = 'users/alice/lectureWatches/pu';
+const assignmentPath = 'users/alice/assignmentWatches/pu';
+let path = legacyPath;
 const interestPath = 'users/alice/settings/announcementTopics_pu';
 const ledger = personalImportsStorageKey({ owner: 'school:alice', schoolId: 'pu' });
 const manualKey = 'campus-one-personal-timetable:school:alice:pu';
@@ -99,6 +107,13 @@ beforeEach(() => {
   api.docs.set(interestPath, { topics: ['人工智慧'] });
   localStorage.setItem(manualKey, JSON.stringify(personal));
   localStorage.setItem(ledger, JSON.stringify({ version: 1, records: [event] }));
+  path = legacyPath;
+  api.list.mockImplementation(async ({ ref, school }: { ref: string; school: string }) => ({
+    metadata: { hasPendingWrites: false },
+    docs: [...api.docs.entries()]
+      .filter(([key, row]) => key.startsWith(ref + '/') && row.schoolId === school)
+      .map(([key]) => ({ ...snapshot(key), id: key.split('/').at(-1)! })),
+  }));
   api.get.mockImplementation(async (key: string) => snapshot(key));
   api.txGet.mockImplementation(async (key: string) => snapshot(key));
   api.set.mockImplementation((key: string, data: Record<string, unknown>) =>
@@ -114,14 +129,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const school = { owner: 'school:alice', schoolId: 'pu' };
-function Chat() {
-  const result = answerAssistantLocally(query, school);
+function Chat({ text = query }: { text?: string }) {
+  const result = answerAssistantLocally(text, school);
   if (!result) throw new Error('講座提醒未進入助理的本機服務處理');
   return <LocalAssistantLinks result={result} schoolId="pu" />;
 }
 async function activate() {
   fireEvent.click(await screen.findByRole('button', { name: '確認啟用講座提醒' }));
   await screen.findByText('伺服器已儲存講座提醒。');
+  path = api.set.mock.calls.at(-1)![0];
 }
 const days = () => (api.docs.get(path)?.availability as { days: Record<string, number[]> })?.days;
 
@@ -282,4 +298,127 @@ it('withholds success when the server cannot confirm a submitted rule', async ()
   expect(screen.queryByText('伺服器已儲存講座提醒。')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取講座提醒' }));
   await screen.findByRole('button', { name: '停止講座提醒' });
+});
+
+it('saves the assignment and lecture rules independently; moves only the named legacy lecture and preserves its original period', async () => {
+  const assignment = render(<Chat text="作業明天到期但我還沒交就提醒我" />);
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  await screen.findByText('伺服器已儲存未繳作業提醒。');
+  const unchanged = structuredClone(api.docs.get(assignmentPath));
+  assignment.unmount();
+  const lecture = render(<Chat text="週三下午有空就提醒我關注的講座" />);
+  await activate();
+  const original = api.docs.get(path)!;
+  api.docs.delete(path);
+  api.docs.set(legacyPath, original);
+  lecture.unmount();
+  const move = render(<Chat text="把講座改到週四" />);
+  expect(((await screen.findByLabelText('提醒星期')) as HTMLSelectElement).value).toBe('4');
+  expect(api.docs.get(legacyPath)?.weekday).toBe(3);
+  fireEvent.click(screen.getByRole('button', { name: '確認更新講座提醒' }));
+  await screen.findByText('伺服器已儲存講座提醒。');
+  expect(api.docs.get(legacyPath)).toMatchObject({
+    weekday: 4,
+    startMinute: 720,
+    endMinute: 1080,
+    sourceId: original.sourceId,
+  });
+  expect(api.docs.get(assignmentPath)).toEqual(unchanged);
+  move.unmount();
+  render(<Chat text="我有哪些提醒條件" />);
+  expect(await screen.findByText('未繳作業提醒已啟用。')).toBeTruthy();
+  expect(await screen.findByLabelText('已啟用的講座提醒')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '停止未繳作業提醒' }));
+  await screen.findByText('已停止未繳作業提醒。');
+  expect(api.docs.get(legacyPath)?.weekday).toBe(4);
+  expect(api.docs.has(assignmentPath)).toBe(false);
+});
+
+it('asks which lecture to move, writes only the selected stable ID, and stops that one without losing its sibling', async () => {
+  const first = render(<Chat />);
+  await activate();
+  const earlier = path,
+    unchanged = structuredClone(api.docs.get(path));
+  first.unmount();
+  const second = render(<Chat text="週一上午有空就提醒我關注的講座" />);
+  await activate();
+  const chosen = path;
+  expect(chosen).not.toBe(earlier);
+  second.unmount();
+  render(<Chat text="把講座改到週四" />);
+  await screen.findByText('請選擇要改到星期四的那一條講座提醒。');
+  expect(screen.queryByLabelText('提醒星期')).toBeNull();
+  expect(api.docs.get(chosen)?.weekday).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: /選擇講座提醒 每週一上午/ }));
+  fireEvent.click(screen.getByRole('button', { name: '確認更新講座提醒' }));
+  await screen.findByText('伺服器已儲存講座提醒。');
+  expect(api.docs.get(chosen)).toMatchObject({ weekday: 4, startMinute: 480, endMinute: 720 });
+  expect(api.docs.get(earlier)).toEqual(unchanged);
+  fireEvent.click(screen.getByRole('button', { name: '停止講座提醒' }));
+  await screen.findByText('已停止講座提醒。');
+  expect(api.docs.get(earlier)).toEqual(unchanged);
+  expect(api.docs.has(chosen)).toBe(false);
+});
+
+it('refreshes each matching source independently and ignores the other device', async () => {
+  const first = render(<Chat />);
+  await activate();
+  const a = path;
+  first.unmount();
+  const second = render(<Chat text="週四下午有空就提醒我關注的講座" />);
+  await activate();
+  const b = path;
+  second.unmount();
+  const third = legacyPath;
+  api.docs.set(third, { ...api.docs.get(a)!, sourceId: 'another-device' });
+  const old = structuredClone(api.docs.get(third));
+  localStorage.setItem(ledger, 'bad');
+  render(<LectureWatchBridge />);
+  await waitFor(() =>
+    expect((api.docs.get(a)?.availability as { days: unknown }).days).toEqual({}),
+  );
+  await waitFor(() =>
+    expect((api.docs.get(b)?.availability as { days: unknown }).days).toEqual({}),
+  );
+  expect(api.docs.get(third)).toEqual(old);
+});
+
+it('presents both rules for a paired request, allowing the assignment condition to be confirmed first', async () => {
+  render(<Chat text="週三下午有空就提醒我關注的講座，還有作業明天到期但我還沒交就提醒我" />);
+  expect(await screen.findByRole('button', { name: '確認啟用講座提醒' })).toBeTruthy();
+  expect(api.set).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  await screen.findByText('伺服器已儲存未繳作業提醒。');
+  expect([...api.docs.keys()].filter((key) => key.includes('/lectureWatches/'))).toHaveLength(0);
+  await activate();
+  expect(api.docs.get(assignmentPath)?.enabled).toBe(true);
+});
+
+it('selects the named weekday and time part even when another rule uses the same weekday', async () => {
+  const first = render(<Chat />);
+  await activate();
+  const afternoon = path;
+  first.unmount();
+  const second = render(<Chat text="週三上午有空就提醒我關注的講座" />);
+  await activate();
+  const morning = path;
+  second.unmount();
+  render(<Chat text="把週三下午的講座改到週四" />);
+  expect(((await screen.findByLabelText('提醒時段')) as HTMLSelectElement).value).toBe('下午');
+  fireEvent.click(screen.getByRole('button', { name: '確認更新講座提醒' }));
+  await screen.findByText('伺服器已儲存講座提醒。');
+  expect(api.docs.get(afternoon)?.weekday).toBe(4);
+  expect(api.docs.get(morning)?.weekday).toBe(3);
+});
+
+it('lets an assignment-only condition run even when the lecture list and local schedule are unreadable', async () => {
+  api.docs.delete(interestPath);
+  localStorage.setItem(ledger, 'corrupt');
+  api.list.mockRejectedValue(new Error('lecture list unavailable'));
+  render(<Chat text="我有哪些提醒條件" />);
+  await screen.findByText('無法讀取講座提醒，請重新讀取。');
+  fireEvent.click(await screen.findByRole('button', { name: '確認啟用未繳作業提醒' }));
+  await screen.findByText('伺服器已儲存未繳作業提醒。');
+  expect(api.docs.get(assignmentPath)?.kind).toBe('unsubmitted-due-tomorrow');
+  expect([...api.docs.keys()].filter((key) => key.includes('/lectureWatches/'))).toHaveLength(0);
 });

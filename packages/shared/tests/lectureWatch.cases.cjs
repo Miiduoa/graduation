@@ -20,7 +20,13 @@ const {
   lectureFitsAvailability,
   readLectureWatch,
 } = require('../src/lectureWatch.ts');
+const { matchesLectureWatchEdit, parseLectureWatchEdit } = require('../src/assistantWatchRules.ts');
 const { resolveAssistantServiceIntent } = require('../src/assistantServices.ts');
+const {
+  lectureRuleId,
+  lectureRuleSchool,
+  readAssignmentWatch,
+} = require('../src/assistantWatchRules.ts');
 const { classMeetingKey } = require('../src/timetable/classExceptions.ts');
 require.extensions['.ts'] = original;
 const w = { weekday: 3, startMinute: 720, endMinute: 1080 };
@@ -202,4 +208,98 @@ test('covers cancellations and moved classes, all-day exclusive end, uncertain t
     assert.equal(lectureFitsAvailability(damaged, time('13:00'), time('14:00')), false);
     assert.equal(readLectureWatch(damaged, 'pu'), null);
   }
+});
+
+test('routes creation, targeted changes, and listing independently', () => {
+  assert.deepEqual(resolveAssistantServiceIntent('週三下午有空就提醒我關注的講座').lectureWatch, w);
+  const assignment = resolveAssistantServiceIntent('作業明天到期但我還沒交就提醒我');
+  assert.equal(assignment.service.id, 'assignment-due-watch');
+  for (const q of ['如果明天截止的作業我尚未繳交，請提醒我', '每天提醒我明天到期但還沒交的作業']) {
+    assert.equal(resolveAssistantServiceIntent(q).service.id, assignment.service.id);
+  }
+  for (const [q, expected] of [
+    ['把講座改到週四', { weekday: 4 }],
+    ['把週三的講座改為星期四', { fromWeekday: 3, weekday: 4 }],
+    ['請把講座提醒從週三移到週日', { fromWeekday: 3, weekday: 7 }],
+  ]) {
+    const result = resolveAssistantServiceIntent(q);
+    assert.equal(result.service.id, 'lecture-watch');
+    assert.deepEqual(result.lectureWatchEdit, expected);
+    assert.equal(result.lectureWatch, undefined);
+  }
+  assert.equal(resolveAssistantServiceIntent('我有哪些提醒條件？').service.id, 'watch-rules');
+  for (const q of [
+    '我有哪些明天到期還沒交的作業？',
+    '作業明天到期但我已經交了就提醒我',
+    '把講座改到週四並刪除作業提醒',
+    '把老師的作業改到週四',
+    '不要把講座改到週四',
+    '週三下午有空就提醒我關注的講座再幫我報名',
+  ]) {
+    assert.equal(resolveAssistantServiceIntent(q), null, q);
+  }
+});
+
+test('legacy and additional lecture IDs resolve to their own campus; homework has an independent schema', () => {
+  const id = lectureRuleId('tw-pu', 'rule_123');
+  assert.equal(id, 'pu~rule_123');
+  assert.equal(lectureRuleSchool(id), 'pu');
+  assert.equal(lectureRuleSchool('pu'), 'pu');
+  for (const invalid of [
+    'tw-pu',
+    'tw-pu~rule_123',
+    'pu~short',
+    'pu~rule_123~ignored',
+    'pu~',
+    'guest',
+    'pu/school',
+  ]) {
+    assert.equal(lectureRuleSchool(invalid), null, invalid);
+  }
+  assert.throws(() => lectureRuleId('guest', 'rule_123'));
+  assert.throws(() => lectureRuleId('pu', 'bad/path'));
+  const row = { version: 1, enabled: true, kind: 'unsubmitted-due-tomorrow', schoolId: 'pu' };
+  assert.deepEqual(readAssignmentWatch({ ...row, updatedAt: new Date() }, 'tw-pu'), row);
+  for (const invalid of [
+    null,
+    { ...row, version: 2 },
+    { ...row, enabled: false },
+    { ...row, schoolId: 'fcu' },
+    { ...row, kind: 'lecture' },
+  ])
+    assert.equal(readAssignmentWatch(invalid, 'pu'), null);
+});
+
+test('two explicit conditions in a single message retain both proposals and accept no extra action', () => {
+  for (const input of [
+    '同時幫我記住這兩條條件：「週三下午有空就提醒我關注的講座」跟「作業明天到期但我還沒交就提醒我」',
+    '作業明天到期但我還沒交就提醒我；週三下午有空就提醒我關注的講座',
+    '週三下午有空就提醒我關注的講座，另外作業明天到期但我還沒交也要提醒我',
+  ]) {
+    const result = resolveAssistantServiceIntent(input);
+    assert.equal(result?.service.id, 'watch-rules', input);
+    assert.equal(result.assignmentWatchRequested, true);
+    assert.deepEqual(result.lectureWatch, w);
+  }
+  assert.equal(
+    resolveAssistantServiceIntent(
+      '週三下午有空就提醒我關注的講座，作業明天到期但我還沒交就提醒我，再幫我繳交',
+    ),
+    null,
+  );
+});
+
+test('a spoken source weekday and period selects just that rule and leaves its hours intact', () => {
+  const edit = parseLectureWatchEdit('把週三下午的講座改到週四');
+  assert.deepEqual(edit, { weekday: 4, fromWeekday: 3, fromStartMinute: 720 });
+  const siblings = [w, { weekday: 3, startMinute: 480, endMinute: 720 }, { ...w, weekday: 4 }];
+  assert.deepEqual(
+    siblings.filter((rule) => matchesLectureWatchEdit(rule, edit)),
+    [w],
+  );
+  assert.deepEqual(
+    siblings.filter((rule) => matchesLectureWatchEdit(rule, { weekday: 4 })),
+    siblings,
+  );
+  assert.equal(parseLectureWatchEdit('把週三下午的講座改到週四上午'), null);
 });

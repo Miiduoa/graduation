@@ -43,7 +43,7 @@ describe('notificationService', () => {
   });
 });
 
-const { createNotificationService } = require('../lib/notificationService');
+const { createNotificationService, isPushPreflightFailure } = require('../lib/notificationService');
 const { Timestamp } = require('firebase-admin/firestore');
 
 function setup() {
@@ -54,6 +54,7 @@ function setup() {
   const versions = new Map();
   const reads = [];
   let readError;
+  let failingPath;
   let clock = new Date('2026-10-08T04:00:00Z');
   const ref = (path) => ({
     path,
@@ -64,7 +65,7 @@ function setup() {
     limit: () => ref(path),
     get: async () => {
       reads.push(path);
-      if (readError) throw readError;
+      if (readError && (!failingPath || failingPath === path)) throw readError;
       if (path.split('/').length % 2 === 0) return snapshot(path);
       const docs = [...rows.keys()]
         .filter(
@@ -127,8 +128,9 @@ function setup() {
     setClock: (value) => {
       clock = value;
     },
-    failReads: () => {
+    failReads: (path) => {
       readError = new Error('offline');
+      failingPath = path;
     },
   };
 }
@@ -142,6 +144,35 @@ function token(s, id, tokenValue, type) {
 }
 
 describe('provider-backed notification service', () => {
+  test.each(['users/alice', 'users/alice/settings/notifications', 'users/alice/pushTokens'])(
+    'a failed pre-provider read of %s can be retried without duplicating a push', async (path) => {
+      const s = setup();
+      token(s, 'expo', expo, 'expo');
+      s.failReads(path);
+      const error = await s.service.sendPushToUser('alice', note).catch(cause => cause);
+      expect(isPushPreflightFailure(error)).toBe(true);
+      expect(error.cause.message).toBe('offline');
+      expect(s.reads.at(-1)).toBe(path);
+      expect(s.fetch).not.toHaveBeenCalled();
+      expect(s.messaging.sendEachForMulticast).not.toHaveBeenCalled();
+    },
+  );
+
+  test('invalid stored preferences and an unknown Expo outcome are not preflight read failures', async () => {
+    const s = setup();
+    s.rows.set('users/alice/settings/notifications', { enabled: 'yes' });
+    const validation = await s.service.sendPushToUser('alice', note).catch(cause => cause);
+    expect(validation.message).toMatch(/Invalid notification preferences/);
+    expect(isPushPreflightFailure(validation)).toBe(false);
+    s.rows.delete('users/alice/settings/notifications');
+    token(s, 'expo', expo, 'expo');
+    s.fetch.mockRejectedValue(new Error('offline'));
+    const result = await s.service.sendPushToUser('alice', note);
+    expect(result).toMatchObject({ status: 'failed', accepted: 0, failed: 1 });
+    expect(isPushPreflightFailure(result)).toBe(false);
+    expect(s.fetch).toHaveBeenCalledTimes(1);
+  });
+
   test('uses the real preference path and never treats a failed read as opt-in', async () => {
     const s = setup();
     s.failReads();

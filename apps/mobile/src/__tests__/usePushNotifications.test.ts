@@ -349,3 +349,25 @@ test('a closed-app lecture tap survives school sign-in and opens its original an
   expect(notices.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
   view.unmount();
 });
+
+test('cold private assignment reminder push restores only the signed-in inbox without disclosing the course or assignment', async () => {
+  const resolver = jest.requireActual<typeof import('../utils/notificationDestination')>('../utils/notificationDestination');
+  const actions = jest.requireActual<typeof import('../utils/applyNotificationDestination')>('../utils/applyNotificationDestination');
+  mockResolve.mockImplementation(resolver.resolveNotificationDestination);
+  (mockApply as jest.Mock).mockImplementationOnce(actions.applyNotificationDestination);
+  const response = { notification: { request: { identifier: 'private-assignment', content: { data: { type: 'inbox' } } } } };
+  jest.mocked(notices.getLastNotificationResponseAsync).mockResolvedValue(response as NativeResponse);
+  mockReady.mockReturnValue(false);
+  const view = renderHook(({ uid }: { uid: string | undefined }) =>
+    usePushNotifications({ current: null }, uid, 'student', 'pu'), { initialProps: { uid: undefined as string | undefined } });
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  view.rerender({ uid: 'alice' });
+  await waitFor(() => expect(notices.getLastNotificationResponseAsync).toHaveBeenCalled());
+  expect(mockRootNavigateNested).not.toHaveBeenCalled();
+  mockReady.mockReturnValue(true);
+  await act(async () => mockReadyListeners.forEach(listener => listener()));
+  expect(mockRootNavigateNested).toHaveBeenCalledTimes(1);
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications', undefined);
+  expect(notices.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
+  view.unmount();
+});

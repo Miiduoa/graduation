@@ -506,7 +506,7 @@ test('offline lecture watch upgrades exactly one receipt and routes a generic pu
   assert.equal(pushes.length, 2);
 });
 
-test('quiet-hour lecture push rechecks revocation before contacting a provider', async () => {
+test('lecture push retries a pre-provider read failure and rechecks quiet hours and revocation', async () => {
   const { runLectureWatch } = require('./lectureWatch');
   let clock = Date.parse('2026-12-05T04:00:00Z');
   const watch = userRef.collection('lectureWatches').doc('pu');
@@ -524,9 +524,20 @@ test('quiet-hour lecture push rechecks revocation before contacting a provider',
   const { sendPushToUser } = createNotificationService({ db, now: () => new Date(clock),
     fetch: async () => { providers++; return ok([{ status: 'ok', id: 'quiet-ticket' }]); } });
   const run = () => runLectureWatch({ db, sendPushToUser, now: () => clock });
-  assert.equal((await run()).created, 1);
+  const failedProfileRead = { get: async () => { throw new Error('recipient store temporarily unavailable'); } };
+  const unavailable = createNotificationService({
+    db: { collection: () => ({ doc: () => failedProfileRead }) },
+    fetch: async () => { throw new Error('should not contact provider'); },
+  });
+  await assert.rejects(runLectureWatch({ db, sendPushToUser: unavailable.sendPushToUser, now: () => clock }),
+    /recipient store temporarily unavailable/);
   const ledger = (await userRef.collection('lectureWatchReceipts').get()).docs[0];
   assert.equal(ledger.get('state'),'pending');
+  clock += 15 * 60 * 1000;
+  await run();
+  const deferred = await ledger.ref.get();
+  assert.equal(deferred.get('state'), 'pending');
+  assert.equal(deferred.get('nextPushAt').toMillis(), clock + 15 * 60 * 1000);
   await watch.delete();
   clock += 2 * 60 * 60 * 1000;
   await run();
@@ -560,4 +571,528 @@ test('bounded backfill and delivery scans progress through older sources and rec
   await settings.set({ topics: ['海報設計'] });
   for (let n = 0; n < 14; n++) await run();
   assert.deepEqual(pushes.sort(), ['a','b','c']);
+});
+
+test('tomorrow watch reads live course sources in both due formats and deduplicates both scheduler orders', async () => {
+  const { runAssignmentDueWatch, reserveLegacyDuePush } = require('./assignmentDueWatch');
+  // 22:00 in Taipei. An assignment 25 hours away is tomorrow, one hour away is still today.
+  const clock = Date.parse('2026-12-05T14:00:00Z');
+  const stamp = (v) => Timestamp.fromDate(new Date(v));
+  const makeWatch = () => ({
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: Timestamp.fromMillis(clock),
+  });
+  const course = db.doc('groups/design');
+  const set = db.batch();
+  set.set(course, { type: 'course', schoolId: 'pu', name: '設計' });
+  for (const [uid, role, watched] of [
+    ['alice', 'student', true],
+    ['bob', 'member', false],
+    ['ta', 'assistant', true],
+    ['aud', 'auditor', false],
+    ['closed', 'student', true],
+  ]) {
+    set.set(db.doc('users/' + uid), {
+      status: uid === 'closed' ? 'disabled' : 'active',
+      schoolId: 'pu',
+    });
+    set.set(db.doc('schools/pu/members/' + uid), { status: 'active', role: 'student' });
+    set.set(course.collection('members').doc(uid), { status: 'active', role });
+    if (watched) set.set(db.doc('users/' + uid + '/assignmentWatches/pu'), makeWatch());
+  }
+  const rows = {
+    midnight: stamp('2026-12-05T16:00:00Z'),
+    'late-tomorrow': '2026-12-06T15:00:00Z',
+    today: stamp('2026-12-05T15:00:00Z'),
+    'day-after': '2026-12-07T00:00:00+08:00',
+    submitted: '2026-12-06T17:00:00+08:00',
+    'draft-assignment': '2026-12-06T17:00:00+08:00',
+    quiz: '2026-12-06T17:00:00+08:00',
+    'unknown-submission': '2026-12-06T17:00:00+08:00',
+    'bad-date': '2026-11-36T12:00:00Z',
+  };
+  const refs = {};
+  for (const [id, dueAt] of Object.entries(rows)) {
+    refs[id] = course.collection('assignments').doc(id);
+    set.set(refs[id], {
+      title: '作業-' + id,
+      published: id !== 'draft-assignment',
+      groupId: course.id,
+      schoolId: 'pu',
+      type: id === 'quiz' ? 'quiz' : 'assignment',
+      dueAt,
+      dueReminderSent: false,
+      allowLateSubmission: true,
+    });
+  }
+  set.set(refs.submitted.collection('submissions').doc('alice'), {
+    userId: 'alice',
+    status: 'submitted',
+    submittedAt: stamp('2026-12-02T03:00:00Z'),
+  });
+  set.set(refs['unknown-submission'].collection('submissions').doc('alice'), {
+    studentId: 'another',
+    status: 'draft',
+    userId: 'alice',
+  });
+  set.set(db.doc('assignments/legacy'), {
+    dueAt: rows.midnight,
+    groupId: course.id,
+    title: '舊鏡像',
+    published: true,
+  });
+  set.set(db.doc('users/alice/schools/pu/assignments/forged'), {
+    dueAt: rows.midnight,
+    groupId: course.id,
+    title: '冒用',
+    published: true,
+  });
+  await set.commit();
+  const pushed = [];
+  const service = createNotificationService({
+    db,
+    now: () => new Date(clock),
+    fetch: async (_url, init) => {
+      const jobs = JSON.parse(init.body);
+      pushed.push(...jobs);
+      return ok(
+        jobs.map((_job, i) => ({
+          status: 'ok',
+          id: 'assignment-ticket-' + pushed.length + '-' + i,
+        })),
+      );
+    },
+  });
+  const run = () =>
+    runAssignmentDueWatch({
+      db,
+      sendPushToUser: service.sendPushToUser,
+      now: () => clock,
+      assignmentPage: 3,
+      memberPage: 2,
+      maxRosterPages: 2,
+      maxRounds: 1,
+    });
+  const legacy = (uid, ref, due) => reserveLegacyDuePush(db, ref, uid, due, () => clock);
+  assert.equal(await legacy('alice', refs.midnight, rows.midnight.toMillis()), false);
+  assert.equal(
+    await legacy('alice', refs.submitted, Date.parse(rows.submitted)),
+    false,
+    'receipt uses canonical doc ID, no studentId needed',
+  );
+  assert.equal(await legacy('bob', refs.midnight, rows.midnight.toMillis()), true);
+  // An opt-in concurrent with the hourly path must never cause a second provider attempt.
+  await db.doc('users/bob/assignmentWatches/pu').set(makeWatch());
+  await Promise.all([run(), run()]);
+  for (let page = 0; page < 35; page++) await run();
+  const inbox = await userRef.collection('notifications').get();
+  assert.deepEqual(inbox.docs.map((d) => d.get('data.assignmentId')).sort(), [
+    'late-tomorrow',
+    'midnight',
+  ]);
+  assert.ok(
+    inbox.docs.every(
+      (d) =>
+        d.get('type') === 'assignment' &&
+        d.get('data.groupId') === 'design' &&
+        d.get('data.assistantWatch') === 'assignment-due-tomorrow' &&
+        d.get('schoolId') === 'pu',
+    ),
+  );
+  assert.equal(pushed.length, 2);
+  assert.ok(
+    pushed.every(
+      (p) =>
+        Object.keys(p.data).length === 1 && p.data.type === 'inbox' && !p.body.includes('作業-'),
+    ),
+  );
+  assert.equal(
+    await legacy('alice', refs['late-tomorrow'], Date.parse(rows['late-tomorrow'])),
+    false,
+  );
+  const first = inbox.docs.find((d) => d.get('data.assignmentId') === 'midnight');
+  await first.ref.delete();
+  await run();
+  assert.equal((await first.ref.get()).exists, false);
+  assert.equal(
+    (await db.collection('users/bob/notifications').get()).docs.some(
+      (d) => d.get('data.assignmentId') === 'midnight',
+    ),
+    true,
+  );
+  assert.equal((await db.collection('users/ta/notifications').get()).empty, true);
+  assert.equal((await db.collection('users/closed/notifications').get()).empty, true);
+});
+
+test('pending assignment push rechecks hand-in, deadline, school membership and rule independently', async () => {
+  const { runAssignmentDueWatch } = require('./assignmentDueWatch');
+  let clock = Date.parse('2026-12-05T04:00:00Z');
+  const set = db.batch(),
+    course = db.doc('groups/course');
+  set.set(course, { type: 'course', schoolId: 'tw-pu' });
+  for (const uid of ['hand-in', 'moved', 'revoked', 'stopped', 'eligible']) {
+    set.set(db.doc('users/' + uid), { status: 'active' });
+    set.set(db.doc('schools/tw-pu/members/' + uid), { status: 'active', role: 'student' });
+    set.set(course.collection('members').doc(uid), { status: 'active', role: 'member' });
+    set.set(db.doc('users/' + uid + '/assignmentWatches/pu'), {
+      version: 1,
+      enabled: true,
+      schoolId: 'pu',
+      kind: 'unsubmitted-due-tomorrow',
+      updatedAt: Timestamp.fromMillis(clock),
+    });
+  }
+  const assignment = course.collection('assignments').doc('one');
+  set.set(assignment, { title: '期末報告', dueAt: '2026-12-06T20:00:00+08:00', published: true });
+  await set.commit();
+  const delivered = [];
+  let quiet = true;
+  const run = () =>
+    runAssignmentDueWatch({
+      db,
+      now: () => clock,
+      sendPushToUser: async (uid) => {
+        if (quiet) return { status: 'skipped', reason: 'quiet_hours' };
+        delivered.push(uid);
+        return { status: 'accepted', accepted: 1 };
+      },
+    });
+  assert.equal((await run()).created, 5);
+  const changes = db.batch();
+  changes.set(assignment.collection('submissions').doc('hand-in'), {
+    userId: 'hand-in',
+    submittedAt: Timestamp.fromMillis(clock),
+    status: 'submitted',
+  });
+  changes.update(db.doc('schools/tw-pu/members/revoked'), { status: 'inactive' });
+  changes.delete(db.doc('users/stopped/assignmentWatches/pu'));
+  changes.update(course.collection('members').doc('moved'), { status: 'inactive' });
+  await changes.commit();
+  quiet = false;
+  clock += 3600000;
+  await run();
+  assert.deepEqual(delivered, ['eligible']);
+  await assignment.update({ dueAt: '2026-12-06T21:30:00+08:00' });
+  assert.equal((await run()).created, 1);
+  assert.deepEqual(delivered, ['eligible', 'eligible']);
+});
+
+test('two lecture rules share a receipt, retain independent cursors, and a pending push can use a surviving sibling', async () => {
+  const { runLectureWatch } = require('./lectureWatch');
+  let clock = Date.parse('2026-12-05T04:00:00Z');
+  const base = {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    sourceId: 'phone',
+    weekday: 3,
+    startMinute: 720,
+    endMinute: 1080,
+    updatedAt: Timestamp.fromMillis(clock),
+    availability: {
+      fromDate: '2026-12-05',
+      throughDate: '2026-12-09',
+      days: { '2026-12-09': [720, 1080] },
+    },
+  };
+  const watches = userRef.collection('lectureWatches'),
+    old = watches.doc('pu'),
+    other = watches.doc('pu~abcdefgh');
+  const set = db.batch();
+  set.set(db.doc('schools/pu/members/alice'), { role: 'student', status: 'active' });
+  set.set(userRef.collection('settings').doc('announcementTopics_pu'), { topics: ['設計'] });
+  set.set(old, base);
+  set.set(other, { ...base, sourceId: 'web' });
+  set.set(db.doc('schools/pu/announcements/lecture'), {
+    title: '設計講座',
+    body: '講座時間：2026/12/9 14:00–15:00',
+  });
+  await set.commit();
+  let quiet = true;
+  const sends = [];
+  const run = () =>
+    runLectureWatch({
+      db,
+      now: () => clock,
+      candidatePage: 1,
+      sendPushToUser: async (uid) => {
+        if (quiet) return { status: 'skipped', reason: 'quiet_hours' };
+        sends.push(uid);
+        return { accepted: 1 };
+      },
+    });
+  assert.equal((await run()).created, 1);
+  assert.equal((await userRef.collection('notifications').get()).size, 1);
+  assert.deepEqual(
+    (await userRef.collection('lectureWatchProgress').get()).docs.map((d) => d.id).sort(),
+    ['pu', 'pu~abcdefgh'],
+  );
+  const ledger = (await userRef.collection('lectureWatchReceipts').get()).docs[0];
+  assert.ok(['pu', 'pu~abcdefgh'].includes(ledger.get('ruleId')));
+  // Earlier worker versions wrote no originating rule ID, so exercise fallback from a deleted legacy rule.
+  await ledger.ref.update({ ruleId: require('firebase-admin/firestore').FieldValue.delete() });
+  await old.delete();
+  clock += 3600000;
+  quiet = false;
+  await run();
+  await run();
+  assert.deepEqual(sends, ['alice']);
+  assert.equal((await other.get()).get('sourceId'), 'web');
+});
+
+test('bounded assignment scan reaches later ISO pages, and Taipei midnight discards the previous day cursor', async () => {
+  const { runAssignmentDueWatch } = require('./assignmentDueWatch');
+  let clock = Date.parse('2026-12-05T15:59:59Z');
+  const group = db.doc('groups/time-zone'),
+    seed = db.batch();
+  seed.set(group, { type: 'course', schoolId: 'pu' });
+  seed.set(group.collection('members').doc('alice'), { role: 'student', status: 'active' });
+  seed.set(db.doc('schools/pu/members/alice'), { status: 'active' });
+  seed.set(userRef.collection('assignmentWatches').doc('pu'), {
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: Timestamp.fromMillis(clock),
+  });
+  for (let i = 0; i < 12; i++)
+    seed.set(group.collection('assignments').doc('wide-' + i), {
+      title: '今天先排除',
+      published: true,
+      dueAt: '2026-12-05T07:00:00Z',
+    });
+  const add = (id, dueAt) =>
+    seed.set(group.collection('assignments').doc(id), { title: id, published: true, dueAt });
+  add('first-day', '2026-12-06T00:00:01+08:00');
+  add('second-day', Timestamp.fromDate(new Date('2026-12-07T00:00:01+08:00')));
+  add('second-day-iso', '2026-12-07T12:00:01+08:00');
+  await seed.commit();
+  const sendPushToUser = async () => ({ accepted: 1 });
+  const run = (opts = {}) =>
+    runAssignmentDueWatch({
+      db,
+      sendPushToUser,
+      now: () => clock,
+      assignmentPage: 2,
+      memberPage: 2,
+      ...opts,
+    });
+  assert.equal((await run()).created, 1);
+  // Leave a persisted cursor late in the old day's group scan.
+  await run({ maxRounds: 2 });
+  assert.ok((await db.doc('_flyRuntime/assignmentDue_iso').get()).get('cursor'));
+  clock += 1000;
+  assert.equal((await run()).created, 2);
+  assert.deepEqual(
+    (await userRef.collection('notifications').get()).docs
+      .map((d) => d.get('data.assignmentId'))
+      .sort(),
+    ['first-day', 'second-day', 'second-day-iso'],
+  );
+});
+
+test('historical auto-ID hand-ins suppress only their owner and old no-date markers do not suppress a renewed due date', async () => {
+  const { runAssignmentDueWatch, reserveLegacyDuePush } = require('./assignmentDueWatch');
+  const clock = Date.parse('2026-12-05T12:00:00Z');
+  const tomorrow = Timestamp.fromDate(new Date('2026-12-06T02:00:00Z'));
+  const group = db.doc('groups/legacy-forms'),
+    work = group.collection('assignments').doc('one'),
+    s = db.batch();
+  s.set(group, { type: 'course', schoolId: 'pu' });
+  s.set(work, { title: '個人練習', published: true, dueAt: tomorrow, dueReminderSent: true });
+  for (const name of ['studentId', 'uid', 'userId', 'uncertain', 'eligible']) {
+    s.set(db.doc('users/' + name), { status: 'active' });
+    s.set(db.doc('schools/pu/members/' + name), { status: 'active' });
+    s.set(group.collection('members').doc(name), { status: 'active', role: 'student' });
+    s.set(db.doc('users/' + name + '/assignmentWatches/pu'), {
+      version: 1,
+      enabled: true,
+      schoolId: 'pu',
+      kind: 'unsubmitted-due-tomorrow',
+      updatedAt: Timestamp.fromMillis(clock),
+    });
+    if (['studentId', 'uid', 'userId'].includes(name))
+      s.set(work.collection('submissions').doc('auto-' + name), {
+        [name]: name,
+        submittedAt: Timestamp.fromMillis(clock),
+        status: 'submitted',
+      });
+  }
+  for (let i = 0; i < 8; i++)
+    s.set(work.collection('submissions').doc('draft' + i), {
+      status: 'draft',
+      userId: 'uncertain',
+    });
+  await s.commit();
+  const sent = [];
+  const run = () =>
+    runAssignmentDueWatch({
+      db,
+      now: () => clock,
+      sendPushToUser: async (uid) => {
+        sent.push(uid);
+        return { accepted: 1 };
+      },
+    });
+  assert.equal((await run()).created, 1);
+  assert.deepEqual(sent, ['eligible']);
+  assert.equal(
+    await reserveLegacyDuePush(db, work, 'studentId', tomorrow.toMillis(), () => clock),
+    false,
+  );
+  await work.update({ dueAt: Timestamp.fromMillis(tomorrow.toMillis() + 1800000) });
+  assert.equal((await run()).created, 1);
+  assert.deepEqual(sent, ['eligible', 'eligible']);
+});
+
+test('one legacy reservation failure cannot swallow another recipient, and an opted-in quiz stays on its legacy route', async () => {
+  const { deliverLegacyRoster, runAssignmentDueWatch } = require('./assignmentDueWatch');
+  const clock = Date.parse('2026-12-05T12:00:00Z'),
+    due = Date.parse('2026-12-06T01:00:00Z');
+  const group = db.doc('groups/legacy-quiz'),
+    quiz = group.collection('assignments').doc('quiz');
+  const batch = db.batch();
+  batch.set(group, { type: 'course', schoolId: 'pu', name: '工程設計' });
+  batch.set(quiz, {
+    title: '小考',
+    type: 'quiz',
+    dueAt: Timestamp.fromMillis(due),
+    published: true,
+  });
+  for (const uid of ['first', 'later']) {
+    batch.set(db.doc('users/' + uid), { status: 'active' });
+    batch.set(db.doc('schools/pu/members/' + uid), { status: 'active' });
+    batch.set(group.collection('members').doc(uid), { status: 'active', role: 'student' });
+    batch.set(db.doc('users/' + uid + '/assignmentWatches/pu'), {
+      version: 1,
+      enabled: true,
+      schoolId: 'pu',
+      kind: 'unsubmitted-due-tomorrow',
+      updatedAt: Timestamp.fromMillis(clock),
+    });
+  }
+  await batch.commit();
+  let failed = false;
+  const delivered = [];
+  const sendPushToUser = async (uid, notification, data) => {
+    assert.equal(data.type, 'assignment_due');
+    assert.equal(data.assignmentId, 'quiz');
+    assert.ok(notification.body.includes('小考'));
+    delivered.push(uid);
+    return { accepted: 1 };
+  };
+  const interrupted = {
+    collection: db.collection.bind(db),
+    doc: db.doc.bind(db),
+    runTransaction: (fn) =>
+      db.runTransaction((tx) =>
+        fn(
+          new Proxy(tx, {
+            get(target, key) {
+              if (key === 'get')
+                return (ref) => {
+                  if (!failed && ref.path?.startsWith('users/later/assignmentWatchReceipts/')) {
+                    failed = true;
+                    throw new Error('injected roster outage');
+                  }
+                  return target.get(ref);
+                };
+              const field = target[key];
+              return typeof field === 'function' ? field.bind(target) : field;
+            },
+          }),
+        ),
+      ),
+  };
+  const send = (store) =>
+    deliverLegacyRoster({
+      db: store,
+      sourceRef: quiz,
+      memberUids: ['first', 'later'],
+      dueAt: due,
+      now: () => clock,
+      sendPushToUser,
+    });
+  await assert.rejects(send(interrupted), /injected roster outage/);
+  assert.deepEqual(delivered, ['first']);
+  await send(db);
+  await send(db);
+  assert.deepEqual(delivered, ['first', 'later']);
+  assert.equal((await runAssignmentDueWatch({ db, now: () => clock, sendPushToUser })).created, 0);
+  assert.equal((await db.collectionGroup('notifications').get()).size, 0);
+});
+
+test('before-provider read outage requeues both assignment paths and recovery rechecks current hand-in', async () => {
+  const { runAssignmentDueWatch, deliverLegacyRoster } = require('./assignmentDueWatch');
+  const { isPushPreflightFailure } = require('./lib/notificationService');
+  let clock = Date.parse('2026-12-05T04:00:00Z');
+  const due = Date.parse('2026-12-06T03:00:00Z');
+  const group = db.doc('groups/preflight'),
+    work = group.collection('assignments').doc('one'),
+    seed = db.batch();
+  seed.set(group, { schoolId: 'pu', type: 'course' });
+  seed.set(work, { title: '設計圖', dueAt: Timestamp.fromMillis(due), published: true });
+  for (const uid of ['alice', 'late-submit']) {
+    seed.set(db.doc('users/' + uid), { status: 'active' });
+    seed.set(group.collection('members').doc(uid), { status: 'active', role: 'student' });
+    seed.set(db.doc('schools/pu/members/' + uid), { status: 'active' });
+  }
+  seed.set(userRef.collection('assignmentWatches').doc('pu'), {
+    version: 1,
+    enabled: true,
+    schoolId: 'pu',
+    kind: 'unsubmitted-due-tomorrow',
+    updatedAt: Timestamp.fromMillis(clock),
+  });
+  await seed.commit();
+  let providerCalls = 0;
+  const outage = createNotificationService({
+    db: {
+      collection: () => ({
+        doc: () => ({
+          get: async () => {
+            throw new Error('injected Firestore read');
+          },
+        }),
+      }),
+    },
+    fetch: async () => {
+      providerCalls++;
+      throw Error('unexpected network');
+    },
+  });
+  const run = (sendPushToUser) => runAssignmentDueWatch({ db, now: () => clock, sendPushToUser });
+  await assert.rejects(run(outage.sendPushToUser), isPushPreflightFailure);
+  await assert.rejects(
+    deliverLegacyRoster({
+      db,
+      sourceRef: work,
+      dueAt: due,
+      memberUids: ['late-submit'],
+      now: () => clock,
+      sendPushToUser: outage.sendPushToUser,
+    }),
+    isPushPreflightFailure,
+  );
+  const receipts = await db.collectionGroup('assignmentWatchReceipts').get();
+  assert.deepEqual(receipts.docs.map((d) => d.get('state')).sort(), ['legacy-pending', 'pending']);
+  assert.equal(providerCalls, 0);
+  await work
+    .collection('submissions')
+    .doc('old-random-id')
+    .set({ studentId: 'late-submit', submittedAt: Timestamp.fromMillis(clock) });
+  clock += 16 * 60000;
+  const delivered = [];
+  await run(async (uid, _note, data) => {
+    delivered.push({ uid, data });
+    return { accepted: 1 };
+  });
+  assert.deepEqual(delivered, [{ uid: 'alice', data: { type: 'inbox' } }]);
+  assert.equal(
+    (await db.collection('users/late-submit/assignmentWatchReceipts').get()).docs[0].get('state'),
+    'cancelled',
+  );
 });

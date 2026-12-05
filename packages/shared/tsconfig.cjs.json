@@ -12,11 +12,13 @@
   },
   "include": [
     "src/postLoginRoles.ts",
+    "src/roles.ts",
     "src/schoolContactAnswer.ts",
     "src/puEcampusDataPolicy.ts",
     "src/assistantPermissions.ts",
     "src/announcementWatch.ts",
     "src/lectureWatch.ts",
+    "src/assistantWatchRules.ts",
     "src/lms/**/*.ts",
     "src/companion/**/*.ts",
     "src/timetable/schoolPeriods.ts",

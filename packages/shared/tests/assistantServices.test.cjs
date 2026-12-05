@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* global require, __dirname */
+// The service suite also exercises the rules reached through the assistant's chat commands.
+require('./lectureWatch.cases.cjs');
 const assert = require('node:assert/strict');
 const { test, describe } = require('node:test');
 const fs = require('node:fs');

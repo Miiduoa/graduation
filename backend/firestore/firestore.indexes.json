@@ -629,6 +629,20 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "assignments",
+      "fieldPath": "dueAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
+      "collectionGroup": "assignmentWatchReceipts",
+      "fieldPath": "nextPushAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
       "collectionGroup": "lectureWatchReceipts",
       "fieldPath": "nextPushAt",
       "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]

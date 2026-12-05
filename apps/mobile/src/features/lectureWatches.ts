@@ -1,7 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  collection,
   doc,
   getDocFromServer,
+  getDocsFromServer,
+  query,
+  where,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -17,7 +21,14 @@ import {
   announcementTopicsDocId,
   readAnnouncementTopics,
 } from '@campus/shared/src/announcementWatch';
-import { getAuthInstance, getDb, isFirebaseMockMode } from '../firebase';
+import { lectureRuleId, lectureRuleSchool } from '@campus/shared/src/assistantWatchRules';
+import { getDb } from '../firebase';
+import {
+  assertWatchScope,
+  WatchRuleError as LectureWatchError,
+  type WatchScope as LectureScope,
+} from './watchScope';
+export { WatchRuleError as LectureWatchError } from './watchScope';
 import { subscribeTodayTimetableSources } from '../hooks/subscribeTodayTimetableSources';
 import { mutatePersonalImportLedger, snapshotPersonalImports } from '../services/personalImports';
 import {
@@ -26,23 +37,23 @@ import {
 } from '../services/personalTimetable';
 import { privateFileNonce } from '../services/privateFileNonce';
 
-export type LectureScope = { uid: string; schoolId: string; isCurrent: () => boolean };
-export class LectureWatchError extends Error {}
+export type MobileLectureRule = StoredLectureWatch & { id: string };
 
-function assertCurrent(scope: LectureScope) {
-  if (
-    !scope.isCurrent() ||
-    isFirebaseMockMode() ||
-    getAuthInstance().currentUser?.uid !== scope.uid
-  )
-    throw new LectureWatchError('學校帳號或校園已變更，請重新讀取。');
+function watchRef(scope: LectureScope, id: string) {
+  const school = assertWatchScope(scope);
+  if (lectureRuleSchool(id) !== school) throw new LectureWatchError('規則不屬於目前校園。');
+  return doc(getDb(), 'users', scope.uid, 'lectureWatches', id);
 }
-function watchRef(scope: LectureScope) {
-  assertCurrent(scope);
-  const school = lectureWatchSchoolId(scope.schoolId);
-  if (!school || !scope.uid || scope.uid.includes('/'))
-    throw new LectureWatchError('請先登入學校帳號並選擇校園。');
-  return doc(getDb(), 'users', scope.uid, 'lectureWatches', school);
+export function newLectureId(scope: LectureScope) {
+  assertWatchScope(scope);
+  return lectureRuleId(scope.schoolId, privateFileNonce());
+}
+function watchesQuery(scope: LectureScope) {
+  const school = assertWatchScope(scope);
+  return query(
+    collection(getDb(), 'users', scope.uid, 'lectureWatches'),
+    where('schoolId', '==', school),
+  );
 }
 function interestsRef(scope: LectureScope) {
   return doc(getDb(), 'users', scope.uid, 'settings', announcementTopicsDocId(scope.schoolId)!);
@@ -63,21 +74,21 @@ export async function localLectureSource(
   scope: LectureScope,
   create = false,
 ): Promise<string | null> {
-  assertCurrent(scope);
+  assertWatchScope(scope);
   const key =
     'nuni.lecture-watch.provider.v1:' +
     encodeURIComponent(scope.uid) +
     ':' +
     encodeURIComponent(scope.schoolId);
   const existing = await AsyncStorage.getItem(key);
-  assertCurrent(scope);
+  assertWatchScope(scope);
   if (existing && /^[A-Za-z0-9_-]{1,128}$/.test(existing)) return existing;
   if (!create) return null;
   let pending = creating.get(key);
   if (!pending) {
     pending = (async () => {
       const stored = await AsyncStorage.getItem(key);
-      assertCurrent(scope);
+      assertWatchScope(scope);
       if (stored && /^[A-Za-z0-9_-]{1,128}$/.test(stored)) return stored;
       const id = privateFileNonce();
       await AsyncStorage.setItem(key, id);
@@ -88,19 +99,20 @@ export async function localLectureSource(
     creating.set(key, pending);
   }
   const id = await pending;
-  assertCurrent(scope);
+  assertWatchScope(scope);
   return id;
 }
 
 function ruleFromSnapshot(
   scope: LectureScope,
-  snapshot: { exists: () => boolean; data: () => unknown },
+  snapshot: { id: string; exists: () => boolean; data: () => unknown },
 ) {
-  assertCurrent(scope);
+  assertWatchScope(scope);
   if (!snapshot.exists()) return null;
   const rule = readLectureWatch(snapshot.data(), scope.schoolId);
-  if (!rule) throw new LectureWatchError('目前無法核對已儲存的規則，請重新讀取。');
-  return rule;
+  if (!rule || lectureRuleSchool(snapshot.id) !== rule.schoolId)
+    throw new LectureWatchError('目前無法核對已儲存的規則，請重新讀取。');
+  return { ...rule, id: snapshot.id };
 }
 function sameRule(left: StoredLectureWatch | null, right: StoredLectureWatch | null) {
   if (!left || !right) return left === right;
@@ -113,13 +125,12 @@ function sameRule(left: StoredLectureWatch | null, right: StoredLectureWatch | n
 }
 export function observeLectureWatch(
   scope: LectureScope,
-  receive: (rule: StoredLectureWatch | null) => void,
+  receive: (rules: MobileLectureRule[], unreadable: number) => void,
   failed: () => void,
   interests: (topics: string[] | null) => void,
 ) {
-  const ref = watchRef(scope);
   const stopRule = onSnapshot(
-    ref,
+    watchesQuery(scope),
     { includeMetadataChanges: true },
     (snapshot) => {
       if (!scope.isCurrent()) return;
@@ -128,7 +139,13 @@ export function observeLectureWatch(
         return;
       }
       try {
-        receive(ruleFromSnapshot(scope, snapshot));
+        const rules = snapshot.docs.flatMap((row) => {
+          const rule = readLectureWatch(row.data(), scope.schoolId);
+          return rule && lectureRuleSchool(row.id) === rule.schoolId
+            ? [{ ...rule, id: row.id }]
+            : [];
+        });
+        receive(rules, snapshot.docs.length - rules.length);
       } catch {
         failed();
       }
@@ -155,42 +172,39 @@ export function observeLectureWatch(
     stopTopics();
   };
 }
-async function confirmedRule(scope: LectureScope) {
-  const snapshot = await getDocFromServer(watchRef(scope));
+async function confirmedRule(scope: LectureScope, id: string) {
+  const snapshot = await getDocFromServer(watchRef(scope, id));
   if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)
     throw new LectureWatchError('伺服器尚未確認規則，請連線後重新讀取。');
   return ruleFromSnapshot(scope, snapshot);
 }
 
-async function projection(scope: LectureScope, window: LectureWatchWindow) {
+async function sourceRecords(scope: LectureScope) {
   const school = lectureWatchSchoolId(scope.schoolId)!;
   try {
     const [ledger, timetable] = await Promise.all([
       snapshotPersonalImports(ownedImports(scope), scope.isCurrent, true),
       loadOfflinePersonalTimetable(scope.uid, scope.schoolId),
     ]);
-    assertCurrent(scope);
+    assertWatchScope(scope);
     if (timetable && lectureWatchSchoolId(timetable.schoolId) !== school)
       throw new Error('campus changed');
-    return buildLectureAvailability(
-      scopedPersonalTimetableRecords(timetable, ledger.records, school),
-      school,
-      window,
-      new Date(),
-    );
+    return scopedPersonalTimetableRecords(timetable, ledger.records, school);
   } catch {
-    assertCurrent(scope);
+    assertWatchScope(scope);
     // A failed source read must withdraw any previously published free slots.
-    return buildLectureAvailability([], school, window, new Date());
+    return [];
   }
 }
 
 export async function changeLectureWatch(
   scope: LectureScope,
-  previous: StoredLectureWatch | null,
+  previous: MobileLectureRule | null,
   window: LectureWatchWindow | null,
+  id = previous?.id ?? newLectureId(scope),
 ) {
-  const ref = watchRef(scope);
+  const ref = watchRef(scope, id);
+  if (previous && previous.id !== id) throw new LectureWatchError('請重新選擇要修改的規則。');
   const school = lectureWatchSchoolId(scope.schoolId)!;
   let next: StoredLectureWatch | null = null;
   let changed = false;
@@ -204,14 +218,14 @@ export async function changeLectureWatch(
       await mutatePersonalImportLedger(
         ownedImports(scope),
         () => {
-          assertCurrent(scope);
+          assertWatchScope(scope);
           return true;
         },
         (ledger) => ({ ledger, result: undefined }),
         'local',
         { initializeMissing: true, allowNativePrimaryOnly: true },
       );
-      assertCurrent(scope);
+      assertWatchScope(scope);
       unsubscribe = subscribeTodayTimetableSources(ownedImports(scope), () => {
         changed = true;
       });
@@ -223,16 +237,22 @@ export async function changeLectureWatch(
         weekday: window.weekday,
         startMinute: window.startMinute,
         endMinute: window.endMinute,
-        availability: await projection(scope, window),
+        availability: buildLectureAvailability(
+          await sourceRecords(scope),
+          school,
+          window,
+          new Date(),
+        ),
       };
     }
     await runTransaction(getDb(), async (tx) => {
       const current = ruleFromSnapshot(scope, await tx.get(ref));
+      if (!previous && current && next && sameRule(next, current)) return;
       if (!sameRule(previous, current))
         throw new LectureWatchError('規則已在其他裝置變更，請重新核對。');
       if (next) {
         const interests = await tx.get(interestsRef(scope));
-        assertCurrent(scope);
+        assertWatchScope(scope);
         if (!readAnnouncementTopics(interests.data()?.topics).length)
           throw new LectureWatchError('請先新增想關注的公告關鍵字。');
       }
@@ -240,7 +260,7 @@ export async function changeLectureWatch(
       if (next) tx.set(ref, { ...next, updatedAt: serverTimestamp() });
       else tx.delete(ref);
     });
-    const confirmed = await confirmedRule(scope);
+    const confirmed = await confirmedRule(scope, id);
     if (!sameRule(next, confirmed))
       throw new LectureWatchError('規則已在其他裝置變更，請重新核對。');
     // Recheck any source edit that arrived between transaction validation and its acknowledgment.
@@ -255,15 +275,34 @@ export async function changeLectureWatch(
 export async function refreshLectureWatch(scope: LectureScope) {
   const sourceId = await localLectureSource(scope);
   if (!sourceId) return;
-  const ref = watchRef(scope);
-  const current = await confirmedRule(scope);
-  if (!current || current.sourceId !== sourceId) return;
-  const availability = await projection(scope, current);
-  await runTransaction(getDb(), async (tx) => {
-    const latest = ruleFromSnapshot(scope, await tx.get(ref));
-    if (!latest || !sameRule(latest, current)) return;
-    // All free intervals are replaced, including when the new projection is empty.
-    if (JSON.stringify(latest.availability) !== JSON.stringify(availability))
-      tx.update(ref, { availability, updatedAt: serverTimestamp() });
+  const list = await getDocsFromServer(watchesQuery(scope));
+  assertWatchScope(scope);
+  if (list.metadata.fromCache || list.metadata.hasPendingWrites) return;
+  const owned = list.docs.flatMap((row) => {
+    const rule = readLectureWatch(row.data(), scope.schoolId);
+    return rule?.sourceId === sourceId && lectureRuleSchool(row.id) === rule.schoolId
+      ? [{ ...rule, id: row.id }]
+      : [];
   });
+  if (!owned.length) return;
+  const records = await sourceRecords(scope);
+  const now = new Date();
+  let failure: unknown;
+  for (const current of owned) {
+    assertWatchScope(scope);
+    const ref = watchRef(scope, current.id);
+    const availability = buildLectureAvailability(records, current.schoolId, current, now);
+    try {
+      await runTransaction(getDb(), async (tx) => {
+        const latest = ruleFromSnapshot(scope, await tx.get(ref));
+        if (!latest || !sameRule(latest, current)) return;
+        if (JSON.stringify(latest.availability) !== JSON.stringify(availability))
+          tx.update(ref, { availability, updatedAt: serverTimestamp() });
+      });
+    } catch (error) {
+      assertWatchScope(scope);
+      failure = error;
+    }
+  }
+  if (failure) throw failure;
 }

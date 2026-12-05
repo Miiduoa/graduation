@@ -1,3 +1,4 @@
+import type { LectureWatchEdit } from '@campus/shared/src/assistantWatchRules';
 import type { LectureWatchWindow } from '@campus/shared/src/lectureWatch';
 import {
   assistantServiceHref,
@@ -12,6 +13,8 @@ export type AssistantServiceSelection = {
   importKind?: 'grades';
   announcementTopic?: string;
   lectureWatch?: LectureWatchWindow;
+  lectureWatchEdit?: LectureWatchEdit;
+  assignmentWatchRequested?: true;
 };
 export type MobileAssistantAudience = 'campus' | 'platform' | 'guest';
 type Navigation = Parameters<typeof safeNavigate>[0];

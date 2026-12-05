@@ -179,6 +179,17 @@ export function resolveNotificationDestination(
     };
   }
 
+  if (type === 'assignment' && data.assistantWatch === 'assignment-due-tomorrow') {
+    if (!context.uid) return { ok: false, code: 'role_denied', reason: '請登入收到這則作業提醒的學校帳號。' };
+    const school = requireId(noticeSchoolId, '學校編號');
+    if (school.ok === false) return school.destination;
+    const course = requireId(data.groupId, '課程編號');
+    if (course.ok === false) return course.destination;
+    const work = requireId(data.assignmentId, '作業編號');
+    if (work.ok === false) return work.destination;
+    return { ok: true, mode: 'nested', tab: '學習', screen: 'HomeworkSubmit',
+      params: { groupId: course.id, assignmentId: work.id, fromReminder: true, sourceUid: context.uid, sourceSchoolId: school.id }, summary: '開啟這份作業' };
+  }
   switch (type) {
     case 'library_due': {
       if (data.loanId == null) return {

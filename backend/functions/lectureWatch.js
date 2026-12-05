@@ -1,6 +1,8 @@
 'use strict';
 
 const { FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { saveProgress, inBatches, sendReservedWatchPush } = require('./lib/watchJobs');
+const { lectureRuleSchool } = require('./generated/shared/assistantWatchRules');
 const {
   lectureWatchSchoolId,
   lectureOccurrence,
@@ -96,26 +98,6 @@ async function indexLectureAnnouncement(db, ref) {
   });
 }
 
-async function saveProgress(db, initial, next) {
-  await db.runTransaction(async (tx) => {
-    const current = await tx.get(initial.ref);
-    if (
-      initial.exists !== current.exists ||
-      (initial.exists && !initial.updateTime.isEqual(current.updateTime))
-    )
-      return;
-    tx.set(initial.ref, next);
-  });
-}
-
-async function inBatches(rows, size, fn) {
-  for (let start = 0; start < rows.length; start += size) {
-    const results = await Promise.allSettled(rows.slice(start, start + size).map(fn));
-    const failure = results.find((result) => result.status === 'rejected');
-    if (failure) throw failure.reason;
-  }
-}
-
 async function backfillSources(db, size) {
   const state = await db.doc('_flyRuntime/lectureSourceBackfill').get();
   if (state.get('done') === true) return;
@@ -135,13 +117,13 @@ async function backfillSources(db, size) {
 }
 
 function watchOwner(ref) {
-  const [users, uid, watches, school, ...extra] = ref.path.split('/');
+  const [users, uid, watches, ruleId, ...extra] = ref.path.split('/');
+  const school = lectureRuleSchool(ruleId);
   return users === 'users' &&
     validId(uid) &&
     watches === 'lectureWatches' &&
     !extra.length &&
-    school &&
-    lectureWatchSchoolId(school) === school
+    school
     ? { uid, school }
     : null;
 }
@@ -151,7 +133,7 @@ function validWatch(watch, school) {
 }
 
 // Re-check membership, topics, dates and exact private availability together on both enqueue and dispatch.
-async function evaluate(tx, db, watchRef, source, expected, now) {
+async function evaluate(tx, db, watchRef, source, expected, now, allowSiblings = false) {
   const { uid, school } = watchOwner(watchRef);
   if (
     !source ||
@@ -175,8 +157,6 @@ async function evaluate(tx, db, watchRef, source, expected, now) {
     occurrence.startAt <= now ||
     occurrence.startAt !== expected.startAt ||
     occurrence.endAt !== expected.endAt ||
-    !validWatch(watch.data(), school) ||
-    !lectureFitsAvailability(watch.data(), occurrence.startAt, occurrence.endAt) ||
     !matchesAnnouncementTopics(
       topicSettings.get('topics'),
       raw.title,
@@ -196,6 +176,25 @@ async function evaluate(tx, db, watchRef, source, expected, now) {
     prefs.get('announcements') === false
   )
     return null;
+  const fits = (doc) =>
+    watchOwner(doc.ref)?.school === school &&
+    validWatch(doc.data(), school) &&
+    lectureFitsAvailability(doc.data(), occurrence.startAt, occurrence.endAt);
+  if (!fits(watch)) {
+    if (!allowSiblings) return null;
+    // The saved rule may have changed while a quiet-hours push was waiting.
+    const query = watchRef.parent
+      .where('schoolId', '==', school)
+      .orderBy(FieldPath.documentId())
+      .limit(40);
+    let after = null;
+    for (;;) {
+      const page = await tx.get(after ? query.startAfter(after) : query);
+      if (page.docs.some(fits)) break;
+      if (page.size < 40) return null;
+      after = page.docs.at(-1);
+    }
+  }
   return { uid, ...occurrence, raw };
 }
 
@@ -247,6 +246,7 @@ async function enqueue(db, watchRef, candidate, now) {
     else tx.create(inbox, unread);
     tx.create(ledger, {
       ...source,
+      ruleId: watchRef.id,
       startAt,
       endAt,
       nextPushAt: Timestamp.fromMillis(now()),
@@ -270,7 +270,7 @@ async function scanWatch(db, watch, now, size) {
     .limit(size);
   const state = await watch.ref.parent.parent
     .collection('lectureWatchProgress')
-    .doc(owner.school)
+    .doc(watch.id)
     .get();
   const last = state.get('last');
   const batch = await (last ? query.startAfter(last.at, collection.doc(last.id)) : query).get();
@@ -306,9 +306,9 @@ async function dispatch(db, delivery, sendPushToUser, now) {
       .collection('users')
       .doc(uid)
       .collection('lectureWatches')
-      .doc(lectureWatchSchoolId(raw.schoolId));
+      .doc(raw.ruleId || lectureWatchSchoolId(raw.schoolId));
     const expected = { startAt: raw.startAt.toMillis(), endAt: raw.endAt.toMillis() };
-    const match = await evaluate(tx, db, watch, source, expected, now());
+    const match = await evaluate(tx, db, watch, source, expected, now(), true);
     const inbox = await tx.get(receiptRef(db, uid, source));
     // A provider request cannot be safely retried after an unknown outcome. Reserve it first.
     const ready = !!match && inbox.exists;
@@ -319,11 +319,13 @@ async function dispatch(db, delivery, sendPushToUser, now) {
     return ready ? { type: 'announcement', channel: 'announcements', ...source } : null;
   });
   if (!data) return;
-  const result = await sendPushToUser(
-    uid,
-    { title: 'nuni 校園助理', body: '有一則新提醒，點選查看校園公告。' },
-    data,
-    'announcements',
+  const result = await sendReservedWatchPush(delivery.ref, now, () =>
+    sendPushToUser(
+      uid,
+      { title: 'nuni 校園助理', body: '有一則新提醒，點選查看校園公告。' },
+      data,
+      'announcements',
+    ),
   );
   if (result?.reason === 'quiet_hours') {
     // No provider was contacted. Defer within the remaining occurrence window and revalidate again.

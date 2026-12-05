@@ -6,6 +6,7 @@ import {
   type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
 import { useAuth } from './AuthGuard';
+import { AssignmentWatchEditor } from '@/app/settings/AssignmentWatchEditor';
 import { LectureWatchEditor } from '@/app/settings/LectureWatchEditor';
 import { AnnouncementTopicEditor } from '@/app/settings/AnnouncementTopicEditor';
 import { assistantCourseworkSourcePath } from '@/lib/assistantCoursework';
@@ -73,7 +74,15 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   const task = audience === 'platform' && result.kind === 'personal' ? result.sourceCoursework : undefined;
   const taskHref = assistantCourseworkSourcePath(task);
   return <>
-    {audience === 'school' && result.lectureWatch && <LectureWatchEditor schoolId={schoolId} suggestion={result.lectureWatch} />}
+    {audience === 'school' && result.kind === 'services' && result.serviceIds.length === 1 && (
+      <>
+        {(result.lectureWatch || result.lectureWatchEdit || result.serviceIds[0] === 'watch-rules') && (
+          <LectureWatchEditor schoolId={schoolId} suggestion={result.lectureWatch} edit={result.lectureWatchEdit} />
+        )}
+        {(result.assignmentWatchRequested || result.serviceIds[0] === 'assignment-due-watch' || result.serviceIds[0] === 'watch-rules') &&
+          <AssignmentWatchEditor schoolId={schoolId} />}
+      </>
+    )}
     {audience === 'school' && result.announcementTopic && (
       <SchoolTopicDraft schoolId={schoolId} topic={result.announcementTopic} />
     )}

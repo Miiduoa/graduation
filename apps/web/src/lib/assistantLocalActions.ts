@@ -10,6 +10,7 @@ import {
   parseImportedAcademicIntent,
   summarizeImportedAcademics,
 } from '@campus/shared/src/importedAcademicSummary';
+import type { LectureWatchEdit } from '@campus/shared/src/assistantWatchRules';
 import type { LectureWatchWindow } from '@campus/shared/src/lectureWatch';
 import { readPersonalImports, type PersonalImportScope } from './personalImports';
 import { continueClassCalendarQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
@@ -22,6 +23,8 @@ export type LocalAssistantResult = {
   calendarEvents?: Array<{ id: string; title: string }>;
   announcementTopic?: string;
   lectureWatch?: LectureWatchWindow;
+  lectureWatchEdit?: LectureWatchEdit;
+  assignmentWatchRequested?: true;
   sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
@@ -53,6 +56,8 @@ export function answerAssistantLocally(
       kind: 'services',
       content: service.service.summary,
       serviceIds: [service.service.id],
+      ...(service.assignmentWatchRequested && { assignmentWatchRequested: true }),
+      ...(service.lectureWatchEdit && { lectureWatchEdit: service.lectureWatchEdit }),
       ...(service.lectureWatch && { lectureWatch: service.lectureWatch }),
       ...(service.announcementTopic && { announcementTopic: service.announcementTopic }),
     };

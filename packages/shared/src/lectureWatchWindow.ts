@@ -39,6 +39,15 @@ const join = '(?:(?:而且|並且|同時|剛好)?(?:又|也|且)?|並)';
 const forward = new RegExp(prefix + when + conditional + free + join + talks + notify + '$', 'u');
 const reversed = new RegExp(prefix + when + conditional + talks + join + free + notify + '$', 'u');
 
+const freeThenNotify = new RegExp(
+  prefix +
+    when +
+    conditional +
+    free +
+    '(?:時|的話)?(?:就|請|記得)?(?:主動)?(?:提醒|通知)我(?:有)?(?:我)?(?:所)?(?:關注|追蹤|留意|感興趣)的(?:校園)?(?:講座|演講)$',
+  'u',
+);
+
 export function parseLectureWatchRequest(input: string): LectureWatchWindow | null {
   if (typeof input !== 'string' || input.length > 160 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(input))
     return null;
@@ -46,7 +55,7 @@ export function parseLectureWatchRequest(input: string): LectureWatchWindow | nu
     .normalize('NFKC')
     .replace(/[\s,，、]/gu, '')
     .replace(/[!?.。]+$/u, '');
-  const match = forward.exec(text) ?? reversed.exec(text);
+  const match = forward.exec(text) ?? reversed.exec(text) ?? freeThenNotify.exec(text);
   if (!match) return null;
   const weekday = weekdayNames.indexOf(match[1] === '天' ? '日' : match[1]) + 1;
   const period = match[2] === '早上' ? '上午' : match[2] === '晚間' ? '晚上' : match[2];

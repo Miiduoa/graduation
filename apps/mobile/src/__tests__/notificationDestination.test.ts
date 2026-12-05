@@ -328,3 +328,12 @@ test('matched free lecture receipt opens only its original school announcement',
   });
   expect(resolveNotificationDestination(notice, { uid: 'me', schoolId: 'ntu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
 });
+
+test('the private unsubmitted-work receipt always opens its exact assignment in the original school', () => {
+  const data = { type: 'assignment', groupId: 'group-a', assignmentId: 'hw-a', schoolId: 'tw-pu', channel: 'assignments', assistantWatch: 'assignment-due-tomorrow' };
+  expect(resolveNotificationDestination({ data }, { uid: 'u', schoolId: 'pu', role: 'student' })).toMatchObject({
+    ok: true, screen: 'HomeworkSubmit', params: { groupId: 'group-a', assignmentId: 'hw-a', fromReminder: true, sourceUid: 'u', sourceSchoolId: 'tw-pu' },
+  });
+  expect(resolveNotificationDestination({ data }, { uid: 'u', schoolId: 'ntu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+  expect(resolveNotificationDestination({ data: { ...data, assignmentId: '' } }, { uid: 'u', schoolId: 'pu' })).toMatchObject({ ok: false, code: 'missing_ids' });
+});

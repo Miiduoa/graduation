@@ -1693,7 +1693,6 @@ exports.assignmentDueReminder = onSchedule(
 
     for (const groupDoc of groupsSnap.docs) {
       const groupId = groupDoc.id;
-      const groupName = groupDoc.data().name || '課程';
 
       const assignmentsSnap = await db
         .collection('groups')
@@ -1701,54 +1700,29 @@ exports.assignmentDueReminder = onSchedule(
         .collection('assignments')
         .where('dueAt', '>=', now)
         .where('dueAt', '<=', oneDayLater)
-        .where('dueReminderSent', '!=', true)
         .get();
 
       for (const assignmentDoc of assignmentsSnap.docs) {
         const assignment = assignmentDoc.data();
-        const assignmentId = assignmentDoc.id;
-
-        const submissionsSnap = await db
-          .collection('groups')
-          .doc(groupId)
-          .collection('assignments')
-          .doc(assignmentId)
-          .collection('submissions')
-          .get();
-
-        const submittedUids = new Set(submissionsSnap.docs.map((d) => d.data().studentId));
-
+        // The legacy != query selected only documents that explicitly carried this field.
+        if (!Object.hasOwn(assignment, 'dueReminderSent') || assignment.dueReminderSent === true)
+          continue;
         const memberUids = await getGroupMemberUids(groupId);
-        const teacherId = assignment.createdBy;
-        const unsubmittedUids = memberUids.filter(
-          (uid) => uid !== teacherId && !submittedUids.has(uid),
-        );
-
-        if (unsubmittedUids.length > 0) {
-          const dueAt = assignment.dueAt?.toDate();
-          const diffHours = dueAt
-            ? Math.round((dueAt.getTime() - Date.now()) / (1000 * 60 * 60))
-            : 24;
-
-          const notification = {
-            title: `⏰ ${groupName} 作業即將截止`,
-            body: `${assignment.title || '作業'} 還有約 ${diffHours} 小時截止，請盡快繳交！`,
-          };
-
-          const data = {
-            type: 'assignment_due',
-            groupId,
-            assignmentId,
-            channel: 'groups',
-          };
-
-          await sendPushToMultipleUsers(unsubmittedUids, notification, data, 'assignments');
-
-          await assignmentDoc.ref.update({ dueReminderSent: true });
-
-          console.log(
-            `Sent due reminder for assignment ${assignmentId} to ${unsubmittedUids.length} students`,
-          );
+        const sent = await require('./assignmentDueWatch').deliverLegacyRoster({
+          db,
+          sourceRef: assignmentDoc.ref,
+          memberUids,
+          dueAt: assignment.dueAt.toMillis(),
+          sendPushToUser,
+        });
+        if (sent) {
+          await db.runTransaction(async (tx) => {
+            const current = await tx.get(assignmentDoc.ref);
+            const due = current.get('dueAt');
+            if (due instanceof Timestamp && due.isEqual(assignment.dueAt)) {
+              tx.update(assignmentDoc.ref, { dueReminderSent: true });
+            }
+          });
         }
       }
     }
@@ -5865,6 +5839,11 @@ exports.puFetchTronClassData = onRequest(
       res.status(502).json({ error: message });
     }
   },
+);
+
+exports.assignmentDueTomorrowWatch = onSchedule(
+  { schedule: 'every 15 minutes', region: REGION, timeZone: 'Asia/Taipei', timeoutSeconds: 540 },
+  () => require('./assignmentDueWatch').runAssignmentDueWatch({ db, sendPushToUser }),
 );
 
 exports.lectureAvailabilityWatch = onSchedule(

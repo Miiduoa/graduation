@@ -1,6 +1,15 @@
 'use client';
 
-import { doc, getDocFromServer, runTransaction, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  query,
+  where,
+  runTransaction,
+  serverTimestamp,
+} from 'firebase/firestore';
 import {
   announcementTopicsDocId,
   readAnnouncementTopics,
@@ -11,6 +20,7 @@ import {
   readLectureWatch as readStoredLectureWatch,
   type LectureWatchWindow,
 } from '@campus/shared/src/lectureWatch';
+import { lectureRuleSchool, readAssignmentWatch } from '@campus/shared/src/assistantWatchRules';
 import { manualClassRecords } from '@campus/shared/src/timetable/classExceptions';
 import { withScopedClassExceptions } from '@campus/shared/src/timetable/scopedClassExceptions';
 import { getAuth, getDb } from './firebase';
@@ -57,7 +67,8 @@ function refs(scope: LectureScope) {
   return {
     db,
     school,
-    rule: doc(db, 'users', scope.uid, 'lectureWatches', school),
+    lectures: collection(db, 'users', scope.uid, 'lectureWatches'),
+    assignment: doc(db, 'users', scope.uid, 'assignmentWatches', school),
     topics: doc(db, 'users', scope.uid, 'settings', topics),
   };
 }
@@ -105,27 +116,52 @@ export function readDeviceLectureAvailability(
   );
   return buildLectureAvailability(records, scope.schoolId, window, now);
 }
+export type LectureRuleEntry = { id: string; watch: SavedLectureWatch };
+async function listLectures(scope: LectureScope, active: () => boolean) {
+  owned(scope, active);
+  const { school, lectures } = refs(scope);
+  const snap = await getDocsFromServer(query(lectures, where('schoolId', '==', school)));
+  owned(scope, active);
+  if (snap.metadata.hasPendingWrites) throw new Error('伺服器尚未確認設定，請重新讀取。');
+  const rules: LectureRuleEntry[] = [];
+  let invalid = 0;
+  for (const item of snap.docs) {
+    const watch = readStoredLectureWatch(item.data(), school);
+    if (lectureRuleSchool(item.id) === school && watch) rules.push({ id: item.id, watch });
+    else invalid++;
+  }
+  rules.sort(
+    (a, b) =>
+      a.watch.weekday - b.watch.weekday ||
+      a.watch.startMinute - b.watch.startMinute ||
+      a.id.localeCompare(b.id),
+  );
+  return { rules, invalid };
+}
+
 export async function readLectureWatch(scope: LectureScope, active: () => boolean) {
   owned(scope, active);
-  const { school, rule, topics } = refs(scope);
-  const [snap, interests] = await Promise.all([getDocFromServer(rule), getDocFromServer(topics)]);
+  const { topics } = refs(scope);
+  const [lectures, interests] = await Promise.all([
+    listLectures(scope, active),
+    getDocFromServer(topics),
+  ]);
   owned(scope, active);
-  if (snap.metadata.hasPendingWrites || interests.metadata.hasPendingWrites)
-    throw new Error('伺服器尚未確認設定，請重新讀取。');
-  return {
-    watch: decode(snap.data(), school),
-    topics: readAnnouncementTopics(interests.data()?.topics),
-  };
+  if (interests.metadata.hasPendingWrites) throw new Error('伺服器尚未確認設定，請重新讀取。');
+  return { ...lectures, topics: readAnnouncementTopics(interests.data()?.topics) };
 }
 
 export async function changeLectureWatch(
   scope: LectureScope,
+  id: string,
   previous: SavedLectureWatch | null,
   window: LectureWatchWindow | null,
   active: () => boolean,
 ) {
   owned(scope, active);
-  const { db, school, rule, topics } = refs(scope);
+  const { db, school, lectures, topics } = refs(scope);
+  if (lectureRuleSchool(id) !== school) throw new Error(settingsChanged);
+  const rule = doc(lectures, id);
   // Two first-time tabs must choose one installation identity for this exact local ledger.
   const createSource = () => {
     owned(scope, active);
@@ -160,7 +196,10 @@ export async function changeLectureWatch(
     return saved;
   });
   const result = await readLectureWatch(scope, active);
-  if (!sameSetting(next, result.watch) || (next && lectureSourceId(scope) !== next.sourceId))
+  if (
+    !sameSetting(next, result.rules.find((item) => item.id === id)?.watch ?? null) ||
+    (next && lectureSourceId(scope) !== next.sourceId)
+  )
     throw new Error(settingsChanged);
   globalThis.window.dispatchEvent(new Event(LECTURE_WATCH_CHANGE));
   return result;
@@ -171,20 +210,73 @@ export async function refreshLectureWatch(scope: LectureScope, active: () => boo
   owned(scope, active);
   const source = lectureSourceId(scope);
   if (!source) return;
-  const { db, school, rule } = refs(scope);
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(rule);
-    owned(scope, active);
-    const watch = decode(snap.data(), school);
-    if (!watch || watch.sourceId !== source || lectureSourceId(scope) !== source) return;
-    const now = new Date();
-    let availability: Availability;
-    try {
-      availability = readDeviceLectureAvailability(scope, watch, now);
-    } catch {
-      availability = { ...buildLectureAvailability([], scope.schoolId, watch, now), days: {} };
-    }
-    if (!availabilityEquals(availability, watch.availability))
-      tx.update(rule, { availability, updatedAt: serverTimestamp() });
-  });
+  const { db, school, lectures } = refs(scope);
+  const { rules } = await listLectures(scope, active);
+  // Each refresh binds to one server ID and re-reads inside its own transaction.
+  await Promise.all(
+    rules
+      .filter((entry) => entry.watch.sourceId === source)
+      .map(({ id }) =>
+        runTransaction(db, async (tx) => {
+          const rule = doc(lectures, id);
+          const snap = await tx.get(rule);
+          owned(scope, active);
+          const watch = decode(snap.data(), school);
+          if (!watch || watch.sourceId !== source || lectureSourceId(scope) !== source) return;
+          const now = new Date();
+          let availability: Availability;
+          try {
+            availability = readDeviceLectureAvailability(scope, watch, now);
+          } catch {
+            availability = {
+              ...buildLectureAvailability([], scope.schoolId, watch, now),
+              days: {},
+            };
+          }
+          if (!availabilityEquals(availability, watch.availability))
+            tx.update(rule, { availability, updatedAt: serverTimestamp() });
+        }),
+      ),
+  );
 }
+
+export async function readAssignmentRule(scope: LectureScope, active: () => boolean) {
+  owned(scope, active);
+  const { school, assignment } = refs(scope);
+  const snap = await getDocFromServer(assignment);
+  owned(scope, active);
+  if (snap.metadata.hasPendingWrites) throw new Error('伺服器尚未確認設定，請重新讀取。');
+  const data = snap.data();
+  if (data !== undefined && !readAssignmentWatch(data, school))
+    throw new Error('暫時讀不到作業提醒設定。');
+  return data !== undefined;
+}
+
+export async function changeAssignmentRule(
+  scope: LectureScope,
+  enabled: boolean,
+  active: () => boolean,
+) {
+  owned(scope, active);
+  const { db, school, assignment } = refs(scope);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(assignment);
+    owned(scope, active);
+    const data = snap.data();
+    if (data !== undefined && !readAssignmentWatch(data, school)) throw new Error(settingsChanged);
+    if ((data !== undefined) === enabled) return;
+    if (!enabled) tx.delete(assignment);
+    else
+      tx.set(assignment, {
+        version: 1,
+        schoolId: school,
+        enabled: true,
+        kind: 'unsubmitted-due-tomorrow',
+        updatedAt: serverTimestamp(),
+      });
+  });
+  if ((await readAssignmentRule(scope, active)) !== enabled) throw new Error(settingsChanged);
+  globalThis.window.dispatchEvent(new Event(ASSIGNMENT_WATCH_CHANGE));
+  return enabled;
+}
+export const ASSIGNMENT_WATCH_CHANGE = 'campus-assignment-watch-change';
