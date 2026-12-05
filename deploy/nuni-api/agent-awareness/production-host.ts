@@ -1,19 +1,49 @@
-import { withAgentAwarenessDeliveryGuard, type AwarenessDeliveryGuard,
+import { withAgentAwarenessDeliveryGuard, type AwarenessDeliveryDecision, type AwarenessDeliveryGuard,
   type AwarenessDeliveryProvider } from './notification-provider-guard';
 
 /** Structural host types so this file can be copied into the API tree without Web sources. */
-export type PackagedAwarenessQuery = (sql: string, params?: unknown[]) => Promise<unknown[]>;
+export type PackagedAwarenessQuery = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 export type PackagedAwarenessDatabase = {
   query: PackagedAwarenessQuery;
   transaction<T>(run: (query: PackagedAwarenessQuery) => Promise<T>): Promise<T>;
 };
 export type PackagedAwarenessScope = { accountId: string; schoolId: string };
-export type PackagedAwarenessSourceReader = (
+export type PackagedAwarenessSourceResult = {
+  sources: ReadonlyArray<{
+    source: string;
+    status: string;
+    coverage: string;
+    checkedAt: string | null;
+    validUntil: string | null;
+    itemCount: number;
+    message: string | null;
+  }>;
+  observations: ReadonlyArray<{
+    id: string;
+    source: string;
+    schoolId: string;
+    kind: string;
+    roles: readonly string[];
+    title: string;
+    detail: string;
+    href: string;
+    version: string;
+    observedAt: string;
+    validUntil: string;
+    state: string;
+    startsAt: string | null;
+    endsAt: string | null;
+    dueAt: string | null;
+    publishedAt: string | null;
+    allDay?: true;
+  }>;
+};
+export type PackagedAwarenessSourceReader<Result extends PackagedAwarenessSourceResult = PackagedAwarenessSourceResult> = (
   scope: PackagedAwarenessScope,
   preferences: unknown,
   signal: AbortSignal,
-) => Promise<unknown>;
-export type PackagedAwarenessStore = {
+) => Promise<Result>;
+export type PackagedAwarenessStore<Result extends PackagedAwarenessSourceResult = PackagedAwarenessSourceResult> = {
   withNotificationDeliveryGuard<T>(
     tenantId: string,
     notificationId: string,
@@ -23,16 +53,16 @@ export type PackagedAwarenessStore = {
       preferences: unknown,
       query: PackagedAwarenessQuery,
       sourceSignal: AbortSignal,
-    ) => Promise<unknown>,
+    ) => Promise<Result>,
     input?: { signal?: AbortSignal; timeoutMs?: number },
-  ): Promise<{ decision: { action: string; deliverAt?: string; reason: string }; result?: T }>;
+  ): Promise<{ decision: AwarenessDeliveryDecision; result?: T }>;
 };
 
 /** Concrete host composition; no provider registration or channel preference changes. */
-export function createAgentAwarenessGuardedProviders(input: {
+export function createAgentAwarenessGuardedProviders<Result extends PackagedAwarenessSourceResult>(input: {
   providers: Partial<Record<'push' | 'email' | 'sms', AwarenessDeliveryProvider>>;
-  store: PackagedAwarenessStore;
-  createSourceReader(database: PackagedAwarenessDatabase): PackagedAwarenessSourceReader;
+  store: PackagedAwarenessStore<Result>;
+  createSourceReader(database: PackagedAwarenessDatabase): PackagedAwarenessSourceReader<Result>;
 }): Partial<Record<'push' | 'email' | 'sms', AwarenessDeliveryProvider>> {
   const guard: AwarenessDeliveryGuard = {
     withNotificationDeliveryGuard: (tenantId, notificationId, send, signal) => input.store.withNotificationDeliveryGuard(

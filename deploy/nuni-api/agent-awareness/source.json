@@ -17,7 +17,7 @@
     },
     "apps/api/src/agent-awareness/production-host.ts": {
       "source": "deploy/nuni-api/agent-awareness/production-host.ts",
-      "sha256": "d8072ad8750a398c9ee380aacba9c40416070106913bc86662ccb72b784ace02"
+      "sha256": "bf24095703faad1d28442cfa26b940b0f56b93596aa071428f1d4f04e099ac89"
     },
     "apps/api/src/notifications/notification-delivery-worker.ts": {
       "source": "deploy/nuni-api/agent-awareness/notification-delivery-worker.patch",
