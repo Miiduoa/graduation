@@ -19,7 +19,12 @@ import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
-import { flattenCampusServices, presentCampusService, searchCampusServices, SERVICE_ACCESS } from '@/lib/campusServices';
+import {
+  directoryServiceStatus,
+  flattenCampusServices,
+  presentCampusService,
+  searchCampusServices,
+} from '@/lib/campusServices';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
@@ -59,6 +64,11 @@ function readFilters(search: URLSearchParams): Filters {
 
 function experienceWorkContext(experience: AssistantExperience, context: Filters['workContext']): AssistantWorkContext {
   return experience.workContext === 'all' ? context === 'all' ? 'student' : context : experience.workContext;
+}
+
+function directoryStatusText(service: Parameters<typeof directoryServiceStatus>[0]) {
+  const status = directoryServiceStatus(service);
+  return [...status.notes, status.access].join(' ');
 }
 
 function experienceHref(
@@ -277,8 +287,7 @@ export function ExploreExperiences() {
                   onClick={(event) => rememberService(event, service.href)}
                 >
                   <strong>{service.name}</strong>
-                  <small>{SERVICE_ACCESS[service.access]}</small>
-                  <p>{service.text}</p>
+                  <small>{directoryStatusText(service)}</small>
                 </Link>
               </li>
             ))}
@@ -337,7 +346,6 @@ export function ExploreExperiences() {
                             <CampusIcon name="arrow" size={16} />
                           </Link>
                         </h3>
-                        <p className={styles.description}>{experience.description}</p>
                       </div>
                       {availableService && (
                         <div className={styles.destination}>
@@ -350,7 +358,7 @@ export function ExploreExperiences() {
                           >
                             {availableService.name}
                           </Link>
-                          <p className={styles.access}>{SERVICE_ACCESS[availableService.access]}</p>
+                          <p className={styles.access}>{directoryStatusText(availableService)}</p>
                         </div>
                       )}
                     </article>

@@ -20,6 +20,7 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
+import { SERVICE_ACCESS } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -340,11 +341,7 @@ export function QuickCampusEntry({
             搜尋服務
           </h2>
         ) : (
-          <div>
-            <p className={styles.eyebrow}>快速開始</p>
-            <h2 id={`${id}-title`}>想做什麼？從這裡開始。</h2>
-            <p className={styles.subtitle}>先找到服務，也可以把需求交給校園助理接著處理。</p>
-          </div>
+          <h2 id={`${id}-title`}>校園服務</h2>
         )}
         <Link
           className={styles.allServices}
@@ -523,8 +520,15 @@ export function QuickCampusEntry({
                     onClick={navigateQuick}
                   >
                     <span>
-                      <strong>{action.name}</strong>
-                      <small>{action.text}</small>
+                      <span className={styles.actionHeading}>
+                        <strong>{action.name}</strong>
+                        {(action.note || action.serviceId || action.access !== 'public') && (
+                          <span className={styles.availability}>
+                            {action.note ??
+                              (action.serviceId ? action.text.split('；')[0] : SERVICE_ACCESS[action.access])}
+                          </span>
+                        )}
+                      </span>
                       {aiResult?.previews
                         ?.filter((preview) => preview.destination === action.destination)
                         .map((preview) => (
