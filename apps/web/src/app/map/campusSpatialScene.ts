@@ -63,7 +63,6 @@ type Drag = {
   startY: number;
   width: number;
   bearing: number;
-  zoom: number;
   claimed: boolean;
   captured: boolean;
 };
@@ -289,7 +288,7 @@ export function createCampusSpatialScene(
     if (target instanceof Element && target.closest('button, a, input, select, textarea, [contenteditable]')) return;
     drag = {
       pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, width,
-      bearing: requestedCamera.bearing, zoom: requestedCamera.zoom, claimed: false, captured: false,
+      bearing: requestedCamera.bearing, claimed: false, captured: false,
     };
   }
   function onPointerMove(event: PointerEvent) {
@@ -317,7 +316,10 @@ export function createCampusSpatialScene(
       }
     }
     event.preventDefault();
-    emitCamera({ bearing: drag.bearing + dx / drag.width * 180, zoom: drag.zoom });
+    // Rotation owns only bearing. The controlled view may receive a zoom
+    // change from another control while this pointer is still held; neither
+    // subsequent movement nor the final pointerup may restore the old zoom.
+    emitCamera({ bearing: drag.bearing + dx / drag.width * 180, zoom: requestedCamera.zoom });
   }
   function onPointerUp(event: PointerEvent) {
     if (drag?.pointerId !== event.pointerId) return;
