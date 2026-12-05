@@ -149,15 +149,44 @@ async function main() {
     assert.equal(refreshed.value.account, null);
     assert.deepEqual((await ownerRef.get()).data(), persisted);
     assert.equal((await secondRef.get()).exists, false);
+    // A current revision is not authorization. Even when the caller knows
+    // the winning revision, authentication must fail before any mutation.
+    for (const token of [undefined, 'not-an-issued-token']) {
+      assert.equal((await request({ action: 'disconnect',
+        expectedRevision: winner.value.revision }, token)).status, 401);
+    }
+    assert.deepEqual((await ownerRef.get()).data(), persisted);
+    assert.equal((await secondRef.get()).exists, false);
+
+    // Disabling the actual owner must reject their already-issued token,
+    // even with the correct current CAS revision. Restore the fixture in
+    // a finally block so a failed assertion does not leave it disabled.
+    await auth.updateUser('test-student-a', { disabled: true });
+    try {
+      assert.equal((await request({ action: 'status' }, resumed.value.idToken)).status, 401);
+      assert.equal((await request({ action: 'disconnect',
+        expectedRevision: winner.value.revision }, resumed.value.idToken)).status, 401);
+      assert.deepEqual((await ownerRef.get()).data(), persisted);
+    } finally {
+      await auth.updateUser('test-student-a', { disabled: false });
+    }
     await auth.updateUser('test-student-b', { disabled: true });
     secondDisabled = true;
     assert.equal((await request({ action: 'status' }, secondToken)).status, 401);
+    assert.equal((await request({ action: 'disconnect',
+      expectedRevision: null }, secondToken)).status, 401);
+    assert.equal((await request({ action: 'disconnect',
+      expectedRevision: winner.value.revision }, secondToken)).status, 401);
+    assert.deepEqual((await ownerRef.get()).data(), persisted);
+    assert.equal((await secondRef.get()).exists, false);
     const report = { checkedAt: new Date().toISOString(), projectId, fullNext: true,
       realAuthEmulator: true, realFirestoreEmulator: true, wrongPasswordRejected: true,
       invalidTokenRejected: true, disabledAccountRejected: true, bindingStatePersisted: true,
       accountIsolationVerified: true, crossOwnerRevisionRejected: true,
       staleDisconnectRejected: true, rejectedDisconnectsDidNotMutateBindings: true,
       concurrentDisconnectSingleWinner: true, refreshedOwnerAfterStaleDisconnect: true,
+      unauthenticatedDisconnectRejected: true, disabledOwnerDisconnectRejected: true,
+      disabledSecondOwnerDisconnectRejected: true, rejectedAuthWritesDidNotMutateBindings: true,
       productionWorkersDisabled: true,
       productionStoresAbsent: true, schoolLoginPerformed: false, schoolWritesPerformed: false };
     if (process.env.TRONCLASS_RUNTIME_DIR) {
