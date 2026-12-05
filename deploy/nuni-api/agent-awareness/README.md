@@ -111,13 +111,14 @@ python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
 本目錄建立映像與文件，不連正式庫、不跑 migration、不部署、不開 worker、不套 GRANT。維運若啟用，順序如下，缺一步就停：
 
 1. 核對正式 `schema_migrations` 最新為 284，checksum 與上節相同；三張新表仍不存在。
-2. 審查並在既有安全管理連線套用 `285_runtime_grants.review-only.sql`（本檔不會被映像執行）。實際 Web 角色必須是 `nuni_web_files`；關帳 writer 若不是 `neondb_owner`，只替換既有 LOGIN 角色名稱，不建新角色。
+2. 審查 `285_runtime_grants.review-only.sql` 全文（A 節既有物件、B 節 285 新物件）。此步只做權限審查，**不執行 B 節 GRANT**（目標表與 `dispose_unavailable_account_agent_awareness()` 由 285 建立，此時尚不存在）。A 節針對已存在的表／函式，可在此步或 285 成功後套用。實際 Web 角色必須是 `nuni_web_files`；關帳 writer 若不是 `neondb_owner`，只替換既有 LOGIN 角色名稱，不建新角色。本檔不會被映像執行。
 3. 對正式庫建立 Neon branch 當還原點。本包裝不建立該 branch。
 4. 用已核驗候選映像跑既有一次性 migration 工作程序（`node apps/api/dist/migrate.js`）。成功必須 latest=`285_platform_agent_awareness` 且 checksum=`988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566`。
 5. 立刻把 nuni-api serving 切到含 285 的候選 digest。285 一登記，缺 285 的舊映像重啟會失敗。
-6. 確認 host 已用 `createAgentAwarenessGuardedProviders()` 包住既有 NotificationDeliveryWorker，並重跑該 host 的 worker／PostgreSQL suite。
-7. 才設 `CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` 啟動背景來源核對。
-8. 最後才設 `CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`。只開 worker 不會把提醒送進未保護的舊推播路徑。
+6. **285 成功後**，在既有安全管理連線執行 GRANT：若 A 節尚未套用則先套用 A 節，再套用 B 節（三張 awareness 表與 `dispose_unavailable_account_agent_awareness()`）。必須在開啟 worker 旗標之前完成。
+7. 確認 host 已用 `createAgentAwarenessGuardedProviders()` 包住既有 NotificationDeliveryWorker，並重跑該 host 的 worker／PostgreSQL suite。
+8. 才設 `CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` 啟動背景來源核對。
+9. 最後才設 `CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`。只開 worker 不會把提醒送進未保護的舊推播路徑。
 
 ## 一步關閉
 
@@ -125,7 +126,7 @@ python3 deploy/nuni-api/build.py --platform-awareness-compatible-rollback \
 
 ## 權限與驗證
 
-schema 本身 REVOKE PUBLIC，沒有 GRANT。最小表權清單見 [285_runtime_grants.review-only.sql](285_runtime_grants.review-only.sql)，不得從 API 映像或 runner 執行。scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT、`notifications` INSERT，以及 `notification_on_insert()` 為 SECURITY INVOKER 時同一角色在 inbox／preferences／history／attempts／jobs 與相關 SELECT／EXECUTE 上的權限（見審查用 GRANT 註解；來源為 nuni-prod `9de47b4` 的 192）。新 SQL 不會自行擴張這些權限。
+schema 本身 REVOKE PUBLIC，沒有 GRANT。最小表權清單見 [285_runtime_grants.review-only.sql](285_runtime_grants.review-only.sql)，不得從 API 映像或 runner 執行；權限審查在 285 之前，GRANT 執行在 285 成功之後、開啟 worker 之前（A 節既有物件可提前，B 節新物件必須在 285 之後）。scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。`enqueueSqlAgentAwarenessNotification()` 使用 `FOR SHARE OF p,a,person,tenant`，因此 `platform_tenant_personas`、`people`、`tenants` 除 SELECT 外還需要主鍵欄的最小 UPDATE（與 `platform_accounts UPDATE(id)` 相同），否則列鎖會 permission denied。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 `notifications` INSERT，以及 `notification_on_insert()` 為 SECURITY INVOKER 時同一角色在 inbox／preferences／history／attempts／jobs 與相關 SELECT／EXECUTE 上的權限。`web_push_subscriptions` 與 `identity_subjects` 的 SELECT 已依 nuni-prod `9de47b4` 的 192 `notification_on_insert()` 實際讀取欄位縮小。新 SQL 不會自行擴張這些權限。
 
 同次 production metadata 核對顯示，`nuni_web_files` 有 `platform_accounts` SELECT 與 `id` UPDATE，但未取得 `class_workspace_members`、`course_access_directory`、`course_access_requests`、`personal_import_ledgers`、`platform_tenant_personas` 的表層 SELECT，以及 `notifications` 的表層 INSERT。表層結果不排除既有欄位授權，尚須逐一核對實際 query 所需欄位；此結果也只描述已核對角色，未讀取正式連線密鑰或確認 serving Web 實際使用哪個角色。不能假定現有 `ASSIGNMENT_FILE_DATABASE_URL` fallback 已具備背景來源或通知權限；部署時須對實際選用的角色逐項核對。
 
