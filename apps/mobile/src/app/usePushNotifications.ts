@@ -46,8 +46,7 @@ export function navigateFromNotificationData(
   }
   const destination = resolveNotificationDestination(
     { data: rawData },
-    { role: profileRole, schoolId, ...(typeof rawData === 'object' && rawData !== null &&
-      'type' in rawData && rawData.type === 'local_assignment_due_v2' ? { uid } : {}) },
+    { role: profileRole, schoolId, uid },
   );
   if (!destination.ok) {
     rootNavigateNested('訊息', 'Notifications');
