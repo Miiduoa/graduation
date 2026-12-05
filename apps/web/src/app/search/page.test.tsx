@@ -88,6 +88,7 @@ vi.mock('@/lib/signInOptions', () => ({ useSignInOptions: () => options }));
 const router = vi.hoisted(() => ({ search: null as string | null }));
 // Simulate the App Router's synchronous dispatch separately from its delayed history commit.
 vi.mock('next/link', () => ({
+  useLinkStatus: () => ({ pending: false }),
   default: ({
     onNavigate,
     ...props
@@ -135,7 +136,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   expandDirectory();
   const search = screen.getByRole('searchbox', { name: '想找什麼？' });
   expect(document.getElementById(search.getAttribute('aria-describedby')!)?.textContent).toBe(
-    '按 Enter 查看結果',
+    '輸入服務名稱或想做的事，按 Enter 查看結果。',
   );
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');

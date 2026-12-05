@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+.menu :is(summary, a, button) {
+  touch-action: manipulation;
+}
+
 .menu > summary {
   container-name: navigation-search;
   container-type: inline-size;
@@ -145,6 +149,10 @@
   background: var(--bg);
 }
 
+.searchField:focus-within {
+  border-color: var(--focus-ring);
+}
+
 .searchField > svg {
   flex-shrink: 0;
   color: var(--muted);
@@ -207,6 +215,13 @@
   font-family: inherit;
   font-size: var(--font-label-sm-size);
   white-space: nowrap;
+}
+
+.searchHint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.65;
 }
 
 .filters {
