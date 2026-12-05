@@ -9,6 +9,7 @@ import { useOptionalNuniSession } from '../state/nuniSession';
 import { useThemeMode } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
 
 type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Record<string, unknown>) => void };
 
@@ -215,6 +216,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
 
       {uid || hasPlatformSession ? (
         <AISection title="AI 助理">
+          {hasPlatformSession ? <AgentAwarenessSettings /> : null}
           <AIRow
             title="助理權限"
             hint="逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）"
