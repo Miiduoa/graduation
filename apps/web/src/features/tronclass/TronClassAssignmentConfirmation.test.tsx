@@ -127,10 +127,10 @@ describe('acknowledged school-version result in the assignment view', () => {
     expect(screen.queryByRole('button', { name: '查證繳交結果' })).toBeNull();
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '準備文字' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-    fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    const send = screen.getByRole('button', { name: '確認送出到 TronClass' });
-    expect(send).toHaveProperty('disabled', true);
-    fireEvent.click(send);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.getByRole('link', { name: '開啟站內作業（另開分頁）' }).getAttribute('href'))
+      .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
     expect(s.client.reconcile).not.toHaveBeenCalled();
     expect(s.client.submit).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);

@@ -550,6 +550,13 @@ export function TronClassAssignmentPanel({
     }
   }
   const source = safeTronClassSourceHref(homework.href);
+  const windows = preparation?.availability;
+  const hasSchoolOnlyWork = windows?.draft.state === 'available' || windows?.draft.state === 'ambiguous' ||
+    windows?.makeUp.state === 'open' || windows?.resubmit.state === 'open';
+  const needsSchoolPage = (phase === 'editing' || phase === 'preview') && journalReady && (!canSubmit || hasSchoolOnlyWork);
+  const hasOtherResources = preparation?.history?.entries.some((entry) =>
+    entry.hasOtherResources || entry.attachments.some((file) =>
+      !client.downloadSubmissionAttachment || !nativeTronClassSubmissionDownloadTarget(preparation, entry, file, revision)));
   const details = preparation?.details?.status === 'available' ? preparation.details : null;
   const displayTitle = preparation ? preparation.title : homework.title;
   return (
@@ -684,7 +691,7 @@ export function TronClassAssignmentPanel({
             </Text>
           ) : null}
           <Text style={body}>
-            {limits.confirmed && !canSubmit ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.confirmed
+            {limits.confirmed && !canSubmit ? '目前可在本頁整理與預覽。' : limits.confirmed
               ? `目前 nuni 支援：${limits.allowsText ? '文字繳交' : '尚未開放文字繳交'}，${limits.allowsAttachments ? '附件繳交' : '尚未開放附件繳交'}。`
               : '尚未確認站內繳交方式；以下僅是本機草稿。'}
           </Text>
@@ -905,10 +912,10 @@ export function TronClassAssignmentPanel({
           ) : null}
         </AICard>
       ) : null}
-      {source ? (
+      {source && !busy && (needsSchoolPage || hasOtherResources) ? (
         <AICard>
           <AIButton
-            label="到校方原頁確認與繳交"
+            label={needsSchoolPage ? '在校方網站查看作業' : '在校方網站查看其他資源'}
             variant="ghost"
             disabled={!!busy}
             onPress={() => {

@@ -68,14 +68,13 @@ describe('personal school submission availability', () => {
     render(<TronClassAssignment client={client} revision={preparation.revision} owner="firebase:student"
       homework={homework} onClose={vi.fn()} onBusy={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
     await screen.findByRole('region', { name: '你的校方繳交狀態' });
-    expect(screen.getByText('目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。')).toBeTruthy();
+    expect(screen.getByText('你可以在這裡整理草稿，再到原作業核對繳交方式。')).toBeTruthy();
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: '作業內容' }), { target: { value: '我的草稿答案' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' }));
-    const submit = screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
-    fireEvent.click(submit);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.getByRole('link', { name: '在 TronClass 查看原作業' }).getAttribute('href')).toBe(homework.href);
     expect(client.submit).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
   });

@@ -499,6 +499,64 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
     report.pop('activeScenario', None)
 
 
+async def run_today_homework_scenario(browser, origin, report):
+    name = '390-today-to-homework'
+    context = await browser.new_context(viewport=dict(width=390, height=844), service_workers='block',
+        reduced_motion='reduce', locale='zh-TW', timezone_id='Asia/Taipei')
+    fixture = Fixture('today', origin)
+    report['activeScenario'] = dict(name=name, actions=fixture.actions, unhandled=fixture.unhandled)
+    try:
+        await context.route('**/*', fixture.handle)
+        page = await context.new_page()
+        extra_pages = []
+        context.on('page', lambda opened: extra_pages.append(opened))
+        page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+        await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+        home = origin + '/?campus=pu'
+        target = '/tronclass?campus=pu&courseId=12&homeworkId=51'
+        await page.goto(home)
+        await page.get_by_role('button', name='讀取校方待辦', exact=True).click()
+        link = page.get_by_role('link', name='查看作業：' + HOMEWORK[0]['title'], exact=True)
+        await expect(link).to_have_attribute('href', target)
+        await link.focus()
+        await link.press('Enter')
+        await expect(page).to_have_url(origin + target)
+        await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
+        await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+        prepared = {(row.get('courseId'), row.get('homeworkId')) for row in fixture.actions if row['action'] == 'prepare'}
+        assert prepared == {(12, 51)}, fixture.actions
+        await page.get_by_role('button', name='返回作業清單', exact=True).click()
+        course = origin + '/tronclass?campus=pu&courseId=12'
+        await expect(page).to_have_url(course)
+        prepare_count = sum(row['action'] == 'prepare' for row in fixture.actions)
+        # History restores Next's cached route tree. Reopening a closed editor
+        # here would read an assignment that is no longer in the URL.
+        await page.go_back()
+        await expect(page.get_by_role('region', name='靜宜玩課雲待辦')).to_be_visible()
+        await page.go_forward()
+        await expect(page).to_have_url(course)
+        await expect(page.get_by_role('heading', level=3, name=HOMEWORK[0]['title'], exact=True)).to_be_visible()
+        await expect(page.get_by_label('作業內容', exact=True)).to_have_count(0)
+        await page.reload()
+        await expect(page.get_by_role('heading', level=3, name=HOMEWORK[0]['title'], exact=True)).to_be_visible()
+        await expect(page.get_by_label('作業內容', exact=True)).to_have_count(0)
+        await page.locator('#tronclass-course').select_option('13')
+        await expect(page).to_have_url(origin + '/tronclass?campus=pu&courseId=13')
+        await page.reload()
+        await expect(page.get_by_role('heading', level=3, name=HOMEWORK[1]['title'], exact=True)).to_be_visible()
+        await page.go_back()
+        await expect(page).to_have_url(home)
+        await expect(page.get_by_role('region', name='靜宜玩課雲待辦')).to_be_visible()
+        assert not extra_pages, 'Opening a homework from Today must stay in the same tab'
+        assert sum(row['action'] == 'prepare' for row in fixture.actions) == prepare_count, fixture.actions
+        assert all(row['action'] in ('status', 'courses', 'sync', 'prepare') for row in fixture.actions), fixture.actions
+        assert not fixture.unhandled and 'tronclass.pu.edu.tw' not in fixture.blocked_external
+        report['scenarios'].append(dict(name=name, actions=fixture.actions, passed=True))
+    finally:
+        await context.close()
+    report.pop('activeScenario', None)
+
+
 async def run_browser(origin):
     report = dict(sourceHead=subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip(),
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
@@ -582,12 +640,14 @@ async def run_browser(origin):
                         await expect(page.get_by_text('synthetic-report.txt', exact=True)).to_be_visible()
                         await capture(page, prefix+'-editing', report, theme)
                         await page.get_by_role('button', name='預覽繳交內容', exact=True).click()
-                        await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
+                        preview_title = '確認繳交內容' if mode == 'flow' else '作業草稿預覽'
+                        await expect(page.get_by_role('heading', name=preview_title, exact=True)).to_be_visible()
                         await capture(page, prefix+'-preview', report, theme)
                         if mode != 'flow':
-                            await page.get_by_label('我已確認課程、作業內容與附件正確').check()
+                            await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
+                            await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
+                            await expect(page.get_by_role('link', name='在 TronClass 查看原作業', exact=True)).to_be_visible()
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
-                            await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_be_disabled()
                         else:
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()
                             await page.get_by_role('button', name='確認送出到 TronClass', exact=True).click()
@@ -611,8 +671,9 @@ async def run_browser(origin):
                 await run_clarity_scenario(browser, origin, report, width, theme, status, denied_action)
             for width, theme in [(1440, 'light'), (390, 'dark')]:
                 await run_two_tab_scenario(browser, origin, report, width, theme)
+            await run_today_homework_scenario(browser, origin, report)
             await browser.close()
-        assert len(report['scenarios']) == 20, 'Preserve 16 original, two clarity and two cross-tab scenarios'
+        assert len(report['scenarios']) == 21, 'Preserve 16 original, two clarity, two cross-tab and one Today scenario'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report

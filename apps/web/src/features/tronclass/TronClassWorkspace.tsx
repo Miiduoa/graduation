@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import { isTronClassActorRevoked, keepsTronClassConnectEntry } from '@campus/shared/src/tronClassIntegration';
 import {
@@ -30,6 +31,7 @@ import type {
   TronClassHomeworkItem,
   TronClassSnapshot,
 } from '@/lib/tronClassIntegrationTypes';
+import { parseTronClassWorkspaceDestination, tronClassWorkspaceHref, type TronClassCourseTarget, type TronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 import { TronClassAssignment } from './TronClassAssignment';
 import { SourceLink, tronClassTime } from './TronClassSource';
 import { TronClassMaterialDownload } from './TronClassMaterialDownload';
@@ -47,6 +49,18 @@ import {
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
 import styles from './tronclass.module.css';
 
+type WorkspaceNavigation = {
+  entry: number;
+  intent: TronClassCourseTarget | null;
+  consume: () => void;
+  current: TronClassCourseTarget | null;
+  replace: (next: TronClassCourseTarget | null) => void;
+};
+
+function workspaceAddress(target: TronClassCourseTarget | null) {
+  return tronClassWorkspaceHref(target?.courseId, target?.homeworkId, target?.view);
+}
+
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
 const MAX_LOCAL_DRAFTS = 5;
 type HomeworkFilter = 'all' | TronClassHomeworkState;
@@ -63,7 +77,50 @@ function verifiedStudentKey(connection: TronClassConnection | null): string | nu
     /^[a-f0-9]{64}$/.test(connection.studentKey) ? connection.studentKey : null;
 }
 
-export function TronClassWorkspace({ googleManagementEnabled = false }: { googleManagementEnabled?: boolean }) {
+export function TronClassWorkspace({ googleManagementEnabled = false, destination = null }: {
+  googleManagementEnabled?: boolean;
+  destination?: TronClassWorkspaceDestination;
+}) {
+  const search = useSearchParams();
+  const visibleDestination = useMemo(() => {
+    // A shallow history entry can be restored with the previous server tree.
+    if (!search) return destination;
+    const params: Record<string, string | string[]> = {};
+    for (const key of ['campus', 'school', 'schoolId', 'courseId', 'homeworkId', 'view']) {
+      const values = search.getAll(key);
+      if (values.length) params[key] = values.length === 1 ? values[0] : values;
+    }
+    return parseTronClassWorkspaceDestination(params);
+  }, [destination, search]);
+  const target = visibleDestination && visibleDestination !== 'invalid' ? visibleDestination : null;
+  const requested = visibleDestination === 'invalid' ? 'invalid' : workspaceAddress(target);
+  const [address, setAddress] = useState({ requested, target, intent: target, entry: 0 });
+  if (address.requested !== requested) {
+    // An echo of a shallow edit keeps the editor and its active requests.
+    const isNewEntry = workspaceAddress(address.target) !== requested;
+    setAddress({ requested, target, intent: isNewEntry ? target : address.intent,
+      entry: isNewEntry ? address.entry + 1 : address.entry });
+  }
+  const navigation: WorkspaceNavigation = {
+    entry: address.entry,
+    current: address.target,
+    intent: address.intent,
+    consume() { setAddress(current => ({ ...current, intent: null })); },
+    replace(next) {
+      const href = workspaceAddress(next);
+      if (window.location.pathname !== '/tronclass') return;
+      if (href !== window.location.pathname + window.location.search + window.location.hash) {
+        // Next preserves its router state for a native replace. Back returns to the source page.
+        try {
+          window.history.replaceState(null, '', href);
+        } catch {
+          // Browsing still works when a restricted WebView denies history access.
+        }
+      }
+      setAddress(current => ({ ...current, target: next, intent: null }));
+    },
+  };
+  const returnUrl = address.target ? workspaceAddress(address.target) : '/tronclass';
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
@@ -123,6 +180,9 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
             </a>
           )}
         </nav>
+        {visibleDestination === 'invalid' && <p role="status" className={styles.notice}>
+          無法辨識這個課務連結，請從課程清單選擇。
+        </p>}
         {!ready && (
           <section className={styles.panel}>
             {loading ? (
@@ -136,7 +196,7 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
                     : platform?.error || '先登入 nuni，再連接你的靜宜玩課雲帳號，即可查看自己的課程、作業、公告與教材。'}
                 </p>
                 <div className={styles.actions}>
-                  <Link className="btn primary" href="/classroom/login?returnUrl=%2Ftronclass">
+                  <Link className="btn primary" href={`/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`}>
                     登入 nuni
                   </Link>
                   {platform?.error && (
@@ -156,14 +216,15 @@ export function TronClassWorkspace({ googleManagementEnabled = false }: { google
         )}
         {(ready || retainDuringPlatformRefresh) && (
           <AccountDraftRetention key={workspaceKey} identity={identity!} owner={owner!} active={!!ready}
-            bindingConsent={bindingConsent} snapshotScope={snapshotScope!} />
+            bindingConsent={bindingConsent} snapshotScope={snapshotScope!} navigation={navigation} />
         )}
       </div>
     </SiteShell>
   );
 }
 
-function AccountDraftRetention({ identity, owner, active, bindingConsent, snapshotScope }: {
+function AccountDraftRetention({ identity, owner, active, bindingConsent, snapshotScope, navigation }: {
+  navigation: WorkspaceNavigation;
   identity: TronClassIdentity; owner: string; active: boolean; bindingConsent: TronClassBindingConsent;
   snapshotScope: TronClassSnapshotScope;
 }) {
@@ -173,10 +234,11 @@ function AccountDraftRetention({ identity, owner, active, bindingConsent, snapsh
   // and a fresh prepare before the retained text or File handles become visible.
   return active ? <AccountWorkspace identity={identity} owner={owner}
     recoveryDrafts={recoveryDrafts} setRecoveryDrafts={setRecoveryDrafts} bindingConsent={bindingConsent}
-    snapshotScope={snapshotScope} /> : null;
+    snapshotScope={snapshotScope} navigation={navigation} /> : null;
 }
 
-function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, bindingConsent, snapshotScope }: {
+function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, bindingConsent, snapshotScope, navigation }: {
+  navigation: WorkspaceNavigation;
   identity: TronClassIdentity;
   owner: string;
   recoveryDrafts: SchoolDraft[];
@@ -607,7 +669,8 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
       </section>
       {connection?.connected && connection.revision && !awaitingBindingConsent && (
         <ConnectedWorkspace
-          key={connection.revision}
+          key={JSON.stringify([connection.revision, navigation.entry])}
+          navigation={navigation}
           client={client}
           revision={connection.revision}
           owner={owner}
@@ -635,6 +698,7 @@ function AccountWorkspace({ identity, owner, recoveryDrafts, setRecoveryDrafts, 
 }
 
 function ConnectedWorkspace({
+  navigation,
   client,
   revision,
   owner,
@@ -646,6 +710,7 @@ function ConnectedWorkspace({
   onDiscardDraft,
   onDraftChange,
 }: {
+  navigation: WorkspaceNavigation;
   client: TronClassClient;
   revision: string;
   owner: string;
@@ -657,8 +722,10 @@ function ConnectedWorkspace({
   onDiscardDraft: (courseId: number, homeworkId: number) => void;
   onDraftChange: (draft: TronClassLocalDraft | null, courseId: number, homeworkId: number) => void;
 }) {
+  // A direct link selects only from fresh reads for this account and binding.
+  const pendingTarget = useRef(navigation.intent);
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
-    readTronClassSnapshot(snapshotScope, connection));
+    navigation.intent ? null : readTronClassSnapshot(snapshotScope, connection));
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
   const [indexError, setIndexError] = useState('');
   const [directoryNotice, setDirectoryNotice] = useState('');
@@ -718,6 +785,20 @@ function ConnectedWorkspace({
         if (remembered && Date.parse(remembered.fetchedAt) >= Date.parse(value.fetchedAt)) value = remembered;
         else publishTronClassSnapshot(snapshotScope, revision, value, 'all');
       } else invalidateTronClassSnapshot(snapshotScope);
+      const requested = pendingTarget.current;
+      if (requested && scope === String(requested.courseId)) {
+        if (!value.courses.some(item => item.id === requested.courseId)) {
+          setSnapshot(null);
+          setCourse('all');
+          setDirectoryNotice('這次未取得連結指定的課程，請重新讀取課程清單。');
+          return;
+        }
+        if (requested.homeworkId) {
+          const item = value.homework.find(row => row.courseId === requested.courseId && row.id === requested.homeworkId);
+          if (item) openHomework(item, false);
+          else setDirectoryNotice('這次未取得連結指定的作業，可重新讀取這門課。');
+        } else pendingTarget.current = null;
+      }
       setSnapshot(value);
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
@@ -765,8 +846,9 @@ function ConnectedWorkspace({
           .filter((item): item is TronClassSnapshot => item !== null);
         // An older directory cannot revoke membership confirmed by a newer
         // coursework read. Partial coverage cannot establish removal either.
-        if (retained.some((item) => Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt))) return;
-        if (!value.partial && value.errors.length === 0) {
+        const hasNewerRead = retained.some(item => Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt));
+        if (hasNewerRead && !pendingTarget.current) return;
+        if (!hasNewerRead && !value.partial && value.errors.length === 0) {
           const availableCourses = new Set(value.courses.map((item) => item.id));
           if (retained.some((item) => item.courses.some((entry) => !availableCourses.has(entry.id)))) {
             ++generation.current;
@@ -785,10 +867,27 @@ function ConnectedWorkspace({
             setSyncError('');
             setDraftError('');
             focusCourseHeading.current = true;
+            if (!pendingTarget.current) navigation.replace(null);
             setDirectoryNotice('課程清單已變更，先前的課務已收起。請選擇目前的課程，或重新讀取跨課程作業。');
           }
         }
         setCourseIndex(value);
+        const requested = pendingTarget.current;
+        if (requested) {
+          if (value.courses.some(item => item.id === requested.courseId)) {
+            setCourse(String(requested.courseId));
+            setTab(requested.view ?? 'homework');
+            focusCourseHeading.current = true;
+            void sync(String(requested.courseId), true);
+          } else {
+            ++generation.current;
+            syncController.current?.abort();
+            setCourse('all');
+            setSnapshot(null);
+            setLoading(false);
+            setDirectoryNotice('這次未取得連結指定的課程，請重新讀取課程清單。');
+          }
+        }
       }
     } catch (reason) {
       if (!alive.current || request !== indexGeneration.current || !snapshotCurrent()) return;
@@ -810,6 +909,10 @@ function ConnectedWorkspace({
 
   useEffect(() => {
     alive.current = true;
+    // Keep a link's retry inside this verified binding. A replacement binding
+    // or login refresh must not reopen an editor from an earlier session.
+    if (pendingTarget.current) navigation.consume();
+    else if (navigation.current) navigation.replace(null);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a verified binding starts a course directory read
     void loadCourseIndex();
     return () => {
@@ -865,6 +968,8 @@ function ConnectedWorkspace({
         : materials.length;
   function selectCourse(value: string) {
     if (submissionBusy) return;
+    pendingTarget.current = null;
+    setDirectoryNotice('');
     setDraftError('');
     focusCourseHeading.current = true;
     setSelected(null);
@@ -874,6 +979,7 @@ function ConnectedWorkspace({
     setTab('homework');
     setNow(Date.now());
     setCourse(value);
+    navigation.replace(value === 'all' ? null : { courseId: Number(value) });
     if (value !== 'all') {
       void sync(value, true);
       return;
@@ -887,8 +993,10 @@ function ConnectedWorkspace({
     setTab('homework');
   }
 
-  function openHomework(item: TronClassHomeworkItem) {
+  function openHomework(item: TronClassHomeworkItem, updateAddress = true) {
     if (submissionBusy) return;
+    pendingTarget.current = null;
+    setDirectoryNotice('');
     const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
     if (!draft && recoveryDrafts.length >= MAX_LOCAL_DRAFTS) {
       setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
@@ -896,7 +1004,21 @@ function ConnectedWorkspace({
     }
     setDraftError('');
     setSelectedDraft(draft);
+    setTab('homework');
     setSelected(item);
+    if (updateAddress) navigation.replace({ courseId: item.courseId, homeworkId: item.id });
+  }
+
+  function showTab(value: typeof tab, keepSearch = false) {
+    pendingTarget.current = null;
+    setDirectoryNotice('');
+    setSelected(null);
+    setSelectedDraft(undefined);
+    setTab(value);
+    if (!keepSearch) setQuery('');
+    navigation.replace(course === 'all' ? null : {
+      courseId: Number(course), ...(value === 'homework' ? {} : { view: value }),
+    });
   }
 
   return (
@@ -1016,7 +1138,9 @@ function ConnectedWorkspace({
               </label>
               <button className="btn" disabled={loading || submissionBusy} onClick={() => {
                 if (course === 'all') {
+                  pendingTarget.current = null;
                   setTab('homework');
+                  if (!selected) navigation.replace(null);
                   setCourseQuery('');
                   setSemester('all');
                 }
@@ -1079,7 +1203,8 @@ function ConnectedWorkspace({
                   key={value}
                   className={tab === value ? styles.tabActive : ''}
                   aria-pressed={tab === value}
-                  onClick={() => { setTab(value); setQuery(''); }}
+                  disabled={submissionBusy}
+                  onClick={() => showTab(value)}
                 >
                   {value === 'homework' ? '作業' : value === 'announcements' ? '公告' : '教材'}
                 </button>
@@ -1178,6 +1303,7 @@ function ConnectedWorkspace({
                     <article className={styles.contentRow}>
                       <p className={styles.eyebrow}>{item.courseName}</p>
                       <h3>{item.title}</h3>
+                      {item.content && <p className={styles.bodyText}>{item.content}</p>}
                       {item.files.length > 0 && (
                         <ul className={styles.fileLinks}>
                           {item.files.map((file, index) => (
@@ -1232,8 +1358,7 @@ function ConnectedWorkspace({
             const returnTarget = document.getElementById(`tronclass-homework-${selected.courseId}-${selected.id}`)
               ?? document.getElementById('tronclass-courses-heading');
             returnTarget?.focus();
-            setSelected(null);
-            setSelectedDraft(undefined);
+            showTab('homework', true);
           }}
           onBusy={(value) => {
             setSubmissionBusy(value);

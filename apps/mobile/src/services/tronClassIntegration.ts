@@ -1,3 +1,4 @@
+import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -135,6 +136,7 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         scoped(row) &&
         (text(row.id) || id(row.id)) &&
         text(row.type) &&
+        (row.content === undefined || (text(row.content) && row.content.length <= LMS_MATERIAL_TEXT_MAX)) &&
         array(
           row.files,
           (file) =>

@@ -15,6 +15,7 @@ import type {
   TronClassSubmissionReceipt,
   TronClassSubmissionResult,
 } from '@/lib/tronClassIntegrationTypes';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { SourceLink, tronClassTime } from './TronClassSource';
 import { TronClassSubmissionHistory } from './TronClassSubmissionHistory';
 import { TronClassAssignmentDetails } from './TronClassAssignmentDetails';
@@ -63,8 +64,7 @@ function preparationLimits(preparation: TronClassPreparation | null) {
       contentTypes: preparation.allowedContentTypes,
     };
   }
-  // Missing/unknown source rules permit local preparation only. These limits
-  // describe nuni's editor, never inferred permission to submit to the school.
+  // A local draft can contain text and files while school submission is unavailable.
   return {
     confirmed: false, allowsText: true, allowsAttachments: true,
     maxFiles: MAX_FILES, maxFileBytes: MAX_FILE_BYTES, maxTotalBytes: MAX_TOTAL_BYTES,
@@ -154,6 +154,9 @@ export function TronClassAssignment({
   const activeScope = useRef({ client, owner, revision, courseId: homework.courseId, homeworkId: homework.id });
   activeScope.current = { client, owner, revision, courseId: homework.courseId, homeworkId: homework.id };
   const title = useRef<HTMLHeadingElement>(null);
+  const answer = useRef<HTMLTextAreaElement>(null);
+  const previewTitle = useRef<HTMLHeadingElement>(null);
+  const previousPhase = useRef<Phase>(phase);
   const callbacks = useRef({ onConnectionChanged, onBusy, onSubmitted, onDraftChange });
   useEffect(() => {
     callbacks.current = { onConnectionChanged, onBusy, onSubmitted, onDraftChange };
@@ -161,10 +164,12 @@ export function TronClassAssignment({
   const storageKey = pendingKey(owner, homework.courseId, homework.id);
   const working = phase === 'uploading' || phase === 'submitting' || checking || cancelling;
   const completed = phase === 'submitted' || phase === 'confirmed';
-  const limits = preparationLimits(preparation);
+  const submissionAllowed = !prepareOnly && !prepareError && preparation?.canSubmit === true &&
+    preparation.rules?.status === 'confirmed';
+  const editorPreparation = submissionAllowed ? preparation : null;
+  const limits = preparationLimits(editorPreparation);
   const canAddAttachments = limits.allowsAttachments && limits.maxFiles > 0 &&
     limits.maxFileBytes > 0 && limits.maxTotalBytes > 0;
-  const submissionAllowed = preparation?.canSubmit === true && limits.confirmed && !prepareError;
 
   function captureOperation(operationId: string): Readonly<OperationScope> {
     return Object.freeze({ client, owner, revision, courseId: homework.courseId, homeworkId: homework.id, operationId });
@@ -220,6 +225,12 @@ export function TronClassAssignment({
       callbacks.current.onBusy(false);
     };
   }, []);
+
+  useEffect(() => {
+    if (phase === 'preview') previewTitle.current?.focus();
+    if (phase === 'editing' && previousPhase.current === 'preview') answer.current?.focus();
+    previousPhase.current = phase;
+  }, [phase]);
 
   useEffect(() => {
     if (prepareOnly) {
@@ -312,7 +323,7 @@ export function TronClassAssignment({
     setError('');
   }
 
-  function validateFiles(values: Attachment[], preparationValue = preparation): string | null {
+  function validateFiles(values: Attachment[], preparationValue = editorPreparation): string | null {
     const rules = preparationLimits(preparationValue);
     if (values.length > 0 && (!rules.allowsAttachments || rules.maxFiles === 0 ||
       rules.maxFileBytes === 0 || rules.maxTotalBytes === 0)) {
@@ -337,7 +348,7 @@ export function TronClassAssignment({
     return null;
   }
 
-  function validatePayload(preparationValue = preparation, requireConfirmed = false): string | null {
+  function validatePayload(preparationValue = editorPreparation, requireConfirmed = false): string | null {
     const rules = preparationLimits(preparationValue);
     if (requireConfirmed && !rules.confirmed)
       return '尚未確認這份作業的繳交規則，請重新讀取後再試。';
@@ -657,6 +668,7 @@ export function TronClassAssignment({
 
   const previous = preparation?.receipt;
   const blocked = !preparing && !submissionAllowed;
+  const localPreview = phase === 'preview' && !submissionAllowed;
   const displayTitle = preparation?.title ?? homework.title;
   const displayDescription = preparation ? preparation.description : homework.description;
   const displayDeadline = preparation ? preparation.deadline : homework.deadline;
@@ -688,7 +700,7 @@ export function TronClassAssignment({
           <p className={styles.bodyText}>{displayDescription}</p>
         </div>
       )}
-      <SourceLink href={homework.href}>在 TronClass 查看原作業</SourceLink>
+      {!localPreview && <SourceLink href={homework.href}>在 TronClass 查看原作業</SourceLink>}
       {draftRecovered && <p className={styles.notice} role="status">
         已取回本頁保留的文字與附件。請重新核對內容與最新繳交條件；先前的上傳狀態不會沿用。
       </p>}
@@ -709,45 +721,14 @@ export function TronClassAssignment({
           </button>
         </div>
       )}
-      {!preparing && !prepareError && preparation?.details && !completed && (
-        <TronClassAssignmentDetails
-          details={preparation.details}
-          onRetry={retryPreparation}
-          retryDisabled={working}
-        />
-      )}
-      {!preparing && !prepareError && preparation?.availability && !completed && phase !== 'unknown' && (
-        <TronClassSubmissionAvailability
-          availability={preparation.availability}
-          onRetry={retryPreparation}
-          retryDisabled={working}
-        />
-      )}
-      {!preparing && !working && !prepareError && preparation?.history && !completed && phase !== 'unknown' && (
-        <TronClassSubmissionHistory
-          history={preparation.history}
-          sourceHref={homework.href}
-          onRetry={retryPreparation}
-          retryDisabled={working}
-          attachmentDownload={client.downloadSubmissionAttachment ? {
-            revision, download: client.downloadSubmissionAttachment,
-            onConnectionChanged: (reason) => callbacks.current.onConnectionChanged(reason),
-          } : undefined}
-        />
-      )}
       {blocked && phase !== 'unknown' && !completed && (
         <div className={styles.notice}>
-          <p>{preparation?.blockedReason || (limits.confirmed
-            ? '目前無法確認這份作業是否接受直接繳交。'
-            : '尚未確認這份作業的繳交規則。')}</p>
-          <p>可以先整理內容與附件，再開啟原作業完成繳交。</p>
+          <p>{preparation?.blockedReason || (prepareOnly ? '助理已開啟作業草稿。'
+            : preparation?.rules?.status === 'confirmed' ? '目前未開放站內繳交。' : '尚未確認這份作業的繳交規則。')}</p>
+          {phase === 'editing' && <p>{prepareOnly
+            ? '你可以在助理整理草稿，再到站內作業查看繳交方式。'
+            : '你可以在這裡整理草稿，再到原作業核對繳交方式。'}</p>}
         </div>
-      )}
-      {previous && !completed && (
-        <details className={styles.previous}>
-          <summary>TronClass 的上次繳交紀錄 · {tronClassTime(previous.submittedAt)}</summary>
-          <Receipt receipt={previous} />
-        </details>
       )}
       {error && (
         <p className={styles.error} role="alert">
@@ -797,7 +778,7 @@ export function TronClassAssignment({
           {phase === 'editing' ? (
             <div className={styles.form}>
               {limits.confirmed && <p className={styles.muted}>
-                {!submissionAllowed ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.allowsText
+                {limits.allowsText
                   ? canAddAttachments ? '目前可在 nuni 以文字與附件繳交。' : '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
                   : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
               </p>}
@@ -805,6 +786,7 @@ export function TronClassAssignment({
                 <label htmlFor={`${fieldId}-answer`}>作業內容</label>
                 <textarea
                   id={`${fieldId}-answer`}
+                  ref={answer}
                   value={content}
                   disabled={awaitingDraftRecovery}
                   maxLength={20000}
@@ -840,12 +822,12 @@ export function TronClassAssignment({
             </div>
           ) : (
             <div className={styles.preview}>
-              <h3>
+              <h3 ref={previewTitle} tabIndex={-1}>
                 {working
                   ? phase === 'submitting'
                     ? '正在送出作業'
                     : '正在準備繳交'
-                  : '確認繳交內容'}
+                  : localPreview ? '作業草稿預覽' : '確認繳交內容'}
               </h3>
               <p className={styles.muted}>
                 課程：{homework.courseName}
@@ -855,7 +837,7 @@ export function TronClassAssignment({
               {content ? (
                 <p className={styles.bodyText}>{content}</p>
               ) : (
-                <p className={styles.muted}>本次僅繳交附件。</p>
+                <p className={styles.muted}>這份內容僅含附件。</p>
               )}
             </div>
           )}
@@ -895,7 +877,12 @@ export function TronClassAssignment({
               ))}
             </ul>
           )}
-          {phase === 'preview' && (
+          {localPreview && !preparing && (prepareOnly || files.length > 0) && (
+            <p className={styles.muted}>
+              {prepareOnly ? '草稿留在助理畫面。可複製文字到作業頁，附件須重新選取。' : '請在原作業重新選取要繳交的附件。'}
+            </p>
+          )}
+          {phase === 'preview' && submissionAllowed && (
             <label className={styles.confirm}>
               <input
                 type="checkbox"
@@ -931,17 +918,24 @@ export function TronClassAssignment({
               </button>
             ) : (
               <>
-                <button
-                  className="btn primary"
-                  disabled={prepareOnly || working || !confirmed || !submissionAllowed || preparing}
-                  onClick={() => void submit()}
-                >
-                  {phase === 'uploading'
-                    ? '準備附件中…'
-                    : phase === 'submitting'
-                      ? '正在繳交…'
-                      : '確認送出到 TronClass'}
-                </button>
+                {localPreview && prepareOnly ? (
+                  <a className="btn primary" href={tronClassWorkspaceHref(homework.courseId, homework.id)}
+                    target="_blank" rel="noopener noreferrer">開啟站內作業（另開分頁）</a>
+                ) : localPreview ? (
+                  <SourceLink href={homework.href}>在 TronClass 查看原作業</SourceLink>
+                ) : (
+                  <button
+                    className="btn primary"
+                    disabled={working || !confirmed || !submissionAllowed || preparing}
+                    onClick={() => void submit()}
+                  >
+                    {phase === 'uploading'
+                      ? '準備附件中…'
+                      : phase === 'submitting'
+                        ? '正在繳交…'
+                        : '確認送出到 TronClass'}
+                  </button>
+                )}
                 <button className="btn" disabled={working} onClick={() => setPhase('editing')}>
                   返回編輯
                 </button>
@@ -968,6 +962,45 @@ export function TronClassAssignment({
             </p>
           )}
         </>
+      )}
+      {!preparing && !prepareError && preparation?.details && !completed && (
+        <TronClassAssignmentDetails
+          details={preparation.details}
+          onRetry={retryPreparation}
+          retryDisabled={working}
+        />
+      )}
+      {!preparing && !prepareError && preparation?.availability && !completed && phase !== 'unknown' && (
+        <TronClassSubmissionAvailability
+          availability={preparation.availability}
+          onRetry={retryPreparation}
+          retryDisabled={working}
+        />
+      )}
+      {!preparing && !working && !prepareError && preparation?.history && !completed && phase !== 'unknown' && (
+        <TronClassSubmissionHistory
+          history={preparation.history}
+          onReuseText={phase === 'editing' && restored && !awaitingDraftRecovery && !content ? (text) => {
+            rememberLocalDraft(text, files);
+            setContent(text);
+            setError('');
+            setCopyMessage('');
+            answer.current?.focus();
+          } : undefined}
+          sourceHref={homework.href}
+          onRetry={retryPreparation}
+          retryDisabled={working}
+          attachmentDownload={client.downloadSubmissionAttachment ? {
+            revision, download: client.downloadSubmissionAttachment,
+            onConnectionChanged: (reason) => callbacks.current.onConnectionChanged(reason),
+          } : undefined}
+        />
+      )}
+      {previous && !completed && (
+        <details className={styles.previous}>
+          <summary>TronClass 的上次繳交紀錄 · {tronClassTime(previous.submittedAt)}</summary>
+          <Receipt receipt={previous} />
+        </details>
       )}
     </section>
   );

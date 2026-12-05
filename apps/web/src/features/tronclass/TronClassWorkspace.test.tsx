@@ -258,7 +258,7 @@ describe('TronClass account isolation and course reads', () => {
     await screen.findByRole('heading', { name: homework.title });
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
-    await screen.findByRole('link', { name: `查看原作業：${homework.title}` });
+    await screen.findByRole('link', { name: `查看作業：${homework.title}` });
     expect(calls('status')).toHaveLength(2);
     expect(calls('sync')).toHaveLength(1);
     expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
@@ -268,7 +268,7 @@ describe('TronClass account isolation and course reads', () => {
   it('returns from Today to the workspace without dropping the verified overview or rereading all coursework', async () => {
     const view = render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-    await screen.findByRole('link', { name: `查看原作業：${homework.title}` });
+    await screen.findByRole('link', { name: `查看作業：${homework.title}` });
     view.unmount();
     render(<TronClassWorkspace />);
     await screen.findByRole('heading', { name: homework.title });
@@ -323,7 +323,7 @@ describe('TronClass account isolation and course reads', () => {
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     await screen.findByText('另有 1 份已繳交，未列入待辦。');
-    expect(screen.queryByRole('link', { name: `查看原作業：${homework.title}` })).toBeNull();
+    expect(screen.queryByRole('link', { name: `查看作業：${homework.title}` })).toBeNull();
   });
 
   it('retires a remembered overview and its editor when the current complete directory removes a course', async () => {
@@ -1205,11 +1205,13 @@ describe('TronClass submission confirmation', () => {
       blockedReason: '這所學校的作業繳交尚未開放。',
     };
     render(<TronClassWorkspace />);
-    await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: { files: [new File(['report'], 'report.pdf', { type: 'application/pdf' })] } });
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect(screen.getByText('這所學校的作業繳交尚未開放。')).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByText('請在原作業重新選取要繳交的附件。')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
     expect(screen.getByRole('link', { name: /在 TronClass 查看原作業/ }).getAttribute('href')).toBe(
       homework.href,
     );
@@ -1505,6 +1507,22 @@ describe('TronClass material downloads', () => {
     fireEvent.click(screen.getByRole('button', { name: /^教材$/ }));
     return screen.findByRole('button', { name: '下載 講義.pdf' });
   }
+
+  it('reads a text-only material in the workspace without opening its school page', async () => {
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'sync' && input.courseId === 12) return Promise.resolve(json({
+        ...snapshot, materials: [{ ...material, content: '請先閱讀第三章', files: [] }],
+      }));
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace />);
+    await screen.findByLabelText('課程');
+    fireEvent.change(screen.getByLabelText('課程'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /^教材$/ }));
+    expect(await screen.findByText('請先閱讀第三章')).toBeTruthy();
+    expect(fetchMock.mock.calls.every(([url]) => !String(url).startsWith('https://tronclass.'))).toBe(true);
+  });
 
   it('downloads a material through the current nuni identity with the verified file scope', async () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:material');

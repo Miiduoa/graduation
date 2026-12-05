@@ -224,6 +224,24 @@ describe('independent TronClass source', () => {
     expect(JSON.stringify(result)).not.toContain('hidden-key');
   });
 
+  it('returns only the visible course material description as bounded plain text', async () => {
+    const { reader, source } = setup();
+    const base = { id: 301, course_id: 101, title: '線上閱讀', type: 'page', uploads: [] };
+    vi.mocked(source.fetchActivities).mockResolvedValue({ ok: true, value: [
+      { ...base, data: { description: '<p>請閱讀 <strong>第 3 章</strong> &amp; 附錄</p><p>請帶課本</p><script>private-script</script>' } },
+      { ...base, id: 302, description: '舊版文字' },
+      { ...base, id: 303, data: { description: '字'.repeat(8_001) } },
+      { ...base, id: 304 },
+      { ...base, id: 305, is_hidden: true, data: { description: 'hidden-text' } },
+      { ...base, id: 306, course_id: 202, data: { description: 'foreign-text' } },
+    ] });
+    const { materials } = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(materials.map(item => item.content)).toEqual([
+      '請閱讀 第 3 章 & 附錄\n請帶課本', '舊版文字', '字'.repeat(7_999) + '…', undefined,
+    ]);
+    expect(materials[3]).not.toHaveProperty('content');
+  });
+
   it('projects official ID-only material files to the numeric blob route without exposing storage keys', async () => {
     const { reader, source } = setup();
     vi.mocked(source.fetchActivities).mockResolvedValue({ ok: true, value: [{

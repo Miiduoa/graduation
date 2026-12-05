@@ -102,6 +102,7 @@ export function AssistantTronClassResult({ data, question, client, owner, pendin
       {showMaterials && !!snapshot?.materials.length && <ul className={styles.items} aria-label="TronClass 教材">
         {snapshot.materials.map(material => <li key={`${material.courseId}:${material.id}`}>
           <h4>{material.title}</h4><p className={styles.meta}>{material.courseName}</p>
+          {material.content && <p className={styles.literal}>{material.content}</p>}
           {material.files.map((file, index) => {
             const action = result.actions.find(action => action.kind === 'download_material' && action.courseId === material.courseId && String(action.activityId) === String(material.id) && action.uploadKey === tronClassUploadKey(file.downloadHref));
             return action ? null : <p key={index} className={styles.meta}>{file.name}{!file.allowDownload ? ' · 此附件未開放下載' : !result.capabilities.downloadMaterials ? ' · 尚未允許助理下載' : ' · 尚無可確認的下載方式'}</p>;

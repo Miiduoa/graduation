@@ -1,3 +1,4 @@
+import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
@@ -233,6 +234,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           hasScope(item) &&
           (isText(item.id) || isId(item.id)) &&
           isText(item.type) &&
+          (item.content === undefined || (isText(item.content) && item.content.length <= LMS_MATERIAL_TEXT_MAX)) &&
           isArrayOf(
             item.files,
             (file) =>

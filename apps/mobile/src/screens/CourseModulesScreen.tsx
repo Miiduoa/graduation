@@ -964,18 +964,8 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
             </View>
           )}
 
-          {/* 在 APP 內查看 */}
-          <Pressable
-            onPress={() =>
-              openPuTronClassMaterialInApp(
-                navigation,
-                `https://tronclass.pu.edu.tw/course/${courseId}/content#/homework/${hw.id}`,
-                {
-                  title: hw.title ?? '作業',
-                  kind: 'homework',
-                },
-              )
-            }
+          {!isDemoCourseId(courseId) ? <Pressable
+            onPress={() => navigation.push('TronClassWorkspace', { courseId, homeworkId: hw.id })}
             accessibilityRole="button"
             style={({ pressed }) => ({
               flexDirection: 'row',
@@ -991,9 +981,9 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
           >
             <Ionicons name="open-outline" size={14} color={theme.colors.accent} />
             <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: '600' }}>
-              在 APP 內查看
+              開啟作業與繳交紀錄
             </Text>
-          </Pressable>
+          </Pressable> : null}
         </View>
       )}
     </View>

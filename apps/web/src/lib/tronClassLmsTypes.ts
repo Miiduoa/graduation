@@ -36,6 +36,7 @@ export type LmsMaterialItem = {
   courseName: string;
   title: string;
   type: string;
+  content?: string;
   href: string;
   files: LmsMaterialFile[];
 };

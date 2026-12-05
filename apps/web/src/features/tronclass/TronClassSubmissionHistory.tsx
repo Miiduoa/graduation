@@ -29,12 +29,14 @@ function fileSize(size: number | null): string {
 export function TronClassSubmissionHistory({
   history,
   sourceHref,
+  onReuseText,
   onRetry,
   retryDisabled = false,
   attachmentDownload,
 }: {
   history: History;
   sourceHref: string;
+  onReuseText?: (text: string) => void;
   onRetry: () => void;
   retryDisabled?: boolean;
   attachmentDownload?: {
@@ -85,6 +87,12 @@ export function TronClassSubmissionHistory({
                     {entry.state === 'teacher-marked' && <p className={styles.muted}>教師已標記繳交狀態，此紀錄未提供作業內容。</p>}
                     {entry.state === 'unknown' && <p className={styles.muted}>校方尚未提供可確認的狀態，請開啟原作業核對。</p>}
                     {entry.content && <p className={styles.bodyText}>{entry.content}</p>}
+                    {onReuseText && !entry.contentTruncated && entry.content.trim() &&
+                      (entry.state === 'draft' || entry.state === 'returned') && (
+                        <button type="button" className="btn" onClick={() => onReuseText(entry.content)}>
+                          用這份文字接著寫
+                        </button>
+                      )}
                     {entry.contentTruncated && <p className={styles.muted}>這裡只顯示部分文字，可到原作業查看完整內容。</p>}
                     {entry.attachments.length > 0 && (
                       <ul className={styles.fileLinks} aria-label="這筆紀錄的附件">

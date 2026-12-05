@@ -10,6 +10,7 @@ import {
   homeworkPageAdvance,
   isAnnouncementActivityType,
   isMaterialActivityType,
+  materialDescriptionText,
   schoolHttpStatus,
   tronClassActivityHref,
   tronClassCourseHref,
@@ -185,7 +186,11 @@ function material(raw: unknown, course: TronClassCourseSummary) {
     const allowDownload = file.allow_download === true;
     return [{ name, allowDownload, downloadHref: allowDownload && key ? tronClassUploadHref(key) : null }];
   });
-  return { id, courseId: course.id, courseName: course.name, title, type, files, href: tronClassActivityHref(course.id, id) };
+  const content = materialDescriptionText(record(row.data).description ?? row.description);
+  return {
+    id, courseId: course.id, courseName: course.name, title, type, files,
+    ...(content ? { content } : {}), href: tronClassActivityHref(course.id, id),
+  };
 }
 
 function visibleSourceRows(rows: unknown[]): unknown[] {

@@ -132,6 +132,34 @@ describe('TronClass assignment history refresh', () => {
   };
   beforeEach(() => sessionStorage.clear());
 
+  it.each(['draft', 'returned'] as const)('reuses complete %s text only on request and preserves local attachments', async (state) => {
+    const remoteText = '校方保存的完整文字。';
+    const client = {
+      prepare: vi.fn().mockResolvedValue({ ...preparation, history: history({ latestId: '100', entries: [
+        entry({ state, isLatest: true, content: remoteText, attachments: [{ name: '校方附件.pdf', size: 42 }] }),
+        entry({ id: '101', state, content: '只有部分內容', contentTruncated: true }),
+        entry({ id: '102', state: 'unknown', content: '未確認狀態' }),
+      ] }) }), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(),
+    };
+    const onDraftChange = vi.fn();
+    const view = render(<TronClassAssignment client={client} revision={revision} owner="platform:account-a" homework={homework}
+      onClose={vi.fn()} onBusy={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} onDraftChange={onDraftChange} />);
+    const reuse = await screen.findByRole('button', { name: '用這份文字接著寫' });
+    expect(view.container.querySelectorAll('details button')).toHaveLength(1);
+    const answer = screen.getByRole('textbox', { name: '作業內容' }) as HTMLTextAreaElement;
+    expect(answer.value).toBe('');
+    const file = new File(['local'], '自己的附件.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: { files: [file] } });
+    fireEvent.click(reuse);
+    expect(answer.value).toBe(remoteText);
+    expect(document.activeElement).toBe(answer);
+    expect(onDraftChange).toHaveBeenLastCalledWith({ courseId: 12, homeworkId: 51, content: remoteText, files: [file] });
+    fireEvent.change(answer, { target: { value: '保留自己的修改' } });
+    expect(screen.queryByRole('button', { name: '用這份文字接著寫' })).toBeNull();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.submit).not.toHaveBeenCalled();
+  });
+
   it('hides older submitted history while a restored operation still needs verification', async () => {
     const operationId = 'pending-operation-0001';
     sessionStorage.setItem('nuni.tronclass.pending:platform:account-a:12:51', operationId);

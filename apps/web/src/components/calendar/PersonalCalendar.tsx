@@ -1524,10 +1524,10 @@ function PersonalCalendarWorkspace({
                   {item.submissionStatus && <p>{item.submissionStatus === 'submitted'
                     ? '已繳交' : item.submissionStatus === 'pending' ? '尚未繳交' : '繳交狀態待確認'}</p>}
                 </div>
-                {item.source === 'tronclass' ? <a className="btn primary" href={item.href}
-                  target="_blank" rel="noopener noreferrer" aria-label={`查看原作業：${item.title}`}>查看原作業 ↗</a> : <Link className="btn primary" href={item.href}>
+                <Link className="btn primary" href={item.href}
+                  aria-label={item.source === 'tronclass' ? `查看作業：${item.title}` : undefined}>
                   {item.kind === 'quiz' ? '查看測驗' : '查看作業'}
-                </Link>}
+                </Link>
               </li>
             ))}
           </ul>
