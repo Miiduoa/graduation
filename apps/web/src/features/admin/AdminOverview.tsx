@@ -27,7 +27,6 @@ type QueueResource = {
 function TaskQueue({
   id,
   title,
-  description,
   action,
   empty,
   resource,
@@ -37,7 +36,6 @@ function TaskQueue({
 }: {
   id: string;
   title: string;
-  description: string;
   action: string;
   empty: string;
   resource: QueueResource;
@@ -49,10 +47,7 @@ function TaskQueue({
   return (
     <section className={styles.taskQueue} aria-labelledby={`queue-${id}`}>
       <div className={styles.queueHeading}>
-        <div className={styles.sectionIntro}>
-          <h3 id={`queue-${id}`}>{title}</h3>
-          <p className={styles.muted}>{description}</p>
-        </div>
+        <h3 id={`queue-${id}`}>{title}</h3>
         <span
           className={styles.queueCount}
           aria-label={ready ? `已載入 ${items.length} 件` : '件數尚未確認'}
@@ -105,10 +100,8 @@ function TaskQueue({
         </ul>
       ) : null}
       <div className={styles.queueFooter}>
-        <span>
-          {limit || '依本次成功載入的待辦'}
-          {ready && items.length > 2 ? ` · 還有 ${items.length - 2} 件` : ''}
-        </span>
+        {limit && <span>{limit}</span>}
+        {ready && items.length > 2 && <span>還有 {items.length - 2} 件</span>}
         <button type="button" className={styles.linkButton} onClick={onOpen}>
           {action}
         </button>
@@ -200,10 +193,7 @@ export function AdminOverview({
   return (
     <div className={styles.stack}>
       <div className={styles.toolbar}>
-        <div className={styles.sectionIntro}>
-          <h2 className={styles.overviewHeading}>需要處理的工作</h2>
-          <p className={styles.muted}>選擇案件即可處理；完成後回到這裡查看最新待辦。</p>
-        </div>
+        <h2 className={styles.overviewHeading}>需要處理的工作</h2>
         <Button
           disabled={refreshing}
           onClick={() => resources.forEach((resource) => resource.reload())}
@@ -215,7 +205,6 @@ export function AdminOverview({
         <TaskQueue
           id="schools"
           title="學校申請"
-          description="確認校方聯絡人與接入資料"
           action="查看學校申請"
           empty="目前沒有待審核的學校申請。"
           resource={applications}
@@ -225,7 +214,6 @@ export function AdminOverview({
         <TaskQueue
           id="merchants"
           title="店家申請"
-          description="區分合作意向與正式進駐"
           action="查看店家申請"
           empty="目前沒有待審核的店家申請。"
           resource={merchants}
@@ -235,7 +223,6 @@ export function AdminOverview({
         <TaskQueue
           id="affiliation"
           title="課班掛靠"
-          description="核對課班與目標學校的關係"
           action="查看掛靠申請"
           empty="目前沒有待審核的掛靠申請。"
           resource={affiliations}
@@ -245,7 +232,6 @@ export function AdminOverview({
         <TaskQueue
           id="reports"
           title="社群檢舉"
-          description="閱讀原始內容與檢舉原因"
           action="處理社群檢舉"
           empty="目前沒有待處理的社群檢舉。"
           resource={reports}

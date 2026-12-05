@@ -1,0 +1,819 @@
+{
+  "node": "22.23.5",
+  "initialBase": "282207b12f0b99caddc0ccbfa64c9b4b931f4c44",
+  "coverage": "84 selected Web files affected by the integrated UI and current shared component changes; not the complete Web suite.",
+  "initialRun": {
+    "exitCode": 1,
+    "maxWorkers": 4,
+    "files": 84,
+    "total": 2549,
+    "passed": 2540,
+    "failed": 9,
+    "results": [
+      {
+        "path": "apps/web/src/lib/campusNavigation.test.ts",
+        "status": "passed",
+        "tests": 15,
+        "passed": 15,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/lib/campusServices.test.ts",
+        "status": "passed",
+        "tests": 35,
+        "passed": 35,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/lib/courseWorkLanding.test.ts",
+        "status": "passed",
+        "tests": 11,
+        "passed": 11,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/lib/primaryNavigation.test.ts",
+        "status": "passed",
+        "tests": 64,
+        "passed": 64,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/lib/quickCampusActions.test.ts",
+        "status": "passed",
+        "tests": 259,
+        "passed": 259,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoFeature.test.tsx",
+        "status": "passed",
+        "tests": 15,
+        "passed": 15,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.popovers.test.tsx",
+        "status": "passed",
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.test.tsx",
+        "status": "passed",
+        "tests": 60,
+        "passed": 60,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspace.integration.test.tsx",
+        "status": "passed",
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceProvider.test.tsx",
+        "status": "passed",
+        "tests": 50,
+        "passed": 50,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.test.tsx",
+        "status": "failed",
+        "tests": 85,
+        "passed": 84,
+        "failed": 1,
+        "failures": [
+          {
+            "name": "provides one search entry and one assistant entry in the shared header",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/CampusServiceMenu.test.tsx:51:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/components/CourseAttendance.test.tsx",
+        "status": "passed",
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/DirectoryVisit.test.tsx",
+        "status": "passed",
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/ExploreExperiences.test.tsx",
+        "status": "passed",
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/ExploreReturn.integration.test.tsx",
+        "status": "passed",
+        "tests": 5,
+        "passed": 5,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/GlobalRecovery.test.tsx",
+        "status": "passed",
+        "tests": 4,
+        "passed": 4,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/NavigationLinkFeedback.test.tsx",
+        "status": "passed",
+        "tests": 2,
+        "passed": 2,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/NuniAccountPanel.test.tsx",
+        "status": "passed",
+        "tests": 34,
+        "passed": 34,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallBanner.test.tsx",
+        "status": "passed",
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/PageRecovery.test.tsx",
+        "status": "passed",
+        "tests": 12,
+        "passed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.test.tsx",
+        "status": "passed",
+        "tests": 69,
+        "passed": 69,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/ServiceBreadcrumbs.test.tsx",
+        "status": "passed",
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/ServiceDirectory.test.tsx",
+        "status": "passed",
+        "tests": 38,
+        "passed": 38,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/TransitExplorer.test.tsx",
+        "status": "passed",
+        "tests": 45,
+        "passed": 45,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/appeals/page.test.tsx",
+        "status": "passed",
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/calendar/page.test.tsx",
+        "status": "passed",
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/career/page.test.tsx",
+        "status": "passed",
+        "tests": 12,
+        "passed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/community/page.test.tsx",
+        "status": "passed",
+        "tests": 2,
+        "passed": 2,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/connect/page.test.tsx",
+        "status": "passed",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/dormitory/page.test.tsx",
+        "status": "passed",
+        "tests": 16,
+        "passed": 16,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/events/page.test.tsx",
+        "status": "passed",
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/friends/page.test.tsx",
+        "status": "passed",
+        "tests": 8,
+        "passed": 8,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/grades/page.test.tsx",
+        "status": "passed",
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/groups/GroupDirectory.test.tsx",
+        "status": "passed",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/life/page.test.tsx",
+        "status": "passed",
+        "tests": 19,
+        "passed": 19,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/map/page.test.tsx",
+        "status": "passed",
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/orders/page.test.tsx",
+        "status": "passed",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/profile/MySocialProfile.test.tsx",
+        "status": "passed",
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/school-info/page.test.tsx",
+        "status": "passed",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/school-courses/page.test.tsx",
+        "status": "passed",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/search/page.test.tsx",
+        "status": "passed",
+        "tests": 160,
+        "passed": 160,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/settings/page.test.tsx",
+        "status": "passed",
+        "tests": 43,
+        "passed": 43,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/student-card/StudentCardPage.test.tsx",
+        "status": "passed",
+        "tests": 40,
+        "passed": 40,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/teacher/page.test.tsx",
+        "status": "passed",
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminOverview.test.tsx",
+        "status": "passed",
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminWorkspace.test.tsx",
+        "status": "failed",
+        "tests": 48,
+        "passed": 47,
+        "failed": 1,
+        "failures": [
+          {
+            "name": "keeps board create input after a failed create response",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/features/admin/AdminWorkspace.test.tsx:727:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/features/admin/adminNav.test.ts",
+        "status": "passed",
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/food/AccountDemoDining.test.tsx",
+        "status": "passed",
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/food/FoodWorkspace.test.tsx",
+        "status": "failed",
+        "tests": 59,
+        "passed": 58,
+        "failed": 1,
+        "failures": [
+          {
+            "name": "hides the order history while a detail is open and restores the list on back",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/features/food/FoodWorkspace.test.tsx:470:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/features/merchant/MerchantOrderDesk.test.tsx",
+        "status": "passed",
+        "tests": 26,
+        "passed": 26,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/merchant/MerchantWorkspace.test.tsx",
+        "status": "passed",
+        "tests": 58,
+        "passed": 58,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/social/SocialWorkspace.test.tsx",
+        "status": "passed",
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/Assistant.test.tsx",
+        "status": "passed",
+        "tests": 66,
+        "passed": 66,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseMaterialSearch.test.tsx",
+        "status": "passed",
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseStudyPanel.test.tsx",
+        "status": "passed",
+        "tests": 157,
+        "passed": 157,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/MaterialBookmarks.test.tsx",
+        "status": "passed",
+        "tests": 23,
+        "passed": 23,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/NuniApp.test.tsx",
+        "status": "passed",
+        "tests": 48,
+        "passed": 48,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudentGrades.test.tsx",
+        "status": "passed",
+        "tests": 16,
+        "passed": 16,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyAgenda.test.tsx",
+        "status": "passed",
+        "tests": 15,
+        "passed": 15,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/WorkspaceList.test.tsx",
+        "status": "passed",
+        "tests": 18,
+        "passed": 18,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicPage.test.tsx",
+        "status": "passed",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditPlanScenarios.test.tsx",
+        "status": "passed",
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditPlannerWorkspace.test.tsx",
+        "status": "passed",
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditScenarioAdoption.test.tsx",
+        "status": "passed",
+        "tests": 8,
+        "passed": 8,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditScenarioDeadline.test.tsx",
+        "status": "passed",
+        "tests": 10,
+        "passed": 10,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditTranscriptReview.test.tsx",
+        "status": "passed",
+        "tests": 11,
+        "passed": 11,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/academic/SchoolCourseReconciliation.test.tsx",
+        "status": "passed",
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/calendar/MonthCalendar.test.tsx",
+        "status": "passed",
+        "tests": 39,
+        "passed": 39,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/calendar/PersonalCalendar.test.tsx",
+        "status": "failed",
+        "tests": 54,
+        "passed": 53,
+        "failed": 1,
+        "failures": [
+          {
+            "name": "深連結從月份欄位等待揭露時，重新驗證前後恢復後主動離開（恢復時裁切軸：offsetLeft）",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at Object.chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:2025:7\n    at Array.forEach (<anonymous>)\n    at file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:2021:10\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/calendar/PersonalCalendar.test.tsx:902:12\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/components/career/CareerInternship.test.tsx",
+        "status": "passed",
+        "tests": 49,
+        "passed": 49,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/messaging/Messaging.test.tsx",
+        "status": "failed",
+        "tests": 58,
+        "passed": 57,
+        "failed": 1,
+        "failures": [
+          {
+            "name": "does not claim a failed message copy was successful",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/messaging/Messaging.test.tsx:560:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/components/messaging/NewPrivateConversation.test.tsx",
+        "status": "passed",
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalization.test.tsx",
+        "status": "passed",
+        "tests": 11,
+        "passed": 11,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/today/TeacherToday.test.tsx",
+        "status": "passed",
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/today/TodaySchoolCoursework.test.tsx",
+        "status": "passed",
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.test.tsx",
+        "status": "passed",
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/cafeteria/[id]/page.test.tsx",
+        "status": "passed",
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/bus/registered/page.test.tsx",
+        "status": "passed",
+        "tests": 7,
+        "passed": 7,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/course/[courseId]/page.test.tsx",
+        "status": "passed",
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/imports/PersonalImportCenter.test.tsx",
+        "status": "failed",
+        "tests": 120,
+        "passed": 116,
+        "failed": 4,
+        "failures": [
+          {
+            "name": "restores all kinds and original terms only after review, without adopting a file class link",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/imports/PersonalImportCenter.test.tsx:1164:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          },
+          {
+            "name": "checkpoints a completed image batch before navigation and retains its preview on cancel",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/imports/PersonalImportCenter.test.tsx:2341:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          },
+          {
+            "name": "未知學校拆分會說明限制，並保留手填時間供確認匯入",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/imports/PersonalImportCenter.test.tsx:2519:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          },
+          {
+            "name": "未勾選的前列不能合併已勾選的下一列，確認後仍保留第二節數學",
+            "message": [
+              "Error: STACK_TRACE_ERROR\n    at task (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /workspace/scratch/6354d094ac91/graduation/apps/web/src/components/imports/PersonalImportCenter.test.tsx:2538:1\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async VitestModuleEvaluator._runInlinedModule (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vitest/dist/module-evaluator.js:206:4)\n    at async VitestModuleRunner.directRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1281:59)\n    at async VitestModuleRunner.cachedRequest (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1188:73)\n    at async VitestModuleRunner.import (file:///workspace/scratch/57e15d87baa6/graduation/node_modules/vite/dist/node/module-runner.js:1143:10)"
+            ]
+          }
+        ]
+      },
+      {
+        "path": "apps/web/src/app/staff/dorm/page.test.tsx",
+        "status": "passed",
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.test.tsx",
+        "status": "passed",
+        "tests": 25,
+        "passed": 25,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/community/member/[uid]/page.test.tsx",
+        "status": "passed",
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/app/community/story/new/page.test.tsx",
+        "status": "passed",
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "failures": []
+      }
+    ]
+  },
+  "focusedRetry": {
+    "exitCode": 0,
+    "maxWorkers": 1,
+    "timeoutMs": 5000,
+    "files": 7,
+    "passed": 462,
+    "failed": 0,
+    "results": [
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.test.tsx",
+        "status": "passed",
+        "tests": 85,
+        "passed": 85,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/ServiceDirectory.test.tsx",
+        "status": "passed",
+        "tests": 38,
+        "passed": 38,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminWorkspace.test.tsx",
+        "status": "passed",
+        "tests": 48,
+        "passed": 48,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/features/food/FoodWorkspace.test.tsx",
+        "status": "passed",
+        "tests": 59,
+        "passed": 59,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/calendar/PersonalCalendar.test.tsx",
+        "status": "passed",
+        "tests": 54,
+        "passed": 54,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/imports/PersonalImportCenter.test.tsx",
+        "status": "passed",
+        "tests": 120,
+        "passed": 120,
+        "failed": 0,
+        "failures": []
+      },
+      {
+        "path": "apps/web/src/components/messaging/Messaging.test.tsx",
+        "status": "passed",
+        "tests": 58,
+        "passed": 58,
+        "failed": 0,
+        "failures": []
+      }
+    ]
+  },
+  "allInitialFailuresCoveredByPassingRetry": true,
+  "interpretation": "The initial run had nine default-5000ms timeouts in six files. All six complete files plus ServiceDirectory were rerun sequentially with unchanged assertions and timeouts; all 462 retry tests passed. Across the initial run and retry, all 2549 selected tests have passing results. This is not represented as one uninterrupted all-pass run.",
+  "rawReportHashes": {
+    "web-tests.json": "20e1395acbffae4173f10e850ffd9a30f7ec5fb91c6e62fbfe3ed4a01b697df1",
+    "web-retry.json": "f3a65ef8fde762392f4a683e777f801c18f0715618e80be45c26b64f39b0e1f3"
+  }
+}

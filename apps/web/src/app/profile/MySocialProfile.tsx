@@ -98,7 +98,6 @@ function TimelineContent({ uid, schoolId, schoolName, name, navigationSearch }: 
       <header className={styles.header}>
         <span className={styles.avatar} aria-hidden="true">{Array.from(name)[0] || '我'}</span>
         <div className={styles.identity}>
-          <p className={styles.eyebrow}>nuni · 我的社群</p>
           <h2 id="my-social-title">{name}</h2>
           <p>在 {schoolName} 分享的公開署名內容</p>
         </div>
@@ -109,10 +108,7 @@ function TimelineContent({ uid, schoolId, schoolName, name, navigationSearch }: 
       </header>
 
       <div className={styles.contentHeading}>
-        <div>
-          <h3>我的作品</h3>
-          <p>文字、照片與校園生活，整理在同一個地方。</p>
-        </div>
+        <h3>我的作品</h3>
         {timeline.status === 'ready' && <span className={styles.count}>已載入 {timeline.posts.length} 則</span>}
       </div>
       <div className={styles.tabs} role="group" aria-label="作品分類">
@@ -132,9 +128,7 @@ function TimelineContent({ uid, schoolId, schoolName, name, navigationSearch }: 
           {posts.length === 0 ? (
             <div className={styles.notice}>
               <strong>{kind === 'media' ? '目前載入的貼文還沒有照片' : '還沒有署名貼文'}</strong>
-              <p>{kind === 'media'
-                ? '有照片的貼文會集中顯示在這裡。'
-                : '從一段想法或一張照片開始。匿名貼文不會連到個人頁。'}</p>
+              {kind === 'all' && <p>匿名貼文不會連到個人頁。</p>}
               <Link className={styles.secondary} href={href('/community/post/new?schoolId=' + scope + '&source=profile')}>去發第一篇</Link>
             </div>
           ) : (

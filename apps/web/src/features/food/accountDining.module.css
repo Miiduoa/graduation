@@ -73,7 +73,6 @@
   font-weight: 650;
   letter-spacing: -0.025em;
 }
-.intro,
 .caption,
 .help,
 .receiptCopy,
@@ -83,9 +82,6 @@
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.7;
-}
-.intro {
-  margin: 6px 0 0;
 }
 .steps {
   display: grid;

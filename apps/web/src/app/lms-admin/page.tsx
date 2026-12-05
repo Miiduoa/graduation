@@ -9,9 +9,6 @@ export default function AdminHomePage() {
   return (
     <RequireAdmin>
       <h2>總覽</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        依管理權限查看課程、成員與教學紀錄。
-      </p>
       <ul className={styles.directory}>
         <li>
           <Link href="/lms-admin/courses">課程列表</Link>

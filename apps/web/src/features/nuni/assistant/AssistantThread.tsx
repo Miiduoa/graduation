@@ -29,6 +29,8 @@ import { AssistantServiceLinks, LocalAssistantLinks } from '@/components/Assista
 import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
+import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
+import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { canAnswerTronClassQuestion, tronClassExplicitNavigationQuestion } from '@/lib/tronClassAgentIntent';
 import { courseworkLocationQuestion, courseworkStudyFollowup, parseAssistantCourseworkTargets, type AssistantCourseworkTarget } from '@/lib/assistantCoursework';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
@@ -320,7 +322,8 @@ export function AssistantThread({
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    ((!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
+    (parseAgentAwarenessIntent(question) !== null || (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
+      (!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
         (!publicCompound && (!!publicCourseIntent || readRoute.local || readRoute.personal || courseworkFollowup)) || (consent && ready)));
@@ -349,7 +352,7 @@ export function AssistantThread({
     field.current?.focus();
   }
   const consentDescription = <>
-    同意在本次對話將問題、對話紀錄及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
+    同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
     Groq
     {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
   </>;
@@ -425,7 +428,7 @@ export function AssistantThread({
         {(!inline || fullWorkspace) && turns.length === 0 && !pending ? (
           <div className={styles.empty}>
             <h2>{taskProfile === 'student' ? fullWorkspace ? '今天想完成什麼？' : '今天想問什麼？' : profile.title}</h2>
-            <p>{fullWorkspace ? workflow.purpose : taskProfile === 'student' ? '選一個問題後，可以在下方修改再送出。安排個人行程時，會先提供確認卡。' : profile.description}</p>
+            <p>草稿可先修改再送出；安排行程會先顯示確認卡。</p>
             <div className={styles.chips}>
               {(fullWorkspace ? suggestions.slice(0, 3) : suggestions).map((phrase) => (
                 <button key={phrase} type="button" className={styles.chip} disabled={suggestionsLocked} onClick={() => applyChip(phrase)}>

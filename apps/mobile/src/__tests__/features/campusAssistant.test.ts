@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resumeOpenedCoursework } from '../../features/nuniCourseworkSnapshot';
 import type { CourseworkRead, CourseworkChoice } from '../../features/nuniCourseworkFollowUp';
 import type { NuniClassCoursework } from '../../services/nuniClassCoursework';
+import type { NativeAgentAwarenessClient } from '../../services/agentAwareness';
+import { awarenessAccount, awarenessSnapshot } from '../agentAwarenessFixtures';
 import { httpsCallable } from 'firebase/functions';
 import {
   askCampusAssistant,
@@ -131,6 +133,41 @@ test('an invalid history ending in a public reply cannot revive its preceding qu
   expect(mockCallable).not.toHaveBeenCalled();
   expect(localLLM.generate).not.toHaveBeenCalled();
 });
+
+test.each(['student', 'teacher', 'merchant', 'club', 'school', 'platform'] as const)(
+  'reads current platform memory in the %s context without calling a model or Firebase', async (taskProfile) => {
+    const now = new Date().toISOString();
+    const snapshot = awarenessSnapshot({ memories: [{ id: 'mem_private', kind: 'goal', text: '完成專題並維持每週閱讀',
+      expiresAt: null, createdAt: now, updatedAt: now }] });
+    const awareness = { scope: { accountId: awarenessAccount, schoolId: 'pu' },
+      read: jest.fn().mockResolvedValue(snapshot), mutate: jest.fn() } satisfies NativeAgentAwarenessClient;
+    const result = await askCampusAssistant({ scope: { uid: '', schoolId: 'pu' }, mode: 'device', taskProfile,
+      platformTimetable: { accountId: awarenessAccount, isCurrent: () => true }, awareness,
+      isCurrent: () => true, messages: [{ role: 'user', content: '你記得我什麼' }] });
+    expect(result).toMatchObject({ source: 'device', tool: 'agent-awareness', hasActions: false });
+    expect(result.content).toContain('完成專題並維持每週閱讀');
+    expect(awareness.read).toHaveBeenCalledTimes(1);
+    expect(awareness.mutate).not.toHaveBeenCalled();
+    expect(localLLM.generate).not.toHaveBeenCalled();
+    expect(httpsCallable).not.toHaveBeenCalled();
+  },
+);
+
+test.each(['device', 'campus'] as const)(
+  'excludes a private memory turn and its preceding request from the next %s model call', async (mode) => {
+    const ordinary = [{ role: 'user' as const, content: '幫我安排閱讀計畫' },
+      { role: 'assistant' as const, content: '先列出閱讀目標。' }];
+    const next = { role: 'user' as const, content: '請接著說明如何分配閱讀時間' };
+    const messages = [...ordinary, { role: 'user' as const, content: '記住：我的私人目標 ABC123' },
+      { role: 'assistant' as const, content: '私人記憶 ABC123 已保存。', tool: 'agent-awareness' as const }, next];
+    await askCampusAssistant({ ...input(), mode, messages });
+    const forwarded = mode === 'campus' ? mockCallable.mock.calls[0][0].messages
+      : localLLM.generate.mock.calls[0][0].messages.slice(1);
+    expect(forwarded).toEqual([...ordinary, next]);
+    expect(JSON.stringify(forwarded)).not.toContain('ABC123');
+    expect(messages).toHaveLength(5);
+  },
+);
 
 test('forwards a conversation sessionId on the callable context', async () => {
   await askCampusAssistant({ ...input(), sessionId: '  stable-session  ' });

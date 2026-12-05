@@ -31,14 +31,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.eyebrow {
-  margin: 0 0 4px;
-  font-size: var(--font-label-sm-size);
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
 .identity h2 {
   font-family: var(--font-heading, var(--font-ui));
   margin: 0;
@@ -113,13 +105,8 @@
 .contentHeading h3 {
   font-size: var(--font-h3-size);
   font-weight: 650;
-  margin: 0 0 4px;
-  letter-spacing: -0.015em;
-}
-.contentHeading p {
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
   margin: 0;
+  letter-spacing: -0.015em;
 }
 .count {
   font-size: 12px;

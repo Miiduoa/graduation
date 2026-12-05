@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('./SelectedSchoolProvider', () => ({ useOptionalSelectedSchool: selectedSchool }));
 vi.mock('next/link', () => ({
+  useLinkStatus: () => ({ pending: false }),
   default: ({ onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) => (
     <a
       {...props}
@@ -109,6 +110,45 @@ it('visitors can filter available services, keep the campus and reset without lo
   expect(new URL(window.location.href).searchParams.has('access')).toBe(false);
   expect(screen.getByRole('link', { name: '點餐與取餐' })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+});
+
+it.each([
+  ['移除關鍵字「借書」', 'q', 'searchbox'],
+  ['移除分類「校園資源」', 'group', 'button'],
+  ['移除免登入限制', 'access', 'checkbox'],
+] as const)('removes one filter through %s while keeping the other choices and campus', (label, removed, focusRole) => {
+  location('/life?campus=pu&group=resources&q=%E5%80%9F%E6%9B%B8&access=public#services');
+  render(<ServiceDirectory journey="life" />);
+  const button = screen.getByRole('button', { name: label });
+  button.focus();
+  fireEvent.click(button);
+  const params = new URL(window.location.href).searchParams;
+  expect(params.get('campus')).toBe('pu');
+  expect(window.location.hash).toBe('#services');
+  expect(params.has(removed)).toBe(false);
+  for (const [key, value] of [['q', '借書'], ['group', 'resources'], ['access', 'public']]) {
+    if (key !== removed) expect(params.get(key)).toBe(value);
+  }
+  expect(screen.queryByRole('button', { name: label })).toBeNull();
+  expect(document.activeElement).toBe(
+    focusRole === 'button'
+      ? screen.getByRole('button', { name: '全部' })
+      : screen.getByRole(focusRole),
+  );
+});
+
+it('recovers a sign-in-only result without discarding the keyword or category', () => {
+  location('/connect?campus=pu&group=people&q=%E5%A5%BD%E5%8F%8B&access=public');
+  render(<ServiceDirectory journey="connect" />);
+  expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '不限登入狀態' }));
+  const params = new URL(window.location.href).searchParams;
+  expect(params.get('q')).toBe('好友');
+  expect(params.get('group')).toBe('people');
+  expect(params.get('campus')).toBe('pu');
+  expect(params.has('access')).toBe(false);
+  expect(screen.getByRole('link', { name: '找人' }).getAttribute('href')).toBe('/friends?campus=pu');
+  expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: '只看免登入服務' }));
 });
 
 it('Forward to the service and Back again can restore the same history entry again', () => {

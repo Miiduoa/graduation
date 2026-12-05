@@ -489,7 +489,6 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
                     : '尚未選擇'}
                 </Body>
                 {fieldErrors.teacherUid && <AlertText>{fieldErrors.teacherUid}</AlertText>}
-                <Body>填好後，按下方按鈕建立實習紀錄。</Body>
                 <Button
                   label="建立實習紀錄"
                   disabled={busy}

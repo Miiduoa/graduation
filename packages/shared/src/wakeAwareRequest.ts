@@ -30,14 +30,20 @@ const NON_RETRYABLE_CODE =
 
 export function isWakeRetryableFailure(error: unknown, callerAborted = false): boolean {
   if (callerAborted || error == null) return false;
-  const code = codeOf(error);
-  if (code === 'REQUEST_CANCELLED' || NON_RETRYABLE_CODE.test(code)) return false;
-  const status = statusOf(error);
-  if (status != null && NON_RETRYABLE_STATUSES.has(status)) return false;
-  if (status != null && RETRYABLE_STATUSES.has(status)) return true;
-  if (isTimeoutFailure(error) || isNetworkLayerError(error)) return true;
-  const name = nameOf(error);
-  return name === 'AbortError' || name === 'TimeoutError';
+  try {
+    const code = codeOf(error);
+    if (code === 'REQUEST_CANCELLED' || NON_RETRYABLE_CODE.test(code)) return false;
+    const status = statusOf(error);
+    if (status != null && NON_RETRYABLE_STATUSES.has(status)) return false;
+    if (status != null && RETRYABLE_STATUSES.has(status)) return true;
+    if (isTimeoutFailure(error) || isNetworkLayerError(error)) return true;
+    const name = nameOf(error);
+    return name === 'AbortError' || name === 'TimeoutError';
+  } catch {
+    // An unreadable error is not evidence that retrying is safe. Keep the
+    // original rejection rather than replacing it with a classification failure.
+    return false;
+  }
 }
 
 function combineSignals(

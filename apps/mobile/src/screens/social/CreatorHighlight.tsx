@@ -109,7 +109,6 @@ export function CreatorHighlight({
     <View style={styles.wrapper} accessibilityLabel="精選作品">
       <View style={styles.heading}>
         <Text style={styles.title}>精選作品</Text>
-        <Text style={styles.subtitle}>由作者挑選</Text>
       </View>
       {highlighted?.post ? (
         <Pressable style={({ pressed }) => [styles.featured, pressed && { opacity: 0.72 }]}
@@ -168,7 +167,6 @@ const createStyles = () => StyleSheet.create({
   wrapper: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, paddingTop: 20, marginTop: 20, gap: 10 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 9 },
   title: { color: theme.colors.text, fontSize: 17, fontWeight: '700' },
-  subtitle: { color: theme.colors.textSecondary, fontSize: 12 },
   featured: { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 12, padding: 16, gap: 7 },
   pinned: { color: theme.colors.accent, fontSize: 12, fontWeight: '700' },
   featureTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700', lineHeight: 23 },

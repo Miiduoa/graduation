@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-05",
+  "timezone": "Asia/Taipei",
+  "branch": "feat/product-experience-20261205",
+  "mainBase": "f0d33432e38dc690ca9d100892ca9dbe7c66273d",
+  "integrationHeadBeforeProductCommit": "0a463ee7cf71d4050b0b926de44a5ec9d03dcb42",
+  "binding": "Checks were executed against the working tree before committing. changed-source-sha256.json, browser/source-sha256.json and mobile/verification.json bind exact tested source bytes; Git head alone is not the source snapshot.",
+  "runtime": {
+    "node": "22.23.5",
+    "next": "16.4.5",
+    "chromium": "141.0.7390.37"
+  },
+  "checks": {
+    "webSelected": {
+      "files": 84,
+      "testsWithPassingResults": 2549,
+      "initialFailures": 9,
+      "initialFailureKind": "default 5000ms timeout",
+      "focusedRetryFiles": 7,
+      "focusedRetryPassed": 462,
+      "unchangedAssertionsAndTimeouts": true,
+      "evidence": "web-tests-summary.json"
+    },
+    "latestMainRegressions": {
+      "files": 2,
+      "passed": 54,
+      "failed": 0,
+      "overlapWithSelectedFiles": 0,
+      "evidence": "latest-main-tests.json"
+    },
+    "mobile": {
+      "files": 13,
+      "passed": 198,
+      "failed": 0,
+      "skipped": 0,
+      "evidence": "mobile/verification.json"
+    },
+    "webTypecheck": {
+      "exitCode": 0,
+      "diagnostics": 0,
+      "afterLatestMainIntegration": true,
+      "command": "node --max-old-space-size=6144 node_modules/typescript/bin/tsc -p apps/web/tsconfig.json --noEmit --incremental false",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "mobileTypecheck": {
+      "exitCode": 0,
+      "scope": "Entire product source per existing mobile tsconfig; test files excluded",
+      "evidence": "mobile/verification.json"
+    },
+    "productionBuild": {
+      "exitCode": 0,
+      "compiler": "Turbopack",
+      "typescriptChecked": true,
+      "warnings": {
+        "nodeEdgeAnalysis": 6,
+        "dynamicFileTracing": 2
+      },
+      "warningSourcesUnchangedFromMain": true,
+      "evidence": "production-build.log"
+    },
+    "lint": {
+      "webChangedFilesExitCode": 0,
+      "mobileChangedFilesExitCode": 0
+    },
+    "uiDesignRules": {
+      "tests": 8,
+      "exitCode": 0,
+      "changedCssExitCode": 0
+    },
+    "browserFixtures": {
+      "headlessConfigurations": 8,
+      "headlessChecks": 306,
+      "focusedConfigurations": 4,
+      "focusedChecks": 15,
+      "sourceHashesVerified": 424,
+      "evidence": "browser/README.md",
+      "completeHeadedGatePassed": false
+    },
+    "realNextRouter": {
+      "productionBuildId": "Dp6rvo8gwv9duS_AMnX34",
+      "completionAndCancellationChecks": 15,
+      "passed": 15,
+      "mobileTouchSmokePassed": 2,
+      "evidence": "next-router/README.md",
+      "routeResponseSubstitution": false,
+      "fixturePendingState": false,
+      "backendApiRequestsAbortedBeforeServer": true,
+      "testServerUpstream": "https://127.0.0.1:1",
+      "note": "The focused retry preserves and releases original RSC responses. First-run script locator/URL matching failures and automatic approval rejection are retained; mobile touch smoke passed in the first run. Successful retry restricts traffic to selected local public routes/static assets and aborts all /api requests."
+    }
+  },
+  "limits": [
+    "Selected affected-feature tests are not the entire repository test suite.",
+    "Original timeout and renderer crash results are retained with successful focused reruns.",
+    "Headed native window/tab-focus gate was not run in this environment.",
+    "No physical iOS/Android device, production account, live backend writes or deployment acceptance.",
+    "Remote CI and the required review App must be evaluated separately for the eventual exact PR head."
+  ],
+  "terminalLogs": {
+    "normalization": "Terminal ANSI codes and trailing whitespace removed for readability; all output lines and results retained. Original hashes recorded before normalization.",
+    "files": [
+      {
+        "path": "design-gate-current.log",
+        "originalTerminalOutputSha256": "d2fba17ac15d7b010d71edda589c865f0ac97eb51f321409d81c8d140a8f0460",
+        "normalizedSha256": "d2fba17ac15d7b010d71edda589c865f0ac97eb51f321409d81c8d140a8f0460"
+      },
+      {
+        "path": "design-gate.log",
+        "originalTerminalOutputSha256": "ca1e7468796a3d2009b87f9dff7b3984398cb9f160386a9cd4d22e499e1ba364",
+        "normalizedSha256": "ca1e7468796a3d2009b87f9dff7b3984398cb9f160386a9cd4d22e499e1ba364"
+      },
+      {
+        "path": "mobile/lint.log",
+        "originalTerminalOutputSha256": "db12ad97221988bf346c55d06788e21a01bb6a683d69266bf732ed4d6d9763c8",
+        "normalizedSha256": "db12ad97221988bf346c55d06788e21a01bb6a683d69266bf732ed4d6d9763c8"
+      },
+      {
+        "path": "mobile/real-screens.log",
+        "originalTerminalOutputSha256": "82a230872d50fc4d125c4a099881ec00a93f5ba0fa9818512d353f72fedf0efc",
+        "normalizedSha256": "82a230872d50fc4d125c4a099881ec00a93f5ba0fa9818512d353f72fedf0efc"
+      },
+      {
+        "path": "mobile/shared-ui.log",
+        "originalTerminalOutputSha256": "dde7f94548bfcf68860974beeb0685a516e05483210f5c4b0ba650763674069a",
+        "normalizedSha256": "dde7f94548bfcf68860974beeb0685a516e05483210f5c4b0ba650763674069a"
+      },
+      {
+        "path": "production-build.log",
+        "originalTerminalOutputSha256": "b953d485007e00fcc8c9587a7dcfe11b84318f2fd369d13b69754a408540e695",
+        "normalizedSha256": "8abae7dcd397e7b2e2c876d50528e20c2b9a1d2e43e2570e7807109e1bef30e1"
+      },
+      {
+        "path": "web-lint.log",
+        "originalTerminalOutputSha256": "db12ad97221988bf346c55d06788e21a01bb6a683d69266bf732ed4d6d9763c8",
+        "normalizedSha256": "db12ad97221988bf346c55d06788e21a01bb6a683d69266bf732ed4d6d9763c8"
+      },
+      {
+        "path": "web-typecheck.log",
+        "originalTerminalOutputSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "normalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  }
+}
