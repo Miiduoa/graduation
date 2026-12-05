@@ -393,10 +393,17 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       transaction.set(ref, row);
     });
     check();
-    await assertCurrent(ownerKey, revision, session.userId!);
+    const current = await readCurrent(ownerKey, revision, session.userId!);
     check();
-    const status = publicStatus(row, now());
-    return { ...status, studentKey: status.connected ? studentKey(row) : null };
+    // A revision identifies one immutable verified school session. Do not
+    // publish the locally committed snapshot if its metadata has since changed.
+    // Agent consent may change independently without replacing that session.
+    if (current.account !== row.account || current.userName !== row.userName ||
+      current.updatedAt !== row.updatedAt || current.expiresAt !== row.expiresAt ||
+      current.sealedCookies !== row.sealedCookies) changed();
+    const status = publicStatus(current, now());
+    if (!status.connected) reconnect();
+    return { ...status, studentKey: studentKey(current) };
   };
 
   const disconnect = async (ownerKey: string, expectedRevision: string | null): Promise<TronClassBindingStatus> => {
@@ -431,7 +438,7 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       userName: row.userName ?? null, cookies: unseal(row), expiresAt: new Date(row.expiresAt!).toISOString() };
   };
 
-  const assertCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<void> => {
+  const readCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<StoredBinding> => {
     checkedRevision(revision);
     const current = await read(ownerKey);
     if (!current || current.revision !== revision || current.state !== 'connected' ||
@@ -441,6 +448,11 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
     // still usable (for example, after a secret rotation or damaged payload).
     // Fail closed before callers publish results from an earlier session.
     unseal(current);
+    return current;
+  };
+
+  const assertCurrent = async (ownerKey: string, revision: string, studentId?: number): Promise<void> => {
+    await readCurrent(ownerKey, revision, studentId);
   };
 
   return { getStatus, connect, disconnect, requireBinding, assertCurrent };
