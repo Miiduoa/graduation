@@ -90,6 +90,8 @@ const PROVIDENCE_CLASSROOM_LIST_URL = 'https://dorac.pu.edu.tw/p/405-1059-35479%
 const PROVIDENCE_CLASSROOM_BUILDING_CODES_URL = 'https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw';
 // Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
 const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
+// September 2026 campus safety bulletin, page 5. Link the original, not its illustration.
+const PROVIDENCE_SAFETY_CORRIDOR_URL = 'https://osacsc.pu.edu.tw/var/file/63/1063/attach/3/pta_57747_8261255_77335.pdf#page=5';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
 // ambiguous downstream Content-Length must not make mobile JSON parsing
 // allocate unbounded memory if an intermediary changes the response.
@@ -1485,6 +1487,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const selectId = useId();
   const progressId = useId();
   const directionsNoteId = useId();
+  const safetyCorridorNoteId = useId();
   const footprintCooldownNoteId = useId();
   const historicalCoverageNoteId = useId();
   const eastCoverageNoteId = useId();
@@ -2663,6 +2666,14 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                       校方無障礙設施位置資料（PDF）
                     </a>
                     {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
+                  </p>
+                )}
+                {school === 'pu' && (
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
+                      校方校園安全走廊（PDF 第 5 頁）
+                    </a>
+                    {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
                   </p>
                 )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
