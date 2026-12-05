@@ -156,6 +156,11 @@ async def check_journey(page, config, report):
     await expect(page.get_by_test_id('today-classes')).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_have_count(0)
     await expect(page.get_by_test_id('today-notifications')).to_contain_text('alpha 的 ntu 合成通知')
+    inbox = product.get_by_role('link', name='查看全部通知', exact=True)
+    destination = urlparse(await inbox.get_attribute('href'))
+    assert destination.path == '/messages'
+    assert parse_qs(destination.query)['view'] == ['all']
+    assert parse_qs(destination.query)['campus'] == ['ntu']
     await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'signed-in-setup')
     await capture(page, str(OUTPUT / f"{config['name']}-setup.png"))
@@ -323,7 +328,8 @@ async def check_journey(page, config, report):
     await scenario(page, '切換中興')
     await expect(product.get_by_text('alpha 的 ntu 合成課程', exact=True)).to_have_count(0)
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
-    await expect(page.get_by_test_id('today-notifications')).to_contain_text('alpha 的 nchu 合成通知')
+    await expect(page.get_by_test_id('today-notifications')).to_contain_text('請使用已連結這個校園的學校帳號查看通知')
+    await expect(product.get_by_text('alpha 的 nchu 合成通知', exact=True)).to_have_count(0)
     await expect(product.get_by_text('alpha 的 ntu 合成通知', exact=True)).to_have_count(0)
     await shortcuts(page, 'nchu', report)
     await scenario(page, '有待繳作業')

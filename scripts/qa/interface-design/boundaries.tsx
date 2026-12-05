@@ -184,6 +184,7 @@ export const getFunctionsInstance = unavailableFirebase;
 export const getCloudFunctionUrl = unavailableFirebase;
 export const fetchAssistantWritePermissions = unavailableFirebase;
 export const watchAccountNotifications = () => () => {};
+export const watchMessagingSession = unavailableFirebase;
 export const notificationDestination = () => null;
 export const usePersonalTodayRecords = () => {
   throw new Error('The fixture supplies StudentToday records directly');
