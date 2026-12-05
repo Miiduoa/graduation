@@ -149,9 +149,7 @@ function AdvisorContent({
   return (
     <AIScreen keyboardShouldPersistTaps="handled">
       <AIHero
-        eyebrow="CAMPUS ONE"
         title="課程顧問"
-        subtitle="從課程內容與上課時間，找到適合自己的安排。"
       />
       {scope.groupId ? (
         <AICard title={focused?.name ?? '目前課程'}>

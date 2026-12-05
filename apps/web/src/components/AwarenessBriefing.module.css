@@ -1,0 +1,13 @@
+.briefing { margin-block: 12px; border-block: 1px solid var(--border); color: var(--text); font-size: .875rem; }
+.heading { min-height: 48px; padding-block: 12px; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.heading span { margin-inline-start: 12px; font-weight: 400; font-size: .8125rem; }
+.content { padding-bottom: 12px; }
+.content p { margin: 6px 0; line-height: 1.7; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; }
+.actions button, .actions a, .items a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.actions button:disabled { opacity: .5; cursor: default; }
+.items { list-style: none; margin: 0; padding: 0; }
+.items li { padding-block: 10px; }
+.items li + li { border-top: 1px solid var(--border); }
+.items strong { font-weight: 600; overflow-wrap: anywhere; }
+.heading:focus-visible, .actions button:focus-visible, .actions a:focus-visible, .items a:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }

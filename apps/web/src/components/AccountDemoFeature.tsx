@@ -43,7 +43,6 @@ function FeatureContent({ controller, feature }: { controller: AccountDemoContro
         return <button type="button" key={action} disabled={blocked || !allowed || !prerequisite || demo.state[action]}
           onClick={() => setPending(action)}>{demo.state[action] ? '✓ ' : ''}{ACCOUNT_DEMO_ACTION_LABELS[action]}{!allowed ? '（已關閉）' : ''}</button>;
       })}</div>
-      <p className={styles.explanation}>此處保存本人的示範紀錄，供演示處理流程。</p>
     </> : null}
     {feature.imports ? <AccountDemoImportControl controller={controller} /> : null}
     <div className={styles.links}>

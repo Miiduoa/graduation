@@ -58,13 +58,13 @@ export function CampusGardenScreen(props: Record<string, unknown>) {
           paddingHorizontal: theme.space.lg,
         }}
       >
-        <AnimatedCard title="校園園地" subtitle="同伴會跟上你在 App 裡做的那些事">
+        <AnimatedCard title="校園園地">
           <Text style={{ color: theme.colors.textSecondary, lineHeight: 20 }}>
             使用 Today、AI、課業、校園地圖、訂餐、失物、訊息等功能時，同伴會長大／換台詞；離線也會緩慢成長（每日有上限）。
           </Text>
         </AnimatedCard>
 
-        <AnimatedCard title="顯示設定" subtitle="不必強迫打卡">
+        <AnimatedCard title="顯示設定">
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ color: theme.colors.text, flex: 1 }}>在 Today 顯示同伴條</Text>
             <Switch
@@ -94,7 +94,7 @@ export function CampusGardenScreen(props: Record<string, unknown>) {
               </Text>
             </AnimatedCard>
 
-            <AnimatedCard title="領域熱度" subtitle="你最近在哪些區域最活躍">
+            <AnimatedCard title="領域熱度">
               {heatEntries.slice(0, 8).map(([k, v]) => (
                 <View
                   key={k}

@@ -1,0 +1,205 @@
+{
+  "scope": "Real Chromium pointer, keyboard, focus, browser URL and CSS on product components with synthetic providers and synchronous routing. No native OS keyboard, backend or real Next transition claim.",
+  "executable": "/home/agent/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell",
+  "fixtureSha256": "4f8d330fb3fd8d1ed46182484bc4b82078b99312b8e11588abaff3bf9915798d",
+  "scenarios": [
+    {
+      "name": "desktop-light",
+      "width": 1440,
+      "height": 1000,
+      "theme": "light",
+      "status": "passed",
+      "checks": [
+        "Keyboard search shortcut retains direct input focus",
+        "Three independent filter chips remove only their own URL parameter, preserve campus, move focus to the matching persistent control, meet 44px targets and fit without overflow",
+        "Loading skeletons follow system/site reduced motion and stop immediately on preference change; only actual status text is announced, without invented percent completion"
+      ],
+      "screenshots": [
+        "desktop-light-life.png",
+        "desktop-light-three-filters.png",
+        "desktop-light-filters-cleared.png",
+        "desktop-light-loading-reduced-motion.png"
+      ],
+      "errors": [],
+      "externalRequests": [],
+      "chipGeometry": [
+        {
+          "label": "移除關鍵字「借書」",
+          "width": 122.046875,
+          "height": 44,
+          "left": 278.390625,
+          "right": 400.4375,
+          "viewport": 1440
+        },
+        {
+          "label": "移除分類「校園資源」",
+          "width": 122.015625,
+          "height": 44,
+          "left": 408.4375,
+          "right": 530.453125,
+          "viewport": 1440
+        },
+        {
+          "label": "移除免登入限制",
+          "width": 106.015625,
+          "height": 44,
+          "left": 538.453125,
+          "right": 644.46875,
+          "viewport": 1440
+        }
+      ]
+    },
+    {
+      "name": "mobile-dark-touch",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "touch": true,
+      "status": "passed",
+      "checks": [
+        "Native touch opens the service menu without focusing the search input; explicit input tap focuses and filters; Escape returns to trigger",
+        "Keyboard search shortcut retains direct input focus",
+        "Three independent filter chips remove only their own URL parameter, preserve campus, move focus to the matching persistent control, meet 44px targets and fit without overflow",
+        "Loading skeletons follow system/site reduced motion and stop immediately on preference change; only actual status text is announced, without invented percent completion"
+      ],
+      "screenshots": [
+        "mobile-dark-touch-life.png",
+        "mobile-dark-touch-touch-service-menu.png",
+        "mobile-dark-touch-three-filters.png",
+        "mobile-dark-touch-filters-cleared.png",
+        "mobile-dark-touch-loading-reduced-motion.png"
+      ],
+      "errors": [],
+      "externalRequests": [],
+      "chipGeometry": [
+        {
+          "label": "移除關鍵字「借書」",
+          "width": 122.046875,
+          "height": 44,
+          "left": 20,
+          "right": 142.046875,
+          "viewport": 390
+        },
+        {
+          "label": "移除分類「校園資源」",
+          "width": 122.015625,
+          "height": 44,
+          "left": 150.046875,
+          "right": 272.0625,
+          "viewport": 390
+        },
+        {
+          "label": "移除免登入限制",
+          "width": 106.015625,
+          "height": 44,
+          "left": 20,
+          "right": 126.015625,
+          "viewport": 390
+        }
+      ]
+    },
+    {
+      "name": "compact-dark-large-touch",
+      "width": 320,
+      "height": 740,
+      "theme": "dark",
+      "text": "200",
+      "motion": "reduce",
+      "touch": true,
+      "status": "passed",
+      "checks": [
+        "Native touch opens the service menu without focusing the search input; explicit input tap focuses and filters; Escape returns to trigger",
+        "Keyboard search shortcut retains direct input focus",
+        "Three independent filter chips remove only their own URL parameter, preserve campus, move focus to the matching persistent control, meet 44px targets and fit without overflow",
+        "Loading skeletons follow system/site reduced motion and stop immediately on preference change; only actual status text is announced, without invented percent completion"
+      ],
+      "screenshots": [
+        "compact-dark-large-touch-life.png",
+        "compact-dark-large-touch-touch-service-menu.png",
+        "compact-dark-large-touch-three-filters.png",
+        "compact-dark-large-touch-filters-cleared.png",
+        "compact-dark-large-touch-loading-reduced-motion.png"
+      ],
+      "errors": [],
+      "externalRequests": [],
+      "chipGeometry": [
+        {
+          "label": "移除關鍵字「借書」",
+          "width": 206.046875,
+          "height": 69.1875,
+          "left": 20,
+          "right": 226.046875,
+          "viewport": 320
+        },
+        {
+          "label": "移除分類「校園資源」",
+          "width": 206.015625,
+          "height": 69.1875,
+          "left": 20,
+          "right": 226.015625,
+          "viewport": 320
+        },
+        {
+          "label": "移除免登入限制",
+          "width": 174.015625,
+          "height": 69.1875,
+          "left": 20,
+          "right": 194.015625,
+          "viewport": 320
+        }
+      ]
+    },
+    {
+      "name": "mobile-large-system-motion",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "text": "200",
+      "system_motion": "reduce",
+      "touch": true,
+      "status": "passed",
+      "checks": [
+        "Native touch opens the service menu without focusing the search input; explicit input tap focuses and filters; Escape returns to trigger",
+        "Keyboard search shortcut retains direct input focus",
+        "Three independent filter chips remove only their own URL parameter, preserve campus, move focus to the matching persistent control, meet 44px targets and fit without overflow",
+        "Loading skeletons follow system/site reduced motion and stop immediately on preference change; only actual status text is announced, without invented percent completion"
+      ],
+      "screenshots": [
+        "mobile-large-system-motion-life.png",
+        "mobile-large-system-motion-touch-service-menu.png",
+        "mobile-large-system-motion-three-filters.png",
+        "mobile-large-system-motion-filters-cleared.png",
+        "mobile-large-system-motion-loading-reduced-motion.png"
+      ],
+      "errors": [],
+      "externalRequests": [],
+      "chipGeometry": [
+        {
+          "label": "移除關鍵字「借書」",
+          "width": 206.046875,
+          "height": 69.1875,
+          "left": 20,
+          "right": 226.046875,
+          "viewport": 390
+        },
+        {
+          "label": "移除分類「校園資源」",
+          "width": 206.015625,
+          "height": 69.1875,
+          "left": 20,
+          "right": 226.015625,
+          "viewport": 390
+        },
+        {
+          "label": "移除免登入限制",
+          "width": 174.015625,
+          "height": 69.1875,
+          "left": 20,
+          "right": 194.015625,
+          "viewport": 390
+        }
+      ]
+    }
+  ],
+  "browserVersion": "141.0.7390.37"
+}

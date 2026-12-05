@@ -20,7 +20,7 @@ import {
 
 export default function CourseHubV2Screen() {
   const styles = useThemeStyleSheet(createStyles);
-  const { courseId, courseName } = useCourseV2Params();
+  const { courseId } = useCourseV2Params();
   const nav = useCourseV2Nav();
   const loadable = useLoadable(async () => {
     const sb = getSupabaseClient();
@@ -44,15 +44,12 @@ export default function CourseHubV2Screen() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <CourseV2Header
         title={course.title}
-        subtitle={course.catalog_summary || (course.credit_hours ? `${course.credit_hours} 學分` : courseName)}
+        subtitle={course.catalog_summary || (course.credit_hours != null ? `${course.credit_hours} 學分` : undefined)}
       />
       <ScrollView contentContainerStyle={styles.page}>
         {COURSE_V2_SHORTCUT_GROUPS.map((group) => (
           <View key={group.title} style={styles.section}>
-            <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>{group.title}</Text>
-              <Text style={styles.sectionDescription}>{group.description}</Text>
-            </View>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{group.title}</Text>
             <View style={styles.grid}>
               {group.shortcuts.map((shortcut) => (
                 <Pressable
@@ -65,7 +62,6 @@ export default function CourseHubV2Screen() {
                   }
                 >
                   <Text style={styles.shortcutTitle}>{shortcut.label}</Text>
-                  <Text style={styles.shortcutDetail}>{shortcut.detail}</Text>
                   <Text style={styles.shortcutArrow} accessibilityElementsHidden>
                     →
                   </Text>
@@ -87,25 +83,24 @@ const createStyles = () => StyleSheet.create({
     gap: 28,
   },
   section: { gap: 14 },
-  sectionHeading: { gap: 4 },
   sectionTitle: { color: theme.colors.text, fontSize: 18, fontWeight: '700' },
-  sectionDescription: { color: theme.colors.muted, fontSize: 13, lineHeight: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   shortcut: {
     flexGrow: 1,
     width: '46%',
-    minHeight: 118,
+    minHeight: 52,
+    flexDirection: 'row',
+    gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 15,
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
   shortcutPressed: { opacity: 0.72 },
-  shortcutTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
-  shortcutDetail: { color: theme.colors.muted, fontSize: 12, lineHeight: 18 },
-  shortcutArrow: { alignSelf: 'flex-end', color: theme.colors.muted, fontSize: 17 },
+  shortcutTitle: { flexShrink: 1, color: theme.colors.text, fontSize: 16, fontWeight: '700' },
+  shortcutArrow: { color: theme.colors.muted, fontSize: 17 },
 });

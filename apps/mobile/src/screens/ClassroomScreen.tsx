@@ -805,7 +805,7 @@ export function ClassroomScreen(props: any) {
 
         {/* 理解度反饋（學生） */}
         {!isTeacher && joined && session.active && (
-          <Section title="即時理解度" subtitle="讓老師知道你的學習狀況">
+          <Section title="向老師回報理解度">
             <ReactionBar
               reactions={session.reactions}
               totalCount={session.attendeeCount}
@@ -817,7 +817,7 @@ export function ClassroomScreen(props: any) {
 
         {/* 理解度總覽（教師） */}
         {isTeacher && (
-          <Section title="學生理解度即時統計" subtitle="即時了解全班狀況">
+          <Section title="學生理解度即時統計">
             <ReactionBar
               reactions={session.reactions}
               totalCount={session.attendeeCount}
@@ -829,7 +829,7 @@ export function ClassroomScreen(props: any) {
 
         {/* 搶答 (Quick Answer Race) */}
         {quickAnswerActive && (
-          <Section title="搶答" subtitle="快速回答老師的問題">
+          <Section title="搶答">
             <View style={s.stack}>
               {quickAnswerStartTime === null ? (
                 <View style={s.countdownBlock}>
@@ -958,7 +958,7 @@ export function ClassroomScreen(props: any) {
 
         {/* 教師：建立投票 */}
         {isTeacher && session.active && (
-          <Section title="建立投票" subtitle="向學生發送即時選擇題">
+          <Section title="建立投票">
             <View style={s.stack}>
               <TextInput
                 value={newPollQuestion}
@@ -1015,7 +1015,7 @@ export function ClassroomScreen(props: any) {
 
         {/* 教師：建立即時小測 */}
         {isTeacher && session.active && !quizActive && (
-          <Section title="建立即時小測" subtitle="快速出題考查學生理解度">
+          <Section title="建立即時小測">
             <View style={s.stack}>
               <TextInput
                 value={quizQuestion}

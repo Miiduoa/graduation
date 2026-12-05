@@ -94,6 +94,7 @@ export function CampusServiceMenu() {
   const directoryLink = useRef<HTMLAnchorElement>(null);
   const skipToggleSideEffects = useRef(false);
   const focusSearchOnOpen = useRef(false);
+  const openingPointer = useRef<string | null>(null);
   const composing = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
@@ -297,8 +298,18 @@ export function CampusServiceMenu() {
         aria-controls={`${id}-services`}
         aria-keyshortcuts="Control+k Meta+k"
         aria-current={primaryNavigationSection(pathname) === 'more' ? 'page' : undefined}
+        onPointerDown={(event) => { openingPointer.current = event.pointerType; }}
+        onPointerCancel={() => { openingPointer.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') openingPointer.current = null;
+        }}
         onClick={() => {
-          focusSearchOnOpen.current = !menu.current?.open;
+          // Browsing services on a phone should not immediately cover the list
+          // with a software keyboard. Keyboard activation still starts typing.
+          const pointer = openingPointer.current;
+          openingPointer.current = null;
+          focusSearchOnOpen.current =
+            !menu.current?.open && pointer !== 'touch' && pointer !== 'pen';
           if (menu.current?.open) forgetDirectorySearch('menu');
         }}
       >
@@ -355,11 +366,14 @@ export function CampusServiceMenu() {
               <input
                 ref={search}
                 id={`${id}-query`}
+                name="q"
                 type="search"
+                enterKeyHint="search"
                 autoComplete="off"
                 maxLength={100}
                 value={query}
                 placeholder="課表、借書、公車…"
+                aria-describedby="service-search-help"
                 aria-controls={`${id}-results`}
                 onCompositionStart={() => {
                   composing.current = true;
@@ -413,6 +427,9 @@ export function CampusServiceMenu() {
               查看結果
             </button>
           </form>
+          <p id="service-search-help" className={styles.searchHint}>
+            輸入服務名稱或想做的事，按 Enter 查看結果。
+          </p>
           <div className={styles.filters} role="group" aria-label="快速篩選服務">
             <button
               type="button"

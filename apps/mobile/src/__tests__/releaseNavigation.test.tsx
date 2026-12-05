@@ -1104,8 +1104,7 @@ test.each([
     expect(view.queryByText(/此身分的工作台尚未開放/)).toBeNull();
   } else {
     expect(view.queryByText(/此身分的工作台尚未開放/)).toBeNull();
-    expect(view.getByText('從這裡開始')).toBeTruthy();
-    expect(view.getByText('接著處理')).toBeTruthy();
+    expect(view.getByText('常用功能')).toBeTruthy();
     expect(view.getByText('日常與帳號')).toBeTruthy();
     expect(view.queryByText('StudentTodayScreen')).toBeNull();
   }

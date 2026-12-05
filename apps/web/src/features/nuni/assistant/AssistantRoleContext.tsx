@@ -24,7 +24,6 @@ export function AssistantRoleContext({ value, disabled, onChange }: {
         {ASSISTANT_ROLE_PROFILES.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
       </select>
     </div>
-    <p className={styles.description}>{profile.description}</p>
     <details className={styles.details}>
       <summary>查看這個情境可處理的事</summary>
       <ul>{profile.capabilities.map(item => <li key={item.id}>

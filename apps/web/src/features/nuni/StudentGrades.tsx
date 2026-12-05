@@ -425,13 +425,7 @@ export function StudentGradesPage() {
           <Link href="/classroom">前往 nuni 課程</Link>
         </p>
         <div className={styles.heading}>
-          <div>
-            <p className={styles.eyebrow}>課程空間</p>
-            <h1>{LMS_GRADES_TITLE}</h1>
-            <p className={styles.lead}>
-              各門課目前的成績、等待公布與缺交，點一筆就到作業回饋與你交的內容。
-            </p>
-          </div>
+          <h1>{LMS_GRADES_TITLE}</h1>
           <div className={styles.toolbar}>
             {signedIn ? (
               <button

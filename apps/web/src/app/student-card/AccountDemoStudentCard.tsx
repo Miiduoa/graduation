@@ -266,8 +266,8 @@ function DemoWallet({
           </Link>
         </p>
       </div>
-      <aside className={styles.guide}>
-        <h2>如何出示展示學生證</h2>
+      <details className={styles.guide}>
+        <summary>如何出示展示學生證</summary>
         <ol>
           <li>
             <strong>打開自己的卡片</strong>
@@ -282,7 +282,7 @@ function DemoWallet({
             <span>離開頁面、切換視窗或時間到，完整學號會自動隱藏。</span>
           </li>
         </ol>
-      </aside>
+      </details>
     </>
   );
 }

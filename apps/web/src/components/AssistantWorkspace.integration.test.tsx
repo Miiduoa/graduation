@@ -8,8 +8,10 @@ import { TodayAssistantDisclosure, type TodayAssistantHandle } from './TodayCamp
 import { ExploreExperiences } from './ExploreExperiences';
 import { AssistantWorkspacePage } from './AssistantWorkspacePage';
 import LegacyAssistant from '@/app/ai-assistant/LegacyAssistant';
+import { TodayAgent } from '@/features/nuni/TodayAgent';
 import { createAssistantCalendarReceipt } from '@campus/shared/src/assistantExecution';
 import type { V2Card } from '@/features/nuni/assistant/types';
+import type { HomeTask } from '@/lib/homeOverview';
 
 const state = vi.hoisted(() => ({
   account: 'alpha',
@@ -126,8 +128,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   if (originalLockDescriptor) Object.defineProperty(navigator, 'locks', originalLockDescriptor);
   else Reflect.deleteProperty(navigator, 'locks');
+});
+
+it('describes that home drafts are confirmed before sending', () => {
+  render(<Fixture />);
+  const homeDraft = screen.getByLabelText('想完成的事');
+  const hint = document.getElementById(homeDraft.getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toBe('內容會先確認再送出');
 });
 
 it.each(['unselected', 'loading', 'error'])('offers direct campus recovery without an extra open step on an empty assistant URL (%s)', async (status) => {
@@ -722,6 +732,70 @@ it('binds an already known URL owner during a paused initial render before a dif
   await within(panel).findByRole('textbox', { name: '問題' });
   expect(within(panel).getByLabelText('問題')).toHaveProperty('value', '');
   expect(askRequests()).toHaveLength(0);
+});
+
+it('lets the assembled workspace observer verify a home confirmation after its empty mount sweep', async () => {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+    request: (_key: string, action: () => unknown) => Promise.resolve().then(action),
+  } });
+  const now = new Date('2026-11-13T13:00:00+08:00');
+  vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+  const task: HomeTask = {
+    id: 'task-model', courseId: 'course-a', kind: 'assignment',
+    title: '合成資料模型作業', courseName: '資料結構', dueAt: '2026-11-14T23:59:00+08:00',
+  };
+  const card: V2Card = {
+    tool: 'propose_personal_event', token: 'signed-home-calendar-001', mutationId: 'home-calendar-001',
+    schoolId: 'pu', destination: '個人行事曆', coursework: true,
+    args: { title: '準備作業：合成資料模型作業', date: '2026-11-13', allDay: false, startTime: '14:00', endTime: '14:30' },
+  };
+  const receipt = createAssistantCalendarReceipt({
+    schoolId: 'pu', mutationId: card.mutationId, event: card.args, storage: 'synced', revision: 1,
+    verifiedAt: '2026-11-13T05:01:00.000Z', replay: false,
+    record: { ...card.args, id: card.mutationId, batchId: card.mutationId, kind: 'events', schoolId: 'pu',
+      academicYear: '', semester: '', importedAt: '2026-11-13T05:00:00.000Z',
+      source: { type: 'paste', name: '助理確認', line: 1, rawText: '' } },
+  });
+  const followupBody = {
+    version: 1, operation: 'coursework.followup', schoolId: 'pu', mutationId: card.mutationId,
+    status: 'scheduled', calendar: 'matching',
+    task: { workspaceId: task.courseId, taskId: task.id, kind: 'assignment' },
+    source: { title: task.title, courseName: task.courseName, dueAt: task.dueAt, state: 'open', submitted: false },
+    event: { title: String(card.args.title), date: String(card.args.date), allDay: false, startTime: '14:00', endTime: '14:30' },
+  };
+  fetcher.mockImplementation((url, init?: RequestInit) => {
+    if (url === '/api/nuni/assistant/capability')
+      return Promise.resolve(Response.json({ version: 2, enabled: true, ready: true }));
+    if (url === '/api/nuni/assistant/plan') {
+      const body = JSON.parse(String(init?.body)) as { routeToken?: string };
+      return Promise.resolve(Response.json(body.routeToken
+        ? { version: 2, dataRead: true, modelCalls: 0, simulation: false, stopReason: '',
+            expiresAt: Date.now() + 300000, answer: '已找到 30 分鐘準備時間。',
+            cards: [card], steps: [{ name: 'get_course_work', status: 'ok', summary: '已核對' }] }
+        : { bootstrap: true, conversationId: 'home-conversation', routeToken: 'signed-route-token' }));
+    }
+    if (url === '/api/nuni/assistant/confirm') return Promise.resolve(Response.json(receipt));
+    if (url === '/api/nuni/assistant/followup')
+      return Promise.resolve(Response.json({ ...followupBody, checkedAt: new Date(Date.now()).toISOString() }));
+    throw new Error('Unexpected request: ' + url);
+  });
+  render(
+    <AssistantEnabledProvider enabled>
+      <AssistantWorkspaceProvider>
+        <section aria-label="首頁安排工作">
+          <TodayAgent context={state.context!} accountId={state.account} now={now} tasks={[task]} />
+        </section>
+      </AssistantWorkspaceProvider>
+    </AssistantEnabledProvider>,
+  );
+  const home = screen.getByRole('region', { name: '首頁安排工作' });
+  fireEvent.click(await within(home).findByRole('button', { name: '確認' }));
+  const tracked = await within(home).findByRole('group', { name: '「合成資料模型作業」的安排追蹤' });
+  expect(tracked.textContent).toContain('已安排');
+  expect(within(home).queryByRole('button', { name: '確認' })).toBeNull();
+  expect(within(home).queryByRole('alert')).toBeNull();
+  expect(within(home).queryByRole('button', { name: '替「合成資料模型作業」找 30 分鐘準備時間' })).toBeNull();
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/nuni/assistant/followup').length).toBeGreaterThanOrEqual(1);
 });
 
 it('allows an explicit URL question to bind to its first identity after unknown initial hydration', async () => {
