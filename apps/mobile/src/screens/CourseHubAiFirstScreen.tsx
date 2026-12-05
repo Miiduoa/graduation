@@ -222,7 +222,7 @@ function CourseContent({
   return (
     <AIDetailScreen
       title={data?.name ?? '課程總覽'}
-      subtitle="nuni 課程"
+      subtitle={target ? 'nuni 課程' : undefined}
       onBack={() => navigation?.goBack?.()}
       scrollRef={scrollRef}
     >
