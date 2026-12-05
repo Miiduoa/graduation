@@ -27,6 +27,7 @@ export default function MapCanvas({
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const focusedMarker = useRef<string | null>(null);
+  const lastCamera = useRef<{ map: LeafletMap; key: string } | null>(null);
 
   useEffect(() => {
     if (!container) return;
@@ -181,6 +182,15 @@ export default function MapCanvas({
   useEffect(() => {
     if (!runtime) return;
     const { map, L } = runtime;
+    // A data refresh can replace the place objects without moving any endpoints.
+    // Preserve a manually chosen overview (or pan) until camera inputs actually change.
+    const pointKey = (place: MapLocation) => [place.id, place.lat, place.lng];
+    const key = JSON.stringify([
+      selected ? pointKey(selected) : null,
+      route ? route.map(pointKey) : null,
+      !selected && !route ? locations.map(pointKey) : null,
+    ]);
+    if (lastCamera.current?.map === map && lastCamera.current.key === key) return;
     if (selected) {
       map.setView([selected.lat, selected.lng], 18);
     } else {
@@ -192,6 +202,7 @@ export default function MapCanvas({
         });
       }
     }
+    lastCamera.current = { map, key };
   }, [runtime, selected, route, locations]);
 
   return (
