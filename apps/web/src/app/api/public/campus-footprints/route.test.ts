@@ -123,8 +123,8 @@ describe('public Providence building geometry route', () => {
 
   it.each([
     { retryAfter: null, cooldown: 600 },
-    { retryAfter: '3600', cooldown: 3600 },
-  ])('rejects a followed HTTP 200 redirect before reading OSM geometry ($retryAfter)', async ({
+    { retryAfter: '3600', cooldown: 600 },
+  ])('rejects a followed HTTP 200 redirect and ignores its unverified retry policy ($retryAfter)', async ({
     retryAfter, cooldown,
   }) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
@@ -160,22 +160,40 @@ describe('public Providence building geometry route', () => {
     'https://overpass-api.de/api/other',
     'http://overpass-api.de/api/interpreter',
     'https://example.invalid/api/interpreter',
-  ])('rejects an unexpected final URL even when redirected is false (%s)', async (url) => {
+  ])('rejects an unexpected final URL and ignores its retry policy (%s)', async (url) => {
     vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
-    const mismatched = jsonResponse(osmPayload, { status: 200 });
-    Object.defineProperty(mismatched, 'url', { value: url });
-    expect(mismatched.redirected).toBe(false);
-    const cancel = vi.spyOn(mismatched.body!, 'cancel');
-    const read = vi.spyOn(mismatched.body!, 'getReader');
-    const upstream = vi.fn().mockResolvedValue(mismatched);
-    vi.stubGlobal('fetch', upstream);
-    const { GET } = await import('./route');
-    const rejected = await GET();
-    expect(rejected.status).toBe(503);
-    expect(rejected.headers.get('Cache-Control')).toBe('no-store');
-    expect(await rejected.json()).not.toHaveProperty('buildings');
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(read).not.toHaveBeenCalled();
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const mismatched = jsonResponse(osmPayload, {
+        status: 200, headers: { 'Retry-After': '86400' },
+      });
+      Object.defineProperty(mismatched, 'url', { value: url });
+      expect(mismatched.redirected).toBe(false);
+      const cancel = vi.spyOn(mismatched.body!, 'cancel');
+      const read = vi.spyOn(mismatched.body!, 'getReader');
+      const upstream = vi.fn().mockResolvedValueOnce(mismatched)
+        .mockResolvedValueOnce(jsonResponse(osmPayload));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Cache-Control')).toBe('no-store');
+      expect(rejected.headers.get('Retry-After')).toBe('600');
+      expect(await rejected.json()).not.toHaveProperty('buildings');
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(read).not.toHaveBeenCalled();
+      expect((await GET()).status).toBe(503);
+      expect(upstream).toHaveBeenCalledOnce();
+
+      // Only the normal error cooldown applies; the unknown source cannot
+      // impose a full-day pause on the actual allowlisted interpreter.
+      clock.mockReturnValue(start + 600_001);
+      expect((await GET()).status).toBe(200);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('accepts a final URL matching the requested interpreter', async () => {
@@ -187,6 +205,24 @@ describe('public Providence building geometry route', () => {
     const accepted = await GET();
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).buildings).toHaveLength(1);
+  });
+
+  it('honors long retry policy from the exact requested interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const matched = jsonResponse(osmPayload, {
+        status: 429, headers: { 'Retry-After': '86400' },
+      });
+      Object.defineProperty(matched, 'url', { value: 'https://overpass-api.de/api/interpreter' });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(matched));
+      const { GET } = await import('./route');
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Retry-After')).toBe('86400');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it.each([
