@@ -34,6 +34,27 @@ describe('OSM campus walking discovery (not routing approval)', () => {
     expect(buildCampusWalkingOverpassQuery({ ...bounds, south: 11 })).toBeNull();
   });
 
+  it('rejects malformed trusted bounds and school identities, then recovers', () => {
+    const invalidBounds: unknown[] = [
+      null, undefined, {}, [], Object.assign([], bounds),
+      { ...bounds, north: NaN }, { ...bounds, east: '20.01' },
+    ];
+    for (const raw of invalidBounds) {
+      const extent = raw as typeof bounds;
+      expect(buildCampusWalkingOverpassQuery(extent)).toBeNull();
+      expect(parseCampusWalkingOsmCandidates(payload(), 'fixture', extent, now)).toBeNull();
+    }
+    const invalidSchools: unknown[] = [
+      null, undefined, 0, {}, [], '', ' ', ' fixture', 'fixture ', '\tfixture',
+    ];
+    for (const school of invalidSchools) {
+      expect(parseCampusWalkingOsmCandidates(payload(), school as string, bounds, now)).toBeNull();
+    }
+    expect(buildCampusWalkingOverpassQuery(bounds)).toContain('(10,20,10.01,20.01)');
+    expect(parse()?.graph.schoolId).toBe('fixture');
+    expect(parse()?.attribution).toBe('https://www.openstreetmap.org/copyright');
+  });
+
   it('keeps OSM source, node revisions and exact topology; never grants access', () => {
     const result = parse()!;
     expect(result.osmBaseAt).toBe(base);
