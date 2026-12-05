@@ -1,12 +1,12 @@
 {
-  "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
-  "sourceTree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+  "sourceHead": "81fe1c18a20567b54b6a66d2c88af218e176c662",
+  "sourceTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
   "sourceParents": [
-    "617d3ec67e52a85f64bbeb7d1daabd50e84a538f",
-    "0a007c8dff1f25c4a5b56074a0b22b26035871a1"
+    "1b47365dc515556cd16e458e44b5aec7973d2400",
+    "9b4a3f15399a70fbdc22199ac41d66c9ef087171"
   ],
   "prHead": null,
-  "buildId": "pebhXXn-5VjOjTVhhTxTZ",
+  "buildId": "vGRPL1l-NMYbKjn82WgTC",
   "kind": "actual Next standalone; synthetic intercepted API responses",
   "realSchoolRequests": false,
   "syntheticClock": "2026-11-18T06:30:00.000Z",
@@ -891,7 +891,7 @@
       "actions": [],
       "sessionReads": [
         {
-          "at": 14732.308824676,
+          "at": 17401.434258289,
           "method": "GET"
         }
       ],
@@ -939,7 +939,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14734.075632787,
+          "at": 17403.52469265,
           "method": "GET"
         }
       ],
@@ -992,7 +992,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14740.051353414,
+          "at": 17410.603996347,
           "method": "GET"
         }
       ],
@@ -1041,14 +1041,14 @@
         },
         {
           "action": "upload",
-          "operationId": "b26c200b-0638-402e-8ecb-4c61ab1b7b85",
-          "fileId": "ead970d0-d9e4-490a-9e19-593ca253bc6c"
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268",
+          "fileId": "9847a9d1-4f0c-4b93-97ef-f6ad743d5d1c"
         },
         {
           "action": "submit",
           "courseId": 12,
           "homeworkId": 51,
-          "operationId": "b26c200b-0638-402e-8ecb-4c61ab1b7b85"
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268"
         },
         {
           "action": "status"
@@ -1087,24 +1087,20 @@
         },
         {
           "action": "reconcile",
-          "operationId": "b26c200b-0638-402e-8ecb-4c61ab1b7b85"
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268"
         }
       ],
       "sessionReads": [
         {
-          "at": 14745.510782221,
+          "at": 17419.674397455,
           "method": "GET"
         },
         {
-          "at": 14750.136528584,
+          "at": 17426.487539812,
           "method": "GET"
         },
         {
-          "at": 14750.937621017,
-          "method": "GET"
-        },
-        {
-          "at": 14750.949673451,
+          "at": 17427.166017608,
           "method": "GET"
         }
       ],
@@ -1116,7 +1112,7 @@
       "actions": [],
       "sessionReads": [
         {
-          "at": 14751.974582361,
+          "at": 17428.557343902,
           "method": "GET"
         }
       ],
@@ -1164,7 +1160,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14753.854046324,
+          "at": 17430.312378526,
           "method": "GET"
         }
       ],
@@ -1217,7 +1213,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14759.216486569,
+          "at": 17437.368279306,
           "method": "GET"
         }
       ],
@@ -1266,23 +1262,23 @@
         },
         {
           "action": "upload",
-          "operationId": "d54b0b00-7515-463f-8f18-92a01a7ad292",
-          "fileId": "e13a1e53-c454-4cf8-b07a-f6d5cc9efd56"
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e",
+          "fileId": "6511bdb6-2638-41a1-a80e-beba6944c630"
         },
         {
           "action": "submit",
           "courseId": 12,
           "homeworkId": 51,
-          "operationId": "d54b0b00-7515-463f-8f18-92a01a7ad292"
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e"
         },
         {
           "action": "reconcile",
-          "operationId": "d54b0b00-7515-463f-8f18-92a01a7ad292"
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e"
         }
       ],
       "sessionReads": [
         {
-          "at": 14765.096280356,
+          "at": 17443.777886715,
           "method": "GET"
         }
       ],
@@ -1294,7 +1290,7 @@
       "actions": [],
       "sessionReads": [
         {
-          "at": 14770.112157041,
+          "at": 17448.630182107,
           "method": "GET"
         }
       ],
@@ -1342,7 +1338,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14771.55560917,
+          "at": 17449.969823314,
           "method": "GET"
         }
       ],
@@ -1395,7 +1391,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14775.546397573,
+          "at": 17454.245385251,
           "method": "GET"
         }
       ],
@@ -1444,23 +1440,23 @@
         },
         {
           "action": "upload",
-          "operationId": "7d753918-24e6-4662-ba40-7a24102b0874",
-          "fileId": "963d03cb-238f-4605-bc98-dd59343dae2b"
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5",
+          "fileId": "54945d73-b970-433a-bd21-4bdb02699832"
         },
         {
           "action": "submit",
           "courseId": 12,
           "homeworkId": 51,
-          "operationId": "7d753918-24e6-4662-ba40-7a24102b0874"
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5"
         },
         {
           "action": "reconcile",
-          "operationId": "7d753918-24e6-4662-ba40-7a24102b0874"
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5"
         }
       ],
       "sessionReads": [
         {
-          "at": 14779.499685564,
+          "at": 17458.89256171,
           "method": "GET"
         }
       ],
@@ -1472,7 +1468,7 @@
       "actions": [],
       "sessionReads": [
         {
-          "at": 14783.509623716,
+          "at": 17463.272971244,
           "method": "GET"
         }
       ],
@@ -1520,7 +1516,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14784.879830983,
+          "at": 17464.563540519,
           "method": "GET"
         }
       ],
@@ -1573,7 +1569,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14789.404396403,
+          "at": 17468.640644911,
           "method": "GET"
         }
       ],
@@ -1622,23 +1618,23 @@
         },
         {
           "action": "upload",
-          "operationId": "02fb9d3f-aa45-4c09-ad48-b15d3db8ab80",
-          "fileId": "84480d38-cd74-4025-a3f9-cdc28ca810df"
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd",
+          "fileId": "e2f94fea-1d26-4e2c-8738-85047783039d"
         },
         {
           "action": "submit",
           "courseId": 12,
           "homeworkId": 51,
-          "operationId": "02fb9d3f-aa45-4c09-ad48-b15d3db8ab80"
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd"
         },
         {
           "action": "reconcile",
-          "operationId": "02fb9d3f-aa45-4c09-ad48-b15d3db8ab80"
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd"
         }
       ],
       "sessionReads": [
         {
-          "at": 14793.361741736,
+          "at": 17473.679825812,
           "method": "GET"
         }
       ],
@@ -1723,7 +1719,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14797.524488232,
+          "at": 17478.809345298,
           "method": "GET"
         }
       ],
@@ -1834,7 +1830,7 @@
       ],
       "sessionReads": [
         {
-          "at": 14802.530498077,
+          "at": 17483.801651212,
           "method": "GET"
         }
       ],
@@ -2187,36 +2183,36 @@
   ],
   "pageErrors": [],
   "consoleErrors": [
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 403 (Forbidden)",
     "Failed to load resource: the server responded with a status of 403 (Forbidden)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
     "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
     "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778",
-    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:58305/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:58305/_next/static/chunks/1wik173zqyaow.js:1:15778"
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778"
   ],
   "passed": true,
   "browserVersion": "141.0.7390.37",

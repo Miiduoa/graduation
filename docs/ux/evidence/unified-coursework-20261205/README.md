@@ -1,81 +1,71 @@
-# 統一課務流程：版本與驗證證據
+# 課務整合：最新版本與驗收證據
 
-這份紀錄驗證程式整合與本機實際執行，不代表正式環境已更新，也不代表已在真人校方課程完成交作業或交卷。所有瀏覽器畫面均使用明確的合成資料；真實的登入與資料庫往返只發生在本機 Firebase 模擬器。
+本輪已送出 [PR #1012](https://github.com/Miiduoa/graduation/pull/1012)。這份紀錄區分已完成的程式、本機驗證、歷史 CI、最新遠端檢查與正式發布；沒有進行真人校方登入、交作業、交卷或改分。
 
-## 可核對版本
+## 最新版本
 
-| 項目 | 版本 |
+| 項目 | 精確版本 |
 | --- | --- |
-| 本機最終產品 commit | `c127900d1f7fc0b51daf3caad67df2fe4f3afa3b` |
-| GitHub 相同產品 tree 的 commit | [`507389b3e9b393ac55dd5eb562ceec94d411e88f`](https://github.com/Miiduoa/graduation/commit/507389b3e9b393ac55dd5eb562ceec94d411e88f) |
-| 最終產品 tree | `6848f47d803cadbf63efbf5efeb28b78d16be915` |
-| 已合入的最新 main | `0a007c8dff1f25c4a5b56074a0b22b26035871a1` |
-| Next standalone build ID | `pebhXXn-5VjOjTVhhTxTZ` |
-| 正式建置與最終型別檢查 | Node `22.23.5`、Next `16.4.5` |
-| 瀏覽器 | Chromium `141.0.7390.37` |
+| 已整合 main | `56941bfbda527e482d722502c1a9dc2918076a9e` |
+| 完成 Web 建置與瀏覽器驗證的本機來源 | `81fe1c18a20567b54b6a66d2c88af218e176c662` |
+| GitHub 相同 Web runtime 來源 tree | [`497cd02b3a0d8234446674be25a051719ffaa360`](https://github.com/Miiduoa/graduation/commit/497cd02b3a0d8234446674be25a051719ffaa360) |
+| Runtime tree | `a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1` |
+| 最終程式與測試提交 | [`01e999af95d8abf6e47a0d5d5f828f33b1050847`](https://github.com/Miiduoa/graduation/commit/01e999af95d8abf6e47a0d5d5f828f33b1050847) |
+| 最終 code tree | `dd6224cdbc87f89dd9ed053c8787f0525faffa04` |
+| Next standalone build ID | `vGRPL1l-NMYbKjn82WgTC` |
+| 最終建置／型別檢查 | Node `22.23.5`、Next `16.4.5` |
 
-透過已連接的 GitHub 帳號發佈時，commit metadata 與本機不同；已核對 GitHub 回傳的整棵產品 tree 與本機完全相同，逐檔內容及 mode 均未改動，詳見 `publication.json`。後續證據文件提交與產品提交分開。`web-build-source.json` 包含建置前逐檔 SHA256，且建置前後相同；emulator 另比對 2,944 個追蹤檔。Mobile 最後的 Node 22 驗證在 `4b8f12e0909f77c95d669c83dc64b513bd619858` 執行，此後至產品 commit 的 `apps/mobile`、`packages/shared` 無任何差異。
+Web runtime 驗證之後，Web、shared、backend 與建置設定的來源 bytes 完全未變。後續修改包含三個 Mobile 測試邊界、四個歷史來源雜湊驗證檔，以及最新 main 合併時的一行 Mobile CourseHub 標頭條件與原測試的兩個斷言：未知課程不再顯示 nuni 課程標籤，TronClass 仍使用專用 Workspace。Mobile 已針對最後來源重新驗證；不將先前產品完全未變的說法延用到這一行修改。本機與 GitHub 各 snapshot 的完整 tree 已逐一核對相同，見 [publication.json](publication.json)。後續提交只整理驗收文件與附件。
 
-## 已通過的檢查
+## 最新已通過項目
 
-| 範圍 | 結果 | 證據 |
-| --- | --- | --- |
-| Web 最新測試結果去重 | 133 個檔案，15,169 通過、42 跳過、0 失敗 | `web-tests-summary.json`、`runs/` |
-| Mobile 最新測試結果去重 | 38 個檔案，1,341 通過、0 跳過、0 失敗 | `mobile-integration-validation.json`、`runs/` |
-| TronClass scraper | 205 通過 | `tronclass-scraper-tests.log.gz` |
-| Web 完整 TypeScript | 最終產品來源，Node 22，exit 0 | `web-typecheck-c127900.log.gz`、`verification.json` |
-| Mobile 產品 TypeScript | 最終 Mobile 來源，Node 22，exit 0 | `mobile-integration-final-node22-typecheck-metadata.json` |
-| Web ESLint | 相對最新 main 的 246 個 TypeScript 檔案，0 error；仍有既有 warning | `web-lint-c127900.json`、`web-lint-c127900.log.gz` |
-| UI design gate | 最新 main 比對通過 | `design-gate-c127900.log.gz` |
-| 正式建置 | 原 Next 設定完成，exit 0，來源未改變 | `web-production-build.log.gz`、`web-build-source.json` |
-| 實際 standalone 瀏覽器 | 22 個情境全過，97 張截圖，0 JavaScript page error | `browser/report.json`、`browser/all-captures.zip` |
-| 原版完整本機驗收 | Next dev + Auth emulator + Firestore emulator，原 verifier exit 0 | `emulator/acceptance.json`、`emulator/result.json` |
+| 範圍 | 實際結果 |
+| --- | --- |
+| Web 選定回歸，逐檔取最新結果 | 140 個檔案，15,379 passed、42 skipped、0 failed |
+| Mobile 選定回歸，逐檔取最新結果 | 49 個檔案，1,543 passed、0 skipped、0 failed |
+| 最後 main 整合影響的 Web 回歸 | 10 個檔案、403 passed，Node 22 |
+| 最後 main 整合影響的 Mobile 回歸 | 8 個檔案、178 passed，Node 22 |
+| Mobile 三個額外測試邊界 | 原 24 個案例，修正前 6 failed，修正後 24 passed，Node 22 |
+| 最新 main 合併的 Mobile 標頭與課程隔離 | 原 CourseHub 22／22 passed，兩檔 lint exit 0；覆蓋舊結果，沒有重複加總 |
+| Web／Mobile 產品型別檢查 | 最後應用來源，Node 22，兩者 exit 0 |
+| 正式建置 | 原 shared build、資產準備及 Next build，皆 exit 0；建置範圍來源前後一致 |
+| 課務實際 standalone 瀏覽器 | 22／22 情境、97 張截圖、0 page error |
+| 原校園整體瀏覽器腳本 | 63／63 checks、61 張截圖、0 page error |
+| 儲存計畫／修改計畫原瀏覽器腳本 | 14／14、55／55 情境全過 |
+| Scraper | 初次整合的 205 個案例通過，後續未修改 scraper |
+| 原 Auth／Firestore emulator acceptance | 原 verifier exit 0，實際本機登入、token 驗證、持久化、帳號隔離與 revision 競態皆過 |
+| 歷史來源 digest 驗證 | 102／102 重算一致、43／43 tests、110／110 新 commit 同位置 scanner 控制成功偵測 |
+| Gitleaks 8.24.3 | 原 CI 36 commits 範圍與 81fe1c18 的完整 2,126 commits 歷史均 exit 0、0 finding |
 
-### 測試數量的計算方式
+數量按每個唯一測試檔保留最新結果，重跑不累加；不是所有檔案在最後 HEAD 一次完整重跑。189 個選定測試檔的 bytes 均與最終 code commit 相同，但這不代表所有歷史執行環境與相依程式樹都相同。早期 broad 批次使用 Node 24；最後受影響的回歸、型別、建置與 UI 驗收使用 Node 22。main `56941bfb` 的 33 檔介面整理原已包含於本輪；最後整合只改動上述 Mobile 標頭條件，保留來源比對與最小驗證。原執行未記錄 execution head 的項目保留 null，另列可由檔案 SHA 證明的來源 snapshot，沒有補造執行紀錄。
 
-Web 先執行 130 個選定檔案，接著針對最後改動覆蓋同一檔案的最新結果；再加入兩個 instrumentation suite 與最新 main 的地圖 suite。地圖的 875 個案例與 instrumentation 的 8 個案例共 883 項，包含在 15,169 中。Mobile 以 33 個 broad、4 個 focused、1 個最後 Workspace 結果組成 38 個唯一檔案。重跑同一案例沒有重複加總；這不是所有檔案在最後每次修改後都重跑一次的宣稱。部分套件包含大量參數化案例，數量不取代實際流程驗收。
+42 個跳過案例為三個獨立 Firestore unit suites（14＋3＋6）與 PostgreSQL suite（19）。4 個本機 Maestro 裝置流程未執行。原完整 Auth／Firestore acceptance 不取代這些 suite。它的驗收來源為初始 `c127900d1f7fc0b51daf3caad67df2fe4f3afa3b`；後續沒有把它冒稱為全 repo 最終 HEAD 重跑。
 
-早期廣泛 Web／Mobile 批次使用環境既有 Node `24.22.3`。取得官方 Node `22.23.5` 並核對下載 SHA256 後，最終受影響的控制項回歸、型別檢查、正式建置、瀏覽器與完整 emulator 驗收使用專案指定版本。沒有修改 engines 或 lockfile。
+## CI 找到的問題與補正
 
-## 主要瀏覽器證據
+1. 首頁隱藏重複 nuni 空卡時，也把行事曆及選用的 nuni 加課入口一起藏起來。已在校方課務後補回一列保留校園範圍的連結，PU／all、偏好衝突、精確網址與原完整導航 QA 通過。
+2. Saved Plans fixture 缺少 RN Web 動畫需要的 `globalThis` 對應，取消刪除時根節點崩潰；補正 bundler 邊界。幾何量測改為有界等待實際動畫與版面穩定後執行原 44px 檢查，門檻、互動與隱私斷言保持不變。
+3. Assistant Revision fixture 缺少新增導覽 hook，補上同源 history、reactive pathname/search params；原 55 個情境全過。
+4. Mobile landing 的同步測試 press 早於 RN Pressability 更新。改用既有 async interaction helper，原送出與逐課隔離斷言通過；產品送出及授權程式沒有改動。
+5. 三個 Mobile fixtures 分別修正多 listener 清理、可及按鈕 callback 定位、僅重設 suite 自有 mock。原舊回應與切校後舊 callback 不得開啟來源的保證保留。
+6. 安全掃描將原歷史報告 4 個與本輪證據 98 個來源 SHA256 誤認為金鑰。每筆都以原 Git bytes 重算，並由另一份獨立程序對公開產品來源核對；例外僅限固定 commit／path／rule／line 及 blob。沒有整段排除檔案或修改預設 scanner 規則；新 commit 的相同 110 位置仍由真 scanner 偵測。
 
-- [手機課程卡](browser/mobile-courses.png)：課程搜尋與卡片先於快速切換、跨課程讀取；連線設定收合。
-- [桌面課程卡](browser/desktop-courses.png)：相同主次順序，保留雙欄課程與已連接帳號。
-- [手機作業編輯](browser/mobile-assignment.png)：單一作業編輯器與返回流程。
-- [320 px、200% 大字活動頁](browser/large-text-school-activities.png)：長文字與控制項正常換行。
-- [全部 97 張畫面](browser/all-captures.zip)：包含上述檔案與完整原始報告。
+## 畫面與完整資料
 
-390 × 844 一般字體、未捲動的 connected flow／blocked 情境，第一張課程卡頂部為 `601.71875 px`、底部為 `770.28125 px`，底部導覽列頂部為 `780 px`；兩種主題皆通過「整張首卡在導覽列上方」的斷言。這個幾何要求不套用在 200% 大字情境；大字情境另檢查換行、可達性與橫向溢位。
+- [手機課程入口](browser/mobile-courses.png)
+- [桌面課程入口](browser/desktop-courses.png)
+- [作業編輯](browser/mobile-assignment.png)
+- [320px、200% 大字課程活動](browser/large-text-school-activities.png)
+- [最新 97 張課務畫面與原始報告](browser/all-captures.zip)
+- [最新數量與來源摘要](current-verification.json)
+- [CI 補正、最新 main、完整校園截圖與原始驗證檔](ci-followup/evidence.zip)
 
-22 個情境涵蓋來賓、連接、單課讀取、跨課失敗、教材閱讀與下載、附件草稿、預覽與返回、未知結果查證、跨分頁解除連接／換帳號、測驗與成績原頁返回、200% 文字、首頁直達作業，以及 `/classroom` 的校方優先入口。模擬的成功回條僅驗證介面狀態機，不是校方真實收件證據。
+所有學校／帳號資料都是合成 fixture。課務腳本開啟整合旗標；校園通用腳本維持原 CI 的關閉旗標及原 40 項服務斷言，兩者各自保留環境紀錄。`classroom-with-account-service-fallback.png` 中的帳號重試提示來自刻意未配置的本機 503 回覆，證明課程入口與草稿仍可操作，不代表帳號服務皆正常。模擬收件回條不是校方真人收件證據。
 
-`classroom-with-account-service-fallback.png` 中的帳號資料提示是刻意受限的 fixture：未配置的 `/api/nuni/account-demo` 由共用攔截器回傳本機 503，因此顯示重試提示。該情境證明校方課程入口與原生草稿在輔助帳號資料不可用時仍可操作；不能把這張圖描述為所有帳號服務皆正常。其他未配置的 API／外部請求同樣被攔截，不因方便截圖而接通正式服務。
+完整 ZIP 內含逐檔帳本、命令、exit code、來源與環境、原始失敗及通過 log、scanner 來源校驗、102 個逐筆 proof、全部 61 張校園畫面。原始 JSON／log 的 bytes 保留在 ZIP 或 gzip，附 archive index。初次完整整合紀錄可在 [7e74d035 原始版本](https://github.com/Miiduoa/graduation/blob/7e74d035fb9985696ffad60bd1c0757fabffdf99/docs/ux/evidence/unified-coursework-20261205/README.md) 查核，既有初次 source manifests 與 emulator 檔案未被改寫。
 
-## 完整登入與資料庫驗收
+## 遠端與正式發布仍分開驗收
 
-`scripts/test-env/tronclass.sh` 與 `scripts/test-env/verify-tronclass.cjs` 使用原樣流程、官方 Node 22、Java 21、校驗過的 Firestore emulator 1.22.0。驗收包含真正的本機 HTTP 登入、ID token 驗證、Firestore 寫入與 compare-and-set 競態：
+舊 `7e74d035` 的完整 Web CI 曾通過 41,911 cases、148 skipped；該 head 的 Mobile／Security 失敗促成上述補正。這些歷史 CI 不是新 head 的通過證據；最新遠端狀態以 PR checks 為準。
 
-- 錯誤密碼、偽造／缺少 token、停用帳號遭拒。
-- 綁定持久化、帳號隔離、跨帳號 revision 與過期 revision 遭拒。
-- 同時解除連接恰好一個成功者，重新登入可恢復本人權威狀態。
-- 被拒絕的請求不改變資料庫綁定。
-- 正式 worker 與資料儲存隔離；沒有登入學校或操作校方寫入。
-
-成功後主動停止常駐 launcher。`result.json` 分別記錄 verifier 的 exit 0 與 Ctrl-C 清場的 launcher exit 1；六個連接埠皆已釋放。不能把常駐程序的清場退出碼誤判為 acceptance 失敗。
-
-## 驗證中找到並修好的問題
-
-1. 舊 Agent 測試 fixture 沒有學生角色，正確的保守產品流程不再建立作業準備；補上真實測試前提，保留新舊 client 的 history 斷言。
-2. 舊表單關閉事件、角色切換與返回讀取的時序問題，補上逐次識別、掛載／卸載邊界與取消。
-3. 第一次按鈕點擊早於 passive effect 時會被忽略；掛載狀態改於 layout effect 更新，原測試無新增等待。
-4. 兩個加入課程測試錯用 Testing Library 的 `getByRole` 選項；移除不存在的 `exact` 選項，字串 name 仍維持精確匹配。
-5. 真 emulator 前兩輪重現 Node SDK 被 Edge compiler 追蹤的啟動錯誤，並排除 symlink 原因。最小修復把 Node helper 放到 Node 條件匯入模組。第三輪 trace 證實 Firebase 與 scheduler 僅進入 server compiler；原 acceptance 全過。失敗結果與最終 compiler 證據均保留。
-6. 初次視覺檢查發現手機課程卡在次要操作之後；重排後，再移除多餘的 directory header 間距，使未捲動的首卡完整可見。瀏覽器定位改為唯一匹配含學期／課號的完整可及名稱，沒有放寬幾何要求。
-
-## 尚未驗證與發布相依
-
-Web 批次中的 42 個跳過案例分屬三個獨立 Firestore unit suite 與一個 PostgreSQL suite，須其指定環境才能執行；本輪的 Auth／Firestore acceptance 不冒充這四個 suite。4 個 Maestro 原生裝置流程未執行。真人校方的正式提交、重交、小組、附件、交卷、點名、批改與評分也沒有實作層之外的真人收件證據。
-
-新的 `courseContextVersion: 1` 契約應先部署 BFF，再部署 Web 與 App。完整能力和限制見 [課務整合說明](../../2026-12-05-unified-coursework.md)。
-
-本機檢查不取代儲存庫的指定 GitHub App `審查通過`、必要 CI、未解決討論與敏感路徑的獨立人工審查。沒有將 AI 檢視當成人工批准，也沒有修改發布 hold、review gate 或 branch ruleset。
+合併仍須指定 GitHub App 的「審查通過」、必要遠端 CI、最新 main、已解決討論及 auth/privacy/security 的獨立人工審查。程式審查 agent 不替代人工核准。部署順序為 BFF → Web／App，並須校方測試課程逐項驗收。附件、重交、小組、交卷、點名、互評、批改等仍有校方表單相依；沒有宣稱全部 TronClass 原生寫入完成。完整能力矩陣見 [課務整合說明](../../2026-12-05-unified-coursework.md)。
