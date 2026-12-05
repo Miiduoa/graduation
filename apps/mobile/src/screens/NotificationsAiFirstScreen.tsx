@@ -151,7 +151,7 @@ export default function NotificationsAiFirstScreen() {
       mounted.current &&
       currentSession.current === session &&
       focusGeneration.current === generation;
-    const destination = resolveNotificationRow(row, { schoolId, role: auth.profile?.role });
+    const destination = resolveNotificationRow(row, { uid: auth.user?.uid, schoolId, role: auth.profile?.role });
     if (destination.ok === false) {
       setBlockedNotice({ id, reason: destination.reason });
       return;

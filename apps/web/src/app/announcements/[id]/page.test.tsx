@@ -434,3 +434,12 @@ it('keeps the exact school source when copying a notification destination', asyn
   expect(copied.searchParams.get('schoolId')).toBe('pu');
   expect(copied.searchParams.get('source')).toBe('school-announcement');
 });
+
+it('shows actual scheduled lecture time separately from the publication date', async () => {
+  vi.mocked(getDocFromServer).mockResolvedValue(snapshot({ title: 'AI 學術講座',
+    startsAt: '2026-12-09T06:00:00Z', endsAt: '2026-12-09T07:30:00Z' }));
+  await mount();
+  const time = await screen.findByText(/講座時間（台灣時間）/);
+  expect(time.textContent).toContain('14:00');
+  expect(time.textContent).toContain('15:30');
+});

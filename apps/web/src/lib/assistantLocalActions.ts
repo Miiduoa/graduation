@@ -10,7 +10,10 @@ import {
   parseImportedAcademicIntent,
   summarizeImportedAcademics,
 } from '@campus/shared/src/importedAcademicSummary';
+import type { LectureWatchEdit } from '@campus/shared/src/assistantWatchRules';
+import type { LectureWatchWindow } from '@campus/shared/src/lectureWatch';
 import { readPersonalImports, type PersonalImportScope } from './personalImports';
+import { continueClassCalendarQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { answerLocalSchedule, parseLocalScheduleIntent } from './assistantLocalSchedule';
 
 export type LocalAssistantResult = {
@@ -18,9 +21,17 @@ export type LocalAssistantResult = {
   content: string;
   serviceIds: AssistantServiceId[];
   calendarEvents?: Array<{ id: string; title: string }>;
+  announcementTopic?: string;
+  lectureWatch?: LectureWatchWindow;
+  lectureWatchEdit?: LectureWatchEdit;
+  assignmentWatchRequested?: true;
   sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
+
+export function localScheduleFollowup(question: string, previous?: LocalAssistantResult): string {
+  return continueClassCalendarQuestion(question, previous?.kind === 'schedule' && Array.isArray(previous.calendarEvents));
+}
 
 /** The caller supplies its verified account scope; text never selects an owner or school. */
 export function canAnswerAssistantLocally(question: string): boolean {
@@ -45,6 +56,10 @@ export function answerAssistantLocally(
       kind: 'services',
       content: service.service.summary,
       serviceIds: [service.service.id],
+      ...(service.assignmentWatchRequested && { assignmentWatchRequested: true }),
+      ...(service.lectureWatchEdit && { lectureWatchEdit: service.lectureWatchEdit }),
+      ...(service.lectureWatch && { lectureWatch: service.lectureWatch }),
+      ...(service.announcementTopic && { announcementTopic: service.announcementTopic }),
     };
   }
   const schedule = parseLocalScheduleIntent(question);

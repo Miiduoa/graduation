@@ -23,7 +23,7 @@ import { answerPublicCourseQuestion, type PublicCourseAssistantRead } from '@cam
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
 import { SpokenReply, stopSpokenReply } from '@/components/SpokenReply';
 import { LocalAssistantLinks } from '@/components/AssistantServiceLinks';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { SchoolSelector } from '@/components/SchoolSelector';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { getAssistantRoleProfile, type AssistantRoleProfile, type AssistantRoleProfileId } from '@campus/shared/src/assistantRoleProfiles';
@@ -32,6 +32,7 @@ import { getAssistantService, type AssistantServiceId } from '@campus/shared/src
 import {
   answerAssistantLocally,
   canAnswerAssistantLocally,
+  localScheduleFollowup,
   type LocalAssistantResult,
 } from '@/lib/assistantLocalActions';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
@@ -132,14 +133,15 @@ export function AssistantConversation({
   // can choose service guidance, but cannot select an identity or grant a role.
   const roleGuide = assistantRoleTaskGuide(taskProfile, draft.trim(), guideTime, false);
   const publicCourseIntent = resolvePublicCourseAssistantIntent(draft, schoolId);
-  const localQuestion = Boolean(roleGuide) || canAnswerAssistantLocally(draft);
+  const scheduleQuestion = localScheduleFollowup(draft, messages.at(-1)?.local);
+  const localQuestion = Boolean(roleGuide) || canAnswerAssistantLocally(scheduleQuestion);
   const examples = taskProfile !== 'student'
     ? assistantRoleWorkServices(taskProfile).flatMap((id) => {
         const service = getAssistantService(id);
         return service ? [`開啟${service.label}`] : [];
       })
-    : functionsReady ? ['這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, '如何前往圖書館？', '校園裡有哪些餐廳？']
-      : ['你能做什麼？', TODAY_CONFLICT_QUESTION, '查看我的匯入成績', '開啟圖書館'];
+    : functionsReady ? ['這週有哪些作業要交？', UPCOMING_CONFLICT_QUESTION, '如何前往圖書館？', '校園裡有哪些餐廳？']
+      : ['你能做什麼？', UPCOMING_CONFLICT_QUESTION, '查看我的匯入成績', '開啟圖書館'];
   const latestCloudReply = messages.findLastIndex((message) => message.role === 'assistant' && !message.local && !message.publicCourse);
   useAssistantWorkspaceHandoff(inline, (entry) => {
     if (pending || request.current) return { ok: false, message: '請先等待目前的回答，或停止後再帶入新問題。原草稿尚未變更。' };
@@ -176,7 +178,7 @@ export function AssistantConversation({
           content: '這個助理入口尚未連接此類工作資料。請到對應服務核對，工作區會確認你的帳號與權限。這次沒有讀取或變更工作資料。',
           serviceIds: [...submittedRoleGuide.serviceIds],
         }
-      : answerAssistantLocally(content, { owner: localOwner, schoolId }, { preferCampusReads: functionsReady });
+      : answerAssistantLocally(scheduleQuestion.trim(), { owner: localOwner, schoolId }, { preferCampusReads: functionsReady });
     if (local && (submittedRoleGuide || !publicCourseIntent)) {
       setMessages((previous) => [...previous, { role: 'user', content },
         { role: 'assistant', content: local.content, response: { content: local.content }, local }]);

@@ -1,7 +1,7 @@
 import { AssignmentReplyActions } from './AssignmentReplyActions';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
-import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
+import { UPCOMING_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlapQuestion';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Linking, ScrollView, StyleSheet, Text, TextInput, View,
@@ -1196,7 +1196,7 @@ function AssistantConversation({
           <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 23 }}>
             輸入明確日期、時間與名稱，例如「幫我明天 19:00 到 20:00 安排英文讀書」。先核對草稿，再確認加入個人行事曆。
           </Text>
-          <AIButton label="查今天有沒有行程撞課" variant="ghost" onPress={() => editDraft(TODAY_CONFLICT_QUESTION)} />
+          <AIButton label="查未來七天的行程撞課" variant="ghost" onPress={() => editDraft(UPCOMING_CONFLICT_QUESTION)} />
           <AIButton label="填寫行程範例" variant="ghost" onPress={() => editDraft('幫我明天 19:00 到 20:00 安排英文讀書')} />
           <AIButton label="填寫多筆行程範例" variant="ghost" onPress={() => editDraft('幫我安排以下行程：\n明天 19:00 到 20:00 英文讀書\n後天 18:00 到 19:00 資料庫複習')} />
         </AssistantBlock>

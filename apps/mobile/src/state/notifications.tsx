@@ -33,6 +33,7 @@ export type NotificationType =
   | 'assignment'
   | 'grade'
   | 'message'
+  | 'library_due'
   | 'system';
 
 export type Notification = {

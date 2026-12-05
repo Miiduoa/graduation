@@ -134,11 +134,43 @@ test('server acknowledgment replaces cache and removes the pending draft', async
   });
   expect(write).toHaveBeenCalledWith(
     { path: 'users/u1/settings/notifications' },
-    { ...prefs, updatedAt: 'SERVER_TIMESTAMP' },
+    expect.objectContaining({ events: false, updatedAt: 'SERVER_TIMESTAMP' }),
     { merge: true },
   );
+  expect(write.mock.calls[0][1]).not.toHaveProperty('libraryDueWatch');
   expect(await AsyncStorage.getItem(draftKey)).toBeNull();
   expect(JSON.parse((await AsyncStorage.getItem(cacheKey))!)).toEqual(prefs);
+});
+test('offline replay of unrelated settings cannot resurrect a watch paused on a second device', async () => {
+  let server = { ...defaultNotificationPreferences, libraryDueWatch: true };
+  read.mockImplementation(async () => ({ exists: () => true, data: () => server }));
+  write.mockImplementation(async (_ref, updates) => { server = { ...server, ...updates }; });
+  const before = await loadNotificationPreferencesState('u1', scope);
+  (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
+  await expect(saveNotificationPreferences('u1', { ...before.preferences, events: false }, scope)).resolves.toEqual({ status: 'local' });
+  expect(write).not.toHaveBeenCalled();
+  server = { ...server, libraryDueWatch: false };
+  const pending = await loadNotificationPreferencesState('u1', scope);
+  expect(pending).toMatchObject({ source: 'local', preferences: { events: false, libraryDueWatch: false } });
+  expect(pending.pendingWatchEdit).toBeUndefined();
+  await saveNotificationPreferences('u1', pending.preferences, scope);
+  expect(write.mock.calls[0][1]).not.toHaveProperty('libraryDueWatch');
+  expect(server).toMatchObject({ events: false, libraryDueWatch: false });
+  expect(await AsyncStorage.getItem(draftKey)).toBeNull();
+});
+test('an explicit offline opt-in is marked pending and needs a manual replay before it reaches the server', async () => {
+  let server = { ...defaultNotificationPreferences };
+  read.mockImplementation(async () => ({ exists: () => true, data: () => server }));
+  write.mockImplementation(async (_ref, updates) => { server = { ...server, ...updates }; });
+  (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
+  await saveNotificationPreferences('u1', { ...prefs, libraryDueWatch: true }, scope, true);
+  const pending = await loadNotificationPreferencesState('u1', scope);
+  expect(pending).toMatchObject({ source: 'local', pendingWatchEdit: true, preferences: { libraryDueWatch: true } });
+  expect(server.libraryDueWatch).toBe(false);
+  expect(write).not.toHaveBeenCalled();
+  await saveNotificationPreferences('u1', pending.preferences, scope, pending.pendingWatchEdit);
+  expect(server.libraryDueWatch).toBe(true);
+  expect(await AsyncStorage.getItem(draftKey)).toBeNull();
 });
 test('failed server save rejects without replacing the last confirmed cache', async () => {
   await AsyncStorage.setItem(cacheKey, JSON.stringify(defaultNotificationPreferences));

@@ -107,12 +107,13 @@ function asStored(data: StoredTimetable, schoolId: string): StoredTimetable {
   };
 }
 
-async function readLocalTimetable(owner: string, schoolId: string, allowLegacy: boolean) {
+async function readLocalTimetable(owner: string, schoolId: string, allowLegacy: boolean, foundScoped?: () => void) {
   const canonical = canonicalSchoolId(schoolId);
   let scoped: string | null = null;
   for (const suffix of localSchoolKeySuffixes(schoolId)) {
     const raw = await AsyncStorage.getItem(`${KEY}:${owner}:${suffix}`);
     if (raw !== null) {
+      foundScoped?.();
       scoped = raw;
       break;
     }
@@ -203,7 +204,8 @@ export async function loadPersonalTimetable(
 ): Promise<StoredTimetable> {
   const owner = localOwner || uid || 'local';
   const canonical = canonicalSchoolId(schoolId);
-  const fallback = await readLocalTimetable(owner, schoolId, !localOwner);
+  let hadScopedCopy = false;
+  const fallback = await readLocalTimetable(owner, schoolId, !localOwner, () => { hadScopedCopy = true; });
   if (!uid || localOwner) return withLocalFallback(canonical, fallback);
   let scopedSnap;
   let arrangements: Partial<StoredTimetable> = {};
@@ -215,11 +217,18 @@ export async function loadPersonalTimetable(
     // Failed scoped read must not trigger legacy fallback.
     return withLocalFallback(canonical, fallback);
   }
+  const cache = async (latest: StoredTimetable) => {
+    await AsyncStorage.setItem(`${KEY}:${owner}:${canonical}`, JSON.stringify(latest));
+    const schedule = (table: StoredTimetable) =>
+      JSON.stringify([table.meta.year, table.meta.semester, table.courses, table.classExceptions ?? []]);
+    // Source observers may reload this timetable themselves. Signal only a new or changed schedule.
+    if (!hadScopedCopy || schedule(fallback) !== schedule(latest)) notifyTimetableChanged();
+  };
   if (scopedSnap.exists()) {
     const data = scopedSnap.data() as StoredTimetable;
     if (!sameSchool(data.schoolId, canonical)) return withLocalFallback(canonical, fallback);
     const latest = asStored({ ...data, ...arrangements }, canonical);
-    await AsyncStorage.setItem(`${KEY}:${owner}:${canonical}`, JSON.stringify(latest));
+    await cache(latest);
     return latest;
   }
   try {
@@ -228,7 +237,7 @@ export async function loadPersonalTimetable(
     const data = legacySnap.data() as StoredTimetable;
     if (!sameSchool(data.schoolId, canonical)) return withLocalFallback(canonical, fallback);
     const latest = asStored({ ...data, ...arrangements }, canonical);
-    await AsyncStorage.setItem(`${KEY}:${owner}:${canonical}`, JSON.stringify(latest));
+    await cache(latest);
     return latest;
   } catch {
     return withLocalFallback(canonical, fallback);
