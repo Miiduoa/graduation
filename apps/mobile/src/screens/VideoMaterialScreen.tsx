@@ -75,7 +75,9 @@ function VideoMaterialSession(props: RouteProps) {
   }, [navigation]);
 
   const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [nativeDuration, setNativeDuration] = useState(0);
+  // Metadata estimates are display-only; only player-confirmed timing can mark completion.
+  const duration = resolvePlaybackDuration(undefined, nativeDuration, expectedDuration);
   const [loaded, setLoaded] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [completedReported, setCompletedReported] = useState(false);
@@ -83,7 +85,7 @@ function VideoMaterialSession(props: RouteProps) {
   // 觀看進度 ≥ 90% 視為完成
   useEffect(() => {
     if (completedReported || playbackFailed) return;
-    if (playbackProgressPercent(position, duration) >= 90) {
+    if (playbackProgressPercent(position, nativeDuration) >= 90) {
       setCompletedReported(true);
       // 紀錄 companion signal
       (async () => {
@@ -94,14 +96,14 @@ function VideoMaterialSession(props: RouteProps) {
           const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
           onMaterialRead({
             materialId,
-            minutes: Math.round(duration / 60),
+            minutes: Math.round(nativeDuration / 60),
           });
         } catch {
           /* swallow */
         }
       })();
     }
-  }, [position, duration, completedReported, materialId, playbackFailed]);
+  }, [position, nativeDuration, completedReported, materialId, playbackFailed]);
 
   if (!url) {
     return (
@@ -204,7 +206,7 @@ function VideoMaterialSession(props: RouteProps) {
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
-            setDuration((current) => resolvePlaybackDuration(s.durationMillis, current, expectedDuration));
+            setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             setLoaded(true);
           }}
           onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
@@ -213,7 +215,7 @@ function VideoMaterialSession(props: RouteProps) {
               setLoaded(true);
               const nextPosition = playbackSeconds(s.positionMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
-              setDuration((current) => resolvePlaybackDuration(s.durationMillis, current, expectedDuration));
+              setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             }
           }}
           style={{ flex: 1 }}

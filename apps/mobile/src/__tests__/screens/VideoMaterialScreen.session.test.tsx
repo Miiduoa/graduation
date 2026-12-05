@@ -158,6 +158,28 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('never reports completion from an estimate before native duration is confirmed', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 10 } }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', { isLoaded: true, ...value });
+
+    await act(async () => {
+      status({ positionMillis: 10000 });
+    });
+    expect(view.getByText('進度 100%')).toBeTruthy();
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    status({ positionMillis: 10000, durationMillis: 100000 });
+    expect(view.getByText('進度 10%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    status({ positionMillis: 90000, durationMillis: 0 });
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
+    expect(view.getByText('已記錄完成')).toBeTruthy();
+  });
+
   it('dismisses the initial loading indicator on a loaded status without waiting for onLoad', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     const status = (value: object) =>
