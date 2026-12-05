@@ -51,7 +51,7 @@ describe('VideoMaterialScreen playback session', () => {
     status(90000);
     expect(view.getByText('進度 90%')).toBeTruthy();
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
-    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
     expect(view.getByText('已達觀看門檻')).toBeTruthy();
     status(100000);
     expect(onMaterialRead).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe('VideoMaterialScreen playback session', () => {
     fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
     status(90000);
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(2));
-    expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second', minutes: 2 });
+    expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second' });
   });
 
   it('does not report an abandoned incomplete session when a delayed native callback arrives', async () => {
@@ -198,8 +198,23 @@ describe('VideoMaterialScreen playback session', () => {
 
     status({ positionMillis: 90000, durationMillis: 0 });
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
-    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
     expect(view.getByText('已達觀看門檻')).toBeTruthy();
+  });
+
+  it('does not send unmeasured study minutes when seeking near the end', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const video = view.getByTestId('mock-video');
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 0, durationMillis: 6000000,
+    });
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 5400000, durationMillis: 6000000,
+    });
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
+    expect(jest.mocked(onMaterialRead).mock.calls[0]?.[0]).not.toHaveProperty('minutes');
+    expect(view.getByText('進度 90%')).toBeTruthy();
   });
 
   it('shows the playback threshold without claiming persistence when the signal fails', async () => {

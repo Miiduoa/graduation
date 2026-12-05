@@ -94,10 +94,9 @@ function VideoMaterialSession(props: RouteProps) {
           await Promise.resolve();
           // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
-          onMaterialRead({
-            materialId,
-            minutes: Math.round(nativeDuration / 60),
-          });
+          // Playback position can jump on seek; duration is not elapsed study time.
+          // Do not create a study_session_logged event from unmeasured minutes.
+          onMaterialRead({ materialId });
         } catch {
           /* swallow */
         }
