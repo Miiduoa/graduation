@@ -65,6 +65,8 @@ class Fixture:
         self.blocked_external = []
         self.unhandled = []
         self.last_operation = None
+        self.exam_recorded = False
+        self.homework_recorded = False
         self.first_overview = True
         self.session_reads = []
         self.courses = CLARITY_COURSES if mode == 'clarity' else COURSES
@@ -100,6 +102,13 @@ class Fixture:
     async def handle(self, route):
         req = route.request
         url = urlparse(req.url)
+        if self.mode == 'clarity' and url.scheme == 'https' and url.netloc == 'tronclass.pu.edu.tw' and url.path == '/course/12/content':
+            # Fulfill locally at the normal school origin. Exercise the second tab without school traffic.
+            await route.fulfill(content_type='text/html; charset=utf-8', body='<h1>合成測驗表單</h1>')
+            return
+        if self.mode == 'blocked' and url.scheme == 'https' and url.netloc == 'tronclass.pu.edu.tw' and url.path == '/course/12/learning-activity':
+            await route.fulfill(content_type='text/html; charset=utf-8', body='<h1>合成作業表單</h1>')
+            return
         if f'{url.scheme}://{url.netloc}' != self.origin:
             self.blocked_external.append(url.hostname)
             await route.abort()
@@ -155,12 +164,14 @@ class Fixture:
                     courses=self.courses, errors=[], partial=False)
             elif action == 'exam-score':
                 assert (body['courseId'], body['examId'], body['revision']) == (12, 81, self.connection['revision'])
-                result = dict(revision=self.connection['revision'], courseId=12, examId=81, state='published', score=0)
+                record = dict(state='submitted', submittedAt=None) if self.exam_recorded else dict(state='unknown', submittedAt=None)
+                result = dict(revision=self.connection['revision'], courseId=12, examId=81, submission=record,
+                    state='unpublished' if self.exam_recorded else 'published', score=None if self.exam_recorded else 0)
             elif action == 'exams':
                 course = body['courseId']
                 assert body['revision'] == self.connection['revision'] and course in [row['id'] for row in self.courses]
                 result = dict(revision=self.connection['revision'], courseId=course,
-                    exams=[dict(id=81, title='資料庫期末測驗', startsAt='2026-12-10T01:00:00.000Z',
+                    exams=[dict(id=81, title='資料庫期末測驗', kind='exam', availability='started', startsAt='2026-12-10T01:00:00.000Z',
                         endsAt='2026-12-10T03:00:00.000Z')] if course == 12 else [])
             elif action == 'sync':
                 course = body.get('courseId')
@@ -186,9 +197,16 @@ class Fixture:
                     canSubmit=self.mode == 'flow', blockedReason=None if self.mode == 'flow' else '此學校目前尚未開放在 nuni 繳交，請使用 TronClass 作業頁。',
                     maxFiles=4, maxFileBytes=10485760, allowedContentTypes=['application/pdf', 'text/plain'],
                     rules=dict(status='confirmed', allowsText=True, allowsAttachments=True, maxTotalBytes=20971520), receipt=None)
+                if self.homework_recorded and row['courseId'] == 12 and row['id'] == 51:
+                    result['history'] = dict(source='tronclass', courseId=12, homeworkId=51, fetchedAt=STAMP,
+                        state='available', latestId='902', entries=[dict(id='902', state='submitted', isLatest=True,
+                            createdAt=STAMP, content='合成校方版本', contentTruncated=False, attachments=[], hasOtherResources=False)])
             elif action == 'submit':
                 self.last_operation = body['operationId']
                 result = dict(status='unknown', operationId=self.last_operation, receipt=None)
+            elif action == 'recover-operation':
+                result = dict(source='tronclass', schoolId='pu', courseId=body['courseId'], homeworkId=body['homeworkId'],
+                    revision=self.connection['revision'], operationId=self.last_operation)
             elif action == 'reconcile':
                 assert body['operationId'] == self.last_operation, 'must reconcile the original operation'
                 result = dict(status='confirmed', operationId=self.last_operation, receipt=None,
@@ -369,8 +387,8 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
         'href', 'https://tronclass.pu.edu.tw/course/12/content#/exam/81')
     assert parse_qs(urlparse(page.url).query).get('view') == ['exams']
     assert not any(row['action'] == 'exam-score' for row in fixture.actions)
-    await exam.get_by_role('button', name='查看成績：資料庫期末測驗').click()
-    await expect(exam.get_by_role('status')).to_have_text('成績 0 分')
+    await exam.get_by_role('button', name='查交卷紀錄與成績：資料庫期末測驗').click()
+    await expect(exam.get_by_text('成績 0 分', exact=True)).to_be_visible()
     # Large text may wrap the row but each short navigation label stays on one line.
     assert await page.get_by_role('group', name='課程資料類型').get_by_role('button').evaluate_all(
         """buttons => buttons.every(button => {
@@ -379,8 +397,25 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
             return range.getClientRects().length === 1;
         })""")
     await capture(page, prefix+'-course-exams', report, theme)
-    await exam.get_by_role('button', name='收起成績：資料庫期末測驗').click()
+    await exam.get_by_role('button', name='收起紀錄：資料庫期末測驗').click()
     await expect(exam.get_by_text('成績 0 分')).to_have_count(0)
+    reads = sum(action['action'] == 'exam-score' for action in fixture.actions)
+    async with context.expect_page() as opened:
+        await exam.get_by_role('link', name='到玩課雲開啟測驗').click()
+    school_page = await opened.value
+    await expect(school_page.get_by_role('heading', name='合成測驗表單')).to_be_visible()
+    await expect(school_page).to_have_url('https://tronclass.pu.edu.tw/course/12/content#/exam/81')
+    # Headless Chromium may not generate OS window activation events between pages.
+    await page.evaluate("window.dispatchEvent(new Event('blur'))")
+    fixture.exam_recorded = True
+    await school_page.close()
+    await page.bring_to_front()
+    await page.evaluate("window.dispatchEvent(new Event('focus'))")
+    await expect(exam.get_by_text('校方已記錄本人交卷', exact=False)).to_be_visible()
+    await expect(exam.get_by_text('校方尚未公布成績。', exact=True)).to_be_visible()
+    assert sum(action['action'] == 'exam-score' for action in fixture.actions) == reads + 1
+    assert not any(action['action'] in ('submit', 'upload') for action in fixture.actions)
+    await capture(page, prefix+'-school-exam-return', report, theme)
     await page.get_by_role('button', name='作業', exact=True).click()
 
     await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
@@ -710,6 +745,19 @@ async def run_browser(origin):
                             await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
                             await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
                             await expect(page.get_by_role('link', name='在 TronClass 查看原作業', exact=True)).to_be_visible()
+                            if mode == 'blocked':
+                                async with context.expect_page() as opened:
+                                    await page.get_by_role('link', name='在 TronClass 查看原作業', exact=True).click()
+                                school_page = await opened.value
+                                await expect(school_page.get_by_role('heading', name='合成作業表單')).to_be_visible()
+                                await expect(school_page).to_have_url(HOMEWORK[0]['href'])
+                                await page.evaluate("window.dispatchEvent(new Event('blur'))")
+                                fixture.homework_recorded = True
+                                await school_page.close()
+                                await page.bring_to_front()
+                                await page.evaluate("window.dispatchEvent(new Event('focus'))")
+                                await expect(page.get_by_text('校方目前版本已繳交 · 紀錄 902', exact=True)).to_be_visible()
+                                await capture(page, prefix+'-school-homework-return', report, theme)
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
                         else:
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()
@@ -719,6 +767,22 @@ async def run_browser(origin):
                             retained = await page.evaluate('Object.entries(sessionStorage).filter(([key])=>key.startsWith("nuni.tronclass.pending:"))')
                             assert len(retained) == 1 and retained[0][1] == fixture.last_operation
                             assert [item['action'] for item in fixture.actions].count('submit') == 1
+                            if width == 1440 and theme == 'light':
+                                # Start a separate tab after closing the original. Its sessionStorage is empty.
+                                await page.close()
+                                page = await context.new_page()
+                                page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+                                await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+                                await page.goto(origin + '/tronclass?campus=pu&courseId=12&homeworkId=51')
+                                await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()
+                                assert not any(item['action'] == 'reconcile' for item in fixture.actions)
+                                # Losing both local ID copies must still allow an explicit server-side lookup.
+                                await page.evaluate('key => {sessionStorage.removeItem(key);localStorage.removeItem(key)}', retained[0][0])
+                                await page.reload()
+                                await page.get_by_role('button', name='找回先前的繳交操作', exact=True).click()
+                                await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()
+                                assert [item['action'] for item in fixture.actions].count('recover-operation') == 1
+                                assert await page.evaluate('key => sessionStorage.getItem(key)', retained[0][0]) == fixture.last_operation
                             await page.get_by_role('button', name='查證繳交結果', exact=True).click()
                             await expect(page.get_by_role('heading', name='已確認校方版本', exact=True)).to_be_visible()
                             await capture(page, prefix+'-confirmed', report, theme)

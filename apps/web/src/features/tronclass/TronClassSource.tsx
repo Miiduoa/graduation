@@ -14,10 +14,11 @@ export function tronClassTime(value: string | null): string {
   }).format(date);
 }
 
-export function SourceLink({ href, children, label }: { href: string | null; children: React.ReactNode; label?: string }) {
+export function SourceLink({ href, children, label, onOpen, primary = false }: { href: string | null; children: React.ReactNode; label?: string; onOpen?: () => void; primary?: boolean }) {
   const safe = safeTronClassHref(href);
   return safe ? (
-    <a className={styles.sourceLink} href={safe} aria-label={label} target="_blank" rel="noopener noreferrer">
+    <a className={primary ? 'btn primary' : styles.sourceLink} href={safe} aria-label={label} target="_blank" rel="noopener noreferrer"
+      onClick={onOpen} onAuxClick={onOpen && (event => { if (event.button === 1) onOpen(); })}>
       {children}
       <span aria-hidden="true"> ↗</span>
     </a>

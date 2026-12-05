@@ -29,7 +29,7 @@ function setup({ attachmentWritesEnabled = false } = {}) {
     assertAttachmentWritesEnabled: vi.fn(() => {
       if (!attachmentWritesEnabled) throw new NuniError(503, 'TRONCLASS_WRITES_DISABLED');
     }),
-    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(),
+    prepare: vi.fn(), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn(), cancelPreparation: vi.fn(), recoverOperationId: vi.fn(),
   };
   const authenticate = vi.fn().mockResolvedValue({ ownerKey, provider: 'platform' });
   const read = vi.fn().mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z', courses: [], homework: [], errors: [], partial: false });
@@ -452,4 +452,17 @@ it.each([undefined, 'false', 'TRUE'])('requires explicit integration opt-in befo
   expect((await request({ action: 'sync' })).status).toBe(503);
   expect(authenticate).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it('recovers only the caller’s matching operation reference without invoking a school mutation', async () => {
+  const s = setup();
+  const input = { action: 'recover-operation', courseId: 12, homeworkId: 51, revision, hint: operationId };
+  s.submissions.recoverOperationId.mockResolvedValue(operationId);
+  const response = await s.request(input);
+  expect(await response.json()).toEqual({ source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51, revision, operationId });
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledWith(ownerKey, { courseId: 12, homeworkId: 51, revision, hint: operationId });
+  expect((await s.request({ ...input, studentId: 99 })).status).toBe(422);
+  expect(s.submissions.recoverOperationId).toHaveBeenCalledTimes(1);
+  expect(s.submissions.submit).not.toHaveBeenCalled();
+  expect(s.submissions.reconcile).not.toHaveBeenCalled();
 });

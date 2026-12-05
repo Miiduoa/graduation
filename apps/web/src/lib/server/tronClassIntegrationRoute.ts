@@ -36,6 +36,7 @@ const examReadLimiter = createUidRateLimiter({ requestsPerMinute: 15 });
 // independently bounded and continue to count against the overall owner limit.
 const courseIndexLimiter = createUidRateLimiter({ requestsPerMinute: 6 });
 const ERROR_MESSAGES: Record<string, string> = {
+  TRONCLASS_COURSE_WRITE_NOT_RELEASED: '這門課目前尚未開放站內繳交，請到玩課雲繳交。',
   SIGN_IN_REQUIRED: '請先登入 nuni，再連接你的 TronClass 帳號。',
   SESSION_CHANGED: '登入帳號已變更，請重新開啟此頁。',
   ORIGIN_REJECTED: '請從 nuni 頁面重新操作。',
@@ -226,6 +227,13 @@ export async function handleTronClassIntegration(
             attachments: input.attachments.map(operationId), confirmed: true,
           }, request.signal);
           break;
+        case 'recover-operation': {
+          only(input, ['action', 'revision', 'courseId', 'homeworkId', 'hint']);
+          const scope = { revision: revision(input.revision), courseId: id(input.courseId), homeworkId: id(input.homeworkId) };
+          const found = await (await getSubmissions()).recoverOperationId(actor.ownerKey, { ...scope, ...(input.hint === undefined ? {} : { hint: operationId(input.hint) }) });
+          result = { source: 'tronclass', schoolId: 'pu', ...scope, operationId: found };
+          break;
+        }
         case 'reconcile':
           only(input, ['action', 'operationId', 'revision']);
           result = await (await getSubmissions()).reconcile(actor.ownerKey, {

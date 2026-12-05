@@ -31,6 +31,7 @@ const page = (query: Record<string, string | string[] | undefined> = path) =>
 function school() {
   const index = { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [course], errors: [], partial: false };
   const directory = vi.fn(async () => index);
+  const prepare = vi.fn(async () => Response.json(preparation));
   const read = vi.fn(async () => snapshot);
   const exam = { id: 71, title: '期末測驗', startsAt: '2026-12-10T01:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z' };
   const exams = vi.fn(async () => Response.json({ courseId: course.id, revision, exams: [exam] }));
@@ -48,11 +49,11 @@ function school() {
       case 'exams': return exams();
       case 'exam-score': return score();
       case 'sync': return Response.json(await read());
-      case 'prepare': return Response.json(preparation);
+      case 'prepare': return prepare();
       default: throw Error('Unexpected action ' + input.action);
     }
   }));
-  return { calls, read, directory, index, exams, score };
+  return { calls, read, directory, index, exams, score, prepare };
 }
 
 beforeEach(() => { account.signedIn = true; account.owner = 'synthetic'; clearTronClassSnapshotContinuity(); });
@@ -70,6 +71,66 @@ it('opens only the requested assignment using current school membership and scop
   expect(calls[3]).toEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });
   const prepare = vi.mocked(fetch).mock.calls.find(([, init]) => init?.body && JSON.parse(String(init.body)).action === 'prepare');
   expect(new Headers(prepare?.[1]?.headers).get('X-TronClass-Group-History')).toBe('1');
+});
+
+it('rechecks the same assignment when the student returns from school, keeping the draft and never submitting it', async () => {
+  const { calls, prepare } = school();
+  render(await page());
+  const answer = await screen.findByLabelText('作業內容');
+  fireEvent.change(answer, { target: { value: '本頁草稿' } });
+  const source = screen.getByRole('link', { name: '在 TronClass 查看原作業' });
+  expect(source.getAttribute('target')).toBe('_blank');
+  fireEvent.click(source);
+  fireEvent.focus(window);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  prepare.mockResolvedValueOnce(Response.json({ ...preparation, history: {
+    source: 'tronclass', courseId: 12, homeworkId: 51, fetchedAt: snapshot.fetchedAt, state: 'available',
+    latestId: '91', entries: [{ id: '91', isLatest: true, state: 'submitted', createdAt: snapshot.fetchedAt,
+      content: '', contentTruncated: false, attachments: [], hasOtherResources: false }],
+  } }));
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  fireEvent.focus(window);
+  await screen.findByText('校方目前版本已繳交 · 紀錄 91');
+  expect(screen.getByLabelText<HTMLTextAreaElement>('作業內容').value).toBe('本頁草稿');
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare', 'prepare']);
+  expect(calls.at(-1)).toEqual({ courseId: 12, homeworkId: 51, revision, action: 'prepare' });
+  fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+  expect(screen.getByText('TronClass 已繳交')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '繼續編輯保留的草稿' })).toBeTruthy();
+});
+
+it('checks the exam submission on return even before grades are published and ignores ordinary focus events', async () => {
+  const { score, exams, calls } = school();
+  exams.mockResolvedValueOnce(Response.json({ revision, courseId: 12, exams: [
+    { id: 71, title: '期末測驗', kind: 'practice', availability: 'closed', startsAt: null, endsAt: null },
+  ] }));
+  score.mockResolvedValueOnce(Response.json({ revision, courseId: 12, examId: 71, state: 'unpublished', score: null,
+    submission: { state: 'submitted', submittedAt: null } }));
+  render(await page({ courseId: '12', view: 'exams' }));
+  const link = await screen.findByRole('link', { name: /查看校方測驗資訊/ });
+  expect(screen.getByText('練習 · 已結束')).toBeTruthy();
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  expect(score).not.toHaveBeenCalled();
+  fireEvent.click(link);
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  fireEvent.focus(window);
+  await screen.findByText('校方已記錄本人交卷');
+  expect(screen.getByText('校方尚未公布成績。')).toBeTruthy();
+  expect(calls.filter(call => call.action === 'exam-score')).toEqual([{ courseId: 12, examId: 71, revision, action: 'exam-score' }]);
+});
+
+it('retires a school visit when the student leaves the exam list before returning', async () => {
+  const { score } = school();
+  render(await page({ courseId: '12', view: 'exams' }));
+  fireEvent.click(await screen.findByRole('link', { name: /到玩課雲開啟測驗/ }));
+  fireEvent.blur(window);
+  fireEvent.click(screen.getByRole('button', { name: '作業' }));
+  await screen.findByRole('heading', { name: homework.title });
+  fireEvent.focus(window);
+  expect(score).not.toHaveBeenCalled();
 });
 
 it('opens a linked exam list with one scoped read, then fetches the other course contents on demand', async () => {
@@ -94,12 +155,12 @@ it.each([
   const { calls, score } = school();
   score.mockResolvedValueOnce(Response.json({ courseId: 12, examId: 71, revision, state, score: points }));
   render(await page({ courseId: '12', view: 'exams' }));
-  const show = await screen.findByRole('button', { name: '查看成績：期末測驗' });
+  const show = await screen.findByRole('button', { name: '查交卷紀錄與成績：期末測驗' });
   expect(score).not.toHaveBeenCalled();
   fireEvent.click(show);
   await screen.findByText(String(label));
   expect(calls.at(-1)).toEqual({ action: 'exam-score', courseId: 12, examId: 71, revision });
-  fireEvent.click(screen.getByRole('button', { name: '收起成績：期末測驗' }));
+  fireEvent.click(screen.getByRole('button', { name: '收起紀錄：期末測驗' }));
   expect(screen.queryByText(String(label))).toBeNull();
 });
 
@@ -109,11 +170,11 @@ it('retries an incorrect exam scope and drops a result that arrives after the st
   let finish!: (value: Response) => void;
   score.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   render(await page({ courseId: '12', view: 'exams' }));
-  fireEvent.click(await screen.findByRole('button', { name: '查看成績：期末測驗' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查交卷紀錄與成績：期末測驗' }));
   await screen.findByRole('alert');
   expect(screen.queryByText('成績 95 分')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取成績' }));
-  fireEvent.click(screen.getByRole('button', { name: '收起成績：期末測驗' }));
+  fireEvent.click(screen.getByRole('button', { name: '收起紀錄：期末測驗' }));
   await act(async () => finish(Response.json({ courseId: 12, examId: 71, revision, state: 'published', score: 84 })));
   expect(screen.queryByText('成績 84 分')).toBeNull();
 });

@@ -163,6 +163,13 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'recover-operation') {
+    if (!isRecord(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
+      !isId(value.courseId) || !isId(value.homeworkId) || !isRevision(value.revision) ||
+      value.courseId !== input.courseId || value.homeworkId !== input.homeworkId || value.revision !== input.revision ||
+      !(value.operationId === null || (isOperationId(value.operationId) && (input.hint === undefined || value.operationId === input.hint)))) return invalidResponse();
+    return value.operationId;
+  }
   if (action === 'exams' || action === 'exam-score') {
     const valueForCourse = (action === 'exams' ? decodeTronClassCourseExams(value) : decodeTronClassExamScore(value)) ?? invalidResponse();
     if (valueForCourse.revision !== input.revision) {
@@ -533,6 +540,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
       attachments: string[];
       confirmed: true;
     }) => request<TronClassSubmissionResult>('submit', input),
+    recoverOperation: (courseId: number, homeworkId: number, revision: string, hint?: string, signal?: AbortSignal) =>
+      request<string | null>('recover-operation', { courseId, homeworkId, revision, ...(hint ? { hint } : {}) }, signal),
     reconcile: (operationId: string, revision: string) =>
       request<TronClassSubmissionResult>('reconcile', { operationId, revision }),
     async cancelPreparation(input: {

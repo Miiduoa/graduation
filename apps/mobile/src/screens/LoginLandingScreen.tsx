@@ -97,7 +97,7 @@ export default function LoginLandingScreen() {
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
-  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
   // Keep the active account or its recovery first until the platform confirms a guest.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   const workspaceFirst = guest && hasWorkspace;

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decodeTronClassCourseExams, decodeTronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { createTronClassCourseExamsReader, createTronClassExamScoreReader, createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
@@ -45,7 +46,8 @@ describe('independent TronClass source', () => {
     it.each([[null, 0], [84, 84]])('returns a verified result with a final override of %s', async (finalScore, expected) => {
       const f = fixture();
       f.attempts.mockResolvedValue({ ok: true, value: { ...personal, exam_final_score: finalScore } });
-      expect(await f.read()).toEqual({ courseId: course.id, examId: exam.id, revision: binding.revision, state: 'published', score: expected });
+      expect(await f.read()).toEqual({ courseId: course.id, examId: exam.id, revision: binding.revision, state: 'published', score: expected,
+        submission: { state: 'submitted', submittedAt: '2026-04-17T02:00:00.000Z' } });
       expect(f.page).toHaveBeenCalledTimes(2);
       expect(f.list).toHaveBeenCalledTimes(2);
       expect(f.attempts).toHaveBeenCalledExactlyOnceWith(binding.cookies, exam.id, expect.objectContaining({ signal: expect.any(AbortSignal) }));
@@ -59,6 +61,53 @@ describe('independent TronClass source', () => {
       f.list.mockResolvedValue({ ok: true, value: [{ ...exam, ...change as object }] });
       await expect(f.read()).resolves.toMatchObject({ state, score: null });
       expect(f.attempts).not.toHaveBeenCalled();
+    });
+    it('confirms a personal submission before score release without reading grades or inventing a timestamp', async () => {
+      const f = fixture();
+      f.list.mockResolvedValue({ ok: true, value: [{ ...exam, is_announce_score_time_passed: false, exam_submissions: [701] }] });
+      await expect(f.read()).resolves.toMatchObject({ state: 'unpublished', score: null,
+        submission: { state: 'submitted', submittedAt: null } });
+      expect(f.attempts).not.toHaveBeenCalled();
+      expect(f.page).toHaveBeenCalledTimes(2);
+    });
+    it.each([
+      { exam_submissions: [] }, { exam_submissions: ['701'] }, { exam_submissions: [1, 1] },
+      { submit_times: 2 }, { exam_submissions: [701], student_id: 999 }, { exam_submissions: [701], user: { id: 999 } },
+    ])('does not claim a receipt from ambiguous student exam metadata %j', async values => {
+      const f = fixture();
+      f.list.mockResolvedValue({ ok: true, value: [{ ...exam, ...values, is_announce_score_time_passed: false }] });
+      await expect(f.read()).resolves.toMatchObject({ submission: { state: 'unknown', submittedAt: null }, score: null });
+      expect(f.attempts).not.toHaveBeenCalled();
+    });
+    it('rechecks the submission list and student role before confirming an unpublished receipt', async () => {
+      const f = fixture();
+      const entry = { ...exam, is_announce_score_time_passed: false, exam_submissions: [701] };
+      f.list.mockResolvedValueOnce({ ok: true, value: [entry] }).mockResolvedValueOnce({ ok: true, value: [{ ...entry, exam_submissions: [] }] });
+      await expect(f.read()).resolves.toMatchObject({ submission: { state: 'unknown', submittedAt: null } });
+      f.list.mockResolvedValue({ ok: true, value: [entry] });
+      f.page.mockResolvedValueOnce({ ok: true, value: student }).mockResolvedValueOnce({ ok: true, value: student.replace('True', 'False') });
+      await expect(f.read()).resolves.toMatchObject({ submission: { state: 'unknown', submittedAt: null } });
+      expect(f.attempts).not.toHaveBeenCalled();
+    });
+    it.each(['2026-04-17T10:00:00+08:00', '2026-04-17 10:00:00'])('accepts Taipei local and explicit-offset school timestamps (%s)', async submitted_at => {
+      const f = fixture();
+      f.attempts.mockResolvedValue({ ok: true, value: { exam_score: 0, submissions: [{ ...attempt, submitted_at }] } });
+      await expect(f.read()).resolves.toMatchObject({ score: 0, submission: { state: 'submitted', submittedAt: '2026-04-17T02:00:00.000Z' } });
+    });
+    it('reports the most recent completed submission time independently of grading and attempt creation', async () => {
+      const f = fixture();
+      f.attempts.mockResolvedValue({ ok: true, value: { exam_score: null, submissions: [
+        { ...attempt, score: null }, { ...attempt, id: 702, score: null, submitted_at: '2026-04-17T12:30:00.55Z' },
+        { ...attempt, id: 703, submitted_at: null, created_at: '2026-04-18T12:30:00Z' },
+      ] } });
+      await expect(f.read()).resolves.toMatchObject({ state: 'unavailable', score: null,
+        submission: { state: 'submitted', submittedAt: '2026-04-17T12:30:00.550Z' } });
+    });
+    it.each([{ student_id: 999 }, { exam_id: 998 }, { submitted_at: '2026-02-30T12:00:00Z' },
+      { submitted_at: null, created_at: '2026-04-18T01:00:00Z' }])('does not turn mismatched or invalid attempts into a receipt %j', async change => {
+      const f = fixture();
+      f.attempts.mockResolvedValue({ ok: true, value: { ...personal, submissions: [{ ...attempt, ...change }] } });
+      await expect(f.read()).resolves.toMatchObject({ score: null, submission: { state: 'unknown', submittedAt: null } });
     });
     it.each([student.replace('True', 'False'), student.replace('101', '102'), ''])(
       'requires positive server-rendered student enrollment before fetching attempts', async html => {
@@ -93,17 +142,33 @@ describe('independent TronClass source', () => {
     it('reads one enrolled course and returns only visible schedule fields', async () => {
       const { source, bindings } = setup();
       source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: true, value: [
-        { id: 11, course_id: 101, title: '期中考', start_time: '2026-05-12 09:00:00',
+        { id: 11, course_id: 101, title: '期中考', start_time: '2026-05-12 09:00:00', type: 'exam',
+          is_practice_mode: false, is_closed: true, is_started: true,
           correct_answers: ['private'], submission: { score: 82 } },
         { id: 12, title: '未發布', published: false },
         { id: 13, title: '預約發布', publish_time: '2100-01-01T00:00:00Z' },
       ] });
       const value = await createTronClassCourseExamsReader({ source, bindings })(owner, 101, binding.revision);
       expect(value).toEqual({ courseId: 101, revision: binding.revision,
-        exams: [{ id: 11, title: '期中考', startsAt: '2026-05-12T01:00:00.000Z', endsAt: null }] });
+        exams: [{ id: 11, title: '期中考', startsAt: '2026-05-12T01:00:00.000Z', endsAt: null, kind: 'exam', availability: 'closed' }] });
       expect(source.fetchCourseExams).toHaveBeenCalledExactlyOnceWith(binding.cookies, 101,
         expect.objectContaining({ signal: expect.any(AbortSignal) }));
       expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [true, false, false, 'practice', 'upcoming'],
+      [false, false, true, 'exam', 'started'],
+      [undefined, true, undefined, 'unknown', 'closed'],
+      [1, 0, 1, 'unknown', 'unknown'],
+      [true, false, null, 'practice', 'unknown'],
+    ])('uses explicit school flags for exam type and availability', async (practice, closed, started, kind, availability) => {
+      const { bindings, source } = setup();
+      source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: true, value: [
+        { id: 11, type: 'exam', title: '測驗', is_practice_mode: practice, is_closed: closed, is_started: started },
+      ] });
+      const result = await createTronClassCourseExamsReader({ bindings, source })(owner, 101, binding.revision);
+      expect(result.exams).toEqual([expect.objectContaining({ kind, availability })]);
     });
 
     it('rejects missing enrollment, mixed course data and revoked binding', async () => {
@@ -125,6 +190,31 @@ describe('independent TronClass source', () => {
       source.fetchCourseExams = vi.fn().mockResolvedValue({ ok: false, status: 503 });
       await expect(createTronClassCourseExamsReader({ source, bindings })(owner, 101, binding.revision))
         .rejects.toMatchObject({ status: 503 });
+    });
+  });
+
+  describe('shared exam responses', () => {
+    const target = { courseId: 101, examId: 202, revision: 'a'.repeat(32) };
+    const score = { ...target, state: 'unpublished', score: null };
+    const schedule = { courseId: 101, revision: target.revision };
+    const row = { id: 202, title: '測驗', startsAt: null, endsAt: null };
+
+    it('reads prior replies without inventing a submission, type or schedule', () => {
+      expect(decodeTronClassExamScore(score)).toEqual(score);
+      expect(decodeTronClassCourseExams({ ...schedule, exams: [row] })).toEqual({ ...schedule, exams: [row] });
+    });
+    it.each([
+      { state: 'unknown', submittedAt: '2026-04-17T02:00:00.000Z' },
+      { state: 'submitted', submittedAt: 'tomorrow' }, { state: 'not-submitted', submittedAt: null },
+    ])('rejects inconsistent or malformed submission details %j', submission => {
+      expect(decodeTronClassExamScore({ ...score, submission })).toBeNull();
+    });
+    it('keeps a validated receipt independent of score release and rejects undocumented availability flags', () => {
+      const submission = { state: 'submitted', submittedAt: null };
+      expect(decodeTronClassExamScore({ ...score, submission })).toEqual({ ...score, submission });
+      expect(decodeTronClassExamScore({ ...score, submission, score: 70 })).toBeNull();
+      for (const flags of [{ kind: 0 }, { availability: true }, { availability: 'can-attempt' }])
+        expect(decodeTronClassCourseExams({ ...schedule, exams: [{ ...row, ...flags }] })).toBeNull();
     });
   });
 

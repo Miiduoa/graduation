@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Switch, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Crypto from 'expo-crypto';
-import { webBrowserOpenWithPuTronClassGate } from '../../services/tronClassWebUiGate';
+import { TronClassSchoolForm } from './TronClassSchoolForm';
 import * as Clipboard from 'expo-clipboard';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassSubmissionHistoryEntry } from '@campus/shared/src/tronClassSubmissionHistory';
@@ -90,7 +90,7 @@ export function TronClassAssignmentPanel({
   onBusy(value: boolean): void;
   isBindingCurrent(): boolean;
   onSubmitted(): void;
-  onClose(): void;
+  onClose(refreshList?: boolean): void;
 }) {
   const [preparation, setPreparation] = useState<TronClassPreparation | null>(null);
   const [content, setContent] = useState('');
@@ -103,6 +103,8 @@ export function TronClassAssignmentPanel({
   const [notice, setNotice] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [journalReady, setJournalReady] = useState(false);
+  const [schoolForm, setSchoolForm] = useState(false);
+  const [returnedFromSchool, setReturnedFromSchool] = useState(false);
   const [result, setResult] = useState<TronClassResult | null>(null);
   const mounted = useRef(false);
   const lock = useRef(false);
@@ -582,8 +584,24 @@ export function TronClassAssignmentPanel({
   const groupHistory = preparation?.history?.state === 'group-available';
   const details = preparation?.details?.status === 'available' ? preparation.details : null;
   const displayTitle = preparation ? preparation.title : homework.title;
+  const reportedVersion = preparation?.history?.entries.find(entry => entry.isLatest);
+  const closeSchoolForm = () => {
+    setSchoolForm(false);
+    if (!current()) return;
+    if (!callbacks.current.isBindingCurrent()) {
+      callbacks.current.onConnectionLost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return;
+    }
+    setReturnedFromSchool(true);
+    setPreparation(null);
+    setNotice('');
+    if (phase === 'preview') { setPhase('editing'); frozen.current.clear(); }
+    void load();
+  };
   return (
     <View>
+      {schoolForm && source && <TronClassSchoolForm url={source} title={displayTitle} kind="homework"
+        isCurrent={() => current() && callbacks.current.isBindingCurrent()} onClose={closeSchoolForm} />}
       <AICard title={displayTitle}>
         <Text style={body}>{homework.courseName}</Text>
         <Text selectable style={body}>
@@ -593,6 +611,13 @@ export function TronClassAssignmentPanel({
         <Text style={body}>
           截止時間：{tronClassNativeTime(preparation ? preparation.deadline : homework.deadline)}
         </Text>
+        {returnedFromSchool ? (
+          <Text accessibilityLiveRegion="polite" style={body}>
+            {busy ? '正在查詢這份作業的校方紀錄…' : reportedVersion
+              ? `校方最新版本 ${reportedVersion.id} · ${({ submitted: '已繳交', returned: '已退回', draft: '草稿', 'teacher-marked': '教師標記', unknown: '狀態待確認' })[reportedVersion.state]}`
+              : '校方尚未提供可確認的最新版本。你可以重新讀取作業。'}
+          </Text>
+        ) : (
         <Text style={body}>
           目前清單狀態：
           {homework.submitted === true
@@ -601,6 +626,7 @@ export function TronClassAssignmentPanel({
               ? '未繳交'
               : '尚未確認'}
         </Text>
+        )}
         {details ? (
           <>
             <Text style={body}>
@@ -634,24 +660,26 @@ export function TronClassAssignmentPanel({
         ) : (
           <Text style={body}>尚未取得完整的開放時間、次數與重交規則。</Text>
         )}
-        {source && !busy && (needsSchoolPage || hasOtherResources) ? (
+        {source && !busy && journalReady && !operation.current && (phase === 'editing' || phase === 'preview') && (needsSchoolPage || hasOtherResources) ? (
           <View>
             <AIButton
-              label={needsSchoolPage ? '在校方網站查看作業' : '在校方網站查看其他資源'}
-              variant="ghost"
+              label={needsSchoolPage ? '開啟校方作業表單' : '查看校方作業資源'}
+              variant={needsSchoolPage ? undefined : 'ghost'}
               onPress={() => {
                 if (!current()) return;
-                void webBrowserOpenWithPuTronClassGate(source).then((opened) => {
-                  if (!opened && current()) setError('無法開啟校方原頁，請稍後再試。');
-                });
+                if (!callbacks.current.isBindingCurrent()) {
+                  callbacks.current.onConnectionLost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+                  return;
+                }
+                setSchoolForm(true);
               }}
             />
             {needsSchoolPage ? (
-              <Text style={body}>校方可能要求重新登入。要帶入本頁草稿，可以先複製文字，再到校方作業頁貼上並選取附件。</Text>
+              <Text style={body}>使用與課務連線相同的校方帳號，在 App 內的校方表單繳交。可先複製本頁草稿文字，再於表單貼上並選取附件。</Text>
             ) : null}
           </View>
         ) : null}
-        <AIButton label="返回作業清單" variant="ghost" disabled={!!busy} onPress={onClose} />
+        <AIButton label="返回作業清單" variant="ghost" disabled={!!busy} onPress={() => onClose(returnedFromSchool)} />
       </AICard>
       {preparation?.availability && !prepareError && phase !== 'unknown' && phase !== 'finished' ? (
         <TronClassSubmissionAvailabilityCard availability={preparation.availability}

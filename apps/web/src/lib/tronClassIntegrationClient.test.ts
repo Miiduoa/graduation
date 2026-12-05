@@ -551,3 +551,15 @@ describe('TronClass client response boundary', () => {
       expect(safeTronClassHref(href)).toBeNull();
   });
 });
+
+it('checks the echoed recovery scope and matches a legacy browser hint before returning the original ID', () => {
+  const scope = { courseId: 12, homeworkId: 51, revision: 'a'.repeat(32) };
+  const hint = 'operation_fixture_012';
+  const reply = { ...scope, schoolId: 'pu', source: 'tronclass', operationId: hint };
+  expect(parseTronClassResult('recover-operation', reply, { ...scope, hint })).toBe(hint);
+  expect(parseTronClassResult('recover-operation', { ...reply, operationId: null }, scope)).toBeNull();
+  for (const changed of [{ ...reply, homeworkId: 52 }, { ...reply, schoolId: 'other' },
+    { ...reply, revision: 'c'.repeat(32) }, { ...reply, operationId: 'different_operation' }]) {
+    expect(() => parseTronClassResult('recover-operation', changed, { ...scope, hint })).toThrow();
+  }
+});

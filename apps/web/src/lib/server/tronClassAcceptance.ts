@@ -17,6 +17,7 @@ import {
 } from './tronClassSubmissionCandidate';
 import { buildTronClassNewSubmission } from './tronClassSubmissionProtocol';
 import { mapTronClassSubmissionConfirmation } from './tronClassSubmissionConfirmation';
+import { firstTextAcceptanceProof, type TronClassFirstTextProof } from './tronClassFirstTextRelease';
 import type {
   TronClassSubmissionBindings,
   TronClassSubmissionFirestore,
@@ -83,7 +84,7 @@ export type TronClassAcceptanceConfirmation = {
   confirmed: true;
 };
 export type TronClassAcceptanceResult =
-  | TronClassAcknowledgedReadbackResult
+  | (TronClassAcknowledgedReadbackResult & { releaseProof: TronClassFirstTextProof })
   | { status: 'unknown'; operationId: string; receipt: null };
 type Dependencies = {
   db: TronClassSubmissionFirestore;
@@ -398,7 +399,8 @@ export function createTronClassAcceptanceService(dependencies: Dependencies) {
       if (!latest) return unknown(plan.operationId);
       scopeMatchesAttempt(plan, latest);
       await current(plan, signal, binding);
-      return mapTronClassSubmissionConfirmation(plan.ownerKey, latest, result);
+      const confirmed = mapTronClassSubmissionConfirmation(plan.ownerKey, latest, result);
+      return { ...confirmed, releaseProof: firstTextAcceptanceProof(dependencies.planSecret, plan.ownerKey, latest.payloadDigest, confirmed) };
     } catch (error) {
       // The original operation/lock remain authoritative. Neither failure nor a
       // missing ack grants a fresh dispatch, and reconcile never calls authorize.
@@ -539,7 +541,8 @@ export function createTronClassAcceptanceService(dependencies: Dependencies) {
           if (!attempt) return unknown(plan.operationId);
           scopeMatchesAttempt(plan, attempt);
           await current(plan, signal, binding);
-          return mapTronClassSubmissionConfirmation(plan.ownerKey, attempt, result);
+          const confirmed = mapTronClassSubmissionConfirmation(plan.ownerKey, attempt, result);
+          return { ...confirmed, releaseProof: firstTextAcceptanceProof(dependencies.planSecret, plan.ownerKey, attempt.payloadDigest, confirmed) };
         } catch {
           // Once the candidate has started, a thrown/late response or unavailable
           // journal cannot prove that the durable claim/POST did not happen. Never

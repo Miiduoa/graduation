@@ -1,6 +1,25 @@
 # TronClass 本機受控驗收入口
 
-此入口用來在已指定測試帳號、測試作業與精確測試文字後，執行既有 controlled candidate。它與公開 Web／Mobile writer 分開，**不修改 production `contractVerified: false`，不建立 HTTP 端點，也不提供環境變數繞過**。
+此入口用來在已指定測試帳號、測試作業與精確測試文字後，執行既有 controlled candidate。它與公開 Web／Mobile writer 分開，只在校方確認與本人版本精確讀回都成功後產生可供部署端核對的驗收憑證。
+
+## 部署端按課開放首次純文字繳交
+
+1. 在受信任的部署環境，以本文件的 CLI 完成指定課程的受控驗收，保存完整的 `confirmed` 輸出。若舊輸出缺少 `releaseProof`，可以使用相同 plan 與 operation 執行唯讀 `reconcile` 重新取得。驗收 CLI 與網站使用相同的既有伺服器 session secret。
+2. 教師在校方系統核對該筆確實收件的版本，留下可追查的收件證據。部署管理員使用 Firebase Admin 在同一專案建立 `_tronClassWriteReleases/pu-first-text-{courseId}` 文件。Web 與 App 均無權寫入。設定下列表格中的欄位。
+3. 在伺服器設定既有的 `TRONCLASS_HOMEWORK_WRITE_ENABLED=true`。學生從作業頁自行確認繳交後，後端核對目前綁定、校方規則、一般開放時間、未有任何既有個人版本，並在發出前再次核對核准文件。發行範圍限該課程一般個人作業首次純文字送出。校方草稿、補交、重交、小組與附件各有自己的校方權限和契約。
+4. 將文件的 `state` 設為 `revoked`、刪除文件或關閉既有伺服器開關，便會停止新的校方寫入。已經送出的操作可繼續用原 operation 查核。文件過期、原驗收 journal 被移除或伺服器密鑰輪替也會停用該核准。
+
+| 欄位 | 值 |
+| --- | --- |
+| `state` | `approved` |
+| `protocol` | `pu-first-individual-text-v1` |
+| `courseId` | 已驗收且准予上線的校方數字課程 ID |
+| `acceptance` | CLI 實際輸出的整個 `confirmed` JSON 物件，包含 `releaseProof` |
+| `teacherConfirmedSubmissionId` | 教師核對收件的校方數字版本 ID，必須與 CLI 回條一致 |
+| `teacherReceiptRef` | 管理員可查證的教師收件紀錄編號或參照 |
+| `reviewedAt`、`expiresAt` | 核准與到期時間，UTC ISO 字串，包含三位毫秒及末尾 `Z` |
+
+正式授權由部署管理員依教師紀錄判定。伺服器會在同一 Firestore transaction 讀取核准文件及原操作，核對校方版本、課程、活動、本文摘要、讀回憑證與期限。測試 fixture、本機模擬與單一寫入開關均不會建立正式核准文件。
 
 目前只支援 PU 一般開放期間、個人、normal、本人完整空歷史、零次繳交的首次純文字版本。實際校方 CSRF、POST acknowledgment 與收件仍待驗收；本工具的合成測試不構成這些證據。附件、校方既有草稿、重交、補交、小組與其他模式全部拒絕。
 

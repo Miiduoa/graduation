@@ -29,6 +29,7 @@ function fileSize(size: number | null): string {
 export function TronClassSubmissionHistory({
   history,
   sourceHref,
+  onOpenSource,
   onReuseText,
   onReuseFile,
   readingFile = false,
@@ -38,6 +39,7 @@ export function TronClassSubmissionHistory({
 }: {
   history: History;
   sourceHref: string;
+  onOpenSource?: () => void;
   onReuseText?: (text: string) => void;
   onReuseFile?: (submissionId: string, uploadId: number) => void;
   readingFile?: boolean;
@@ -131,7 +133,7 @@ export function TronClassSubmissionHistory({
         </>
       )}
       {readingFile && <p className={styles.muted} role="status">正在讀取校方附件…</p>}
-      <SourceLink href={sourceHref}>查看 TronClass 原作業</SourceLink>
+      <SourceLink href={sourceHref} onOpen={onOpenSource}>查看 TronClass 原作業</SourceLink>
     </section>
   );
 }

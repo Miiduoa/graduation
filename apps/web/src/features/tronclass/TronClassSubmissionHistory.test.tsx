@@ -7,6 +7,7 @@ import type {
 import type { TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassPreparation } from '@/lib/tronClassIntegrationTypes';
 import { TronClassSubmissionHistory } from './TronClassSubmissionHistory';
+import { pendingOperationKey } from './tronClassPendingOperation';
 import { TronClassAssignment } from './TronClassAssignment';
 
 const sourceHref = 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51';
@@ -276,7 +277,7 @@ describe('TronClass assignment history refresh', () => {
 
   it('hides older submitted history while a restored operation still needs verification', async () => {
     const operationId = 'pending-operation-0001';
-    sessionStorage.setItem('nuni.tronclass.pending:platform:account-a:12:51', operationId);
+    sessionStorage.setItem(pendingOperationKey('platform:account-a', null, revision, 12, 51), operationId);
     const client = {
       prepare: vi.fn().mockResolvedValue({ ...preparation, history: history({ latestId: '100',
         entries: [entry({ isLatest: true, content: '前一次已交的內容。' })] }) }),

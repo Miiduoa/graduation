@@ -1377,11 +1377,12 @@ function ConnectedWorkspace({
       </section>
       {selected && (
         <TronClassAssignment
-          key={`${revision}:${selected.courseId}:${selected.id}`}
+          key={JSON.stringify([owner, verifiedStudentKey(connection), revision, selected.courseId, selected.id])}
           client={client}
           revision={revision}
           owner={owner}
           homework={selected}
+          studentKey={verifiedStudentKey(connection)}
           initialDraft={selectedDraft}
           onDraftChange={(draft) => onDraftChange(draft, selected.courseId, selected.id)}
           onClose={() => {

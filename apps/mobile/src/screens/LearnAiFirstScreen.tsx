@@ -101,7 +101,7 @@ export default function LearnAiFirstScreen() {
   const auth = useAuth();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
-  const tronClassEnabled = isTronClassDataFetchEnabled();
+  const tronClassEnabled = isTronClassDataFetchEnabled('student-workspace');
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role]);
   const currentScope = useRef(scope);
   currentScope.current = scope;

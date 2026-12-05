@@ -68,7 +68,7 @@ describe('personal school submission availability', () => {
     render(<TronClassAssignment client={client} revision={preparation.revision} owner="firebase:student"
       homework={homework} onClose={vi.fn()} onBusy={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
     await screen.findByRole('region', { name: '你的校方繳交狀態' });
-    expect(screen.getByText('你可以在這裡整理草稿，再到原作業核對繳交方式。')).toBeTruthy();
+    expect(screen.getByText('在校方繳交後回到本頁，即可核對這份作業。你也可以先在這裡整理草稿。')).toBeTruthy();
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: '作業內容' }), { target: { value: '我的草稿答案' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));

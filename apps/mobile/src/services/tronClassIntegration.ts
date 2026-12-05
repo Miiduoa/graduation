@@ -616,7 +616,7 @@ export function nativeTronClassError(error: unknown): string {
 export function safeTronClassSourceHref(value: string): string | null {
   try {
     const url = new URL(value);
-    return url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
+    return url.protocol === 'https:' && url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
       ? url.href
       : null;
   } catch {
