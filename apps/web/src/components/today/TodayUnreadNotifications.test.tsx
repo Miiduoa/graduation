@@ -147,11 +147,11 @@ it('links unread rows to their notification destination', async () => {
   expect(screen.queryByText('已讀不顯示')).toBeNull();
 });
 
-it('keeps the two newest unread items and surfaces an older announcement matching the requested topic', () => {
+it.each(['announcement-topic', 'free-lecture'])('keeps the two newest unread items and surfaces an older %s match', marker => {
   render(<TodayUnreadNotifications unsigned={false} />);
   const plain = ['最新作業', '測驗異動', '較早的作業'].map((title, index) => notice({ id: 'n' + index, title }));
   const watched = notice({ id: 'watched', title: 'nuni 留意的校園公告', type: 'announcement',
-    data: { assistantWatch: 'announcement-topic', announcementId: 'aid' } });
+    data: { assistantWatch: marker, announcementId: 'aid' } });
   act(() => state.watch!.receive({ notifications: [...plain, watched], unscopedCount: 0 }));
   expect(screen.getByText('最新作業')).toBeTruthy();
   expect(screen.getByText('測驗異動')).toBeTruthy();

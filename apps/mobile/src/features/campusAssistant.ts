@@ -194,7 +194,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.serviceSelection?.announcementTopic || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue'].includes(item.tool ?? ''));
+        (!!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({

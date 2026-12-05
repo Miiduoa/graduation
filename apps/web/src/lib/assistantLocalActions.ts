@@ -10,6 +10,7 @@ import {
   parseImportedAcademicIntent,
   summarizeImportedAcademics,
 } from '@campus/shared/src/importedAcademicSummary';
+import type { LectureWatchWindow } from '@campus/shared/src/lectureWatch';
 import { readPersonalImports, type PersonalImportScope } from './personalImports';
 import { continueClassCalendarQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { answerLocalSchedule, parseLocalScheduleIntent } from './assistantLocalSchedule';
@@ -20,6 +21,7 @@ export type LocalAssistantResult = {
   serviceIds: AssistantServiceId[];
   calendarEvents?: Array<{ id: string; title: string }>;
   announcementTopic?: string;
+  lectureWatch?: LectureWatchWindow;
   sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
@@ -51,6 +53,7 @@ export function answerAssistantLocally(
       kind: 'services',
       content: service.service.summary,
       serviceIds: [service.service.id],
+      ...(service.lectureWatch && { lectureWatch: service.lectureWatch }),
       ...(service.announcementTopic && { announcementTopic: service.announcementTopic }),
     };
   }

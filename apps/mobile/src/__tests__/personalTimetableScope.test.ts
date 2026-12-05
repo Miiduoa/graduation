@@ -1,4 +1,5 @@
 import { classMeetingKey, manualClassRecords, classExceptionsForStorage, buildPersonalToday } from '@campus/shared';
+import { subscribeTimetableChanges } from '../widgets/timetableChanges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDoc, setDoc, runTransaction } from 'firebase/firestore';
 import {
@@ -555,4 +556,21 @@ test.each([false, true])('saving another arrangement retains an unrestored excep
   await savePersonalTimetable(uid, restored, undefined, true);
   expect((await loadPersonalTimetable(uid, 'pu')).classExceptions).toEqual(classExceptionsForStorage([stop]));
   expect(await loadPersonalTimetableDraft(uid, 'pu')).toBeNull();
+});
+
+
+test('new and changed authoritative timetable copies trigger observers once without reload loops', async () => {
+  const changed = jest.fn();
+  const unsubscribe = subscribeTimetableChanges(changed);
+  try {
+    const path = scopedPath('provider', 'pu');
+    const timetable = make('pu');
+    mockCloudStore.set(path, { ...timetable });
+    await loadPersonalTimetable('provider', 'pu');
+    await loadPersonalTimetable('provider', 'pu');
+    expect(changed).toHaveBeenCalledTimes(1);
+    mockCloudStore.set(path, { ...timetable, courses: [] });
+    await loadPersonalTimetable('provider', 'pu');
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally { unsubscribe(); }
 });

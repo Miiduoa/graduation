@@ -320,3 +320,11 @@ test('dorm bulletin IDs stay within the resident dorm route', () => {
     ok: false, code: 'malformed_id',
   });
 });
+
+test('matched free lecture receipt opens only its original school announcement', () => {
+  const notice = { type: 'announcement', schoolId: 'tw-pu', data: { schoolId: 'tw-pu', announcementId: 'talk1', assistantWatch: 'free-lecture' } };
+  expect(resolveNotificationDestination(notice, { uid: 'me', schoolId: 'pu' })).toMatchObject({
+    ok: true, screen: '公告詳情', params: { id: 'talk1', schoolId: 'tw-pu', sourceKind: 'school-announcement' },
+  });
+  expect(resolveNotificationDestination(notice, { uid: 'me', schoolId: 'ntu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+});

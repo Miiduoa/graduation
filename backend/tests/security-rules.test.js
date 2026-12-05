@@ -8561,3 +8561,36 @@ describe('legacy authorization matrix against the PR merge base', () => {
     });
   }
 });
+
+test('lecture watches accept only owner and active campus with a server-confirmed bounded projection', async () => {
+  await seedFirestore(async db => {
+    await db.doc('users/alice').set(campusBoundProfile('tw-pu'));
+    await db.doc('schools/tw-pu/members/alice').set(campusBoundMembership('tw-pu'));
+    await db.doc('users/alice/notifications/marked').set({ read: false, data: { assistantWatch: 'free-lecture' } });
+    await db.doc('users/alice/notifications/ordinary').set({ read: false, data: {} });
+  });
+  const own = testEnv.authenticatedContext('alice').firestore();
+  const other = testEnv.authenticatedContext('bob').firestore();
+  const path = 'users/alice/lectureWatches/pu';
+  const input = { version: 1, enabled: true, schoolId: 'pu', sourceId: 'device-1', weekday: 7,
+    startMinute: 480, endMinute: 720, updatedAt: serverTimestamp(),
+    availability: { fromDate: '2026-12-05', throughDate: '2026-12-06', days: { '2026-12-06': [480,600] } } };
+  await assertSucceeds(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).get());
+  await assertFails(other.doc(path).get());
+  await assertFails(other.doc(path).set(input));
+  await assertFails(own.doc('users/alice/lectureWatches/fcu').set({ ...input, schoolId: 'fcu' }));
+  await assertFails(own.doc(path).set({ ...input, updatedAt: new Date(0) }));
+  await assertFails(own.doc(path).set({ ...input, weekday: 8 }));
+  await assertFails(own.doc(path).set({ ...input, sourceId: 'bad/path' }));
+  await assertFails(own.doc(path).set({ ...input, availability: { ...input.availability, courseTitles: ['private'] } }));
+  await assertFails(own.doc('users/alice/lectureWatchReceipts/job').set({ state: 'pending', nextPushAt: new Date() }));
+  await assertFails(own.doc('users/alice/lectureWatchProgress/pu').set({ last: null }));
+  await assertFails(own.doc('_lectureSources/pu/occurrences/fake').set({ startAt: new Date() }));
+  await assertFails(own.doc('users/alice/notifications/ordinary').update({ 'data.assistantWatch': 'free-lecture' }));
+  await assertSucceeds(own.doc('users/alice/notifications/marked').update({ read: true }));
+  await assertFails(own.doc('users/alice/notifications/marked').update({ 'data.announcementId': 'other' }));
+  await seedFirestore(db => db.doc('schools/tw-pu/members/alice').update({ status: 'inactive' }));
+  await assertFails(own.doc(path).set(input));
+  await assertSucceeds(own.doc(path).delete());
+});

@@ -87,7 +87,8 @@ function UnreadFeed({
   const unread = feed.status === 'ready' ? feed.items : [];
   const visible = unread.slice(0, 3);
   // Reserve one of the three previews for the newest unread announcement the user asked to watch.
-  const watched = unread.find(item => item.type === 'announcement' && item.data?.assistantWatch === 'announcement-topic');
+  const watched = unread.find(item => item.type === 'announcement' &&
+    (item.data?.assistantWatch === 'announcement-topic' || item.data?.assistantWatch === 'free-lecture'));
   if (watched && !visible.includes(watched)) visible[visible.length - 1] = watched;
   const extra = feed.status === 'ready' ? Math.max(0, feed.items.length - visible.length) : 0;
 

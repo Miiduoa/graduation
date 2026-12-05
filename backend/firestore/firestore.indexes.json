@@ -629,6 +629,11 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "lectureWatchReceipts",
+      "fieldPath": "nextPushAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }]
+    },
+    {
       "collectionGroup": "libraryLoans",
       "fieldPath": "dueAt",
       "indexes": [

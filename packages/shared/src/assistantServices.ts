@@ -1,3 +1,4 @@
+import { parseLectureWatchRequest, type LectureWatchWindow } from './lectureWatchWindow';
 import { parseAnnouncementWatchRequest } from './announcementWatch';
 
 /**
@@ -187,6 +188,10 @@ const services = [
     summary: '調整個人偏好與帳號設定。', mobileRoute: 'Settings',
   },
   {
+    id: 'lecture-watch', label: '空檔講座提醒', href: '/settings?section=notifications#lecture-watch', category: 'account', access: 'school',
+    summary: '確認每週時段及來源裝置後，nuni 會在關注主題的講座與課表、行程都吻合時通知你。', mobileRoute: 'NotificationSettings',
+  },
+  {
     id: 'announcement-watch', label: '公告關鍵字追蹤', href: '/settings?section=notifications#announcement-topics', category: 'account', access: 'school',
     summary: '在學校帳號的通知設定儲存關鍵字後，nuni 會在通知中心標出符合主題的新校園公告。', mobileRoute: 'NotificationSettings',
   },
@@ -307,6 +312,7 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'school-account': ['學校資格', '我的學校資格', '學校資格申請', '學籍驗證', 'school qualification', 'school account'],
   'account-deletion': ['刪除帳號', '刪帳', '帳號刪除', '刪除帳號說明', '刪帳說明', '帳號刪除說明', 'account deletion', 'account deletion guide'],
   settings: ['設定', '個人設定', '帳號設定', 'settings'],
+  'lecture-watch': ['空檔講座提醒', '講座條件提醒', '講座提醒設定'],
   'announcement-watch': ['公告關鍵字追蹤', '公告追蹤設定', '公告關鍵字設定'],
   'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
@@ -333,7 +339,7 @@ for (const service of ASSISTANT_SERVICES) {
 
 export type AssistantServiceIntent =
   | { readonly kind: 'catalog' }
-  | { readonly kind: 'open'; readonly service: AssistantService; readonly announcementTopic?: string };
+  | { readonly kind: 'open'; readonly service: AssistantService; readonly announcementTopic?: string; readonly lectureWatch?: LectureWatchWindow };
 
 const DISCOVERY = /^(?:(?:請|麻煩)(?:你)?\s*)?(?:(?:你(?:能|會|可以)(?:幫我)?(?:做什麼|做哪些事))|(?:你(?:有|提供)(?:哪些|什麼)功能)|(?:(?:這裡|目前)?(?:有|提供)(?:哪些|什麼)(?:功能|服務))|(?:(?:列出|顯示|打開|開啟)(?:全部|所有|可用|目前可用)?(?:功能|服務)(?:清單|目錄)?))$/u;
 const ENGLISH_DISCOVERY = /^(?:help|what can you do|(?:please )?(?:list|show|open) (?:all |available )?(?:services|features)(?: list)?)$/i;
@@ -352,6 +358,8 @@ export function resolveAssistantServiceIntent(question: unknown): AssistantServi
   if (!text) return null;
   if (DISCOVERY.test(text) || ENGLISH_DISCOVERY.test(text)) return { kind: 'catalog' };
   const commandText = text.replace(/(?:,\s*)?(?:好嗎|可以嗎|嗎|吧|謝謝)$/u, '').trim();
+  const lectureWatch = parseLectureWatchRequest(commandText);
+  if (lectureWatch) return { kind: 'open', service: servicesById.get('lecture-watch')!, lectureWatch };
   const announcementTopic = parseAnnouncementWatchRequest(commandText);
   if (announcementTopic) return { kind: 'open', service: servicesById.get('announcement-watch')!, announcementTopic };
   // A standing request leads to the opt-in setting, where the account holder can review and save it.

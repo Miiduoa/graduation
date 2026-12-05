@@ -40,6 +40,8 @@ export function AnnouncementTopicEditor({
   );
 }
 
+export const ANNOUNCEMENT_TOPIC_CHANGE = 'campus-announcement-topic-change';
+
 const retryMessage = '公告追蹤設定尚未確認，請重新讀取。';
 
 function TopicEditor({
@@ -119,6 +121,7 @@ function TopicEditor({
         setMessage('其他裝置已更新設定，請核對目前的關鍵字。');
         return;
       }
+      window.dispatchEvent(new CustomEvent(ANNOUNCEMENT_TOPIC_CHANGE, { detail: { uid, documentId } }));
       if (mode === 'add') setDraft('');
       setMessage(mode === 'add' ? `已追蹤「${term}」。` : `已停止追蹤「${term}」。`);
     } catch {

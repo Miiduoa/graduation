@@ -325,3 +325,11 @@ test.each(['device', 'campus'] as const)(
     expect(messages[3]).toEqual({ role: 'assistant', content: privatePlan, tool: 'campus-plan' });
   },
 );
+
+test('conditional lecture request in normal chat returns a Wednesday draft without saving or invoking a model', async () => {
+  const reply = await askCampusAssistant(input('週三下午我有空，又有我關注的講座就提醒我'));
+  expect(reply.serviceSelection).toEqual({ kind: 'open', serviceIds: ['lecture-watch'],
+    lectureWatch: { weekday: 3, startMinute: 720, endMinute: 1080 } });
+  expect(mockCallable).not.toHaveBeenCalled();
+  expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+});

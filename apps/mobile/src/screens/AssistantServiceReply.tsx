@@ -8,6 +8,7 @@ import {
   type MobileAssistantAudience,
 } from '../services/assistantServiceNavigation';
 import { useAuth } from '../state/auth';
+import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
@@ -72,6 +73,12 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
   };
   return (
     <View style={{ gap: 12 }}>
+      {audience === 'campus' && !disabled && schoolId && selection.lectureWatch && (
+        <View style={{ gap: 12 }}>
+          <SchoolTopicDraft topic="" schoolId={schoolId} />
+          <LectureWatchEditor schoolId={schoolId} initial={selection.lectureWatch} />
+        </View>
+      )}
       {audience === 'campus' && !disabled && schoolId && selection.announcementTopic && (
         <SchoolTopicDraft topic={selection.announcementTopic} schoolId={schoolId} />
       )}
@@ -93,7 +100,7 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
         <View key={service.id} style={{ gap: 6, paddingVertical: 10, borderTopWidth: 1, borderColor: aiTokens.border }}>
           <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>{service.label}</Text>
           <Text style={{ color: aiTokens.textSecondary, fontSize: 14, lineHeight: 22 }}>{service.summary}</Text>
-          <AIButton label={`${destination?.kind === 'native' ? '開啟' : '在網頁開啟'}${service.label}`}
+          <AIButton label={selection.lectureWatch && destination?.kind === 'native' ? '開啟通知設定' : `${destination?.kind === 'native' ? '開啟' : '在網頁開啟'}${service.label}`}
             variant="ghost" disabled={disabled || busy || !destination} style={{ alignSelf: 'stretch' }}
             onPress={() => void open(service)} />
         </View>

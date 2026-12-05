@@ -997,11 +997,27 @@ function normalizeSchoolAnnouncementInput(input = {}) {
     throw new HttpsError('invalid-argument', 'Announcement title is required');
   }
 
+  const schedule = {};
+  if (input.startsAt !== undefined || input.endsAt !== undefined) {
+    if (input.startsAt === null && input.endsAt === null) {
+      // Preserve the editor's explicit clearance even when the old body contains a date.
+      schedule.startsAt = null;
+      schedule.endsAt = null;
+    } else {
+      const interval = typeof input.startsAt === 'string' && typeof input.endsAt === 'string' &&
+        require('./generated/shared/lectureWatch').lectureInterval(input.startsAt, input.endsAt);
+      if (!interval) throw new HttpsError('invalid-argument', 'Provide a valid lecture interval with time zones, up to 24 hours');
+      schedule.eventKind = 'lecture';
+      schedule.startsAt = Timestamp.fromMillis(interval.startAt);
+      schedule.endsAt = Timestamp.fromMillis(interval.endAt);
+    }
+  }
   return {
     title,
     body: trimString(input.body, 4000),
     source: optionalTrimmedString(input.source, 160),
     pinned: input.pinned === true,
+    ...schedule,
   };
 }
 
@@ -2652,30 +2668,20 @@ exports.upsertSchoolAnnouncement = onCall(
     const announcements = db.collection('schools').doc(schoolId).collection('announcements');
     const targetRef = announcementId ? announcements.doc(announcementId) : announcements.doc();
 
-    if (announcementId) {
-      const existing = await targetRef.get();
-      if (!existing.exists) {
-        throw new HttpsError('not-found', 'Announcement not found');
+    await db.runTransaction(async tx => {
+      const member = await tx.get(db.collection('schools').doc(schoolId).collection('members').doc(uid));
+      if (!member.exists || (member.get('status') && member.get('status') !== 'active') ||
+          !['admin', 'editor'].includes(member.get('role')))
+        throw new HttpsError('permission-denied', 'School editor permission required');
+      if (announcementId) {
+        if (!(await tx.get(targetRef)).exists) throw new HttpsError('not-found', 'Announcement not found');
+        tx.update(targetRef, { ...payload, updatedAt: FieldValue.serverTimestamp(),
+          updatedBy: uid, updatedByEmail: actorEmail || null });
+      } else {
+        tx.create(targetRef, { ...payload, schoolId, publishedAt: FieldValue.serverTimestamp(),
+          createdBy: uid, createdByEmail: actorEmail || null });
       }
-    }
-
-    await targetRef.set(
-      announcementId
-        ? {
-            ...payload,
-            updatedAt: FieldValue.serverTimestamp(),
-            updatedBy: uid,
-            updatedByEmail: actorEmail || null,
-          }
-        : {
-            ...payload,
-            schoolId,
-            createdBy: uid,
-            createdByEmail: actorEmail || null,
-            publishedAt: FieldValue.serverTimestamp(),
-          },
-      { merge: announcementId != null },
-    );
+    });
 
     await logAdminAction({
       schoolId,
@@ -4510,6 +4516,12 @@ exports.onAssignmentSubmissionWritten = onDocumentWritten(
   createSubmissionNotifyHandler({ db, sendPushToUser, sendPushToMultipleUsers }),
 );
 
+exports.onLectureAnnouncementIndexed = onDocumentWritten(
+  { document: 'schools/{schoolId}/announcements/{announcementId}', region: REGION, retry: true },
+  event => require('./lectureWatch').indexLectureAnnouncement(db,
+    db.collection('schools').doc(event.params.schoolId).collection('announcements').doc(event.params.announcementId)),
+);
+
 exports.onSchoolAnnouncementCreated = onDocumentCreated(
   {
     document: 'schools/{schoolId}/announcements/{announcementId}',
@@ -5855,6 +5867,10 @@ exports.puFetchTronClassData = onRequest(
   },
 );
 
+exports.lectureAvailabilityWatch = onSchedule(
+  { schedule: 'every 15 minutes', region: REGION, timeZone: 'Asia/Taipei', timeoutSeconds: 540 },
+  () => require('./lectureWatch').runLectureWatch({ db, sendPushToUser }),
+);
 exports.libraryDueWatch = onSchedule(
   { schedule: 'every 15 minutes', region: REGION, timeZone: 'Asia/Taipei', timeoutSeconds: 540 },
   () => require('./libraryDueWatch').runLibraryDueWatch({ db, sendPushToUser }),

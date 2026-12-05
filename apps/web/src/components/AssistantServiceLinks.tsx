@@ -6,6 +6,7 @@ import {
   type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
 import { useAuth } from './AuthGuard';
+import { LectureWatchEditor } from '@/app/settings/LectureWatchEditor';
 import { AnnouncementTopicEditor } from '@/app/settings/AnnouncementTopicEditor';
 import { assistantCourseworkSourcePath } from '@/lib/assistantCoursework';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
@@ -72,6 +73,7 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   const task = audience === 'platform' && result.kind === 'personal' ? result.sourceCoursework : undefined;
   const taskHref = assistantCourseworkSourcePath(task);
   return <>
+    {audience === 'school' && result.lectureWatch && <LectureWatchEditor schoolId={schoolId} suggestion={result.lectureWatch} />}
     {audience === 'school' && result.announcementTopic && (
       <SchoolTopicDraft schoolId={schoolId} topic={result.announcementTopic} />
     )}

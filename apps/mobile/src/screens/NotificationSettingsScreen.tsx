@@ -4,6 +4,7 @@ import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
+import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import {
   libraryDueWatchLabel,
@@ -336,6 +337,7 @@ function NotificationEditor({
         </>
       ) : null}
       <AnnouncementTopicEditor uid={uid} schoolId={topicSchoolId} />
+      <LectureWatchEditor schoolId={topicSchoolId} />
       <AICard title="這台裝置的推播">
         <View style={{ gap: 12 }}>
           {push ? (

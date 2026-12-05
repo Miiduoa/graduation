@@ -16,6 +16,7 @@
     "src/puEcampusDataPolicy.ts",
     "src/assistantPermissions.ts",
     "src/announcementWatch.ts",
+    "src/lectureWatch.ts",
     "src/lms/**/*.ts",
     "src/companion/**/*.ts",
     "src/timetable/schoolPeriods.ts",

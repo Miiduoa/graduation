@@ -74,6 +74,7 @@ import {
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { LectureWatchEditor } from './LectureWatchEditor';
 import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import styles from './settings.module.css';
 import {
@@ -882,6 +883,9 @@ function SettingsContent({
         </div>
         {cloudEnabled && <div id="announcement-topics">
           <AnnouncementTopicEditor uid={user.uid} schoolId={selection?.selectedSchoolId ?? ''} />
+        </div>}
+        {cloudEnabled && <div id="lecture-watch">
+          <LectureWatchEditor schoolId={selection?.selectedSchoolId ?? ''} />
         </div>}
       </div>
     );

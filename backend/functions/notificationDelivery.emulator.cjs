@@ -436,3 +436,128 @@ test('a watched school announcement highlights its single private receipt withou
   assert.equal(replay.get('data.assistantWatch'), 'announcement-topic');
   assert.ok(replay.get('createdAt').isEqual(alice.get('createdAt')));
 });
+
+test('offline lecture watch upgrades exactly one receipt and routes a generic push through the provider', async () => {
+  const { runLectureWatch, indexLectureAnnouncement } = require('./lectureWatch');
+  const { hashEventKey } = require('./lib/coherenceNotify');
+  const clock = Date.parse('2026-12-05T04:00:00Z');
+  const watch = userRef.collection('lectureWatches').doc('pu');
+  const settings = userRef.collection('settings').doc('announcementTopics_pu');
+  const announcement = db.doc('schools/pu/announcements/real-lecture');
+  const ordinary = userRef.collection('notifications').doc(hashEventKey('school_announcement__pu__real-lecture'));
+  const source = { schoolId: 'pu', title: '設計系講座', visible: true, audience: 'student',
+    body: '公共設計。講座時間：2026/12/9 14:00–15:00', publishedAt: Timestamp.fromMillis(clock) };
+  const projection = { fromDate: '2026-12-02', throughDate: '2026-12-16', days: { '2026-12-09': [840,900] } };
+  const rule = { version: 1, enabled: true, schoolId: 'pu', weekday: 3, startMinute: 720, endMinute: 1080,
+    sourceId: 'device-1', availability: projection, updatedAt: Timestamp.fromMillis(clock - 4 * 86400000) };
+  const seed = db.batch();
+  seed.set(announcement, source);
+  seed.set(ordinary, { title: '📢 校園公告', type: 'announcement', read: true, body: source.title,
+    readAt: Timestamp.fromMillis(clock - 1), createdAt: Timestamp.fromMillis(clock - 2), schoolId: 'pu' });
+  seed.set(watch, { ...rule, availability: { ...projection, days: { '2026-12-09': [840,870] } } });
+  seed.set(settings, { topics: ['公共設計'] });
+  seed.set(db.doc('schools/pu/members/alice'), { role: 'student', status: 'active' });
+  seed.set(db.doc('schools/pu/announcements/staff'), { ...source, audience: 'staff' });
+  seed.set(db.doc('schools/pu/announcements/no-occurrence'), { ...source, body: '公共設計。報名截止：2026/12/9 14:00–15:00' });
+  seed.set(db.doc('schools/pu/announcements/wrong-topic'), { ...source, body: '其他主題。講座時間：2026/12/9 14:00–15:00' });
+  seed.set(db.doc('schools/pu/announcements/hidden'), { ...source, visible: false });
+  seed.set(db.doc('schools/other/announcements/other-school'), { ...source, schoolId: 'other' });
+  seed.set(db.doc('users/alice/schools/pu/announcements/forged'), source);
+  await seed.commit();
+  const pushes = [];
+  const { sendPushToUser } = createNotificationService({ db, now: () => new Date(clock),
+    fetch: async (_url, options) => {
+      pushes.push(...JSON.parse(options.body));
+      return ok([{ status: 'ok', id: 'lecture-ticket' }]);
+    } });
+  const run = (options = {}) => runLectureWatch({ db, sendPushToUser, now: () => clock, ...options });
+  assert.equal((await run()).created, 0, 'even a partial schedule conflict must suppress delivery');
+  assert.equal((await ordinary.get()).get('read'), true);
+  await watch.set(rule); // Calendar changed after publication, while the announcement still exists.
+  await Promise.all([run(), run()]);
+  const receipt = await ordinary.get();
+  assert.deepEqual(receipt.get('data'), { type: 'announcement', channel: 'announcements', schoolId: 'pu',
+    announcementId: 'real-lecture', assistantWatch: 'free-lecture' });
+  assert.equal(receipt.get('read'), false);
+  assert.equal(receipt.get('body'), '設計系講座 · 2026/12/9 14:00–15:00（台灣時間）');
+  assert.equal(receipt.get('readAt'), undefined);
+  assert.equal((await userRef.collection('notifications').get()).size, 1);
+  assert.equal(pushes.length, 1);
+  assert.deepEqual(pushes[0].data, { type: 'announcement', channel: 'announcements',
+    schoolId: 'pu', announcementId: 'real-lecture' });
+  assert.ok(!JSON.stringify(pushes[0]).includes('公共設計'));
+  const broadcast = createSchoolAnnouncementNotifyHandler({ db, sendPushToMultipleUsers: async ids => ids.map(uid => ({ uid, accepted: 1 })) });
+  await ordinary.update({ read: true });
+  await broadcast({ params: { schoolId: 'pu', announcementId: announcement.id }, data: await announcement.get() });
+  await run();
+  assert.equal((await ordinary.get()).get('read'), true);
+  assert.equal((await ordinary.get()).get('data.assistantWatch'), 'free-lecture');
+  await ordinary.delete();
+  assert.equal((await run()).created, 0);
+  assert.equal((await ordinary.get()).exists, false);
+  assert.equal(pushes.length, 1);
+  // A separately scheduled occurrence of the same lecture can match again, only on a verified date.
+  await announcement.update({ startsAt: Timestamp.fromDate(new Date('2026-12-16T06:00:00Z')),
+    endsAt: Timestamp.fromDate(new Date('2026-12-16T07:00:00Z')) });
+  await indexLectureAnnouncement(db, announcement);
+  assert.equal((await run()).created, 0);
+  await watch.update({ 'availability.days.2026-12-16': [840,900] });
+  assert.equal((await run()).created, 1);
+  assert.equal(pushes.length, 2);
+});
+
+test('quiet-hour lecture push rechecks revocation before contacting a provider', async () => {
+  const { runLectureWatch } = require('./lectureWatch');
+  let clock = Date.parse('2026-12-05T04:00:00Z');
+  const watch = userRef.collection('lectureWatches').doc('pu');
+  const seed = db.batch();
+  seed.set(db.doc('schools/pu/members/alice'), { role: 'student', status: 'active' });
+  seed.set(userRef.collection('settings').doc('notifications'), { quietHoursEnabled: true, quietHoursStart: '11:00', quietHoursEnd: '13:00' });
+  seed.set(userRef.collection('settings').doc('announcementTopics_pu'), { topics: ['公共設計'] });
+  seed.set(watch, { version: 1, enabled: true, schoolId: 'pu', weekday: 3, startMinute: 720, endMinute: 1080,
+    sourceId: 'phone', updatedAt: Timestamp.fromMillis(clock), availability: { fromDate: '2026-12-05',
+      throughDate: '2026-12-09', days: { '2026-12-09': [720,1080] } } });
+  seed.set(db.doc('schools/pu/announcements/quiet'), { schoolId: 'pu', title: '公共設計講座',
+    startsAt: Timestamp.fromDate(new Date('2026-12-09T06:00:00Z')), endsAt: Timestamp.fromDate(new Date('2026-12-09T07:00:00Z')) });
+  await seed.commit();
+  let providers = 0;
+  const { sendPushToUser } = createNotificationService({ db, now: () => new Date(clock),
+    fetch: async () => { providers++; return ok([{ status: 'ok', id: 'quiet-ticket' }]); } });
+  const run = () => runLectureWatch({ db, sendPushToUser, now: () => clock });
+  assert.equal((await run()).created, 1);
+  const ledger = (await userRef.collection('lectureWatchReceipts').get()).docs[0];
+  assert.equal(ledger.get('state'),'pending');
+  await watch.delete();
+  clock += 2 * 60 * 60 * 1000;
+  await run();
+  assert.equal((await ledger.ref.get()).get('state'), 'cancelled');
+  assert.equal(providers, 0);
+});
+
+test('bounded backfill and delivery scans progress through older sources and recheck after topic changes', async () => {
+  const { runLectureWatch } = require('./lectureWatch');
+  const clock = Date.parse('2026-12-05T04:00:00Z');
+  const time = hour => Timestamp.fromDate(new Date('2026-12-09T' + hour + ':00:00+08:00'));
+  const seed = db.batch();
+  seed.set(db.doc('schools/pu/members/alice'), { status: 'active', role: 'student' });
+  const settings = userRef.collection('settings').doc('announcementTopics_pu');
+  seed.set(settings, { topics: ['尚未符合'] });
+  seed.set(userRef.collection('lectureWatches').doc('pu'), { version: 1, enabled: true, schoolId: 'pu',
+    sourceId: 'laptop', weekday: 3, startMinute: 720, endMinute: 1080, updatedAt: Timestamp.fromMillis(clock),
+    availability: { fromDate: '2026-12-05', throughDate: '2026-12-09', days: { '2026-12-09': [720,1080] } } });
+  for (const [id, hour] of [['a','13'], ['b','14'], ['c','15']]) {
+    seed.set(db.doc('schools/pu/announcements/' + id), { schoolId: 'pu', title: '海報設計講座',
+      startsAt: time(hour), endsAt: time(String(Number(hour) + 1)) });
+  }
+  await seed.commit();
+  const pushes = [];
+  const run = () => runLectureWatch({ db, sendPushToUser: async (_uid, _note, data) => {
+    pushes.push(data.announcementId); return { accepted: 1 };
+  }, now: () => clock, sourcePage: 1, watchPage: 1, candidatePage: 1, pushPage: 1, maxPages: 1 });
+  for (let n = 0; n < 6; n++) await run();
+  assert.equal((await db.doc('_flyRuntime/lectureSourceBackfill').get()).get('done'), true);
+  assert.equal(pushes.length, 0);
+  await settings.set({ topics: ['海報設計'] });
+  for (let n = 0; n < 14; n++) await run();
+  assert.deepEqual(pushes.sort(), ['a','b','c']);
+});
