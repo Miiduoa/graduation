@@ -2585,6 +2585,18 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-library' && (
+                  <div className={styles.officialFloors}>
+                    <strong>蓋夏圖書館 · 校方樓層參考</strong>
+                    <p>地下 2 樓：自習室。</p>
+                    <p>1 樓：借還書服務；2 樓：數位學習中心。</p>
+                    <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
+                    <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看圖書館完整樓層導覽
+                    </a>
+                    <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-boduo' && (
                   <div className={styles.officialFloors}>
                     <strong>伯鐸樓 · 校方公開門牌參考</strong>
