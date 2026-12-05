@@ -20,6 +20,7 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
+import { SERVICE_ACCESS } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -521,9 +522,10 @@ export function QuickCampusEntry({
                     <span>
                       <span className={styles.actionHeading}>
                         <strong>{action.name}</strong>
-                        {(action.note || action.serviceId) && (
+                        {(action.note || action.serviceId || action.access !== 'public') && (
                           <span className={styles.availability}>
-                            {action.note ?? action.text.split('；')[0]}
+                            {action.note ??
+                              (action.serviceId ? action.text.split('；')[0] : SERVICE_ACCESS[action.access])}
                           </span>
                         )}
                       </span>

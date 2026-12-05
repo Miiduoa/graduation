@@ -101,6 +101,28 @@ it('sends the finished voice transcript through AI and renders multiple validate
   expect(screen.getByRole('link', { name: /圖書館/ })).toBeTruthy();
 });
 
+it('shows essential access status on semantic shortcuts without restoring public descriptions', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'false');
+  vi.mocked(interpretCampusRequest).mockResolvedValue({
+    status: 'understood',
+    source: 'model',
+    summary: '查看失物、行程、圖書館與點餐',
+    destinations: ['/lost-found', '/calendar', '/library', '/food'],
+    clarifyingQuestion: null,
+  });
+  render(<QuickCampusEntry />);
+  fireEvent.click(screen.getByText('模擬語音輸入'));
+  await screen.findByText('AI 建議先開啟');
+
+  const action = (href: string) =>
+    screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
+  expect(action('/lost-found').textContent).toContain('Google 帳號');
+  expect(action('/calendar').textContent).toContain('資料保存在這台裝置');
+  expect(action('/library').textContent).not.toContain('可直接瀏覽');
+  expect(action('/library').textContent).not.toContain('搜尋館藏');
+  expect(action('/food').textContent).toContain('目前還不能線上點餐');
+});
+
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
   vi.mocked(interpretCampusRequest).mockResolvedValue({
     status: 'clarify',
