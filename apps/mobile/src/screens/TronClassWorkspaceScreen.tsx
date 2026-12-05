@@ -578,6 +578,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     // Record revocation intent before the request: a context remount may occur
     // before the server reply, and the old screen cannot update consent then.
     bindingConsent.changed(owner, connection.revision, connection.account);
+    let refreshConflict = false;
     try {
       const value = await client.disconnect(connection.revision);
       if (current()) {
@@ -586,6 +587,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     } catch (failure) {
       if (current()) {
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+          // Refresh status only after releasing the write lock. Never replay unlink.
+          lost(failure);
+          refreshConflict = true;
+          return;
+        }
         // Respect explicit revocation even if the same binding survives a lost reply.
         bindingConsent.changed(owner, latestConnection.current?.revision ?? connection.revision, connection.account);
         latestConnection.current = null;
@@ -595,7 +602,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     } finally {
       lock.current = false;
-      if (current()) setBusy('');
+      if (current()) {
+        setBusy('');
+        if (refreshConflict) void load(true);
+      }
     }
   }
   async function selectCourse(target: number | null) {
