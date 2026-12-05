@@ -42,6 +42,20 @@
 
 pending cookie 在成功與失敗時都不主動清除，讓 60 秒 TTL 到期，避免較晚回覆刪除較新的 pending cookie。未進入交付的 staged handle 最多 180 秒；交付結果不明時不重試寫入，嘗試撤銷已知新 handle。既有帳號的成功 credential 連結不會因網路取消而被當作未發生。
 
+## 2026-12-05：瀏覽器驗收與既有 Google 流程
+
+本輪把校園登入元件的瀏覽器驗收接到既有 `scripts/tronclass/check-browser.py`，保留原本 20 個實際 Next standalone 工作區情境。新增頁面直接編譯實際 `CampusAccountEntry`、`NuniSessionProvider` 與產品 CSS；只有 Next Link 的導航包裝換成測試頁可用的連結。合成 BFF 在 loopback 回應，不開啟正式 capability、不帶正式金鑰，也不向學校送出帳密。
+
+校園情境核對明確同意、送出後清密碼、登入兩階段與既有帳號連結、同源兩分頁的原生 Web Locks／localStorage、取消及晚到回應、pagehide 事件後清除輸入、缺少瀏覽器能力、固定錯誤訊息、安全目的地、鍵盤操作和手機排版。正常情境使用真 fetch；「傳輸忽略 abort」是明確標記的故障注入，不計為正常瀏覽器網路行為。pagehide 以合成事件驗證處理程式，不等同實際 BFCache／分頁切換驗收。報告逐組區分 standalone 工作區與隔離登入元件，沒有把合成 BFF 當作正式學校／平台端到端驗收。
+
+另修正一般 Google 登入的暫存 cookie 競爭：舊 callback 在 token 或平台回應等待期間，新 start 可能已寫入另一份 `LOGIN_COOKIE`；舊 callback 成功或失敗後再清除同名 cookie，會讓較新的流程無法繼續。現在 callback 保留該 cookie，由原本最多 600 秒的 TTL 到期；state、期限、PKCE、目前 session 檢查與上游一次性交易仍照常驗證。新增延遲成功、token 失敗、平台回應遺失、舊 state 重播及過期 cookie 回歸。
+
+**仍待完成的跨登入方法排序**：Google callback 與校園 complete 都可能在請求進入後等待上游，再寫入主 session cookie；Google start、登出與相容 service-access 路徑也會寫入同一 cookie。這次修復只避免刪掉較新的 Google 暫存交易，不宣稱已解決所有主 session 的晚到覆寫。Google 的整頁外站導向不能靠目前校園頁的 Web Lock 跨導航持續保護。正式共同交付設計須納入所有 writer、取消及登出，且維持現行 Google 登入在校園功能關閉時的可用性；不可直接替一般登入新增 Firebase 硬依賴來掩蓋這個缺口。
+
+本地 Node 22.23.5 可執行單元、型別與 fixture build；本環境沒有 Chromium 本體，官方 Playwright 下載受限。本輪真 Chromium 執行證據以新 head 的既有 Build Web CI 為準。基準 `b9ff4eb1` 的既有 CI 已確認 51 個 API 單元、37 個真 PostgreSQL/Fastify 案例、9 個 retention emulator 案例、20 個工作區瀏覽器情境及 13 個一般 iOS Maestro flow；這些是前一版證據，不能代替新 head 驗證。
+
+本輪已整合 main `cd264b104c762b0b6e5a722b7477a53574d5af30`，保留地圖、介面整理與擴充原生回歸範圍的更新。Node 22.23.5 下，登入／相關地圖回歸 9 檔共 414 案例、合併規則 59 案例通過；整合後完整 Web 型別檢查與異動 OAuth 檔案 lint 通過。隔離元件 bundle、Python 編譯及 6 個真 loopback HTTP fixture 合約測試亦通過。未變更既有 workflow、依賴或 lockfile；新增 11 個 Chromium 情境由原 Build Web 入口執行，實際結果另記於 PR。
+
 ## 登入暫存資料的清理與恢復
 
 登入狀態的有效期與儲存資料的清理分開處理。過期、重播及被更新取代的 handoff 仍由原交易驗證立即拒絕，不等待排程刪除。

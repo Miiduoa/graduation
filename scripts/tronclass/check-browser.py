@@ -5,6 +5,7 @@ contacts a school or enables the production writer. See README.md for setup.
 """
 import asyncio
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -510,7 +511,8 @@ async def run_browser(origin):
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
         sourceParents=subprocess.check_output(['git','show','-s','--format=%P','HEAD'], cwd=ROOT, text=True).strip().split(),
         prHead=os.environ.get('TRONCLASS_PR_HEAD_SHA'),
-        buildId=(ROOT/'apps/web/.next/BUILD_ID').read_text().strip(), kind='actual Next standalone; synthetic intercepted API responses',
+        buildId=(ROOT/'apps/web/.next/BUILD_ID').read_text().strip(),
+        kind='actual Next standalone workspace and isolated campus login components; synthetic APIs',
         realSchoolRequests=False, syntheticClock=STAMP, captures=[], scenarios=[], pageErrors=[], consoleErrors=[], passed=False)
     try:
         async with async_playwright() as p:
@@ -617,8 +619,17 @@ async def run_browser(origin):
                 await run_clarity_scenario(browser, origin, report, width, theme, status, denied_action)
             for width, theme in [(1440, 'light'), (390, 'dark')]:
                 await run_two_tab_scenario(browser, origin, report, width, theme)
+            assert len(report['scenarios']) == 20, 'Preserve 16 original, two clarity and two cross-tab scenarios'
+            # Keep the reviewed CI entry point. The login harness uses the actual components
+            # without enabling the production capability or replacing the standalone checks.
+            spec = importlib.util.spec_from_file_location('campus_login_browser',
+                ROOT/'scripts/tronclass/campus-login-browser/check.py')
+            if spec is None or spec.loader is None:
+                raise RuntimeError('Campus login browser checks could not be loaded')
+            campus_login = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(campus_login)
+            report['campusLogin'] = await campus_login.run_campus_login_checks(browser, report, OUT, NODE)
             await browser.close()
-        assert len(report['scenarios']) == 20, 'Preserve 16 original, two clarity and two cross-tab scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report
