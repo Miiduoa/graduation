@@ -457,8 +457,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const unsubscribeBlur = navigation?.addListener('blur', () => cancelConnect(false));
     return () => {
       mounted.current = false;
-      connectController.current?.abort();
-      connectController.current = null;
+      if (connectController.current) {
+        // A context refresh can remount this workspace for the same nuni owner.
+        // The cancelled request may already have committed on the server.
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
+        connectController.current.abort();
+        connectController.current = null;
+      }
       rememberedKey.current = null;
       draftIdentity.current = null;
       fileCache.dispose();

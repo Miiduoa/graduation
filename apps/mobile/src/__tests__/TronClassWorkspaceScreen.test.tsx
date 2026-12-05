@@ -1122,6 +1122,40 @@ it.each([
   },
 );
 
+it.each(['student-a', 'student-b'])(
+  'requires account confirmation when the same owner context changes during a pending login: %s',
+  async account => {
+    mockConnection = { ...disconnected };
+    let finish!: (value: unknown) => void;
+    const pending = new Promise(resolve => { finish = resolve; });
+    mockBffRequest.mockImplementation((path, context, input) =>
+      input.action === 'connect' ? pending : defaultRequest(path, context, input));
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await waitFor(() => expect(actions('connect')).toHaveLength(1));
+    const signal = mockBffRequest.mock.calls.find(call => call[2].action === 'connect')![5] as AbortSignal;
+    mockConnection = { ...connection, account, revision: nextRevision,
+      studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+    mockAuth = { ...mockAuth, session: { platformAccountId: accountA, context: 'context-next' } };
+    view.rerender(<TronClassWorkspaceScreen />);
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(connection));
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
+    expect(actions('connect')).toHaveLength(1);
+  },
+);
+
 it.each(['unmount', 'owner', 'context', 'background'] as const)(
   'aborts a pending native login on %s and discards a late connection response', async change => {
     mockConnection = { ...disconnected };
