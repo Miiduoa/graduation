@@ -60,7 +60,9 @@ async function loadQueue(): Promise<QueuedEvent[]> {
 async function saveQueue(q: QueuedEvent[]): Promise<void> {
   let serialized = JSON.stringify(q);
   while (serialized.length > MAX_QUEUE_BYTES && q.length > 0) {
-    q.shift();
+    // UID-less events cannot be flushed. Evict those before syncable events.
+    const anonymousIndex = q.findIndex((event) => !event.uid);
+    q.splice(anonymousIndex === -1 ? 0 : anonymousIndex, 1);
     serialized = JSON.stringify(q);
   }
   await AsyncStorage.setItem(QUEUE_KEY, serialized);
@@ -89,6 +91,8 @@ export async function recordCompanionEvent(
     uid: options.uid ?? undefined,
   };
   try {
+    // A single event that cannot fit must not evict the entire existing queue.
+    if (JSON.stringify([evt]).length > MAX_QUEUE_BYTES) return;
     await withQueue(async () => {
       const persisted = await loadQueue();
       persisted.push(evt);
