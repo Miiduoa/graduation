@@ -65,6 +65,8 @@ python scripts/qa/campus-spatial/check.py
 
 `scene.html` 使用正式 `CampusSpatialExplorer`、Modal、樣式與已收錄的靜宜地點快照。`map.html` 加入正式 `MapClient`、Leaflet、教室名稱解析與選取流程；Firebase／登入邊界改為唯讀測試資料與訪客狀態，Next Link 改成一般連結，底圖網址改成本機空白格線。多義案例的兩個建築明確標示為測試資料，不代表實際校園。正式的解析、標記與導覽程式仍參與測試。
 
+`scene.html` 的測試事件可將來源目錄更新為完整清單、僅圖書館或明確標示的無效座標資料，模擬開啟導覽後的非同步資料更新；焦點交接、原生對話框、選取撤銷及 WebGL 都由正式元件處理。
+
 測試拒絕所有非本機請求及 WebSocket，不登入學校，也不開啟外部導航服務。以下是腳本要求的驗收項目；是否通過必須以該次 commit 的 CI 結果為準。
 
 | 案例 | 必須觀察到的行為 |
@@ -74,6 +76,7 @@ python scripts/qa/campus-spatial/check.py
 | `camera-touch` | Chromium 原生觸控輸入產生可信的 touch PointerEvent；橫拖旋轉且不捲動，直滑真的改變對話框 `scrollTop` 且不旋轉。 |
 | `mobile-320`、`mobile-390` | 320／390 CSS px 沒有橫向溢出，操作目標至少 44px，關閉與回平面地圖可操作。 |
 | `dark-large-text` | 深色與 200% 根字級仍可讀、可操作，沒有橫向溢出。 |
+| `search-refresh-focus-390`、`search-refresh-focus-320-dark-200` | 來源更新後，若正在操作的搜尋框、清除／確認按鈕或搜尋來源連結被移除，焦點接到地點選單；其他仍存在的控制維持焦點。唯一剩餘地點不自動成為導航目的地；用原生方向鍵確認後，Tab 可接到導航。擴回完整目錄不復活舊查詢或搶走導航焦點；座標全數無效時接到返回按鈕，Enter 關閉後回啟動按鈕。 |
 | `official-entrance-reference-390`、`official-entrance-reference-320-dark-200` | 2D 與真實 WebGL 的 Google／Apple 導航在入口資料前，導航說明先呈現且不小於根字級；實際 Tab 順序為 Google、Apple，3D 接著回平面地圖。保留入口位置與開放狀態未核實提示，來源細節預設收合。空白鍵展開、Tab 移到原表連結、Enter 收合且焦點保留；展開後的 PDF 頁碼與日期正確。320px 深色與 200% 根字級不溢出，收合控制與來源連結具可見鍵盤焦點及至少 44px 高度；Google／Apple 目的地不變，切換其他學校後撤下參考。 |
 | `motion-visibility` | 切換減少動態後不持續播放相機動畫；真實離屏停止繪圖，回到可視範圍再更新。 |
 | `context-loss` | 真正的 `WEBGL_lose_context` 可信事件觸發備援；地點、來源與導航仍可用，重試建立新的有效 WebGL2 canvas。 |

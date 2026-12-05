@@ -1387,6 +1387,36 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   if (model.points.length <= 1 && destinationQuery !== '') setDestinationQuery('');
   const destinationSearchRef = useRef<HTMLInputElement>(null);
   const confirmSearchRef = useRef<HTMLButtonElement>(null);
+  const destinationPickerRef = useRef<HTMLSelectElement>(null);
+  const unavailableReturnRef = useRef<HTMLButtonElement>(null);
+  const removedSearchFocus = useRef<HTMLElement | null>(null);
+  // Callback-ref cleanup runs before removal. Remember only focus owned by
+  // disappearing search controls, not every catalogue update or render.
+  const trackSearchControl = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    return () => {
+      const focused = node.ownerDocument.activeElement;
+      if (focused instanceof HTMLElement && node.contains(focused)) removedSearchFocus.current = focused;
+    };
+  }, []);
+  const trackSearchConfirmation = useCallback((node: HTMLButtonElement | null) => {
+    confirmSearchRef.current = node;
+    if (!node) return;
+    const release = trackSearchControl(node);
+    return () => {
+      release?.();
+      confirmSearchRef.current = null;
+    };
+  }, [trackSearchControl]);
+  useLayoutEffect(() => {
+    const previous = removedSearchFocus.current;
+    removedSearchFocus.current = null;
+    const target = destinationPickerRef.current ?? unavailableReturnRef.current;
+    // A deliberate focus move during the update takes precedence. Ref cleanup
+    // alone (including Strict Mode replay) must not move a still-connected focus.
+    if (previous && !previous.isConnected && target?.isConnected &&
+        target.ownerDocument.activeElement === target.ownerDocument.body) target.focus();
+  });
   const searchId = useId();
   const searchStatusId = useId();
   const searchTerms = model.points.length > 1 ? spatialSearchTerms(destinationQuery) : [];
@@ -2183,7 +2213,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
           <p>{model.unavailableReason === 'area-too-large'
             ? '這組地點的範圍超出單一校區，請縮小地圖篩選範圍後再開啟導覽。'
             : '目前沒有可用的地點座標。'}</p>
-          <button className="btn" type="button" onClick={onClose}>返回平面地圖</button>
+          <button ref={unavailableReturnRef} className="btn" type="button" onClick={onClose}>返回平面地圖</button>
         </div>
       ) : (
         <div className={styles.layout}>
@@ -2332,7 +2362,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               <div className={styles.selectField}>
                 {model.points.length > 1 && <>
                   <label htmlFor={searchId}>搜尋導覽地點</label>
-                  <div className={styles.searchRow}>
+                  <div ref={trackSearchControl} className={styles.searchRow}>
                     <input ref={destinationSearchRef} id={searchId} type="search" value={destinationQuery}
                       placeholder={school === 'pu' ? '地點、教室代碼、樓層或設施' : '地點、棟別、樓層或設施'}
                       aria-describedby={searchTerms.length ? searchStatusId : undefined}
@@ -2369,22 +2399,22 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   </small>}
                   {classroomFallback && matchingPoints.length > 0 && (
                     <p className={styles.note}>
-                      <a href={PROVIDENCE_CLASSROOM_BUILDING_CODES_URL} target="_blank" rel="noopener noreferrer">查看校方樓別簡稱表</a>
+                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_BUILDING_CODES_URL} target="_blank" rel="noopener noreferrer">查看校方樓別簡稱表</a>
                       {' · '}
-                      <a href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">查看校方教室設備及借用清單</a>
+                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">查看校方教室設備及借用清單</a>
                       {' '}（僅供核對，非已驗證的教室位置）
                     </p>
                   )}
                   {school === 'pu' && searchTerms.length > 0 && matchingPoints.length === 0 && (
                     <>
                       <small>若要找課表教室，可查校方教室清單；清單不代表目前教室位置或通行路線已核實。</small>
-                      <a className="btn" href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">
+                      <a ref={trackSearchControl} className="btn" href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">
                         查看校方教室設備及借用清單
                       </a>
                     </>
                   )}
                   {searchTerms.length > 0 && matchingPoints.length === 1 && (
-                    <button ref={confirmSearchRef} className="btn" type="button"
+                    <button ref={trackSearchConfirmation} className="btn" type="button"
                       onClick={(event) => {
                         // Touch activation (notably Safari) need not focus a button.
                         // Move focus out of the search field just as Enter does.
@@ -2396,7 +2426,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   )}
                 </>}
                 <label htmlFor={selectId}>想去哪裡</label>
-                <select id={selectId} value={place?.id ?? ''} onChange={(event) => selectPlace(event.target.value)}>
+                <select ref={destinationPickerRef} id={selectId} value={place?.id ?? ''} onChange={(event) => selectPlace(event.target.value)}>
                   {!place && <option value="" disabled>請選擇地點</option>}
                   {pickerPoints.map((point) => <option key={point.id} value={point.id}>{optionLabels.get(point.id) ?? point.name}</option>)}
                 </select>

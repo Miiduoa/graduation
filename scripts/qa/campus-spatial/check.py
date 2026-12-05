@@ -1843,6 +1843,93 @@ async def dark_large_text(page, _requests, _resources):
             "searchSize": search_size, "classroomRecoverySize": recovery_size}
 
 
+async def search_refresh_focus(page, _requests, _resources, large_text=False):
+    """A background catalogue update must hand off only detached search focus."""
+    await open_explorer(page)
+    graphics = await assert_webgl(page)
+    dialog = dialog_for(page)
+    assert await dialog.evaluate("el => el.matches(':modal')")
+    if large_text:
+        await page.evaluate("""() => {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.style.fontSize = '32px';
+        }""")
+    suffix = "320-dark-200" if large_text else str(page.viewport_size["width"])
+
+    async def refresh_catalogue(mode):
+        # A fixture data update, not a simulated focus event or renderer.
+        await page.evaluate("""mode => window.dispatchEvent(
+          new CustomEvent('campus-spatial-fixture-catalogue', { detail: mode }))""", mode)
+
+    observations = []
+    for owner in ("search", "clear", "confirm", "source-link", "other-control"):
+        await refresh_catalogue("all")
+        search = dialog.get_by_role("searchbox", name="搜尋導覽地點", exact=True)
+        await expect(search).to_be_visible()
+        await expect(search).to_have_value("")
+        picker = selector_for(page)
+        await picker.select_option(ZHUGU["id"])
+        await search.fill("ZZ303" if owner == "source-link" else LIBRARY["name"])
+        clear = dialog.get_by_role("button", name="清除地點搜尋", exact=True)
+        confirm = dialog.get_by_role("button", name="選擇：" + LIBRARY["name"], exact=True)
+        source = dialog.get_by_role("link", name="查看校方教室設備及借用清單", exact=True)
+        other = dialog.get_by_role("button", name="俯視", exact=True)
+        control = {"search": search, "clear": clear, "confirm": confirm,
+                   "source-link": source, "other-control": other}[owner]
+        await control.focus()
+        await expect(control).to_be_focused()
+        await refresh_catalogue("library-only")
+        await expect(search).to_have_count(0)
+        await expect(picker).to_have_value("")
+        await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
+        await expect(dialog.get_by_role("link", name="開啟 Apple 地圖步行導航", exact=True)).to_have_count(0)
+        if owner == "other-control":
+            await expect(other).to_be_focused()
+        else:
+            await expect(picker).to_be_focused()
+            await expect(picker).to_be_in_viewport()
+        focus = await picker.evaluate("""el => ({
+          activeTag: document.activeElement?.tagName,
+          insideDialog: el.closest('dialog').contains(document.activeElement),
+          value: el.value,
+        })""")
+        assert focus["insideDialog"] and focus["activeTag"] == ("BUTTON" if owner == "other-control" else "SELECT"), focus
+        if owner == "other-control":
+            await picker.focus()
+        if owner == "search":
+            await page.screenshot(path=str(OUT / f"search-refresh-focus-{suffix}.png"))
+        # Confirm the remaining destination with the native select keyboard,
+        # then continue to navigation with a real Tab key press.
+        await picker.press("ArrowDown")
+        await expect(picker).to_have_value(LIBRARY["id"])
+        google = dialog.get_by_role("link", name="開啟步行導航", exact=True)
+        await assert_walking_link(google, LIBRARY)
+        await page.keyboard.press("Tab")
+        await expect(google).to_be_focused()
+        await refresh_catalogue("all")
+        await expect(search).to_have_value("")
+        await expect(google).to_be_focused()
+        observations.append({"previousOwner": owner, "afterRefresh": focus,
+                             "noAutomaticDestination": True, "keyboardNavigationContinued": True})
+
+    # Nonempty but unusable source coordinates retain the native modal's
+    # recovery screen. Its existing return button is the next available target.
+    search = dialog.get_by_role("searchbox", name="搜尋導覽地點", exact=True)
+    await search.focus()
+    await expect(search).to_be_focused()
+    await refresh_catalogue("invalid-coordinates")
+    recovery = dialog.get_by_role("button", name="返回平面地圖", exact=True)
+    await expect(recovery).to_be_focused()
+    await expect(recovery).to_be_in_viewport()
+    await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
+    await assert_layout(page)
+    await recovery.press("Enter")
+    await expect(dialog).to_have_count(0)
+    await expect(page.get_by_role("button", name="空間導覽", exact=True)).to_be_focused()
+    return {"nativeModal": True, "catalogueUpdates": observations,
+            "unusableSourceRecovery": "focused return button; Enter restores launcher", "webgl": graphics}
+
+
 async def motion_and_visibility(page, _requests, _resources):
     await open_explorer(page)
     await page.wait_for_timeout(650)
@@ -2040,6 +2127,9 @@ async def main():
                     ("mobile-320", {"width": 320, "height": 568}, mobile),
                     ("mobile-390", {"width": 390, "height": 844}, mobile),
                     ("dark-large-text", {"width": 390, "height": 844}, dark_large_text),
+                    ("search-refresh-focus-390", {"width": 390, "height": 844}, search_refresh_focus),
+                    ("search-refresh-focus-320-dark-200", {"width": 320, "height": 568},
+                     functools.partial(search_refresh_focus, large_text=True)),
                     ("motion-visibility", {"width": 1440, "height": 1000}, motion_and_visibility),
                     ("context-loss", {"width": 1440, "height": 1000}, context_loss),
                     ("map-classroom-unique", {"width": 390, "height": 844}, classroom_unique),
