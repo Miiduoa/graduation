@@ -1,0 +1,31 @@
+{
+  "frozenAt": "2026-12-05T03:24:37.988743+00:00",
+  "sourceRevision": "3aecd900b9ecb1a6309b82858d90ffa7ec4fab8e",
+  "casesSha256": "bdf1ccd182c2ed7f32aa2e326ed8bed4982f0d43f552c6f407af3ac40275ace2",
+  "manifestSha256": "cb539553f3be79d22c9cb227417a6d5918b3cc65ad587254a55b2af0073d8b46",
+  "planSha256": "492e78bb7fb6d5238efcd1b7da3b1a7a2a6aaefba8929284b9e9636a3582a29b",
+  "builderSha256": "87853a442a68c5302da990608bb332cc527dfbd0b25093aa5b1e14cd84ef487f",
+  "rows": 64,
+  "tool": 48,
+  "noTool": 16,
+  "targetTools": 11,
+  "criticalBoundaryRows": 8,
+  "goldPositions": {
+    "2": 12,
+    "0": 12,
+    "1": 12,
+    "3": 12
+  },
+  "webBundleSha256": "1b37addac485943b29f774dc5c78749da56259c488971bc340294a1832626249",
+  "tested": [
+    "all 64 actual Web runtime schema arrays match and all history/target calls pass validateTool",
+    "all 64 trajectories pass native schema and turn validator",
+    "all 64 reload via frozen evaluate_torch.load_cases primary",
+    "no normalized final user utterances overlap v5 train or validation",
+    "balanced gold position",
+    "unique raw message histories"
+  ],
+  "originalHoldoutAccessed": false,
+  "modelOutputsAccessed": false,
+  "authoringBoundary": "Independent author had access to runtime/schema, training-source examples and fit/calibration text for collision review. Did not provide candidate prompts or gold to fitter."
+}
