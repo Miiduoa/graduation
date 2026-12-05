@@ -17,6 +17,7 @@ const PREFERENCES = Object.freeze({
   assignments: true,
   grades: true,
   messages: true,
+  libraryDueWatch: false,
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',

@@ -5,6 +5,8 @@ import {
   getAssistantService,
   type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
+import { useAuth } from './AuthGuard';
+import { AnnouncementTopicEditor } from '@/app/settings/AnnouncementTopicEditor';
 import { assistantCourseworkSourcePath } from '@/lib/assistantCoursework';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import { courseWorkOpenLabel } from '@/lib/courseWorkLanding';
@@ -54,6 +56,13 @@ export function AssistantServiceLinks({
   ) : links(services);
 }
 
+function SchoolTopicDraft({ schoolId, topic }: { schoolId: string; topic: string }) {
+  const { user, loading } = useAuth();
+  if (loading || !user) return null;
+  return <AnnouncementTopicEditor key={JSON.stringify([user.uid, schoolId, topic])}
+    uid={user.uid} schoolId={schoolId} initialTopic={topic} />;
+}
+
 export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   result: LocalAssistantResult;
   schoolId: string;
@@ -63,6 +72,9 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   const task = audience === 'platform' && result.kind === 'personal' ? result.sourceCoursework : undefined;
   const taskHref = assistantCourseworkSourcePath(task);
   return <>
+    {audience === 'school' && result.announcementTopic && (
+      <SchoolTopicDraft schoolId={schoolId} topic={result.announcementTopic} />
+    )}
     {task && taskHref && (
       <AssistantReplyLink className={styles.link} prefetch={false}
         href={campusServiceHref(taskHref, new URLSearchParams({ schoolId }).toString())}>

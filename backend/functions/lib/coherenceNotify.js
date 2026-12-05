@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { FieldValue } = require('firebase-admin/firestore');
 const { staffAudienceOf } = require('../campusAnnouncements/quality');
 const { isClosedAccount } = require('../campusStoryAccessBinding');
+const { announcementTopicsDocId, matchesAnnouncementTopics } = require('../generated/shared/announcementWatch');
 
 const CLAIM_COLLECTION = 'notificationClaims';
 const FANOUT_BATCH_SIZE = 1000;
@@ -285,6 +286,7 @@ async function fanoutToRecipients({
   schoolId,
   data,
   category,
+  getInboxOverrides,
   claimOpts = {},
   log = console,
 }) {
@@ -323,15 +325,17 @@ async function fanoutToRecipients({
       );
     };
 
+    const inboxOverrides = getInboxOverrides ? await getInboxOverrides(pending) : null;
     for (let i = 0; i < pending.length; i += 1) {
       const uid = pending[i];
+      const override = inboxOverrides?.get(uid);
       try {
         await writeInboxNotification(db, uid, inboxId, {
-          title,
+          title: override?.title || title,
           body,
           type,
           schoolId,
-          data: pushData,
+          data: override ? { ...pushData, ...override.data } : pushData,
         });
       } catch (error) {
         log.error('[coherenceNotify] inbox write failed', {
@@ -668,6 +672,29 @@ function createSubmissionNotifyHandler({
   };
 }
 
+// Topics personalize the recipient's existing receipt only. Reading them after the audience and
+// claim checks preserves the normal broadcast when a recipient has no preference or it is unavailable.
+async function announcementInboxOverrides(db, recipients, settingsId, announcement, log) {
+  const overrides = new Map();
+  if (!settingsId) return overrides;
+  for (let offset = 0; offset < recipients.length; offset += 100) {
+    const uids = recipients.slice(offset, offset + 100);
+    const refs = uids.map(uid => db.collection('users').doc(uid).collection('settings').doc(settingsId));
+    try {
+      // Firestore getAll returns snapshots in the same order as its document references.
+      const snapshots = await db.getAll(...refs, { fieldMask: ['topics'] });
+      snapshots.forEach((snapshot, index) => {
+        if (matchesAnnouncementTopics(snapshot.data()?.topics, announcement.title, announcement.body)) {
+          overrides.set(uids[index], { title: 'nuni 留意的校園公告', data: { assistantWatch: 'announcement-topic' } });
+        }
+      });
+    } catch {
+      log.warn?.('[coherenceNotify] announcement topics unavailable, preserving ordinary receipts');
+    }
+  }
+  return overrides;
+}
+
 function createSchoolAnnouncementNotifyHandler({
   db,
   sendPushToUser,
@@ -726,6 +753,8 @@ function createSchoolAnnouncementNotifyHandler({
       schoolId,
       data,
       category: 'announcements',
+      getInboxOverrides: uids => announcementInboxOverrides(db, uids, announcementTopicsDocId(schoolId),
+        { title, body: typeof announcement.body === 'string' ? announcement.body : '' }, log),
       claimOpts: { nowMs: now(), leaseTtlMs },
       log,
     });

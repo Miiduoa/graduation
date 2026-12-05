@@ -7,6 +7,8 @@ import {
   type AssistantServiceSelection,
   type MobileAssistantAudience,
 } from '../services/assistantServiceNavigation';
+import { useAuth } from '../state/auth';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { useAssistantContinuation } from '../services/assistantContinuation';
@@ -18,6 +20,13 @@ const categories: Array<{ id: AssistantService['category']; label: string }> = [
   { id: 'community', label: '交流' },
   { id: 'account', label: '帳號' },
 ];
+
+function SchoolTopicDraft({ topic, schoolId }: { topic: string; schoolId: string }) {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <AnnouncementTopicEditor key={JSON.stringify([user.uid, schoolId, topic])}
+    uid={user.uid} schoolId={schoolId} initialTopic={topic} />;
+}
 
 export function AssistantServiceReply({ selection, audience, schoolId, navigation, disabled, isCurrent }: {
   selection: AssistantServiceSelection;
@@ -63,6 +72,9 @@ export function AssistantServiceReply({ selection, audience, schoolId, navigatio
   };
   return (
     <View style={{ gap: 12 }}>
+      {audience === 'campus' && !disabled && schoolId && selection.announcementTopic && (
+        <SchoolTopicDraft topic={selection.announcementTopic} schoolId={schoolId} />
+      )}
       {selection.kind === 'catalog' ? (
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {categories.map((item) => (

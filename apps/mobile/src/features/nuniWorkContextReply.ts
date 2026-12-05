@@ -28,8 +28,9 @@ export function teacherReviewRequest(question: string): TeacherReviewRequest | n
 export function serviceDirectoryReply(intent: AssistantServiceIntent, workContext = false): DeviceServiceReply {
   if (intent.kind === 'open') return {
     source: 'device', tool: 'open-service', hasActions: false,
-    content: `可以從下方開啟${intent.service.label}，再接續處理。`,
-    serviceSelection: { kind: 'open', serviceIds: [intent.service.id] },
+    content: (intent.service.id === 'library-due-watch' || intent.announcementTopic) ? intent.service.summary : `可以從下方開啟${intent.service.label}，再接續處理。`,
+    serviceSelection: { kind: 'open', serviceIds: [intent.service.id],
+      ...(intent.announcementTopic && { announcementTopic: intent.announcementTopic }) },
   };
   return {
     source: 'device', tool: 'open-service', hasActions: false,

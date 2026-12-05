@@ -69,6 +69,7 @@ import {
   type PuStudentLoginResponse,
   normalizeSchoolSSOConfig,
   type NotificationPreferences,
+  type NotificationPreferencePatch,
   type AssistantWritePermissions,
   type SchoolSSOConfig,
   type SSOCallbackResult,
@@ -1043,7 +1044,7 @@ export async function fetchNotificationPreferences(
 
 export async function saveNotificationPreferences(
   userId: string,
-  prefs: NotificationPreferences,
+  prefs: NotificationPreferencePatch,
 ): Promise<void> {
   if (!isFirebaseConfigured()) return;
 

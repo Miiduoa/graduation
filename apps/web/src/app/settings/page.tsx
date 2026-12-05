@@ -17,7 +17,10 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { useAuth } from '@/components/AuthGuard';
 import {
   defaultNotificationPreferences,
+  libraryDueWatchLabel,
+  libraryDueWatchDescription,
   confirmsNotificationPreferences,
+  notificationPreferencePatch,
   pickNotificationPreferences,
   quietHoursTimeKeys,
   prepareNotificationPreferencesForSave,
@@ -71,6 +74,7 @@ import {
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -86,7 +90,8 @@ type NotificationToggleKey =
   | 'groups'
   | 'assignments'
   | 'grades'
-  | 'messages';
+  | 'messages'
+  | 'libraryDueWatch';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -489,7 +494,10 @@ function SettingsContent({
       return;
     }
     notificationLock.current = true;
-    const expected = prepared.preferences;
+    const expected = notificationPreferencePatch(
+      prepared.preferences,
+      prepared.preferences.libraryDueWatch !== notificationBaseline.current?.libraryDueWatch,
+    );
     setInvalidTimes([]);
     setSavingNotifications(true);
 
@@ -503,8 +511,9 @@ function SettingsContent({
       const receipt = saved.exists() ? saved.data() : null;
       if (!confirmsNotificationPreferences(receipt, expected))
         throw new Error('Notification settings were not confirmed');
-      notificationBaseline.current = expected;
-      setNotificationPrefs(expected);
+      const confirmed = pickNotificationPreferences(receipt);
+      notificationBaseline.current = confirmed;
+      setNotificationPrefs(confirmed);
       success('通知設定已同步');
     } catch (saveError) {
       console.error('Failed to save notification settings:', saveError);
@@ -735,6 +744,7 @@ function SettingsContent({
     const notificationRows: Array<{
       key: NotificationToggleKey;
       title: string;
+      description?: string;
     }> = [
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
@@ -742,6 +752,7 @@ function SettingsContent({
       { key: 'assignments', title: '作業' },
       { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
+      { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
       <div className={styles.stack}>
@@ -787,7 +798,7 @@ function SettingsContent({
               </h3>
               <div className={styles.group}>
                 {notificationRows.map((row) => (
-                  <SettingRow key={row.key} title={row.title}>
+                  <SettingRow key={row.key} title={row.title} subtitle={row.description}>
                     <Toggle
                       label={row.title}
                       disabled={!cloudEnabled || savingNotifications}
@@ -869,6 +880,9 @@ function SettingsContent({
             {savingNotifications ? '儲存中…' : '儲存通知設定'}
           </button>
         </div>
+        {cloudEnabled && <div id="announcement-topics">
+          <AnnouncementTopicEditor uid={user.uid} schoolId={selection?.selectedSchoolId ?? ''} />
+        </div>}
       </div>
     );
   }

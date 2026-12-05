@@ -10,12 +10,18 @@ import {
 import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './library.module.css';
+import { LibraryLoanNotice } from './LibraryLoanNotice';
 
 export default function LibraryPage(props: {
-  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
+  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; loanId?: string }>;
 }) {
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
   const context = useCampusBrowseContext(searchParams);
+  if (context.status === 'ready' && searchParams?.loanId) {
+    return <SiteShell title="圖書館" schoolName={context.schoolName}>
+      <LibraryLoanNotice schoolId={context.schoolId} sourceSchoolId={searchParams.schoolId} loanId={searchParams.loanId} />
+    </SiteShell>;
+  }
   return <LibraryContent key={context.schoolId ?? context.status} {...context} />;
 }
 

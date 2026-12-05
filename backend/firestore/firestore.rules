@@ -1905,8 +1905,8 @@ service cloud.firestore {
 
       match /notifications/{notificationId} {
         allow read, delete: if isSelf(uid);
-        // The OS tap must match the server-issued receipt for this account.
-        allow update: if isSelf(uid) && (!notificationId.matches('dorm_[0-9a-f]{64}')
+        // The account may acknowledge its receipts while the original sources stay server-issued.
+        allow update: if isSelf(uid) && (!notificationId.matches('(dorm|library_due)_[0-9a-f]{64}')
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']));
         allow create: if false;
       }

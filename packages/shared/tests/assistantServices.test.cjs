@@ -20,8 +20,39 @@ const {
   assistantServiceHref,
   resolveAssistantServiceIntent,
 } = require('../src/assistantServices.ts');
+const { announcementTopicsDocId, readAnnouncementTopics, editAnnouncementTopics, matchesAnnouncementTopics } =
+  require('../src/announcementWatch.ts');
 const { ROUTE_TO_TAB } = require('../../../apps/mobile/src/utils/routeRegistry.ts');
 require.extensions['.ts'] = original;
+
+describe('ongoing school announcement topics', () => {
+  test('routes literal standing requests and leaves lookups and mixed actions to their own flows', () => {
+    const request = resolveAssistantServiceIntent('幫我留意「ＡＩ Lab」相關的校園公告');
+    assert.equal(request.service.id, 'announcement-watch');
+    assert.equal(request.announcementTopic, 'AI Lab');
+    assert.equal(resolveAssistantServiceIntent('有獎學金公告時提醒我').announcementTopic, '獎學金');
+    for (const input of ['有哪些獎學金公告？', '幫我留意獎學金公告，並替我報名', '幫我留意「A」的公告']) {
+      assert.equal(resolveAssistantServiceIntent(input), null);
+    }
+  });
+
+  test('matches literal text within each field and preserves one topic per normalized word', () => {
+    assert.equal(announcementTopicsDocId('tw-pu'), announcementTopicsDocId('pu'));
+    assert.equal(announcementTopicsDocId('all'), null);
+    assert.equal(announcementTopicsDocId('../pu'), null);
+    const topics = editAnnouncementTopics(['C++', 'AI Lab'], 'ａｉ Lab', 'add');
+    assert.deepEqual(topics, ['C++', 'AI Lab']);
+    assert.equal(matchesAnnouncementTopics(topics, '新課', '面向 ＡＩ LAB 開放'), true);
+    assert.equal(matchesAnnouncementTopics(topics, 'C', '++'), false);
+    assert.equal(matchesAnnouncementTopics(['.*'], '普通文字', '也沒有命中'), false);
+    assert.deepEqual(editAnnouncementTopics(topics, 'c++', 'remove'), ['AI Lab']);
+    const full = ['資訊', '交流', '報名', '住宿', '獎學金'];
+    assert.throws(() => editAnnouncementTopics(full, '助學金', 'add'));
+    assert.deepEqual(readAnnouncementTopics([...full, '超額']), []);
+    assert.throws(() => editAnnouncementTopics([...full, '超額'], '實習', 'add'));
+    assert.throws(() => editAnnouncementTopics({ invalid: true }, '實習', 'add'));
+  });
+});
 
 describe('assistant service destinations', () => {
   test('each destination has an existing page and every native hint is registered', () => {

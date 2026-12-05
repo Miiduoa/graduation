@@ -5855,6 +5855,10 @@ exports.puFetchTronClassData = onRequest(
   },
 );
 
+exports.libraryDueWatch = onSchedule(
+  { schedule: 'every 15 minutes', region: REGION, timeZone: 'Asia/Taipei', timeoutSeconds: 540 },
+  () => require('./libraryDueWatch').runLibraryDueWatch({ db, sendPushToUser }),
+);
 exports.scheduledPushReceiptSweep = require('./pushReceiptSweep').scheduledPushReceiptSweep;
 exports.syncCampusAnnouncements = require('./campusAnnouncements/scheduled').syncCampusAnnouncements;
 exports.onCafeteriaStorefrontPostCreated = onDocumentCreated(

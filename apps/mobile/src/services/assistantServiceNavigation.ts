@@ -9,6 +9,7 @@ export type AssistantServiceSelection = {
   kind: 'catalog' | 'open';
   serviceIds: AssistantServiceId[];
   importKind?: 'grades';
+  announcementTopic?: string;
 };
 export type MobileAssistantAudience = 'campus' | 'platform' | 'guest';
 type Navigation = Parameters<typeof safeNavigate>[0];

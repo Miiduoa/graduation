@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   defaultNotificationPreferences,
+  notificationPreferencePatch,
   isValidNotificationTime as isNotificationTime,
   type NotificationPreferences,
 } from '@campus/shared/src/notifications';
@@ -302,6 +303,7 @@ export type NotificationPreferenceScope = { schoolId: string; isCurrent?: () => 
 export type NotificationPreferenceState = {
   preferences: NotificationPreferences;
   source: 'server' | 'local' | 'cache' | 'unavailable';
+  pendingWatchEdit?: true;
 };
 
 function normalizePreferences(value: unknown): NotificationPreferences {
@@ -367,11 +369,15 @@ function isOfflineFirestoreError(error: unknown): boolean {
     message.includes('timed out')
   );
 }
-async function readPreferences(key: string): Promise<NotificationPreferences | null> {
+type StoredPreferences = NotificationPreferences & { pendingWatchEdit?: true };
+
+async function readPreferences(key: string): Promise<StoredPreferences | null> {
   const raw = await AsyncStorage.getItem(key);
   if (!raw) return null;
   try {
-    return normalizePreferences(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    const preferences = normalizePreferences(parsed);
+    return parsed?.pendingWatchEdit === true ? { ...preferences, pendingWatchEdit: true } : preferences;
   } catch {
     return null;
   }
@@ -394,6 +400,12 @@ export async function loadNotificationPreferencesState(
     readPreferences(pendingKey(uid, scope)),
   ]);
   check();
+  function withPending(preferences: NotificationPreferences, source: NotificationPreferenceState['source']): NotificationPreferenceState {
+    if (!pending) return { preferences, source };
+    const { pendingWatchEdit, ...draft } = pending;
+    if (pendingWatchEdit) return { source: 'local', preferences: draft, pendingWatchEdit: true };
+    return { source: 'local', preferences: { ...draft, libraryDueWatch: preferences.libraryDueWatch } };
+  }
   try {
     const snap = await withTimeout(
       getDocFromServer(doc(getDb(), 'users', uid, 'settings', 'notifications')),
@@ -405,14 +417,11 @@ export async function loadNotificationPreferencesState(
       AsyncStorage.setItem(preferencesKey(uid), JSON.stringify(preferences)),
     );
     check();
-    return pending ? { preferences: pending, source: 'local' } : { preferences, source: 'server' };
+    return withPending(preferences, 'server');
   } catch (error) {
     check();
     if (!isOfflineFirestoreError(error)) throw error;
-    return {
-      preferences: pending ?? cached ?? { ...defaultNotificationPreferences },
-      source: pending ? 'local' : cached ? 'cache' : 'unavailable',
-    };
+    return withPending(cached ?? defaultNotificationPreferences, cached ? 'cache' : 'unavailable');
   }
 }
 
@@ -424,7 +433,8 @@ export async function saveNotificationPreferences(
   uid: string,
   prefs: NotificationPreferences,
   scope: NotificationPreferenceScope = { schoolId: '' },
-): Promise<{ status: 'server' | 'local' }> {
+  watchEdited = false,
+): Promise<{ status: 'server' | 'local'; libraryDueWatch?: boolean }> {
   const check = beginPreferenceOperation(uid, scope);
   check();
   if (!isNotificationTime(prefs.quietHoursStart) || !isNotificationTime(prefs.quietHoursEnd))
@@ -433,7 +443,9 @@ export async function saveNotificationPreferences(
   const saveLocal = async () => {
     check();
     await updatePreferenceCache(uid, check, () =>
-      AsyncStorage.setItem(pendingKey(uid, scope), JSON.stringify(normalized)),
+      AsyncStorage.setItem(pendingKey(uid, scope), JSON.stringify(
+        watchEdited ? { ...normalized, pendingWatchEdit: true } : normalized,
+      )),
     );
     check();
     return { status: 'local' as const };
@@ -442,24 +454,35 @@ export async function saveNotificationPreferences(
   check();
   if (network.isConnected === false || network.isInternetReachable === false) return saveLocal();
   const ref = doc(getDb(), 'users', uid, 'settings', 'notifications');
+  let currentWatch: boolean;
   try {
-    // setDoc resolves only after the backend acknowledges the write.
     await withTimeout(
-      setDoc(ref, { ...normalized, updatedAt: serverTimestamp() }, { merge: true }),
+      setDoc(ref, { ...notificationPreferencePatch(normalized, watchEdited), updatedAt: serverTimestamp() }, { merge: true }),
       12000,
     );
     check();
+    // Another device may have paused its watch while this screen edited other categories.
+    const snapshot = await withTimeout(getDocFromServer(ref), 12000);
+    check();
+    if (!snapshot.exists()) throw new Error('Notification settings could not be confirmed');
+    const storedWatch = snapshot.data().libraryDueWatch;
+    if (watchEdited && storedWatch !== normalized.libraryDueWatch)
+      throw new Error('Library watch changed on another device');
+    currentWatch = storedWatch === true;
   } catch (error) {
     check();
     if (isOfflineFirestoreError(error)) return saveLocal();
     throw error;
   }
+  const confirmed = { ...normalized, libraryDueWatch: currentWatch };
   await updatePreferenceCache(uid, check, async () => {
-    await AsyncStorage.setItem(preferencesKey(uid), JSON.stringify(normalized));
+    await AsyncStorage.setItem(preferencesKey(uid), JSON.stringify(confirmed));
     check();
     await AsyncStorage.removeItem(pendingKey(uid, scope));
   });
-  return { status: 'server' };
+  return currentWatch === normalized.libraryDueWatch
+    ? { status: 'server' }
+    : { status: 'server', libraryDueWatch: currentWatch };
 }
 
 /**

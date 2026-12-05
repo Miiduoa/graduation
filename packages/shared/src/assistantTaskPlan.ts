@@ -156,6 +156,8 @@ const capabilityDescriptions = {
   'school-account': handoff('可開啟學校資格頁；本助理不會核發或變更學校資格。'),
   'account-deletion': handoff('可開啟刪除帳號說明；此入口不會提出或執行刪帳。'),
   settings: handoff('可開啟設定；本助理不會自行更改設定。'),
+  'announcement-watch': handoff('可設定個人關注的校園公告關鍵字，有權收到的新公告符合條件時會在通知中心標示。'),
+  'library-due-watch': handoff('可開啟學校帳號的站內借閱提醒設定，由本人決定是否追蹤到期日。'),
   'assistant-permissions': handoff('可開啟助理權限設定；授權變更由本人確認。'),
   assistant: handoff('可開啟校園助理；每項資料查詢與提議仍依原功能權限執行。'),
   merchant: {

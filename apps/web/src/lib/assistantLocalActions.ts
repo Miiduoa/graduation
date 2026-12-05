@@ -11,6 +11,7 @@ import {
   summarizeImportedAcademics,
 } from '@campus/shared/src/importedAcademicSummary';
 import { readPersonalImports, type PersonalImportScope } from './personalImports';
+import { continueClassCalendarQuestion } from '@campus/shared/src/classCalendarOverlapQuestion';
 import { answerLocalSchedule, parseLocalScheduleIntent } from './assistantLocalSchedule';
 
 export type LocalAssistantResult = {
@@ -18,9 +19,14 @@ export type LocalAssistantResult = {
   content: string;
   serviceIds: AssistantServiceId[];
   calendarEvents?: Array<{ id: string; title: string }>;
+  announcementTopic?: string;
   sourceCoursework?: import('./assistantCoursework').AssistantCourseworkSource;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
 };
+
+export function localScheduleFollowup(question: string, previous?: LocalAssistantResult): string {
+  return continueClassCalendarQuestion(question, previous?.kind === 'schedule' && Array.isArray(previous.calendarEvents));
+}
 
 /** The caller supplies its verified account scope; text never selects an owner or school. */
 export function canAnswerAssistantLocally(question: string): boolean {
@@ -45,6 +51,7 @@ export function answerAssistantLocally(
       kind: 'services',
       content: service.service.summary,
       serviceIds: [service.service.id],
+      ...(service.announcementTopic && { announcementTopic: service.announcementTopic }),
     };
   }
   const schedule = parseLocalScheduleIntent(question);

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const { createNotificationService } = require('./lib/notificationService');
+const { runLibraryDueWatch } = require('./libraryDueWatch');
 const { createDormWorkflowHandler } = require('./dormWorkflow');
 const { createSchoolAnnouncementNotifyHandler } = require('./lib/coherenceNotify');
 
@@ -255,4 +256,183 @@ test('account removal while receipt lookup is in flight leaves no receipt histor
   await checking;
   assert.equal((await receiptRef.get()).exists, false);
   assert.equal((await db.doc('pushReceiptResults/one').get()).exists, false);
+});
+
+
+test('library watch pages canonical loans, checks owner consent and membership, and sends a private inbox wake-up', async () => {
+  const prefs = db.doc('users/alice/settings/notifications');
+  const member = db.doc('schools/pu/members/alice');
+  const loans = db.collection('schools/pu/libraryLoans');
+  const dueAt = Timestamp.fromMillis(now.getTime() + 3600000);
+  const loan = { userId: 'alice', schoolId: 'pu', dueAt, status: 'borrowed', bookTitle: 'A private book' };
+  const seed = db.batch();
+  seed.set(prefs, { enabled: true, libraryDueWatch: true });
+  seed.set(member, { status: 'active' });
+  for (const id of ['a', 'b']) seed.set(loans.doc(id), loan);
+  seed.set(loans.doc('returned'), { ...loan, status: 'returned' });
+  seed.set(loans.doc('expired'), { ...loan, dueAt: Timestamp.fromDate(now) });
+  seed.set(loans.doc('later'), { ...loan, dueAt: Timestamp.fromMillis(now.getTime() + 86400001) });
+  seed.set(loans.doc('wrong-school'), { ...loan, schoolId: 'elsewhere' });
+  seed.set(db.doc('users/alice/schools/pu/libraryLoans/mirror'), loan);
+  seed.set(db.doc('schools/elsewhere/libraryLoans/foreign'), { ...loan, schoolId: 'elsewhere' });
+  seed.set(loans.doc('bob'), { ...loan, userId: 'bob' });
+  seed.set(db.doc('users/bob'), { status: 'active' });
+  seed.set(db.doc('schools/pu/members/bob'), { status: 'active' });
+  await seed.commit();
+
+  const messages = [];
+  const service = createNotificationService({
+    db, now: () => now,
+    fetch: async (_url, init) => ok(JSON.parse(init.body).map(message => {
+      messages.push(message);
+      return { status: 'ok', id: 'ticket-' + messages.length };
+    })),
+  });
+  const run = (options = {}) => runLibraryDueWatch({ db, now: () => now.getTime(),
+    sendPushToUser: service.sendPushToUser, ...options });
+  // Simultaneous first pages and restarts must still reach identical deadlines beyond page one.
+  await Promise.all([run({ pageSize: 1, maxPages: 1 }), run({ pageSize: 1, maxPages: 1 })]);
+  for (let i = 0; i < 4; i++) await run({ pageSize: 2, maxPages: 1 });
+  const inbox = await db.collectionGroup('notifications').get();
+  assert.deepEqual(inbox.docs.map(doc => doc.get('data.loanId')).sort(), ['a', 'b']);
+  assert.ok(inbox.docs.every(doc => doc.ref.parent.path === 'users/alice/notifications' &&
+    /^library_due_[a-f0-9]{64}$/.test(doc.id) && doc.get('schoolId') === 'pu' &&
+    doc.get('type') === 'library_due' && doc.get('data.dueAt') === dueAt.toDate().toISOString() &&
+    doc.get('read') === false && doc.get('body').includes('A private book')));
+  assert.equal(messages.length, 2);
+  for (const message of messages) {
+    assert.deepEqual(message.data, { type: 'inbox' });
+    assert.ok(!message.body.includes('A private book'));
+  }
+  await inbox.docs[0].ref.delete();
+  await inbox.docs[1].ref.update({ read: true });
+  await run();
+  assert.equal((await db.collectionGroup('notifications').get()).size, 1);
+  assert.equal((await inbox.docs[1].ref.get()).get('read'), true);
+  assert.equal(messages.length, 2);
+
+  // Renewal creates a new candidate. Pauses, inactive memberships and closed accounts
+  // are re-read before creating another notice. An opt-in can resume within the window.
+  const renewed = Timestamp.fromMillis(now.getTime() + 7200000);
+  await loans.doc('a').update({ dueAt: renewed });
+  for (const settings of [
+    {}, { libraryDueWatch: false }, { libraryDueWatch: 'true' }, { libraryDueWatch: true, enabled: false },
+  ]) {
+    await prefs.set(settings);
+    assert.equal((await run()).created, 0);
+  }
+  await prefs.set({ libraryDueWatch: true, quietHoursEnabled: true, quietHoursStart: '11:00', quietHoursEnd: '13:00' });
+  await member.set({ status: 'revoked' });
+  assert.equal((await run()).created, 0);
+  await member.set({ status: 'active' });
+  await userRef.set({ status: 'suspended' });
+  assert.equal((await run()).created, 0);
+  await userRef.set({ status: 'active' });
+  assert.equal((await run()).created, 1);
+  assert.equal(messages.length, 2, 'quiet hours retain the private inbox notice and suppress its push');
+  await loans.doc('a').update({ dueAt });
+  assert.equal((await run()).created, 0, 'a corrected deadline cannot replay a deleted or read receipt');
+});
+
+test('a library watch provider failure cannot erase the inbox or repeat an uncertain push', async () => {
+  const seed = db.batch();
+  seed.set(db.doc('users/alice/settings/notifications'), { libraryDueWatch: true });
+  seed.set(db.doc('schools/pu/members/alice'), { role: 'student' });
+  seed.set(db.doc('schools/pu/libraryLoans/loan'), { userId: 'alice', status: 'active',
+    dueAt: Timestamp.fromMillis(now.getTime() + 86400000) });
+  await seed.commit();
+  let attempts = 0;
+  const run = () => runLibraryDueWatch({ db, now: () => now.getTime(), sendPushToUser: async () => {
+    attempts++;
+    throw new Error('provider timeout');
+  } });
+  await assert.rejects(run, /1 push attempts failed/);
+  await run();
+  assert.equal(attempts, 1);
+  assert.equal((await db.collectionGroup('notifications').get()).size, 1);
+});
+
+
+test('a failed library watch transaction resumes the same page and rechecks the source after discovery', async () => {
+  const loans = db.collection('schools/pu/libraryLoans');
+  const prefs = db.doc('users/alice/settings/notifications');
+  const seed = db.batch();
+  seed.set(prefs, { libraryDueWatch: true });
+  seed.set(db.doc('schools/pu/members/alice'), { status: 'active' });
+  const loan = { userId: 'alice', status: 'borrowed', dueAt: Timestamp.fromMillis(now.getTime() + 3600000) };
+  for (const id of ['a', 'b', 'c']) seed.set(loans.doc(id), loan);
+  await seed.commit();
+  const push = async () => ({ accepted: 1 });
+  const run = (store = db) => runLibraryDueWatch({ db: store, sendPushToUser: push,
+    now: () => now.getTime(), pageSize: 1, maxPages: 1 });
+  const beforeFirstTransaction = (work) => {
+    let first = true;
+    return { doc: db.doc.bind(db), collectionGroup: db.collectionGroup.bind(db), collection: db.collection.bind(db),
+      runTransaction: async (operation) => {
+        if (first) { first = false; await work(); }
+        return db.runTransaction(operation);
+      } };
+  };
+  assert.equal((await run()).created, 1);
+  await assert.rejects(run(beforeFirstTransaction(() => { throw new Error('transient database failure'); })),
+    /1 source transactions failed/);
+  assert.equal((await db.doc('_flyRuntime/libraryDueWatch').get()).get('cursor.path'), loans.doc('a').path);
+  assert.equal((await run()).created, 1);
+  assert.equal((await run(beforeFirstTransaction(() => loans.doc('c').update({ status: 'returned' })))).created, 0);
+  assert.deepEqual((await db.collectionGroup('notifications').get()).docs.map(doc => doc.get('data.loanId')).sort(),
+    ['a', 'b']);
+});
+
+
+test('a watched school announcement highlights its single private receipt without changing audience or push', async () => {
+  const school = db.collection('schools').doc('tw-pu');
+  const announcement = school.collection('announcements').doc('award');
+  const seed = db.batch();
+  seed.set(announcement, { schoolId: 'tw-pu', title: '教職員申請開放', audience: 'staff', visible: true,
+    body: '公告內容'.repeat(36) + 'Ｄｅｓｉｇｎ Award 申請資訊' });
+  for (const [uid, role] of [['alice', 'teacher'], ['bob', 'staff'], ['carol', 'student']]) {
+    seed.set(db.doc('users/' + uid), { schoolId: 'tw-pu', status: 'active' });
+    seed.set(school.collection('members').doc(uid), { role, status: 'active' });
+    // A saved topic on another campus cannot personalize this receipt.
+    const settings = uid === 'bob' ? 'announcementTopics_fcu' : 'announcementTopics_pu';
+    seed.set(db.doc('users/' + uid + '/settings/' + settings), { topics: ['design award'] });
+  }
+  await seed.commit();
+  const pushed = [];
+  let retry = true;
+  const publish = createSchoolAnnouncementNotifyHandler({
+    db, log: { error() {} },
+    sendPushToMultipleUsers: async (uids, note, data) => {
+      pushed.push({ uids, note, data });
+      if (retry) throw new Error('temporary transport error');
+      return uids.map(uid => ({ uid, accepted: 1 }));
+    },
+  });
+  const event = { params: { schoolId: 'tw-pu', announcementId: announcement.id }, data: await announcement.get() };
+  await assert.rejects(publish(event), /temporary transport error/);
+  const inbox = db.collectionGroup('notifications');
+  const documents = await inbox.get();
+  assert.equal(documents.size, 2);
+  const alice = documents.docs.find(doc => doc.ref.parent.parent.id === 'alice');
+  const bob = documents.docs.find(doc => doc.ref.parent.parent.id === 'bob');
+  assert.equal(alice.get('title'), 'nuni 留意的校園公告');
+  assert.equal(bob.get('title'), '📢 校園公告');
+  assert.equal(alice.get('body'), bob.get('body'));
+  assert.ok(!alice.get('body').includes('Award'), 'the match may occur after the 120-character preview');
+  assert.equal(bob.get('data.assistantWatch'), undefined);
+  assert.deepEqual(alice.get('data'), { ...bob.get('data'), assistantWatch: 'announcement-topic' });
+  assert.deepEqual(pushed[0].uids.sort(), ['alice', 'bob']);
+  assert.deepEqual(pushed[0].note, { title: '📢 校園公告', body: bob.get('body') });
+  assert.deepEqual(pushed[0].data, { type: 'announcement', announcementId: 'award', schoolId: 'tw-pu',
+    channel: 'announcements' });
+  await alice.ref.update({ read: true });
+  await db.doc('users/alice/settings/announcementTopics_pu').delete();
+  retry = false;
+  await publish(event);
+  assert.equal((await inbox.get()).size, 2);
+  const replay = await alice.ref.get();
+  assert.equal(replay.get('read'), true);
+  assert.equal(replay.get('title'), alice.get('title'));
+  assert.equal(replay.get('data.assistantWatch'), 'announcement-topic');
+  assert.ok(replay.get('createdAt').isEqual(alice.get('createdAt')));
 });

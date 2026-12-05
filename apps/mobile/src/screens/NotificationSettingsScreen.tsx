@@ -4,7 +4,10 @@ import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
+import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import {
+  libraryDueWatchLabel,
+  libraryDueWatchDescription,
   prepareNotificationPreferencesForSave,
   quietHoursTimeKeys,
   type QuietHoursTimeKey,
@@ -27,6 +30,7 @@ const categories: Array<{ key: BooleanKey; label: string }> = [
   { key: 'assignments', label: '作業通知' },
   { key: 'grades', label: '成績通知' },
   { key: 'messages', label: '私訊通知' },
+  { key: 'libraryDueWatch', label: libraryDueWatchLabel },
 ];
 const pushMessages: Record<PushRegistrationResult['status'], string> = {
   enabled: '這台裝置已完成推播註冊。',
@@ -57,8 +61,9 @@ type Props = { navigation?: { goBack?: () => void } };
 export function NotificationSettingsScreen({ navigation }: Props) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user } = useAuth();
-  const { school } = useSchool();
-  const scope = JSON.stringify([user?.uid, school.id]);
+  const { school, selectionReady, selection } = useSchool();
+  const topicSchoolId = selectionReady ? selection.schoolId ?? '' : '';
+  const scope = JSON.stringify([user?.uid, school.id, topicSchoolId]);
   const active = useRef(scope);
   active.current = scope;
   if (!user)
@@ -75,6 +80,7 @@ export function NotificationSettingsScreen({ navigation }: Props) {
       navigation={navigation}
       uid={user.uid}
       schoolId={school.id}
+      topicSchoolId={topicSchoolId}
       isScopeCurrent={() => active.current === scope}
     />
   );
@@ -84,11 +90,13 @@ function NotificationEditor({
   navigation,
   uid,
   schoolId,
+  topicSchoolId,
   isScopeCurrent,
 }: {
   navigation?: Props['navigation'];
   uid: string;
   schoolId: string;
+  topicSchoolId: string;
   isScopeCurrent: () => boolean;
 }) {
   const [state, setState] = useState<NotificationPreferenceState | null>(null);
@@ -165,11 +173,16 @@ function NotificationEditor({
     setSaved(null);
     setInvalidTimes([]);
     try {
-      const result = await saveNotificationPreferences(uid, prepared.preferences, scope);
+      const watchEdited = state.pendingWatchEdit === true ||
+        prepared.preferences.libraryDueWatch !== baseline.current?.libraryDueWatch;
+      const result = await saveNotificationPreferences(uid, prepared.preferences, scope, watchEdited);
       if (current()) {
-        baseline.current = prepared.preferences;
+        const preferences = { ...prepared.preferences,
+          libraryDueWatch: result.libraryDueWatch ?? prepared.preferences.libraryDueWatch };
+        baseline.current = preferences;
         setSaved(result.status);
-        setState({ preferences: prepared.preferences, source: result.status });
+        setState({ preferences, source: result.status,
+          ...(result.status === 'local' && watchEdited ? { pendingWatchEdit: true } : {}) });
         setDirty(false);
       }
     } catch {
@@ -259,6 +272,7 @@ function NotificationEditor({
         <>
           <AICard title="通知類型">
             {categories.map(({ key, label }) => toggle(key, label, true))}
+            <Text style={{ color: aiTokens.muted }}>{libraryDueWatchDescription}</Text>
           </AICard>
           <AICard title="免打擾">
             <View style={{ gap: 12 }}>
@@ -321,6 +335,7 @@ function NotificationEditor({
           </View>
         </>
       ) : null}
+      <AnnouncementTopicEditor uid={uid} schoolId={topicSchoolId} />
       <AICard title="這台裝置的推播">
         <View style={{ gap: 12 }}>
           {push ? (

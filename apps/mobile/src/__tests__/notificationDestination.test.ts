@@ -199,6 +199,20 @@ describe('resolveNotificationDestination', () => {
     });
   });
 
+  test('opens the canonical loan from the same campus and keeps old notifications compatible', () => {
+    const row: Notification = {
+      id: 'reminder', type: 'library_due', schoolId: 'tw-pu', title: '站內借閱', body: '',
+      read: false, data: { loanId: 'loan-9', schoolId: 'tw-pu', url: '/forged' },
+    };
+    expect(resolveNotificationRow(row, { schoolId: 'pu' })).toMatchObject({
+      ok: true, tab: '校園', screen: 'Library', params: { loanId: 'loan-9', sourceSchoolId: 'tw-pu' },
+    });
+    expect(resolveNotificationRow(row, { schoolId: 'nthu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
+    expect(resolveNotificationRow({ ...row, data: { loanId: 'bad/id' } }, { schoolId: 'pu' })).toMatchObject({
+      ok: false, code: 'malformed_id',
+    });
+  });
+
   test('unknown type opens notification center; empty payload stays blocked', () => {
     expect(resolveNotificationDestination({ data: { type: 'library_due' } })).toMatchObject({
       ok: true,

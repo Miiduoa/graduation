@@ -72,6 +72,16 @@ test.each(['device', 'campus'] as const)('explicit opening in %s mode uses the c
   expect(localLLM.generate).not.toHaveBeenCalled();
 });
 
+test('a standing loan request opens the watch controls without enabling or renewing anything', async () => {
+  const reply = await askCampusAssistant(input('借書到期前提醒我'));
+  expect(reply.serviceSelection).toEqual({ kind: 'open', serviceIds: ['library-due-watch'] });
+  expect(reply.content).toContain('並儲存');
+  const topic = await askCampusAssistant(input('幫我留意「獎學金」的校園公告'));
+  expect(topic.serviceSelection).toMatchObject({ serviceIds: ['announcement-watch'], announcementTopic: '獎學金' });
+  expect(mockCallable).not.toHaveBeenCalled();
+  expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+});
+
 test('platform account can discover every catalog destination and select a public service without Firebase', async () => {
   const answer = await askCampusAssistant(platform('你能做什麼？'));
   expect(answer.serviceSelection).toEqual({ kind: 'catalog', serviceIds: ASSISTANT_SERVICES.map((service) => service.id) });
