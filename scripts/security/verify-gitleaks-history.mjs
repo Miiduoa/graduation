@@ -226,8 +226,24 @@ export async function verifyAliases(aliases, resolveBlob) {
   }
   return evidence;
 }
-// Git tree lookups only inspect metadata. Read the original public policy after its object ID is confirmed.
+// Squash-era commits may no longer be reachable from checkout's fetched refs.
+// Retrieve only the exact historical object; never move refs or FETCH_HEAD.
+export function ensureHistoricalCommit(commit, { cwd = process.cwd() } = {}) {
+  assert.ok(typeof commit === 'string' && commit.length === 40 && SHA.test(commit), 'Historical lookup requires an exact lowercase 40-character commit SHA');
+  const git = (args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', stdio: 'pipe', timeout: 30000 });
+  const type = () => git(['cat-file', '--batch-check=%(objecttype)'], `${commit}\n`).trim();
+  let objectType = type();
+  if (objectType === `${commit} missing`) {
+    git(['fetch', '--no-write-fetch-head', '--no-tags', 'origin', commit]);
+    objectType = type();
+  }
+  assert.equal(objectType, 'commit', 'Historical object must be the requested commit, not a tag, tree or blob');
+  assert.equal(git(['rev-parse', '--verify', `${commit}^{commit}`]).trim(), commit, 'Historical commit identity changed');
+  return commit;
+}
+// Inspect tree metadata before reading the original bytes and verifying their pins.
 function regularBlobAt(commit, path) {
+  ensureHistoricalCommit(commit);
   const entry = execFileSync('git', ['ls-tree', '-z', commit, '--', path], { encoding: 'utf8' });
   const match = /^100644 blob ([0-9a-f]{40})\t([^\0]+)\0$/.exec(entry);
   assert.ok(match && match[2] === path, 'Expected a regular file in the historical Git tree');
@@ -401,8 +417,12 @@ async function main() {
   assert.equal(process.argv[2], 'verify', 'Use verify, summarize or positive-control');
   const manifest = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
   assert.match(manifest.reviewBase, SHA);
+  ensureHistoricalCommit(manifest.reviewBase);
   const baseline = execFileSync('git', ['show', `${manifest.reviewBase}:.gitleaksignore`], { encoding: 'utf8' });
-  const readHistoricalPodfile = (commit) => execFileSync('git', ['show', `${commit}:${podfilePath}`], { encoding: 'utf8' });
+  const readHistoricalPodfile = (commit) => {
+    ensureHistoricalCommit(commit);
+    return execFileSync('git', ['show', `${commit}:${podfilePath}`], { encoding: 'utf8' });
+  };
   const aliases = validateAliases(manifest, baseline, readFileSync('.gitleaksignore', 'utf8'), readHistoricalPodfile);
   const publicWorkflowReference = manifest.publicWorkflowReference && verifyPublicWorkflowReference(manifest.publicWorkflowReference);
   const sourceDigests = manifest.historicalSourceDigests && verifyHistoricalSourceDigests(manifest.historicalSourceDigests);

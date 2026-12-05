@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { blobSha, controlMarker, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { blobSha, controlMarker, ensureHistoricalCommit, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -10,6 +12,77 @@ const observed = `${newCommit}:fixtures/example.txt:generic-api-key:17`;
 const baseline = `# Original review\n${reviewed}\n`;
 const candidate = baseline + observed + '\n';
 const manifest = () => ({ version: 1, reviewBase: oldCommit, reviewedIgnoreBlob: blobSha(baseline), aliases: [{ reviewed, observed }] });
+
+function historicalRemoteFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'campus-historical-object-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git'), author = join(root, 'author'), checkout = join(root, 'checkout');
+  const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  run(root, 'init', '--bare', '-q', remote);
+  mkdirSync(author); run(author, 'init', '-q', '--initial-branch=main');
+  run(author, 'config', 'user.name', 'History verifier fixture');
+  run(author, 'config', 'user.email', 'history@example.invalid');
+  writeFileSync(join(author, 'current.txt'), 'Current branch fixture\n');
+  run(author, 'add', '.'); run(author, 'commit', '-qm', 'Current branch');
+  const current = run(author, 'rev-parse', 'HEAD');
+  run(author, 'switch', '-qc', 'historical');
+  writeFileSync(join(author, 'archived.txt'), 'Exact historical fixture bytes\n');
+  run(author, 'add', '.'); run(author, 'commit', '-qm', 'Historical branch');
+  const historical = run(author, 'rev-parse', 'HEAD');
+  const historicalBlob = run(author, 'rev-parse', 'HEAD:archived.txt');
+  run(author, 'tag', '-am', 'Historical tag fixture', 'historical-tag');
+  const tagObject = run(author, 'rev-parse', 'refs/tags/historical-tag');
+  run(author, 'push', '-q', remote, 'main', 'historical', 'refs/tags/historical-tag');
+  mkdirSync(checkout); run(checkout, 'init', '-q', '--initial-branch=setup');
+  run(checkout, 'remote', 'add', 'origin', remote);
+  run(checkout, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main');
+  run(checkout, 'checkout', '-qb', 'main', 'refs/remotes/origin/main');
+  const git = (...args) => run(checkout, ...args);
+  const snapshot = () => ({
+    head: git('rev-parse', 'HEAD'),
+    headFile: readFileSync(join(checkout, '.git/HEAD')),
+    fetchHead: readFileSync(join(checkout, '.git/FETCH_HEAD')),
+    refs: git('for-each-ref', '--format=%(refname) %(objectname)'),
+  });
+  return { root, checkout, current, historical, historicalBlob, tagObject, git, snapshot };
+}
+test('fetches an exact historical commit outside HEAD ancestry without moving HEAD, FETCH_HEAD or refs', (t) => {
+  const f = historicalRemoteFixture(t);
+  assert.throws(() => f.git('cat-file', '-e', f.historical));
+  const before = f.snapshot();
+  assert.equal(ensureHistoricalCommit(f.historical, { cwd: f.checkout }), f.historical);
+  assert.equal(f.git('cat-file', '-t', f.historical), 'commit');
+  assert.equal(f.git('rev-parse', `${f.historical}:archived.txt`), f.historicalBlob);
+  assert.equal(f.git('show', `${f.historical}:archived.txt`), 'Exact historical fixture bytes');
+  assert.throws(() => f.git('merge-base', '--is-ancestor', f.historical, 'HEAD'));
+  assert.deepEqual(f.snapshot(), before);
+});
+test('uses an existing commit without a remote and rejects fetched non-commit objects', (t) => {
+  const f = historicalRemoteFixture(t);
+  const before = f.snapshot();
+  assert.throws(() => ensureHistoricalCommit(f.tagObject, { cwd: f.checkout }), /must be the requested commit/);
+  assert.equal(f.git('cat-file', '-t', f.tagObject), 'tag');
+  assert.deepEqual(f.snapshot(), before);
+  f.git('remote', 'set-url', 'origin', join(f.root, 'missing-remote.git'));
+  assert.equal(ensureHistoricalCommit(f.current, { cwd: f.checkout }), f.current);
+  for (const object of [f.git('rev-parse', 'HEAD^{tree}'), f.git('rev-parse', 'HEAD:current.txt'), f.tagObject]) {
+    assert.throws(() => ensureHistoricalCommit(object, { cwd: f.checkout }), /must be the requested commit/);
+  }
+  assert.deepEqual(f.snapshot(), before);
+});
+test('fails closed when the exact historical commit is unavailable and preserves checkout metadata', (t) => {
+  const f = historicalRemoteFixture(t);
+  const missing = 'f'.repeat(40);
+  const before = f.snapshot();
+  assert.throws(() => ensureHistoricalCommit(missing, { cwd: f.checkout }));
+  assert.throws(() => f.git('cat-file', '-e', missing));
+  assert.deepEqual(f.snapshot(), before);
+});
+test('rejects non-exact historical SHAs before invoking Git', () => {
+  for (const invalid of [undefined, null, '', 'HEAD', 'refs/heads/main', '--all', oldCommit.slice(1), oldCommit + '0', oldCommit + '\n', oldCommit + '\r\n', 'A'.repeat(40)]) {
+    assert.throws(() => ensureHistoricalCommit(invalid, { cwd: '/nonexistent-history-fixture' }), /exact lowercase 40-character commit SHA/);
+  }
+});
 
 test('allows only a complete, same-position historical alias', () => {
   assert.equal(validateAliases(manifest(), baseline, candidate).length, 1);
