@@ -1,5 +1,6 @@
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
+import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -83,6 +84,7 @@ function parseCourses(raw: unknown): TronClassCourseSummary[] {
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
       status: text(row.status, 40), href: tronClassCourseHref(id),
+      courseRole: parseTronClassCourseRole(row),
     };
   });
 }
@@ -332,8 +334,18 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         await check();
         try {
           const upcoming = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'upcoming' }, readOptions)));
-          const seen = new Set(courses.map((item) => item.id));
-          for (const item of upcoming) if (!seen.has(item.id)) { seen.add(item.id); courses.push(item); }
+          const indexed = new Map(courses.map((item) => [item.id, item]));
+          for (const item of upcoming) {
+            const previous = indexed.get(item.id);
+            if (!previous) {
+              indexed.set(item.id, item);
+              courses.push(item);
+            } else if (previous.courseRole !== item.courseRole) {
+              // A duplicated source row must not choose the more privileged
+              // observation just because its feed completed first.
+              previous.courseRole = 'unknown';
+            }
+          }
         } catch (error) {
           rethrowSession(error);
           errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });

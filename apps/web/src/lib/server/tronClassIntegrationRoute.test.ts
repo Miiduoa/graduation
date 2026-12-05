@@ -63,6 +63,59 @@ it('requires authentication before any binding or school access', async () => {
   expect(bindings.getStatus).not.toHaveBeenCalled();
 });
 
+it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible with released clients', async action => {
+  const { request, courses, read } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.courses[0]).not.toHaveProperty('courseRole');
+  expect(body.courses[0]).toMatchObject({ id: 101, name: '資料庫' });
+  expect(source.courses[0].courseRole).toBe('teacher');
+});
+
+it.each(['courses', 'sync'] as const)('returns course context only for the supported %s contract version', async action => {
+  const { request, courses, read, authenticate } = setup();
+  const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
+    courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
+      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+    errors: [], partial: false,
+    ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
+  (action === 'courses' ? courses : read).mockResolvedValue(source);
+  const response = await request({ action, revision, courseContextVersion: 1 });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(source);
+  expect(authenticate).toHaveBeenCalledTimes(2);
+  const [calledOwner, ...scope] = (action === 'courses' ? courses : read).mock.calls[0];
+  expect(calledOwner).toBe(ownerKey);
+  if (action === 'sync') expect(scope[0]).toEqual({ revision });
+  else expect(scope[1]).toBe(revision);
+});
+
+it.each([
+  ['courses', 2], ['sync', 2], ['courses', '1'], ['sync', null],
+  ['courses', { role: 'teacher' }], ['sync', ['teacher']],
+] as const)('ignores unsupported %s course-context version %j without inventing roles', async (action, courseContextVersion) => {
+  const { request, courses, read } = setup();
+  (action === 'courses' ? courses : read).mockResolvedValue({ courses: [{ id: 101, courseRole: 'student' }] });
+  const response = await request({ action, courseContextVersion });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ courses: [{ id: 101 }] });
+});
+
+it('does not accept context negotiation on binding actions or caller-supplied roles', async () => {
+  const { request, bindings, courses } = setup();
+  expect((await request({ action: 'status', courseContextVersion: 1 })).status).toBe(422);
+  expect((await request({ action: 'courses', courseContextVersion: 1, courseRole: 'teacher' })).status).toBe(422);
+  expect(bindings.getStatus).not.toHaveBeenCalled();
+  expect(courses).not.toHaveBeenCalled();
+});
+
 it('passes request cancellation to the sync reader separately from caller-supplied scope', async () => {
   const { dependencies, read } = setup();
   const controller = new AbortController();

@@ -151,6 +151,21 @@ describe('tronClassScraper', () => {
     );
   });
 
+  test.each([
+    [{}, {}],
+    [{ role: 'student' }, { role: 'student' }],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'teacher', enroll_role: 'student' }, { role: 'teacher', enroll_role: 'student' }],
+    [{ role: null, enroll_role: 'teacher' }, { role: null, enroll_role: 'teacher' }],
+    [{ role: 'ta' }, { role: 'ta' }],
+  ])('preserves role evidence for the course-context parser: %j', async (fields, expected) => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 123, name: '資料結構', ...fields }] }) });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject(expected);
+    if (!Object.hasOwn(fields, 'role') && !Object.hasOwn(fields, 'enroll_role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(fields, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
+  });
+
   test('reads fresh identity proof and preserves profile cookie rotation for linking', async () => {
     const profile = { id: 57, login_name: 's411234567' };
     mockHttpsResponse({

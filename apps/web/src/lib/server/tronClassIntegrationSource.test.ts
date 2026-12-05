@@ -28,6 +28,36 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it.each([
+    [{ role: 'student' }, 'student'],
+    [{ role: 'teacher' }, 'teacher'],
+    [{ enroll_role: 'teacher' }, 'teacher'],
+    [{ role: 'teacher', enroll_role: 'teacher' }, 'teacher'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'],
+    [{ role: null, enroll_role: 'teacher' }, 'unknown'],
+    [{ role: 'ta' }, 'unknown'],
+    [{}, 'unknown'],
+  ])('preserves course-scoped context without granting membership: %j', async (fields, courseRole) => {
+    const { source, bindings, reader } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      options.status === 'ongoing' ? [{ ...course, ...fields }] : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toMatchObject({ id: course.id, courseRole });
+    expect(index.courses[0]).not.toHaveProperty('enroll_role');
+    const snapshot = await reader('platform:pa_fixture', { include: {} });
+    expect(snapshot.courses[0]).toMatchObject({ id: course.id, courseRole });
+    expect(snapshot.courses[0]).not.toHaveProperty('role');
+  });
+
+  it('does not pick a role when two source feeds disagree about the same course', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      [{ ...course, role: options.status === 'ongoing' ? 'teacher' : 'student' }]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses).toHaveLength(1);
+    expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });
+  });
+
   describe('reads with an authorized Agent binding snapshot', () => {
     const owner = 'platform:pa_fixture';
     const replacement = { ...binding, revision: 'revision_9876543210', cookies: { session: 'replacement-fixture' } };

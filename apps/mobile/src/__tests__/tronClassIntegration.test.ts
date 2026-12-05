@@ -24,6 +24,18 @@ import {
 } from './fixtures/tronClassIntegration';
 
 const scope = { courseId: homework.courseId, homeworkId: homework.id, operationId };
+it.each(['student', 'teacher', 'unknown'] as const)('preserves %s course context without adding authority', courseRole => {
+  const value = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole })) };
+  expect(parseNativeTronClassSnapshot(value).courses[0].courseRole).toBe(courseRole);
+});
+it.each([null, 'admin', ['teacher'], { role: 'teacher' }])('rejects invalid course context at the native snapshot boundary', courseRole => {
+  expect(() => parseNativeTronClassSnapshot({ ...snapshot,
+    courses: snapshot.courses.map(course => ({ ...course, courseRole })) })).toThrow('INVALID_RESPONSE');
+});
+it('accepts an older snapshot without inventing a student role', () => {
+  const { courseRole: _role, ...course } = snapshot.courses[0];
+  expect(parseNativeTronClassSnapshot({ ...snapshot, courses: [course] }).courses[0]).not.toHaveProperty('courseRole');
+});
 it('does not dispatch an already cancelled native connection', async () => {
   const request = jest.fn();
   const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
@@ -70,7 +82,7 @@ it('loads an independently typed course picker using the same verified native id
   const request = jest.fn(async () => index);
   const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
   expect(await client.courses(revision)).toEqual(index);
-  expect(request).toHaveBeenCalledWith({ action: 'courses', revision });
+  expect(request).toHaveBeenCalledWith({ action: 'courses', revision, courseContextVersion: 1 });
   await expect(client.courses('b'.repeat(32))).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   request.mockResolvedValueOnce({ ...index, kind: 'snapshot' });
   await expect(client.courses(revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
@@ -325,8 +337,8 @@ it('sends the selected binding revision before native preparation and both sync 
   await expect(client.sync(revision)).resolves.toEqual(snapshot);
   expect(request.mock.calls.map(([input]) => input)).toEqual([
     { action: 'prepare', courseId: 10, homeworkId: 20, revision },
-    { action: 'sync', courseId: 10, revision },
-    { action: 'sync', revision },
+    { action: 'sync', courseId: 10, revision, courseContextVersion: 1 },
+    { action: 'sync', revision, courseContextVersion: 1 },
   ]);
 
   readSchool.mockClear();

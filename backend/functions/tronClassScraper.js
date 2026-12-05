@@ -788,7 +788,11 @@ function normalizeTcCourse(course, fallbackStatus) {
     start_date: course.start_date ?? null,
     end_date: course.end_date ?? null,
     status: course.status ?? fallbackStatus,
-    role: course.role ?? course.enroll_role ?? 'student',
+    // Preserve explicit aliases for the course-context parser. Missing or
+    // conflicting evidence must not silently become a student enrollment.
+    ...(Object.hasOwn(course, 'role') ? { role: course.role }
+      : Object.hasOwn(course, 'enroll_role') ? { role: course.enroll_role } : {}),
+    ...(Object.hasOwn(course, 'enroll_role') ? { enroll_role: course.enroll_role } : {}),
     cover_image_url: course.cover_image_url ?? course.cover?.url ?? null,
     student_count: course.student_count ?? course.course_attributes?.student_count ?? 0,
     classroom_schedule: course.classroom_schedule ?? null,

@@ -75,12 +75,15 @@ export function calendarDeadlinesFromLmsTasks(
   );
 }
 
-/** Calendar display only: callers must first verify the snapshot's current owner and binding. */
+/**
+ * Personal deadlines only; callers must first verify the current owner and binding.
+ * A source course role is display context, never write permission.
+ */
 export function calendarDeadlinesFromTronClassSnapshot(
   snapshot: TronClassSnapshot | null,
 ): CalendarCourseDeadline[] {
   if (!snapshot) return [];
-  const courses = new Set(snapshot.courses.map((course) => course.id));
+  const courses = new Set(snapshot.courses.filter((course) => course.courseRole === 'student').map((course) => course.id));
   const rows = new Map<string, CalendarCourseDeadline>();
   for (const item of snapshot.homework) {
     const deadline = calendarDeadlineDate(item.deadline);

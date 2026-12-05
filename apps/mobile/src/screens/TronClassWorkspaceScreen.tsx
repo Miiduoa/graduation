@@ -3,13 +3,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import {
-  compareTronClassHomework,
+  compareTronClassCoursework,
   tronClassCourseLabel,
   tronClassCourseMeta,
+  tronClassCourseRoleLabel,
   tronClassCourseStatusLabel,
-  tronClassHomeworkState,
-  type TronClassHomeworkState,
+  tronClassCourseworkState,
+  type TronClassCourseworkState,
 } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
@@ -59,7 +61,7 @@ const field = {
 };
 
 const MAX_LOCAL_DRAFTS = 5;
-type HomeworkFilter = 'all' | TronClassHomeworkState;
+type HomeworkFilter = 'all' | TronClassCourseworkState;
 type CourseTab = 'homework' | 'announcements' | 'materials';
 const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'all', label: '全部作業' },
@@ -67,9 +69,11 @@ const homeworkFilters: { value: HomeworkFilter; label: string }[] = [
   { value: 'overdue', label: '已過截止' },
   { value: 'unknown', label: '狀態待確認' },
   { value: 'submitted', label: '已繳交' },
+  { value: 'teaching', label: '授課作業' },
 ];
-const homeworkLabels: Record<TronClassHomeworkState, string> = {
+const homeworkLabels: Record<TronClassCourseworkState, string> = {
   pending: '待繳交', overdue: '已過截止・未繳交', unknown: '狀態待確認', submitted: '已繳交',
+  teaching: '授課作業 · 前往校方查看',
 };
 function isCourseAccessFailure(error: unknown): boolean {
   return error instanceof NuniError && error.code === 'TRONCLASS_COURSE_NOT_FOUND';
@@ -247,8 +251,21 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
 }) {
   const navigation = React.useContext(NavigationContext);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
-  const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(null);
-  const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
+  const [snapshot, setSnapshotState] = useState<TronClassSnapshot | null>(null);
+  const latestSnapshot = useRef<TronClassSnapshot | null>(null);
+  function setSnapshot(next: React.SetStateAction<TronClassSnapshot | null>) {
+    // A pending directory request must see every accepted read or clear,
+    // including updates made before React commits the next render.
+    const value = typeof next === 'function' ? next(latestSnapshot.current) : next;
+    latestSnapshot.current = value;
+    setSnapshotState(value);
+  }
+  const [courseIndex, setCourseIndexState] = useState<TronClassCourseIndex | null>(null);
+  const latestCourseIndex = useRef<TronClassCourseIndex | null>(null);
+  function setCourseIndex(value: TronClassCourseIndex | null) {
+    latestCourseIndex.current = value;
+    setCourseIndexState(value);
+  }
   const [indexError, setIndexError] = useState('');
   const [indexLoading, setIndexLoading] = useState(false);
   const [account, setAccount] = useState('');
@@ -329,7 +346,26 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const data = await client.courses(value.revision);
       if (matches() && directoryOrder >= acceptedDirectorySequence.current) {
+        const retained = latestSnapshot.current;
+        // Returning to the directory clears coursework, but must keep the
+        // newer course choices and roles established by that read.
+        if ([retained, latestCourseIndex.current].some(value =>
+          value && Date.parse(value.fetchedAt) > Date.parse(data.fetchedAt))) return;
         acceptedDirectorySequence.current = directoryOrder;
+        if (retained && !data.partial && data.errors.length === 0) {
+          const roles = new Map(data.courses.map(course => [course.id, course.courseRole ?? 'unknown']));
+          if (retained.courses.some(course => !roles.has(course.id) ||
+            roles.get(course.id) !== (course.courseRole ?? 'unknown'))) {
+            ++courseRequest.current;
+            setSnapshot(null);
+            setSelected(null);
+            setCourseId(undefined);
+            setCourseLoading(false);
+            setQuery('');
+            setHomeworkFilter('all');
+            setTab('homework');
+          }
+        }
         setCourseIndex(data);
       }
     } catch (failure) {
@@ -669,15 +705,20 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     (courseId === null || row.courseId === courseId) &&
     `${row.title} ${row.courseName}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   ) ?? [];
-  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0 };
-  for (const row of matchingHomework) homeworkCounts[tronClassHomeworkState(row, now)]++;
+  const courseworkRoles = new Map(snapshot?.courses.map(course => [course.id, course.courseRole]));
+  const selectedCourseworkRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
+  if (selected && selectedCourseworkRole === 'teacher') setSelected(null);
+  const homeworkState = (row: TronClassHomework) =>
+    tronClassCourseworkState(row, now, courseworkRoles.get(row.courseId));
+  const homeworkCounts: Record<HomeworkFilter, number> = { all: matchingHomework.length, pending: 0, overdue: 0, unknown: 0, submitted: 0, teaching: 0 };
+  for (const row of matchingHomework) homeworkCounts[homeworkState(row)]++;
   const homework = matchingHomework
-    .filter((row) => homeworkFilter === 'all' || tronClassHomeworkState(row, now) === homeworkFilter)
-    .sort((left, right) => compareTronClassHomework(left, right, now));
+    .filter((row) => homeworkFilter === 'all' || homeworkState(row) === homeworkFilter)
+    .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
   const announcements = snapshot?.announcements.filter((row) => row.courseId === courseId) ?? [];
   const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
   const chooseAssignment = (row: TronClassHomework) => {
-    if (!ready || assignmentBusy || !current()) return;
+    if (!ready || assignmentBusy || !current() || courseworkRoles.get(row.courseId) === 'teacher') return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
     if (!draft && drafts.length >= MAX_LOCAL_DRAFTS) {
       setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或丟棄其中一份，再開啟其他作業。`);
@@ -685,6 +726,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     }
     setError('');
     setSelected(row);
+  };
+  const openTeachingAssignment = (row: TronClassHomework) => {
+    if (!ready || assignmentBusy || !current()) return;
+    void Linking.openURL(tronClassActivityHref(row.courseId, row.id)).catch(() => {
+      if (current()) setError('目前無法開啟校方作業，請稍後再試。');
+    });
   };
   return (
     <AIScreen keyboardShouldPersistTaps="handled">
@@ -833,7 +880,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           <AIButton label="丟棄保留的草稿" variant="ghost" disabled={!!busy} onPress={clearDrafts} />
         </AICard>
       ) : null}
-      {ready && selected ? (
+      {ready && selected && selectedCourseworkRole !== 'teacher' ? (
         <TronClassAssignmentPanel
           key={`${connection.revision}:${connection.studentKey ?? ''}:${selected.courseId}:${selected.id}`}
           client={client}
@@ -897,7 +944,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               <AIRow
                 key={course.id}
                 title={tronClassCourseLabel(course)}
-                subtitle={[tronClassCourseMeta(course), tronClassCourseStatusLabel(course.status)]
+                subtitle={[tronClassCourseMeta(course), tronClassCourseRoleLabel(course.courseRole), tronClassCourseStatusLabel(course.status)]
                   .filter(Boolean).join(' · ')}
                 onPress={() => void selectCourse(course.id)}
               />
@@ -916,7 +963,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         <AICard title={courseId === null ? '跨課程作業總覽' : selectedCourse?.name || '所選課程'}>
           <Text style={copy}>
             {selectedCourse
-              ? [tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
+              ? [tronClassCourseMeta(selectedCourse), tronClassCourseRoleLabel(selectedCourse.courseRole), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
               : '涵蓋校方回傳的課程，可能包含不同學期。個別課程的公告與教材請回到課程清單選課。'}
           </Text>
           {snapshot ? <Text style={{ ...copy, color: aiTokens.muted, fontSize: 12 }}>
@@ -989,14 +1036,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               ))}
             </View>
             <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              待繳交與狀態待確認優先；已過截止另列，能否補交請開啟作業確認。
+              修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
             </Text>
             {homework.map((row) => (
               <AIRow
                 key={`${row.courseId}:${row.id}`}
                 title={row.title}
-                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${homeworkLabels[tronClassHomeworkState(row, now)]}`}
-                onPress={() => chooseAssignment(row)}
+                subtitle={`${row.courseName} · ${row.deadlineLabel || tronClassNativeTime(row.deadline)} · ${homeworkLabels[homeworkState(row)]}`}
+                onPress={() => homeworkState(row) === 'teaching' ? openTeachingAssignment(row) : chooseAssignment(row)}
               />
             ))}
             {!homework.length && !courseLoading ? (
@@ -1014,7 +1061,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
                   <Text style={copy}>{target?.title ?? '待重新確認的作業'}</Text>
                   <AIButton
                     label={drafts.length === 1 ? '恢復本頁作業草稿' : `繼續編輯 ${target?.title ?? '待確認的作業'}`}
-                    disabled={!target || !ready}
+                    disabled={!target || !ready || courseworkRoles.get(draft.courseId) === 'teacher'}
                     onPress={() => { if (target) chooseAssignment(target); }}
                   />
                   <AIButton

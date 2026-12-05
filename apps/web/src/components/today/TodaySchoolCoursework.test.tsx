@@ -24,7 +24,7 @@ function connection(overrides: Partial<TronClassConnection> = {}): TronClassConn
 function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot {
   return {
     revision, fetchedAt: '2026-12-01T11:00:00Z', partial: false, errors: [],
-    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], courseRole: 'student', semester: null, status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [
       { id: 51, courseId: 12, courseName: '資料庫', title: '待交報告', deadline: '2026-12-02T15:59:00Z',
         deadlineLabel: '12/2 23:59', submitted: false, description: '', href: 'https://wrong.example/homework' },
@@ -71,6 +71,58 @@ it('checks only the platform binding before an explicit read, then keeps submiss
   expect(screen.getByText(/來源：靜宜大學玩課雲/)).toBeTruthy();
   expect(screen.getByText(/19:00/)).toBeTruthy();
   expect(persist).not.toHaveBeenCalled();
+});
+
+it('keeps teaching coursework out of personal submission counts while retaining the course entry', async () => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({
+    courses: [{ ...data.courses[0], courseRole: 'teacher' }],
+    homework: [data.homework[0], { ...data.homework[0], id: 54, title: '授課已截止報告', deadline: '2026-11-30T11:00:00Z' }, data.homework[1]],
+  }));
+  render(element());
+  fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  await screen.findByRole('heading', { name: '已確認待交 0' });
+  expect(screen.queryByText('已過截止', { selector: 'summary' })).toBeNull();
+  expect(screen.queryByText(/份已繳交，未列入待辦/)).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看原作業：待交報告' })).toBeNull();
+  fireEvent.click(screen.getByText('授課課程', { selector: 'summary' }));
+  const course = screen.getByRole('link', { name: '查看授課課程：資料庫' });
+  expect(course.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
+  expect(screen.getByText(/授課課程請從下方入口查看/)).toBeTruthy();
+});
+
+it.each(['unknown', undefined] as const)('keeps legacy and unknown course roles reviewable without claiming personal work (%s)', async courseRole => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({ courses: [{ ...data.courses[0], courseRole }] }));
+  render(element());
+  await read();
+  expect(screen.getByRole('heading', { name: '已確認待交 0' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '課程角色待確認的作業 3' })).toBeTruthy();
+  expect(screen.getByText(/有 1 門課程的角色尚未確認/)).toBeTruthy();
+  expect(screen.queryByText(/未發現已確認待交|全部完成/)).toBeNull();
+  expect(screen.queryByText(/份已繳交，未列入待辦/)).toBeNull();
+  fireEvent.click(screen.getByText('查看角色待確認的課程', { selector: 'summary' }));
+  expect(screen.getByRole('link', { name: '查看角色待確認課程：資料庫' })).toBeTruthy();
+});
+
+it('uses each course role for a person who studies, teaches and has unconfirmed coursework', async () => {
+  const data = snapshot();
+  api.sync.mockResolvedValue(snapshot({
+    courses: [data.courses[0],
+      { ...data.courses[0], id: 13, name: '授課課程甲', courseRole: 'teacher' },
+      { ...data.courses[0], id: 14, name: '待確認課程乙', courseRole: 'unknown' }],
+    homework: [data.homework[0],
+      { ...data.homework[0], courseId: 13, courseName: '授課課程甲', title: '教師發布作業' },
+      { ...data.homework[0], courseId: 14, courseName: '待確認課程乙', title: '未知角色作業' }],
+  }));
+  render(element());
+  await read();
+  const personal = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
+  expect(within(personal).getAllByRole('link')).toHaveLength(1);
+  expect(within(personal).getByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '查看原作業：教師發布作業' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '課程角色待確認的作業 1' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看原作業：未知角色作業' })).toBeTruthy();
 });
 
 it('restores the same dated overview after focus verification without another school sync', async () => {
