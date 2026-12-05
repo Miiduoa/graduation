@@ -156,6 +156,40 @@ describe('public Providence building geometry route', () => {
   });
 
   it.each([
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass-api.de/api/other',
+    'http://overpass-api.de/api/interpreter',
+    'https://example.invalid/api/interpreter',
+  ])('rejects an unexpected final URL even when redirected is false (%s)', async (url) => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const mismatched = jsonResponse(osmPayload, { status: 200 });
+    Object.defineProperty(mismatched, 'url', { value: url });
+    expect(mismatched.redirected).toBe(false);
+    const cancel = vi.spyOn(mismatched.body!, 'cancel');
+    const read = vi.spyOn(mismatched.body!, 'getReader');
+    const upstream = vi.fn().mockResolvedValue(mismatched);
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const rejected = await GET();
+    expect(rejected.status).toBe(503);
+    expect(rejected.headers.get('Cache-Control')).toBe('no-store');
+    expect(await rejected.json()).not.toHaveProperty('buildings');
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('accepts a final URL matching the requested interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const matched = jsonResponse(osmPayload, { status: 200 });
+    Object.defineProperty(matched, 'url', { value: 'https://overpass-api.de/api/interpreter' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(matched));
+    const { GET } = await import('./route');
+    const accepted = await GET();
+    expect(accepted.status).toBe(200);
+    expect((await accepted.json()).buildings).toHaveLength(1);
+  });
+
+  it.each([
     { status: 203, retryAfter: '3600', cooldown: 3600 },
     { status: 404, retryAfter: '3600', cooldown: 3600 },
     { status: 418, retryAfter: '7200', cooldown: 7200 },
