@@ -160,18 +160,15 @@ function SmallWidget({ widget }: { widget: Widget }) {
 function WidgetHeader({
   widget,
   styles: s,
-  showDescription,
 }: {
   widget: Widget;
   styles: WidgetStyles;
-  showDescription?: boolean;
 }) {
   return (
     <View style={s.widgetHeader}>
       <Ionicons name={widget.icon as any} size={22} color={toneColor(widget)} />
       <View style={s.flex}>
         <Text style={s.widgetTitle}>{widget.name}</Text>
-        {showDescription ? <Text style={s.metaText}>{widget.description}</Text> : null}
       </View>
       <WidgetStatusLabel status={widget.status} />
     </View>
@@ -317,7 +314,7 @@ function LargeWidget({ widget }: { widget: Widget }) {
 
   return (
     <View style={[s.widgetSurface, s.widgetBody]}>
-      <WidgetHeader widget={widget} styles={s} showDescription />
+      <WidgetHeader widget={widget} styles={s} />
 
       {widget.id === 'todaySchedule' ? (
         <View style={s.list}>
@@ -581,7 +578,6 @@ export function WidgetPreviewScreen() {
                       <Ionicons name={widget.icon as any} size={22} color={toneColor(widget)} />
                       <View style={s.flex}>
                         <Text style={s.itemTitle}>{widget.name}</Text>
-                        <Text style={s.metaText}>{widget.description}</Text>
                       </View>
                       <WidgetStatusLabel status={widget.status} />
                     </View>

@@ -150,7 +150,7 @@ it('opens the teacher workspace with the existing school query and keeps nuni co
       ],
     }),
   );
-  expect(screen.getByRole('link', { name: /資料結構.*開啟課程工作台/ }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '資料結構，開啟課程' }).getAttribute('href')).toBe(
     '/teacher/course/course%20a?schoolId=pu',
   );
   expect(screen.getByRole('link', { name: /nuni 課程/ }).getAttribute('href')).toBe(

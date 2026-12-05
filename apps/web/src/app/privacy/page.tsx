@@ -33,7 +33,7 @@ const sections = [
 
 export default function PrivacyPage() {
   return (
-    <SiteShell title="隱私政策" subtitle="了解 nuni 使用哪些資料，以及你可以如何管理。">
+    <SiteShell title="隱私政策">
       <div className={styles.documentLayout}>
         <nav className={styles.contents} aria-label="隱私政策章節">
           <p>本頁內容</p>

@@ -88,6 +88,9 @@ window.addEventListener('popstate', () => update({ route: location.pathname + lo
 window.addEventListener('nuni-merchant-workspace-navigation', () =>
   update({ route: location.pathname + location.search }),
 );
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   onClick,
@@ -174,6 +177,7 @@ export const getFunctionsInstance = unavailableFirebase;
 export const getCloudFunctionUrl = unavailableFirebase;
 export const fetchAssistantWritePermissions = unavailableFirebase;
 export const watchAccountNotifications = () => () => {};
+export const watchMessagingSession = unavailableFirebase;
 export const notificationDestination = () => null;
 export const usePersonalTodayRecords = unavailableFirebase;
 export const interpretCampusRequest = unavailableFirebase;

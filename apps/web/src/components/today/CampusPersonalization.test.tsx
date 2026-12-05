@@ -149,7 +149,7 @@ describe('CampusPersonalization', () => {
     expect(screen.getByRole('heading', { name: '日常安排' })).toBeTruthy();
   });
 
-  it('shows at most three real destinations with reasons and personal-calendar provenance', () => {
+  it('shows at most three named destinations and explains the calendar source once', () => {
     const recommendations: CampusRecommendationResult = {
       phase: {
         kind: 'midterms', label: '期中準備', source: 'event',
@@ -171,7 +171,10 @@ describe('CampusPersonalization', () => {
     expect(screen.getByText('你的行程「資料庫期中考」即將開始。')).toBeTruthy();
     const links = within(screen.getByRole('list', { name: '為你推薦的下一步' })).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/calendar?campus=pu', '/classroom', '/library?campus=pu']);
-    expect(screen.getAllByText('因為你安排了近期考試。')).toHaveLength(3);
-    expect(screen.getByText('此裝置記住你的選擇，隨時可以調整。')).toBeTruthy();
+    expect(links.map((link) => link.textContent?.replace('→', '').trim())).toEqual([
+      '可執行的項目 1', '可執行的項目 2', '可執行的項目 3',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '調整安排' }));
+    expect(screen.getByText('偏好儲存在這台裝置。')).toBeTruthy();
   });
 });

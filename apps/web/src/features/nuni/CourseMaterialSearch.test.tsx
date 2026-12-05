@@ -54,7 +54,7 @@ beforeEach(() => {
 
 it('does not read courses until the student types a query', async () => {
   render(<CourseMaterialSearch />);
-  expect(screen.getByRole('heading', { name: '找教材' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '跨課搜尋教材' })).toBeTruthy();
   expect(state.request).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
   const link = await screen.findByRole('link', { name: /關聯與主鍵/ });

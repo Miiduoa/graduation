@@ -124,3 +124,21 @@ it('releases legacy listeners after a non-retryable failure', async () => {
     }
   });
 });
+
+it.each(['code', 'status', 'cause', 'message'])(
+  'preserves the original rejection when %s cannot be inspected',
+  async (field) => {
+    const original = new Error('transport failed');
+    Object.defineProperty(original, field, {
+      get() {
+        throw new Error('metadata access failed');
+      },
+    });
+    const run = vi.fn(async () => {
+      throw original;
+    });
+    await expect(withWakeRetry(run)).rejects.toBe(original);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(isWakeRetryableFailure(original)).toBe(false);
+  },
+);

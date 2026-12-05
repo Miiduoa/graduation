@@ -92,11 +92,10 @@ export function CreditPlanScenarioCard({ plan, scenarioWriter, scenarioBlocked }
   }
 
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 17, backgroundColor: c.surface, overflow: 'hidden' }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="換個修法，先看差多少"
+    <Pressable accessibilityRole="button" accessibilityLabel="比較修課方案"
       accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)}
-      style={{ padding: 18, minHeight: 64, gap: 6 }}>
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>換個修法，先看差多少 {expanded ? '−' : '＋'}</Text>
-      <Text style={{ color: c.muted, fontSize: 12, lineHeight: 19 }}>不修、延後或只修已選課；先比較，不直接更動原規劃。</Text>
+      style={{ paddingHorizontal: 18, paddingVertical: 14, minHeight: 52, justifyContent: 'center' }}>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>比較修課方案 {expanded ? '−' : '＋'}</Text>
     </Pressable>
     {expanded ? <View style={{ paddingHorizontal: 16, paddingBottom: 18, gap: 14 }}>
       <Text style={{ color: c.muted, fontSize: 12, lineHeight: 19 }}>只比較已儲存的課程，不含表單未儲存的輸入。已選課狀態由你手動設定，仍假設未來通過且可採計。</Text>

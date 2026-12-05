@@ -1,0 +1,41 @@
+--- a/apps/api/src/notification-delivery-worker.ts
++++ b/apps/api/src/notification-delivery-worker.ts
+@@ -44,6 +44,8 @@ try {
+     { readEmailRuntime, reconcileEmailChannelAvailability },
+     { readSmsRuntime, reconcileSmsChannelAvailability },
+     { buildNotificationDeliveryProviderMap },
++    { createAgentAwarenessGuardedProviders },
++    { createNuniApiAgentAwarenessGuardHost },
+   ] = await Promise.all([
+     import("./database"),
+     import("./periodic-worker-health"),
+@@ -53,6 +55,8 @@ try {
+     import("./notifications/email-config"),
+     import("./notifications/sms-config"),
+     import("./notifications/notification-delivery-provider-map"),
++    import("./agent-awareness/production-host"),
++    import("./agent-awareness/nuni-api-host"),
+   ]);
+   const workerConfig = readNotificationDeliveryWorkerConfig(process.env, isProduction);
+   database = await createDatabase({
+@@ -83,9 +87,19 @@ try {
+       ...(smsRuntime.state === "configured" ? { sms: smsRuntime.provider } : {}),
+     },
+   );
++  /**
++   * Awareness flags do not skip this wrap. Non-awareness templates still
++   * call the original provider.send() unchanged.
++   */
++  const awarenessHost = createNuniApiAgentAwarenessGuardHost(database);
++  const guardedProviders = createAgentAwarenessGuardedProviders({
++    providers,
++    store: awarenessHost.store,
++    createSourceReader: awarenessHost.createSourceReader,
++  });
+   const worker = new NotificationDeliveryWorker(
+     database,
+-    providers,
++    guardedProviders,
+     { batchSize: workerConfig.batchSize },
+   );
+   const tracker = new PeriodicWorkerHealthTracker(workerConfig.readinessMaxStaleMs);

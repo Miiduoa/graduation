@@ -1,11 +1,22 @@
 import {
+  matchesNotificationFilter,
+  NOTIFICATION_CATEGORIES,
   notificationListFilter,
   notificationTypeLabel,
   notificationCampusLabel,
+  type NotificationCategory,
   type NotificationListMode,
 } from '@campus/shared/src/notificationListFilter';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { AIDetailScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
@@ -49,6 +60,9 @@ export default function NotificationsAiFirstScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const scrollPositions = useRef({ all: 0, unread: 0 });
   const [filter, setFilter] = useState<NotificationListMode>('all');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<NotificationCategory>('all');
+  const hasSearchFilters = !!query.trim() || category !== 'all';
   const [blockedNotice, setBlockedNotice] = useState<{ id: string; reason: string } | null>(null);
   type ReadResult = { pending: boolean; unconfirmed: boolean; error?: string };
   const ownerKey = JSON.stringify([uid, schoolId, auth.profile?.role]);
@@ -79,7 +93,7 @@ export default function NotificationsAiFirstScreen() {
     notifications,
     filter,
     (row) => !!reads.get(row.id)?.unconfirmed,
-  );
+  ).filter((row) => matchesNotificationFilter(row, query, category));
   const update = useCallback((generation: number) => {
     if (mounted.current && currentSession.current.generation === generation)
       refresh((value) => value + 1);
@@ -94,6 +108,8 @@ export default function NotificationsAiFirstScreen() {
   useEffect(() => {
     setBlockedNotice(null);
     setFilter('all');
+    setQuery('');
+    setCategory('all');
     scrollPositions.current = { all: 0, unread: 0 };
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [ownerKey]);
@@ -110,6 +126,7 @@ export default function NotificationsAiFirstScreen() {
 
   const selectFilter = (mode: NotificationListMode) => {
     if (mode === filter) return;
+    focusGeneration.current += 1;
     const y = scrollPositions.current[mode];
     setFilter(mode);
     requestAnimationFrame(() => {
@@ -117,6 +134,15 @@ export default function NotificationsAiFirstScreen() {
         scrollRef.current?.scrollTo({ y, animated: false });
       }
     });
+  };
+
+  const updateSearch = (nextQuery: string, nextCategory: NotificationCategory) => {
+    if (nextQuery === query && nextCategory === category) return;
+    focusGeneration.current += 1;
+    setQuery(nextQuery);
+    setCategory(nextCategory);
+    setBlockedNotice(null);
+    scrollPositions.current = { all: 0, unread: 0 };
   };
 
   const syncRead = async (id: string, explicit: boolean) => {
@@ -151,7 +177,7 @@ export default function NotificationsAiFirstScreen() {
       mounted.current &&
       currentSession.current === session &&
       focusGeneration.current === generation;
-    const destination = resolveNotificationRow(row, { schoolId, role: auth.profile?.role });
+    const destination = resolveNotificationRow(row, { uid, schoolId, role: auth.profile?.role });
     if (destination.ok === false) {
       setBlockedNotice({ id, reason: destination.reason });
       return;
@@ -219,11 +245,7 @@ export default function NotificationsAiFirstScreen() {
     >
       <View style={s.container}>
         <View style={s.filterBar}>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="通知篩選"
-            style={s.filterTabs}
-          >
+          <View accessibilityRole="radiogroup" accessibilityLabel="通知篩選" style={s.filterTabs}>
             {(['all', 'unread'] as const).map((mode) => {
               const active = filter === mode;
               return (
@@ -246,7 +268,7 @@ export default function NotificationsAiFirstScreen() {
               );
             })}
           </View>
-          {visibleUnreadCount > 0 ? (
+          {visibleUnreadCount > 0 && !hasSearchFilters ? (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: anyPending }}
@@ -263,9 +285,63 @@ export default function NotificationsAiFirstScreen() {
           ) : null}
         </View>
 
-        {hasMore ? (
-          <Text style={s.scopeNote}>只含已載入的通知，可繼續載入更早的通知。</Text>
+        {notifications.length > 0 ? (
+          <View style={s.searchControls}>
+            <TextInput
+              accessibilityLabel="搜尋通知"
+              placeholder="搜尋標題、內容或通知類型"
+              placeholderTextColor={theme.colors.muted}
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={200}
+              value={query}
+              onChangeText={(value) => updateSearch(value, category)}
+              style={s.searchInput}
+            />
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="通知類型"
+              style={s.categoryList}
+            >
+              {NOTIFICATION_CATEGORIES.map((item) => {
+                const selected = item.value === category;
+                return (
+                  <Pressable
+                    key={item.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => updateSearch(query, item.value)}
+                    style={({ pressed }) => [
+                      s.categoryButton,
+                      selected && s.categorySelected,
+                      pressed && s.rowPressed,
+                    ]}
+                  >
+                    <Text style={[s.filterTabText, selected && s.filterTabTextActive]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {hasSearchFilters ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => updateSearch('', 'all')}
+                style={({ pressed }) => [
+                  s.compactGhostButton,
+                  s.clearSearch,
+                  pressed && s.rowPressed,
+                ]}
+              >
+                <Text style={s.compactGhostText}>清除搜尋與類型</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
+
+        {hasMore ? <Text style={s.scopeNote}>只含已載入的通知，可繼續載入更早的通知。</Text> : null}
 
         {loading ? (
           <View style={s.centerState}>
@@ -273,7 +349,9 @@ export default function NotificationsAiFirstScreen() {
           </View>
         ) : error ? (
           <View style={s.stateBlock}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>通知資料</Text>
+            <Text accessibilityRole="header" style={s.sectionTitle}>
+              通知資料
+            </Text>
             <View accessibilityRole="alert" style={s.errorNotice}>
               <Text style={s.errorText}>{error}</Text>
               <Pressable
@@ -303,10 +381,14 @@ export default function NotificationsAiFirstScreen() {
               <Text accessibilityRole="header" style={s.sectionTitle}>
                 {filter === 'all' ? '全部' : '未讀通知'}
               </Text>
-              <Text style={s.loadedCount}>{`${notifications.length} 則已載入`}</Text>
+              <Text style={s.loadedCount} accessibilityLiveRegion="polite">
+                {hasSearchFilters
+                  ? `符合 ${filteredRows.length} 則，共載入 ${notifications.length} 則`
+                  : `${notifications.length} 則已載入`}
+              </Text>
             </View>
 
-            {blockedNotice ? (
+            {blockedNotice && filteredRows.some((row) => row.id === blockedNotice.id) ? (
               <View accessibilityRole="alert" style={s.blockedNotice}>
                 <Text style={s.blockedText}>{blockedNotice.reason}</Text>
                 <View style={s.inlineActions}>
@@ -339,15 +421,21 @@ export default function NotificationsAiFirstScreen() {
             {filteredRows.length === 0 ? (
               <View style={s.filteredEmpty}>
                 <Text style={s.emptySubtitle}>
-                  {hasMore ? '已載入的通知都已讀，較早的通知尚未載入。' : '目前沒有未讀通知。'}
+                  {hasSearchFilters
+                    ? '已載入的通知中沒有符合篩選條件的項目。'
+                    : hasMore
+                      ? '已載入的通知都已讀，較早的通知尚未載入。'
+                      : '目前沒有未讀通知。'}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => selectFilter('all')}
-                  style={({ pressed }) => [s.secondaryButton, pressed && s.rowPressed]}
-                >
-                  <Text style={s.secondaryButtonText}>查看全部通知</Text>
-                </Pressable>
+                {filter === 'unread' && !hasSearchFilters ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => selectFilter('all')}
+                    style={({ pressed }) => [s.secondaryButton, pressed && s.rowPressed]}
+                  >
+                    <Text style={s.secondaryButtonText}>查看全部通知</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : (
               <View style={s.list}>
@@ -442,7 +530,10 @@ export default function NotificationsAiFirstScreen() {
             {hasMore ? (
               <View style={s.loadMoreWrap}>
                 {loadingMore ? (
-                  <ActivityIndicator color={theme.colors.accent} accessibilityLabel="載入更多通知" />
+                  <ActivityIndicator
+                    color={theme.colors.accent}
+                    accessibilityLabel="載入更多通知"
+                  />
                 ) : (
                   <Pressable
                     accessibilityRole="button"
@@ -483,6 +574,42 @@ const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 16,
+    },
+    searchControls: {
+      paddingTop: 12,
+      gap: 8,
+    },
+    searchInput: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 8,
+      color: theme.colors.text,
+      backgroundColor: theme.colors.surface,
+      fontSize: 16,
+    },
+    categoryList: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    categoryButton: {
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 8,
+    },
+    categorySelected: {
+      borderColor: theme.colors.accent,
+      backgroundColor: theme.colors.surfaceInteractive,
+    },
+    clearSearch: {
+      alignSelf: 'flex-start',
     },
     filterTab: {
       minHeight: 44,

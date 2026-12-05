@@ -164,8 +164,12 @@ export async function nuniBffRequest(
   handle: string,
   input?: Record<string, unknown>,
   signal?: AbortSignal,
+  query?: Record<string, string>,
 ): Promise<unknown> {
   if (!/^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) || !NUNI_HANDLE.test(handle))
+    throw new NuniError(400, 'INVALID_REQUEST');
+  if (query && (path !== 'agent-awareness' || input !== undefined || Object.keys(query).length !== 1 ||
+      !/^[a-z0-9][a-z0-9-]{0,79}$/.test(query.schoolId ?? '') || query.schoolId === 'personal'))
     throw new NuniError(400, 'INVALID_REQUEST');
   const tronClass = path === 'tronclass';
   if (
@@ -177,7 +181,8 @@ export async function nuniBffRequest(
   return withWakeRetry(
     async (attemptSignal) => {
       try {
-        const endpoint = tronClass ? 'https://nuni.tw/api/tronclass' : `https://nuni.tw/api/nuni/${path}`;
+        const endpoint = tronClass ? 'https://nuni.tw/api/tronclass'
+          : `https://nuni.tw/api/nuni/${path}${query ? '?' + new URLSearchParams(query).toString() : ''}`;
         if (tronClass && input?.action === 'connect') {
           // The school password leaves the device only through the redirect-safe native transport.
           const response = await tronClassCredentialFetch(endpoint, {

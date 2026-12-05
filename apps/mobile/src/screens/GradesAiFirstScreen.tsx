@@ -63,7 +63,6 @@ export default function GradesAiFirstScreen() {
   return (
     <AIDetailScreen
       title="我的成績"
-      subtitle="查看目前帳號已同步的成績紀錄"
       onBack={() => navigation.goBack()}
     >
       <Text style={{ color: aiTokens.muted, padding: 16 }}>本次讀取：{visible?.checkedAt ? new Date(visible.checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '尚未確認'}。未取得與待評顯示未知，不換算成零分。點選成績可回到原始紀錄。</Text>
@@ -110,7 +109,6 @@ export default function GradesAiFirstScreen() {
       <AISection title="課程資料">
         <AIRow
           title="查看課內成績"
-          subtitle="從已加入的課程開啟成績簿"
           onPress={() => safeNavigate(navigation, 'LearnHome')}
         />
       </AISection>
