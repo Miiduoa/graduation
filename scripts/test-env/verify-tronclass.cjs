@@ -132,6 +132,23 @@ async function main() {
     assert.equal(persisted.state, 'disconnected');
     assert.equal(persisted.revision, winner.value.revision);
     assert.equal((await secondRef.get()).exists, false);
+    // A freshly authenticated device for the same nuni owner must recover
+    // authoritative state after losing a disconnect response, without a
+    // school login or another write to the binding.
+    const resumed = await signIn('s0000001');
+    assert.equal(resumed.status, 200);
+    assert.equal(resumed.value.localId, first.value.localId);
+    assert.ok(typeof resumed.value.idToken === 'string' && resumed.value.idToken.length > 0);
+    const replay = await request({ action: 'disconnect',
+      expectedRevision: disconnected.value.revision }, resumed.value.idToken);
+    assert.equal(replay.status, 409);
+    const refreshed = await request({ action: 'status' }, resumed.value.idToken);
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.value.connected, false);
+    assert.equal(refreshed.value.revision, winner.value.revision);
+    assert.equal(refreshed.value.account, null);
+    assert.deepEqual((await ownerRef.get()).data(), persisted);
+    assert.equal((await secondRef.get()).exists, false);
     await auth.updateUser('test-student-b', { disabled: true });
     secondDisabled = true;
     assert.equal((await request({ action: 'status' }, secondToken)).status, 401);
@@ -140,7 +157,7 @@ async function main() {
       invalidTokenRejected: true, disabledAccountRejected: true, bindingStatePersisted: true,
       accountIsolationVerified: true, crossOwnerRevisionRejected: true,
       staleDisconnectRejected: true, rejectedDisconnectsDidNotMutateBindings: true,
-      concurrentDisconnectSingleWinner: true,
+      concurrentDisconnectSingleWinner: true, refreshedOwnerAfterStaleDisconnect: true,
       productionWorkersDisabled: true,
       productionStoresAbsent: true, schoolLoginPerformed: false, schoolWritesPerformed: false };
     if (process.env.TRONCLASS_RUNTIME_DIR) {
