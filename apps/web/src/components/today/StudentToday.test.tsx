@@ -75,6 +75,7 @@ it('keeps school coursework stable while hiding duplicate native empty states', 
   const schoolCoursework = <section aria-label="校方待辦測試"><button>讀取校方待辦</button></section>;
   const result = view({ schoolCoursework, skeleton: true });
   const school = screen.getByRole('region', { name: '校方待辦測試' });
+  expect(screen.queryByRole('link', { name: '查看行事曆' })).toBeNull();
   result.rerender(todayElement({ schoolCoursework }));
   expect(screen.getByRole('region', { name: '校方待辦測試' })).toBe(school);
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
@@ -83,6 +84,7 @@ it('keeps school coursework stable while hiding duplicate native empty states', 
   expect(screen.queryByText('目前 nuni 課程沒有今日或即將到期的作業。')).toBeNull();
   expect(screen.queryByText(/校方作業請見下方玩課雲區塊/)).toBeNull();
   expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe('/calendar?campus=pu');
 });
 
 it('offers the school source alongside timetable setup without requiring a nuni course first', () => {
@@ -94,9 +96,34 @@ it('offers the school source alongside timetable setup without requiring a nuni 
   });
   expect(screen.getByRole('button', { name: '讀取校方待辦' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '匯入課表' }).getAttribute('href')).toBe('/import?kind=timetable&campus=pu');
-  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+  expect(screen.getByRole('link', { name: '加入 nuni 課程' }).getAttribute('href')).toBe('/classroom?campus=pu');
   expect(screen.queryByRole('link', { name: '加入課程' })).toBeNull();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+});
+
+it.each(['pu', 'all'])('keeps scoped calendar and optional native course entry after school work in %s', (campus) => {
+  const schoolCoursework = <section aria-label="校方待辦測試"><button>讀取校方待辦</button></section>;
+  const result = view({
+    schoolCoursework,
+    timetableStatus: 'empty',
+    lmsUnconnected: true,
+    timetableHref: `/timetable?campus=${campus}&token=private&q=old-search#old-position`,
+  });
+  const school = screen.getByRole('region', { name: '校方待辦測試' });
+  for (const [label, path] of [['查看行事曆', '/calendar'], ['加入 nuni 課程', '/classroom']]) {
+    const link = screen.getByRole('link', { name: label });
+    expect(link.getAttribute('href')).toBe(`${path}?campus=${campus}`);
+    expect(school.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  expect(screen.queryByRole('heading', { name: 'nuni 課程待辦' })).toBeNull();
+  expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+
+  result.rerender(todayElement({ schoolCoursework, todos: [todo()] }));
+  expect(screen.getAllByRole('link', { name: '查看行事曆' })).toHaveLength(1);
+  expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+  result.rerender(todayElement({ schoolCoursework, todosError: '課程讀取失敗' }));
+  expect(screen.getAllByRole('link', { name: '查看行事曆' })).toHaveLength(1);
+  expect(screen.getByRole('alert').textContent).toContain('課程讀取失敗');
 });
 
 it('ignores a previous visit\'s saved position when opening Today', () => {

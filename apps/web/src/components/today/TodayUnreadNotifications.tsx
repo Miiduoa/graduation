@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/AuthGuard';
@@ -8,6 +9,7 @@ import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import {
   notificationDestination,
   watchAccountNotifications,
+  watchMessagingSession,
   type AccountNotification,
 } from '@/lib/privateMessages';
 import {
@@ -18,12 +20,13 @@ import {
 } from '@/lib/todayCourseWork';
 import { isFirebaseConfigured } from '@/lib/firebase';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { notificationInboxPath } from '@/lib/notificationInboxNavigation';
 import styles from './StudentToday.module.css';
 
 type FeedState =
   | { status: 'loading' }
   | { status: 'ready'; items: AccountNotification[] }
-  | { status: 'error' };
+  | { status: 'error' | 'membership' };
 
 export function TodayUnreadNotifications({ unsigned }: { unsigned: boolean }) {
   const { user, loading: authLoading } = useAuth();
@@ -38,7 +41,7 @@ export function TodayUnreadNotifications({ unsigned }: { unsigned: boolean }) {
       schoolId={schoolId}
       unsigned={unsigned}
       authLoading={authLoading}
-      inboxHref={campusServiceHref('/messages', campusSearch)}
+      campusSearch={campusSearch}
     />
   );
 }
@@ -48,14 +51,17 @@ function UnreadFeed({
   schoolId,
   unsigned,
   authLoading,
-  inboxHref,
+  campusSearch,
 }: {
   uid?: string;
   schoolId: string;
   unsigned: boolean;
   authLoading: boolean;
-  inboxHref: string;
+  campusSearch: string;
 }) {
+  const inboxHref = campusServiceHref('/messages', campusSearch);
+  const allHref = campusServiceHref(notificationInboxPath('all'), campusSearch);
+  const unreadHref = campusServiceHref(notificationInboxPath('unread'), campusSearch);
   const [feed, setFeed] = useState<FeedState>({ status: 'loading' });
   const [retryKey, setRetryKey] = useState(0);
 
@@ -65,22 +71,58 @@ function UnreadFeed({
   useEffect(() => {
     if (!canWatch || !uid) return;
     let active = true;
-    const stop = watchAccountNotifications(
-      { uid, schoolId },
-      (next) => {
-        if (!active) return;
-        setFeed({
-          status: 'ready',
-          items: next.notifications.filter((row) => !row.read),
-        });
-      },
-      () => {
+    let generation = 0;
+    let stopFeed: (() => void) | undefined;
+    let stopMembership: (() => void) | undefined;
+    const invalidateFeed = () => {
+      generation++;
+      stopFeed?.();
+      stopFeed = undefined;
+    };
+    try {
+      stopMembership = watchMessagingSession(
+        uid,
+        (session) => {
+          if (!active) return;
+          invalidateFeed();
+          if (
+            session.uid !== uid ||
+            toPublicSchoolId(session.schoolId) !== toPublicSchoolId(schoolId)
+          ) {
+            setFeed({ status: 'membership' });
+            return;
+          }
+          setFeed({ status: 'loading' });
+          const current = generation;
+          stopFeed = watchAccountNotifications(
+            session,
+            (next) => {
+              if (active && current === generation)
+                setFeed({ status: 'ready', items: next.notifications.filter((row) => !row.read) });
+            },
+            () => {
+              if (active && current === generation) setFeed({ status: 'error' });
+            },
+          );
+        },
+        (reason) => {
+          if (!active) return;
+          invalidateFeed();
+          setFeed({
+            status:
+              reason === 'stale' ? 'loading' : reason === 'permission' ? 'membership' : 'error',
+          });
+        },
+      );
+    } catch {
+      queueMicrotask(() => {
         if (active) setFeed({ status: 'error' });
-      },
-    );
+      });
+    }
     return () => {
       active = false;
-      stop();
+      invalidateFeed();
+      stopMembership?.();
     };
   }, [canWatch, uid, schoolId, retryKey]);
 
@@ -111,6 +153,10 @@ function UnreadFeed({
           <span className={styles.bone} />
           <span className={styles.bone} />
         </div>
+      ) : feed.status === 'membership' ? (
+        <p className={styles.empty}>
+          請使用已連結這個校園的學校帳號查看通知。 <Link href={inboxHref}>前往通知匣</Link>
+        </p>
       ) : feed.status === 'error' ? (
         <>
           <p className={styles.empty} role="alert">
@@ -132,13 +178,13 @@ function UnreadFeed({
         </>
       ) : visible.length === 0 ? (
         <p className={styles.empty}>
-          {TODAY_NOTIFY_EMPTY} <Link href={inboxHref}>查看全部通知</Link>
+          {TODAY_NOTIFY_EMPTY} <Link href={allHref}>查看全部通知</Link>
         </p>
       ) : (
         <ul className={styles.list}>
           {visible.map((item) => {
             const destination = notificationDestination(item);
-            const href = destination?.href || inboxHref;
+            const href = destination?.href || unreadHref;
             // Reload the document so attendance receives its camera permissions policy.
             const DestinationLink = item.type === 'live_session' ? 'a' : Link;
             return (
@@ -156,13 +202,13 @@ function UnreadFeed({
           })}
           {extra > 0 ? (
             <li>
-              <Link className={styles.more} href={inboxHref}>
+              <Link className={styles.more} href={unreadHref}>
                 還有 {extra} 則未讀
               </Link>
             </li>
           ) : (
             <li>
-              <Link className={styles.more} href={inboxHref}>
+              <Link className={styles.more} href={allHref}>
                 查看全部通知
               </Link>
             </li>

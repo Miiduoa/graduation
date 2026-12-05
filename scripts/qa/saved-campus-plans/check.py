@@ -18,7 +18,36 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 async def geometry(page):
-    return await page.evaluate('''() => {
+    return await page.evaluate('''async () => {
+      // Measure the resting layout after React Native Web's press feedback.
+      // A permanently undersized control still fails the original 44px check.
+      await new Promise((resolve, reject) => {
+        let frame;
+        let previous = '';
+        let stableFrames = 0;
+        const timeout = setTimeout(() => {
+          cancelAnimationFrame(frame);
+          reject(new Error('Layout did not settle before geometry measurement'));
+        }, 2000);
+        const sample = () => {
+          const signature = JSON.stringify([
+            document.documentElement.scrollWidth,
+            ...[...document.querySelectorAll('*')].map(node => {
+              const rect = node.getBoundingClientRect();
+              return [rect.x, rect.y, rect.width, rect.height];
+            }),
+          ]);
+          stableFrames = signature === previous ? stableFrames + 1 : 0;
+          previous = signature;
+          if (stableFrames >= 3) {
+            clearTimeout(timeout);
+            resolve();
+          } else {
+            frame = requestAnimationFrame(sample);
+          }
+        };
+        frame = requestAnimationFrame(sample);
+      });
       const nodes = [...document.querySelectorAll('*')];
       const visible = node => { const rect = node.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
       const controls = nodes.filter(node => node.matches('[role="button"],[role="checkbox"],button') && visible(node))

@@ -186,8 +186,8 @@ export function StudentToday(props: Props) {
       />
     </Fragment>
   );
-  const work = props.schoolCoursework && props.todos.length === 0 && !props.todosError
-    ? null : (
+  const hideEmptyNativeWork = !!props.schoolCoursework && props.todos.length === 0 && !props.todosError;
+  const work = hideEmptyNativeWork ? null : (
     <TodoList
       key={'todos:' + (props.scopeKey ?? '')}
       todos={orderedTodos}
@@ -287,6 +287,18 @@ export function StudentToday(props: Props) {
         </div>
       ) : null}
       {props.schoolCoursework}
+      {!props.skeleton && !props.unsigned && hideEmptyNativeWork ? (
+        <div className={styles.courseLinks}>
+          <Link className={styles.sectionLink} href={campusServiceHref('/calendar', returnSearch)}>
+            查看行事曆
+          </Link>
+          {props.lmsUnconnected ? (
+            <Link className={styles.sectionLink} href={campusServiceHref('/classroom', returnSearch)}>
+              加入 nuni 課程
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       {!props.skeleton && showPlanner && !props.unsigned && <TodayUnreadNotifications unsigned={false} />}
       {(props.agent || props.workspaces) && (
         <section className={styles.continuation} aria-label="安排與工作區">
