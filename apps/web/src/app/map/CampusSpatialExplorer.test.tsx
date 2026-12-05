@@ -174,6 +174,41 @@ it('links the dated Providence safety corridor with a spoken limitation only for
   expect(document.getElementById(note!.id)).toBeNull();
 });
 
+it('keeps campus-wide safety references available before choosing a destination and in overview', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations: places, selected: null, onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="pu" {...props} />);
+  const tour = within(await open());
+  const regionName = '校方校園安全與無障礙參考';
+  const guideName = '校方無障礙設施位置資料（PDF）';
+  const corridorName = '校方校園安全走廊（PDF 第 5 頁）';
+  const region = tour.getByRole('region', { name: regionName });
+  const guide = within(region).getByRole('link', { name: guideName });
+  const corridor = within(region).getByRole('link', { name: corridorName });
+  expect(document.getElementById(guide.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('不代表目前地點的入口或無障礙路線已核實');
+  expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('非即時道路開放、入口或無障礙導航資料');
+  expect(tour.queryByRole('link', { name: /步行導航/ })).toBeNull();
+
+  fireEvent.change(tour.getByRole('combobox', { name: '想去哪裡' }), { target: { value: places[0].id } });
+  expect(tour.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: guideName })).toBe(guide);
+  expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
+
+  fireEvent.click(tour.getByRole('button', { name: '看全部地點' }));
+  expect(tour.queryByRole('link', { name: /步行導航/ })).toBeNull();
+  expect(tour.getByRole('link', { name: guideName })).toBe(guide);
+  expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
+
+  view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+  expect(screen.queryByRole('region', { name: regionName })).toBeNull();
+  expect(screen.queryByRole('link', { name: guideName })).toBeNull();
+  expect(screen.queryByRole('link', { name: corridorName })).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
     { id: 'same-a', name: '教學大樓', category: '教學', description: '', lat: 24.225, lng: 120.58 },
