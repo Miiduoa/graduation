@@ -209,7 +209,12 @@ function VideoMaterialSession(props: RouteProps) {
             setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             setLoaded(true);
           }}
-          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
+          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean; error?: string }) => {
+            // Native playback can report a fatal error through an unloaded status as well as onError.
+            if (s.isLoaded === false && s.error) {
+              setPlaybackFailed(true);
+              return;
+            }
             if (s.isLoaded) {
               // A loaded native status is sufficient even if onLoad is delayed or omitted.
               setLoaded(true);
