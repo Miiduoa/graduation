@@ -497,7 +497,7 @@ function ScopedQuickCampusEntry({
                 <Pressable
                   key={action.destination}
                   accessibilityRole="button"
-                  accessibilityLabel={'前往' + action.label}
+                  accessibilityLabel={`前往${action.label}，${action.description}`}
                   onPress={() => open(action)}
                   style={({ pressed }) => ({
                     flexDirection: 'row', alignItems: 'center', paddingVertical: 13,
