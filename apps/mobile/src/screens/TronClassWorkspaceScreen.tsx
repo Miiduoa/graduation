@@ -513,6 +513,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
+    let refreshConflict = false;
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
       if (!matches()) return;
@@ -521,6 +522,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       void loadCourseIndex(value);
     } catch (failure) {
       if (!matches()) return;
+      if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+        // Refresh authoritative status only after releasing the login lock.
+        // A replacement school account still requires explicit confirmation.
+        lost(failure);
+        refreshConflict = true;
+        return;
+      }
       // An ambiguous login outcome may include a first binding on another device.
       // Do not resume private reads until the observed school account is confirmed.
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
@@ -534,7 +542,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (connectController.current === controller) {
         connectController.current = null;
         lock.current = false;
-        if (current()) setBusy('');
+        if (current()) {
+          setBusy('');
+          if (refreshConflict) void load(true);
+        }
       }
     }
   }
