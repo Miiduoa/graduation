@@ -1396,7 +1396,7 @@ it.each(['student-a', 'student-b'])(
     fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
     fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
     await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
-    expect(actions('disconnect')[0].revision).toBe(nextRevision);
+    expect(actions('disconnect')[0].expectedRevision).toBe(nextRevision);
   },
 );
 
