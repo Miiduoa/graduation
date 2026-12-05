@@ -7,6 +7,7 @@ import {
   type AgentSourceSnapshot,
   type SourceObservation,
 } from './delivery-policy';
+import { classDate, currentTermClassCalendarMeetings } from './nuni-api-calendar';
 import type {
   PackagedAwarenessDatabase,
   PackagedAwarenessScope,
@@ -135,10 +136,23 @@ async function readCalendar(database: PackagedAwarenessDatabase, scope: Packaged
   const records = Array.isArray(ledger.records) ? ledger.records as Record<string, unknown>[] : [];
   const rows: ObservationData[] = [];
   let partial = false;
-  const dayStart = Date.parse(`${new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })}T00:00:00+08:00`);
+  const dayStart = Date.parse(`${classDate(new Date(now))}T00:00:00+08:00`);
   const horizon = dayStart + 7 * DAY;
+  for (let day = dayStart; day < horizon; day += DAY) {
+    const meetings = currentTermClassCalendarMeetings(records, scope.schoolId, new Date(day + 12 * 60 * MINUTE));
+    if (meetings.unplacedCount) partial = true;
+    for (const meeting of meetings.classes) {
+      if (meeting.endAt <= now) continue;
+      const title = clean(meeting.title, 200);
+      if (!title) { partial = true; continue; }
+      rows.push({ ...base('calendar', scope), id: identifier('calendar', 'class', meeting.id, classDate(new Date(day))),
+        kind: 'event', title, detail: '已同步的本學期課表；時間依校園節次與調課紀錄。',
+        href: `/timetable?${new URLSearchParams({ schoolId: scope.schoolId, date: classDate(new Date(day)) })}`,
+        startsAt: new Date(meeting.startAt).toISOString(), endsAt: new Date(meeting.endAt).toISOString() });
+    }
+  }
   for (const event of records) {
-    if (event.kind === 'timetable') { partial = true; continue; }
+    if (event.kind === 'timetable') continue;
     if (event.kind !== 'events') continue;
     const start = event.allDay === true
       ? Date.parse(`${event.date}T00:00:00+08:00`)

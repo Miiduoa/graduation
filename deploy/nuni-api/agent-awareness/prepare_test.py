@@ -111,6 +111,15 @@ class PackagingTests(unittest.TestCase):
             cwd=HERE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_calendar_class_expansion_matches_web_observation_ids(self):
+        result = subprocess.run(
+            ['node', '--experimental-strip-types', '--test', str(HERE / 'nuni-api-calendar.test.ts')],
+            cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        sources = (HERE / 'nuni-api-sources.ts').read_text()
+        self.assertIn("identifier('calendar', 'class'", sources)
+        self.assertIn('currentTermClassCalendarMeetings', sources)
+
     def test_source_drift_stops_before_clone_or_build(self):
         changed = {**prepare.metadata(), 'baseManifestSha256': '0' * 64}
         with patch.object(prepare, 'metadata', return_value=changed), patch.object(prepare.subprocess, 'run') as run:

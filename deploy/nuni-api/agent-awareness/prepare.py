@@ -18,6 +18,7 @@ NUNI_API_HOST_SOURCE = HERE / 'nuni-api-host.ts'
 DELIVERY_STORE_SOURCE = HERE / 'delivery-store.ts'
 DELIVERY_POLICY_SOURCE = HERE / 'delivery-policy.ts'
 SOURCES_SOURCE = HERE / 'nuni-api-sources.ts'
+CALENDAR_SOURCE = HERE / 'nuni-api-calendar.ts'
 PATCH_SOURCE = HERE / 'notification-delivery-worker.patch'
 ENTRY_PATCH_SOURCE = HERE / 'notification-delivery-worker-entry.patch'
 GUARD_TARGET = 'apps/api/src/agent-awareness/notification-provider-guard.ts'
@@ -26,6 +27,7 @@ NUNI_API_HOST_TARGET = 'apps/api/src/agent-awareness/nuni-api-host.ts'
 DELIVERY_STORE_TARGET = 'apps/api/src/agent-awareness/delivery-store.ts'
 DELIVERY_POLICY_TARGET = 'apps/api/src/agent-awareness/delivery-policy.ts'
 SOURCES_TARGET = 'apps/api/src/agent-awareness/nuni-api-sources.ts'
+CALENDAR_TARGET = 'apps/api/src/agent-awareness/nuni-api-calendar.ts'
 WORKER_TARGET = 'apps/api/src/notifications/notification-delivery-worker.ts'
 ENTRY_TARGET = 'apps/api/src/notification-delivery-worker.ts'
 REVIEW_ONLY_GRANT = '285_runtime_grants.review-only.sql'
@@ -41,6 +43,7 @@ COPIED_SOURCES = {
     DELIVERY_STORE_TARGET: DELIVERY_STORE_SOURCE,
     DELIVERY_POLICY_TARGET: DELIVERY_POLICY_SOURCE,
     SOURCES_TARGET: SOURCES_SOURCE,
+    CALENDAR_TARGET: CALENDAR_SOURCE,
 }
 WORKER_PATCHES = (
     (PATCH_SOURCE, WORKER_TARGET),

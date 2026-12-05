@@ -75,7 +75,7 @@ const guardedProviders = createAgentAwarenessGuardedProviders({
 const worker = new NotificationDeliveryWorker(database, guardedProviders, { batchSize });
 ```
 
-nuni-api overlay 把 `production-host.ts`、`nuni-api-host.ts`、`delivery-store.ts`、`delivery-policy.ts`、`nuni-api-sources.ts` 一併複製進 API tree。Web 的 store/collector 不在 API 行程內；課務與行事曆在投遞時重讀，公告／TronClass 在此行程標為 unavailable 並延期，不會在來源不完整時外送。這不是只設定一個布林開關就能宣稱有正式 host 整合。
+nuni-api overlay 把 `production-host.ts`、`nuni-api-host.ts`、`delivery-store.ts`、`delivery-policy.ts`、`nuni-api-sources.ts`、`nuni-api-calendar.ts` 一併複製進 API tree。Web 的 store/collector 不在 API 行程內；課務、本學期課表會議與個人行程在投遞時重讀（課表觀察 ID 與 Web 收集器相同：`calendar` + `class` + 課程列 id + 當日日期），公告／TronClass 在此行程標為 unavailable 並延期，不會在來源不完整時外送。這不是只設定一個布林開關就能宣稱有正式 host 整合。
 
 ### 確認守衛已在 nuni-api 接上
 

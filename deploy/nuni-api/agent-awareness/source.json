@@ -5,7 +5,7 @@
   "lostFoundManifestSha256": "e920e737e21ed5bd4b79e9140bd4e37534277b013f7b6e09280140d07ea614c6",
   "assistantPermissionsManifestSha256": "315ee56ab71b14729cbbd0146582c482b1333c2356a767d6e2f0a42d6cfb3862",
   "tronclassAccountClosureManifestSha256": "8f7875cef9bddb6968c19e497ea34299f3f099e4a998625feac4b9aa3889e5b7",
-  "adapterSha256": "5dfeeeb8692ad42ad3cda3b2ee560ed3e46c234e5f7f40102b5497b9103b0b81",
+  "adapterSha256": "6caeb2c89141f48115cc11af645378dc78158152b6eb3eb440f14ee595a5090f",
   "sourceFiles": {
     "apps/api/src/migrations/285_platform_agent_awareness.sql": {
       "source": "deploy/nuni-api/agent-awareness/285_platform_agent_awareness.sql",
@@ -33,7 +33,11 @@
     },
     "apps/api/src/agent-awareness/nuni-api-sources.ts": {
       "source": "deploy/nuni-api/agent-awareness/nuni-api-sources.ts",
-      "sha256": "b3de45baa6f95bb248b28af3e4e547ea3048d632bccc180cd9af1af41c66919b"
+      "sha256": "44d60d9e07bd83ecb8892f39bdb9521bbbcfa2570a7f570222478c6ca5c9f346"
+    },
+    "apps/api/src/agent-awareness/nuni-api-calendar.ts": {
+      "source": "deploy/nuni-api/agent-awareness/nuni-api-calendar.ts",
+      "sha256": "bdce2f7b397cdbee3bcf2b40a607e6bafa538d69e2398f010090fe2b3641d9cb"
     },
     "apps/api/src/notifications/notification-delivery-worker.ts": {
       "source": "deploy/nuni-api/agent-awareness/notification-delivery-worker.patch",
