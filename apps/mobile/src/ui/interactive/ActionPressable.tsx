@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   Animated,
   Easing,
@@ -106,6 +106,14 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
           minWidth: restStyle?.minWidth,
         };
 
+  const pressHost = {
+    onPressIn: (event: GestureResponderEvent) => beginPress(event),
+    onPressOut: (event: GestureResponderEvent) => endPress(event),
+    // RNTL fireEvent.press reads onPress; react-native-web maps onClick to DOM clicks.
+    onPress: disabled ? undefined : onPress,
+    onClick: disabled ? undefined : onPress,
+  } as ComponentProps<typeof Animated.View>;
+
   return (
     <Animated.View
       {...props}
@@ -117,8 +125,6 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
       pointerEvents={disabled ? 'none' : pointerEvents}
       tabIndex={disabled ? -1 : props.tabIndex}
       onStartShouldSetResponder={() => !disabledRef.current}
-      onPressIn={(event) => beginPress(event)}
-      onPressOut={(event) => endPress(event)}
       onResponderGrant={(event) => beginPress(event)}
       onResponderRelease={(event) => {
         endPress(event);
@@ -126,11 +132,7 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
         onPressRef.current?.(event);
       }}
       onResponderTerminate={() => endPress()}
-      // RNTL fireEvent.press reads onPress; react-native-web maps onClick to DOM clicks.
-      {...{
-        onPress: disabled ? undefined : onPress,
-        onClick: disabled ? undefined : onPress,
-      }}
+      {...pressHost}
       style={[restStyle, motionStyle]}
     >
       {typeof children === 'function' ? children({ pressed }) : children}
