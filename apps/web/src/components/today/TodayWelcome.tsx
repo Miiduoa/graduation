@@ -83,6 +83,7 @@ export function TodayWelcome({
       </div>
       {unsigned ? (
         <div className={styles.accountStep}>
+          <p>課表與公開資訊可先看；作業與通知請登入後查看。</p>
           <Link href={loginHref(campusServiceHref('/', campusSearch))}>登入查看作業與通知</Link>
         </div>
       ) : needsCourse ? (
@@ -155,6 +156,7 @@ export function TodayServiceShortcuts({
             key={item.destination}
             href={campusServiceHref(item.destination, campusSearch)}
             className={styles.shortcut}
+            aria-label={`${item.label}，${item.detail}`}
           >
             <CampusIcon name={shortcutIcons[item.destination]} size={22} />
             <span>{item.label}</span>

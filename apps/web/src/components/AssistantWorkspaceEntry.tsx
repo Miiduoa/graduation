@@ -81,7 +81,7 @@ export function AssistantWorkspaceEntry({
           disabled={workspace.paused}
           value={workspace.draft}
           placeholder={placeholder}
-          aria-describedby={workspace.paused ? `${id}-hint` : undefined}
+          aria-describedby={`${id}-hint`}
           onChange={(event) => workspace.setDraft(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -97,7 +97,9 @@ export function AssistantWorkspaceEntry({
           }}
         />
         <div className={styles.composerFooter}>
-          {workspace.paused && <span id={`${id}-hint`} role="status">正在確認登入與校園…</span>}
+          <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
+            {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
+          </span>
           <button
             type="submit"
             disabled={workspace.paused}

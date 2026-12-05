@@ -203,6 +203,15 @@
   border-top: 1px solid var(--border);
 }
 
+.accountStep p {
+  margin: 0;
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--font-body-size);
+  line-height: 1.7;
+}
+
 .accountStep a {
   display: inline-flex;
   align-items: center;
@@ -305,6 +314,9 @@
 }
 
 @media (prefers-contrast: more) {
+  .accountStep p {
+    color: var(--text);
+  }
   .shortcut {
     border-color: var(--border-strong);
   }

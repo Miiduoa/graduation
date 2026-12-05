@@ -181,7 +181,11 @@ export function TeacherToday({
                   const href = courseHref.replace(/^\/course\//, '/teacher/course/');
                   return (
                     <li key={course.id}>
-                      <Link href={href} className={styles.row}>
+                      <Link
+                        href={href}
+                        className={styles.row}
+                        aria-label={`${course.name}，開啟課程`}
+                      >
                         <span className={styles.rowBody}>
                           <span className={styles.rowTitle}>{course.name}</span>
                         </span>

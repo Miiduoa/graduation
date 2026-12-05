@@ -7,7 +7,7 @@ export const COURSE_WORK_MISSING_ASSIGNMENT =
 export const COURSE_WORK_MISSING_QUIZ =
   '找不到這份測驗。可能已被老師刪除，或你沒有查看權限。請從測驗列表選擇其他測驗。';
 export const COURSE_WORK_MISSING_MATERIAL =
-  '找不到這份教材。可能已被老師刪除、尚未載入較早頁面，或你沒有查看權限。請從教材櫃選擇其他教材。';
+  '找不到這份教材。可能已被老師刪除、尚未載入較早頁面，或你沒有查看權限。請從課程教材選擇其他教材。';
 export const COURSE_WORK_OPEN_ASSIGNMENT = '前往這份作業';
 export const COURSE_WORK_OPEN_QUIZ = '前往這份測驗';
 export const COURSE_WORK_OPEN_MATERIAL = '開啟這份教材';
