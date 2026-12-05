@@ -258,7 +258,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const [awaitingBindingConsent, setAwaitingBindingConsent] = useState(false);
   const [statusKnown, setStatusKnown] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectRevision, setDisconnectRevision] = useState<string | null>(null);
   // Undefined until a read is requested. Null selects the cross-course homework overview.
   const [courseId, setCourseId] = useState<number | null>();
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
@@ -388,6 +388,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     return true;
   }
   function lost(failure: unknown) {
+    setDisconnectRevision(null);
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
     ++courseRequest.current;
@@ -413,6 +414,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
+    // A fresh status lookup invalidates any earlier unlink confirmation.
+    setDisconnectRevision(null);
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -497,6 +500,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     )
       return;
     const secret = password;
+    setDisconnectRevision(null);
     setPassword('');
     lock.current = true;
     const controller = new AbortController();
@@ -569,7 +573,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (refreshStatus) void load();
   }
   async function disconnect() {
-    if (lock.current || assignmentBusy || !current() || !statusKnown || !connection) return;
+    if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
+      disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
     ++courseRequest.current;
     ++indexRequest.current;
@@ -585,7 +590,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setCourseId(undefined);
     setPassword('');
     rememberedKey.current = null;
-    setDisconnecting(false);
+    setDisconnectRevision(null);
     // Record revocation intent before the request: a context remount may occur
     // before the server reply, and the old screen cannot update consent then.
     bindingConsent.changed(owner, connection.revision, connection.account);
@@ -816,7 +821,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               setReconnecting(true);
               setPassword('');
               setSelected(null);
-              setDisconnecting(false);
+              setDisconnectRevision(null);
             }}
           />
         ) : null}
@@ -825,10 +830,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             label="解除 TronClass 連接"
             variant="ghost"
             disabled={!!busy || assignmentBusy}
-            onPress={() => setDisconnecting(true)}
+            onPress={() => {
+              if (current() && !lock.current) setDisconnectRevision(connection.revision);
+            }}
           />
         ) : null}
-        {disconnecting ? (
+        {statusKnown && disconnectRevision && disconnectRevision === connection?.revision ? (
           <View>
             <Text style={copy}>解除後會清除本頁課務與草稿；已發出的作業不會撤回。</Text>
             <AIButton
@@ -841,7 +848,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               label="取消解除"
               variant="ghost"
               disabled={!!busy}
-              onPress={() => setDisconnecting(false)}
+              onPress={() => setDisconnectRevision(null)}
             />
           </View>
         ) : null}
