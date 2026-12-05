@@ -393,7 +393,9 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       transaction.set(ref, row);
     });
     check();
-    const current = await readCurrent(ownerKey, revision, session.userId!);
+    // The commit is already durable. Stop waiting on a stalled final read if
+    // the caller leaves; a later status request can recover the committed session.
+    const current = await wait(() => readCurrent(ownerKey, revision, session.userId!));
     check();
     // A revision identifies one immutable verified school session. Do not
     // publish the locally committed snapshot if its metadata has since changed.
