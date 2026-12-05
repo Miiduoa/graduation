@@ -345,6 +345,45 @@ describe('optional spatial canvas lifecycle', () => {
     expect(frames.size).toBe(0);
   });
 
+  it.each(['width', 'height'] as const)('blocks marker and keyboard input while a zero-%s viewport is collapsed', (dimension) => {
+    const { scene, container, bounds, onSelect, onCameraChange } = setupControlled();
+    drawFrame();
+    const button = [...container.querySelectorAll<HTMLButtonElement>('[data-spatial-marker]')]
+      .find((marker) => !marker.hidden)!;
+    const layer = button.parentElement!;
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(layer.hasAttribute('inert')).toBe(true);
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(button.tabIndex).toBe(-1);
+    button.click();
+    container.focus();
+    expect(keyboard(container, 'ArrowRight').defaultPrevented).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onCameraChange).not.toHaveBeenCalled();
+
+    // A visibility resume must not make a still-collapsed surface interactive.
+    scene.setActive(false);
+    scene.setActive(true);
+    expect(layer.hasAttribute('inert')).toBe(true);
+    expect(button.tabIndex).toBe(-1);
+    button.click();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    drawFrame();
+    expect(layer.hasAttribute('inert')).toBe(false);
+    expect(layer.hasAttribute('aria-hidden')).toBe(false);
+    expect(button.tabIndex).toBe(0);
+    button.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    container.focus();
+    expect(keyboard(container, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
   it('releases a claimed drag when the map collapses', () => {
     const { scene, bounds, container, captured, onCameraChange } = setupControlled();
     drawFrame();

@@ -247,15 +247,18 @@ export function createCampusSpatialScene(
       }
     }
   }
+  function canInteract() {
+    return !disposed && active && width > 0 && height > 0;
+  }
   function emitCamera(next: CampusSpatialCamera) {
-    if (disposed || !active || !options.onCameraChange) return;
+    if (!canInteract() || !options.onCameraChange) return;
     const normalized = normalizeSpatialCamera(next);
     if (normalized.bearing === requestedCamera.bearing && normalized.zoom === requestedCamera.zoom) return;
     requestedCamera = normalized;
     options.onCameraChange(normalized);
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (disposed || !active || !options.onCameraChange || event.target !== container ||
+    if (!canInteract() || !options.onCameraChange || event.target !== container ||
       container.ownerDocument.activeElement !== container || event.altKey || event.ctrlKey || event.metaKey) return;
     let next: CampusSpatialCamera;
     switch (event.key) {
@@ -274,7 +277,7 @@ export function createCampusSpatialScene(
     emitCamera(next);
   }
   function onPointerDown(event: PointerEvent) {
-    if (disposed || !active || !options.onCameraChange) return;
+    if (!canInteract() || !options.onCameraChange) return;
     if (event.isPrimary === false || (drag && drag.pointerId !== event.pointerId)) {
       // A second finger may interrupt a claimed horizontal drag. Keep the
       // click guard until its synthesized click is handled, or a fresh primary
@@ -456,6 +459,7 @@ export function createCampusSpatialScene(
       // and invalidate the old dimensions so reopening at the same size redraws.
       width = 0;
       height = 0;
+      syncMarkerFocus(false);
       cancelFrame();
       cancelDrag();
       finishTransition();
@@ -476,6 +480,7 @@ export function createCampusSpatialScene(
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     if (changed) {
+      syncMarkerFocus(canInteract());
       cancelDrag();
       moveCamera(false);
     }
@@ -650,7 +655,7 @@ export function createCampusSpatialScene(
   function setActive(next: boolean) {
     if (disposed || active === next) return;
     active = next;
-    syncMarkerFocus(active);
+    syncMarkerFocus(canInteract());
     if (!active) {
       cancelFrame();
       cancelDrag();
@@ -824,7 +829,7 @@ export function createCampusSpatialScene(
       });
       button.hidden = true;
       button.style.display = 'none';
-      const select = () => { if (!disposed && active) options.onSelect(point.id); };
+      const select = () => { if (canInteract()) options.onSelect(point.id); };
       button.addEventListener('click', select);
       listeners.push(() => button.removeEventListener('click', select));
       labelLayer.append(button);
