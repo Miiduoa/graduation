@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking, TouchableOpacity } from 'react-native';
+import { Alert, Linking } from 'react-native';
+import type { ReactTestInstance } from 'react-test-renderer';
 import { HealthScreen } from '../screens/HealthScreen';
 import { UnavailableFeatureScreen } from '../screens/UnavailableFeatureScreen';
 
@@ -20,13 +21,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 function pressHandlerForLabel(view: ReturnType<typeof render>, label: string) {
-  return view.UNSAFE_getAllByType(TouchableOpacity).find((node) => {
-    const child = Array.isArray(node.props.children) ? node.props.children : [node.props.children];
-    return child.some(
-      (entry: { props?: { children?: string } } | string | null) =>
-        entry && typeof entry === 'object' && entry.props?.children === label,
-    );
-  })?.props.onPress as (() => void) | undefined;
+  let node: ReactTestInstance | null = view.getByRole('button', { name: label });
+  while (node && typeof node.props.onPress !== 'function') node = node.parent;
+  // Capture the callback now; invoking it after rerender must not read the new button's props.
+  return node?.props.onPress as (() => void) | undefined;
 }
 
 test('PU aliases keep detailed health links and open the centre site', async () => {
