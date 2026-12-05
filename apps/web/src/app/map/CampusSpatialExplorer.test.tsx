@@ -199,9 +199,15 @@ it('keeps campus-wide safety references available before choosing a destination 
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
-  fireEvent.click(tour.getByRole('button', { name: '看全部地點' }));
-  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  // Overview resets the camera, not the explicitly chosen destination.
+  const googleHref = tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href');
+  const appleHref = tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href');
+  const overview = tour.getByRole('button', { name: '看全部地點' });
+  fireEvent.click(overview);
+  expect(overview.getAttribute('aria-pressed')).toBe('true');
+  expect(tour.getByRole('combobox', { name: '想去哪裡' })).toHaveProperty('value', places[0].id);
+  expect(tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')).toBe(googleHref);
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')).toBe(appleHref);
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
