@@ -1,0 +1,83 @@
+{
+  "archiveBytes": 28103289,
+  "archiveLatestStep": 4,
+  "archiveMembers": 31,
+  "archiveSelectedStep": 2,
+  "archiveSha256": "e1c77e13bc9e52ef2e3dd14e645cf94375c5d2d211ee7dbeb6edf3483da6a8e0",
+  "creditedTo240": false,
+  "developmentOnly": true,
+  "elapsedTrainerSeconds": [
+    199.18216267499974,
+    216.5572832349999
+  ],
+  "inputTokens": 2652,
+  "lossHistory": [
+    {
+      "gold_ce": 3.1588478088378906,
+      "gradient_norm": 11.582149505615234,
+      "input_tokens": 541,
+      "loss": 4.408449649810791,
+      "seconds": 25.799040876000163,
+      "step": 1,
+      "target_tokens": 13,
+      "teacher_kl": 1.4145128726959229,
+      "train_row": 0
+    },
+    {
+      "gold_ce": 0.004074655938893557,
+      "gradient_norm": 2.1764960289001465,
+      "input_tokens": 628,
+      "loss": 0.24333029985427856,
+      "seconds": 31.54695407400004,
+      "step": 2,
+      "target_tokens": 59,
+      "teacher_kl": 0.12064648419618607,
+      "train_row": 2
+    },
+    {
+      "gold_ce": 3.7931315898895264,
+      "gradient_norm": 6.898279190063477,
+      "input_tokens": 707,
+      "loss": 4.453741073608398,
+      "seconds": 40.30566514200018,
+      "step": 3,
+      "target_tokens": 31,
+      "teacher_kl": 1.2785876989364624,
+      "train_row": 1
+    },
+    {
+      "gold_ce": 4.073864936828613,
+      "gradient_norm": 11.730320930480957,
+      "input_tokens": 776,
+      "loss": 4.875095367431641,
+      "seconds": 37.80621701699965,
+      "step": 4,
+      "target_tokens": 17,
+      "teacher_kl": 1.419081449508667,
+      "train_row": 3
+    }
+  ],
+  "modelQualityMeasured": false,
+  "optimizerParametersAtStep4": 112,
+  "originalCorpusTrainIndices": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "restoredTorchRng": true,
+  "resumeAdapterDigestMatched": true,
+  "resumeCalibrationNLL": [
+    0.5770429788577941,
+    0.5770429788577941
+  ],
+  "rssKiB": [
+    3553400,
+    3701220
+  ],
+  "steps": 4,
+  "targetTokens": 120,
+  "teacherContract": "b2a4adf7730521f296e9a12e2df982defc22e9334667d10f3b96c9776c8c4c3b",
+  "trainableParameters": 1146880,
+  "usedAcceptance": false
+}
