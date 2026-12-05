@@ -504,7 +504,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       void loadCourseIndex(value);
     } catch (failure) {
       if (!matches()) return;
-      // A lost reply may have changed the binding. A status read must precede another attempt.
+      // An ambiguous login outcome may include a first binding on another device.
+      // Do not resume private reads until the observed school account is confirmed.
+      bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
+      latestConnection.current = null;
       setConnection(null);
       rememberedKey.current = null;
       setStatusKnown(false);
@@ -532,8 +535,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     rememberedKey.current = null;
     setStatusKnown(false);
     setReconnecting(true);
-    // The request may have committed before cancellation. Do not reuse its old
-    // revision or automatically retry the login; first fetch the current state.
+    // Cancellation cannot prove which school account won the server CAS.
+    bindingConsent.changed(owner, connection?.revision ?? null, account);
+    // Never replay credentials; first fetch authoritative connection status.
     if (refreshStatus) void load();
   }
   async function disconnect() {
@@ -562,6 +566,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       }
     } catch (failure) {
       if (current()) {
+        // Respect explicit revocation even if the same binding survives a lost reply.
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? connection.revision, connection.account);
+        latestConnection.current = null;
         setConnection(null);
         setStatusKnown(false);
         setError(`${nativeTronClassError(failure)} 請讀取狀態，確認是否已解除。`);
