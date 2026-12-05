@@ -1,0 +1,8 @@
+{
+  "exit_code": 137,
+  "last_journaled_update": 18,
+  "saved_adapter": false,
+  "source_commit": "7ad2bd9",
+  "observed": "System swap was full before exit. The retained run was restarted from the original student with a 128 MiB MLX free-buffer cache cap and an 8 GiB working-memory guideline.",
+  "counted_toward_final_updates": 0
+}

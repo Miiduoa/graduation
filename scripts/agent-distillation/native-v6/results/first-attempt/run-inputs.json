@@ -1,0 +1,80 @@
+{
+  "adapter": {
+    "fine_tune_type": "lora",
+    "lora_parameters": {
+      "dropout": 0.0,
+      "keys": [
+        "self_attn.q_proj",
+        "self_attn.v_proj"
+      ],
+      "rank": 8,
+      "scale": 16.0
+    },
+    "num_layers": 12
+  },
+  "assistant_only_including_eos": true,
+  "batch_size": 1,
+  "gold_weight": 0.5,
+  "kd_temperature_squared_scaling": true,
+  "kd_weight": 0.5,
+  "learning_rate": 0.0001,
+  "models": {
+    "student": {
+      "files": {
+        "added_tokens.json": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+        "config.json": "sha256:15d3ac26c043ae477273ed5802ee0f0b33bb14f18c9d3dd70910c02d906e3f1f",
+        "merges.txt": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "model.safetensors": "sha256:392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2",
+        "model.safetensors.index.json": "sha256:7b294141456f6904936db03c00bca50fb5f6198f652fe8483f9cd2a1018accfb",
+        "special_tokens_map.json": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+        "tokenizer.json": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer_config.json": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+        "vocab.json": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "repo": "mlx-community/Qwen3-0.6B-4bit",
+      "revision": "73e3e38d981303bc594367cd910ea6eb48349da8"
+    },
+    "teacher": {
+      "files": {
+        "added_tokens.json": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+        "config.json": "sha256:b5efdcf3b0035a3638e7228dad4d85f5c4a23f156eb7cdb0b44c8366a5d34d9b",
+        "merges.txt": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "model.safetensors": "sha256:e240c0bdc0ebb0681bf0da0f98d9719fd6ebe269a3633f81542c13e81345651d",
+        "model.safetensors.index.json": "sha256:f7825defe5865d179c3b593173d37056be5f202dcb7153985cf74e75ecf1628b",
+        "special_tokens_map.json": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+        "tokenizer.json": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer_config.json": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+        "vocab.json": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "repo": "mlx-community/Qwen3-4B-4bit",
+      "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25"
+    }
+  },
+  "optimizer": "Adam",
+  "seed": 17,
+  "splits": {
+    "train": {
+      "max_input_tokens": 900,
+      "rows": 240,
+      "sha256": "90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54",
+      "target_tokens": 7281
+    },
+    "valid": {
+      "max_input_tokens": 854,
+      "rows": 64,
+      "sha256": "9f529674953c11704d86435ed703a28c948b4b567476d3f773ce1a56f9a5fe62",
+      "target_tokens": 1912
+    }
+  },
+  "student_output_size": 151936,
+  "teacher_output_size": 151936,
+  "temperature": 2.0,
+  "trainable_parameters": 491520,
+  "training_script_sha256": "e5f4785457998c41e360f4e17cd580cedd91a5af0a969ac10867eda47c213ca9",
+  "valid_output_ids": 151669,
+  "versions": {
+    "mlx": "0.32.5",
+    "mlx-lm": "0.32.2",
+    "transformers": "5.26.0"
+  }
+}
