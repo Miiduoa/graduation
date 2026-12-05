@@ -1,3 +1,4 @@
+import { notificationCategory } from '@campus/shared/src/notificationListFilter';
 import { isDormAnnouncementData } from '../utils/dormAnnouncementPush';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as Notifications from 'expo-notifications';
@@ -462,6 +463,14 @@ export async function saveNotificationPreferences(
   return { status: 'server' };
 }
 
+function notificationAnalyticsCategory(data: unknown) {
+  const reminder = personalReminderCategory(data);
+  if (reminder) return reminder;
+  if (isDormAnnouncementData(data)) return 'dormitory';
+  const type = data && typeof data === 'object' && 'type' in data ? data.type : undefined;
+  return notificationCategory(typeof type === 'string' ? type : '');
+}
+
 /**
  * 監聽接收到的通知（前景）
  */
@@ -469,16 +478,9 @@ export function addNotificationReceivedListener(
   callback: (notification: Notifications.Notification) => void,
 ): Notifications.EventSubscription {
   return Notifications.addNotificationReceivedListener((notification) => {
-    const data = notification.request.content.data;
-    const category = personalReminderCategory(data) ?? (isDormAnnouncementData(data) ? 'dormitory' : null);
-    if (category) {
-      trackEvent('notification_received', { category });
-    } else {
-      trackEvent('notification_received', {
-        title: notification.request.content.title ?? '',
-        channelId: String((data as any)?.channelId ?? 'default'),
-      });
-    }
+    trackEvent('notification_received', {
+      category: notificationAnalyticsCategory(notification.request.content.data),
+    });
     callback(notification);
   });
 }
@@ -490,17 +492,9 @@ export function addNotificationResponseReceivedListener(
   callback: (response: Notifications.NotificationResponse) => void,
 ): Notifications.EventSubscription {
   return Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response.notification.request.content.data;
-    const category = personalReminderCategory(data) ?? (isDormAnnouncementData(data) ? 'dormitory' : null);
-    if (category) {
-      trackEvent('notification_clicked', { category });
-    } else {
-      trackEvent('notification_clicked', {
-        title: response.notification.request.content.title ?? '',
-        actionIdentifier: response.actionIdentifier,
-        data: JSON.stringify(data || {}),
-      });
-    }
+    trackEvent('notification_clicked', {
+      category: notificationAnalyticsCategory(response.notification.request.content.data),
+    });
     callback(response);
   });
 }
@@ -588,49 +582,37 @@ export async function schedulePushNotification(
 ): Promise<string> {
   const { title, body, data, trigger, channelId } = config;
 
-  let triggerInput: Notifications.NotificationTriggerInput;
+  const types = Notifications.SchedulableTriggerInputTypes;
+  const channel = Platform.OS === 'android' ? { channelId: channelId ?? 'default' } : {};
+  let triggerInput: Notifications.SchedulableNotificationTriggerInput;
 
-  if (trigger.weekday !== undefined) {
+  if (trigger.weekday === undefined && trigger.seconds !== undefined) {
     triggerInput = {
-      weekday: trigger.weekday,
-      hour: trigger.hour,
-      minute: trigger.minute,
-      repeats: trigger.repeats ?? false,
-    } as any;
-  } else if (trigger.seconds !== undefined) {
-    triggerInput = {
+      type: types.TIME_INTERVAL,
       seconds: trigger.seconds,
       repeats: trigger.repeats ?? false,
-    } as any;
+      ...channel,
+    };
   } else {
-    triggerInput = {
-      hour: trigger.hour,
-      minute: trigger.minute,
-      repeats: trigger.repeats ?? false,
-    } as any;
-  }
-
-  const content: any = {
-    title,
-    body,
-    data,
-    sound: true,
-  };
-  if (Platform.OS === 'android') {
-    content.channelId = channelId ?? 'default';
+    const clock = { hour: trigger.hour, minute: trigger.minute, ...channel };
+    triggerInput =
+      trigger.weekday === undefined
+        ? { type: types.DAILY, ...clock }
+        : { type: types.WEEKLY, weekday: trigger.weekday, ...clock };
+    if (!trigger.repeats) {
+      // DAILY and WEEKLY always recur in Expo. Preserve one-shot clock requests.
+      const date = await Notifications.getNextTriggerDateAsync(triggerInput);
+      if (date === null) throw new Error('找不到下一個提醒時間');
+      triggerInput = { type: types.DATE, date, ...channel };
+    }
   }
 
   const notificationId = await Notifications.scheduleNotificationAsync({
-    content,
+    content: { title, body, data, sound: true },
     trigger: triggerInput,
   });
 
-  trackEvent('notification_scheduled', {
-    title,
-    repeats: trigger.repeats ?? false,
-    weekday: trigger.weekday ?? -1,
-    hour: trigger.hour,
-  });
+  trackEvent('notification_scheduled', { triggerType: triggerInput.type });
 
   return notificationId;
 }

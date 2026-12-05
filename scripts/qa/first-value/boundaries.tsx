@@ -91,6 +91,14 @@ export function useSelectedSchool() {
 }
 export const useOptionalSelectedSchool = useSelectedSchool;
 export const isFirebaseConfigured = () => true;
+export function watchMessagingSession(
+  uid: string,
+  receive: (session: { uid: string; schoolId: string }) => void,
+) {
+  if (uid !== state.owner || state.scenario === 'guest') throw new Error('Invalid fixture account');
+  receive({ uid, schoolId: uid === 'alpha' ? 'ntu' : 'nchu' });
+  return () => {};
+}
 export function watchAccountNotifications(
   input: { uid: string; schoolId: string },
   receive: (value: { notifications: unknown[] }) => void,
