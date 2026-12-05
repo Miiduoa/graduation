@@ -1487,6 +1487,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const selectId = useId();
   const progressId = useId();
   const directionsNoteId = useId();
+  const accessibilityGuideNoteId = useId();
   const safetyCorridorNoteId = useId();
   const footprintCooldownNoteId = useId();
   const historicalCoverageNoteId = useId();
@@ -2660,22 +2661,6 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                 )}
               </section>
               <div className={styles.actions}>
-                {school === 'pu' && (
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                      校方無障礙設施位置資料（PDF）
-                    </a>
-                    {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
-                  </p>
-                )}
-                {school === 'pu' && (
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
-                      校方校園安全走廊（PDF 第 5 頁）
-                    </a>
-                    {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
-                  </p>
-                )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
                 {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
               </div>
@@ -2684,6 +2669,22 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   ? '先前選擇的地點已變更或不在目前地圖範圍，已停用導航。請重新選擇地點，核對標記位置後再開啟導航。'
                   : '請選擇地點，確認位置後再開啟導航。'}
               </p>}
+              {school === 'pu' && (
+                <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
+                      校方無障礙設施位置資料（PDF）
+                    </a>
+                    {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
+                  </p>
+                  <p className={styles.note}>
+                    <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
+                      校方校園安全走廊（PDF 第 5 頁）
+                    </a>
+                    {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
+                  </p>
+                </section>
+              )}
             </div>
         </div>
       )}
