@@ -106,6 +106,8 @@ jobs:
           python3 deploy/nuni-api/assistant-permissions/prepare.py --verify-only
           python3 deploy/nuni-api/tronclass-account-closure/prepare_test.py
           python3 deploy/nuni-api/tronclass-account-closure/prepare.py --verify-only
+          python3 deploy/nuni-api/agent-awareness/prepare_test.py
+          python3 deploy/nuni-api/agent-awareness/prepare.py --verify-only
           node --test deploy/nuni-web-legacy/source.test.mjs deploy/nuni-web-legacy/build.test.mjs deploy/nuni-api/security/source.test.mjs
 
       - name: Test public cafeteria HTTP and PostgreSQL contracts
