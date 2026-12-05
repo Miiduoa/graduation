@@ -672,8 +672,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     rememberedKey.current = null;
     setStatusKnown(false);
     setReconnecting(true);
-    // The request may have committed before cancellation. Do not reuse its old
-    // revision or automatically retry the login; first fetch the current state.
+    // Cancellation cannot prove which school account won the server CAS.
+    // Even a first binding must require explicit account confirmation before
+    // reading private coursework from the subsequently observed connection.
+    bindingConsent.changed(owner, connection?.revision ?? null, account);
+    // Never replay credentials; first fetch authoritative connection status.
     if (refreshStatus) void load();
   }
   async function disconnect() {
