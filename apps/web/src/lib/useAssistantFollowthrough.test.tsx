@@ -143,6 +143,34 @@ it('keeps at most three source reads in flight and returns every verified arrang
   expect(view.result.current.loading).toBe(false);
 });
 
+it('reads the first newly saved arrangement immediately after an empty cached scan', async () => {
+  const { calls } = api();
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  expect(calls).toHaveLength(0);
+  await act(async () => { await addProof(proof()); });
+  await act(async () => { await view.result.current.refresh(); });
+  expect(calls).toHaveLength(1);
+  expect(view.result.current.items).toEqual([reply()]);
+  await advance(1_000);
+  expect(calls).toHaveLength(1);
+});
+
+it('explicitly rechecks a recent success while automatic consumers reuse its cache', async () => {
+  seed();
+  let failed = false;
+  const { calls } = api(() => json(failed ? { error: 'unavailable' } : reply(), failed ? 503 : 200));
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  failed = true;
+  await act(async () => { await view.result.current.refresh(); });
+  expect(calls).toHaveLength(1);
+  await act(async () => { await view.result.current.refresh({ force: true }); });
+  expect(calls).toHaveLength(2);
+  expect(view.result.current.checkedAt).toBeNull();
+  expect(view.result.current.error).toMatch(/尚未核對完整/);
+});
+
 it('does not revive Alice results after Alice → Bob → Alice or after logout', async () => {
   seed();
   seed([proof('bob-arrangement')], bob);

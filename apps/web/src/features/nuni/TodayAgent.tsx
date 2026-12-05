@@ -586,7 +586,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       const run = begin('reconcile', false);
       if (run) void initialize(run);
     } else {
-      void refreshFollowups();
+      void refreshFollowups(false, true);
     }
     props.onRetry?.();
   }
@@ -643,7 +643,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
     reply={reply} states={hideDraft ? {} : state.states} pending={state.pending}
     followups={props.compact && props.error ? [] : state.followups} tracking={state.pending === 'followup'} planningBlocked={!state.trackingReady}
-    onRefreshFollowups={() => void refreshFollowups()}
+    onRefreshFollowups={() => void refreshFollowups(false, true)}
     onPlan={(task, recoveryMutationId) => void plan(task, recoveryMutationId)} onConfirm={(cards) => void confirm(cards)}
     onCancel={(index) => void cancel(index)} onReconcile={(card) => void reconcile(card)} onRetry={retry} />;
 }

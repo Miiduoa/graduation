@@ -21,9 +21,13 @@ import { useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { useAssistantFollowthrough } from '@/lib/useAssistantFollowthrough';
+import { useAgentAwareness } from '@/lib/useAgentAwareness';
+import { currentAgentAttention } from '@/lib/agentAwarenessView';
 import { assistantFollowthroughNeedsAttention } from '@/lib/assistantFollowthrough';
 import { AssistantFollowthrough } from '@/features/nuni/assistant/AssistantFollowthrough';
 import { AssistantFollowthroughContext } from './AssistantFollowthroughContext';
+import { AgentAwarenessContext } from './AgentAwarenessContext';
+import { AwarenessBriefing } from './AwarenessBriefing';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
@@ -186,6 +190,11 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     nuni.session?.context && nuni.session.platformAccountId
     ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
     : null);
+  const awareness = useAgentAwareness(enabled && !failed && !paused && schoolId &&
+    nuni.session?.context && nuni.session.platformAccountId
+    ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
+    : null);
+  const awarenessAttention = awareness.stale || !awareness.snapshot ? 0 : currentAgentAttention(awareness.snapshot).length;
   const attentionCount = followthrough.paused || !followthrough.checkedAt
     ? 0 : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
   const [incoming, setIncoming] = useState<{
@@ -451,6 +460,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
 
   return (
     <AssistantWorkspaceContext.Provider value={value}>
+      <AgentAwarenessContext.Provider value={awareness}>
       <AssistantFollowthroughContext.Provider value={followthrough}>
       <AssistantWorkspacePageHostContext.Provider value={setPageHost}>
       {children}
@@ -539,6 +549,9 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
               </p>
             )}
             <div hidden={paused} inert={paused}>
+              <AssistantLinkNavigation.Provider value={() => minimize(false)}>
+                <AwarenessBriefing awareness={awareness} />
+              </AssistantLinkNavigation.Provider>
               {followthrough.scopeKey && <AssistantLinkNavigation.Provider value={() => minimize(false)}><AssistantFollowthrough
                 items={followthrough.items}
                 loading={followthrough.loading}
@@ -546,7 +559,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 error={followthrough.error}
                 paused={followthrough.paused}
                 blocked={false}
-                onRefresh={() => { void followthrough.refresh(); }}
+                onRefresh={() => { void followthrough.refresh({ force: true }); }}
                 onPause={followthrough.setPaused}
               /></AssistantLinkNavigation.Provider>}
               <Suspense
@@ -573,7 +586,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           </div>
         </section>
       ), portalHost)}
-      {(state.hasStarted || attentionCount > 0) && !state.open && !pagePresentation && (
+      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) && !state.open && !pagePresentation && (
         <button
           type="button"
           className={styles.wsResume}
@@ -584,11 +597,12 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           onClick={() => openWorkspace()}
         >
           <CampusIcon name="social" size={20} />
-          <span>{attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
+          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
         </button>
       )}
       </AssistantWorkspacePageHostContext.Provider>
       </AssistantFollowthroughContext.Provider>
+      </AgentAwarenessContext.Provider>
     </AssistantWorkspaceContext.Provider>
   );
 }

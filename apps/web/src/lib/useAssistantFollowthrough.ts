@@ -41,7 +41,7 @@ const EMPTY: Omit<AssistantFollowthroughState, 'scopeKey' | 'refresh' | 'setPaus
   items: [], loading: false, checkedAt: null, error: '', paused: false,
 };
 type Identity = { scope: AssistantFollowthroughScope | null; key: string | null };
-type Controls = { identity: Identity; refresh: (force?: boolean) => Promise<AssistantFollowthroughResult>; setPaused: (paused: boolean) => void };
+type Controls = { identity: Identity; refresh: AssistantFollowthroughState['refresh']; setPaused: (paused: boolean) => void };
 type View = typeof EMPTY & { identity: Identity | null };
 type Sweep = { controller: AbortController; promise: Promise<void> };
 
@@ -125,9 +125,10 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
         return item ? [item] : [];
       });
     };
-    async function refreshCurrent(force = false): Promise<AssistantFollowthroughResult> {
+    async function refreshCurrent(options?: { force?: boolean }): Promise<AssistantFollowthroughResult> {
       // A credential or registry change must finish a real sweep before callers
       // treat the observation as evidence. Pending work is not a verification error.
+      let force = options?.force === true;
       for (let attempt = 0; attempt < 3; attempt++) {
         await sweep(true, force);
         if (!active() || paused || !visibleOnline() || (!dirty && !inFlight)) break;
@@ -210,9 +211,10 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
         const signature = JSON.stringify(entries);
         if (signature === registrySignature) return;
         registrySignature = signature;
+        // A newly verified arrangement must start a real sweep; the earlier empty
+        // scan must not delay the first handoff. Keep still-tracked items visible.
         lastStarted = null;
         dirty = true;
-        // Drop only proofs that left the registry. Keep still-tracked items visible.
         publish({ items: retainKnown(entries), checkedAt: null });
         requestAutomatic();
       } catch {
@@ -398,7 +400,7 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
     const controls = controlsRef.current;
     if (!controls) return { items: [], checkedAt: null, error: '' };
     if (controls.identity !== identity) return { items: [], checkedAt: null, error: '登入或校園尚未確認，暫時無法追蹤安排。' };
-    return controls.refresh(options?.force === true);
+    return controls.refresh(options);
   }, [identity]);
   const setPaused = useCallback((paused: boolean) => {
     const controls = controlsRef.current;

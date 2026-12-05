@@ -11,6 +11,7 @@ import { ServiceBreadcrumbs } from '@/components/ServiceBreadcrumbs';
 import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/components/TodayCampusEntry';
 import { StudentToday } from '@/components/today/StudentToday';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
+import { AgentMemorySettings } from '@/app/settings/AgentMemorySettings';
 import home from '@/app/home.module.css';
 import frame from '@/components/AppFrame.module.css';
 import '@/app/globals.css';
@@ -105,6 +106,8 @@ function ProductPages() {
               ) : undefined
             }
           />
+        ) : current.pathname === '/settings' ? (
+          <section aria-label="助理記憶設定頁"><h1>助理設定</h1><AgentMemorySettings /></section>
         ) : current.pathname === '/explore' ? (
           <section aria-label="探索任務">
             <header className={home.heading}>
