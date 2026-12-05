@@ -31,7 +31,9 @@ export function AssistantServiceLinks({
       {items.map((service) => (
         <AssistantReplyLink className={styles.link} href={service.href} key={service.id}>
           <strong>開啟{service.label}</strong>
-          <span>{service.summary}</span>
+          {service.id === 'career' ? (
+            <span>送出需在頁面確認；外部申請依原始公告另行辦理</span>
+          ) : null}
         </AssistantReplyLink>
       ))}
     </nav>
@@ -39,7 +41,6 @@ export function AssistantServiceLinks({
   return services.length > 6 ? (
     <details className={styles.catalog} open>
       <summary>服務總覽 · {services.length} 項</summary>
-      <p>入口會保留目前選擇的學校；需要登入或角色權限的服務，會在該頁確認。</p>
       {Object.entries(ASSISTANT_SERVICE_CATEGORY_LABELS).map(([id, label], index) => {
         const group = services.filter((service) => service.category === id);
         return group.length ? (
