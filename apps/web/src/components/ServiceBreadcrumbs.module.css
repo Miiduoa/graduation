@@ -18,13 +18,22 @@
 }
 
 .breadcrumbs a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding-inline: 4px;
-  border-radius: 4px;
+  padding-inline: 8px 16px;
+  margin-inline-start: -4px;
+  border-radius: 6px;
   color: var(--muted);
   text-decoration: none;
+  touch-action: manipulation;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.breadcrumbs a:active {
+  background: var(--panel);
+  color: var(--text);
 }
 
 .breadcrumbs a:hover {

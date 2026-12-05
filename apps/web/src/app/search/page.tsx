@@ -535,7 +535,7 @@ function ServiceDirectory() {
             </div>
           </div>
           <p id="service-search-help" className={styles.searchHint}>
-            按 Enter 查看結果
+            輸入服務名稱或想做的事，按 Enter 查看結果。
           </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...SERVICE_CATEGORIES].map((item) => (

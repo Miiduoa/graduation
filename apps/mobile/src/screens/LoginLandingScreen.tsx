@@ -195,7 +195,7 @@ export default function LoginLandingScreen() {
       </Text>
       <Text style={s.body} testID={schoolEntry ? undefined : 'school-login-hint'}>
         {schoolEntry
-          ? '手動匯入免登入學校帳號。'
+          ? '手動匯入免登入學校；校方資料連線與平台帳號分開確認。'
           : schoolLoginState === 'error'
             ? '暫時無法確認學校登入方式，仍可手動匯入。'
             : checkingSchoolLogin
@@ -227,7 +227,7 @@ export default function LoginLandingScreen() {
       >
         <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
       </Pressable>
-      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽。</Text>
+      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。</Text>
     </View>
   ) : null;
   return (
@@ -291,6 +291,7 @@ export default function LoginLandingScreen() {
                 >
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>{entry.title}</Text>
+                    <Text style={s.rowDetail}>{entry.detail}</Text>
                   </View>
                   <Ionicons
                     name={'path' in entry ? 'open-outline' : 'chevron-forward'}
@@ -315,7 +316,7 @@ export default function LoginLandingScreen() {
                 : schoolFirst
                   ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
                   : hasSchool
-                    ? '公開服務免登入'
+                    ? '校園公開資訊免登入。'
                     : '免登入，可先選擇校園服務。'}
             </Text>
           )}

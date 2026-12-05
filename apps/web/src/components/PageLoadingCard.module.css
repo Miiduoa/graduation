@@ -15,6 +15,20 @@
   padding-block: clamp(20px, 3vw, 32px);
   border-block-start: 1px solid var(--border);
 }
+.preview {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 36rem;
+  margin-top: 8px;
+}
+.previewRow { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.previewIcon { flex: 0 0 36px; width: 36px; height: 36px; }
+.previewCopy { display: grid; gap: 10px; flex: 1; min-width: 0; }
+.previewTitle { display: block; width: 66%; height: 0.875rem; }
+.previewDetail { display: block; width: 42%; height: 0.625rem; }
+.previewRow:nth-child(2) .previewTitle { width: 54%; }
+.previewRow:nth-child(2) .previewDetail { width: 30%; }
 
 .compact {
   padding-block: 16px;

@@ -38,7 +38,7 @@ await build({
         }));
         builder.onLoad({ filter: /./, namespace: 'fixture' }, () => ({
           contents:
-            'import React from "react"; export default function Link({children,...props}) { return <a {...props}>{children}</a>; }',
+            'import React from "react"; export const useLinkStatus=()=>({pending:false}); export default function Link({children,...props}) { return <a {...props}>{children}</a>; }',
           loader: 'jsx',
           resolveDir: root,
         }));

@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking, TouchableOpacity } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { HealthScreen } from '../screens/HealthScreen';
 import { UnavailableFeatureScreen } from '../screens/UnavailableFeatureScreen';
 
@@ -20,13 +20,15 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 function pressHandlerForLabel(view: ReturnType<typeof render>, label: string) {
-  return view.UNSAFE_getAllByType(TouchableOpacity).find((node) => {
-    const child = Array.isArray(node.props.children) ? node.props.children : [node.props.children];
-    return child.some(
-      (entry: { props?: { children?: string } } | string | null) =>
-        entry && typeof entry === 'object' && entry.props?.children === label,
-    );
-  })?.props.onPress as (() => void) | undefined;
+  let node: { parent?: unknown; props?: { onPress?: () => void } } | undefined = view.getByRole(
+    'button',
+    { name: label },
+  );
+  while (node) {
+    if (typeof node.props?.onPress === 'function') return node.props.onPress;
+    node = node.parent as typeof node;
+  }
+  return undefined;
 }
 
 test('PU aliases keep detailed health links and open the centre site', async () => {

@@ -259,12 +259,15 @@ it('fits both confirmed route markers on demand without changing the selected pl
   await waitFor(() => expect((overview as HTMLButtonElement).disabled).toBe(false));
   const map = vi.mocked(L.map).mock.results.at(-1)!.value as L.Map;
   const fit = vi.spyOn(map, 'fitBounds');
+  // Leaflet mutates the options object in setView (adding pan/zoom options).
+  // Assert the requested bounds and all caller-owned options, not its internals.
   try {
     overview.focus();
     fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
     expect(fit).toHaveBeenLastCalledWith(
       L.latLngBounds([[gate.lat, gate.lng], [library.lat, library.lng]]),
-      { padding: [40, 40], maxZoom: 17, animate: false },
+      expect.objectContaining({ padding: [40, 40], maxZoom: 17, animate: false }),
     );
     expect(document.activeElement).toBe(overview);
     expect(select).not.toHaveBeenCalled();
@@ -274,9 +277,10 @@ it('fits both confirmed route markers on demand without changing the selected pl
     );
     fit.mockClear();
     fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
     expect(fit).toHaveBeenLastCalledWith(
       L.latLngBounds([[third.lat, third.lng], [library.lat, library.lng]]),
-      { padding: [40, 40], maxZoom: 17, animate: false },
+      expect.objectContaining({ padding: [40, 40], maxZoom: 17, animate: false }),
     );
     expect(select).not.toHaveBeenCalled();
 
