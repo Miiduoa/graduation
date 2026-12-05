@@ -30,11 +30,6 @@
 .hero p {
   margin: 8px 0;
 }
-.explanation {
-  font-size: 13px;
-  color: var(--muted, #5b6b62);
-  line-height: 1.65;
-}
 .cardLink {
   min-width: 210px;
   padding: 26px 22px;

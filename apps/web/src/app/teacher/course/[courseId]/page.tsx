@@ -32,7 +32,6 @@ export default function TeacherCoursePage(props: {
   return (
     <SiteShell
       title={workspace?.course.name ?? '課程工作台'}
-      subtitle="查看課程教材、作業與成績，接續課堂點名。"
     >
       {!ready ? (
         <SchoolScopePlaceholder />

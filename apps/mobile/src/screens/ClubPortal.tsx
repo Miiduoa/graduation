@@ -278,7 +278,7 @@ export function ClubPortal({
     });
   };
   return (
-    <Card title="社團服務" subtitle="生活 › 社團">
+    <Card title="社團服務">
       {onBack ? <Button text="回社團介紹" disabled={busy} onPress={onBack} /> : null}
       {view?.memberCursor ? (
         <Button text="載入更多社員" disabled={busy} onPress={() => void loadMore('member')} />

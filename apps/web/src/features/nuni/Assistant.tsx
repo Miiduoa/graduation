@@ -1764,7 +1764,7 @@ function AssistantRoute({ cloudEnabled }: { cloudEnabled: boolean }) {
 }
 export function Assistant({ children, cloudEnabled = true }: { children?: ReactNode; cloudEnabled?: boolean }) {
   return (
-    <SiteShell title="助理" subtitle="查詢課務、門市與校園資訊，接續安排個人行程。">
+    <SiteShell title="助理">
       {children}
       <Suspense fallback={<PageLoadingCard message="載入中…" />}>
         <AssistantRoute cloudEnabled={cloudEnabled} />
