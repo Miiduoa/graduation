@@ -1,0 +1,17 @@
+{
+  "output": "/workspace/scratch/8cc941f7dbb3/native-v5-training/artifacts/nuni-qwen3-native-v5-cpu8-step60-snapshot.zip",
+  "sha256": "03ff5bce2d4e93e651e0541993dbd4cccae8521689e38a513f8a99e9afcf79d5",
+  "bytes": 12881195,
+  "manifest_sha256": "fd3dc4715ba49c125ebbcfc8512a67f21745680a6634ec05b585177d20a59934",
+  "state": "checkpoint_snapshot",
+  "saved_checkpoint_step": 60,
+  "report_snapshot_step": 60,
+  "selected_checkpoint_step": null,
+  "included_checkpoint_steps": [
+    60
+  ],
+  "members": 20,
+  "base_weights_included": false,
+  "evaluated": false,
+  "production_activated": false
+}

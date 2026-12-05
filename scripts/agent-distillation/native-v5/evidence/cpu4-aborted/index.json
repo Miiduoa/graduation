@@ -1,0 +1,37 @@
+{
+  "format": "nuni-native-v5-aborted-evidence-index-v1",
+  "candidateExists": false,
+  "retainedCheckpointSteps": 0,
+  "actualCompletedUpdatesKnown": false,
+  "lastPersistedReportedSteps": 1,
+  "files": [
+    {
+      "path": "aborted-cpu4.json",
+      "digest": "sha256:3003be82272a7ddf9a51f62fbfc1701e1066435c8cc37e207b540237d40e3d13"
+    },
+    {
+      "path": "experiment-start.json",
+      "digest": "sha256:22b64d35129057eb3c446949cd9369d436401ad4f992ed3df6c775fd4a8e807e"
+    },
+    {
+      "path": "launch-start.json",
+      "digest": "sha256:4520bbe350d48df6d19f00fe59b7dfb496ce89c6fa73ef0e782ae1ea552981c9"
+    },
+    {
+      "path": "interruption-request.json",
+      "digest": "sha256:e058e675c44dd6c517a1951c67dbc197e81f4f0629df4d507def71f3f96904cf"
+    },
+    {
+      "path": "training-report.json",
+      "digest": "sha256:7544fd6c225fc83a039fccc3f55f10c46fb2f6528d950f7702eb6831c32e2345"
+    },
+    {
+      "path": "input-manifest.json",
+      "digest": "sha256:c6fabd852fb70637ed25ac7851b263661e1c33a8fb0acc29f9bb9107f8cd827b"
+    },
+    {
+      "path": "console.txt",
+      "digest": "sha256:175a46f1650216eaea337eb0725f2f14780f654f350afcede4652d7ec24d140a"
+    }
+  ]
+}

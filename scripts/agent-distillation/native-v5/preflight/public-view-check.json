@@ -1,0 +1,12 @@
+{
+  "format": "nuni-native-v5-public-view-roundtrip-v1",
+  "originalBytes": 11766,
+  "originalDigest": "sha256:324be9868428e251d07804280294c44a483626a899875bb4df348aca2a66763a",
+  "viewBytes": 12375,
+  "viewDigest": "sha256:f4d849aa0c87c48b9841ddcf33294b24007e21c1e89407f6b860a425f6af2cd7",
+  "sourcesPrefixed": 87,
+  "byteForByteEqualToPreservedOriginal": true,
+  "trainingPlanAndCpuAmendmentUnchanged": true,
+  "scanRulesChanged": false,
+  "scanAllowlistChanged": false
+}

@@ -1,0 +1,12 @@
+{
+  "format": "nuni-native-v5-experiment-start-v1",
+  "startedAt": "2026-12-05T02:24:19.977687+00:00",
+  "monotonicStarted": 3347.098709,
+  "deadlineMonotonic": 8147.098709,
+  "planSha256": "1ff750a4c6f7f810053caf96137e808ca4fd5947d1b5707b134ea8ff07302181",
+  "sourceBase": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+  "localSourceCommit": "00f415ca660925c27377b71e8d5c8203e55f763a",
+  "fitHardSeconds": 3000,
+  "acceptanceHardSeconds": 1600,
+  "overallHardSeconds": 4800
+}

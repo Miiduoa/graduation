@@ -1,0 +1,18 @@
+{
+  "format": "nuni-native-v5-snapshot-artifact-v1",
+  "fileName": "nuni-qwen3-native-v5-cpu8-step60-snapshot.zip",
+  "libraryFileId": "libfile_fde3_f-d3a19218e2888191af4e75e7161b2251_423b1606fde48191a89aa0dc4096498e",
+  "fileId": "file_00000000e67c82069570bcf02c5a32ea",
+  "version": 0,
+  "bytes": 12881195,
+  "digest": "sha256:03ff5bce2d4e93e651e0541993dbd4cccae8521689e38a513f8a99e9afcf79d5",
+  "packageManifestDigest": "sha256:fd3dc4715ba49c125ebbcfc8512a67f21745680a6634ec05b585177d20a59934",
+  "state": "checkpoint_snapshot",
+  "savedCheckpointStep": 60,
+  "selectedCheckpointStep": null,
+  "optimizerAndRngIncluded": true,
+  "baseWeightsIncluded": false,
+  "baseDownloadScriptIncluded": true,
+  "evaluated": false,
+  "productionActivated": false
+}
