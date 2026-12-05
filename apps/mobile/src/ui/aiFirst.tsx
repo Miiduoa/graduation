@@ -2,10 +2,10 @@
 import React, { useMemo, useSyncExternalStore } from 'react';
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
   type ScrollViewProps,
@@ -17,6 +17,7 @@ import { useTabBarContentBottomPadding } from './navigationTheme';
 import { getThemeVersion, subscribeToTheme, theme } from './theme';
 import { pageTitleFont } from './styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActionPressable } from './interactive/ActionPressable';
 
 export const aiTokens = {
   get bg() {
@@ -234,7 +235,7 @@ export function AISection({
       <View style={styles.sectionGroup}>
         {items.map((child, i) => (
           <AISectionContext.Provider
-            key={i}
+            key={React.isValidElement(child) ? child.key ?? i : i}
             value={{ inGroup: true, isFirst: i === 0, isLast: i === items.length - 1 }}
           >
             {child}
@@ -276,8 +277,8 @@ export function AICard({
   style?: ViewStyle;
 }) {
   const styles = useVisualStyles();
-  const Container = onPress ? TouchableOpacity : View;
-  const containerProps = onPress ? { activeOpacity: 0.85, onPress, accessibilityRole: 'button' as const } : {};
+  const Container = onPress ? ActionPressable : View;
+  const containerProps = onPress ? { onPress, accessibilityRole: 'button' as const } : {};
 
   const badgeMap = {
     ai: { bg: aiTokens.aiSoft, color: aiTokens.ai, isStatus: true },
@@ -323,15 +324,25 @@ export function AICard({
             )
           ) : null}
           {onPin ? (
-            <TouchableOpacity
-              onPress={onPin}
-              hitSlop={10}
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation();
+                onPin();
+              }}
               accessibilityRole="button"
               accessibilityLabel="釘選"
-              style={{ marginLeft: 8, padding: 2 }}
+              style={({ pressed }) => ({
+                marginLeft: 8,
+                width: 44,
+                height: 44,
+                borderRadius: aiTokens.radius.sm,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pressed ? aiTokens.panel : 'transparent',
+              })}
             >
-              <Ionicons name="pin-outline" size={16} color={aiTokens.muted} />
-            </TouchableOpacity>
+              <Ionicons name="pin-outline" size={16} color={aiTokens.muted} accessible={false} />
+            </Pressable>
           ) : null}
         </View>
       )}
@@ -390,7 +401,8 @@ export function AIRow({
   if (!onPress && !isStatic && !disabled && __DEV__) {
     console.warn(`[AIRow] "${title}" 缺少 onPress，會顯示但點擊無反應`);
   }
-  const interactive = !isStatic && !disabled && typeof onPress === 'function';
+  const actionable = !isStatic && typeof onPress === 'function';
+  const interactive = actionable && !disabled;
   const sectionCtx = React.useContext(AISectionContext);
 
   const groupedStyle: ViewStyle = sectionCtx.inGroup
@@ -408,17 +420,21 @@ export function AIRow({
   const showTopHairline = sectionCtx.inGroup && !sectionCtx.isFirst;
 
   return (
-    <TouchableOpacity
+    <Pressable
       testID={testID}
       accessible
-      activeOpacity={interactive ? 0.65 : 1}
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
-      accessibilityRole={interactive ? 'button' : undefined}
+      accessibilityRole={actionable ? 'button' : undefined}
       accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={tag ? [title, tag].join('，') : title}
       accessibilityHint={hint ?? subtitle}
-      style={[styles.row, groupedStyle, disabled && { opacity: 0.52 }]}
+      style={({ pressed }) => [
+        styles.row,
+        groupedStyle,
+        pressed && interactive && { backgroundColor: theme.colors.surfaceInteractiveStrong },
+        disabled && { opacity: 0.52 },
+      ]}
     >
       {icon ? (
         <View
@@ -472,7 +488,7 @@ export function AIRow({
           />
         ) : null}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -508,7 +524,7 @@ export function AIButton({
     danger: { bg: aiTokens.surface, fg: aiTokens.danger, border: aiTokens.danger },
   };
   const v = variantMap[variant];
-  // iOS HIG：md 預設 ≥44pt 觸控目標；sm 32pt chip 用；lg 50pt 主 CTA
+  // Every size keeps a full touch target; labels can wrap at larger text sizes.
   const sizing =
     size === 'sm'
       ? { paddingV: 8, paddingH: 14, fs: 13 }
@@ -520,23 +536,29 @@ export function AIButton({
   }
   const interactive = !isStatic && !disabled && typeof onPress === 'function';
   return (
-    <TouchableOpacity
-      activeOpacity={interactive ? 0.8 : 1}
+    <ActionPressable
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={!interactive ? { disabled: true } : undefined}
-      style={[
+      style={({ pressed }) => [
         {
-          backgroundColor: v.bg,
+          backgroundColor: pressed && interactive
+            ? variant === 'primary' ? theme.colors.accentHover : theme.colors.surface2
+            : v.bg,
           borderColor: v.border,
           borderWidth: 1,
           paddingHorizontal: sizing.paddingH,
           paddingVertical: sizing.paddingV,
           minHeight: 44,
+          minWidth: 44,
+          maxWidth: '100%',
+          flexShrink: 1,
           borderRadius: aiTokens.radius.sm,
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: 4,
           alignSelf: 'flex-start',
           opacity: interactive ? 1 : isStatic ? 0.75 : 0.5,
@@ -544,9 +566,11 @@ export function AIButton({
         style,
       ]}
     >
-      {icon ? <Text style={{ fontSize: sizing.fs }}>{icon}</Text> : null}
-      <Text style={{ color: v.fg, fontSize: sizing.fs, fontWeight: '600' }}>{label}</Text>
-    </TouchableOpacity>
+      {icon ? <Text accessible={false} style={{ fontSize: sizing.fs }}>{icon}</Text> : null}
+      <Text style={{ color: v.fg, fontSize: sizing.fs, fontWeight: '600', flexShrink: 1, textAlign: 'center' }}>
+        {label}
+      </Text>
+    </ActionPressable>
   );
 }
 
@@ -565,38 +589,42 @@ export function AIChip({
   useVisualTheme();
   const chipInteractive = typeof onPress === 'function';
   return (
-    <TouchableOpacity
-      activeOpacity={chipInteractive ? 0.8 : 1}
+    <ActionPressable
       onPress={onPress}
       disabled={!chipInteractive}
       accessibilityRole={chipInteractive ? 'button' : undefined}
+      accessibilityLabel={label}
       accessibilityState={{ selected: active, disabled: !chipInteractive }}
-      style={{
+      style={({ pressed }) => ({
         paddingHorizontal: 13,
         paddingVertical: 7,
         minHeight: chipInteractive ? 44 : 32,
         minWidth: chipInteractive ? 44 : undefined,
+        maxWidth: '100%',
+        flexShrink: 1,
         justifyContent: 'center',
         borderRadius: aiTokens.radius.md,
         borderWidth: 1,
         borderColor: active ? aiTokens.ai : aiTokens.border,
-        backgroundColor: active ? aiTokens.aiSoft : aiTokens.surface,
+        backgroundColor: active ? aiTokens.aiSoft : pressed && chipInteractive ? aiTokens.panel : aiTokens.surface,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
         opacity: chipInteractive ? 1 : 0.55,
-      }}
+      })}
     >
       <Text
         style={{
           fontSize: 13,
           color: active ? aiTokens.ai : aiTokens.text,
           fontWeight: active ? '600' : '500',
+          flexShrink: 1,
+          textAlign: 'center',
         }}
       >
         {label}
       </Text>
-    </TouchableOpacity>
+    </ActionPressable>
   );
 }
 
@@ -781,15 +809,17 @@ export function AIDetailHeader({
       <View style={detailStyles.headerRow}>
         {onBack ? (
           // iOS Nav Bar Back Button：chevron-back + tint accent
-          <TouchableOpacity
+          <Pressable
             onPress={onBack}
-            hitSlop={10}
-            style={detailStyles.backBtn}
+            style={({ pressed }) => [
+              detailStyles.backBtn,
+              { borderRadius: aiTokens.radius.sm, backgroundColor: pressed ? aiTokens.panel : 'transparent' },
+            ]}
             accessibilityLabel="返回"
             accessibilityRole="button"
           >
-            <Ionicons name="chevron-back" size={26} color={aiTokens.ai} />
-          </TouchableOpacity>
+            <Ionicons name="chevron-back" size={26} color={aiTokens.ai} accessible={false} />
+          </Pressable>
         ) : (
           <View style={detailStyles.backBtn} />
         )}
