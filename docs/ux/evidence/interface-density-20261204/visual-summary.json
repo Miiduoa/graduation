@@ -1,0 +1,389 @@
+{
+  "passed": true,
+  "baseHead": "59b1bc2ca3759f688dc82a66e6de08022db86e2b",
+  "scope": "Real ServiceDirectory, CampusServiceMenu and QuickCampusEntry DOM/CSS; synthetic identity/campus/router and blocked network. Not production authentication or API coverage.",
+  "sourceHashes": [
+    {
+      "path": "apps/web/src/components/CampusServiceMenu.module.css",
+      "digest": "sha256:2b44f747d419cd452d95b252cedad500e77a398d7c54e5f08062b707cd59b591"
+    },
+    {
+      "path": "apps/web/src/components/CampusServiceMenu.tsx",
+      "digest": "sha256:00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.module.css",
+      "digest": "sha256:d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.tsx",
+      "digest": "sha256:73bfff9b23b78fa47b76f8e7626ea882cd7b82610585b0b33793291c0df1a162"
+    },
+    {
+      "path": "apps/web/src/components/ServiceDirectory.module.css",
+      "digest": "sha256:61c9e1b52177dafe5d308e763d0b50fd0dc60d063db9105b62c20853bcd0cd7a"
+    },
+    {
+      "path": "apps/web/src/components/ServiceDirectory.tsx",
+      "digest": "sha256:3ae00ec3d263b86922927cf0dd83abadc114554e604dcf14c6b3dbf96cfd4751"
+    }
+  ],
+  "screenshots": [
+    "mobile-life-light.png",
+    "desktop-connect-dark.png"
+  ],
+  "latestQuickRecheckedAt": "2026-12-04T13:25:19.886786+00:00",
+  "latestDirectoryRecheckedAt": "2026-12-04T13:27:51.837836+00:00",
+  "scenarios": [
+    {
+      "config": {
+        "width": 320,
+        "height": 844,
+        "theme": "light",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 56,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 56,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 320,
+        "height": 844,
+        "theme": "dark",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 56,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 56,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 390,
+        "height": 844,
+        "theme": "light",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 60,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 60,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 390,
+        "height": 844,
+        "theme": "dark",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 60,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 60,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 64,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 64,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "role": "student"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 64,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 64,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 31.69,
+          "accessLayout": "alongside at 390px or wider; below when compact"
+        },
+        "menu": {
+          "visibleRows": 16,
+          "minimumRowHeight": 48,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed"
+        },
+        "quick": {
+          "visibleRows": 2,
+          "minimumRowHeight": 44,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "disabledOrdering": "visible"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 320,
+        "height": 844,
+        "theme": "light",
+        "role": "student",
+        "font": "large",
+        "text": "200"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 84,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 71.28,
+          "accessLayout": "below title"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 84,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 71.28,
+          "accessLayout": "below title"
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "config": {
+        "width": 320,
+        "height": 844,
+        "theme": "dark",
+        "role": "student",
+        "font": "large",
+        "text": "200"
+      },
+      "passed": true,
+      "checks": {
+        "life": {
+          "visibleRows": 10,
+          "minimumRowHeight": 84,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 71.28,
+          "accessLayout": "below title"
+        },
+        "connect": {
+          "visibleRows": 6,
+          "minimumRowHeight": 84,
+          "noHorizontalOverflow": true,
+          "validAriaDescriptions": true,
+          "searchAndFocus": "passed",
+          "titleStatusNonOverlap": true,
+          "minimumTitleWidth": 71.28,
+          "accessLayout": "below title"
+        }
+      },
+      "pageErrors": []
+    }
+  ]
+}

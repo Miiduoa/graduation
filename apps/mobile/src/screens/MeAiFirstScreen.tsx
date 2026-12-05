@@ -15,27 +15,24 @@ import { rootNavigateNested } from '../app/rootNavigation';
 
 type ListRowProps = {
   title: string;
-  subtitle?: string;
   onPress?: () => void;
   first?: boolean;
   testID?: string;
   styles: ReturnType<typeof createStyles>;
 };
 
-function AccountRow({ title, subtitle, onPress, first, testID, styles: s }: ListRowProps) {
+function AccountRow({ title, onPress, first, testID, styles: s }: ListRowProps) {
   return (
     <Pressable
       accessible
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityHint={subtitle}
       onPress={onPress}
       style={({ pressed }) => [s.row, !first && s.rowBorder, pressed && s.rowPressed]}
     >
       <View style={s.rowCopy} accessible={false}>
         <Text accessible={false} style={s.rowTitle}>{title}</Text>
-        {subtitle ? <Text accessible={false} style={s.rowSubtitle}>{subtitle}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
     </Pressable>
@@ -109,9 +106,7 @@ export default function MeAiFirstScreen() {
             >
               {displayName}
             </Text>
-            <Text style={s.details}>
-              {details || '你的個人內容、帳號與使用設定。'}
-            </Text>
+            {details ? <Text style={s.details}>{details}</Text> : null}
           </View>
         </View>
 
@@ -143,7 +138,6 @@ export default function MeAiFirstScreen() {
             <Ionicons name="id-card-outline" size={20} color={theme.colors.onAccent} />
             <View style={s.rowCopy}>
               <Text style={s.primaryCardTitle}>數位學生證</Text>
-              <Text style={s.primaryCardSubtitle}>查看卡面與出示學號</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={theme.colors.onAccent} />
           </Pressable>
@@ -156,7 +150,6 @@ export default function MeAiFirstScreen() {
           <AccountRow
             first
             title="個人資料"
-            subtitle="修改顯示名稱、簡介與電話"
             onPress={go('ProfileEdit')}
             styles={s}
           />
@@ -170,7 +163,6 @@ export default function MeAiFirstScreen() {
             first
             testID="me-open-settings"
             title="使用設定"
-            subtitle="外觀、通知、助理權限與資料管理"
             onPress={go('Settings')}
             styles={s}
           />
@@ -184,20 +176,17 @@ export default function MeAiFirstScreen() {
           <AccountRow
             first
             title="收藏的活動"
-            subtitle="回到想參加的活動，確認時間與報名方式"
             onPress={() => safeNavigate(navigation, '活動總覽', { saved: '1' })}
             styles={s}
           />
           <AccountRow
             title="個人社群首頁"
-            subtitle="整理署名貼文、圖文作品與發表新內容"
             onPress={go('MySocialProfile')}
             styles={s}
           />
           {!!uid && (
             <AccountRow
               title="查看公開社群頁"
-              subtitle="查看別人看到的個人介紹與作品"
               onPress={() => rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid })}
               styles={s}
             />
@@ -211,14 +200,12 @@ export default function MeAiFirstScreen() {
           <AccountRow
             first
             title="Google 帳號與連線"
-            subtitle="管理 Google 帳號、學校資格與店家權限"
             onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'account' })}
             styles={s}
           />
           {platformReady ? (
             <AccountRow
               title="開啟課表助理"
-              subtitle="用已驗證的 nuni 帳號查這堂課與作業"
               onPress={go('NuniTimetableAssistant')}
               styles={s}
             />
@@ -348,13 +335,6 @@ const createStyles = () =>
       lineHeight: 21,
       fontWeight: '600',
     },
-    primaryCardSubtitle: {
-      color: theme.colors.onAccent,
-      opacity: 0.85,
-      fontSize: 12,
-      lineHeight: 18,
-      marginTop: 1,
-    },
     section: {
       marginTop: 26,
       gap: 6,
@@ -392,12 +372,6 @@ const createStyles = () =>
       fontSize: 15,
       lineHeight: 22,
       fontWeight: '600',
-    },
-    rowSubtitle: {
-      color: theme.colors.muted,
-      fontSize: 13,
-      lineHeight: 19,
-      marginTop: 2,
     },
     signOutSection: {
       marginTop: 28,

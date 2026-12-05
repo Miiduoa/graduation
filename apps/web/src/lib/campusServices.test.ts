@@ -4,6 +4,7 @@ import { ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
 import {
   CAMPUS_SERVICES,
   directoryCampusServices,
+  directoryServiceStatus,
   flattenCampusServices,
   presentCampusService,
   readCampusServiceFilters,
@@ -31,6 +32,20 @@ it('lists lost-found as a Google platform service', () => {
   const lostFound = CAMPUS_SERVICES.find((service) => service.href === '/lost-found');
   expect(lostFound?.access).toBe('platform');
   expect(lostFound?.text).toContain('Google');
+  expect(directoryServiceStatus(lostFound!)).toEqual({
+    access: 'Google 帳號',
+    notes: ['用 Google 帳號查看、刊登與管理失物'],
+  });
+});
+
+it('keeps public career browsable and food ordering-off plus Google account together', () => {
+  const career = CAMPUS_SERVICES.find((service) => service.href === '/career');
+  expect(directoryServiceStatus(career!)).toEqual({ access: '可直接瀏覽', notes: [] });
+  const food = presentCampusService(CAMPUS_SERVICES.find((service) => service.href === '/food')!);
+  expect(directoryServiceStatus(food)).toEqual({
+    access: 'Google 帳號',
+    notes: [ONLINE_ORDERING_OFF_TEXT],
+  });
 });
 
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
