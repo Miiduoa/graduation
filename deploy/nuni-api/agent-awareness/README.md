@@ -1,0 +1,109 @@
+# 平台帳號持續感知、明確記憶與通知接線
+
+此目錄提供 additive PostgreSQL schema、既有通知 worker 的候選 extension，以及可重現測試。業務實作位於 `apps/web/src/lib/nuni/agentAwarenessStore.ts`、`agentAwarenessService.ts`；正式來源讀取由 `agentAwarenessSources.ts` 注入。設定、記憶、來源觀察及提醒由 `platform_account_id + school_id` 隔離，使用既有 nuni PostgreSQL 與平台 session admission，不建立 Firebase 身分、不把一般 persona 當學籍、不保存登入 session。
+
+**候選原始碼及本機測試不代表 migration、背景 worker、正式通知 host 或推播已部署。** 此目錄沒有預設開啟任何 runtime flag、供應商或頻道。一般記憶是本人明確新增的 preference/goal/note，不會從模型回答自動推定敏感特徵。
+
+## 資料與交易
+
+`285_platform_agent_awareness.sql` 是候選 migration；部署必須先核對完整現況 manifest 與編號。現有 284 TronClass closure 候選有自己的來源及發布規則，不能跳過它的來源核對或把此 SQL 直接貼入正式資料庫。仍由既有 migration runner 在同一交易處理 DDL、checksum 與 schema_migrations；需有包含相同 manifest 的相容回滾映像。
+
+| 表 | 保存內容 |
+| --- | --- |
+| `platform_agent_awareness_scopes` | 設定 revision、policy generation、最近完整來源投影、核對排程與短期 sweep lease。 |
+| `platform_agent_memories` | 本人明確新增/編輯的文字、類型、建立/更新時間、選填到期時間。 |
+| `platform_agent_attention_outbox` | 來源版本綁定的提醒、穩定去重 hash、派送時機、有效期限、既有通知列的 link。 |
+
+所有寫入先鎖 active platform account，再鎖 scope、outbox。每個成功使用者 command 固定推進一次 revision；背景掃描不推進使用者 revision，因此讀取新來源不會無故讓設定表單 CAS 失敗。刪除記憶後 scope revision 保留，較舊裝置的 upsert 不能把已刪內容復活。`clear()` 會清除記憶、觀察及提醒內容、停用追蹤並推進 generation，不以 DELETE scope 讓 revision 歸零。
+
+變更設定、暫停或停權會清除 sweep token 並推進 generation；舊 worker 即使稍後取得來源也不能提交。關帳 trigger 在帳號交易中刪除 scoped 內容。帳號 FOR SHARE 與關帳 UPDATE 衝突，所以關帳完成之後不會由先前的寫入重建資料。
+
+每帳號最多 20 個 school scope、每 scope 100 則有效/尚未清理記憶，觀察由共用契約限制 1000 筆，提醒上限 1000 筆。通知決策的 dedupeKey 以 SHA-256 保存索引鍵，避免長中文字串超過 PostgreSQL B-tree key 上限；完整契約仍保留原 dedupeKey。提醒 tombstone 只在業務有效期限已過 30 天後移除。掃描失敗清除當前成功觀察並回 unavailable，不能解讀成作業已完成或沒有事情。
+
+`resolveAgentAwarenessStore()` 使用 `PLATFORM_ASSISTANT_DATABASE_URL` → `ASSIGNMENT_FILE_DATABASE_URL` → `DATABASE_URL`。缺少 URL 或 schema 回 503，不接受記憶體替代保存。一般單次 query 沿用 `postgresQuery`；交易以同一 checked-out pg connection BEGIN/COMMIT，不能把 pool.query 的多次呼叫當成交易。
+
+## API / worker 接口
+
+```ts
+const store = createSqlAgentAwarenessStore(database);
+await store.read({ accountId, schoolId });
+await store.command({ accountId, schoolId }, expectedRevision, command);
+
+const service = createAgentAwarenessService({
+  store,
+  readSources: createAgentAwarenessSourceCollector({ database }),
+  // 只有已安裝下方外部派送 guard 的 host 才加入這個 sink。
+  enqueueNotification: enqueueSqlAgentAwarenessNotification,
+});
+await service.refresh({ accountId, schoolId }, { signal });
+await service.runBatch({ limit: 20, signal });
+```
+
+傳入 accountId 之前，HTTP host 必須透過現有真正平台 session 解析；不可接受 request JSON 自報 owner。讀取與 worker 不需持有原登入 session，背景權限來自持久的 enabled/sources 設定及每次來源本身的 active account、membership、scope、grant 核對。
+
+Web 正式組裝是 `apps/web/src/instrumentation.ts` 啟動既有 Next standalone 長駐程序內的 `server/agentAwarenessScheduler.ts`，由 `nuni/agentAwarenessRuntime.ts` 連接 store、真實來源與 service。`CAMPUS_AGENT_AWARENESS_WORKER_ENABLED=true` 才啟動週期；不是新增公開 cron endpoint，也不接受自製 cron 身分。多個 Web process 可同時有 scheduler，真正排他性由 PostgreSQL lease/token/generation 提供。
+
+通知橋接另受 **`CAMPUS_AGENT_AWARENESS_NOTIFICATION_BRIDGE_ENABLED=true`** 控制。必須先完成下方現況正式通知 host 的 provider guard、deferral patch、權限與測試，才開此 flag。只開啟背景核對不會自動把新通知送進尚未保護的舊推播 worker；未啟用橋接時，提醒維持助理內可見的 queued 狀態，不能顯示推播已送達。
+
+每五分鐘核對一輪，每次手動 refresh 至少間隔一分鐘；每個來源讀取有實際 AbortSignal 與總時限。worker 一次只領取能立刻開始的三個 scope，避免大量預領後在等待佇列中租約到期。多程序靠資料庫 token/generation CAS 排除重複提交。即使瀏覽器關閉，已啟用的伺服器 scheduler 仍可執行 `runBatch()`。
+
+既有的 `ai-agent-run-coordinator-worker` 只協調 device-run/proposal 結果，不承擔這個來源掃描職責。不要把它的存活或瀏覽器 polling 當成此 worker 已啟用。Web runtime 若未啟動 scheduler 應明示 unavailable；記憶 CRUD 可獨立使用。
+
+## 真正通知接線
+
+`enqueueSqlAgentAwarenessNotification` 只接受已存在且 active 的 `platform_tenant_personas` → `people` 映射，並核對 active account 及 tenant。沒有映射就讓 outbox 保持 queued/可重試，**不建立另一個人、不猜 linked_subject_id、不宣稱已投遞**。
+
+sink 在 scope 交易中插入既有 `notifications`，使用 `template_key='platform-agent-awareness-v1'`、版本 1；其原有 `notification_on_insert()` trigger 負責 inbox 與 delivery jobs。只有通知插入和 outbox link 一起 commit，狀態才是 delivered。此欄位指「站內通知列已建立」，不是 Web Push 送達證據。鎖定畫面僅用固定一般提醒文案；來源標題與內容需進入已登入助理畫面查看。
+
+背景生成通知與真正外部投遞之間可能相隔一段 quiet-hours 或 retry。**正式 host 必須同時安裝下列兩個部分才開啟 sink：**
+
+1. 對既有已配置的 provider map 呼叫 `createAgentAwarenessGuardedProviders()`，再交給原有 NotificationDeliveryWorker。這個 wrapper 的實際 `provider.send()` call site 會呼叫 store 的交易 guard；其他既有通知原樣走原 provider。
+2. 套用 `notification-delivery-worker.patch`，讓 `AgentAwarenessDeliveryDeferred` 使用原 worker 的 defer/lease settlement，不耗用外部供應商 failure budget。暫時讀不到來源不能因重查八次變成無意義的 dead-letter。撤回/完成/期限過則走既有 suppressed 路徑。
+
+```ts
+const providers = buildNotificationDeliveryProviderMap(workerConfig, configuredProviders);
+const guardedProviders = createAgentAwarenessGuardedProviders({
+  providers,
+  store,
+  createSourceReader: (transactionDatabase) =>
+    createAgentAwarenessSourceCollector({ database: transactionDatabase }),
+});
+const worker = new NotificationDeliveryWorker(database, guardedProviders, { batchSize });
+```
+
+`production-host.ts` 的 store/collector imports 是 type-only；打包時 host 必須提供已核對的實作與其完整共用契約來源。這不是只設定一個布林開關就能宣稱有正式 host 整合。
+
+派送 guard 在鎖定 active account/scope/outbox 後，使用該交易的 query connection 重讀授權來源，檢查目前版本、已完成/撤回狀態、policy、安靜時段與業務有效期限，再呼叫 bounded provider。來源讀取失敗只延期，無 fresh-reader 則不外送。整段總時限 30 秒且 signal 傳入來源與 provider；原 provider 仍須保留本身的請求期限。來源與派送期間保留 account/scope locks，使 pause/關帳 commit 與新派送有明確先後；使用 `guardNotification()` 單次預覽後放鎖再外送不能提供此保證。
+
+原 delivery worker 仍擁有 lease heartbeat、channel preferences、Web Push/VAPID、重試、receipt 與 dead-letter。外部 transport 仍是 at-least-once，網路/commit 回應不明不能宣稱 exactly-once；內部 inbox/link 交易與穩定 dedupe 不代表外部推播絕不重複。
+
+### 候選 worker patch 的來源
+
+patch 以 `Miiduoa/nuni-prod@9de47b4b3492325e430562c37bcad552867162db/apps/api/src/notifications/notification-delivery-worker.ts` 為核對來源，只新增 deferral recognition 與參數化 defer reason，不修改 provider、授權或既有 quiet-hours 行為。
+
+最新 graduation 的 TronClass closure manifest 指向正式 tree prefix `2e7cc189`；舊 security source `b0a10ac`、舊 283 candidate 不能當成完整現況。套用前必須在授權的現況正式 checkout 執行 `git apply --check`、審查差異並重跑該 host 的真實 NotificationDeliveryWorker/PostgreSQL suite，更新完整 source manifest/checksum。此候選不自行重建舊 API、套正式 migration、增加 GRANT 或部署。
+
+## 權限與驗證
+
+schema 本身 REVOKE PUBLIC，沒有 GRANT。部署角色需依各 process 的實際 query 製作最小 grants；scope 寫入及 guard 需要 `platform_accounts SELECT(id,state), UPDATE(id)` 供 row lock，不需寫 account.state。BFF/worker 需要三張新表的相應 SELECT/INSERT/UPDATE/DELETE；closure 的既有 account writer 要有執行 trigger 所需的新表清理權。notification sink 另需 existing persona/people/tenant SELECT 與 row-lock privileges、notifications INSERT 及現有 trigger 依賴。新 SQL 不會自行擴張這些權限。
+
+一般 orchestration/adapter 測試：
+
+```sh
+pnpm --filter web exec vitest run src/lib/nuni/agentAwarenessService.test.ts
+```
+
+實際 SQL / schema / 跨 instance / 競態測試，使用 CI 專用 loopback PostgreSQL：
+
+```sh
+NUNI_TEST_POSTGRES_PORT=5432 pnpm --filter web exec vitest run \
+  src/lib/nuni/agentAwarenessStore.database.test.ts
+```
+
+測試只連 `127.0.0.1`、合成 box/attachment_test_only 帳號與獨立隨機 schema；不讀產品 DATABASE_URL。未提供明確 test port 時，可顯式設定 `NUNI_AWARENESS_TEST_PGLITE=/absolute/path/to/@electric-sql/pglite` 執行 embedded PostgreSQL。兩者都未提供則資料庫 suite 明確 skip；PGlite 不冒充多連線 PostgreSQL 的鎖競態證據。CI 已加入真 PostgreSQL job。
+
+測試覆蓋：跨帳校隔離、設定 CAS、明確記憶 CRUD/到期/清除防復活、lease重領/ABA pause、來源失敗不保留成功、穩定提醒去重、missing persona 不假送、inbox/link 原子rollback、真正 host provider wrapper 的 fresh-source guard、provider metadata、關帳與 pause、背景無瀏覽器的持久更新、AbortSignal deadline，以及獨立 PostgreSQL connections 的 pause/關帳與外送排序。
+
+同一資料庫 suite 也直接執行 `AGENT_REVIEWED_COURSES_SQL`，不是 mock SQL 回傳：核可學生、未核可/移除/版本不符、跨校 affiliation、撤銷 directory/教師 proof、停權教師、精確撤回 submission 版本與重交、教師待批閱佇列及真正 PostgreSQL JSON timestamp 正規化皆有案例。
+
+通知 fixture 只建立既有通知欄位來驗證 bridge 原子性；它不是完整正式通知 trigger、完整 migration manifest、runtime grants、真 OAuth、真 Web Push 或最新部署映像的驗收。

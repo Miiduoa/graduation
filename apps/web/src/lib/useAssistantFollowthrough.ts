@@ -27,7 +27,7 @@ export type AssistantFollowthroughState = {
   checkedAt: string | null;
   error: string;
   paused: boolean;
-  refresh: () => Promise<AssistantFollowthroughResult>;
+  refresh: (options?: { force?: boolean }) => Promise<AssistantFollowthroughResult>;
   setPaused: (paused: boolean) => void;
 };
 
@@ -41,7 +41,7 @@ const EMPTY: Omit<AssistantFollowthroughState, 'scopeKey' | 'refresh' | 'setPaus
   items: [], loading: false, checkedAt: null, error: '', paused: false,
 };
 type Identity = { scope: AssistantFollowthroughScope | null; key: string | null };
-type Controls = { identity: Identity; refresh: () => Promise<AssistantFollowthroughResult>; setPaused: (paused: boolean) => void };
+type Controls = { identity: Identity; refresh: AssistantFollowthroughState['refresh']; setPaused: (paused: boolean) => void };
 type View = typeof EMPTY & { identity: Identity | null };
 type Sweep = { controller: AbortController; promise: Promise<void> };
 
@@ -115,8 +115,8 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
       previous?.controller.abort();
       publish({ loading: false });
     };
-    async function refreshCurrent(): Promise<AssistantFollowthroughResult> {
-      await sweep(true);
+    async function refreshCurrent(options?: { force?: boolean }): Promise<AssistantFollowthroughResult> {
+      await sweep(true, options?.force === true);
       if (!active()) return { items: [], checkedAt: null, error: '登入或校園範圍已變更，這次追蹤已停止。' };
       if (paused) return { items: [], checkedAt: null, error: preferenceError || '自動追蹤目前已暫停。' };
       if (!visibleOnline()) return { items: [], checkedAt: null, error: '回到此頁並恢復連線後，才能重新核對安排。' };
@@ -191,6 +191,9 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
         const signature = JSON.stringify(readTodayAgentFollowups(localScope));
         if (signature === registrySignature) return;
         registrySignature = signature;
+        // A newly verified arrangement invalidates the old registry's cache.
+        // In particular, an earlier empty scan must not delay the first handoff.
+        lastStarted = null;
         // Removal or replacement withdraws the old result immediately, including during a sweep.
         publish({ items: [], checkedAt: null });
         requestAutomatic();
@@ -201,13 +204,13 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
         publish({ items: [], checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
       }
     }
-    async function sweep(manual: boolean): Promise<void> {
+    async function sweep(manual: boolean, force = false): Promise<void> {
       if (!active() || paused || !visibleOnline() || (authBlocked && !manual)) return;
       if (inFlight) return inFlight.promise;
       const now = Date.now();
       const cooldown = manual && (dirty || currentView.checkedAt === null || currentView.error)
         ? MANUAL_COOLDOWN_MS : AUTO_COOLDOWN_MS;
-      if (lastStarted !== null && now - lastStarted < cooldown) {
+      if (!force && lastStarted !== null && now - lastStarted < cooldown) {
         if (!manual) requestAutomatic();
         return;
       }
@@ -365,9 +368,9 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
     };
   }, [identity]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
     const controls = controlsRef.current;
-    if (controls?.identity === identity) return controls.refresh();
+    if (controls?.identity === identity) return controls.refresh(options);
     return { items: [], checkedAt: null, error: '登入或校園尚未確認，暫時無法追蹤安排。' };
   }, [identity]);
   const setPaused = useCallback((paused: boolean) => {

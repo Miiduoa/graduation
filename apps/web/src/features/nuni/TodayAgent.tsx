@@ -199,7 +199,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     return true;
   }
   /** A stored proof selects only a read. The server authenticates its original task association each time. */
-  async function refreshTracking(run: Lifetime, only?: TodayAgentFollowupEntry[]) {
+  async function refreshTracking(run: Lifetime, only?: TodayAgentFollowupEntry[], force = false) {
     const entries = readTodayAgentFollowupsForDisplay(localScope);
     let invalidEvidence = false;
     try { readTodayAgentFollowups(localScope); } catch { invalidEvidence = true; }
@@ -207,7 +207,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     // The site-wide observer owns the read sweep. Sharing it avoids two sets
     // of three concurrent requests competing for the same account allowance.
     const observer = sharedFollowthrough.current;
-    const observed = observer ? await observer.refresh() : null;
+    const observed = observer ? await observer.refresh(force ? { force: true } : undefined) : null;
     if (!active(run)) return;
     if (observed?.error) invalidEvidence = true;
     const results = new Map(stateRef.current.followups.map(item => [item.mutationId, item]));
@@ -586,18 +586,18 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       const run = begin('reconcile', false);
       if (run) void initialize(run);
     } else {
-      void refreshFollowups();
+      void refreshFollowups(false, true);
     }
     props.onRetry?.();
   }
-  async function refreshFollowups(automatic = false) {
+  async function refreshFollowups(automatic = false, force = false) {
     if (automatic && (document.visibilityState === 'hidden' || Date.now() - lastFollowup.current < FOLLOWUP_COOLDOWN)) return;
     const run = begin('followup');
     if (!run) {
       if (lifetime.current?.busy) followupQueued.current = true;
       return;
     }
-    try { await refreshTracking(run); }
+    try { await refreshTracking(run, undefined, force); }
     catch (error) {
       update(run, { trackingReady: false, trackingError: error instanceof Error ? error.message : '安排追蹤暫時無法讀取，請重新核對。' });
     } finally { finish(run); }
@@ -643,7 +643,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
     reply={reply} states={hideDraft ? {} : state.states} pending={state.pending}
     followups={props.compact && props.error ? [] : state.followups} tracking={state.pending === 'followup'} planningBlocked={!state.trackingReady}
-    onRefreshFollowups={() => void refreshFollowups()}
+    onRefreshFollowups={() => void refreshFollowups(false, true)}
     onPlan={(task, recoveryMutationId) => void plan(task, recoveryMutationId)} onConfirm={(cards) => void confirm(cards)}
     onCancel={(index) => void cancel(index)} onReconcile={(card) => void reconcile(card)} onRetry={retry} />;
 }

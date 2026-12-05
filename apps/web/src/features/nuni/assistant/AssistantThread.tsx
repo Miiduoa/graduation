@@ -30,6 +30,7 @@ import { TODAY_CONFLICT_QUESTION } from '@campus/shared/src/classCalendarOverlap
 import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
+import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { canAnswerTronClassQuestion, tronClassExplicitNavigationQuestion } from '@/lib/tronClassAgentIntent';
 import { courseworkLocationQuestion, courseworkStudyFollowup, parseAssistantCourseworkTargets, type AssistantCourseworkTarget } from '@/lib/assistantCoursework';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
@@ -321,7 +322,7 @@ export function AssistantThread({
   const courseworkFollowup = onStudyTarget && taskProfile === 'student' &&
     (courseworkLocationQuestion(question) !== null || courseworkStudyFollowup(question) !== null);
   const canSubmit = !pending && !onStop && !!question.trim() &&
-    ((taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
+    (parseAgentAwarenessIntent(question) !== null || (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
       (!!demoScope && !!accountDemoAssistantIntent(question)) || readRoute.roleGuide || readRoute.roleBriefing || (foodPickup ? foodPickupEnabled
       : tronClass || navigation || parseCampusMapCommand(question) !== null || (onEventTarget && parseCampusEventCommand(question) !== null) ||
         (onTaskRetry && isAssistantTaskRetryQuestion(question)) ||
@@ -351,7 +352,7 @@ export function AssistantThread({
     field.current?.focus();
   }
   const consentDescription = <>
-    同意在本次對話將問題、對話紀錄及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
+    同意在本次對話將問題、對話紀錄、你明確保存的相關記憶，以及必要課表、作業、匯入紀錄摘要（成績欄位會遮罩）、個人事件、訂單取餐資訊、餐點偏好與社團貼文摘要傳送
     Groq
     {fallback ? '；若主要模型無法連線，可能改送到 Cloudflare Workers AI' : ''}
   </>;
