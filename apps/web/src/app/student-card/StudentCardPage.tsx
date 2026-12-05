@@ -117,7 +117,7 @@ export function StudentCardPage() {
     />
   ) : null;
   return (
-    <SiteShell title="數位學生證" subtitle="需要出示學號時，打開這張卡。" compactHeading>
+    <SiteShell title="數位學生證" compactHeading>
       <div className={styles.page}>
         {!ready ? (
           <p role="status">正在確認帳號與學校…</p>
@@ -302,8 +302,8 @@ function Wallet({
           <Link href={settingsHref}>更新個人資料</Link>
         </p>
       </div>
-      <aside className={styles.guide}>
-        <h2>如何出示學號</h2>
+      <details className={styles.guide}>
+        <summary>如何出示學號</summary>
         <ol>
           <li>
             <strong>取得一組限時驗證碼</strong>
@@ -318,7 +318,7 @@ function Wallet({
             <span>切換視窗或離開頁面時，顯示的學號會自動收起。</span>
           </li>
         </ol>
-      </aside>
+      </details>
       {presentation && (
         <Presentation
           key={presentation}

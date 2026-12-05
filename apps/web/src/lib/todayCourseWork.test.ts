@@ -202,3 +202,20 @@ it('keeps today and calendar links scoped to the task course even when work IDs 
   expect(courseTaskHref(task({ href: '/course/%ZZ#assignment-hw-1' })))
     .toBe('/course/cs101#assignment-hw-1');
 });
+
+it('keeps both calendar entries when two courses have the same assignment ID', () => {
+  const first = task({ href: '/course/other#assignment-hw-1' });
+  const second = task({
+    courseId: 'other',
+    courseName: '另一門課',
+    href: '/course/other#assignment-hw-1',
+  });
+
+  const entries = calendarDueItemsFromTasks([first, second]);
+  expect(entries.map(({ id, courseId, href }) => ({ id, courseId, href }))).toEqual([
+    { id: 'cs101:hw-1', courseId: 'cs101', href: '/course/cs101#assignment-hw-1' },
+    { id: 'other:hw-1', courseId: 'other', href: '/course/other#assignment-hw-1' },
+  ]);
+  expect(entries[0].dueDate).toBe(entries[1].dueDate);
+  expect(first.href).toBe('/course/other#assignment-hw-1');
+});

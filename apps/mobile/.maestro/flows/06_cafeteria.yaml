@@ -10,7 +10,7 @@ tags: [smoke, cafeteria]
 - extendedWaitUntil:
     visible: '校園餐廳'
     timeout: 20000
-- assertVisible: '選店、看菜單，再決定吃什麼。'
+- assertVisible: '餐點或店名'
 - tapOn: '100 元內'
 - takeScreenshot: cafeteria_budget_filter
 - tapOn: '有菜單'

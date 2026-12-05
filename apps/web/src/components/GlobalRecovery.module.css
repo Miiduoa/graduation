@@ -56,13 +56,6 @@
   color: var(--recovery-accent);
 }
 
-.eyebrow {
-  margin: 0 0 12px;
-  color: var(--recovery-muted);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
 .content h1 {
   margin: 0;
   font-size: clamp(1.625rem, 5vw, 2.25rem);

@@ -32,8 +32,7 @@ export function CreditScenarioDeadlineCard({ before, after }: { before: CreditPl
 
   return <View accessibilityLabel="目標學期比較" style={{ borderWidth: 1, borderColor: c.border,
     borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.surface }}>
-    <Text style={{ color: c.muted, fontSize: 12 }}>看期限，不只看總量</Text>
-    <Text style={{ color: c.text, fontWeight: '700', fontSize: 18 }}>這個學期前，學分來得及嗎？</Text>
+    <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '700', fontSize: 18 }}>目標學期的學分缺口</Text>
     <Text style={{ color: c.muted, fontSize: 12, lineHeight: 19 }}>只計入期限前排定的課程，並假設全部通過且獲採計。</Text>
     <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>比較到未來第 {targetTerm} 學期末</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

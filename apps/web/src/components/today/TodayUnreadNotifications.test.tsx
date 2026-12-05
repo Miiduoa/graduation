@@ -7,7 +7,7 @@ import {
   TODAY_NOTIFY_TITLE,
   TODAY_NOTIFY_UNSIGNED,
 } from '@/lib/todayCourseWork';
-import type { AccountNotification, NotificationFeed } from '@/lib/privateMessages';
+import { watchMessagingSession, type AccountNotification, type NotificationFeed } from '@/lib/privateMessages';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 
 const state = vi.hoisted(() => ({
@@ -54,6 +54,10 @@ vi.mock('@/lib/privateMessages', async (original) => {
   const actual = await original<typeof import('@/lib/privateMessages')>();
   return {
     ...actual,
+    watchMessagingSession: vi.fn((uid, receive) => {
+      receive({ uid, schoolId: state.schoolId! });
+      return () => {};
+    }),
     watchAccountNotifications: vi.fn((_session, receive, fail) => {
       state.watch = { receive, fail };
       return () => {
@@ -276,3 +280,22 @@ it.each(['authLoading', 'unsigned'] as const)(
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
   },
 );
+
+it('waits for membership and discards old notifications immediately if the campus no longer matches', () => {
+  let membership!: Parameters<typeof watchMessagingSession>[1];
+  vi.mocked(watchMessagingSession).mockImplementationOnce((_uid, receive) => {
+    membership = receive;
+    return () => {};
+  });
+  render(<TodayUnreadNotifications unsigned={false} />);
+  expect(state.watch).toBeNull();
+  act(() => membership({ uid: 'alice', schoolId: 'tw-pu' }));
+  const previous = state.watch!;
+  act(() => previous.receive({ notifications: [notice()], unscopedCount: 0 }));
+  expect(screen.getByRole('link', { name: /作業提醒/ })).toBeTruthy();
+  act(() => membership({ uid: 'alice', schoolId: 'ntu' }));
+  expect(state.watch).toBeNull();
+  act(() => previous.receive({ notifications: [notice()], unscopedCount: 0 }));
+  expect(screen.queryByRole('link', { name: /作業提醒/ })).toBeNull();
+  expect(screen.getByText(/請使用已連結這個校園的學校帳號/)).toBeTruthy();
+});

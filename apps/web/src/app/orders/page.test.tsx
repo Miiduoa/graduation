@@ -284,7 +284,7 @@ it('線上點餐打開、沒登入：請先登入，不讀訂單', () => {
   state.uid = null;
   render(<OrdersPage />);
   expect(screen.getByRole('heading', { name: '我的訂單' })).toBeTruthy();
-  expect(screen.getByText('查看目前校園的訂單、取餐號碼與處理進度。')).toBeTruthy();
+  expect(screen.queryByText('查看目前校園的訂單、取餐號碼與處理進度。')).toBeNull();
   expect(screen.getByText('登入後查看訂單')).toBeTruthy();
   expect(screen.getByRole('link', { name: '登入' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Forders%3Fcampus%3Dpu',

@@ -1,0 +1,119 @@
+{
+  "browser": "Chromium 141.0.7390.37",
+  "executable": "/home/agent/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell",
+  "sourceManifestSha256": "2eb34a2df3823f0ded1c1031168a8c93c1b98f111af0c3b8faefd00dfc94d3e3",
+  "bundleSha256": "4f8d330fb3fd8d1ed46182484bc4b82078b99312b8e11588abaff3bf9915798d",
+  "sourceChangesSinceBuild": [],
+  "headlessScenarios": [
+    {
+      "name": "desktop-light",
+      "status": "passed",
+      "checks": 42,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-desktop-retry.json"
+    },
+    {
+      "name": "mobile-dark",
+      "status": "passed",
+      "checks": 38,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "compact-operator",
+      "status": "passed",
+      "checks": 37,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "large-text-system-motion",
+      "status": "passed",
+      "checks": 37,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "compact-dark-site-motion",
+      "status": "passed",
+      "checks": 41,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "guest-light",
+      "status": "passed",
+      "checks": 37,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "large-preference",
+      "status": "passed",
+      "checks": 37,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    },
+    {
+      "name": "compact-large-200",
+      "status": "passed",
+      "checks": 37,
+      "pageErrors": [],
+      "externalRequests": [],
+      "evidence": "headless-first-attempt.json"
+    }
+  ],
+  "headlessCheckCount": 306,
+  "headlessPassed": true,
+  "focusedInteractions": [
+    {
+      "name": "desktop-light",
+      "status": "passed",
+      "checks": 3
+    },
+    {
+      "name": "mobile-dark-touch",
+      "status": "passed",
+      "checks": 4
+    },
+    {
+      "name": "compact-dark-large-touch",
+      "status": "passed",
+      "checks": 4
+    },
+    {
+      "name": "mobile-large-system-motion",
+      "status": "passed",
+      "checks": 4
+    }
+  ],
+  "focusedCheckCount": 15,
+  "firstAttemptDesktop": {
+    "status": "failed",
+    "error": "Error('Page.evaluate: Target crashed ')",
+    "driver": "Playwright 1.62.0"
+  },
+  "desktopRetry": {
+    "status": "passed",
+    "driver": "Playwright 1.56.1 matched to Chromium 141"
+  },
+  "fullInterfaceGate": "not-verified: headed native tab-focus phase not run because no display/Xvfb/full Chromium",
+  "limits": [
+    "Synthetic data and synchronous fixture routing; real Next pending transitions are not covered in this report.",
+    "Native OS keyboard, real accounts, production services, iOS/Android and deployment are not covered."
+  ],
+  "previews": [
+    "desktop-services.png",
+    "mobile-services.png"
+  ],
+  "focusedInteractionEvidence": "focused-interactions.json",
+  "sourceManifest": "source-sha256.json",
+  "evidenceSelection": "Raw check reports are copied without edits. Full screenshot sets and bundles remain transient artifacts and are omitted from this submission."
+}

@@ -22,32 +22,29 @@ export function CreditPlanFeasibility({ plan, scenarioWriter, scenarioBlocked }:
   return (
     <section className={styles.panel} aria-labelledby="credit-feasibility-title">
       <div className={styles.heading}>
-        <h3 id="credit-feasibility-title">距離你的修課目標，還需要什麼？</h3>
+        <h3 id="credit-feasibility-title">學分缺口試算</h3>
         <p>
-          以你自行輸入的學分與學期安排試算。下列結果全部假設候選及已選課都能通過、而且獲得採計。
+          依個人總學分目標試算，假設候選及已選課都通過並獲採計。
         </p>
       </div>
       <div className={styles.metrics}>
         <div>
           <span>每學期平均還需</span>
           <strong>{numberOrDash(result.averageNeededPerTerm)}<small> 學分</small></strong>
-          <p>以目標扣除已確認學分，再平均分攤至規劃的學期；並非學校最低修課要求</p>
         </div>
         <div>
-          <span>尚未分配學期</span>
+          <span>未排入學期的學分</span>
           <strong>{numberOrDash(result.creditsWithoutSemester)}<small> 學分</small></strong>
-          <p>包含你填寫的「其他預計學分」，以及仍未安排的目標缺口</p>
         </div>
         <div>
           <span>全部規劃通過仍缺</span>
           <strong>{numberOrDash(result.remainingAfterAllPlans)}<small> 學分</small></strong>
-          <p>純粹是個人總學分目標的樂觀試算，不代表符合必修或畢業規定</p>
         </div>
       </div>
       <div className={styles.content}>
         <div>
           <h4>各學期進度推演</h4>
-          <p>下方累積值只加上已排入學期的課程，不會私自把其他預計學分塞進某個學期。</p>
+          <p>累積學分只含已排入學期的課程。「未排入學期的學分」包含其他預計學分與目標缺口。</p>
           <ol className={styles.timeline}>
             {result.terms.map((term) => (
               <li key={term.term}>

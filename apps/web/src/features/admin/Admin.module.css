@@ -1028,13 +1028,10 @@
 }
 
 .queueHeading h3 {
+  margin: 0;
   font-size: var(--font-h3-size);
   line-height: var(--font-h3-line-height);
   font-weight: 700;
-}
-
-.queueHeading .muted {
-  font-size: var(--font-body-sm-size);
 }
 
 .queueCount {

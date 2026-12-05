@@ -8,6 +8,7 @@ export type MobileQuickAction = {
   route: string;
   label: string;
   description: string;
+  accessNote?: string;
 };
 
 const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'destination'>> = {
@@ -41,7 +42,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
   '/events': { route: '活動總覽', label: '校園活動', description: '近期活動與講座' },
   '/announcements': { route: '公告總覽', label: '校園公告', description: '查看最新校園消息' },
   '/messages': { route: 'Inbox', label: '通知與訊息', description: '查看本人訊息' },
-  '/lost-found': { route: 'PlatformLostFound', label: '失物招領', description: '使用 Google 帳號查看、刊登與管理失物' },
+  '/lost-found': { accessNote: '需登入 Google 帳號', route: 'PlatformLostFound', label: '失物招領', description: '使用 Google 帳號查看、刊登與管理失物' },
   '/friends': { route: 'FriendsManage', label: '好友', description: '尋找及管理好友' },
   '/import': {
     route: 'PersonalImport',
@@ -54,6 +55,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
     description: '到實際課程申訴頁確認授權與申訴紀錄',
   },
   '/teacher': {
+    accessNote: '需授課身分',
     route: 'TeachingHub',
     label: '教師工作台',
     description: '需授課身分，查看授課與批改功能',
@@ -65,22 +67,24 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
   },
   '/grades?tab=feedback': {
     route: 'Grades',
-    label: '成績與回饋',
-    description: '在成績頁查詢可用評語，尚未保證學校同步',
+    label: '成績紀錄',
+    description: '查看已取得的成績與原始紀錄',
   },
   '/clubs': { route: 'Clubs', label: '社團', description: '查看社團目錄、已加入的社團與活動' },
-  '/dms': { route: 'Dms', label: '私訊', description: '登入後查看本人的對話' },
+  '/dms': { accessNote: '需登入', route: 'Dms', label: '私訊', description: '登入後查看本人的對話' },
   '/community': {
     route: 'CampusSocialScreen',
     label: '校園交流',
     description: '校園社群與討論看板',
   },
   '/food': {
+    accessNote: '部分餐廳僅提供菜單',
     route: '餐廳總覽',
     label: '點餐與取餐',
     description: '先查看餐廳菜單；正式線上點餐不一定開放',
   },
   '/merchant': {
+    accessNote: '限已授權商家',
     route: 'MerchantHub',
     label: '商家合作',
     description: '商家工作區，需具備適當帳號權限',
@@ -97,6 +101,7 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
   },
   '/support': { route: 'Help', label: '使用協助', description: '查看正式支援資訊' },
   '/account-deletion': {
+    accessNote: '開啟後仍須確認刪除',
     route: 'AccountDeletion',
     label: '刪除帳號',
     description: '僅開啟說明頁，不會直接刪除資料',
@@ -109,9 +114,10 @@ const destinations: Record<CampusQuickDestination, Omit<MobileQuickAction, 'dest
     description: '前往帳號工作區；學籍驗證依實際接入學校提供',
   },
   '/admin': {
+    accessNote: '需校方管理或編輯權限',
     route: 'AdminDashboard',
-    label: '平台管理',
-    description: '管理員授權頁，無權限不可操作',
+    label: '校園管理',
+    description: '限獲授權的學校管理員與校園內容編輯',
   },
 };
 

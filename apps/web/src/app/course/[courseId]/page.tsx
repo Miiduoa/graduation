@@ -161,8 +161,6 @@ function Assignment({
               ? ` · ${new Date(assignment.submittedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`
               : ''}
           </p>
-          {!assignment.grade ?
-            <p>作業已收到；老師公布評分後，會顯示在這裡。</p> : null}
           <p style={{ whiteSpace: 'pre-wrap' }}>{assignment.submittedText ?? savedText}</p>
           {(assignment.attachments?.length ? assignment.attachments : savedAttachments).map((path, index) => (
             <PrivateAttachment key={path} path={path} ordinal={index + 1} />
@@ -267,7 +265,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
 
   if (scopeLoading || !user) {
     return (
-      <SiteShell title="課程內容" subtitle="查看課程教材、作業與出席紀錄。">
+      <SiteShell title="課程內容">
         {scopeLoading ? (
           <p role="status">確認登入與校園…</p>
         ) : (
@@ -440,11 +438,11 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
     setError('');
     void load();
   }
+  const dueThisWeek = course ? weekAssignments(course.assignments) : [];
   return (
     <SiteShell
       title={course?.name ?? '課程內容'}
-      subtitle={course?.description || '查看課程教材、作業與出席紀錄。'}
-      schoolName={course ? (course.canTeach ? '教學課程' : '修習課程') : undefined}
+      subtitle={course?.description || undefined}
     >
       {error && (
         <div role="alert">
@@ -458,38 +456,36 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
       {course && refreshing && <p role="status">更新課程中，未送出的內容會保留。</p>}
       {course && (
         <>
-          <div className={styles.heading}>
-            {/* A document navigation applies the attendance page's camera policy. */}
-            <a
-              href={`/course/${encodeURIComponent(courseId)}/attendance`}
-              className={styles.secondary}
-            >
-              {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
-            </a>
-            <button type="button" className={styles.secondary} onClick={refresh}
-              disabled={refreshing}
-            >
-              重新整理
-            </button>
-          </div>
-          <div className={courseStyles.overview} aria-label="課程摘要">
-            <div className={courseStyles.stat}>
-              <strong>{weekAssignments(course.assignments).length}</strong>
-              <span>本週到期</span>
-            </div>
-            <div className={courseStyles.stat}>
-              <strong>{course.modules.length}</strong>
-              <span>課程教材</span>
-            </div>
-            <div className={courseStyles.stat}>
-              <strong>{course.assignments.length}</strong>
-              <span>作業與評量</span>
+          <div className={courseStyles.toolbar}>
+            <span className={courseStyles.role}>{course.canTeach ? '教師檢視' : '學生檢視'}</span>
+            <div className={courseStyles.tools}>
+              {/* A document navigation applies the attendance page's camera policy. */}
+              <a
+                href={`/course/${encodeURIComponent(courseId)}/attendance`}
+                className={styles.secondary}
+              >
+                {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
+              </a>
+              <button type="button" className={styles.secondary} onClick={refresh}
+                disabled={refreshing}
+              >
+                更新課程
+              </button>
             </div>
           </div>
           <nav className={courseStyles.jumpNavigation} aria-label="課程內容捷徑">
-            <a href="#week" onClick={(event) => revisitTarget(event, 'week')}>本週待辦</a>
-            <a href="#course-materials-title" onClick={(event) => revisitTarget(event, 'course-materials-title')}>教材櫃</a>
-            <a href="#assignments" onClick={(event) => revisitTarget(event, 'assignments')}>作業與評量</a>
+            <a href="#week" onClick={(event) => revisitTarget(event, 'week')}>
+              <span>本週到期</span>
+              <span className={courseStyles.count}>{dueThisWeek.length} 項</span>
+            </a>
+            <a href="#course-materials-title" onClick={(event) => revisitTarget(event, 'course-materials-title')}>
+              <span>課程教材</span>
+              <span className={courseStyles.count}>{course.modules.length} 項</span>
+            </a>
+            <a href="#assignments" onClick={(event) => revisitTarget(event, 'assignments')}>
+              <span>作業與評量</span>
+              <span className={courseStyles.count}>{course.assignments.length} 項</span>
+            </a>
           </nav>
           <section
             className={`${styles.section} ${styles.courseWorkTarget}`}
@@ -497,15 +493,14 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
             tabIndex={-1}
             aria-labelledby="course-week-title"
           >
-            <h2 id="course-week-title">本週</h2>
-            <p className={styles.sectionNote}>這門課本週到期的作業與評量。</p>
-            {weekAssignments(course.assignments).length ? (
+            <h2 id="course-week-title">本週到期</h2>
+            {dueThisWeek.length ? (
               <ul className={styles.list}>
-                {weekAssignments(course.assignments).map((item) => (
+                {dueThisWeek.map((item) => (
                   <li key={item.id}>
                     <a
                       href={`#${workKind(item)}-${encodeURIComponent(item.id)}`}
-                      className={styles.task}
+                      className={courseStyles.task}
                       onClick={(event) => revisitTarget(event, `${workKind(item)}-${item.id}`)}
                     >
                       <strong>{item.title}</strong>
@@ -523,8 +518,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
             )}
           </section>
           <section className={styles.section} aria-labelledby="course-materials-title">
-            <h2 id="course-materials-title" className={styles.courseWorkTarget} tabIndex={-1}>教材櫃</h2>
-            <p className={styles.sectionNote}>依單元或週次整理教材，開啟項目即可閱讀。</p>
+            <h2 id="course-materials-title" className={styles.courseWorkTarget} tabIndex={-1}>課程教材</h2>
             {linked?.kind === 'material' && !course.modules.some((item) => item.id === linked.id) ? (
               <p role="status" className={styles.notice}>
                 {COURSE_WORK_MISSING_MATERIAL}
@@ -540,21 +534,21 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                 return (
                   <article
                     key={module.id}
-                    className={`${styles.section} ${styles.courseWorkTarget}`}
+                    className={`${courseStyles.material} ${styles.courseWorkTarget}`}
                     id={`material-${module.id}`}
                     tabIndex={-1}
                     aria-labelledby={`material-title-${module.id}`}
                   >
-                    <div className={styles.sectionHeading}>
+                    <div className={courseStyles.materialHeading}>
                       <h3 id={`material-title-${module.id}`}>{module.title}</h3>
                       <span>
                         {described.kindLabel} · {described.sizeLabel}
                         {unread ? ' · 未讀' : ''}
                       </span>
                     </div>
-                    <p style={{ whiteSpace: 'pre-wrap' }}>
-                      {module.description || '教師尚未填寫單元說明。'}
-                    </p>
+                    {module.description && (
+                      <p className={courseStyles.materialDescription}>{module.description}</p>
+                    )}
                     {module.resourceUrl ? (
                       <a
                         href={module.resourceUrl}

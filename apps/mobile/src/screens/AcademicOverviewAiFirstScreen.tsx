@@ -61,24 +61,20 @@ export default function AcademicOverviewAiFirstScreen() {
   return (
     <AIDetailScreen
       title="學業總覽"
-      subtitle="從課程、近期課務與已同步成績掌握學習進度"
       onBack={() => navigation.goBack()}
     >
       <AISection title="學業工具">
         <AIRow
           title="我的成績"
-          subtitle="查看已同步的成績紀錄"
           onPress={() => safeNavigate(navigation, 'Grades')}
         />
         <AIRow
           title="行事曆"
-          subtitle="查看課程時間與自己的安排"
           onPress={() => safeNavigate(navigation, 'Calendar')}
         />
         {isStudent && profile ? (
           <AIRow
             title="學分試算"
-            subtitle="依修課資料檢查畢業條件"
             onPress={() => safeNavigate(navigation, 'CreditAuditStack')}
           />
         ) : null}
@@ -105,7 +101,6 @@ export default function AcademicOverviewAiFirstScreen() {
                 <AIRow
                   key={course.groupId}
                   title={course.name}
-                  subtitle="查看課程動態"
                   onPress={() =>
                     safeNavigate(navigation, 'GroupDetail', { groupId: course.groupId })
                   }

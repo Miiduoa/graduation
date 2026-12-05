@@ -1,0 +1,1848 @@
+{
+  "scope": "Production Next start, real product pages, real Next Link/useLinkStatus and original RSC responses. Only selected RSC requests are held and released; no fixture routing, mock pending state, response substitution, authentication or external writes.",
+  "executable": "/home/agent/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell",
+  "playwrightVersion": "1.56.0",
+  "nextVersion": "16.4.5",
+  "buildId": "Dp6rvo8gwv9duS_AMnX34",
+  "gitHead": "0a463ee7cf71d4050b0b926de44a5ec9d03dcb42",
+  "sources": {
+    "apps/web/src/components/NavigationLinkFeedback.tsx": "78064fd8ac7ca3745cef0d42effeac182b152dd9fbb8a5d6d1252942585eb908",
+    "apps/web/src/components/NavigationLinkFeedback.module.css": "37fb75acf1250ed3d54c9dd3e5fdd1175e040a1e62aec4941c5b0c6edd8e75c2",
+    "apps/web/src/components/AppHeader.tsx": "9deb5557c2cbea6399ff7417f01205b94795c81854c437aa2e66afd7b2773726",
+    "apps/web/src/components/AppHeader.module.css": "44186bcdbf82ab0839e5f576c6b778359dbb12953795a8b13c6e9b488ff5ec5f",
+    "apps/web/src/components/CampusServiceMenu.tsx": "e05636bbdf0caec0c9ea0ca23aadd1f1758e548b951cf0f81999f9a500002526",
+    "apps/web/src/components/CampusServiceMenu.module.css": "b4aa7ebad14a35b22fe569335af39284585d01af1dc04d62c56f498e46da4fee",
+    "apps/web/src/components/ServiceDirectory.tsx": "50609fefcd8932439ea318b89a495f44e037accc34b1786512fed5724aa28891",
+    "apps/web/src/components/ServiceDirectory.module.css": "d86421ea424d276c028de41bb5cbb7a13f1f0dfb9dcbba94b105cc16c32a47f9",
+    "apps/web/src/app/layout.tsx": "67952191faf0b8ec1cebedf8bf7385d293725f7d7b1c9968b8c7c2c7feb96b1a",
+    "apps/web/src/app/globals.css": "2d526733eae994757319341737c71cac225fb066df7978a426fbc06ffc0050fc",
+    "apps/web/src/app/life/page.tsx": "234b89a6a6a837a8dd60a1c90e13f43d1e0d2404d242a58051742c62e6cc19db",
+    "apps/web/src/app/connect/page.tsx": "b6945e9505fa169abc885550fd837b3b50ca3ad293647b0ae89d7688093e5120",
+    "apps/web/src/app/support/page.tsx": "352ffb12675c93acef02f0e49e6641e17fe5ca57d7e7e582370defb643ac2867",
+    "apps/web/src/app/library/page.tsx": "0b2143801300e8f2841cad16c1482c9f3a2acd30818c425bb7f23e2b02072de1",
+    "apps/web/src/app/career/page.tsx": "f92517de33c02f8898fbdf3cb14ac945ac2f9a24c558f60fecb1bbc1cf0400de"
+  },
+  "scriptSha256": "248cbae83c6f46b8cd024523a9dc868ac04d40807f83b1bda2c29d1c11f6b2cd",
+  "limitations": [
+    "Guest/public pages with mock Firebase demo project configuration; no real account, backend/data success or deployment acceptance claim.",
+    "External requests, non-GET/HEAD browser requests, WebSockets and service workers are blocked for this focused browser test.",
+    "Native touch is browser emulation; no physical OS keyboard or native iOS/Android claim.",
+    "Headless only; the separate headed interface gate is still unverified."
+  ],
+  "scenarios": [
+    {
+      "name": "header-completion",
+      "status": "failed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [],
+      "rscRequests": [
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 1071.16,
+          "releasedAtMs": 6301.35,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1216.69,
+          "releasedAtMs": 6301.87,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:34091/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:34091/_next/static/chunks/3uoj5vc9-iw21.js:1:17355"
+      ],
+      "screenshots": [
+        "header-completion-failure.png"
+      ],
+      "error": "AssertionError('Locator expected to have count \\'1\\'\\nActual value: 0 \\nCall log:\\n  - Expect \"to_have_count\" with timeout 5000ms\\n  - waiting for get_by_role(\"navigation\", name=\"主要導覽\", exact=True).get_by_role(\"link\", name=\"交流\", exact=True).locator(\"[data-navigation-pending=\\\\\"true\\\\\"]\")\\n    9 × locator resolved to 0 elements\\n      - unexpected value \"0\"\\n')",
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "start": 1029.5,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 1.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 12.099999999627471,
+                "opacity": 0
+              },
+              {
+                "elapsed": 28.300000000745058,
+                "opacity": 0
+              },
+              {
+                "elapsed": 46.20000000111759,
+                "opacity": 0
+              },
+              {
+                "elapsed": 61.90000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 79.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 95.30000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 114.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 128.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 145.59999999962747,
+                "opacity": 0.334214
+              },
+              {
+                "elapsed": 162.2000000011176,
+                "opacity": 0.724059
+              },
+              {
+                "elapsed": 178.59999999962747,
+                "opacity": 0.878988
+              },
+              {
+                "elapsed": 196,
+                "opacity": 0.946082
+              },
+              {
+                "elapsed": 212,
+                "opacity": 0.978109
+              },
+              {
+                "elapsed": 231.09999999962747,
+                "opacity": 0.99328
+              },
+              {
+                "elapsed": 245.5,
+                "opacity": 0.999204
+              },
+              {
+                "elapsed": 265.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 284.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 301.2000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 329,
+                "opacity": 1
+              },
+              {
+                "elapsed": 358.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 363.2000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 392.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 409.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 411.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 429.2000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 448.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 482.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 487.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 495.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 512.9000000003725,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "time": 1027.4000000003725
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:34091/life?schoolId=pu&campus=pu",
+      "durationMs": 6313.94
+    },
+    {
+      "name": "header-replacement",
+      "status": "failed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [],
+      "rscRequests": [
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 869.72,
+          "releasedAtMs": 6061.81,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 885.63,
+          "releasedAtMs": 6062.42,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 988.42,
+          "releasedAtMs": 6062.14,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/terms",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/privacy",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:34091/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:34091/_next/static/chunks/3uoj5vc9-iw21.js:1:17355"
+      ],
+      "screenshots": [
+        "header-replacement-failure.png"
+      ],
+      "error": "AssertionError('Locator expected to have count \\'1\\'\\nActual value: 0 \\nCall log:\\n  - Expect \"to_have_count\" with timeout 5000ms\\n  - waiting for get_by_role(\"navigation\", name=\"主要導覽\", exact=True).get_by_role(\"link\", name=\"交流\", exact=True).locator(\"[data-navigation-pending=\\\\\"true\\\\\"]\")\\n    9 × locator resolved to 0 elements\\n      - unexpected value \"0\"\\n')",
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "start": 930.7999999988824,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 8,
+                "opacity": 0
+              },
+              {
+                "elapsed": 24.100000001490116,
+                "opacity": 0
+              },
+              {
+                "elapsed": 40.70000000111759,
+                "opacity": 0
+              },
+              {
+                "elapsed": 57.100000001490116,
+                "opacity": 0
+              },
+              {
+                "elapsed": 73.60000000149012,
+                "opacity": 0
+              },
+              {
+                "elapsed": 166.10000000149012,
+                "opacity": 0.333958
+              },
+              {
+                "elapsed": 174.80000000074506,
+                "opacity": 0.723944
+              },
+              {
+                "elapsed": 190.30000000074506,
+                "opacity": 0.878941
+              },
+              {
+                "elapsed": 207.10000000149012,
+                "opacity": 0.946061
+              },
+              {
+                "elapsed": 224.2000000011176,
+                "opacity": 0.978099
+              },
+              {
+                "elapsed": 240.5,
+                "opacity": 0.993275
+              },
+              {
+                "elapsed": 257.30000000074506,
+                "opacity": 0.999203
+              },
+              {
+                "elapsed": 273.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 290.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 307.1000000014901,
+                "opacity": 1
+              },
+              {
+                "elapsed": 323.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 340.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 357,
+                "opacity": 1
+              },
+              {
+                "elapsed": 373.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 390.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 407,
+                "opacity": 1
+              },
+              {
+                "elapsed": 425.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 440.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 457,
+                "opacity": 1
+              },
+              {
+                "elapsed": 473.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 490.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 507.1000000014901,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "time": 929.2999999988824
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:34091/life?schoolId=pu&campus=pu",
+      "durationMs": 6069.68
+    },
+    {
+      "name": "directory-replacement",
+      "status": "failed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [
+        "First destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "While RSC is held, the original page responds to opening the service menu, entering a search, and Escape; the intended navigation remains pending",
+        "Replacement destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "Selecting another real Link clears the previous pending indicator and announcement while only the replacement link stays pending",
+        "Releasing the superseded RSC request first does not take over the source page; the replacement stays pending until its own response is released"
+      ],
+      "rscRequests": [
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 480.56,
+          "releasedAtMs": 1578.58,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 537.01,
+          "releasedAtMs": 1579.16,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 543.36,
+          "releasedAtMs": 2192.28,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1168.65,
+          "releasedAtMs": 2192.62,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1596.39,
+          "releasedAtMs": 1596.4,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 1608.53,
+          "releasedAtMs": 1608.54,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 2210.19,
+          "releasedAtMs": 2210.2,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 2264.68,
+          "releasedAtMs": 2264.69,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/terms",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/account-deletion",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/privacy",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/settings",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/terms",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/privacy",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/account-deletion",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/settings",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/school-info",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/search",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/classroom",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/search",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:34091/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:34091/_next/static/chunks/3uoj5vc9-iw21.js:1:17355"
+      ],
+      "screenshots": [
+        "directory-replacement-pending.png",
+        "directory-replacement-replacement.png",
+        "directory-replacement-failure.png"
+      ],
+      "error": "AttributeError(\"'str' object has no attribute 'path'\")",
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/library?schoolId=pu&campus=pu",
+            "start": 485.8999999985099,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.7000000011175871,
+                "opacity": 0
+              },
+              {
+                "elapsed": 1.700000001117587,
+                "opacity": 0
+              },
+              {
+                "elapsed": 18.300000000745058,
+                "opacity": 0
+              },
+              {
+                "elapsed": 40.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 51.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 68.20000000111759,
+                "opacity": 0
+              },
+              {
+                "elapsed": 84.90000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 101.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 118.30000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 134.80000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 151.7000000011176,
+                "opacity": 0.335909
+              },
+              {
+                "elapsed": 168.10000000149012,
+                "opacity": 0.72338
+              },
+              {
+                "elapsed": 185.40000000037253,
+                "opacity": 0.878715
+              },
+              {
+                "elapsed": 201.5,
+                "opacity": 0.945955
+              },
+              {
+                "elapsed": 218.2000000011176,
+                "opacity": 0.978048
+              },
+              {
+                "elapsed": 235.10000000149012,
+                "opacity": 0.993252
+              },
+              {
+                "elapsed": 251.40000000037253,
+                "opacity": 0.999196
+              },
+              {
+                "elapsed": 268.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 285,
+                "opacity": 1
+              },
+              {
+                "elapsed": 301.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 318.2000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 334.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 351.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 368.2000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 385,
+                "opacity": 1
+              },
+              {
+                "elapsed": 401.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 418.1000000014901,
+                "opacity": 1
+              },
+              {
+                "elapsed": 435.7000000011176,
+                "opacity": 1
+              },
+              {
+                "elapsed": 452.6000000014901,
+                "opacity": 1
+              },
+              {
+                "elapsed": 469,
+                "opacity": 1
+              },
+              {
+                "elapsed": 489.6000000014901,
+                "opacity": 1
+              },
+              {
+                "elapsed": 502.5,
+                "opacity": 1
+              }
+            ],
+            "ended": 1117.5999999996275
+          },
+          {
+            "href": "/career?schoolId=pu&campus=pu",
+            "start": 1117.5999999996275,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 1.199999999254942,
+                "opacity": 0
+              },
+              {
+                "elapsed": 3.299999998882413,
+                "opacity": 0
+              },
+              {
+                "elapsed": 20.199999999254942,
+                "opacity": 0
+              },
+              {
+                "elapsed": 36.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 53.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 71,
+                "opacity": 0
+              },
+              {
+                "elapsed": 87.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 115.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 135.2999999988824,
+                "opacity": 0
+              },
+              {
+                "elapsed": 140.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 161.09999999962747,
+                "opacity": 0.332454
+              },
+              {
+                "elapsed": 183.7999999988824,
+                "opacity": 0.723264
+              },
+              {
+                "elapsed": 206.19999999925494,
+                "opacity": 0.946203
+              },
+              {
+                "elapsed": 223,
+                "opacity": 0.978038
+              },
+              {
+                "elapsed": 238,
+                "opacity": 0.993248
+              },
+              {
+                "elapsed": 269,
+                "opacity": 0.999211
+              },
+              {
+                "elapsed": 282.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 303.90000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 331.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 358.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 370.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 387,
+                "opacity": 1
+              },
+              {
+                "elapsed": 403.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 419.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 437.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 453.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 469.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 486.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 503.09999999962747,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/library?schoolId=pu&campus=pu",
+            "time": 484
+          },
+          {
+            "href": "/career?schoolId=pu&campus=pu",
+            "time": 1116.199999999255
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:34091/life?schoolId=pu&campus=pu",
+      "durationMs": 2279.33
+    },
+    {
+      "name": "mobile-touch-menu",
+      "status": "passed",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "checks": [
+        "On the real production /life page, native touch at 390px opens the service menu without focusing its search field",
+        "Explicit search-field tap focuses and filters; Escape closes the menu and returns focus to its trigger; page has no horizontal overflow"
+      ],
+      "rscRequests": [],
+      "rscResponses": [
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/terms",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/privacy",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/account-deletion",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/settings",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/terms",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/privacy",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/search",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/classroom",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/calendar",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/import",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/search",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/classroom",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/calendar",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/import",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/lost-found",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/search",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/timetable",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/classroom",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/calendar",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/import",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/explore",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/profile",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/map",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/bus",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/food",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/dormitory",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/events",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/clubs",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:34091/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:34091/_next/static/chunks/3uoj5vc9-iw21.js:1:17355"
+      ],
+      "screenshots": [
+        "mobile-touch-menu-opened.png"
+      ],
+      "finalUrl": "http://127.0.0.1:34091/life?schoolId=pu&campus=pu",
+      "durationMs": 779.58
+    }
+  ],
+  "browserVersion": "141.0.7390.37",
+  "serverStopped": true,
+  "status": "failed"
+}

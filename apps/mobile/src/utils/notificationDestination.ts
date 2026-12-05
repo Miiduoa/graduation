@@ -123,7 +123,13 @@ export function resolveNotificationDestination(
   }
 
   if (type === 'local_assignment_due_v2') {
-    if (!context.uid || data.uid !== context.uid || !context.schoolId || data.schoolId !== context.schoolId) {
+    if (
+      input.id != null ||
+      !context.uid ||
+      data.uid !== context.uid ||
+      !context.schoolId ||
+      data.schoolId !== context.schoolId
+    ) {
       return { ok: true, mode: 'nested', tab: '學習', screen: 'LearnHome', summary: '返回課程' };
     }
     const group = requireId(data.groupId, '課程編號');
@@ -180,6 +186,23 @@ export function resolveNotificationDestination(
   }
 
   switch (type) {
+    case 'menu_subscription':
+      if (!context.uid || !context.schoolId || ('uid' in data && data.uid !== context.uid)) {
+        return {
+          ok: false,
+          code: 'role_denied',
+          reason: '請使用對應的校園帳號查看菜單訂閱。',
+        };
+      }
+      // Older local reminders contain only a cafeteria and meal. The screen loads the signed-in
+      // account's list itself. Never forward subscription IDs, routes or actions from the reminder.
+      return {
+        ok: true,
+        mode: 'nested',
+        tab: '校園',
+        screen: 'MenuSubscription',
+        summary: '查看我的菜單訂閱',
+      };
     case 'ai_proactive':
       return {
         ok: true,

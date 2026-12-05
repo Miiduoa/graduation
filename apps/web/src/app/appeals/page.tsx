@@ -48,7 +48,7 @@ export default function AppealsPage() {
 
   if (authLoading) {
     return (
-      <SiteShell title="課程申訴" subtitle="送出後可以在這裡看老師處理到哪。">
+      <SiteShell title="課程申訴">
         <p role="status">正在確認登入狀態…</p>
       </SiteShell>
     );
@@ -56,7 +56,7 @@ export default function AppealsPage() {
 
   if (school.loading || !schoolId) {
     return (
-      <SiteShell title="課程申訴" subtitle="送出後可以在這裡看老師處理到哪。">
+      <SiteShell title="課程申訴">
         <SchoolScopePlaceholder />
       </SiteShell>
     );
@@ -64,7 +64,7 @@ export default function AppealsPage() {
 
   if (!user) {
     return (
-      <SiteShell title="課程申訴" subtitle="送出後可以在這裡看老師處理到哪。">
+      <SiteShell title="課程申訴">
         <SchoolAccountRequired returnUrl="/appeals" alternative="申訴請先向授課老師或系辦反映。" />
       </SiteShell>
     );
@@ -225,7 +225,7 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   };
 
   return (
-    <SiteShell title="課程申訴" subtitle="送出後可以在這裡看老師處理到哪。">
+    <SiteShell title="課程申訴">
       <section className={styles.panel} aria-label="目前狀態">
         <h2>{top.title}</h2>
         <p className={styles.notice}>{top.body}</p>
