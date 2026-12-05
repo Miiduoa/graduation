@@ -190,15 +190,18 @@ it('keeps campus-wide safety references available before choosing a destination 
     .toContain('不代表目前地點的入口或無障礙路線已核實');
   expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
     .toContain('非即時道路開放、入口或無障礙導航資料');
-  expect(tour.queryByRole('link', { name: /步行導航/ })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
 
   fireEvent.change(tour.getByRole('combobox', { name: '想去哪裡' }), { target: { value: places[0].id } });
   expect(tour.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
   fireEvent.click(tour.getByRole('button', { name: '看全部地點' }));
-  expect(tour.queryByRole('link', { name: /步行導航/ })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
