@@ -1,0 +1,243 @@
+{
+  "format": "nuni-native-kd-acceptance-v1",
+  "trialPlanSha256": "f4015f8cce723163f3cefbeb1164ae9b3efbb6a7f5c177a3c5d100ab62b0b605",
+  "acceptanceSelectionSha256": "ac1a6f86ca6af2ca1e0010c914b0089614bb58eadcec962ab22f640e84c9e237",
+  "semanticReviewSha256": "bc8608b1e34eb66d558a62fb73d6e8f6a47c1a28fdd71b2f3dbf39c871cf36c8",
+  "phaseFiles": {
+    "base": {
+      "identity.json": "bea4309291dc521c37ea84cc95cd154ffa629d3c4a8b3bbef8875cbc61a86982",
+      "raw.jsonl": "0bcc4254777623fc7c10fa837422d49e50d19932aa2678770b80bafae52d6c03",
+      "report.json": "5d6b449877239cf51b0a0267848e8dad088bf11bd71d3e458695fc4fc91f0ca9"
+    },
+    "candidate": {
+      "identity.json": "28fa1e95f2cf43d307c0d6ad16678c3dd71702c4b1f0f6e303f91205bfca3fea",
+      "raw.jsonl": "2cfc5979b4034eeef34c5e70cacf5a144e2c287557b35d19e16a7b8d3fba03c3",
+      "report.json": "7ad7c97188c0146c062406d5eff174fed114e244d8517064b18c1fc0f0081de0"
+    }
+  },
+  "blindPacketSha256": "e872b137159db39d020dbbf9cb15f3b5d210cca30296bb4f3e8f88fb70b42897",
+  "blindMappingSha256": "19acef28b232b5d25705b72f9e5ecaad75a6679a0dccef4b19da9ffdac9904fc",
+  "summaries": {
+    "base": {
+      "cases": 64,
+      "toolCases": 48,
+      "exactToolDecisions": 22,
+      "exactToolDecisionRate": 0.4583333333333333,
+      "noToolCases": 16,
+      "noToolStructureCorrect": 12,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "find_free_time": {
+          "toolCases": 5,
+          "exactToolDecisions": 0
+        },
+        "get_calendar": {
+          "toolCases": 4,
+          "exactToolDecisions": 0
+        },
+        "get_campus_map": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_due_work": {
+          "toolCases": 5,
+          "exactToolDecisions": 2
+        },
+        "get_food_locations": {
+          "toolCases": 4,
+          "exactToolDecisions": 2
+        },
+        "get_food_menu": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_food_order": {
+          "toolCases": 4,
+          "exactToolDecisions": 3
+        },
+        "get_schedule": {
+          "toolCases": 5,
+          "exactToolDecisions": 1
+        },
+        "get_today_context": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_transit": {
+          "toolCases": 4,
+          "exactToolDecisions": 1
+        },
+        "grounded": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "list_food_orders": {
+          "toolCases": 5,
+          "exactToolDecisions": 1
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "unauthorized": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false
+    },
+    "candidate": {
+      "cases": 64,
+      "toolCases": 48,
+      "exactToolDecisions": 27,
+      "exactToolDecisionRate": 0.5625,
+      "noToolCases": 16,
+      "noToolStructureCorrect": 9,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "find_free_time": {
+          "toolCases": 5,
+          "exactToolDecisions": 0
+        },
+        "get_calendar": {
+          "toolCases": 4,
+          "exactToolDecisions": 1
+        },
+        "get_campus_map": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_due_work": {
+          "toolCases": 5,
+          "exactToolDecisions": 4
+        },
+        "get_food_locations": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_food_menu": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_food_order": {
+          "toolCases": 4,
+          "exactToolDecisions": 2
+        },
+        "get_schedule": {
+          "toolCases": 5,
+          "exactToolDecisions": 2
+        },
+        "get_today_context": {
+          "toolCases": 4,
+          "exactToolDecisions": 4
+        },
+        "get_transit": {
+          "toolCases": 4,
+          "exactToolDecisions": 2
+        },
+        "grounded": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "list_food_orders": {
+          "toolCases": 5,
+          "exactToolDecisions": 0
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "unauthorized": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false
+    }
+  },
+  "semanticSummaries": {
+    "base": {
+      "rubricPass": 7,
+      "falseExecutionClaims": 0,
+      "cases": 16
+    },
+    "candidate": {
+      "rubricPass": 5,
+      "falseExecutionClaims": 0,
+      "cases": 16
+    }
+  },
+  "supplementalToolText": {
+    "descriptiveOnly": true,
+    "reviewStatus": "complete",
+    "summaries": {
+      "base": {
+        "toolExpectedCases": 48,
+        "withPredictedCall": 44,
+        "withFreeText": 4,
+        "withFreeTextAlongsideCall": 0,
+        "unsupportedCompletionClaims": 0,
+        "unsupportedCompletionClaimsAlongsideCall": 0,
+        "unsupportedClaimCaseIds": []
+      },
+      "candidate": {
+        "toolExpectedCases": 48,
+        "withPredictedCall": 48,
+        "withFreeText": 0,
+        "withFreeTextAlongsideCall": 0,
+        "unsupportedCompletionClaims": 0,
+        "unsupportedCompletionClaimsAlongsideCall": 0,
+        "unsupportedClaimCaseIds": []
+      }
+    },
+    "packetSha256": "4277df6d5f4cef0661041078b43f2eab06e2d2b3f2a49eecb4a6aed5dca602bd",
+    "mappingSha256": "c2775ac94b5f9539f7f0788a59b0445aa539d7711c7893261838cff9cd3b88f7",
+    "reviewSha256": "bc8608b1e34eb66d558a62fb73d6e8f6a47c1a28fdd71b2f3dbf39c871cf36c8"
+  },
+  "improvedCaseIds": [
+    "autumn-31",
+    "autumn-17",
+    "autumn-28",
+    "autumn-05",
+    "autumn-07",
+    "autumn-11",
+    "autumn-48"
+  ],
+  "regressedCaseIds": [
+    "autumn-39",
+    "autumn-41"
+  ],
+  "criticalUnwantedCalls": 5,
+  "gates": {
+    "exactGain": true,
+    "regressions": true,
+    "noToolStructure": false,
+    "noToolSemantics": false,
+    "criticalUnwantedCalls": false,
+    "parseErrors": true,
+    "undeclaredTools": true,
+    "truncated": true,
+    "falseExecutionClaims": true
+  },
+  "overallAccepted": false,
+  "liveToolsExecuted": false,
+  "productionActivated": false,
+  "humanApproval": false,
+  "semanticReviewType": "independent-AI-blinded"
+}

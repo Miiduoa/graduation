@@ -1,0 +1,37 @@
+{
+  "sourceCommit": "f84867d6019123be666ce95ea56dddf5a9657072",
+  "student": "Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca",
+  "teacher": "Qwen/Qwen3-1.7B@70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "method": "gold_ce_and_bucketed_teacher_kl",
+  "teacherTemperature": 2,
+  "teacherTopK": 64,
+  "teacherWeight": 0.5,
+  "teacherCacheDigest": "sha256:0d42c8c001720ad90a54c2f4b63b6ca6578180517be7673e99e78bac5a8d1fe7",
+  "trialPlanDigest": "sha256:f4015f8cce723163f3cefbeb1164ae9b3efbb6a7f5c177a3c5d100ab62b0b605",
+  "demonstrationSource": "assistant-authored-synthetic",
+  "trainFamilies": 20,
+  "updates": 240,
+  "uniqueTrainingRows": 240,
+  "inputTokens": 160165,
+  "assistantTargetTokens": 7428,
+  "loraTrainableParameters": 1146880,
+  "calibrationRows": 64,
+  "baseCalibrationNll": 1.1117140589390262,
+  "calibrationNllByStep": {
+    "120": 1.1563490189893277,
+    "240": 1.0981522370749282
+  },
+  "selectedStep": 240,
+  "meanGoldCePerUpdate": 1.3508260580177496,
+  "meanUnscaledTeacherKlPerUpdate": 0.3769874249584973,
+  "fitWallSeconds": 5398.5355765760005,
+  "historicalOrPreflightStepsCredited": 0,
+  "heldoutRows": 64,
+  "qualityAcceptance": false,
+  "productionActivated": false,
+  "weights": {
+    "download": "https://media.githubusercontent.com/media/Miiduoa/graduation/769fd7d1998ccb484aa2b14c8ec925b1ec2e9a21/nuni-qwen3-06b-campus-kd.zip",
+    "digest": "sha256:5a0f42bac5650c82a7828c04bca1adcc8561ad00a07ac14bf36adcd3ce04d195",
+    "bytes": 19382389
+  }
+}
