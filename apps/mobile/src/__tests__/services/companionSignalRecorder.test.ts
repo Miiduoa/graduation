@@ -137,3 +137,28 @@ it('keeps the in-memory snapshot within the persisted queue budget', async () =>
   expect(queuedIds()).toEqual([]);
   expect(getCompanionQueueSize()).toBe(0);
 });
+
+it('does not evict an existing event when an incoming event cannot fit alone', async () => {
+  await record('kept');
+  await record('x'.repeat(65_000));
+  expect(queuedIds()).toEqual(['kept']);
+  expect(getCompanionQueueSize()).toBe(1);
+});
+
+it('does not let an incoming uid-less event evict a syncable event', async () => {
+  const owned = 'a'.repeat(35_000);
+  await record(owned);
+  await record('b'.repeat(35_000), null);
+  expect(queuedIds()).toEqual([owned]);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 0 });
+});
+
+it('evicts an existing uid-less event before an older syncable event', async () => {
+  const owned = 'a'.repeat(20_000);
+  const newest = 'c'.repeat(20_000);
+  await record(owned);
+  await record('b'.repeat(30_000), null);
+  await record(newest);
+  expect(queuedIds()).toEqual([owned, newest]);
+  expect(getCompanionQueueSize()).toBe(2);
+});
