@@ -311,11 +311,18 @@ async def expect_recovered_draft(page, prefix, report):
         raise
 
 
-async def expect_kept_coursework(page, status):
+async def expect_kept_coursework(page, status, release_pending=None):
     await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。')).to_be_visible()
-    await expect(page.locator('#tronclass-course')).to_have_count(1)
-    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+    await expect(page.locator('#tronclass-course')).to_be_visible()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    if release_pending is not None:
+        await expect(page.locator('#tronclass-homework-12-51')).to_be_disabled()
+        await release_pending()
+    await page.locator('#tronclass-homework-12-51').click()
+    await expect(page.get_by_label('作業內容', exact=True)).to_have_value('合成草稿：保留已核對的作業')
+    await expect(page.get_by_role('list', name='作業清單', exact=True)).to_be_hidden()
+    await page.get_by_role('button', name='返回作業清單', exact=True).click()
+    await expect(page.locator('#tronclass-homework-12-51')).to_be_focused()
 
 
 async def run_clarity_scenario(browser, origin, report, width, theme, status, denied_action):
@@ -441,7 +448,8 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page.get_by_role('heading', name='專題進度說明', exact=True)).to_be_visible()
     await page.get_by_role('button', name='作業', exact=True).click()
     await page.locator('#tronclass-homework-12-51').click()
-    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+    await page.get_by_label('作業內容', exact=True).fill('合成草稿：保留已核對的作業')
+    await page.get_by_role('button', name='返回作業清單', exact=True).click()
     fixture.plan_read('sync', status=status)
     await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
     await expect_kept_coursework(page, status)
@@ -453,8 +461,6 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(current).to_be_visible()
     await current.click()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
-    await page.locator('#tronclass-homework-12-51').click()
-    await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
     if denied_action == 'sync':
         fixture.plan_read('courses', tag='late-directory')
         fixture.plan_read('sync', status=status)
@@ -471,8 +477,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
         await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
         await fixture.wait_for_read('late-course')
         await fixture.release_read('denied-directory')
-        await expect_kept_coursework(page, status)
-        await fixture.release_read('late-course')
+        await expect_kept_coursework(page, status, lambda: fixture.release_read('late-course'))
     # Give the late route and any resulting rendering two actual animation frames.
     await page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
@@ -485,7 +490,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
         sessionReads=fixture.session_reads, readOutcomes=fixture.read_outcomes,
         checks=['same-name courses expose semester and code', 'directory is replaced by the selected course and restored on return',
             'course and tab changes reset task search and submission filters', 'past deadlines remain distinct from unknown and submitted states',
-            f'{status} keeps last-good rows and the editor', f'late successful reads can restore content after a {denied_action} denial'],
+            f'{status} keeps the last-good list and the original draft on reopening', f'late successful reads can restore content after a {denied_action} denial'],
         externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
     await context.close()
     report.pop('activeScenario', None)
@@ -729,10 +734,13 @@ async def run_browser(origin):
                         await page.get_by_role('button', name='作業', exact=True).click()
                         await page.locator('#tronclass-homework-12-51').click()
                         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
+                        await expect(page.get_by_role('list', name='作業清單', exact=True)).to_be_hidden()
+                        await expect(page.locator('#tronclass-course')).to_be_hidden()
                         await page.get_by_label('作業內容', exact=True).fill('合成介面驗收：校園課程整合與個人學習反思。')
                         await page.get_by_label('作業附件', exact=True).set_input_files(dict(name='synthetic-report.txt', mimeType='text/plain', buffer=b'synthetic visual verification only'))
                         await page.get_by_role('button', name='返回作業清單', exact=True).click()
                         await expect(page.get_by_role('heading', name='本頁保留的作業草稿')).to_be_visible()
+                        await expect(page.locator('#tronclass-homework-12-51')).to_be_focused()
                         await page.get_by_role('button', name='繼續編輯保留的草稿', exact=True).click()
                         await expect_recovered_draft(page, prefix, report)
                         await expect(page.get_by_text('synthetic-report.txt', exact=True)).to_be_visible()
@@ -757,7 +765,14 @@ async def run_browser(origin):
                                 await page.bring_to_front()
                                 await page.evaluate("window.dispatchEvent(new Event('focus'))")
                                 await expect(page.get_by_text('校方目前版本已繳交 · 紀錄 902', exact=True)).to_be_visible()
+                                await expect(page.get_by_text('請在原作業重新選取要繳交的附件。', exact=True)).to_be_hidden()
+                                await expect(page.get_by_text('此學校目前尚未開放在 nuni 繳交，請使用 TronClass 作業頁。', exact=True)).to_be_hidden()
                                 await capture(page, prefix+'-school-homework-return', report, theme)
+                                await page.get_by_role('button', name='返回作業清單', exact=True).click()
+                                row = page.get_by_role('list', name='作業清單', exact=True).get_by_role('listitem').filter(
+                                    has=page.get_by_role('heading', name=HOMEWORK[0]['title'], exact=True))
+                                await expect(row).to_contain_text('已繳交')
+                                await expect(page.get_by_role('button', name='繼續編輯保留的草稿', exact=True)).to_be_focused()
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
                         else:
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()

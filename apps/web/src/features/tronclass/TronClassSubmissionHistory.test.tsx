@@ -206,6 +206,39 @@ describe('TronClass assignment history refresh', () => {
     return { client, view, onDraftChange, finish: () => finish({ blob: new Blob(['PDF'], { type: 'application/pdf' }), filename: '校方附件.pdf' }) };
   }
 
+  it.each([false, true])('keeps the previous school version visible and makes re-submission secondary (canSubmit=%s)', async canSubmit => {
+    const client = { prepare: vi.fn().mockResolvedValue({ ...preparation, canSubmit,
+      blockedReason: canSubmit ? null : '此學校目前尚未開放在 nuni 繳交，請使用 TronClass 作業頁。',
+      history: history({ latestId: '100', entries: [entry({ isLatest: true })] }),
+      rules: { status: 'confirmed', allowsText: true, allowsAttachments: false, maxTotalBytes: 0 },
+    }), upload: vi.fn(), submit: vi.fn(), reconcile: vi.fn() };
+    render(<TronClassAssignment client={client} revision={revision} owner="platform:account-a" homework={homework}
+      onBusy={vi.fn()} onClose={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
+    await screen.findByText('校方已記錄繳交');
+    const school = screen.getByRole('link', { name: '在 TronClass 查看原作業' });
+    expect(school.getAttribute('href')).toBe(homework.href);
+    expect(school.classList.contains('primary')).toBe(false);
+    expect(screen.queryByText(/在校方繳交後回到本頁/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '保留本頁的草稿' } });
+    if (!canSubmit) fireEvent.change(screen.getByLabelText('作業附件'), {
+      target: { files: [new File(['draft'], '保留附件.pdf', { type: 'application/pdf' })] },
+    });
+    const preview = screen.getByRole('button', { name: canSubmit ? '預覽再次繳交內容' : '預覽本頁草稿' });
+    expect(preview.classList.contains('primary')).toBe(false);
+    fireEvent.click(preview);
+    expect(await screen.findByText('保留本頁的草稿')).toBeTruthy();
+    if (canSubmit) {
+      const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '確認再次繳交到 TronClass' });
+      expect(confirm.disabled).toBe(true);
+      expect(confirm.classList.contains('primary')).toBe(false);
+    } else {
+      expect(screen.getByText('保留附件.pdf')).toBeTruthy();
+      expect(screen.queryByText(/請使用 TronClass 作業頁|請在原作業重新選取|在校方繳交後回到本頁/)).toBeNull();
+      expect(screen.getByRole('link', { name: '在 TronClass 查看原作業' }).classList.contains('primary')).toBe(false);
+    }
+    expect(client.submit).not.toHaveBeenCalled();
+  });
+
   it('adds an authorized returned file to the current local draft without sending it', async () => {
     const s = fileReuseFixture();
     const reuse = await screen.findByRole('button', { name: '將 校方附件.pdf 加入本頁草稿' });

@@ -67,6 +67,8 @@ it('opens only the requested assignment using current school membership and scop
   render(await page());
   await screen.findByLabelText('作業內容');
   await waitFor(() => expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare']));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: homework.title, level: 2 }));
+  expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   expect(calls[2]).toMatchObject({ courseId: 12, revision });
   expect(calls[3]).toEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });
   const prepare = vi.mocked(fetch).mock.calls.find(([, init]) => init?.body && JSON.parse(String(init.body)).action === 'prepare');
@@ -75,7 +77,10 @@ it('opens only the requested assignment using current school membership and scop
 
 it('rechecks the same assignment when the student returns from school, keeping the draft and never submitting it', async () => {
   const { calls, prepare } = school();
-  render(await page());
+  render(await page({ courseId: '12' }));
+  fireEvent.click(await screen.findByRole('button', { name: '待繳交，1 份' }));
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), { target: { value: '期末' } });
+  fireEvent.click(screen.getByRole('button', { name: '準備作業' }));
   const answer = await screen.findByLabelText('作業內容');
   fireEvent.change(answer, { target: { value: '本頁草稿' } });
   const source = screen.getByRole('link', { name: '在 TronClass 查看原作業' });
@@ -96,6 +101,11 @@ it('rechecks the same assignment when the student returns from school, keeping t
   expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'sync', 'prepare', 'prepare']);
   expect(calls.at(-1)).toEqual({ courseId: 12, homeworkId: 51, revision, action: 'prepare' });
   fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+  expect(screen.getByRole('button', { name: '待繳交，0 份' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole<HTMLInputElement>('searchbox', { name: '搜尋' }).value).toBe('期末');
+  expect(screen.queryByRole('button', { name: '查看作業' })).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: course.name })));
+  fireEvent.click(screen.getByRole('button', { name: '已繳交，1 份' }));
   expect(screen.getByText('TronClass 已繳交')).toBeTruthy();
   expect(screen.getByRole('button', { name: '繼續編輯保留的草稿' })).toBeTruthy();
 });
@@ -323,17 +333,25 @@ it('clears the consumed target after switching accounts even when course and hom
   expect(calls.map(row => row.action)).not.toContain('prepare');
 });
 
-it('returns focus to the course heading when the assignment row is disabled during a refresh', async () => {
+it('returns focus to the remounted assignment row with the original search and filter intact', async () => {
   const { read } = school();
-  render(await page());
-  const close = await screen.findByRole('button', { name: '返回作業清單' });
-  let finish!: (value: typeof snapshot) => void;
-  read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  fireEvent.click(screen.getByRole('button', { name: '重新讀取這門課' }));
-  close.focus();
-  fireEvent.click(close);
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: course.name }));
-  await act(async () => finish(snapshot));
+  render(await page({ courseId: '12' }));
+  fireEvent.click(await screen.findByRole('button', { name: '待繳交，1 份' }));
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), { target: { value: '期末' } });
+  const original = screen.getByRole('button', { name: '準備作業' });
+  original.focus();
+  fireEvent.click(original);
+  const heading = await screen.findByRole('heading', { name: homework.title, level: 2 });
+  expect(document.activeElement).toBe(heading);
+  expect(original.isConnected).toBe(false);
+  expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '教材' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+  const returned = await screen.findByRole('button', { name: '準備作業' });
+  await waitFor(() => expect(document.activeElement).toBe(returned));
+  expect(screen.getByRole<HTMLInputElement>('searchbox', { name: '搜尋' }).value).toBe('期末');
+  expect(screen.getByRole('button', { name: '待繳交，1 份' }).getAttribute('aria-pressed')).toBe('true');
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it('replaces the address as the student closes, reopens a draft, changes tabs and returns to the directory', async () => {
@@ -347,6 +365,8 @@ it('replaces the address as the student closes, reopens a draft, changes tabs an
   fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
   await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('作業內容').value).toBe('保留的文字'));
   expect(window.location.search).toBe('?campus=pu&courseId=12&homeworkId=51');
+  expect(screen.queryByRole('button', { name: '教材' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
   fireEvent.click(screen.getByRole('button', { name: '教材' }));
   expect(window.location.search).toBe('?campus=pu&courseId=12&view=materials');
   expect(screen.queryByLabelText('作業內容')).toBeNull();

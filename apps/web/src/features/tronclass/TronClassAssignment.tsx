@@ -831,6 +831,7 @@ export function TronClassAssignment({
     if (observedSubmission) callbacks.current.onSubmitted();
   }, [observedSubmission]);
   const previous = preparation?.receipt;
+  const hasSchoolSubmission = latestVersion ? latestVersion.state === 'submitted' : !!previous || homework.submitted === true;
   const blocked = !preparing && !submissionAllowed;
   const localPreview = phase === 'preview' && !submissionAllowed;
   const displayTitle = preparation?.title ?? homework.title;
@@ -858,6 +859,11 @@ export function TronClassAssignment({
           ? `${tronClassTime(displayDeadline)} 截止`
           : (!preparation && homework.deadlineLabel) || '未提供截止時間'}
       </p>
+      {hasSchoolSubmission && !schoolVisit && !completed && phase !== 'unknown' && (
+        <p className={styles.submitted}>
+          {history?.state === 'group-available' ? '校方已記錄小組繳交' : '校方已記錄繳交'}
+        </p>
+      )}
       {displayDescription && (
         <div className={styles.assignmentBrief}>
           <h3>作業要求</h3>
@@ -865,7 +871,7 @@ export function TronClassAssignment({
         </div>
       )}
       {!localPreview && !working && phase !== 'unknown' && <SourceLink href={homework.href}
-        onOpen={visitSchool} primary={blocked && !completed}>在 TronClass 查看原作業</SourceLink>}
+        onOpen={visitSchool} primary={blocked && !completed && !hasSchoolSubmission}>在 TronClass 查看原作業</SourceLink>}
       {schoolVisit && !working && !completed && <div className={styles.notice}>
         <p role="status">{schoolVisit === 'waiting' ? '回到本頁會自動核對這份作業的校方紀錄。'
           : schoolVisit === 'checking' ? '正在核對這份作業的校方紀錄…'
@@ -896,7 +902,7 @@ export function TronClassAssignment({
           </button>
         </div>
       )}
-      {blocked && phase !== 'unknown' && !completed && (
+      {blocked && !hasSchoolSubmission && phase !== 'unknown' && !completed && (
         <div className={styles.notice}>
           <p>{preparation?.blockedReason || (prepareOnly ? '助理已開啟作業草稿。'
             : preparation?.rules?.status === 'confirmed' ? '目前未開放站內繳交。' : '尚未確認這份作業的繳交規則。')}</p>
@@ -952,7 +958,7 @@ export function TronClassAssignment({
         <>
           {phase === 'editing' ? (
             <div className={styles.form}>
-              {limits.confirmed && <p className={styles.muted}>
+              {limits.confirmed && !hasSchoolSubmission && <p className={styles.muted}>
                 {limits.allowsText
                   ? canAddAttachments ? '目前可在 nuni 以文字與附件繳交。' : '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
                   : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
@@ -989,11 +995,11 @@ export function TronClassAssignment({
                   }}
                 />
               </label>
-              <p className={styles.muted}>
+              {(canAddAttachments || !hasSchoolSubmission) && <p className={styles.muted}>
                 {canAddAttachments
                   ? `${limits.confirmed ? '本次附件上限' : '本頁整理上限'}：最多 ${limits.maxFiles} 個附件，每個 ${sizeLabel(limits.maxFileBytes)}，合計 ${sizeLabel(limits.maxTotalBytes)}。`
                   : 'nuni 目前未開放這份作業的附件繳交。'}
-              </p>
+              </p>}
             </div>
           ) : (
             <div className={styles.preview}>
@@ -1052,7 +1058,7 @@ export function TronClassAssignment({
               ))}
             </ul>
           )}
-          {localPreview && !preparing && (prepareOnly || files.length > 0) && (
+          {localPreview && !hasSchoolSubmission && !preparing && (prepareOnly || files.length > 0) && (
             <p className={styles.muted}>
               {prepareOnly ? '草稿留在助理畫面。可複製文字到作業頁，附件須重新選取。' : '請在原作業重新選取要繳交的附件。'}
             </p>
@@ -1089,8 +1095,8 @@ export function TronClassAssignment({
                 setCopyMessage('已清除本頁草稿。');
               }}>丟棄本頁草稿</button>}
             {phase === 'editing' ? (
-              <button className={blocked ? 'btn' : 'btn primary'} disabled={!restored || awaitingDraftRecovery} onClick={preview}>
-                預覽繳交內容
+              <button className={blocked || hasSchoolSubmission ? 'btn' : 'btn primary'} disabled={!restored || awaitingDraftRecovery} onClick={preview}>
+                {hasSchoolSubmission ? submissionAllowed ? '預覽再次繳交內容' : '預覽本頁草稿' : '預覽繳交內容'}
               </button>
             ) : (
               <>
@@ -1098,10 +1104,10 @@ export function TronClassAssignment({
                   <a className="btn primary" href={tronClassWorkspaceHref(homework.courseId, homework.id)}
                     target="_blank" rel="noopener noreferrer">開啟站內作業（另開分頁）</a>
                 ) : localPreview ? (
-                  <SourceLink href={homework.href} onOpen={visitSchool} primary>在 TronClass 查看原作業</SourceLink>
+                  <SourceLink href={homework.href} onOpen={visitSchool} primary={!hasSchoolSubmission}>在 TronClass 查看原作業</SourceLink>
                 ) : (
                   <button
-                    className="btn primary"
+                    className={hasSchoolSubmission ? 'btn' : 'btn primary'}
                     disabled={working || !confirmed || !submissionAllowed || preparing}
                     onClick={() => void submit()}
                   >
@@ -1109,7 +1115,7 @@ export function TronClassAssignment({
                       ? '準備附件中…'
                       : phase === 'submitting'
                         ? '正在繳交…'
-                        : '確認送出到 TronClass'}
+                        : hasSchoolSubmission ? '確認再次繳交到 TronClass' : '確認送出到 TronClass'}
                   </button>
                 )}
                 <button className="btn" disabled={working} onClick={() => setPhase('editing')}>

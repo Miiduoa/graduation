@@ -765,10 +765,29 @@ function ConnectedWorkspace({
   const indexController = useRef<AbortController | null>(null);
   const courseHeading = useRef<HTMLHeadingElement | null>(null);
   const focusCourseHeading = useRef(false);
+  const openedFrom = useRef<string | null>(null);
+  const restoreHomeworkFocus = useRef<{ sourceId: string | null; rowId: string } | null>(null);
   const currentConnectionChanged = useRef(onConnectionChanged);
   useEffect(() => {
     currentConnectionChanged.current = onConnectionChanged;
   }, [onConnectionChanged]);
+
+  function openHomework(item: TronClassHomeworkItem, updateAddress = true, sourceId: string | null = null) {
+    if (submissionBusy) return;
+    pendingTarget.current = null;
+    setDirectoryNotice('');
+    const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
+    if (!draft && recoveryDrafts.length >= MAX_LOCAL_DRAFTS) {
+      setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
+      return;
+    }
+    setDraftError('');
+    if (updateAddress) openedFrom.current = sourceId;
+    setSelectedDraft(draft);
+    setTab('homework');
+    setSelected(item);
+    if (updateAddress) navigation.replace({ courseId: item.courseId, homeworkId: item.id });
+  }
 
   async function sync(scope = course, replace = false) {
     const request = ++generation.current;
@@ -957,11 +976,17 @@ function ConnectedWorkspace({
     (semester === 'all' || item.semester === semester) &&
     `${item.name} ${tronClassCourseMeta(item)}`.toLocaleLowerCase().includes(courseQuery.trim().toLocaleLowerCase()));
   useLayoutEffect(() => {
-    if (focusCourseHeading.current) {
-      courseHeading.current?.focus();
-      focusCourseHeading.current = false;
-    }
-  }, [course, showingDirectory]);
+    if (selected) return;
+    const target = restoreHomeworkFocus.current;
+    if (target) {
+      restoreHomeworkFocus.current = null;
+      const source = target.sourceId ? document.getElementById(target.sourceId) : null;
+      const row = document.getElementById(target.rowId);
+      const button = [source, row].find(element => element instanceof HTMLButtonElement && !element.disabled);
+      (button ?? courseHeading.current)?.focus();
+    } else if (focusCourseHeading.current) courseHeading.current?.focus();
+    focusCourseHeading.current = false;
+  }, [course, showingDirectory, selected]);
   const includes = (item: { courseId: number | null; title: string; courseName: string }) =>
     (course === 'all' || String(item.courseId) === course) &&
     `${item.title} ${item.courseName}`
@@ -985,6 +1010,7 @@ function ConnectedWorkspace({
     if (submissionBusy) return;
     const target = value === 'all' ? null : { courseId: Number(value), homeworkId: resumeHomeworkId };
     pendingTarget.current = resumeHomeworkId ? target : null;
+    openedFrom.current = resumeHomeworkId ? `tronclass-resume-${value}-${resumeHomeworkId}` : null;
     setDirectoryNotice('');
     setDraftError('');
     focusCourseHeading.current = true;
@@ -1009,22 +1035,6 @@ function ConnectedWorkspace({
     setTab('homework');
   }
 
-  function openHomework(item: TronClassHomeworkItem, updateAddress = true) {
-    if (submissionBusy) return;
-    pendingTarget.current = null;
-    setDirectoryNotice('');
-    const draft = recoveryDrafts.find((value) => sameTronClassDraftScope(value, item.courseId, item.id));
-    if (!draft && recoveryDrafts.length >= MAX_LOCAL_DRAFTS) {
-      setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
-      return;
-    }
-    setDraftError('');
-    setSelectedDraft(draft);
-    setTab('homework');
-    setSelected(item);
-    if (updateAddress) navigation.replace({ courseId: item.courseId, homeworkId: item.id });
-  }
-
   function showTab(value: typeof tab, keepSearch = false) {
     pendingTarget.current = null;
     setDirectoryNotice('');
@@ -1038,8 +1048,52 @@ function ConnectedWorkspace({
     });
   }
 
+  if (selected) return (
+    <TronClassAssignment
+      key={JSON.stringify([owner, verifiedStudentKey(connection), revision, selected.courseId, selected.id])}
+      client={client}
+      revision={revision}
+      owner={owner}
+      homework={selected}
+      studentKey={verifiedStudentKey(connection)}
+      initialDraft={selectedDraft}
+      onDraftChange={(draft) => onDraftChange(draft, selected.courseId, selected.id)}
+      onClose={() => {
+        restoreHomeworkFocus.current = {
+          sourceId: openedFrom.current,
+          rowId: `tronclass-homework-${selected.courseId}-${selected.id}`,
+        };
+        showTab('homework', true);
+      }}
+      onBusy={(value) => {
+        setSubmissionBusy(value);
+        onSubmissionBusy(value);
+      }}
+      onConnectionChanged={onConnectionChanged}
+      onSubmitted={() => {
+        invalidateTronClassSnapshot(snapshotScope);
+        // An overview request started before the confirmation can contain
+        // the old "not submitted" state. Retire it before updating the list;
+        // an explicit later sync may still return a newer school status.
+        ++generation.current;
+        setLoading(false);
+        setSnapshot((value) =>
+          value
+            ? {
+                ...value,
+                homework: value.homework.map((item) =>
+                  item.id === selected.id && item.courseId === selected.courseId
+                    ? { ...item, submitted: true }
+                    : item,
+                ),
+              }
+            : value,
+        );
+      }}
+    />
+  );
+
   return (
-    <>
       <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
         <div className={styles.heading}>
           <div>
@@ -1105,7 +1159,7 @@ function ConnectedWorkspace({
             </ul>
           </div>
         )}
-        {recoveryDrafts.length > 0 && !selected && <div className={styles.notice}>
+        {recoveryDrafts.length > 0 && <div className={styles.notice}>
           <h3>本頁保留的作業草稿</h3>
           <p>離開或重新整理本頁會清除草稿。</p>
           {recoveryDrafts.map((draft) => {
@@ -1122,9 +1176,9 @@ function ConnectedWorkspace({
                   : draftCourse ? `繼續編輯時會向「${draftCourse.name}」確認這份作業。`
                   : '請重新讀取課程清單，取得原課程與作業後即可恢復草稿。'}</p>
               <div className={styles.actions}>
-                <button className="btn" disabled={loading || (!recoveryHomework && !canLookUp)}
-                  onClick={() => {
-                    if (recoveryHomework) openHomework(recoveryHomework);
+                <button className="btn" id={`tronclass-resume-${draft.courseId}-${draft.homeworkId}`} disabled={loading || (!recoveryHomework && !canLookUp)}
+                  onClick={event => {
+                    if (recoveryHomework) openHomework(recoveryHomework, true, event.currentTarget.id);
                     else if (canLookUp) selectCourse(String(draft.courseId), draft.homeworkId);
                   }}>
                   {recoveryDrafts.length === 1 ? '繼續編輯保留的草稿' : `繼續編輯 ${draftLabel}`}
@@ -1375,50 +1429,5 @@ function ConnectedWorkspace({
           </>
         )}
       </section>
-      {selected && (
-        <TronClassAssignment
-          key={JSON.stringify([owner, verifiedStudentKey(connection), revision, selected.courseId, selected.id])}
-          client={client}
-          revision={revision}
-          owner={owner}
-          homework={selected}
-          studentKey={verifiedStudentKey(connection)}
-          initialDraft={selectedDraft}
-          onDraftChange={(draft) => onDraftChange(draft, selected.courseId, selected.id)}
-          onClose={() => {
-            const returnTarget = document.querySelector<HTMLButtonElement>(
-              `#tronclass-homework-${selected.courseId}-${selected.id}:enabled`,
-            ) ?? courseHeading.current;
-            returnTarget?.focus();
-            showTab('homework', true);
-          }}
-          onBusy={(value) => {
-            setSubmissionBusy(value);
-            onSubmissionBusy(value);
-          }}
-          onConnectionChanged={onConnectionChanged}
-          onSubmitted={() => {
-            invalidateTronClassSnapshot(snapshotScope);
-            // An overview request started before the confirmation can contain
-            // the old "not submitted" state. Retire it before updating the list;
-            // an explicit later sync may still return a newer school status.
-            ++generation.current;
-            setLoading(false);
-            setSnapshot((value) =>
-              value
-                ? {
-                    ...value,
-                    homework: value.homework.map((item) =>
-                      item.id === selected.id && item.courseId === selected.courseId
-                        ? { ...item, submitted: true }
-                        : item,
-                    ),
-                  }
-                : value,
-            );
-          }}
-        />
-      )}
-    </>
   );
 }
