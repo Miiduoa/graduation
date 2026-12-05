@@ -196,11 +196,29 @@ export default function MapCanvas({
 
   return (
     <div className={styles.mapFrame}>
-      <div className={styles.mapMasthead} aria-hidden="true">
+      <div className={styles.mapMasthead}>
         <div>
-          <strong>{schoolName || '校園地圖'}</strong>
+          <strong aria-hidden="true">{schoolName || '校園地圖'}</strong>
+          {route && (
+            <button
+              className="btn"
+              type="button"
+              disabled={!runtime}
+              onClick={() => {
+                if (!runtime || !route) return;
+                const { map, L } = runtime;
+                map.fitBounds(L.latLngBounds(route.map((place) => [place.lat, place.lng])), {
+                  padding: [40, 40],
+                  maxZoom: 17,
+                  animate: false,
+                });
+              }}
+            >
+              查看起終點
+            </button>
+          )}
         </div>
-        <span className={styles.north}>N</span>
+        <span className={styles.north} aria-hidden="true">N</span>
       </div>
       <div className={styles.mapSheet}>
         <div
