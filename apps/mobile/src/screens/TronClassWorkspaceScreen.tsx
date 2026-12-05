@@ -671,6 +671,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setPassword('');
     rememberedKey.current = null;
     setDisconnecting(false);
+    let refreshConflict = false;
     try {
       const value = await client.disconnect(connection.revision);
       if (current()) {
@@ -679,13 +680,23 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (current()) {
-        setConnection(null);
-        setStatusKnown(false);
-        setError(`${nativeTronClassError(failure)} 請讀取狀態，確認是否已解除。`);
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+          // A different device won the CAS. Refresh only the authoritative
+          // status; lost() requires explicit consent before reading its courses.
+          lost(failure);
+          refreshConflict = true;
+        } else {
+          setConnection(null);
+          setStatusKnown(false);
+          setError(`${nativeTronClassError(failure)} 請讀取狀態，確認是否已解除。`);
+        }
       }
     } finally {
       lock.current = false;
-      if (current()) setBusy('');
+      if (current()) {
+        setBusy('');
+        if (refreshConflict) void load();
+      }
     }
   }
   async function selectCourse(target: number | null) {
