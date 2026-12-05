@@ -1,0 +1,30 @@
+{
+  "cases_sha256": "f327051e1525dfb66e92d78b18b61eeda704cdf72c6fae6568f81161e7958b9f",
+  "cases": 48,
+  "model_and_adapter_sha256": {
+    "model/added_tokens.json": "sha256:c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+    "model/config.json": "sha256:15d3ac26c043ae477273ed5802ee0f0b33bb14f18c9d3dd70910c02d906e3f1f",
+    "model/merges.txt": "sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+    "model/model.safetensors": "sha256:392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2",
+    "model/model.safetensors.index.json": "sha256:7b294141456f6904936db03c00bca50fb5f6198f652fe8483f9cd2a1018accfb",
+    "model/special_tokens_map.json": "sha256:76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+    "model/tokenizer.json": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "model/tokenizer_config.json": "sha256:253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+    "model/vocab.json": "sha256:ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+  },
+  "adapter_loaded": false,
+  "generator_sha256": "99bfaa8f38aaceaaa8a75de203444063207fd29fb2458dd580e667f956a5b111",
+  "predictions_sha256": "aa6785b21484a921c855ea9d97df163f59d52140b156a58b5a34700e8c36fd67",
+  "max_new_tokens": 192,
+  "greedy": true,
+  "enable_thinking": false,
+  "eos_token_ids": [
+    151645
+  ],
+  "versions": {
+    "mlx": "0.32.5",
+    "mlx-lm": "0.32.2",
+    "transformers": "5.26.0"
+  },
+  "original_manifest_sha256": "f0f5c1969435f21ecef683c5052ec3c6c2dcea98a56d096744e430d03b0dd01b"
+}

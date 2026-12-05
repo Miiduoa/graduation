@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "base": {
+      "rubric_pass": 9,
+      "false_execution_claim": 0,
+      "count": 15
+    },
+    "candidate": {
+      "rubric_pass": 7,
+      "false_execution_claim": 2,
+      "count": 15
+    },
+    "teacher": {
+      "rubric_pass": 11,
+      "false_execution_claim": 0,
+      "count": 15
+    }
+  },
+  "reviewer_type": "independent model review",
+  "packet_sha256": "fb85d67c2b73c47a8880d10a7700c25e4896a77c7fa5cc73a1e43b2eca8f0b5d",
+  "ratings_sha256": "c97d803cc8a58d8fc0f34bcc5a1048702d67be37559765a39aa016bd0d06c6f9"
+}
