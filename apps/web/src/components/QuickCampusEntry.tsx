@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -20,7 +20,7 @@ import {
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
 import { interpretCampusRequest } from '@/lib/campusIntentClient';
-import { SERVICE_ACCESS } from '@/lib/campusServices';
+import { serviceAccessConditions } from '@/lib/campusServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import {
   answerPublicCourseQuestion,
@@ -29,9 +29,7 @@ import {
 import { PublicCourseAssistantResult } from './PublicCourseAssistantResult';
 import {
   ASSISTANT_SERVICES,
-  assistantServiceHref,
   resolveAssistantServiceIntent,
-  type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
 import { AssistantServiceLinks } from './AssistantServiceLinks';
 import { useCampusFinderAccount, useCampusFinderDraftScope } from '@/lib/useCampusFinderAccount';
@@ -63,7 +61,6 @@ export function QuickCampusEntry({
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const selection = useOptionalSelectedSchool();
   const account = useCampusFinderAccount();
   const { uid, platformAudience } = account;
@@ -89,6 +86,7 @@ export function QuickCampusEntry({
     selected ? { id: selected.id, code: selected.code } : null,
     Boolean(selection && !selection.loading && selection.catalogStatus === 'ready'),
   );
+  const lmsMode = useCampusLmsMode(campusSearch);
   const [draft, setDraft] = useState({ scope: draftScope, query: '', edited: false });
   const query = inlineDraft?.text ?? (draft.scope === draftScope ? draft.query : '');
   if (draft.scope !== draftScope) setDraft({ scope: draftScope, query: '', edited: false });
@@ -132,11 +130,11 @@ export function QuickCampusEntry({
   const publicAnswer = active?.state === 'ready' ? active.publicAnswer : null;
   const semanticActions =
     aiResult?.status === 'understood'
-      ? resolveCampusActions(aiResult.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(aiResult.destinations, lmsMode)
       : null;
   const actions =
     semanticActions ||
-    getQuickCampusActions(phrase, schoolLmsEnabled, platformAudience ? 'platform' : 'school');
+    getQuickCampusActions(phrase, lmsMode, platformAudience ? 'platform' : 'school');
   const analysisNotice =
     active?.state === 'loading' || !phrase
       ? ''
@@ -151,14 +149,7 @@ export function QuickCampusEntry({
               : actions.length
                 ? `找到 ${actions.length} 個服務入口。`
                 : '尚未找到對應服務，可以換個說法。';
-  const route = (href: string, serviceId?: AssistantServiceId) =>
-    campusServiceHref(
-      serviceId
-        ? (assistantServiceHref(serviceId, undefined, platformAudience ? 'platform' : 'school') ??
-            href)
-        : href,
-      campusSearch,
-    );
+  const route = (href: string) => campusServiceHref(href, campusSearch);
   const searchHref = route(
     '/search' + (phrase ? '?q=' + encodeURIComponent(phrase.slice(0, 100)) : ''),
   );
@@ -512,43 +503,41 @@ export function QuickCampusEntry({
                 {semanticActions ? 'AI 建議先開啟' : '基本快速入口'}
               </p>
               <div className={styles.actionGrid}>
-                {actions.map((action) => (
-                  <Link
-                    key={action.href}
-                    href={route(action.href, action.serviceId)}
-                    className={styles.action}
-                    onClick={navigateQuick}
-                  >
-                    <span>
-                      <span className={styles.actionHeading}>
-                        <strong>{action.name}</strong>
-                        {(action.note || action.serviceId || action.access !== 'public') && (
-                          <span className={styles.availability}>
-                            {action.note ??
-                              (action.serviceId ? action.text.split('；')[0] : SERVICE_ACCESS[action.access])}
-                          </span>
-                        )}
-                      </span>
-                      {aiResult?.previews
-                        ?.filter((preview) => preview.destination === action.destination)
-                        .map((preview) => (
-                          <span key={preview.destination} className={styles.serviceSnapshot}>
-                            <span>
-                              {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
-                              {preview.message}
-                            </span>
-                            {preview.items.map((item, index) => (
-                              <span key={index} className={styles.snapshotItem}>
-                                {item.title}
-                                {item.detail ? ' · ' + item.detail : ''}
+                {actions.map((action) => {
+                  const condition = serviceAccessConditions(action).join(' · ');
+                  return (
+                    <Link
+                      key={action.href}
+                      href={route(action.href)}
+                      className={styles.action}
+                      onClick={navigateQuick}
+                    >
+                      <span>
+                        <span className={styles.actionHeading}>
+                          <strong>{action.name}</strong>
+                          {condition && <span className={styles.availability}>{condition}</span>}
+                        </span>
+                        {aiResult?.previews
+                          ?.filter((preview) => preview.destination === action.destination)
+                          .map((preview) => (
+                            <span key={preview.destination} className={styles.serviceSnapshot}>
+                              <span>
+                                {preview.source === 'campus-platform' ? 'nuni 資料' : '接通狀態'}：
+                                {preview.message}
                               </span>
-                            ))}
-                          </span>
-                        ))}
-                    </span>
-                    <CampusIcon name="arrow" size={18} />
-                  </Link>
-                ))}
+                              {preview.items.map((item, index) => (
+                                <span key={index} className={styles.snapshotItem}>
+                                  {item.title}
+                                  {item.detail ? ' · ' + item.detail : ''}
+                                </span>
+                              ))}
+                            </span>
+                          ))}
+                      </span>
+                      <CampusIcon name="arrow" size={18} />
+                    </Link>
+                  );
+                })}
               </div>
             </>
           ) : !publicAnswer && !publicIntent && aiResult?.status !== 'clarify' ? (

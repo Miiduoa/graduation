@@ -28,7 +28,9 @@ const result: CourseQuizNotices = {
 };
 const route = { params: { groupId: 'course' } };
 beforeEach(() => {
-  jest.resetAllMocks();
+  // Preserve native Promise/subscription implementations used by the real controls.
+  jest.clearAllMocks();
+  load.mockReset();
   mockUser = { uid: 'alice' };
   mockSchool = { id: 'pu' };
   load.mockResolvedValue(result);

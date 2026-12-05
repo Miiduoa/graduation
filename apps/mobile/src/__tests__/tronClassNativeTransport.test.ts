@@ -52,6 +52,23 @@ it('uses POST at the fixed TronClass BFF with Platform authorization, without a 
     code: 'INVALID_REQUEST',
   });
 });
+it.each(['platform', 'firebase'] as const)('negotiates group history with an optional HTTP header and reads a score through %s', async (owner) => {
+  const fetchMock = jest.fn(async (_url: string, _init: RequestInit) => ({ ok: true, text: async () => '{}' }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const prepare = { action: 'prepare', courseId: 10, homeworkId: 20, revision };
+  const score = { action: 'exam-score', courseId: 10, examId: 30, revision };
+  for (const input of [prepare, score]) {
+    if (owner === 'platform') await nuniBffRequest('tronclass', handle, input);
+    else await nativeTronClassFirebaseRequest('school-a', () => true, input);
+  }
+  const [[, first], [, second]] = fetchMock.mock.calls;
+  expect(first.headers).toMatchObject({ 'X-TronClass-Group-History': '1' });
+  // Older servers validate the exact request body and can ignore the header.
+  expect(JSON.parse(String(first.body))).toEqual(prepare);
+  expect(JSON.parse(String(second.body))).toEqual(score);
+  expect(second.headers).not.toHaveProperty('X-TronClass-Group-History');
+});
+
 it.each([
   {
     name: 'Platform',

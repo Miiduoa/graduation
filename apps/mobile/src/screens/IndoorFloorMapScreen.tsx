@@ -68,7 +68,6 @@ export function IndoorFloorMapScreen() {
   return (
     <AIDetailScreen
       title="室內樓層導覽"
-      subtitle="先查證來源，再確認建築與樓層位置。"
       onBack={() => navigation.goBack?.()}
     >
       {!isLibrary ? (

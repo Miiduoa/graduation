@@ -1,0 +1,2209 @@
+{
+  "scope": "Production Next start, real product pages, real Next Link/useLinkStatus and original RSC responses. Only selected RSC requests are held and released; no fixture routing, mock pending state, response substitution, authentication or external writes. This safer retry aborts every /api request before Next receives it, permits only the named public pages and static assets, and uses a loopback-only NUNI upstream setting.",
+  "executable": "/home/agent/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell",
+  "playwrightVersion": "1.56.0",
+  "nextVersion": "16.4.5",
+  "buildId": "Dp6rvo8gwv9duS_AMnX34",
+  "gitHead": "0a463ee7cf71d4050b0b926de44a5ec9d03dcb42",
+  "sources": {
+    "apps/web/src/components/NavigationLinkFeedback.tsx": "78064fd8ac7ca3745cef0d42effeac182b152dd9fbb8a5d6d1252942585eb908",
+    "apps/web/src/components/NavigationLinkFeedback.module.css": "37fb75acf1250ed3d54c9dd3e5fdd1175e040a1e62aec4941c5b0c6edd8e75c2",
+    "apps/web/src/components/AppHeader.tsx": "9deb5557c2cbea6399ff7417f01205b94795c81854c437aa2e66afd7b2773726",
+    "apps/web/src/components/AppHeader.module.css": "44186bcdbf82ab0839e5f576c6b778359dbb12953795a8b13c6e9b488ff5ec5f",
+    "apps/web/src/components/CampusServiceMenu.tsx": "e05636bbdf0caec0c9ea0ca23aadd1f1758e548b951cf0f81999f9a500002526",
+    "apps/web/src/components/CampusServiceMenu.module.css": "b4aa7ebad14a35b22fe569335af39284585d01af1dc04d62c56f498e46da4fee",
+    "apps/web/src/components/ServiceDirectory.tsx": "50609fefcd8932439ea318b89a495f44e037accc34b1786512fed5724aa28891",
+    "apps/web/src/components/ServiceDirectory.module.css": "d86421ea424d276c028de41bb5cbb7a13f1f0dfb9dcbba94b105cc16c32a47f9",
+    "apps/web/src/app/layout.tsx": "67952191faf0b8ec1cebedf8bf7385d293725f7d7b1c9968b8c7c2c7feb96b1a",
+    "apps/web/src/app/globals.css": "2d526733eae994757319341737c71cac225fb066df7978a426fbc06ffc0050fc",
+    "apps/web/src/app/life/page.tsx": "234b89a6a6a837a8dd60a1c90e13f43d1e0d2404d242a58051742c62e6cc19db",
+    "apps/web/src/app/connect/page.tsx": "b6945e9505fa169abc885550fd837b3b50ca3ad293647b0ae89d7688093e5120",
+    "apps/web/src/app/support/page.tsx": "352ffb12675c93acef02f0e49e6641e17fe5ca57d7e7e582370defb643ac2867",
+    "apps/web/src/app/library/page.tsx": "0b2143801300e8f2841cad16c1482c9f3a2acd30818c425bb7f23e2b02072de1",
+    "apps/web/src/app/career/page.tsx": "f92517de33c02f8898fbdf3cb14ac945ac2f9a24c558f60fecb1bbc1cf0400de"
+  },
+  "scriptSha256": "86a73ff2ec5eadeab7021420ff7192e239fa4d77950033435b6888181cd1cf1b",
+  "previousEvidence": "first-attempt-checks.json",
+  "approvalRejectionEvidence": "approval-rejection.json",
+  "allowedPublicPages": [
+    "/career",
+    "/connect",
+    "/library",
+    "/life",
+    "/support"
+  ],
+  "serverNuniApiBaseUrl": "https://127.0.0.1:1",
+  "limitations": [
+    "Guest/public pages with mock Firebase demo project configuration; no real account, backend/data success or deployment acceptance claim.",
+    "All /api requests and every other browser URL outside the five named public pages and necessary same-origin static assets are aborted, including external requests and non-GET/HEAD. WebSockets and service workers are blocked. Provider no-data/error states are real; API responses are not substituted.",
+    "Only three route cases are retried here. The already-passed 390px native-touch smoke remains in first-attempt-checks.json and is not repeated.",
+    "Native touch is browser emulation; no physical OS keyboard or native iOS/Android claim.",
+    "Headless only; the separate headed interface gate is still unverified."
+  ],
+  "scenarios": [
+    {
+      "name": "header-completion",
+      "status": "passed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [
+        "First destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "While RSC is held, the original page responds to opening the service menu, entering a search, and Escape; the intended navigation remains pending",
+        "Releasing the actual response completes at /connect; destination heading is visible and all navigation pending attributes are cleared"
+      ],
+      "rscRequests": [
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 713.51,
+          "releasedAtMs": 1452.36,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 890.77,
+          "releasedAtMs": 1452.73,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1472.31,
+          "releasedAtMs": 1472.31,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 1493.56,
+          "releasedAtMs": 1493.57,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [
+        {
+          "url": "http://127.0.0.1:52261/api/nuni/session",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/api/schools",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/classroom",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/calendar",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/import",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/social",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/community",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/friends",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/announcements",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/messages",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/social",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/community",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/friends",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/announcements",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/messages",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        }
+      ],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:52261/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:52261/_next/static/chunks/3uoj5vc9-iw21.js:1:17355",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      "screenshots": [
+        "header-completion-pending.png",
+        "header-completion-completed.png"
+      ],
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "start": 829.9000000003725,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.3999999985098839,
+                "opacity": 0
+              },
+              {
+                "elapsed": 9.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 27.799999998882413,
+                "opacity": 0
+              },
+              {
+                "elapsed": 42.899999998509884,
+                "opacity": 0
+              },
+              {
+                "elapsed": 59.399999998509884,
+                "opacity": 0
+              },
+              {
+                "elapsed": 76.29999999888241,
+                "opacity": 0
+              },
+              {
+                "elapsed": 92.79999999888241,
+                "opacity": 0
+              },
+              {
+                "elapsed": 109.39999999850988,
+                "opacity": 0
+              },
+              {
+                "elapsed": 126.19999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 142.89999999850988,
+                "opacity": 0
+              },
+              {
+                "elapsed": 159.5,
+                "opacity": 0.334054
+              },
+              {
+                "elapsed": 176,
+                "opacity": 0.72254
+              },
+              {
+                "elapsed": 192.7999999988824,
+                "opacity": 0.878959
+              },
+              {
+                "elapsed": 209.5,
+                "opacity": 0.946069
+              },
+              {
+                "elapsed": 226,
+                "opacity": 0.977972
+              },
+              {
+                "elapsed": 242.69999999925494,
+                "opacity": 0.993218
+              },
+              {
+                "elapsed": 259.3999999985099,
+                "opacity": 0.999203
+              },
+              {
+                "elapsed": 279.3999999985099,
+                "opacity": 1
+              },
+              {
+                "elapsed": 292.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 309.3999999985099,
+                "opacity": 1
+              },
+              {
+                "elapsed": 326.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 342.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 359.3999999985099,
+                "opacity": 1
+              },
+              {
+                "elapsed": 376.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 392.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 409.2999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 426.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 446.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 461.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 476.2999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 492.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 509.59999999962747,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "time": 827.9000000003725
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:52261/connect?schoolId=pu&campus=pu",
+      "durationMs": 1737.79
+    },
+    {
+      "name": "header-replacement",
+      "status": "passed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [
+        "First destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "While RSC is held, the original page responds to opening the service menu, entering a search, and Escape; the intended navigation remains pending",
+        "Replacement destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "Selecting another real Link clears the previous pending indicator and announcement while only the replacement link stays pending",
+        "Releasing the superseded RSC request first does not take over the source page; the replacement stays pending until its own response is released",
+        "Releasing the actual response completes at /support; destination heading is visible and all navigation pending attributes are cleared"
+      ],
+      "rscRequests": [
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 474.49,
+          "releasedAtMs": 1755.25,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 550.45,
+          "releasedAtMs": 2346.41,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 602.71,
+          "releasedAtMs": 2346.9,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 670.14,
+          "releasedAtMs": 1756.89,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1352.45,
+          "releasedAtMs": 2347.28,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1809.46,
+          "releasedAtMs": 1809.46,
+          "continued": true
+        },
+        {
+          "pathname": "/connect",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 1828.86,
+          "releasedAtMs": 1828.87,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 2368.48,
+          "releasedAtMs": 2368.48,
+          "continued": true
+        },
+        {
+          "pathname": "/support",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 2458.76,
+          "releasedAtMs": 2458.77,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [
+        {
+          "url": "http://127.0.0.1:52261/api/nuni/session",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/api/schools",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/classroom",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/calendar",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        }
+      ],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:52261/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:52261/_next/static/chunks/3uoj5vc9-iw21.js:1:17355",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      "screenshots": [
+        "header-replacement-pending.png",
+        "header-replacement-replacement.png",
+        "header-replacement-completed.png"
+      ],
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "start": 616.4000000003725,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.40000000037252903,
+                "opacity": 0
+              },
+              {
+                "elapsed": 7.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 24.300000000745058,
+                "opacity": 0
+              },
+              {
+                "elapsed": 41,
+                "opacity": 0
+              },
+              {
+                "elapsed": 57.30000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 74,
+                "opacity": 0
+              },
+              {
+                "elapsed": 90.80000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 107.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 124,
+                "opacity": 0
+              },
+              {
+                "elapsed": 162.80000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 183.59999999962747,
+                "opacity": 0.722424
+              },
+              {
+                "elapsed": 190.80000000074506,
+                "opacity": 0.879492
+              },
+              {
+                "elapsed": 207.30000000074506,
+                "opacity": 0.946047
+              },
+              {
+                "elapsed": 224,
+                "opacity": 0.977962
+              },
+              {
+                "elapsed": 240.69999999925494,
+                "opacity": 0.993272
+              },
+              {
+                "elapsed": 257.40000000037253,
+                "opacity": 0.999202
+              },
+              {
+                "elapsed": 274.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 291.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 307.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 324.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 340.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 357.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 374.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 390.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 407.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 424,
+                "opacity": 1
+              },
+              {
+                "elapsed": 440.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 457.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 474.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 494.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 512.5,
+                "opacity": 1
+              }
+            ],
+            "ended": 1298.2000000011176
+          },
+          {
+            "href": "/support?schoolId=pu&campus=pu",
+            "start": 1298.2000000011176,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.6999999992549419,
+                "opacity": 0
+              },
+              {
+                "elapsed": 9,
+                "opacity": 0
+              },
+              {
+                "elapsed": 25.899999998509884,
+                "opacity": 0
+              },
+              {
+                "elapsed": 42.19999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 58.79999999888241,
+                "opacity": 0
+              },
+              {
+                "elapsed": 75.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 92.19999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 109,
+                "opacity": 0
+              },
+              {
+                "elapsed": 125.5,
+                "opacity": 0
+              },
+              {
+                "elapsed": 142.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 159,
+                "opacity": 0.333606
+              },
+              {
+                "elapsed": 175.5,
+                "opacity": 0.723785
+              },
+              {
+                "elapsed": 192.5,
+                "opacity": 0.878877
+              },
+              {
+                "elapsed": 208.7999999988824,
+                "opacity": 0.946031
+              },
+              {
+                "elapsed": 225.5,
+                "opacity": 0.977954
+              },
+              {
+                "elapsed": 242.19999999925494,
+                "opacity": 0.993269
+              },
+              {
+                "elapsed": 259.5,
+                "opacity": 0.999201
+              },
+              {
+                "elapsed": 275.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 292.3999999985099,
+                "opacity": 1
+              },
+              {
+                "elapsed": 308.8999999985099,
+                "opacity": 1
+              },
+              {
+                "elapsed": 325.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 342.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 359,
+                "opacity": 1
+              },
+              {
+                "elapsed": 375.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 394,
+                "opacity": 1
+              },
+              {
+                "elapsed": 409.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 429.2999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 442.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 471.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 477.59999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 494.2999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 508.7999999988824,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/connect?schoolId=pu&campus=pu",
+            "time": 615
+          },
+          {
+            "href": "/support?schoolId=pu&campus=pu",
+            "time": 1296.2000000011176
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:52261/support?schoolId=pu&campus=pu",
+      "durationMs": 2570.4
+    },
+    {
+      "name": "directory-replacement",
+      "status": "passed",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "checks": [
+        "First destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "While RSC is held, the original page responds to opening the service menu, entering a search, and Escape; the intended navigation remains pending",
+        "Replacement destination: genuine useLinkStatus pending while its real RSC response is held; opacity starts hidden with 140ms delay and is visible after 350ms; source page and original link remain available",
+        "Selecting another real Link clears the previous pending indicator and announcement while only the replacement link stays pending",
+        "Releasing the superseded RSC request first does not take over the source page; the replacement stays pending until its own response is released",
+        "Releasing the actual response completes at /career; destination heading is visible and all navigation pending attributes are cleared"
+      ],
+      "rscRequests": [
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 517.28,
+          "releasedAtMs": 1662.01,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 569.29,
+          "releasedAtMs": 2258.54,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 614.64,
+          "releasedAtMs": 1662.41,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": null,
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1263.82,
+          "releasedAtMs": 2258.97,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 1695.44,
+          "releasedAtMs": 1695.45,
+          "continued": true
+        },
+        {
+          "pathname": "/library",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 1708.84,
+          "releasedAtMs": 1708.84,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": null,
+          "heldAtMs": 2274.92,
+          "releasedAtMs": 2274.92,
+          "continued": true
+        },
+        {
+          "pathname": "/career",
+          "method": "GET",
+          "rscHeader": "1",
+          "prefetchHeader": "1",
+          "segmentPrefetchHeader": "/_tree",
+          "heldAtMs": 2302.72,
+          "releasedAtMs": 2302.73,
+          "continued": true
+        }
+      ],
+      "rscResponses": [
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/connect",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/support",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/library",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        },
+        {
+          "pathname": "/career",
+          "status": 200,
+          "contentType": "text/x-component"
+        }
+      ],
+      "blockedRequests": [
+        {
+          "url": "http://127.0.0.1:52261/api/nuni/session",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/api/schools",
+          "method": "GET",
+          "reason": "api-disabled"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/map",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/bus",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/food",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/dormitory",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/events",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/clubs",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/lost-found",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/school-info",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/classroom",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/calendar",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/import",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/announcements",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/search",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/terms",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/privacy",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/account-deletion",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/settings",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/explore",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/timetable",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        },
+        {
+          "url": "http://127.0.0.1:52261/profile",
+          "method": "GET",
+          "reason": "outside-test-public-pages-and-static-assets"
+        }
+      ],
+      "pageErrors": [],
+      "consoleErrors": [
+        "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:52261/_next/static/chunks/3y96um5mdv-a2.js:1:40554\n    at http://127.0.0.1:52261/_next/static/chunks/3uoj5vc9-iw21.js:1:17355",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector",
+        "Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector"
+      ],
+      "screenshots": [
+        "directory-replacement-pending.png",
+        "directory-replacement-replacement.png",
+        "directory-replacement-completed.png"
+      ],
+      "browserAudit": {
+        "pending": [
+          {
+            "href": "/library?schoolId=pu&campus=pu",
+            "start": 555.5999999996275,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 0.599999999627471,
+                "opacity": 0
+              },
+              {
+                "elapsed": 8.299999998882413,
+                "opacity": 0
+              },
+              {
+                "elapsed": 30.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 41.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 58,
+                "opacity": 0
+              },
+              {
+                "elapsed": 74.69999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 91.29999999888241,
+                "opacity": 0
+              },
+              {
+                "elapsed": 108,
+                "opacity": 0
+              },
+              {
+                "elapsed": 124.69999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 141.2999999988824,
+                "opacity": 0
+              },
+              {
+                "elapsed": 158.19999999925494,
+                "opacity": 0.335238
+              },
+              {
+                "elapsed": 174.69999999925494,
+                "opacity": 0.723076
+              },
+              {
+                "elapsed": 191.40000000037253,
+                "opacity": 0.879173
+              },
+              {
+                "elapsed": 208.09999999962747,
+                "opacity": 0.946168
+              },
+              {
+                "elapsed": 224.69999999925494,
+                "opacity": 0.978021
+              },
+              {
+                "elapsed": 243.5,
+                "opacity": 0.99324
+              },
+              {
+                "elapsed": 257.90000000037253,
+                "opacity": 0.999193
+              },
+              {
+                "elapsed": 274.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 291.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 308,
+                "opacity": 1
+              },
+              {
+                "elapsed": 324.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 341.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 358,
+                "opacity": 1
+              },
+              {
+                "elapsed": 374.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 391.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 408,
+                "opacity": 1
+              },
+              {
+                "elapsed": 425.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 443.7999999988824,
+                "opacity": 1
+              },
+              {
+                "elapsed": 475.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 480,
+                "opacity": 1
+              },
+              {
+                "elapsed": 491.19999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 508.19999999925494,
+                "opacity": 1
+              }
+            ],
+            "ended": 1204.199999999255
+          },
+          {
+            "href": "/career?schoolId=pu&campus=pu",
+            "start": 1204.199999999255,
+            "animationDelay": "0.14s",
+            "animationDuration": "0.12s",
+            "samples": [
+              {
+                "elapsed": 1,
+                "opacity": 0
+              },
+              {
+                "elapsed": 9.800000000745058,
+                "opacity": 0
+              },
+              {
+                "elapsed": 26.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 42.80000000074506,
+                "opacity": 0
+              },
+              {
+                "elapsed": 59.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 76.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 92.69999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 109.40000000037253,
+                "opacity": 0
+              },
+              {
+                "elapsed": 126.09999999962747,
+                "opacity": 0
+              },
+              {
+                "elapsed": 142.69999999925494,
+                "opacity": 0
+              },
+              {
+                "elapsed": 182,
+                "opacity": 0.33287
+              },
+              {
+                "elapsed": 195.90000000037253,
+                "opacity": 0.879324
+              },
+              {
+                "elapsed": 231.80000000074506,
+                "opacity": 0.946238
+              },
+              {
+                "elapsed": 236.40000000037253,
+                "opacity": 0.978055
+              },
+              {
+                "elapsed": 242.69999999925494,
+                "opacity": 0.993255
+              },
+              {
+                "elapsed": 259.5,
+                "opacity": 0.999197
+              },
+              {
+                "elapsed": 276.90000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 293.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 309.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 326.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 342.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 359.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 378.5,
+                "opacity": 1
+              },
+              {
+                "elapsed": 392.80000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 409.40000000037253,
+                "opacity": 1
+              },
+              {
+                "elapsed": 426.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 443.30000000074506,
+                "opacity": 1
+              },
+              {
+                "elapsed": 461.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 476.09999999962747,
+                "opacity": 1
+              },
+              {
+                "elapsed": 492.69999999925494,
+                "opacity": 1
+              },
+              {
+                "elapsed": 509.30000000074506,
+                "opacity": 1
+              }
+            ]
+          }
+        ],
+        "clicks": [
+          {
+            "href": "/library?schoolId=pu&campus=pu",
+            "time": 553.7999999988824
+          },
+          {
+            "href": "/career?schoolId=pu&campus=pu",
+            "time": 1203.0999999996275
+          }
+        ]
+      },
+      "finalUrl": "http://127.0.0.1:52261/career?schoolId=pu&campus=pu",
+      "durationMs": 2451.48
+    }
+  ],
+  "browserVersion": "141.0.7390.37",
+  "serverStopped": true,
+  "status": "passed"
+}

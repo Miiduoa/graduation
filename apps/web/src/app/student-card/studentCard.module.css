@@ -168,13 +168,22 @@
   letter-spacing: 0.12em;
   margin: 0 0 10px;
 }
-.guide h2,
+.guide summary,
 .service h2,
 .message h2 {
   font-size: 20px;
   line-height: 1.4;
   color: var(--text);
   margin: 0 0 16px;
+}
+.guide summary {
+  padding-block: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide:not([open]) summary {
+  margin-bottom: 0;
 }
 .guide ol {
   list-style: none;
@@ -245,6 +254,24 @@
   gap: 6px;
   min-height: 44px;
   font-size: 14px;
+}
+.recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+.recovery .note {
+  margin: 0;
+}
+.recovery .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.sheet .recovery {
+  align-items: center;
 }
 .presentation {
   width: min(100vw - 32px, 480px);

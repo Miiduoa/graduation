@@ -788,7 +788,11 @@ function normalizeTcCourse(course, fallbackStatus) {
     start_date: course.start_date ?? null,
     end_date: course.end_date ?? null,
     status: course.status ?? fallbackStatus,
-    role: course.role ?? course.enroll_role ?? 'student',
+    // Preserve explicit aliases for the course-context parser. Missing or
+    // conflicting evidence must not silently become a student enrollment.
+    ...(Object.hasOwn(course, 'role') ? { role: course.role }
+      : Object.hasOwn(course, 'enroll_role') ? { role: course.enroll_role } : {}),
+    ...(Object.hasOwn(course, 'enroll_role') ? { enroll_role: course.enroll_role } : {}),
     cover_image_url: course.cover_image_url ?? course.cover?.url ?? null,
     student_count: course.student_count ?? course.course_attributes?.student_count ?? 0,
     classroom_schedule: course.classroom_schedule ?? null,
@@ -964,6 +968,27 @@ async function tcFetchCourseDetail(cookies, courseId) {
     }
     return null;
   }
+}
+
+/** Strict course-scoped read for the workspace. Never turn an upstream error into an empty list. */
+async function tcFetchCourseExamsStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies, {
+    ...checkedReadOptions(readOptions, 8000), maxResponseBytes: 2 * 1024 * 1024,
+  });
+  const total = data?.total;
+  if (!Array.isArray(data?.exams) || data.exams.length > 1000 || 'error' in data || 'errors' in data ||
+    data.success === false || (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) ||
+    (data.has_more !== undefined && data.has_more !== false) || data.next_page != null || data.next_cursor != null ||
+    (total != null && total !== data.exams.length && total !== String(data.exams.length))) throw httpError(502);
+  return data.exams;
+}
+
+/** Current student's own attempts, scoped by the authenticated school session. */
+async function tcFetchMyExamSubmissions(cookies, examId, readOptions = {}) {
+  requireHomeworkReadId(examId);
+  return readHomeworkJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies, readOptions);
 }
 
 async function tcFetchExams(cookies, courseId) {
@@ -1165,11 +1190,28 @@ async function tcFetchCoursePageForAuthorization(cookies, courseId, readOptions 
 async function tcFetchStudentHomeworkSubmissionList(cookies, activityId, studentId, readOptions = {}) {
   requireHomeworkReadId(activityId);
   requireHomeworkReadId(studentId);
-  const data = await readHomeworkJson(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/students/${studentId}/submission_list`, cookies, readOptions);
+}
+
+async function readSubmissionList(url, cookies, readOptions) {
+  const data = await readHomeworkJson(url, cookies, readOptions);
   if (!isHomeworkResponseObject(data) || !Array.isArray(data.list) || data.list.length > HOMEWORK_SUBMISSION_LIST_MAX_ITEMS) {
     throw homeworkReadError('TC_HOMEWORK_RESPONSE_INVALID', 502);
   }
   return data;
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchMyHomeworkGroup(cookies, groupSetId, readOptions = {}) {
+  requireHomeworkReadId(groupSetId);
+  return readHomeworkJson(`${TC_BASE}/api/group-sets/${groupSetId}/group`, cookies, readOptions);
+}
+
+/** @param {TronClassReadOptions} readOptions */
+async function tcFetchGroupHomeworkSubmissionList(cookies, activityId, groupId, readOptions = {}) {
+  requireHomeworkReadId(activityId);
+  requireHomeworkReadId(groupId);
+  return readSubmissionList(`${TC_BASE}/api/activities/${activityId}/groups/${groupId}/submission_list`, cookies, readOptions);
 }
 
 // Official student homeworkRepository / homeworkApi in 55200.e380810d.js.
@@ -1640,6 +1682,8 @@ module.exports = {
   tcFetchTodos,
   tcFetchCourseDetail,
   tcFetchExams,
+  tcFetchCourseExamsStrict,
+  tcFetchMyExamSubmissions,
   tcFetchScoreItems,
   tcFetchSelfScore,
   tcFetchHomeworkStatus,
@@ -1648,6 +1692,8 @@ module.exports = {
   tcFetchHomeworkActivityStrict,
   tcFetchCoursePageForAuthorization,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   tcFetchStudentMakeUpHomeworkRecord,
   tcFetchStudentResubmitHomeworkRecord,
   tcFetchHomeworkScores,

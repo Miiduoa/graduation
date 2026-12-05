@@ -85,7 +85,10 @@
   line-height: 1.4;
   white-space: nowrap;
   text-decoration: none;
-  transition: color var(--motion-fast) var(--ease-out);
+  touch-action: manipulation;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .nav > a > svg {
@@ -131,8 +134,10 @@
   bottom: -1px;
   left: 0;
   height: 2px;
-  background: transparent;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  background: var(--brand);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--motion-normal) var(--ease-out);
 }
 
 .nav > a[aria-current='page'] {
@@ -141,11 +146,17 @@
 }
 
 .nav > a[aria-current='page']::after {
-  background: var(--brand);
+  transform: scaleX(1);
 }
 
 .nav > a:active {
+  background: var(--panel);
   color: var(--text);
+}
+
+.nav > a[aria-current='page']:active {
+  background: var(--accent-soft);
+  color: var(--brand);
 }
 
 .campus {
@@ -440,6 +451,14 @@
   scroll-margin-block: 6px;
 }
 
+.header :is(a, button, summary) {
+  touch-action: manipulation;
+}
+
+.workspaceTools > a {
+  position: relative;
+}
+
 .error {
   max-width: var(--page-width);
   margin: 0 auto;
@@ -458,6 +477,7 @@
 
   .nav > a:not([aria-current='page']):hover::after {
     background: var(--header-rule);
+    transform: scaleX(1);
   }
 
   .account > a:hover,
@@ -583,6 +603,11 @@
     white-space: normal;
     overflow-wrap: anywhere;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .nav > a:focus-visible {
+    outline-offset: -4px;
+    border-radius: var(--radius-sm);
   }
 
   .nav > a > svg {
@@ -779,6 +804,7 @@
     text-decoration: none;
     white-space: normal;
     overflow-wrap: anywhere;
+    -webkit-tap-highlight-color: transparent;
     transition:
       color var(--motion-fast) var(--ease-out),
       background-color var(--motion-fast) var(--ease-out);
@@ -809,6 +835,16 @@
     background: var(--accent-soft);
     color: var(--brand);
     font-weight: 650;
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a:active {
+    background: var(--panel2);
+    color: var(--text);
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a[aria-current='page']:active {
+    background: var(--accent-soft);
+    color: var(--brand);
   }
 
   .workspaceTools > a {

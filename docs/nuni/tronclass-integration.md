@@ -1,5 +1,9 @@
 # TronClass 獨立綁定與作業整合
 
+## 靜宜課程首次純文字繳交
+
+部署管理員可以逐課啟用站內繳交。伺服器核對已授權的受控作業回條、對應的操作紀錄及教師端確認，並在學生送出時重新讀取校方身分與作業規則。設定方法見[受控驗收與按課發布](../../scripts/tronclass/ACCEPTANCE.md)。下方各日期的狀態保留當時的版本與驗證範圍。
+
 更新日期：2026-11-23。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
 
 ## 2026-11-23：可取消的綁定、重新查核與最新 main 整合
@@ -430,7 +434,7 @@ Binary 證據只採用先前 metadata 中完全相同的同來源 `upload_url`�
 | `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫。最低須大於 5 分鐘（300001ms），讓 Neon Free 的 5 分鐘自動休眠有機會完成。就緒視窗為目前間隔的兩倍。 |
 | `TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL` | 平台關帳 worker 專用連線。必須是 Neon **直連** compute host（例如 `ep-….neon.tech`），不可使用 transaction pooler（host 含 `-pooler`、`pooler.`）。Session advisory lock 無法可靠經過 pooler；誤用時 worker 保持未就緒。 |
 | `TRONCLASS_SESSION_SECRET` | 至少 32 字元，用來衍生 session 加密密鑰；未設時沿用 `BFF_SESSION_SECRET` |
-| `TRONCLASS_HOMEWORK_WRITE_ENABLED=true` | 只有來源契約也已驗證時才可能允許寫入；本分支 adapter 仍固定拒絕 |
+| `TRONCLASS_HOMEWORK_WRITE_ENABLED=true` | 允許已核准的課程使用首次個人純文字繳交。部署端依本頁的驗收說明按課建立或撤銷核准。 |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | 放在 **Web runtime** 的既有 `campus-one-tw` 服務帳戶原始 JSON。`getFirebaseAdmin()` 不讀 `FIREBASE_SERVICE_ACCOUNT_BASE64`；缺少此設定時綁定狀態、登入限流與 session 保存皆不可用。 |
 | `PU_EDGE_RELAY_URL`、`PU_EDGE_RELAY_SECRET` | Web 主機若已使用校方 relay，沿用該組設定；兩者未完整設定時預設 IPv4 直連。備援 relay 另依既有部署設定，不自行改換目的地。 |
 

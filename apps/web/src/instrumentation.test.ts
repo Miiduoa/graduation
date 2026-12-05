@@ -4,7 +4,8 @@ const starts = vi.hoisted(() => ({ files: vi.fn(), closure: vi.fn(), retention: 
 vi.mock('./lib/server/privateFileCleanupScheduler', () => ({ startPrivateFileCleanupScheduler: starts.files }));
 vi.mock('./lib/server/tronClassPlatformClosureScheduler', () => ({ startTronClassPlatformClosureScheduler: starts.closure }));
 vi.mock('./lib/server/tronClassRetentionScheduler', () => ({ startTronClassRetentionScheduler: starts.retention }));
-import { register, startNodeSchedulers } from './instrumentation';
+import { register } from './instrumentation';
+import { startNodeSchedulers } from './instrumentation-node';
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });

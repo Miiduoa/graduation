@@ -142,7 +142,7 @@ export function PaymentScreen({ navigation }: Props) {
         ) : undefined
       }
     >
-      <AIHero eyebrow="CAMPUS ONE" title="校園錢包" subtitle="查看餘額、儲值狀態與校園交易紀錄。" />
+      <AIHero title="校園錢包" />
       {!paymentsEnabled ? (
         <AICard title="校園支付尚未開通">
           <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
@@ -243,7 +243,6 @@ export function PaymentScreen({ navigation }: Props) {
           <AISection title="付款與服務">
             <AIRow
               title="我的訂單"
-              subtitle="查看訂單內容與付款狀態"
               onPress={() => safeNavigate(navigation, 'StudentOrders')}
             />
             <AIRow

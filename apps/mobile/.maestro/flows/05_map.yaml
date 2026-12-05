@@ -67,9 +67,10 @@ tags:
 - tapOn:
     id: public-Map
 
-# The landing-page button also says "校園地圖"; require the map-only subtitle.
+# The landing-page button also says "校園地圖"; wait for the destination screen.
 - extendedWaitUntil:
-    visible: '找到校園地點，再安排怎麼過去。'
+    visible:
+      id: campus-map-screen
     timeout: 20000
 
 - assertNotVisible:

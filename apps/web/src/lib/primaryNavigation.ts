@@ -39,7 +39,7 @@ export function primaryNavigationSection(
   )
     return 'life';
   if (pathname === '/me' || includesRoute(pathname, '/auth/account')) return 'me';
-  if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
+  if (includesRoute(pathname, '/auth/platform/class-workspace') || pathname === '/tronclass') return 'study';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {
     if (pathname === '/classroom/account' || pathname.startsWith('/classroom/account/'))

@@ -117,10 +117,11 @@ it('shows essential access status on semantic shortcuts without restoring public
   const action = (href: string) =>
     screen.getByRole('link', { name: (_, el) => el.getAttribute('href') === href });
   expect(action('/lost-found').textContent).toContain('Google 帳號');
-  expect(action('/calendar').textContent).toContain('資料保存在這台裝置');
+  expect(action('/calendar').textContent).toContain('儲存在此裝置');
   expect(action('/library').textContent).not.toContain('可直接瀏覽');
   expect(action('/library').textContent).not.toContain('搜尋館藏');
   expect(action('/food').textContent).toContain('目前還不能線上點餐');
+  expect(action('/food').textContent).toContain('Google 帳號');
 });
 
 it('keeps manually typed questions private until the user asks for AI interpretation', async () => {
@@ -237,9 +238,8 @@ it('offers an explicit private-message destination without sending the instructi
   fireEvent.change(screen.getByRole('searchbox', { name: '想做什麼？' }), {
     target: { value: '開啟私人訊息' },
   });
-  expect(screen.getByRole('link', { name: /^訊息查看自己的私人對話/ }).getAttribute('href')).toBe(
-    '/dms',
-  );
+  const link = screen.getByRole('link', { name: /^訊息\s*學校帳號$/ });
+  expect(link.getAttribute('href')).toBe('/dms');
   expect(screen.queryByRole('button', { name: '用 AI 理解這句話' })).toBeNull();
   expect(interpretCampusRequest).not.toHaveBeenCalled();
 });
@@ -281,6 +281,7 @@ it('presents the resolved platform food availability without offering disabled A
   const orders = screen.getByRole('link', { name: /^我的訂單/ });
   expect(orders.getAttribute('href')).toBe('/food');
   expect(orders.textContent).toContain('目前還不能線上點餐');
+  expect(orders.textContent).toContain('Google 帳號');
   fireEvent.change(input, { target: { value: '開啟 App 餐廳訂單' } });
   expect(screen.queryByRole('link', { name: /^App 餐廳訂單/ })).toBeNull();
 });
@@ -806,4 +807,27 @@ describe.each(directoryStorageFailures)('quick navigation with storage %s', (fai
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(new URL(href, window.location.origin).pathname).toBe(path);
   });
+});
+
+it.each(['開啟玩課雲作業', '查看 TronClass', 'TronClass 上的作業'])('opens the integrated workspace for %s', (phrase) => {
+  state.school = { id: 'pu', code: 'PU' };
+  const view = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled>
+    <QuickCampusEntry />
+  </SchoolLmsReadonlyProvider>);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: phrase } });
+  const links = view.container.querySelectorAll('a[href^="/tronclass?"]');
+  expect(links).toHaveLength(1);
+  expect(links[0].textContent).toContain('玩課雲課務');
+  expect(links[0].getAttribute('href')).toContain('campus=pu');
+  expect(view.container.querySelector('a[href^="/school-lms"],a[href^="/school-courses"]')).toBeNull();
+});
+
+it('lists the integrated workspace once when both legacy service IDs are requested', () => {
+  state.school = { id: 'pu', code: 'PU' };
+  const view = render(<SchoolLmsReadonlyProvider enabled integrationEnabled>
+    <QuickCampusEntry />
+  </SchoolLmsReadonlyProvider>);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '列出所有服務' } });
+  expect(view.container.querySelectorAll('a[href^="/tronclass?"]')).toHaveLength(1);
+  expect(view.container.querySelector('a[href^="/school-lms"],a[href^="/school-courses"]')).toBeNull();
 });

@@ -1,6 +1,8 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { SchoolCourseLink } from '@/components/academic/SchoolCourseLink';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
+import { useSchoolLmsReadonlyEnabled, useTronClassIntegrationEnabled } from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -37,6 +39,7 @@ type CourseReadState = {
 };
 
 function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; returnUrl: string }) {
+  const integrated = useTronClassIntegrationEnabled();
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const options = useSignInOptions(undefined, true, 'school');
   const [status, setStatus] = useState<TronClassCourseStatus>('ongoing');
@@ -94,6 +97,9 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
     setReload(next);
   }
 
+  const workspaceEntry = integrated
+    ? <Link className="btn" href={tronClassWorkspaceHref()}>開啟我的玩課雲課程</Link>
+    : <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class ↗</a>;
   return (
     <>
       <div className={courseStyles.toolbar}>
@@ -134,22 +140,25 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                 : '正在連線 WOW Class，約需 1 分鐘。連線完成後會自動再讀取課程。'}</p>
               <div className={styles.actions}>
                 <button type="button" className="btn primary" onClick={refreshCourses}>重新讀取課程</button>
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class ↗</a>
+                {workspaceEntry}
               </div>
             </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
-            <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />
+            <>
+              <SchoolAccountRequired returnUrl={returnUrl} alternative="可從玩課雲查看課程。" />
+              {workspaceEntry}
+            </>
           ) : (
             <section className={styles.status} role="alert">
               <h2>{needsLogin ? '請重新連線 WOW Class' : '暫時無法讀取 WOW Class 課程'}</h2>
               <p>{needsLogin
-                ? '這次學號登入未能建立 WOW Class 連線，或連線已到期。你可以重新連線；若學校服務仍無回應，可先前往 WOW Class 查看課堂。'
+                ? '這次學號登入未能建立 WOW Class 連線，或連線已到期。請重新連線，或從玩課雲課程入口查看課堂。'
                 : `${loadFailureCopy(error, { online: navigator.onLine })}。成績與學分可從 e 校園資料頁分別查看。`}</p>
               <div className={styles.actions}>
                 {needsLogin && options.studentId ? (
                   <Link className="btn primary" href={`/login?reconnect=school&returnUrl=${encodeURIComponent(returnUrl)}`}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshCourses}>重新讀取課程</button>}
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class ↗</a>
+                {workspaceEntry}
               </div>
             </section>
           )
@@ -184,8 +193,10 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
                   <div><dt>學期</dt><dd>{formatSemester(course.semester)}</dd></div>
                 </dl>
                 <div className={courseStyles.cardActions}>
-                  <Link href={schoolLmsEnabled ? `/school-lms?course=${course.id}&campus=${schoolId}` : '/classroom'}>{schoolLmsEnabled ? '本課作業與教材' : 'nuni 課程空間'}</Link>
-                  <a href={course.href} target="_blank" rel="noopener noreferrer" aria-label={`前往 ${course.name} 的 WOW Class 課堂`}>開啟課堂 ↗</a>
+                  <SchoolCourseLink id={course.id} name={course.name} status={status} />
+                  {schoolLmsEnabled && (!integrated || status === 'completed') && (
+                    <Link href={`/school-lms?course=${course.id}&campus=${schoolId}`}>本課作業與教材</Link>
+                  )}
                 </div>
               </li>)}
             </ul> : <div className={styles.status} role="status">
@@ -200,12 +211,13 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
         uid={uid} schoolId={schoolId} lms={null} returnUrl={returnUrl}
         canReconnect={Boolean(!options.loading && options.studentId)}
       /> : null}
-      <p className={styles.note}>這裡顯示 WOW Class 課堂清單。跨課程作業、公告與教材請到「作業與教材」。正式選課、歷年成績及畢業採計學分請分別查看「我的課表」、「成績紀錄」與「學分規劃」。</p>
+      <p className={styles.note}>跨課程的作業、公告與教材請到「作業與教材」。</p>
     </>
   );
 }
 
 export default function SchoolCoursesPage() {
+  const integrated = useTronClassIntegrationEnabled();
   const { user, loading, error } = useAuth();
   const path = usePathname();
   const params = useSearchParams();
@@ -216,7 +228,7 @@ export default function SchoolCoursesPage() {
   });
   const returnUrl = `${path}${browse.schoolSearch}`;
   return (
-    <SiteShell title="校方課程" subtitle="依所選校園查看課程、作業與教材。">
+    <SiteShell title="校方課程">
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
@@ -230,12 +242,17 @@ export default function SchoolCoursesPage() {
               schoolSearch={browse.schoolSearch} queryParameters={params.getAll('q')}
               weekdayParameters={params.getAll('weekday')} creditsParameters={params.getAll('credits')} />
           )}
-          <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} courseSearch={browse.schoolSearch} />
+          <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} courseSearch={browse.schoolSearch} integrated={integrated} />
         </>
       ) : !user ? (
         <>
-          <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} courseSearch={browse.schoolSearch} />
-          <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />
+          <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} courseSearch={browse.schoolSearch} integrated={integrated} />
+          {integrated ? (
+            <details className={styles.status}>
+              <summary>查看校方課表對照與歷年課程</summary>
+              <SchoolAccountRequired returnUrl={returnUrl} alternative="連線後可查詢校方課表對照與歷年課程。" />
+            </details>
+          ) : <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至 WOW Class 查看課程。" />}
         </>
       ) : <Courses key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} returnUrl={returnUrl} />}
     </SiteShell>

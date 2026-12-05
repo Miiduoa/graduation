@@ -351,7 +351,7 @@ function SignedInWorkspace({
         </Pressable>
       ) : null}
       {tab === 'food' ? <NuniFood /> : null}
-      {tab === 'courses' && isTronClassDataFetchEnabled() ? <View style={s.courseAction}>
+      {tab === 'courses' && isTronClassDataFetchEnabled('student-workspace') ? <View style={s.courseAction}>
         <Action label="在 nuni 連接靜宜玩課雲" onPress={() => safeNavigate(navigation, 'TronClassWorkspace')} />
       </View> : null}
       <View
@@ -408,7 +408,7 @@ export function NuniWorkspaceScreen({
     params.assistantAccountId !== auth.session?.platformAccountId;
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
-  const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled();
+  const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
   const identity = useRef({ key: '', epoch: 0 });
   const identityKey = auth.session
     ? JSON.stringify([auth.session.platformAccountId, auth.session.context])

@@ -79,6 +79,45 @@ it('moves through visible results with arrows and returns from the first result 
   expect(document.activeElement).toBe(field);
 });
 
+it.each(['touch', 'pen'])('lets a %s opening browse services before activating the software keyboard', (pointerType) => {
+  render(<CampusServiceMenu />);
+  const trigger = screen.getByLabelText('搜尋與所有服務');
+  const menu = trigger.closest('details')!;
+  trigger.focus();
+  const pointer = new Event('pointerdown', { bubbles: true });
+  Object.defineProperty(pointer, 'pointerType', { value: pointerType });
+  fireEvent(trigger, pointer);
+  fireEvent.click(trigger);
+  fireEvent(menu, new Event('toggle'));
+  expect(menu.open).toBe(true);
+  expect(document.activeElement).toBe(trigger);
+  const input = screen.getByRole('searchbox', { name: '搜尋服務' });
+  expect(document.activeElement).not.toBe(input);
+  input.focus();
+  fireEvent.change(input, { target: { value: '借書' } });
+  expect(input).toHaveProperty('value', '借書');
+  expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
+});
+
+it('keeps keyboard opening and the search shortcut available after touch browsing', () => {
+  render(<CampusServiceMenu />);
+  const trigger = screen.getByLabelText('搜尋與所有服務');
+  const menu = trigger.closest('details')!;
+  const pointer = new Event('pointerdown', { bubbles: true });
+  Object.defineProperty(pointer, 'pointerType', { value: 'touch' });
+  fireEvent(trigger, pointer);
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  fireEvent.click(trigger);
+  fireEvent(menu, new Event('toggle'));
+  const field = screen.getByRole('searchbox', { name: '搜尋服務' });
+  expect(document.activeElement).toBe(field);
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(menu.open).toBe(false);
+  fireEvent.keyDown(trigger, { key: 'k', ctrlKey: true });
+  expect(menu.open).toBe(true);
+  expect(document.activeElement).toBe(field);
+});
+
 it('does not consume modified or composing result-navigation keys', () => {
   render(<CampusServiceMenu />);
   screen.getByLabelText('搜尋與所有服務').closest('details')!.open = true;
@@ -1081,4 +1120,26 @@ it('retains page focus when a delayed open toggle arrives after restoring the di
     '借書',
   );
   expect(document.activeElement).toBe(page);
+});
+
+it.each([
+  ['campus=pu&school=PU', true, true],
+  ['campus=tw-pu', false, true],
+  ['campus=ntu', true, false],
+  ['campus=all', false, false],
+  ['campus=pu&schoolId=ntu', true, false],
+] as const)('shows one directly accessible Providence workspace for %s', (search, readonly, integrated) => {
+  navigation.search = search;
+  const view = render(<SchoolLmsReadonlyProvider enabled={readonly} integrationEnabled>
+    <CampusServiceMenu />
+  </SchoolLmsReadonlyProvider>);
+  const target = view.container.querySelector<HTMLAnchorElement>('a[href^="/tronclass"]');
+  expect(Boolean(target)).toBe(integrated);
+  if (target) {
+    expect(target.textContent).toContain('玩課雲課務');
+    const destination = new URL(target.href);
+    expect([...destination.searchParams].sort()).toEqual([...new URLSearchParams(search)].sort());
+    expect(target.closest('details[data-directory-section]')).toBeNull();
+  }
+  expect(Boolean(view.container.querySelector('a[href^="/school-lms"]'))).toBe(readonly && !integrated);
 });

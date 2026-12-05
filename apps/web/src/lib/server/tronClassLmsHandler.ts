@@ -37,6 +37,7 @@ import {
   homeworkPageAdvance,
   isAnnouncementActivityType,
   isMaterialActivityType,
+  materialDescriptionText,
   isUploadDownloadable,
   tronClassActivityHref,
   tronClassCourseHref,
@@ -217,12 +218,14 @@ function parseMaterial(raw: unknown, course: CourseRow): LmsMaterialItem | null 
       downloadHref: allowDownload && key ? tronClassUploadHref(key) : null,
     });
   }
+  const content = materialDescriptionText(record(row.data).description ?? row.description);
   return {
     id,
     courseId: course.id,
     courseName: course.name,
     title,
     type,
+    ...(content ? { content } : {}),
     href: tronClassActivityHref(course.id, id),
     files,
   };

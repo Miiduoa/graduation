@@ -36,8 +36,8 @@ function sample(): CreditPlan { return { ...emptyCreditPlan(), recognized: '60',
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 async function setup(plan = sample()) {
   mockData.set(key(), JSON.stringify(plan)); const view = render(<CreditPlanningScreen />);
-  await view.findByText('把未來的學分，排成可執行的計畫。');
-  fireEvent.press(view.getByLabelText('換個修法，先看差多少'));
+  await view.findByText('已確認採計（手填）');
+  fireEvent.press(view.getByLabelText('比較修課方案'));
   fireEvent.press(view.getByLabelText('比較只修已選課'));
   return view;
 }
@@ -87,7 +87,7 @@ test('disk failure preserves the preview and retry works without duplicating cou
 test('all-course omission remains undoable even after collapsing the comparison', async () => {
   const original = sample(); original.courses.forEach(c => { c.status = 'considering'; });
   const view = await setup(original); await apply(view); expect(JSON.parse(mockData.get(key())!).courses).toHaveLength(0);
-  fireEvent.press(view.getByLabelText('換個修法，先看差多少')); fireEvent.press(view.getByLabelText('換個修法，先看差多少'));
+  fireEvent.press(view.getByLabelText('比較修課方案')); fireEvent.press(view.getByLabelText('比較修課方案'));
   fireEvent.press(view.getByLabelText('復原這次採用')); await view.findByText('已復原這次採用，回到原本的修課安排。');
   expect(JSON.parse(mockData.get(key())!)).toEqual(original);
 });
@@ -112,10 +112,10 @@ test('account switch during compare read suppresses the old write and receipt', 
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   mockUid = 'bob'; view.rerender(<CreditPlanningScreen />);
   await act(async () => pending.resolve(JSON.stringify(sample())));
-  await view.findByText('把未來的學分，排成可執行的計畫。');
+  await view.findByText('已確認採計（手填）');
   expect(set).not.toHaveBeenCalled(); expect(view.queryByText('已採用到這台裝置的個人規劃。')).toBeNull();
   mockUid = 'alice'; view.rerender(<CreditPlanningScreen />);
-  await view.findByText('把未來的學分，排成可執行的計畫。');
+  await view.findByText('已確認採計（手填）');
   expect(view.queryByLabelText('確認採用到個人規劃')).toBeNull(); expect(JSON.parse(mockData.get(key())!)).toEqual(sample());
 });
 test('a late native input received while waiting for storage prevents adopting over the draft', async () => {

@@ -88,6 +88,7 @@ vi.mock('@/lib/signInOptions', () => ({ useSignInOptions: () => options }));
 const router = vi.hoisted(() => ({ search: null as string | null }));
 // Simulate the App Router's synchronous dispatch separately from its delayed history commit.
 vi.mock('next/link', () => ({
+  useLinkStatus: () => ({ pending: false }),
   default: ({
     onNavigate,
     ...props
@@ -135,7 +136,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   expandDirectory();
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
-  expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
+  expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: /^宿舍/ }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: /^課程與群組/ }).getAttribute('href')).toBe('/groups');
   expect(screen.getByRole('link', { name: /^成績回饋/ }).getAttribute('href')).toBe(
@@ -148,7 +149,7 @@ it('keeps every service discoverable without inventing a school selection', () =
   const serviceRoutes = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(serviceRoutes).toContain('/leave');
   expect(serviceRoutes).toContain('/leave/review');
-  const profile = screen.getByRole('link', { name: /個人資料 查看帳號資料/ });
+  const profile = screen.getByRole('link', { name: /^個人資料 依帳號查看$/ });
   const destination = new URL(profile.getAttribute('href')!, 'https://campus.example');
   expect(destination.pathname).toBe('/profile');
   expect(destination.searchParams.get('schoolId')).toBeNull();
@@ -381,10 +382,10 @@ it('restores filters after navigation and ignores unsupported categories', () =>
 it('shows a school login limitation before opening a service without hiding its entry', () => {
   const view = render(<SearchPage />);
   expandDirectory();
-  expect(screen.getByRole('link', { name: /^成績 查詢/ }).textContent).toContain('尚未開放登入');
+  expect(screen.getByRole('link', { name: /^成績 學校帳號/ }).textContent).toContain('尚未開放登入');
   options.studentId = true;
   view.rerender(<SearchPage />);
-  expect(screen.getByRole('link', { name: /^成績 查詢/ }).textContent).not.toContain(
+  expect(screen.getByRole('link', { name: /^成績 學校帳號/ }).textContent).not.toContain(
     '尚未開放登入',
   );
 });
@@ -2476,4 +2477,16 @@ describe('continuing a search after opening a service', () => {
       expect(stopScroll).not.toHaveBeenCalled();
     },
   );
+});
+
+it('finds the bound workspace by name with the legacy reader disabled', () => {
+  window.history.replaceState({}, '', '/search?campus=pu&q=TronClass');
+  const view = render(<SchoolLmsReadonlyProvider enabled={false} integrationEnabled>
+    <SearchPage />
+  </SchoolLmsReadonlyProvider>);
+  const targets = view.container.querySelectorAll('a[href^="/tronclass?"]');
+  expect(targets).toHaveLength(1);
+  expect(targets[0].getAttribute('href')).toContain('campus=pu');
+  expect(targets[0].textContent).toContain('玩課雲課務');
+  expect(view.container.querySelector('a[href^="/school-lms"],a[href^="/school-courses"]')).toBeNull();
 });

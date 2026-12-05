@@ -83,7 +83,7 @@ export function LostFoundScreen({ navigation }: Props) {
           />
         }
       >
-        <AnimatedCard title="失物招領" subtitle="找回遺失的物品，或替拾獲物尋找主人。">
+        <AnimatedCard title="失物招領">
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Button text="我遺失了" onPress={() => post('lost')} />

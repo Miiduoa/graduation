@@ -443,7 +443,6 @@ export default function StudentTodayScreen() {
                 <Ionicons name={shortcutIcons[item.destination]} size={22} color={theme.colors.accent} />
                 <View style={s.rowBody}>
                   <Text style={s.rowTitle}>{item.label}</Text>
-                  <Text style={s.rowMeta}>{item.detail}</Text>
                 </View>
               </Pressable>
             ))}
@@ -780,7 +779,7 @@ const createStyles = () =>
     section: { gap: 6 },
     shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
     shortcut: {
-      flexBasis: '46%', flexGrow: 1, minHeight: 64, minWidth: 0,
+      flexBasis: '46%', flexGrow: 1, minHeight: 52, minWidth: 0,
       flexDirection: 'row', alignItems: 'center', gap: 8,
       padding: 12, borderRadius: 8, borderWidth: 1,
       borderColor: theme.colors.border, backgroundColor: theme.colors.surface,

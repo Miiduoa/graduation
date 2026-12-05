@@ -90,16 +90,11 @@ function navigationLinks() {
 it('只區分公開活動與個人行程，不重複課表與今天的入口', () => {
   render(<CalendarPage />);
   expect(screen.getByRole('heading', { name: '個人行事曆', level: 1 })).toBeTruthy();
-  expect(
-    screen.getByText(/在同一天查看個人行程、作業與測驗期限/),
-  ).toBeTruthy();
   const links = navigationLinks().getAllByRole('link');
-  expect(links.map((link) => link.textContent)).toEqual([
-    '校園活動公開活動與講座',
-  ]);
+  expect(links.map((link) => link.textContent)).toEqual(['校園活動']);
   const current = navigationLinks().getByText('個人行程').parentElement!;
   expect(current.getAttribute('aria-current')).toBe('page');
-  expect(current.textContent).toBe('個人行程個人行程與課程期限');
+  expect(current.textContent).toBe('個人行程');
   expect(navigationLinks().queryByRole('link', { name: /個人行程/ })).toBeNull();
   expect(
     links.map((link) => new URL(link.getAttribute('href')!, 'https://campus.local').pathname),

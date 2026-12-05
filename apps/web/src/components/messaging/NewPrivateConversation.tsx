@@ -57,13 +57,12 @@ function RecipientSearch({ session }: { session: MessagingSession }) {
       <div className={styles.toolbar}><Link href="/dms">返回對話列表</Link></div>
       <section className={styles.notice}>
         <h2>選擇收件人</h2>
-        <p>搜尋同校同學的姓名，選好後開始聊天。</p>
         <form className={styles.recipientSearch} onSubmit={(event) => {
           event.preventDefault();
           void search();
         }}>
           <label className={styles.field}>
-            同學姓名
+            同校同學姓名
             <input
               ref={input}
               type="search"

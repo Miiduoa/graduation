@@ -16,7 +16,7 @@ import {
   webBrowserOpenWithPuTronClassGate,
 } from '../services/tronClassWebUiGate';
 
-const mockNavigation = { navigate: jest.fn() };
+const mockNavigation = { navigate: jest.fn(), push: jest.fn() };
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: 'student' } }) }));
@@ -104,20 +104,16 @@ test.each([
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
 });
 
-test('keeps encoded HTML examples as inert Text and opens the original assignment only on request', async () => {
+test('keeps encoded HTML examples as inert Text and opens the exact bound assignment only on request', async () => {
   const expected = '<script>alert(1)</script>';
   const view = await openHomework('&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(view.getByText(expected).props.children).toBe(expected);
   expect(view.queryByTestId('mock-webview')).toBeNull();
   expect(mockNavigation.navigate).not.toHaveBeenCalled();
-  fireEvent.press(view.getByRole('button', { name: '在 APP 內查看' }));
-  expect(guardTronClassWebAccessOrAlert).toHaveBeenCalledTimes(1);
-  expect(mockNavigation.navigate).toHaveBeenCalledWith('CourseMaterialViewer', {
-    url: 'https://tronclass.pu.edu.tw/course/42/content#/homework/9',
-    title: '閱讀作業',
-    kind: 'homework',
-    courseName: undefined,
-  });
+  fireEvent.press(view.getByRole('button', { name: '開啟作業與繳交紀錄' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, homeworkId: 9 });
+  expect(guardTronClassWebAccessOrAlert).not.toHaveBeenCalled();
+  expect(mockNavigation.navigate).not.toHaveBeenCalled();
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
 });
 
@@ -125,11 +121,11 @@ test('bounds long descriptions while preserving the assignment card', async () =
   const expected = '文'.repeat(8_000);
   const view = await openHomework(`<p>${'文'.repeat(30_000)}</p>`);
   expect(view.getByText(expected).props.children).toBe(expected);
-  expect(view.getByRole('button', { name: '在 APP 內查看' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟作業與繳交紀錄' })).toBeTruthy();
 });
 
 test.each([null, ''])('keeps missing description %p out of the text preview', async (description) => {
   const view = await openHomework(description);
   expect(view.UNSAFE_getAllByType(Text).filter((node) => node.props.numberOfLines === 5)).toHaveLength(0);
-  expect(view.getByRole('button', { name: '在 APP 內查看' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟作業與繳交紀錄' })).toBeTruthy();
 });

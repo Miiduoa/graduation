@@ -208,7 +208,6 @@ function DeletionEditor({
   return (
     <AIDetailScreen
       title="刪除帳號"
-      subtitle="先了解影響，再決定是否繼續。"
       onBack={busy ? undefined : () => navigation?.goBack?.()}
     >
       <AICard title="刪除 nuni 資料">

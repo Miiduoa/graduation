@@ -10,8 +10,37 @@ await mkdir(output, { recursive: true });
 const modules = {
   session: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-account',callback);return()=>window.removeEventListener('qa-account',callback)}; export function useNuniSession(){const account=useSyncExternalStore(subscribe,()=>window.__agentQA.account);return {loading:false,pendingLogout:false,error:null,session:{context:(account==='qa-agent'?'a':'b').repeat(43),platformAccountId:account}};} export const useOptionalNuniSession=useNuniSession;`,
   campus: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-school',callback);return()=>window.removeEventListener('qa-school',callback)}; export const useCampusBrowseContext=()=>({status:'ready',schoolId:useSyncExternalStore(subscribe,()=>window.__agentQA.school)});`,
-  navigation: `export const useSearchParams=()=>new URLSearchParams(location.search);`,
-  link: `import {createElement} from 'react'; export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  navigation: `
+    import {useMemo,useSyncExternalStore} from 'react';
+    const subscribe=callback=>{
+      window.addEventListener('popstate',callback);
+      return()=>window.removeEventListener('popstate',callback);
+    };
+    const readLocation=()=>window.location.href;
+    const navigate=(method,href)=>{
+      const target=new URL(href,window.location.href);
+      if(target.origin!==window.location.origin)throw new Error('Fixture navigation must stay on its local origin');
+      window.history[method](null,'',target.href);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    };
+    const router={
+      push:href=>navigate('pushState',href),
+      replace:href=>navigate('replaceState',href),
+      back:()=>window.history.back(),
+      forward:()=>window.history.forward(),
+      refresh:()=>window.location.reload(),
+      prefetch:()=>{},
+    };
+    export const useRouter=()=>router;
+    export function usePathname(){
+      return new URL(useSyncExternalStore(subscribe,readLocation)).pathname;
+    }
+    export function useSearchParams(){
+      const href=useSyncExternalStore(subscribe,readLocation);
+      return useMemo(()=>new URLSearchParams(new URL(href).search),[href]);
+    }
+  `,
+  link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title}){return createElement('main',null,createElement('h1',null,title),children)}`,
 };
 const result = await build({

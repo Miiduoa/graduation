@@ -146,6 +146,17 @@ it('offers the all-course gradebook from the classroom list', async () => {
 });
 
 it.each([
+  { connected: true, label: '開啟玩課雲課務' },
+  { connected: false, label: '連接靜宜帳號' },
+])('shows the next school action for connected=$connected', async ({ connected, label }) => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ connected });
+  render(<NuniApp />);
+  expect((await screen.findByRole('link', { name: label })).getAttribute('href')).toBe('/tronclass?campus=pu');
+});
+
+it.each([
   { code: 'TRONCLASS_DISABLED', visible: false },
   { code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
 ])('shows the TronClass entry according to status error $code', async ({ code, visible }) => {
@@ -154,7 +165,32 @@ it.each([
   mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
   await act(async () => { render(<NuniApp />); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
-  expect(Boolean(screen.queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
+  expect(Boolean(screen.queryByRole('link', { name: '開啟玩課雲課務' }))).toBe(visible);
+});
+
+it('keeps the invitation draft and focus when a deferred school status hides the school entry', async () => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  let rejectStatus!: (failure: TronClassRequestError) => void;
+  mocks.tronClassStatus.mockReturnValue(new Promise((_, reject) => { rejectStatus = reject; }));
+  render(<NuniApp />);
+  const disclosure = await screen.findByText('加入或建立 nuni 課程');
+  fireEvent.click(disclosure);
+  fireEvent.click(screen.getByRole('button', { name: '加入課程' }));
+  const input = screen.getByLabelText('邀請碼') as HTMLInputElement;
+  const form = input.closest('form');
+  fireEvent.change(input, { target: { value: 'ABCDEF' } });
+  input.focus();
+
+  await act(async () => rejectStatus(new TronClassRequestError('TRONCLASS_DISABLED', '', 503)));
+
+  expect(screen.queryByRole('heading', { name: '靜宜玩課雲' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '先加入你的第一門課' })).toBeTruthy();
+  expect(screen.getByLabelText('邀請碼')).toBe(input);
+  expect(input.closest('form')).toBe(form);
+  expect(input.value).toBe('ABCDEF');
+  expect(document.activeElement).toBe(input);
+  expect(input.closest('details')?.open).toBe(true);
 });
 
 it.each(
@@ -766,4 +802,43 @@ it('合成發布經共用寫入與輪詢後約一分鐘內出現在學生畫面'
     expect(Date.now() - started).toBeLessThanOrEqual(61000);
     expect(Date.now() - started).toBe(60300);
   } finally { view.unmount(); vi.useRealTimers(); }
+});
+
+it('keeps school coursework primary when the native course list is empty', async () => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ connected: true });
+  render(<NuniApp />);
+  const school = await screen.findByRole('link', { name: '開啟玩課雲課務' });
+  expect(screen.getAllByRole('heading', { level: 1 }).map(item => item.textContent)).toEqual(['我的課程']);
+  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
+  expect(screen.queryByText('請向授課老師索取邀請碼。')).toBeNull();
+  const native = screen.getByText('加入或建立 nuni 課程').closest('details')!;
+  expect(native.open).toBe(false);
+  expect(school.compareDocumentPosition(native) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看收藏的教材' }).getAttribute('href')).toBe('/classroom/material-bookmarks');
+});
+
+it('does not treat an unresolved school connection as having no courses', async () => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  let finish!: (value: { connected: boolean }) => void;
+  mocks.tronClassStatus.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  render(<NuniApp />);
+  await screen.findByText('正在確認校方課程連線…');
+  await waitFor(() => expect(screen.getByText('加入或建立 nuni 課程')).toBeTruthy());
+  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接靜宜帳號' })).toBeNull();
+  await act(async () => finish({ connected: true }));
+  expect(screen.getByRole('link', { name: '開啟玩課雲課務' })).toBeTruthy();
+});
+
+it('keeps native course onboarding when the school integration is unavailable', async () => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError('TRONCLASS_DISABLED', '', 503));
+  render(<NuniApp />);
+  expect(await screen.findByRole('heading', { name: '先加入你的第一門課' })).toBeTruthy();
+  expect(screen.getByText('加入或建立 nuni 課程').hasAttribute('hidden')).toBe(true);
+  expect(screen.getByRole('button', { name: '加入課程' })).toBeTruthy();
 });

@@ -20,6 +20,12 @@ describe('natural-language campus shortcuts', () => {
     expect(getQuickCampusActions(utterance)[0]?.href).toBe(href);
   });
 
+  it('uses the Google account condition when opening orders in the platform food workspace', () => {
+    expect(getQuickCampusActions('開啟我的訂單', false, 'platform')[0]).toMatchObject({
+      href: '/food', access: 'platform', serviceId: 'orders',
+    });
+  });
+
   it('only returns existing service destinations and never a write operation', () => {
     const results = getQuickCampusActions('想先看課表再交作業');
     expect(results.map((result) => result.href)).toEqual(['/classroom', '/timetable']);

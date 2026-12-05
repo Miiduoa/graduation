@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { blobSha, controlMarker, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { blobSha, controlMarker, ensureHistoricalCommit, parseFingerprint, summarizeFindings, validateAliases, verifyAliases, verifyHistoricalEvidenceDigests, verifyHistoricalSourceDigests, verifyPublicWorkflowReference } from './verify-gitleaks-history.mjs';
 
 const oldCommit = 'a'.repeat(40), newCommit = 'b'.repeat(40);
 const reviewed = `${oldCommit}:fixtures/example.txt:generic-api-key:17`;
@@ -9,6 +12,77 @@ const observed = `${newCommit}:fixtures/example.txt:generic-api-key:17`;
 const baseline = `# Original review\n${reviewed}\n`;
 const candidate = baseline + observed + '\n';
 const manifest = () => ({ version: 1, reviewBase: oldCommit, reviewedIgnoreBlob: blobSha(baseline), aliases: [{ reviewed, observed }] });
+
+function historicalRemoteFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'campus-historical-object-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remote = join(root, 'origin.git'), author = join(root, 'author'), checkout = join(root, 'checkout');
+  const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  run(root, 'init', '--bare', '-q', remote);
+  mkdirSync(author); run(author, 'init', '-q', '--initial-branch=main');
+  run(author, 'config', 'user.name', 'History verifier fixture');
+  run(author, 'config', 'user.email', 'history@example.invalid');
+  writeFileSync(join(author, 'current.txt'), 'Current branch fixture\n');
+  run(author, 'add', '.'); run(author, 'commit', '-qm', 'Current branch');
+  const current = run(author, 'rev-parse', 'HEAD');
+  run(author, 'switch', '-qc', 'historical');
+  writeFileSync(join(author, 'archived.txt'), 'Exact historical fixture bytes\n');
+  run(author, 'add', '.'); run(author, 'commit', '-qm', 'Historical branch');
+  const historical = run(author, 'rev-parse', 'HEAD');
+  const historicalBlob = run(author, 'rev-parse', 'HEAD:archived.txt');
+  run(author, 'tag', '-am', 'Historical tag fixture', 'historical-tag');
+  const tagObject = run(author, 'rev-parse', 'refs/tags/historical-tag');
+  run(author, 'push', '-q', remote, 'main', 'historical', 'refs/tags/historical-tag');
+  mkdirSync(checkout); run(checkout, 'init', '-q', '--initial-branch=setup');
+  run(checkout, 'remote', 'add', 'origin', remote);
+  run(checkout, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main');
+  run(checkout, 'checkout', '-qb', 'main', 'refs/remotes/origin/main');
+  const git = (...args) => run(checkout, ...args);
+  const snapshot = () => ({
+    head: git('rev-parse', 'HEAD'),
+    headFile: readFileSync(join(checkout, '.git/HEAD')),
+    fetchHead: readFileSync(join(checkout, '.git/FETCH_HEAD')),
+    refs: git('for-each-ref', '--format=%(refname) %(objectname)'),
+  });
+  return { root, checkout, current, historical, historicalBlob, tagObject, git, snapshot };
+}
+test('fetches an exact historical commit outside HEAD ancestry without moving HEAD, FETCH_HEAD or refs', (t) => {
+  const f = historicalRemoteFixture(t);
+  assert.throws(() => f.git('cat-file', '-e', f.historical));
+  const before = f.snapshot();
+  assert.equal(ensureHistoricalCommit(f.historical, { cwd: f.checkout }), f.historical);
+  assert.equal(f.git('cat-file', '-t', f.historical), 'commit');
+  assert.equal(f.git('rev-parse', `${f.historical}:archived.txt`), f.historicalBlob);
+  assert.equal(f.git('show', `${f.historical}:archived.txt`), 'Exact historical fixture bytes');
+  assert.throws(() => f.git('merge-base', '--is-ancestor', f.historical, 'HEAD'));
+  assert.deepEqual(f.snapshot(), before);
+});
+test('uses an existing commit without a remote and rejects fetched non-commit objects', (t) => {
+  const f = historicalRemoteFixture(t);
+  const before = f.snapshot();
+  assert.throws(() => ensureHistoricalCommit(f.tagObject, { cwd: f.checkout }), /must be the requested commit/);
+  assert.equal(f.git('cat-file', '-t', f.tagObject), 'tag');
+  assert.deepEqual(f.snapshot(), before);
+  f.git('remote', 'set-url', 'origin', join(f.root, 'missing-remote.git'));
+  assert.equal(ensureHistoricalCommit(f.current, { cwd: f.checkout }), f.current);
+  for (const object of [f.git('rev-parse', 'HEAD^{tree}'), f.git('rev-parse', 'HEAD:current.txt'), f.tagObject]) {
+    assert.throws(() => ensureHistoricalCommit(object, { cwd: f.checkout }), /must be the requested commit/);
+  }
+  assert.deepEqual(f.snapshot(), before);
+});
+test('fails closed when the exact historical commit is unavailable and preserves checkout metadata', (t) => {
+  const f = historicalRemoteFixture(t);
+  const missing = 'f'.repeat(40);
+  const before = f.snapshot();
+  assert.throws(() => ensureHistoricalCommit(missing, { cwd: f.checkout }));
+  assert.throws(() => f.git('cat-file', '-e', missing));
+  assert.deepEqual(f.snapshot(), before);
+});
+test('rejects non-exact historical SHAs before invoking Git', () => {
+  for (const invalid of [undefined, null, '', 'HEAD', 'refs/heads/main', '--all', oldCommit.slice(1), oldCommit + '0', oldCommit + '\n', oldCommit + '\r\n', 'A'.repeat(40)]) {
+    assert.throws(() => ensureHistoricalCommit(invalid, { cwd: '/nonexistent-history-fixture' }), /exact lowercase 40-character commit SHA/);
+  }
+});
 
 test('allows only a complete, same-position historical alias', () => {
   assert.equal(validateAliases(manifest(), baseline, candidate).length, 1);
@@ -145,6 +219,143 @@ test('public scan summaries never include the match, secret or unknown fields', 
   assert.equal(JSON.stringify(report).includes('not-for-output'), false);
   assert.deepEqual(summarizeFindings([]), { count: 0, findings: [] });
   assert.throws(() => summarizeFindings({}));
+});
+
+const sourceDigests = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).historicalSourceDigests;
+test('allows exactly the four pinned historical source-digest fingerprints without changing the baseline', () => {
+  assert.equal(sourceDigests.length, 4);
+  const m = { ...manifest(), historicalSourceDigests: sourceDigests };
+  const ignore = candidate + sourceDigests.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+  assert.equal(validateAliases(m, baseline, ignore).length, 1);
+  for (const { fingerprint } of sourceDigests) {
+    assert.throws(() => validateAliases(m, baseline, ignore.replace(fingerprint + '\n', '')), /Candidate must preserve/);
+  }
+  assert.throws(() => validateAliases(manifest(), baseline, ignore), /Candidate must preserve/);
+});
+test('source-digest exceptions reject another commit, path, rule, line, report, source or declared digest', () => {
+  const ref = sourceDigests[0];
+  for (const change of [
+    { fingerprint: ref.fingerprint.replace(/^.{40}/, newCommit) },
+    { fingerprint: ref.fingerprint.replace('web-contract.json', 'another.json') },
+    { fingerprint: ref.fingerprint.replace('generic-api-key', 'gcp-api-key') },
+    { fingerprint: ref.fingerprint.replace(':123', ':124') },
+    { reportBlob: 'd'.repeat(40) },
+    { sourcePath: 'packages/shared/src/another.ts' },
+    { sourceBlob: 'd'.repeat(40) },
+    { sha256: 'd'.repeat(64) },
+  ]) {
+    const altered = [{ ...ref, ...change }, ...sourceDigests.slice(1)];
+    const m = { ...manifest(), historicalSourceDigests: altered };
+    const ignore = candidate + altered.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+    assert.throws(() => validateAliases(m, baseline, ignore), /Only the four pinned/);
+    let reads = 0;
+    assert.throws(() => verifyHistoricalSourceDigests(altered, () => { reads++; }), /Only the four pinned/);
+    assert.equal(reads, 0, 'Invalid references must fail before inspecting any file');
+  }
+});
+test('source-digest inventory rejects missing, duplicate, extra and malformed records', () => {
+  for (const invalid of [null, {}, [], [null], sourceDigests.slice(1), [...sourceDigests, sourceDigests[0]], [sourceDigests[0], sourceDigests[0], ...sourceDigests.slice(2)]]) {
+    assert.throws(() => validateAliases({ ...manifest(), historicalSourceDigests: invalid }, baseline, candidate), /Only the four pinned/);
+    assert.throws(() => verifyHistoricalSourceDigests(invalid), /Only the four pinned/);
+  }
+});
+test('recomputes all four report digests from the original same-commit Git bytes', () => {
+  const evidence = verifyHistoricalSourceDigests(sourceDigests);
+  assert.equal(evidence.length, 4);
+  assert.deepEqual(evidence.map(({ calculatedSha256 }) => calculatedSha256), sourceDigests.map(({ sha256 }) => sha256));
+});
+test('source-digest verification fails closed before reading a changed report or source object', () => {
+  const resolve = (_commit, path) => sourceDigests.find(({ sourcePath }) => sourcePath === path)?.sourceBlob ?? sourceDigests[0].reportBlob;
+  const read = sha => execFileSync('git', ['cat-file', 'blob', sha]);
+  let reads = 0;
+  assert.throws(() => verifyHistoricalSourceDigests(sourceDigests, () => 'd'.repeat(40), () => { reads++; }), /report identity changed/);
+  assert.equal(reads, 0);
+  const changedSource = (commit, path) => path === sourceDigests[0].sourcePath ? 'd'.repeat(40) : resolve(commit, path);
+  assert.throws(() => verifyHistoricalSourceDigests(sourceDigests, changedSource, sha => { reads++; return read(sha); }), /source file identity changed/);
+  assert.equal(reads, 1, 'Only the verified report may be read before rejecting the changed source');
+  assert.throws(() => verifyHistoricalSourceDigests(sourceDigests, () => { throw new Error('unavailable'); }), /unavailable/);
+  for (const ref of sourceDigests) {
+    for (const target of [ref.reportBlob, ref.sourceBlob]) {
+      const altered = sha => sha === target ? Buffer.concat([read(sha), Buffer.from('\n')]) : read(sha);
+      assert.throws(() => verifyHistoricalSourceDigests(sourceDigests, resolve, altered), /bytes differ from their Git object/);
+    }
+  }
+  assert.throws(() => verifyHistoricalSourceDigests(sourceDigests, resolve, sha => read(sha).toString('utf8')), /original bytes/);
+});
+
+const evidenceDigests = JSON.parse(readFileSync(new URL('./gitleaks-history-aliases.json', import.meta.url), 'utf8')).historicalEvidenceDigests;
+test('adds only the 98 source-manifest findings while preserving all four earlier source-digest checks', () => {
+  assert.equal(evidenceDigests.length, 98);
+  assert.equal(new Set(evidenceDigests.map(({ fingerprint }) => fingerprint)).size, 98);
+  const positions = evidenceDigests.map(({ fingerprint }) => parseFingerprint(fingerprint));
+  assert.equal(positions.filter(({ rule }) => rule === 'sentry-access-token').length, 8);
+  assert.equal(positions.filter(({ rule }) => rule === 'generic-api-key').length, 90);
+  assert.equal(new Set(positions.map(({ commit }) => commit)).size, 1);
+  assert.equal(new Set(positions.map(({ path }) => path)).size, 2);
+  const m = { ...manifest(), historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests };
+  const additions = [...sourceDigests, ...evidenceDigests].map(({ fingerprint }) => fingerprint);
+  const ignore = candidate + additions.join('\n') + '\n';
+  assert.equal(validateAliases(m, baseline, ignore).length, 1);
+  for (const fingerprint of additions) {
+    assert.throws(() => validateAliases(m, baseline, ignore.replace(fingerprint + '\n', '')), /Candidate must preserve/);
+  }
+  assert.throws(() => validateAliases({ ...manifest(), historicalSourceDigests: sourceDigests }, baseline, ignore), /Candidate must preserve/);
+});
+test('the complete source-manifest inventory rejects any changed position, source identity or extra field before reads', () => {
+  const ref = evidenceDigests[0];
+  for (const change of [
+    { fingerprint: ref.fingerprint.replace(/^.{40}/, newCommit) },
+    { fingerprint: ref.fingerprint.replace('mobile-integration-source-final.json', 'another.json') },
+    { fingerprint: ref.fingerprint.replace('generic-api-key', 'sentry-access-token') },
+    { fingerprint: ref.fingerprint.replace(/:[0-9]+$/, ':8') },
+    { reportBlob: 'd'.repeat(40) },
+    { sourcePath: 'apps/mobile/src/unknown.ts' },
+    { sourceBlob: 'd'.repeat(40) },
+    { sourceBlob: undefined },
+    { sha256: 'd'.repeat(64) },
+    { allowOtherPaths: true },
+  ]) {
+    const refs = [{ ...ref, ...change }, ...evidenceDigests.slice(1)];
+    const m = { ...manifest(), historicalEvidenceDigests: refs };
+    const ignore = candidate + refs.map(({ fingerprint }) => fingerprint).join('\n') + '\n';
+    assert.throws(() => validateAliases(m, baseline, ignore), /98 exact pinned records/);
+    let reads = 0;
+    assert.throws(() => verifyHistoricalEvidenceDigests(refs, () => { reads++; }), /98 exact pinned records/);
+    assert.equal(reads, 0);
+  }
+  for (const invalid of [undefined, null, {}, [], evidenceDigests.slice(1), [...evidenceDigests, ref], [ref, ref, ...evidenceDigests.slice(2)]]) {
+    assert.throws(() => verifyHistoricalEvidenceDigests(invalid), /98.*(?:references|records)/);
+  }
+});
+test('recomputes all 98 exact-line digests from the original commit for both source-manifest formats', () => {
+  const evidence = verifyHistoricalEvidenceDigests(evidenceDigests);
+  assert.equal(evidence.length, 98);
+  assert.deepEqual(evidence.map(({ calculatedSha256 }) => calculatedSha256), evidenceDigests.map(({ sha256 }) => sha256));
+});
+test('both source-manifest reports reject changed Git identity and bytes without trusting the inventory alone', () => {
+  const firstByReport = [...new Map(evidenceDigests.map(ref => [ref.reportBlob, ref])).values()];
+  const resolve = (_commit, path) => evidenceDigests.find(({ sourcePath }) => sourcePath === path)?.sourceBlob ??
+    evidenceDigests.find(({ fingerprint }) => parseFingerprint(fingerprint).path === path)?.reportBlob;
+  const read = sha => execFileSync('git', ['cat-file', 'blob', sha]);
+  for (const ref of firstByReport) {
+    const path = parseFingerprint(ref.fingerprint).path;
+    assert.throws(() => verifyHistoricalEvidenceDigests(evidenceDigests,
+      (commit, file) => file === path ? 'd'.repeat(40) : resolve(commit, file), read), /report identity changed/);
+    assert.throws(() => verifyHistoricalEvidenceDigests(evidenceDigests,
+      (commit, file) => file === ref.sourcePath ? 'd'.repeat(40) : resolve(commit, file), read), /source file identity changed/);
+    for (const target of [ref.reportBlob, ref.sourceBlob]) {
+      assert.throws(() => verifyHistoricalEvidenceDigests(evidenceDigests, resolve,
+        sha => sha === target ? Buffer.concat([read(sha), Buffer.from('\n')]) : read(sha)), /bytes differ from their Git object/);
+    }
+  }
+});
+test('Sentry controls use deterministic old-format markers distinct from generic and other-position markers', () => {
+  const path = 'docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final.json';
+  const marker = controlMarker('sentry-access-token', path, 401);
+  assert.match(marker, /^[a-f0-9]{64}$/);
+  assert.equal(marker, controlMarker('sentry-access-token', path, 401));
+  assert.notEqual(marker, controlMarker('sentry-access-token', path, 907));
+  assert.notEqual(marker, controlMarker('generic-api-key', path, 401));
 });
 
 function workflowFixture() {

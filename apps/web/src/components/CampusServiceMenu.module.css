@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+.menu :is(summary, a, button) {
+  touch-action: manipulation;
+}
+
 .menu > summary {
   container-name: navigation-search;
   container-type: inline-size;
@@ -143,6 +147,10 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg);
+}
+
+.searchField:focus-within {
+  border-color: var(--focus-ring);
 }
 
 .searchField > svg {
