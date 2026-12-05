@@ -8785,11 +8785,13 @@ it('renders December 3 reference only on explicit consent and never mixes dated 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(eastButton);
     expect(await within(dialog).findByText(/資料日期：2026-12-03/)).toBeTruthy();
-    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']);
+    // The date label commits before the asynchronous scene factory may finish.
+    // Await the exact scene payload rather than assuming both commit together.
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-gelun']));
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/public/providence-east-teaching-reference', expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' }));
     expect(await within(dialog).findByText(/資料日期：2026-12-01/)).toBeTruthy();
-    expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']);
+    await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints.map((b: { poiId: string }) => b.poiId)).toEqual(['pu-library']));
     expect(fetchMock).toHaveBeenCalledTimes(3);
   } finally {
     dateSpy.mockRestore();
