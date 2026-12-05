@@ -359,7 +359,12 @@ export function createTronClassBindingService(dependencies: TronClassBindingDepe
       if (error instanceof PuCampusError && error.kind === 'credentials') {
         throw new NuniError(401, 'TRONCLASS_INVALID_CREDENTIALS');
       }
-      if (error instanceof PuCampusError && error.loginNotDelivered) await refundAttempt();
+      if (error instanceof PuCampusError && error.loginNotDelivered) {
+        // The school never received this attempt. Refund only its unique debit,
+        // but do not keep a departed caller waiting on Firestore cleanup.
+        await wait(refundAttempt);
+        check();
+      }
       throw new NuniError(502, 'TRONCLASS_LOGIN_UNAVAILABLE');
     }
     check();

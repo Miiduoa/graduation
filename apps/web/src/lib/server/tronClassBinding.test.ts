@@ -640,6 +640,48 @@ describe('independent TronClass binding', () => {
     await expect(service.connect(OWNER, input())).rejects.toMatchObject({ status: 429 });
   });
 
+  it('cancels waiting for a transport refund without altering a previously bound session', async () => {
+    const { service, login, docs, db } = setup();
+    const original = await service.connect(OWNER, input());
+    const originalRow = structuredClone(docs.get(bindingPath()));
+    login.mockRejectedValueOnce(new PuCampusError('timeout', 'fixture', { loginNotDelivered: true }));
+    const controller = new AbortController();
+    const run = db.runTransaction;
+    let count = 0;
+    let started = false;
+    let release!: () => void;
+    let refund: Promise<unknown> | undefined;
+    db.runTransaction = (work) => {
+      if (++count !== 2) return run(work);
+      const operation = run(async transaction => {
+        started = true;
+        await new Promise<void>(resolve => { release = resolve; });
+        return work(transaction);
+      });
+      refund = operation;
+      return operation;
+    };
+    let outcome: unknown;
+    const pending = service.connect(OWNER, input(original.revision), controller.signal).then(
+      value => { outcome = value; }, error => { outcome = error; });
+    await vi.waitFor(() => expect(started).toBe(true));
+    controller.abort();
+    try {
+      await vi.waitFor(() => expect(outcome).toMatchObject({
+        status: 499, code: 'TRONCLASS_LOGIN_CANCELLED',
+      }));
+    } finally {
+      release();
+      await refund;
+      await pending;
+    }
+    expect(docs.get(bindingPath())).toEqual(originalRow);
+    expect(await service.getStatus(OWNER)).toEqual(original);
+    expect(login).toHaveBeenCalledTimes(2);
+    expect([...docs.values()].find(row => row.scope === 'target-account')?.timestamps)
+      .toEqual([expect.objectContaining({ timestamp: NOW })]);
+  });
+
   it('shares the target budget across callers and leaves room after one caller is limited', async () => {
     const { service, login, docs } = setup();
     login.mockRejectedValue(new PuCampusError('credentials', 'fixture'));
