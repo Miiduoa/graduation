@@ -1,0 +1,44 @@
+{
+  "format": "nuni-native-v5-focused-test-record-v1",
+  "tests": 58,
+  "passed": 58,
+  "failed": 0,
+  "scope": "11 data contracts, 12 phase guards, 35 acceptance/launch/budget/anonymous-review guards",
+  "sourceFiles": [
+    {
+      "path": "evaluate_phase.py",
+      "digest": "sha256:8217d1ea9538fc395280dc228da872316a570ec0cb7d008712cd11efea4c6ff0"
+    },
+    {
+      "path": "score_acceptance.py",
+      "digest": "sha256:d6df7d38c9e3c156ce0ecb6af40e91d6536879abab9e2098418972df5b184660"
+    },
+    {
+      "path": "test_score_guards.py",
+      "digest": "sha256:0d855584178177796e5cb0422017069b6fdf33b84dd9e068177cd63951f89793"
+    },
+    {
+      "path": "create_blind_packet.py",
+      "digest": "sha256:004bea68fe4b5d001f90650fc1c7c5b9f66aaaf05857a5af033fff66577c26b8"
+    },
+    {
+      "path": "test_evaluate_phase.py",
+      "digest": "sha256:e3ebc2e8c20b70ab61e1b957fa62d40c323c707e73219fbeb134310de40df014"
+    },
+    {
+      "path": "test_data_contract.py",
+      "digest": "sha256:6987d1b2a87bbc7ed06d183ef1cf6d07929ad9c8446d66bf8a6446038632c76b"
+    },
+    {
+      "path": "validate_web.mjs",
+      "digest": "sha256:250405e253f3b96ed70464a83a2acb6717982eb9e2dec10f5e7b4122b5d67f4f"
+    },
+    {
+      "path": "training-plan-cpu8.json",
+      "digest": "sha256:e085cd526c6337d0df8f9b83db3add29387513905e7034395efb770dfd38d66d"
+    }
+  ],
+  "modelInferenceExecuted": false,
+  "heldoutParsed": false,
+  "note": "All tests use fake examples; no claim about completion or accuracy of the active fit."
+}

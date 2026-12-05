@@ -1,0 +1,26 @@
+{
+  "format": "nuni-frozen-web-report-public-view-v1",
+  "displayOnly": true,
+  "original": {
+    "freezePath": "scripts/agent-distillation/native-v5/preflight/web-report.json",
+    "bytes": 11766,
+    "digest": "sha256:324be9868428e251d07804280294c44a483626a899875bb4df348aca2a66763a",
+    "filename": "nuni-native-v5-frozen-web-report.json",
+    "libraryFileId": "libfile_fde3_f-aa74b42b86908191a3076d033ce9bad7_423b1606fde48191a89aa0dc4096498e",
+    "libraryUrl": "https://chatgpt.com/library?file_id=libfile_fde3_f-aa74b42b86908191a3076d033ce9bad7_423b1606fde48191a89aa0dc4096498e&account_id=personal",
+    "rawBytesPreserved": true
+  },
+  "publicView": {
+    "path": "scripts/agent-distillation/native-v5/preflight/web-report-view.json",
+    "bytes": 12375,
+    "digest": "sha256:f4d849aa0c87c48b9841ddcf33294b24007e21c1e89407f6b860a425f6af2cd7",
+    "transformation": "Prefix each /sources/* SHA-256 value with the literal sha256:; preserve every other byte.",
+    "prefixedSourceValues": 87,
+    "roundTripRestoresOriginalBytes": true
+  },
+  "frozenPlansUnmodified": [
+    "training-plan.json",
+    "training-plan-cpu8.json"
+  ],
+  "originalPlanPathMeaning": "The original preflight/web-report.json path records its location at freeze time. Restore and verify the original bytes before reproducing that frozen artifact inventory."
+}

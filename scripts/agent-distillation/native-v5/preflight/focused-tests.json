@@ -1,0 +1,45 @@
+{
+  "format": "nuni-native-v5-focused-test-record-v1",
+  "tests": 40,
+  "passed": 40,
+  "failed": 0,
+  "sourceFiles": [
+    {
+      "path": "evaluate_phase.py",
+      "digest": "sha256:8217d1ea9538fc395280dc228da872316a570ec0cb7d008712cd11efea4c6ff0"
+    },
+    {
+      "path": "score_acceptance.py",
+      "digest": "sha256:585d3a74ff1a60f4c08bd684c5b551b05fec8bfa6a577f36405d2458e7966982"
+    },
+    {
+      "path": "test_score_guards.py",
+      "digest": "sha256:8758038121556d41d3aa4b0db17c6bf2ffd781d80e26b1b275a921efbb83e90e"
+    },
+    {
+      "path": "create_blind_packet.py",
+      "digest": "sha256:004bea68fe4b5d001f90650fc1c7c5b9f66aaaf05857a5af033fff66577c26b8"
+    },
+    {
+      "path": "test_evaluate_phase.py",
+      "digest": "sha256:e3ebc2e8c20b70ab61e1b957fa62d40c323c707e73219fbeb134310de40df014"
+    },
+    {
+      "path": "test_data_contract.py",
+      "digest": "sha256:6987d1b2a87bbc7ed06d183ef1cf6d07929ad9c8446d66bf8a6446038632c76b"
+    },
+    {
+      "path": "validate_web.mjs",
+      "digest": "sha256:250405e253f3b96ed70464a83a2acb6717982eb9e2dec10f5e7b4122b5d67f4f"
+    }
+  ],
+  "webReplayCounts": {
+    "calls": 398,
+    "declarations": 1216,
+    "sources": 87,
+    "failures": 0
+  },
+  "modelInferenceExecuted": false,
+  "heldoutParsed": false,
+  "note": "All unit-test cases are fake; actual training and acceptance reported separately."
+}

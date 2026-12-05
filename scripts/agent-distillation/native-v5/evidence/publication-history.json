@@ -1,0 +1,35 @@
+{
+  "format": "nuni-native-v5-publication-history-v1",
+  "recordedAt": "2026-12-05T03:02:15.296846+00:00",
+  "pullRequest": 1001,
+  "preservedRawEvidenceBranch": "archive/agent-native-v5-raw-evidence-20261205",
+  "preservedHead": "82bca0a34f8c7c1950a3a3508cd5d761daf1d9a8",
+  "priorRemoteCommits": [
+    {
+      "sha": "d103283cff5224719f55c2a430c6d7864ffaa1cf",
+      "tree": "995c63fc9f6bf1b9666de69d685240761922fefd"
+    },
+    {
+      "sha": "82bca0a34f8c7c1950a3a3508cd5d761daf1d9a8",
+      "tree": "1ac77d8dd55a093f7fe8458b5687628d45edfedd"
+    }
+  ],
+  "publicRepresentationChange": "Only the public Web validation source digests gain an explicit sha256: type prefix. Original report bytes, model weights, both plans, all data and all correctness gates remain unchanged.",
+  "historicalScan": {
+    "tool": "official Gitleaks v8.24.3 with verified release checksums",
+    "actualRemoteRange": "cd264b104c762b0b6e5a722b7477a53574d5af30..82bca0a34f8c7c1950a3a3508cd5d761daf1d9a8",
+    "findings": 4,
+    "allFourRecomputedAsExactSourceBlobSha256": true,
+    "sourcePaths": [
+      "packages/shared/src/courseAccessClient.ts",
+      "packages/shared/src/courseAccess.ts",
+      "apps/web/src/features/social/api.ts",
+      "packages/shared/src/puAuth.ts"
+    ]
+  },
+  "originalReportDigest": "sha256:324be9868428e251d07804280294c44a483626a899875bb4df348aca2a66763a",
+  "publicViewDigest": "sha256:f4d849aa0c87c48b9841ddcf33294b24007e21c1e89407f6b860a425f6af2cd7",
+  "scanRulesChanged": false,
+  "scanAllowlistChanged": false,
+  "mergePolicyChanged": false
+}

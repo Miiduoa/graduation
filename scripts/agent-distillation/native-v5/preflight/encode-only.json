@@ -1,0 +1,1 @@
+{"tokenization": {"train": {"rows": 240, "max_tokens": 901, "total_input_tokens": 159599, "total_target_tokens": 7521, "exact_prefix_alignment": true, "truncated_rows": 0}, "valid": {"rows": 64, "max_tokens": 855, "total_input_tokens": 46060, "total_target_tokens": 1976, "exact_prefix_alignment": true, "truncated_rows": 0}}, "training_started": false}

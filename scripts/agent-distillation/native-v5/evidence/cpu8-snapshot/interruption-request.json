@@ -1,0 +1,30 @@
+{
+  "format": "nuni-native-v5-cpu8-interruption-v1",
+  "requestedAt": "2026-12-05T02:54:26.966725+00:00",
+  "requestedMonotonic": 5154.087765909,
+  "reason": "Preserve the first complete optimizer checkpoint after measured throughput established that 120-step completion plus final 64-row calibration cannot fit the frozen hard process limit. Further unsaved updates would not yield an eligible candidate.",
+  "lastPersistedReportedSteps": 60,
+  "reportSha256": "4832282108e59e10f232a535a19a9e368e106c6a051a144781a7e75539679e26",
+  "retainedCheckpointStep": 60,
+  "retainedUniqueRows": 60,
+  "heldoutRead": false,
+  "candidateAccepted": false,
+  "package": {
+    "output": "/workspace/scratch/8cc941f7dbb3/native-v5-training/artifacts/nuni-qwen3-native-v5-cpu8-step60-snapshot.zip",
+    "sha256": "03ff5bce2d4e93e651e0541993dbd4cccae8521689e38a513f8a99e9afcf79d5",
+    "bytes": 12881195,
+    "manifest_sha256": "fd3dc4715ba49c125ebbcfc8512a67f21745680a6634ec05b585177d20a59934",
+    "state": "checkpoint_snapshot",
+    "saved_checkpoint_step": 60,
+    "report_snapshot_step": 60,
+    "selected_checkpoint_step": null,
+    "included_checkpoint_steps": [
+      60
+    ],
+    "members": 20,
+    "base_weights_included": false,
+    "evaluated": false,
+    "production_activated": false
+  },
+  "actualUnreportedUpdatesKnown": false
+}

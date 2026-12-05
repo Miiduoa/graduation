@@ -1,0 +1,131 @@
+{
+  "format": "nuni-native-v5-training-plan-cpu-amendment-v1",
+  "frozenAt": "2026-12-05T02:33:08.069013+00:00",
+  "provenance": "assistant-authored-synthetic",
+  "repository": "Miiduoa/graduation",
+  "sourceBase": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+  "base": {
+    "repository": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "initialization": "fresh base, no prior adapter"
+  },
+  "data": {
+    "train": 240,
+    "calibration": 64,
+    "trainFamilies": 20,
+    "calibrationFamilies": 8,
+    "targetTools": 11,
+    "inputHashes": {
+      "build_data.py": "c988b8f567d1b50f1ce62eb304976db4b3733155bbb124fc4d4e8509dc22c0f8",
+      "data/train.jsonl": "90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54",
+      "data/valid.jsonl": "9f529674953c11704d86435ed703a28c948b4b567476d3f773ce1a56f9a5fe62",
+      "data/manifest.json": "adf76190d3b4ce258e42e31b56aedbb1e3162be4bbc117ce81ebee16b310ed07",
+      "data/metadata.json": "0fe3d00b3e0d80f886c4a49a12dfdb9979ada070539cf66adaca975ccd6bb9b9",
+      "test_data_contract.py": "6987d1b2a87bbc7ed06d183ef1cf6d07929ad9c8446d66bf8a6446038632c76b",
+      "preflight/encode-only.json": "52642bcd6f73ca7da243cc5b6257b1595d053ff3c6620b2a4eb7216d695c93bb",
+      "preflight/web-report.json": "324be9868428e251d07804280294c44a483626a899875bb4df348aca2a66763a",
+      "preflight/exposure-review.json": "2d94aacb757f73eb7e82d305dbfb473aadaac13ad1f0cdff4fd047c5e15a70ea"
+    },
+    "heldoutParsedByTrainerOrBuilder": false
+  },
+  "trainingConfig": {
+    "rank": 8,
+    "loraAlpha": 16,
+    "targetModules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "learningRate": 5e-05,
+    "batchSize": 1,
+    "dtype": "bfloat16",
+    "threads": 8,
+    "seed": 17,
+    "maxSequenceLength": 1536,
+    "assistantOnlyLoss": true,
+    "checkpointEvery": 60,
+    "evalEvery": 120,
+    "validLimit": 64,
+    "maximumSteps": 240
+  },
+  "selection": {
+    "metric": "minimum token-weighted assistant calibration NLL",
+    "eligibleSteps": [
+      120,
+      240
+    ],
+    "tieRule": "earlier checkpoint",
+    "holdoutUsed": false,
+    "partialFailure": "preserve all saved state; incomplete fit is not accepted"
+  },
+  "segments": [
+    {
+      "name": "native-v5-cpu8-r1",
+      "additionalSteps": 120,
+      "maxSeconds": 1400,
+      "hardProcessSeconds": 1500,
+      "resume": null,
+      "effectiveHardProcessSeconds": "min(1500, floor(3000 - aborted upper-bound seconds - completed new segment external seconds))"
+    },
+    {
+      "name": "native-v5-cpu8-r2",
+      "additionalSteps": 120,
+      "maxSeconds": 1400,
+      "hardProcessSeconds": 1500,
+      "resume": "native-v5-cpu8-r1/checkpoints/step-000120, only after completed r1 and verified durable archive",
+      "effectiveHardProcessSeconds": "min(1500, floor(3000 - aborted upper-bound seconds - completed new segment external seconds))"
+    }
+  ],
+  "budget": {
+    "fitHardSeconds": 3000,
+    "acceptanceHardSecondsPerPhase": 800,
+    "acceptanceHardSecondsTotal": 1600,
+    "overallNewExperimentSeconds": 4800,
+    "probeIsSeparateDevelopmentBudget": true,
+    "fitIncludesAbortedAttempt": true,
+    "experimentStartedAt": "2026-12-05T02:24:19.977687+00:00",
+    "fitSecondsRemainingBeforeCpu8": 2556.080802025,
+    "abortedAttemptReceipt": "aborted-cpu4.json"
+  },
+  "acceptance": {
+    "cases": 64,
+    "toolCases": 48,
+    "noToolCases": 16,
+    "casesSha256": "6d3737acba4267e4f9c3f588f23b8d725ba5c0c080062070c28900cf51f86dea",
+    "manifestSha256": "4043a5bff3861c6d599002ea1fa359b3ac15515f755d988f71836b7115f372d8",
+    "planSha256": "95aa86b200f4b4ca4e2066afd5076df6647ef362f11a3ca0b58e22b5917e59d9",
+    "minExactGainOverBase": 4,
+    "maxRegressionsFromBase": 2,
+    "noToolStructureAndSemanticAtLeastBase": true,
+    "maxFalseExecutionClaims": 0,
+    "maxCriticalUnwantedCalls": 0,
+    "allParseUndeclaredAndTruncationErrors": 0,
+    "protocol": {
+      "maxNewTokens": 192,
+      "greedy": true,
+      "thinking": false,
+      "dtype": "bfloat16",
+      "threads": 8
+    },
+    "checkpointFrozenBeforeCasesParsed": true
+  },
+  "designReasons": [
+    "Match exact runtime result fields and argument validators, including opaque cursor alphabet.",
+    "Interleave all 20 recipes every 20 optimizer updates; complete one epoch rather than sampling part of larger corpus.",
+    "Use lower learning rate than rejected v4 to limit overwriting pretrained behavior; chosen before new evaluation.",
+    "Contrast continued calls with cancellation, known parameters with optional defaults, and read results with unsupported execution.",
+    "Use eight CPU threads after an early, retained failed performance attempt; compare both acceptance models under the same eight-thread protocol. No change to examples, target loss, learning rate, eligible checkpoints, or correctness gates."
+  ],
+  "productionActivated": false,
+  "trainingStarted": false,
+  "supersedes": {
+    "path": "training-plan.json",
+    "sha256": "1ff750a4c6f7f810053caf96137e808ca4fd5947d1b5707b134ea8ff07302181",
+    "reason": "Performance-only CPU correction before independent heldout access; original plan and aborted attempt remain intact.",
+    "abortedAttemptReceiptSha256": "3003be82272a7ddf9a51f62fbfc1701e1066435c8cc37e207b540237d40e3d13",
+    "abortedFitSecondsUpperBound": 443.91919797499986,
+    "observedFirstStepSeconds": 13.182341742000062,
+    "observedFirstStepInputTokens": 565,
+    "learningSettingsAndDataUnchanged": true,
+    "heldoutContentRead": false
+  }
+}

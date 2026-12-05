@@ -1,0 +1,23 @@
+{
+  "createdAt": "2026-12-05T01:57:37.538636+00:00",
+  "kind": "development-only",
+  "suiteManifestSha256": "e4c18cbc800a91edad16f4951c95f1f54efc33321d3c71fdd1fc65d41bcae09b",
+  "casesSha256": "51a038eb7e0a1da49a15393b3c2b7e95dd04aecf8edce8c533dcd519d91e7d58",
+  "phases": [
+    "base",
+    "v4-selected100"
+  ],
+  "candidateFingerprint": "1bd097514553ce6441a314c4c628985bc426c0667ecbe8996f149fb78bb31dd7",
+  "maxSecondsPerProcess": 1200,
+  "maxSecondsTotal": 2400,
+  "protocol": {
+    "greedy": true,
+    "thinking": false,
+    "maxNewTokens": 192,
+    "dtype": "bfloat16",
+    "threads": 8
+  },
+  "evaluatorSha256": "6034b7363aebf0b53b412bbb0d7a2b5f7372e432252496bfbf4b078e72c92ca6",
+  "checkpointSelectionAllowed": false,
+  "fitAllowed": false
+}

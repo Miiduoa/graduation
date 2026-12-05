@@ -1,0 +1,80 @@
+{
+  "format": "nuni-native-v5-final-frozen-input-integrity-v1",
+  "checks": [
+    {
+      "frozenPath": "build_data.py",
+      "source": "repository file",
+      "digest": "sha256:c988b8f567d1b50f1ce62eb304976db4b3733155bbb124fc4d4e8509dc22c0f8",
+      "match": true
+    },
+    {
+      "frozenPath": "data/train.jsonl",
+      "source": "repository file",
+      "digest": "sha256:90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54",
+      "match": true
+    },
+    {
+      "frozenPath": "data/valid.jsonl",
+      "source": "repository file",
+      "digest": "sha256:9f529674953c11704d86435ed703a28c948b4b567476d3f773ce1a56f9a5fe62",
+      "match": true
+    },
+    {
+      "frozenPath": "data/manifest.json",
+      "source": "repository file",
+      "digest": "sha256:adf76190d3b4ce258e42e31b56aedbb1e3162be4bbc117ce81ebee16b310ed07",
+      "match": true
+    },
+    {
+      "frozenPath": "data/metadata.json",
+      "source": "repository file",
+      "digest": "sha256:0fe3d00b3e0d80f886c4a49a12dfdb9979ada070539cf66adaca975ccd6bb9b9",
+      "match": true
+    },
+    {
+      "frozenPath": "test_data_contract.py",
+      "source": "repository file",
+      "digest": "sha256:6987d1b2a87bbc7ed06d183ef1cf6d07929ad9c8446d66bf8a6446038632c76b",
+      "match": true
+    },
+    {
+      "frozenPath": "preflight/encode-only.json",
+      "source": "repository file",
+      "digest": "sha256:52642bcd6f73ca7da243cc5b6257b1595d053ff3c6620b2a4eb7216d695c93bb",
+      "match": true
+    },
+    {
+      "frozenPath": "preflight/web-report.json",
+      "source": "preserved original artifact",
+      "digest": "sha256:324be9868428e251d07804280294c44a483626a899875bb4df348aca2a66763a",
+      "match": true
+    },
+    {
+      "frozenPath": "preflight/exposure-review.json",
+      "source": "repository file",
+      "digest": "sha256:2d94aacb757f73eb7e82d305dbfb473aadaac13ad1f0cdff4fd047c5e15a70ea",
+      "match": true
+    },
+    {
+      "frozenPath": "training/torch_distill.py",
+      "source": "current source equals executed input snapshot",
+      "digest": "sha256:d595638d5236fc7f389fb8b062a35a8f381a27a62dec14f80c25cb96bb061f42",
+      "match": true
+    },
+    {
+      "frozenPath": "training/distillation_data.py",
+      "source": "current source equals executed input snapshot",
+      "digest": "sha256:f6d2c8ad5b2f24b67f595ac321f3ec15ff5b8699c8ce4427fd64926d8f0be30e",
+      "match": true
+    },
+    {
+      "frozenPath": "training/native_read_tools.json",
+      "source": "current source equals executed input snapshot",
+      "digest": "sha256:57c5104e1de4097f0ded18d4be6451652e52c01f3ca938673ba1ddf4cb181e32",
+      "match": true
+    }
+  ],
+  "modelInferenceExecuted": false,
+  "heldoutCaseContentsParsed": false,
+  "allMatch": true
+}

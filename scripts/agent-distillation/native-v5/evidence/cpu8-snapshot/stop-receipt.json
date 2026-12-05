@@ -1,0 +1,21 @@
+{
+  "format": "nuni-native-v5-cpu8-stopped-at-snapshot-v1",
+  "startedAt": "2026-12-05T02:33:59.589056+00:00",
+  "interruptionRequestedAt": "2026-12-05T02:54:26.966725+00:00",
+  "confirmedExitCode": 130,
+  "elapsedSecondsUpperBound": 1232.377687106,
+  "elapsedEvidence": "Interrupt request monotonic minus launch monotonic plus conservative 5-second allowance; containing tool call completed in 0.8 seconds.",
+  "lastPersistedReportedSteps": 60,
+  "effectiveRetainedSteps": 60,
+  "retainedUniqueRows": 60,
+  "retainedInputTokens": 39611,
+  "retainedTargetTokens": 1933,
+  "actualUnreportedUpdatesKnown": false,
+  "candidateManifestExists": false,
+  "r2Started": false,
+  "selectionFrozen": false,
+  "heldoutRead": false,
+  "acceptanceEligible": false,
+  "productionActivated": false,
+  "reason": "Preserve the first complete optimizer checkpoint after measured throughput established that 120-step completion plus final 64-row calibration cannot fit the frozen hard process limit. Further unsaved updates would not yield an eligible candidate."
+}
