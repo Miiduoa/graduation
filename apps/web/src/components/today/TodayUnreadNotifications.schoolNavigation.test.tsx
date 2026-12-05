@@ -26,6 +26,10 @@ vi.mock('@/components/AuthGuard', () => ({
 vi.mock('@/lib/firebase', () => ({ isFirebaseConfigured: () => true }));
 vi.mock('@/lib/privateMessages', async (original) => ({
   ...(await original<typeof import('@/lib/privateMessages')>()),
+  watchMessagingSession: vi.fn((uid, receive) => {
+    receive({ uid, schoolId: 'ntu' });
+    return () => {};
+  }),
   watchAccountNotifications: vi.fn((_session, receive, fail) => {
     state.watch = { receive, fail };
     return () => {
@@ -117,7 +121,18 @@ it.each(['empty', 'error', 'fallback', 'overflow', 'all'] as const)(
     const destination = new URL(link.getAttribute('href')!, 'https://fixture.invalid');
     expect(destination.pathname).toBe('/messages');
     expect(Object.fromEntries(destination.searchParams)).toEqual(
-      campus === 'all' ? { campus: 'all' } : { schoolId: 'ntu', campus: 'ntu', school: 'NTU' },
+      campus === 'all'
+        ? { campus: 'all' }
+        : {
+            schoolId: 'ntu',
+            campus: 'ntu',
+            school: 'NTU',
+            ...(['overflow', 'fallback'].includes(mode)
+              ? { view: 'unread' }
+              : mode === 'empty'
+                ? { view: 'all' }
+                : {}),
+          },
     );
     state.pathname = destination.pathname;
     state.search = destination.search.slice(1);

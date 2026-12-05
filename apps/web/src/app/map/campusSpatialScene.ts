@@ -548,12 +548,21 @@ export function createCampusSpatialScene(
     // Batch layout reads; tightly clustered places must not cause a layout per label per frame.
     const measured = candidates.map((candidate) => ({
       ...candidate,
-      labelWidth: candidate.button.offsetWidth || Math.min(180, width - 16),
+      labelWidth: candidate.button.offsetWidth || Math.max(1, Math.min(180, width - 16)),
       labelHeight: candidate.button.offsetHeight || 44,
     }));
     const occupied: Rectangle[] = [];
     const maximum = width < 500 ? 4 : 7;
     for (const { button, screen, labelWidth, labelHeight } of measured) {
+      // Clamping a rectangle larger than the usable viewport cannot make it
+      // fit. Keep its real pin and list entry available, rather than displaying
+      // a clipped (possibly focused) label over the surrounding mobile UI.
+      if (labelWidth > width - 16 || labelHeight > height - 16) {
+        if (button === focusedButton) container.focus({ preventScroll: true });
+        button.hidden = true;
+        button.style.display = 'none';
+        continue;
+      }
       const left = Math.max(8, Math.min(width - labelWidth - 8,
         (screen.x + 1) * width / 2 - labelWidth / 2));
       const top = Math.max(8, Math.min(height - labelHeight - 8,

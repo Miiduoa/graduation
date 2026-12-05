@@ -490,6 +490,39 @@ describe('optional spatial canvas lifecycle', () => {
     expect(hall.style.display).not.toBe('none');
   });
 
+  it.each([
+    ['short viewport', 320, 90, 100, 88],
+    ['narrow viewport', 120, 480, 110, 44],
+  ] as const)('hides an oversized label and restores keyboard focus after a %s resize',
+    (_scenario, width, height, labelWidth, labelHeight) => {
+      const { scene, container, bounds, onSelect } = setup(buildCampusSpatialModel([locations[0]]));
+      scene.setView({ selectedId: 'library', overhead: true, motion: false, dark: false });
+      drawFrame();
+      const button = container.querySelector<HTMLButtonElement>('[data-spatial-marker="library"]')!;
+      expect(button.hidden).toBe(false);
+      Object.defineProperties(button, {
+        offsetWidth: { configurable: true, get: () => labelWidth },
+        offsetHeight: { configurable: true, get: () => labelHeight },
+      });
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      Object.assign(bounds, { width, height });
+      window.dispatchEvent(new Event('resize'));
+      drawFrame();
+      expect(button.hidden).toBe(true);
+      expect(button.style.display).toBe('none');
+      expect(document.activeElement).toBe(container);
+      expect(onSelect).not.toHaveBeenCalled();
+      Object.assign(bounds, { width: 800, height: 480 });
+      window.dispatchEvent(new Event('resize'));
+      drawFrame();
+      expect(button.hidden).toBe(false);
+      expect(document.activeElement).toBe(container);
+      button.click();
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith('library');
+      expect(frames.size).toBe(0);
+    });
+
   it('does not take focus from an external selector during a camera change or resize', () => {
     const { scene, bounds } = setup();
     drawFrame();
