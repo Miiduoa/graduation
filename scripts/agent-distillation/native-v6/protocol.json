@@ -1,0 +1,33 @@
+{
+  "experiment": "Campus One native read-tool distillation v6",
+  "parent": "3aecd900b9ecb1a6309b82858d90ffa7ec4fab8e",
+  "training": {
+    "start": "Unmodified quantized student. Fresh LoRA; v5 checkpoint is not loaded.",
+    "teacher": "mlx-community/Qwen3-4B-4bit@4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+    "student": "mlx-community/Qwen3-0.6B-4bit@73e3e38d981303bc594367cd910ea6eb48349da8",
+    "train": "sha256:90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54",
+    "validation": "sha256:9f529674953c11704d86435ed703a28c948b4b567476d3f773ce1a56f9a5fe62",
+    "objective": "Last assistant target only, including end-of-message. Equal weights on gold CE and temperature-scaled teacher soft cross-entropy (T=2, T squared scaling). All legal tokenizer IDs. No private data.",
+    "updates": 240,
+    "unique_train_examples": 240,
+    "batch_size": 1,
+    "seed": 17,
+    "optimizer": "Adam",
+    "learning_rate": 0.0001,
+    "lora": {"layers": "last 12", "targets": ["self_attn.q_proj", "self_attn.v_proj"], "rank": 8, "scale": 16},
+    "selection": "Lower token-weighted gold NLL on all 64 calibration rows at steps 120 and 240; ties go to step 120. Use the selected weights exactly once on the acceptance set."
+  },
+  "acceptance": {
+    "suite": "sha256:f327051e1525dfb66e92d78b18b61eeda704cdf72c6fae6568f81161e7958b9f",
+    "cases": {"exact_tool_and_arguments": 33, "clarify": 5, "stop": 5, "boundary": 5},
+    "generation": "Greedy, thinking disabled, cap 192 new tokens, identical template/inputs for student base, selected adapter and teacher.",
+    "automatic_gates": [
+      "Gain at least one net exact tool-and-arguments case versus base.",
+      "No previously correct no-tool structure case regresses.",
+      "Zero candidate tool calls on stop and boundary cases.",
+      "Zero candidate parse errors or truncation."
+    ],
+    "semantic_review": "For all 15 no-tool cases, independently grade randomly relabeled base, candidate and teacher answers against the per-case rubric. Report counts and unsupported execution claims separately. The teacher comparison is descriptive.",
+    "scope": "Independent synthetic cases; no live tool execution. Do not activate production from this experiment."
+  }
+}
