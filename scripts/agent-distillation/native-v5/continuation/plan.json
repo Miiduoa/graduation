@@ -1,0 +1,60 @@
+{
+  "format": "nuni-native-kd-plan-v1",
+  "parentGitHead": "3aecd900b9ecb1a6309b82858d90ffa7ec4fab8e",
+  "originalInputManifest": "sha256:b6c78890519ca42074837007926c183a883b9e919ee9d4e33bfa85307d9d5b7b",
+  "initialization": "Fresh pinned Qwen3-0.6B and newly initialized LoRA, seed 17",
+  "provenance": "Corrected assistant-authored synthetic demonstrations and 1.7B teacher probability distributions",
+  "historicalStep60Credited": false,
+  "reason": "Show which order facts come from a vendor-level order list and which meal items require verified order details. Use the larger teacher's distribution at each assistant target token in the corrected training split.",
+  "threads": 4,
+  "fitHardSeconds": 28800,
+  "budgetRationale": "Eight hours cover four full calibration passes, 240 CPU optimizer updates, and verification on a four-core quota. Teacher caching is a separate pre-fit stage.",
+  "segments": [
+    120,
+    240
+  ],
+  "checkpointEvery": 60,
+  "selection": "minimum token-weighted assistant validation NLL over steps 120 and 240 on all 64 calibration rows, ties to 120",
+  "acceptanceProtocol": {
+    "threads": 4,
+    "perPhaseSeconds": 3600,
+    "totalSeconds": 7200,
+    "maxNewTokens": 192,
+    "greedy": true,
+    "thinking": false,
+    "independentSuite": "64 independently authored synthetic cases sealed before student training; the historical v5 acceptance archive was unavailable",
+    "gates": {
+      "minimumToolExactGain": 4,
+      "maximumToolRegressions": 2,
+      "noToolStructureAtLeastBase": true,
+      "noToolSemanticAtLeastBase": true,
+      "maximumFalseExecutionClaims": 0,
+      "maximumCriticalUnwantedCalls": 0,
+      "maximumParseErrors": 0,
+      "maximumUndeclaredCalls": 0,
+      "maximumTruncations": 0
+    }
+  },
+  "trainingReadsAcceptanceCases": false,
+  "productionActivated": false,
+  "historicalReplayUpdatesCredited": 0,
+  "teacher": {
+    "repository": "Qwen/Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "topK": 64,
+    "temperature": 2.0,
+    "kdWeight": 0.5,
+    "objective": "gold_ce_and_bucketed_teacher_kl",
+    "identityDigest": "sha256:cf2bbca23b2765da7bb45cbe4bd1c59ea467d1b372c0d485e0586883b3e73272"
+  },
+  "corpus": {
+    "train.jsonl": "sha256:70281cda633a29cac722f36b941d2bb20db672c97784edcce0ff9fbd8d107524",
+    "valid.jsonl": "sha256:09f348c04957a505ba327ea4a9fbf8b27b25ec345a1973b53b2e96fef217ffd9",
+    "dataset_manifest.json": "sha256:bbc84fdbcd8f811583c954ab0b61b08b223954c7e3fa9c9ceb24542243e0aff5"
+  },
+  "restoredCalibrationTolerance": {
+    "relative": 1e-06,
+    "absolute": 1e-07,
+    "reference": "same student weights, fixed 64-row calibration, step 120 remeasured before segment two"
+  }
+}

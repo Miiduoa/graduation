@@ -225,6 +225,8 @@ def verify_input_manifest(run_dir: Path) -> dict:
         raise ValueError("Unsupported Torch training input manifest")
     expected = {"inputs/train.jsonl", "inputs/valid.jsonl", "inputs/dataset_manifest.json",
                 "inputs/torch_distill.py", "inputs/distillation_data.py", "inputs/native_read_tools.json"}
+    if "distillation" in manifest["training_config"]:
+        expected.update({"inputs/teacher_loss.py", "inputs/teacher_manifest.json", "inputs/teacher.safetensors"})
     if set(manifest.get("files", {})) != expected:
         raise ValueError("Training input inventory differs from the complete expected input set")
     for name, record in manifest["files"].items():
@@ -329,16 +331,18 @@ def _tensor_fingerprint(named_parameters) -> str:
     return digest.hexdigest()
 
 
-def assistant_loss(model, example: EncodedExample, torch):
-    """Project only target-aligned hidden states; equal to full masked causal CE."""
+def assistant_logits(model, example: EncodedExample, torch):
+    """Return causal predictions aligned to the assistant target, including end of message."""
     ids = torch.tensor([example.input_ids], dtype=torch.long)
     targets = ids[:, example.prompt_tokens:]
     logits = model(input_ids=ids, logits_to_keep=example.target_tokens + 1, use_cache=False).logits
     if logits.shape[1] != example.target_tokens + 1:
         raise ValueError("Model does not support exact target-only causal projection")
-    return torch.nn.functional.cross_entropy(
-        logits[:, :-1].reshape(-1, logits.shape[-1]).float(), targets.reshape(-1),
-    )
+    return logits[:, :-1].reshape(-1, logits.shape[-1]).float(), targets.reshape(-1)
+
+
+def assistant_loss(model, example: EncodedExample, torch):
+    return torch.nn.functional.cross_entropy(*assistant_logits(model, example, torch))
 
 
 def verify_resume(checkpoint: Path, contract_fingerprint: str) -> dict:
@@ -379,6 +383,10 @@ def run_training(args: argparse.Namespace) -> dict:
     # encoding must not be recorded as the source that produced earlier tokens.
     sources = {"torch_distill.py": Path(__file__), "distillation_data.py": Path(distillation_data.__file__),
                "native_read_tools.json": distillation_data.SCHEMA_PATH}
+    cache = getattr(args, "teacher_cache", None)
+    if cache is not None:
+        from . import teacher_loss
+        sources["teacher_loss.py"] = Path(teacher_loss.__file__)
     source_payloads = {name: path.read_bytes() for name, path in sources.items()}
     base_identity = identify_base(args.model, args.repository, args.revision)
     payloads, rows = read_frozen_inputs(args.train, args.valid, args.dataset_manifest)
@@ -408,6 +416,15 @@ def run_training(args: argparse.Namespace) -> dict:
               "validation_sampling": "deterministic family-balanced round-robin",
               "assistant_only_loss": True, "enable_thinking": False, "input_truncation": False,
               "gradient_checkpointing": True, "attention_implementation": "sdpa"}
+    teacher = None
+    if cache is not None:
+        for name in ("teacher_manifest.json", "teacher.safetensors"):
+            payloads[name] = checked_file(cache, name).read_bytes()
+        teacher, config["distillation"] = teacher_loss.load_teacher(
+            payloads["teacher_manifest.json"], payloads["teacher.safetensors"], base_identity,
+            sha_bytes(payloads["train.jsonl"]), encoded["train"], args.kd_weight, torch,
+        )
+        config["gradient_checkpointing"] = False
     file_records = {f"inputs/{name}": {"sha256": sha_bytes(payload), "bytes": len(payload)}
                     for name, payload in payloads.items()}
     contract = {"base_model": base_identity, "files": file_records, "training_config": config, "versions": versions}
@@ -452,8 +469,9 @@ def run_training(args: argparse.Namespace) -> dict:
     if args.resume:
         model = model.unload()
         model = PeftModel.from_pretrained(model, args.resume, is_trainable=True, local_files_only=True)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    model.enable_input_require_grads()
+    if config["gradient_checkpointing"]:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.enable_input_require_grads()
     trainable = [(name, value) for name, value in model.named_parameters() if value.requires_grad]
     if not trainable or any("lora_" not in name for name, _ in trainable):
         raise ValueError("Only LoRA parameters may be trainable")
@@ -557,8 +575,13 @@ def run_training(args: argparse.Namespace) -> dict:
             tick = time.monotonic()
             model.train()
             optimizer.zero_grad(set_to_none=True)
+            components = {}
             with autocast():
-                loss = assistant_loss(model, sample, torch)
+                if teacher is None:
+                    loss = assistant_loss(model, sample, torch)
+                else:
+                    logits, targets = assistant_logits(model, sample, torch)
+                    loss, components = teacher_loss.loss_for_row(logits, targets, teacher, index, torch)
             if not torch.isfinite(loss):
                 raise ValueError("Non-finite training loss")
             loss.backward()
@@ -572,7 +595,7 @@ def run_training(args: argparse.Namespace) -> dict:
             progress["target_tokens_seen"] += sample.target_tokens
             record = {"step": step, "train_row": index, "loss": loss.item(), "gradient_norm": norm.item(),
                       "input_tokens": len(sample.input_ids), "target_tokens": sample.target_tokens,
-                      "seconds": time.monotonic() - tick}
+                      "seconds": time.monotonic() - tick, **components}
             history.append(record)
             if step % args.eval_every == 0 or step - first_step == args.steps or stop_requested[0]:
                 nll = evaluate_nll()
@@ -658,6 +681,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--valid-limit", type=int, default=32)
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--teacher-cache", type=Path, help="Frozen teacher distributions aligned to the training rows")
+    parser.add_argument("--kd-weight", type=float, default=0.5, help="Teacher KL weight when using --teacher-cache")
     parser.add_argument("--encode-only", action="store_true")
     return parser
 

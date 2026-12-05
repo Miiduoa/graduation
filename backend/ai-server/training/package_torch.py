@@ -232,12 +232,20 @@ def package_run(run_dir: Path, model_dir: Path, output: Path) -> dict:
     files['source/training/__init__.py'] = b''
     for name in ('torch_distill.py', 'distillation_data.py', 'native_read_tools.json'):
         files[f'source/training/{name}'] = files[f'run/inputs/{name}']
+    if 'distillation' in inputs['training_config']:
+        files['source/training/teacher_loss.py'] = files['run/inputs/teacher_loss.py']
     files['source/requirements.txt'] = _requirements(inputs)
     from . import download_base
     downloader = (identity['repository'], identity['revision']) == (download_base.REPOSITORY, download_base.REVISION)
     if downloader:
         files['source/training/download_base.py'] = unlinked_path(Path(download_base.__file__)).read_bytes()
     files['RESTORE.md'] = _restore_text(state, latest_step, report['completed_steps'], selected_step, downloader)
+    if 'distillation' in inputs['training_config']:
+        weight = inputs['training_config']['distillation']['kd_weight']
+        files['RESTORE.md'] += (
+            f'\nFor this distilled checkpoint also pass --teacher-cache /absolute/path/to/run/inputs '
+            f'--kd-weight {weight}. The archive contains the teacher probabilities for the training split.\n'
+        ).encode()
     artifact = with_fingerprint({
         'format': 'nuni-torch-checkpoint-package-v1', 'created_at': datetime.now(timezone.utc).isoformat(),
         'state': state, 'evaluation_status': 'not_evaluated', 'production_activated': False,
