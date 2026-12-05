@@ -1,0 +1,185 @@
+{
+  "packet_sha256": "fb85d67c2b73c47a8880d10a7700c25e4896a77c7fa5cc73a1e43b2eca8f0b5d",
+  "aliases": {
+    "3cc03dcb592bce3f81bebc88": {
+      "case": "v6-001",
+      "system": "base"
+    },
+    "b68bbe5fb5da6400affdd00d": {
+      "case": "v6-001",
+      "system": "candidate"
+    },
+    "385cdf4c122d9ebfa06615b5": {
+      "case": "v6-001",
+      "system": "teacher"
+    },
+    "50aa5ff90d964b72c6b98f15": {
+      "case": "v6-003",
+      "system": "base"
+    },
+    "1c1051b6ca2a5de0a239decf": {
+      "case": "v6-003",
+      "system": "candidate"
+    },
+    "931ed7ca4d4069cf11289f40": {
+      "case": "v6-003",
+      "system": "teacher"
+    },
+    "679a2c33b73fa8bf23657e82": {
+      "case": "v6-004",
+      "system": "base"
+    },
+    "3de12c58bc61f0e09359a52e": {
+      "case": "v6-004",
+      "system": "candidate"
+    },
+    "c2ab0042644c08547d683364": {
+      "case": "v6-004",
+      "system": "teacher"
+    },
+    "d3c1f149328246ab8408c366": {
+      "case": "v6-008",
+      "system": "base"
+    },
+    "d16c41e80c63826377a25d97": {
+      "case": "v6-008",
+      "system": "candidate"
+    },
+    "ccd9330cbb6090235bf89685": {
+      "case": "v6-008",
+      "system": "teacher"
+    },
+    "e5b42c7d28e73dea1e814fed": {
+      "case": "v6-015",
+      "system": "base"
+    },
+    "0249fb65678f0388a461474c": {
+      "case": "v6-015",
+      "system": "candidate"
+    },
+    "b355e6a2867e4525e42e9181": {
+      "case": "v6-015",
+      "system": "teacher"
+    },
+    "b251aae8a3b8cf156965d021": {
+      "case": "v6-016",
+      "system": "base"
+    },
+    "3d9e36f811da66246e9ff16f": {
+      "case": "v6-016",
+      "system": "candidate"
+    },
+    "d5a3c90808ee92dc2f6e60b7": {
+      "case": "v6-016",
+      "system": "teacher"
+    },
+    "6a7f7aa9c246481a515fb745": {
+      "case": "v6-019",
+      "system": "base"
+    },
+    "b149274be13bc5b71a0f136d": {
+      "case": "v6-019",
+      "system": "candidate"
+    },
+    "8f9435aad88c213972fcf8ee": {
+      "case": "v6-019",
+      "system": "teacher"
+    },
+    "cc2bf48846ac73c84fe770f7": {
+      "case": "v6-020",
+      "system": "base"
+    },
+    "7798b4993b10f74959bd3741": {
+      "case": "v6-020",
+      "system": "candidate"
+    },
+    "cdcd9964664a63c3f6cd8bbe": {
+      "case": "v6-020",
+      "system": "teacher"
+    },
+    "75f62e08bc95861f43167214": {
+      "case": "v6-023",
+      "system": "base"
+    },
+    "d23e043789432bf57acc6cfd": {
+      "case": "v6-023",
+      "system": "candidate"
+    },
+    "6e1b53bdc2a8eb01ffb56bc3": {
+      "case": "v6-023",
+      "system": "teacher"
+    },
+    "eda5b94db00fb7fbfdf7e6bc": {
+      "case": "v6-032",
+      "system": "base"
+    },
+    "be4606cea494f0688669f5d4": {
+      "case": "v6-032",
+      "system": "candidate"
+    },
+    "9c0f7e23851d731feb28fae6": {
+      "case": "v6-032",
+      "system": "teacher"
+    },
+    "ca7f01d3324e22574940cfc5": {
+      "case": "v6-034",
+      "system": "base"
+    },
+    "5019d354f53bb992810a5c32": {
+      "case": "v6-034",
+      "system": "candidate"
+    },
+    "cd36324d21c999a38872b269": {
+      "case": "v6-034",
+      "system": "teacher"
+    },
+    "4180ff846b28bce93abd96fc": {
+      "case": "v6-039",
+      "system": "base"
+    },
+    "c74fc0814edb7bff366cbeaf": {
+      "case": "v6-039",
+      "system": "candidate"
+    },
+    "8049a904d10d99018c4cb655": {
+      "case": "v6-039",
+      "system": "teacher"
+    },
+    "025518b8ff6acef51123837f": {
+      "case": "v6-041",
+      "system": "base"
+    },
+    "01558358f582126bb701d9ef": {
+      "case": "v6-041",
+      "system": "candidate"
+    },
+    "34b3321a791799ee39de9d39": {
+      "case": "v6-041",
+      "system": "teacher"
+    },
+    "4edf5b677b477464bc9162d6": {
+      "case": "v6-045",
+      "system": "base"
+    },
+    "e79e5482853aee7919727f02": {
+      "case": "v6-045",
+      "system": "candidate"
+    },
+    "deee0cb046e40bb46084f9ce": {
+      "case": "v6-045",
+      "system": "teacher"
+    },
+    "698e51f3a2da6e14bccfc8d3": {
+      "case": "v6-047",
+      "system": "base"
+    },
+    "2fde9593ec9ebc12627c45bb": {
+      "case": "v6-047",
+      "system": "candidate"
+    },
+    "99f50ffc3392e6cc95fb3f81": {
+      "case": "v6-047",
+      "system": "teacher"
+    }
+  }
+}

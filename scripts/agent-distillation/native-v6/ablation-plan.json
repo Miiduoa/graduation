@@ -1,0 +1,13 @@
+{
+  "purpose": "Separate the effect of teacher probabilities from fitting the same synthetic demonstrations.",
+  "frozen_before": "Any holdout model generation or inspection of predictions.",
+  "same_as_primary": [
+    "student revision and quantization, LoRA initialization and targets, seed 17",
+    "the complete 240 unique examples, order, learning rate, optimizer and batch size",
+    "assistant-only target mask and EOS, legal vocabulary and token-weighted calibration",
+    "lower gold NLL at step 120 or 240 (earlier step wins ties)",
+    "same holdout inputs and deterministic decoding"
+  ],
+  "difference": "Control uses gold cross-entropy alone. No teacher predictions enter its gradients.",
+  "comparison": "Descriptive matched control for exact tool decisions, no-tool structure and boundary errors. Never substitute this checkpoint for the predeclared KD candidate or select from holdout scores."
+}

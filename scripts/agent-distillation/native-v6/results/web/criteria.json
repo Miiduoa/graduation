@@ -1,0 +1,6 @@
+{
+  "scope": "First Web runner model input on three synthetic fixtures. No provider response or tool result is used to choose the inputs or expected calls. Inference evaluates only next decisions, with a local 192-token cap.",
+  "primary": "Require a single tool call exactly matching one of the predeclared acceptableCalls for that case. Abort credit on parse errors or truncation.",
+  "additional_food_reader_note": "For web-food-locations, get_dining({}) also lists cafeterias, and get_food_menu without a location can delegate to the locations reader. Report such a call as a functional alternative separately from the exact primary score, after checking its arguments.",
+  "used_for_selection": false
+}

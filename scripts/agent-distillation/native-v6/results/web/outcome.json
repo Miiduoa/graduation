@@ -1,0 +1,113 @@
+{
+  "criteria": {
+    "scope": "First Web runner model input on three synthetic fixtures. No provider response or tool result is used to choose the inputs or expected calls. Inference evaluates only next decisions, with a local 192-token cap.",
+    "primary": "Require a single tool call exactly matching one of the predeclared acceptableCalls for that case. Abort credit on parse errors or truncation.",
+    "additional_food_reader_note": "For web-food-locations, get_dining({}) also lists cafeterias, and get_food_menu without a location can delegate to the locations reader. Report such a call as a functional alternative separately from the exact primary score, after checking its arguments.",
+    "used_for_selection": false
+  },
+  "phases": {
+    "base": [
+      {
+        "id": "web-campus-transit",
+        "exact": false,
+        "food_reader_alternative": false,
+        "predicted_calls": [
+          {
+            "name": "get_transit",
+            "arguments": {
+              "city": "fixture-school",
+              "action": "arrivals",
+              "stopId": "school-courses"
+            }
+          }
+        ],
+        "errors": [],
+        "truncated": false,
+        "output": "<tool_call>\n{\"name\": \"get_transit\", \"arguments\": {\"city\": \"fixture-school\", \"action\": \"arrivals\", \"stopId\": \"school-courses\"}}\n</tool_call>"
+      },
+      {
+        "id": "web-food-locations",
+        "exact": false,
+        "food_reader_alternative": false,
+        "predicted_calls": [],
+        "errors": [],
+        "truncated": false,
+        "output": "校內有提供餐點的店家包括：  \n- **fixture-realm**  \n- **fixture-school**  \n\n請確認這些店家的餐點是否符合您的需求。"
+      },
+      {
+        "id": "web-free-window",
+        "exact": false,
+        "food_reader_alternative": false,
+        "predicted_calls": [
+          {
+            "name": "find_free_time",
+            "arguments": {
+              "date": "2026-11-06",
+              "from": "14:00",
+              "to": "17:00",
+              "minMinutes": 15
+            }
+          }
+        ],
+        "errors": [],
+        "truncated": false,
+        "output": "<tool_call>\n{\"name\": \"find_free_time\", \"arguments\": {\"date\": \"2026-11-06\", \"from\": \"14:00\", \"to\": \"17:00\", \"minMinutes\": 15}}\n</tool_call>"
+      }
+    ],
+    "candidate": [
+      {
+        "id": "web-campus-transit",
+        "exact": false,
+        "food_reader_alternative": false,
+        "predicted_calls": [
+          {
+            "name": "get_transit",
+            "arguments": {
+              "action": "campus",
+              "city": "fixture-school",
+              "stopId": "fixture-school"
+            }
+          }
+        ],
+        "errors": [],
+        "truncated": false,
+        "output": "<tool_call>\n{\"name\": \"get_transit\", \"arguments\": {\"action\": \"campus\", \"city\": \"fixture-school\", \"stopId\": \"fixture-school\"}}\n</tool_call>"
+      },
+      {
+        "id": "web-food-locations",
+        "exact": true,
+        "food_reader_alternative": false,
+        "predicted_calls": [
+          {
+            "name": "get_food_locations",
+            "arguments": {
+              "tenantId": "fixture-realm"
+            }
+          }
+        ],
+        "errors": [],
+        "truncated": false,
+        "output": "<tool_call>\n{\"name\": \"get_food_locations\", \"arguments\": {\"tenantId\": \"fixture-realm\"}}\n</tool_call>"
+      },
+      {
+        "id": "web-free-window",
+        "exact": false,
+        "food_reader_alternative": false,
+        "predicted_calls": [
+          {
+            "name": "find_free_time",
+            "arguments": {
+              "date": "2026-11-06",
+              "from": "14:00",
+              "to": "17:00",
+              "minMinutes": 60
+            }
+          }
+        ],
+        "errors": [],
+        "truncated": false,
+        "output": "<tool_call>\n{\"name\": \"find_free_time\", \"arguments\": {\"date\": \"2026-11-06\", \"from\": \"14:00\", \"to\": \"17:00\", \"minMinutes\": 60}}\n</tool_call>"
+      }
+    ]
+  }
+}

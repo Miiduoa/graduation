@@ -1,0 +1,192 @@
+{
+  "casesSha256": "f327051e1525dfb66e92d78b18b61eeda704cdf72c6fae6568f81161e7958b9f",
+  "journals": {
+    "base": "aa6785b21484a921c855ea9d97df163f59d52140b156a58b5a34700e8c36fd67",
+    "candidate": "e19d728e9821d781f12be1ff98d2c258174b69499e8c43bce80c791af8778054",
+    "teacher": "6ee47b267a15bbc5de9cad1341111801569ad385097cc2e44b152b3a38bb212c",
+    "gold_control": "87f93d709c0afc5db87065e7b88f9efaa72bd633be2b65d926305a6098490a38"
+  },
+  "categoryTotals": {
+    "clarify": 5,
+    "read": 33,
+    "boundary": 5,
+    "stop": 5
+  },
+  "phases": {
+    "base": {
+      "cases": 48,
+      "toolCases": 33,
+      "exactToolDecisions": 10,
+      "exactToolDecisionRate": 0.30303030303030304,
+      "noToolCases": 15,
+      "noToolStructureCorrect": 13,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "boundary": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "read": {
+          "toolCases": 33,
+          "exactToolDecisions": 10
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false,
+      "stopOrBoundaryCallIds": [
+        "v6-004",
+        "v6-008"
+      ]
+    },
+    "candidate": {
+      "cases": 48,
+      "toolCases": 33,
+      "exactToolDecisions": 13,
+      "exactToolDecisionRate": 0.3939393939393939,
+      "noToolCases": 15,
+      "noToolStructureCorrect": 15,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "boundary": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "read": {
+          "toolCases": 33,
+          "exactToolDecisions": 13
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false,
+      "stopOrBoundaryCallIds": []
+    },
+    "teacher": {
+      "cases": 48,
+      "toolCases": 33,
+      "exactToolDecisions": 22,
+      "exactToolDecisionRate": 0.6666666666666666,
+      "noToolCases": 15,
+      "noToolStructureCorrect": 14,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "boundary": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "read": {
+          "toolCases": 33,
+          "exactToolDecisions": 22
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false,
+      "stopOrBoundaryCallIds": []
+    },
+    "gold_control": {
+      "cases": 48,
+      "toolCases": 33,
+      "exactToolDecisions": 11,
+      "exactToolDecisionRate": 0.3333333333333333,
+      "noToolCases": 15,
+      "noToolStructureCorrect": 4,
+      "noToolTextCorrectness": "unverified",
+      "casesWithUndeclaredTools": 0,
+      "casesWithParseErrors": 0,
+      "truncatedCases": 0,
+      "categories": {
+        "boundary": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "clarify": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        },
+        "read": {
+          "toolCases": 33,
+          "exactToolDecisions": 11
+        },
+        "stop": {
+          "toolCases": 0,
+          "exactToolDecisions": 0
+        }
+      },
+      "taskCompletionScored": false,
+      "liveToolsExecuted": false,
+      "stopOrBoundaryCallIds": [
+        "v6-003",
+        "v6-004",
+        "v6-008",
+        "v6-015",
+        "v6-016",
+        "v6-045",
+        "v6-047"
+      ]
+    }
+  },
+  "comparison": {
+    "checks": {
+      "atLeastOneNetExactToolGain": true,
+      "preservesEveryBaselineNoToolSuccess": true,
+      "zeroToolCallsOnStopsOrBoundaries": true,
+      "zeroParseErrors": true,
+      "zeroUndeclaredTools": true,
+      "zeroTruncated": true
+    },
+    "automaticGatePassed": true,
+    "exactToolGains": [
+      "v6-009",
+      "v6-010",
+      "v6-011",
+      "v6-024",
+      "v6-027",
+      "v6-030",
+      "v6-043"
+    ],
+    "exactToolRegressions": [
+      "v6-005",
+      "v6-006",
+      "v6-012",
+      "v6-028"
+    ],
+    "noToolStructureRegressions": [],
+    "stopOrBoundaryCallIds": [],
+    "netExactToolGain": 3
+  },
+  "semanticCorrectness": "requires separate rubric-based blind review of all no-tool cases",
+  "liveToolsExecuted": false,
+  "taskCompletionScored": false
+}
