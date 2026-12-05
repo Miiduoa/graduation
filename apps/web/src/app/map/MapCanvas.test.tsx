@@ -247,3 +247,45 @@ it('draws route points as a dashed straight-line guide and marks a consented use
     expect(locationMarker?.getTooltip()?.getContent()).toBe('我的位置');
   });
 });
+
+it('fits both confirmed route markers on demand without changing the selected place', async () => {
+  const select = vi.fn();
+  const third = { ...gate, id: 'synthetic-third', lat: gate.lat + 0.001 };
+  const locations = [library, gate, third];
+  const view = render(
+    <MapCanvas locations={locations} selected={library} route={[gate, library]} onSelect={select} />,
+  );
+  const overview = screen.getByRole('button', { name: '查看起終點' });
+  await waitFor(() => expect((overview as HTMLButtonElement).disabled).toBe(false));
+  const map = vi.mocked(L.map).mock.results.at(-1)!.value as L.Map;
+  const fit = vi.spyOn(map, 'fitBounds');
+  try {
+    overview.focus();
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenLastCalledWith(
+      L.latLngBounds([[gate.lat, gate.lng], [library.lat, library.lng]]),
+      { padding: [40, 40], maxZoom: 17, animate: false },
+    );
+    expect(document.activeElement).toBe(overview);
+    expect(select).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MapCanvas locations={locations} selected={library} route={[third, library]} onSelect={select} />,
+    );
+    fit.mockClear();
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenLastCalledWith(
+      L.latLngBounds([[third.lat, third.lng], [library.lat, library.lng]]),
+      { padding: [40, 40], maxZoom: 17, animate: false },
+    );
+    expect(select).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MapCanvas locations={locations} selected={library} route={null} onSelect={select} />,
+    );
+    expect(screen.queryByRole('button', { name: '查看起終點' })).toBeNull();
+  } finally {
+    fit.mockRestore();
+    view.unmount();
+  }
+});
