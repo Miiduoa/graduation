@@ -67,6 +67,7 @@ import {
 } from './contracts';
 import { foodLink, foodOrderIntent, pickFoodCart, pickupAt } from './food';
 import { explicitPageRequest, informationAnswer, informationReads, type InformationResult } from './information';
+import { withoutDeclinedPlanning } from './planningIntent';
 import {
   createTools,
   schemas,
@@ -247,9 +248,10 @@ export async function run(input: RunInput) {
   if (briefing) return prepareRoleBriefing({ briefing, binding: input.binding,
     adapter: input.adapter, secret: input.secret, now, signal: input.signal });
   const allowed = (name: string) => assistantRoleToolAllowed(profile.id, name);
-  const executionQuestion = taskQuestionOutsidePublicCourses(input.question, input.binding.schoolId);
+  const activeQuestion = input.planRevision ? input.question : withoutDeclinedPlanning(input.question);
+  const executionQuestion = taskQuestionOutsidePublicCourses(activeQuestion, input.binding.schoolId);
   const sourceEventRequested = publicEventCalendarSourceIntent(executionQuestion, now);
-  const hasPublicClause = executionQuestion !== input.question;
+  const hasPublicClause = executionQuestion !== activeQuestion;
   const requestedConnectedReads = input.planRevision ? [] : connectedServiceReads(input.question);
   const hasConnectedReads = requestedConnectedReads.length > 0;
   const hasRoleReads = requestedConnectedReads.some(read => isRoleWorkspaceTool(read.tool));
@@ -280,7 +282,7 @@ export async function run(input: RunInput) {
     now,
     input.writes,
     /再點|跟上次一樣/.test(executionQuestion),
-    input.question,
+    activeQuestion,
     input.planRevision,
     undefined,
     undefined,
