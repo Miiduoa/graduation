@@ -19,26 +19,6 @@
   min-width: 0;
   font-size: var(--font-body-size);
 }
-.finderHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 20px;
-  min-width: 0;
-}
-.finderHeading p {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--font-body-size);
-  font-weight: 500;
-  line-height: 1.6;
-}
-.finderHeading > span {
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-}
 /* The label stays the field's accessible name; the icon and placeholder
    carry the visible cue so the first service starts higher on phones. */
 .searchLabel {
@@ -261,6 +241,7 @@
 }
 .group > .sectionHeading {
   margin: 0;
+  padding-top: 18px;
 }
 .group > .serviceList {
   border-top: 0;
@@ -286,19 +267,12 @@
   margin: 0;
   font-size: var(--font-label-sm-size);
 }
-.sectionHeading p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.6;
-}
 .resultsHeading {
   align-items: center;
   margin-top: 4px;
   margin-bottom: 16px;
 }
-/* A service index: one ruled row per entry with name, summary and access
-   state held in fixed columns so the list scans like a printed table. */
+/* Names carry the navigation; access requirements remain beside the action. */
 .serviceList {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -313,12 +287,12 @@
 }
 .service {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(5.5rem, 8rem) 1.125rem;
+  grid-template-columns: 28px minmax(0, 1fr) auto 1.125rem;
   grid-template-areas: 'icon body access go';
   align-items: center;
   column-gap: 14px;
-  min-height: 86px;
-  padding: 18px 10px;
+  min-height: 64px;
+  padding: 12px 10px;
   border-radius: 10px;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
@@ -333,9 +307,6 @@
 }
 .service > svg {
   grid-area: go;
-  margin-top: 3px;
-}
-.service > svg {
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -343,12 +314,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--brand);
-  background: var(--surface);
+  width: 28px;
+  height: 28px;
+  color: var(--text);
 }
 /* The suggested starting point carries a rule beside its row as well as text. */
 .serviceRow[data-recommended] {
@@ -372,30 +340,21 @@
   font-size: var(--font-body-size);
   line-height: 1.5;
   font-weight: 650;
-}
-.serviceBody p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   min-width: 0;
-  justify-self: start;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface2);
+  max-width: 12rem;
+  justify-self: end;
   color: var(--muted);
-  font-size: var(--font-label-size);
+  font-size: var(--font-label-sm-size);
   line-height: 1.6;
+  text-align: end;
   overflow-wrap: anywhere;
-}
-.access[data-direct-access] {
-  color: var(--brand);
-  background: var(--accent-soft);
-  border-color: transparent;
 }
 .recommended {
   color: var(--brand);
@@ -404,7 +363,7 @@
   line-height: 1.5;
 }
 .related {
-  margin: -6px 10px 0 calc(40px + 14px + 10px);
+  margin: -4px 10px 0 calc(28px + 14px + 10px);
 }
 .related summary {
   min-height: 44px;
@@ -545,40 +504,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .group > .sectionHeading {
-    margin-bottom: 10px;
-  }
-  .groupHeading > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 16px;
+    margin-bottom: 4px;
+    padding-top: 0;
   }
 }
 /* Match the service columns to available content and text size, including
    desktop sidebars and enlarged type. Keep the access label with its row. */
 @container service-directory (max-width: 38em) {
   .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
-    grid-template-areas:
-      'icon body go'
-      '. access .';
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto 1.125rem;
     column-gap: 12px;
-    row-gap: 2px;
   }
   .icon {
     width: 1.75rem;
     height: 1.75rem;
-    border: 0;
-    background: transparent;
   }
   .access {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-  .access[data-direct-access] {
-    background: transparent;
+    max-width: 8rem;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 8px);
@@ -596,29 +538,17 @@
     max-width: none;
   }
   .service {
-    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
-    grid-template-areas:
-      'icon body go'
-      '. access .';
-    min-height: 78px;
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto 1.125rem;
+    min-height: 60px;
     column-gap: 12px;
-    row-gap: 2px;
-    padding: 14px 4px;
+    padding: 12px 4px;
   }
   .icon {
     width: 1.75rem;
     height: 1.75rem;
-    border: 0;
-    background: transparent;
   }
   .access {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-  .access[data-direct-access] {
-    background: transparent;
+    max-width: 8rem;
   }
   .related {
     margin-left: calc(1.75rem + 12px + 4px);
@@ -651,7 +581,7 @@
     margin-block: 0;
   }
   .service {
-    min-height: 72px;
+    min-height: 56px;
     column-gap: 10px;
     padding-inline: 2px;
   }
@@ -659,7 +589,7 @@
     width: 1.5rem;
   }
   .service {
-    grid-template-columns: 1.5rem minmax(0, 1fr) 1.125rem;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto 1.125rem;
   }
   .related {
     margin-left: calc(1.5rem + 10px + 2px);
@@ -670,6 +600,23 @@
   }
   .categories button::after {
     inset-inline: 10px;
+  }
+}
+/* Keep names readable when the content is narrow relative to the chosen text
+   size. Access is decision-making information, so it gets its own line. */
+@container service-directory (max-width: 20em) {
+  .service {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 1.125rem;
+    grid-template-areas:
+      'icon body go'
+      '. access access';
+    row-gap: 4px;
+  }
+  .access {
+    max-width: none;
+    align-items: flex-start;
+    justify-self: start;
+    text-align: start;
   }
 }
 /* Use a single search row on compact phones. At larger text sizes, give

@@ -121,3 +121,87 @@ it('highlights and focuses the landed card without leaving a previous card marke
   expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   expect(document.activeElement).toBe(target);
 });
+
+it('reconciles saved notification links with known work kinds and IDs', () => {
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', quizId: 'shared', href: '/course/cs101#assignment-shared',
+  }, 'quiz')).toBe('/course/cs101#quiz-shared');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/cs101#assignment-b',
+  }, 'assignment')).toBe('/course/cs101#assignment-a');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', materialId: 'm', href: '/course/cs101#quiz-m',
+  }, 'material')).toBe('/course/cs101#material-m');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/cs101#assignment-%ZZ',
+  }, 'assignment')).toBe('/course/cs101#assignment-a');
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', quizId: 'q', href: '/course/cs101#assignment-q',
+    url: '/course/cs101?campus=pu#quiz-q',
+  }, 'quiz')).toBe('/course/cs101?campus=pu#quiz-q');
+  expect(courseWorkHrefFromData({
+    quizId: 'q', href: '/course/cs101#assignment-q',
+  }, 'quiz')).toBeNull();
+});
+
+it('preserves valid legacy and aliased links without accepting malformed hashes', () => {
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'hw-1',
+    href: '/course/alias?campus=pu#assignment-hw%2D1',
+  }, 'feedback')).toBe('/course/alias?campus=pu#assignment-hw%2D1');
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-old',
+  }, 'assignment')).toBe('/course/cs101#assignment-old');
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-%ZZ',
+  }, 'assignment')).toBeNull();
+});
+
+it('honors explicit quiz and material hints even without structured work IDs', () => {
+  expect(courseWorkHrefFromData({ href: '/course/cs101#assignment-q' }, 'quiz')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#quiz-q' }, 'material')).toBeNull();
+  expect(courseWorkHrefFromData({
+    href: '/course/cs101#assignment-q',
+    url: '/course/cs101?campus=pu#quiz-q',
+  }, 'quiz')).toBe('/course/cs101?campus=pu#quiz-q');
+  expect(courseWorkHrefFromData({
+    isQuiz: true, href: '/course/cs101#assignment-q',
+  }, 'assignment')).toBeNull();
+  expect(courseWorkHrefFromData({
+    kind: 'material', href: '/course/cs101#assignment-m',
+  }, 'feedback')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#quiz-legacy' }, 'assignment'))
+    .toBe('/course/cs101#quiz-legacy');
+  expect(courseWorkHrefFromData({ href: '/course/cs101#material-m' }, 'material'))
+    .toBe('/course/cs101#material-m');
+});
+
+it('rejects unusable classroom routes and wrong canonical workspace destinations', () => {
+  const workspaceId = 'cw_11111111-1111-4111-8111-111111111111';
+  const otherWorkspace = 'cw_22222222-2222-4222-8222-222222222222';
+  const path = `/classroom/course/${workspaceId}`;
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: '/classroom/course/broken#assignment-a',
+  })).toBe(`${path}#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: `/classroom/course/${otherWorkspace}#assignment-a`,
+  })).toBe(`${path}#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, assignmentId: 'a', href: `${path}?campus=pu#assignment-a`,
+  })).toBe(`${path}?campus=pu#assignment-a`);
+  expect(courseWorkHrefFromData({
+    workspaceId, quizId: 'q', href: `/classroom/course/${otherWorkspace}#quiz-q`,
+    url: `${path}?campus=pu#quiz-q`,
+  }, 'quiz')).toBe(`${path}?campus=pu#quiz-q`);
+  expect(courseWorkHrefFromData({
+    href: '/classroom/course/invalid#quiz-q',
+  }, 'quiz')).toBeNull();
+  expect(courseWorkHrefFromData({
+    courseId: 'cs101', assignmentId: 'a', href: '/course/alias?campus=pu#assignment-a',
+  })).toBe('/course/alias?campus=pu#assignment-a');
+});
+
+it('rejects relative document IDs in literal and encoded course-work fragments', () => {
+  expect(parseCourseWorkHash('#assignment-..')).toBeNull();
+  expect(courseWorkHrefFromData({ href: '/course/cs101#assignment-%2E' })).toBeNull();
+});

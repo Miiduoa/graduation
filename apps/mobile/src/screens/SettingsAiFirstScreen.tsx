@@ -56,7 +56,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         ? '正在確認登入狀態，學校登入仍可使用。'
         : platformAccountStatus === 'unverified'
           ? '請確認連線，並前往 Google 帳號與連線管理登入狀態。'
-          : '登入後管理個人資料';
+          : '';
   const profile = auth.profile?.uid === uid ? auth.profile : null;
   // A return to the same UID is still a new identity scope after a switch.
   const identity = useRef({ uid });
@@ -134,7 +134,6 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
     <AIDetailScreen
       testID="settings-screen"
       title="設定"
-      subtitle="管理帳號與調整閱讀方式。"
       keyboardShouldPersistTaps="handled"
       onBack={() => navigation?.goBack?.()}
     >
@@ -143,11 +142,13 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         titleTestID="settings-current-account"
       >
         <View style={{ gap: 8 }}>
-          <Text style={{ color: aiTokens.text, fontSize: 17, fontWeight: '600' }}>
-            {uid
-              ? profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號'
-              : accountDescription}
-          </Text>
+          {uid || accountDescription ? (
+            <Text style={{ color: aiTokens.text, fontSize: 17, fontWeight: '600' }}>
+              {uid
+                ? profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號'
+                : accountDescription}
+            </Text>
+          ) : null}
           {uid ? (
             <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
               {auth.user?.email || profile?.email || '尚未提供電子郵件'}
@@ -202,13 +203,12 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <AIRow
           testID="settings-accessibility"
           title="無障礙設定"
-          subtitle="查看裝置輔助功能與閱讀設定"
+          hint="查看裝置輔助功能與閱讀設定"
           onPress={go('AccessibilitySettings')}
         />
         <AIRow
           testID="settings-language"
           title="介面語言"
-          subtitle="選擇已提供翻譯的介面語言"
           onPress={go('LanguageSettings')}
         />
       </AISection>
@@ -217,7 +217,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <AISection title="AI 助理">
           <AIRow
             title="助理權限"
-            subtitle="逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）"
+            hint="逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）"
             onPress={go('AssistantPermissions')}
           />
         </AISection>
@@ -228,18 +228,15 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           <AISection title="通知與個人資料">
             <AIRow
               title="通知設定"
-              subtitle="管理通知類型與免打擾時段"
               onPress={go('NotificationSettings')}
             />
             <AIRow
               title="個人資料"
-              subtitle="修改顯示名稱、簡介與電話"
               onPress={go('ProfileEdit')}
             />
             <AIRow
               testID="settings-export-data"
               title="匯出我的資料"
-              subtitle="選擇要匯出的資料範圍"
               onPress={go('DataExport')}
             />
           </AISection>
@@ -252,16 +249,16 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
       ) : null}
 
       <AISection title="關於 nuni">
-        {version ? <AIRow title="版本" subtitle={version} static /> : null}
+        {version ? <AIRow title="版本" tag={version} static /> : null}
         <AIRow
           title="服務條款"
-          subtitle={termsUrl ? '查看適用條款' : '目前無法提供條款連結'}
+          subtitle={termsUrl ? undefined : '目前無法提供條款連結'}
           disabled={!termsUrl}
           onPress={() => void openLegal(termsUrl)}
         />
         <AIRow
           title="隱私政策"
-          subtitle={privacyUrl ? '了解資料使用與保存方式' : '目前無法提供隱私政策連結'}
+          subtitle={privacyUrl ? undefined : '目前無法提供隱私政策連結'}
           disabled={!privacyUrl}
           onPress={() => void openLegal(privacyUrl)}
         />
@@ -277,7 +274,6 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <AISection title="帳號管理">
           <AIRow
             title={busy ? '正在登出…' : '登出學校帳號'}
-            subtitle="Google 帳號須另外管理"
             disabled={busy}
             onPress={confirmLogout}
           />
@@ -288,7 +284,6 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           ) : null}
           <AIRow
             title="刪除帳號"
-            subtitle="先查看刪除範圍與確認步驟"
             disabled={busy}
             onPress={go('AccountDeletion')}
           />
