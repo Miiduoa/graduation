@@ -1373,6 +1373,33 @@ it.each([studentKey, 'f'.repeat(64)])(
     expect(view.queryByDisplayValue('private-password')).toBeNull();
   },
 );
+it.each(['student-a', 'student-b'])(
+  'dismisses stale unlink confirmation after a binding refresh: %s',
+  async account => {
+    const view = render(<TronClassWorkspaceScreen />);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+    mockConnection = { ...connection, revision: nextRevision, account,
+      studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+    fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
+    if (account === 'student-b') {
+      const consent = await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+      expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+      fireEvent.press(consent);
+    }
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    // Only a newly initiated confirmation may unlink the observed revision.
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
+    expect(actions('disconnect')[0].revision).toBe(nextRevision);
+  },
+);
+
 it('clears local content before an explicit unlink even when the unlink reply is lost', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
