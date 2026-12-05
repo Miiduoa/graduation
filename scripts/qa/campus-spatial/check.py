@@ -776,11 +776,24 @@ async def desktop(page, requests, resources):
     await expect(selector_for(page)).to_have_value(LIBRARY["id"])
     await assert_navigation(page)
     await assert_layout(page)
-    last = dialog.get_by_role("link", name="查看地點資料來源 ↗", exact=True)
-    await last.focus()
+    source = dialog.get_by_role("link", name="查看地點資料來源 ↗", exact=True)
+    safety = dialog.get_by_role("region", name="校方校園安全與無障礙參考", exact=True)
+    guide = safety.get_by_role("link", name="校方無障礙設施位置資料（PDF）", exact=True)
+    last = safety.get_by_role("link", name="校方校園安全走廊（PDF 第 5 頁）", exact=True)
+    # Campus-wide links follow the selected-place actions. Verify the actual
+    # keyboard order in both directions before checking native modal wrapping.
+    await source.focus()
+    await expect(source).to_be_focused()
+    await page.keyboard.press("Tab")
+    await expect(guide).to_be_focused()
+    await page.keyboard.press("Tab")
     await expect(last).to_be_focused()
     await assert_native_tab_boundary(page, "Tab", close)
     await assert_native_tab_boundary(page, "Shift+Tab", last)
+    await page.keyboard.press("Shift+Tab")
+    await expect(guide).to_be_focused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(source).to_be_focused()
 
     await page.wait_for_timeout(650)
     marker = page.locator("[data-spatial-marker]:visible").first
