@@ -127,6 +127,9 @@ addEventListener('popstate', () =>
   update({ pathname: location.pathname, search: location.search.slice(1) }),
 );
 
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   onClick,

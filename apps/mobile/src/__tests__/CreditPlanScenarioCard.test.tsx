@@ -24,7 +24,7 @@ function sample(): CreditPlan {
   ] };
 }
 function open(view: ReturnType<typeof render>) {
-  fireEvent.press(view.getByLabelText('換個修法，先看差多少'));
+  fireEvent.press(view.getByLabelText('比較修課方案'));
 }
 function preset(view: ReturnType<typeof render>) { open(view); fireEvent.press(view.getByLabelText('比較只修已選課')); }
 function deferred<T>() {
@@ -147,7 +147,7 @@ test('starting a comparison mounts the deadline card and stale plans remove it',
   expect(view.queryByLabelText('目標學期比較')).toBeNull();
   fireEvent.press(view.getByLabelText('以全部課程開始比較'));
   expect(view.getByLabelText('目標學期比較')).toBeTruthy();
-  expect(view.getByText('這個學期前，學分來得及嗎？')).toBeTruthy();
+  expect(view.getByText('目標學期的學分缺口')).toBeTruthy();
   expect(view.getByText(/完整方案比較固定以 25 學分提醒，與上方個人每學期負擔提醒無關/)).toBeTruthy();
   view.rerender(<CreditPlanScenarioCard plan={{ ...plan, recognized: '70' }} />);
   expect(view.getByText(/原規劃已更新/)).toBeTruthy();

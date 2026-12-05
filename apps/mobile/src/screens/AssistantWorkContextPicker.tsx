@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ASSISTANT_ROLE_PROFILES, getAssistantRoleProfile, type AssistantRoleProfileId,
 } from '@campus/shared/src/assistantRoleProfiles';
 import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
-import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
+import { AIButton, aiTokens } from '../ui/aiFirst';
 
 // The native planner supports personal working time. Workspace overview reads
 // in some Web profile examples require a different adapter.
@@ -23,16 +23,17 @@ export function AssistantWorkContextPicker({ profileId, disabled, onChange, onEx
   const [expanded, setExpanded] = useState(false);
   const profile = getAssistantRoleProfile(profileId)!;
   const example = profileId === 'student' ? null : personalWork[profileId];
-  return <AICard>
+  return <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: aiTokens.border }}>
     <Pressable accessibilityRole="button" accessibilityLabel="切換工作情境"
       accessibilityValue={{ text: profile.label }} accessibilityState={{ expanded, disabled }}
       disabled={disabled} onPress={() => setExpanded(!expanded)}
       style={{ minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-      <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600', flexGrow: 1 }}>工作情境 · {profile.label}</Text>
+      <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600', flexGrow: 1 }}>情境：{profile.label}</Text>
       <Text style={{ color: disabled ? aiTokens.muted : aiTokens.ai }}>{expanded ? '收合' : '切換'}</Text>
     </Pressable>
     {expanded && <View accessibilityRole="radiogroup" accessibilityLabel="工作情境" style={{ gap: 4 }}>
-      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對。</Text>
+      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對；空檔以手機已儲存課表與個人行程為準。</Text>
       {ASSISTANT_ROLE_PROFILES.map((item) => {
         const selected = item.id === profileId;
         return <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.label}
@@ -46,7 +47,6 @@ export function AssistantWorkContextPicker({ profileId, disabled, onChange, onEx
     </View>}
     {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的行程。</Text>}
     {showExamples && !expanded && example && <View style={{ gap: 6 }}>
-      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>從這台手機已儲存的兩堂課之間找空檔，並避開個人行程。</Text>
       {profileId === 'teacher' && <AIButton variant="ghost" label={TEACHING_REVIEW_PLAN_PROMPT}
         onPress={() => onExample(TEACHING_REVIEW_PLAN_PROMPT)} />}
       {['找', '安排'].map((verb) => {
@@ -54,5 +54,5 @@ export function AssistantWorkContextPicker({ profileId, disabled, onChange, onEx
         return <AIButton key={verb} variant="ghost" label={question} onPress={() => onExample(question)} />;
       })}
     </View>}
-  </AICard>;
+  </View>;
 }

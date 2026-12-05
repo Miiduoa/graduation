@@ -543,7 +543,6 @@ function Safety(client: Client) {
       </section>
       <section className={styles.safetySection}>
         <h2>已封鎖的帳號</h2>
-        <p className={styles.muted}>這裡只列出你封鎖的帳號。</p>
         {blocks.loading && <p role="status">正在讀取封鎖名單…</p>}
         {blocks.error && (
           <>

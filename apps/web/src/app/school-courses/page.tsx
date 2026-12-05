@@ -200,7 +200,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
         uid={uid} schoolId={schoolId} lms={null} returnUrl={returnUrl}
         canReconnect={Boolean(!options.loading && options.studentId)}
       /> : null}
-      <p className={styles.note}>這裡顯示 WOW Class 課堂清單。跨課程作業、公告與教材請到「作業與教材」。正式選課、歷年成績及畢業採計學分請分別查看「我的課表」、「成績紀錄」與「學分規劃」。</p>
+      <p className={styles.note}>跨課程的作業、公告與教材請到「作業與教材」。</p>
     </>
   );
 }
@@ -216,7 +216,7 @@ export default function SchoolCoursesPage() {
   });
   const returnUrl = `${path}${browse.schoolSearch}`;
   return (
-    <SiteShell title="校方課程" subtitle="依所選校園查看課程、作業與教材。">
+    <SiteShell title="校方課程">
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (

@@ -2,17 +2,17 @@ import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS } from './academicSections';
 import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
 
 export const SERVICE_CATEGORIES = [
-  { id: 'study', label: '學習與課務', description: '查課表、整理學分，接續課堂上的事。' },
-  { id: 'campus', label: '校園生活', description: '找教室、看公車，安排課堂以外的時間。' },
-  { id: 'connect', label: '消息與交流', description: '看看校園近況，接收通知與朋友的訊息。' },
-  { id: 'account', label: '帳號與協助', description: '管理個人資料，找到需要的協助。' },
+  { id: 'study', label: '學習與課務' },
+  { id: 'campus', label: '校園生活' },
+  { id: 'connect', label: '消息與交流' },
+  { id: 'account', label: '帳號與協助' },
 ] as const;
 
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number]['id'];
 
 export const SERVICE_ACCESS = {
   public: '可直接瀏覽',
-  device: '可直接使用，資料保存在這台裝置',
+  device: '儲存在此裝置',
   platform: 'Google 帳號',
   school: '學校帳號',
   account: '依帳號查看',
@@ -70,6 +70,7 @@ export const CAMPUS_SERVICES = [
     name: '請假核閱',
     text: '授課教師依指派課程核閱請假，查看待辦與已處理紀錄',
     href: '/leave/review',
+    note: '授課教師',
     access: 'school',
     keywords: '老師 教師 請假 核閱 審核 管理 approve',
     category: 'study',
@@ -86,6 +87,7 @@ export const CAMPUS_SERVICES = [
     name: '課務申訴審核',
     text: '老師看自己課的學生申訴，核准或不核准；授課請到課程與作業',
     href: '/teacher',
+    note: '授課教師',
     access: 'school',
     keywords: '老師 教師 申訴 核准 teacher 老師工作台 課務申訴審核',
     category: 'study',
@@ -119,6 +121,7 @@ export const CAMPUS_SERVICES = [
     name: '教材收藏',
     text: '開啟這台裝置上以目前帳號收藏的課程教材',
     href: '/classroom/material-bookmarks',
+    note: '這台裝置',
     access: 'platform',
     keywords: '書籤 教材收藏 我的收藏 此裝置收藏 bookmark saved',
     category: 'study',
@@ -377,6 +380,7 @@ export const CAMPUS_SERVICES = [
   category: ServiceCategory;
   access: keyof typeof SERVICE_ACCESS;
   parentHref?: string;
+  note?: string;
 }[];
 
 export type CampusService = (typeof CAMPUS_SERVICES)[number];
@@ -422,22 +426,6 @@ export function presentCampusService<T extends { href: string; text: string; nam
     return { ...service, text: ONLINE_ORDERING_OFF_TEXT, note: ONLINE_ORDERING_OFF_TEXT };
   }
   return service;
-}
-
-/** Quiet directory badges: access is always visible; extra notes stay short. */
-export function directoryServiceStatus(service: {
-  href: string;
-  access: keyof typeof SERVICE_ACCESS;
-  text?: string;
-  note?: string;
-}): { access: string; notes: string[] } {
-  const access = SERVICE_ACCESS[service.access];
-  const notes: string[] = [];
-  const extras = [service.note, service.href === '/lost-found' ? service.text : undefined];
-  for (const extra of extras) {
-    if (extra && extra !== access && !notes.includes(extra)) notes.push(extra);
-  }
-  return { access, notes };
 }
 
 export function visibleCampusServices(schoolLmsEnabled = false) {
@@ -519,9 +507,23 @@ export function searchCampusServices(
   });
 }
 
+type ServiceSignInOptions = { loading: boolean; error?: boolean; studentId: boolean };
+
+export function serviceAccessConditions(
+  service: { access: keyof typeof SERVICE_ACCESS; note?: string },
+  options?: ServiceSignInOptions,
+): string[] {
+  const conditions = service.note ? [service.note] : [];
+  if (service.access !== 'public') {
+    const label = options ? serviceAccessLabel(service.access, options) : SERVICE_ACCESS[service.access];
+    if (!conditions.includes(label)) conditions.push(label);
+  }
+  return conditions;
+}
+
 export function serviceAccessLabel(
   access: keyof typeof SERVICE_ACCESS,
-  options: { loading: boolean; error?: boolean; studentId: boolean },
+  options: ServiceSignInOptions,
 ) {
   if (access !== 'school') return SERVICE_ACCESS[access];
   if (options.loading) return '學校帳號 · 正在確認登入方式';

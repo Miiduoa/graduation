@@ -112,7 +112,7 @@ function Review({ snapshot }: Props) {
   </section>;
   return <section className={styles.root} aria-label="已修學分核對工作區">
     <header className={styles.heading}>
-      <div><p className={styles.kicker}>從既有成績開始</p><h2>核對已修學分</h2>
+      <div><h2>核對已修學分</h2>
         <p>先核對，再更新個人規劃；不更動校方成績。</p></div>
       <Link className="btn" href={planHref}>返回規劃</Link>
     </header>

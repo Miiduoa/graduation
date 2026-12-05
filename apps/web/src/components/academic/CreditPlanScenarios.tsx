@@ -67,11 +67,10 @@ export function CreditPlanScenarios({ plan, scenarioWriter, scenarioBlocked }: {
   }
 
   return <details className={styles.panel}>
-    <summary><span><strong>換個修法，先看差多少</strong>
-      <small>比較不修某門課、延後修課或只修已選課；不直接更動原規劃。</small></span>
+    <summary><strong>比較修課方案</strong>
       <span aria-hidden="true">＋</span></summary>
     <div className={styles.body}>
-      <p className={styles.note}>比較以這裡已加入規劃的課程為準，不包含尚未按「加入規劃」的課程表單。已選課狀態也由你手動標示，所有結果仍是假設通過且可採計。</p>
+      <p className={styles.note}>試算只納入已加入規劃的課程，採用方案前會保留原規劃。</p>
       {!validPlan ? <p className={styles.warning}>請先修正原規劃的無效欄位，再開始比較。</p> : null}
       {!plan.courses.length ? <p className={styles.empty}>先在課程清單加入一門課，就能比較不同修法。</p> : <>
         <div className={styles.actions}>

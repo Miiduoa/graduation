@@ -679,17 +679,11 @@ function SettingsContent({
           </h3>
           <div className={styles.group}>
             <Link href={`/terms${schoolSearch}`} className={styles.linkRow}>
-              <span>
-                <strong>服務條款</strong>
-                <span>服務範圍與帳號使用約定</span>
-              </span>
+              <strong>服務條款</strong>
               <span aria-hidden="true">↗</span>
             </Link>
             <Link href={`/privacy${schoolSearch}`} className={styles.linkRow}>
-              <span>
-                <strong>隱私政策</strong>
-                <span>資料蒐集、使用與保存方式</span>
-              </span>
+              <strong>隱私政策</strong>
               <span aria-hidden="true">↗</span>
             </Link>
           </div>
@@ -766,7 +760,7 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="推播通知"
-            subtitle="設定帳號的通知偏好；裝置是否收到推播，也取決於系統通知權限。"
+            subtitle="接收推播需開啟裝置的通知權限。"
           >
             <Toggle
               label="推播通知"
@@ -859,7 +853,6 @@ function SettingsContent({
           </>
         )}
         <div className={styles.actions}>
-          <p>變更後請儲存，才會更新帳號偏好。</p>
           <button
             type="button"
             className="btn primary"
@@ -915,7 +908,6 @@ function SettingsContent({
           </div>
         </section>
         <div className={styles.actions}>
-          <p>變更後請儲存，才會更新帳號偏好。</p>
           <button
             type="button"
             className="btn primary"
@@ -1055,7 +1047,7 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="個人資料"
-            subtitle="姓名、學號與系所由你自行填寫，不會因此取得學校或課程權限。"
+            subtitle="自行填寫的資料無法作為校籍證明。"
           >
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
@@ -1063,20 +1055,17 @@ function SettingsContent({
           </SettingRow>
           <SettingRow
             title="課程與訊息"
-            subtitle="存取範圍依帳號與成員資格決定。目前未提供個人頁公開範圍的調整。"
+            subtitle="個人頁的公開範圍無法調整。"
           >
             <span className={styles.value}>依成員資格</span>
           </SettingRow>
-          <SettingRow
-            title="此瀏覽器的偏好"
-            subtitle="外觀設定只儲存在目前瀏覽器，其他裝置需個別設定。"
-          >
-            <span className={styles.value}>本機保存</span>
+          <SettingRow title="外觀偏好">
+            <span className={styles.value}>僅存於此瀏覽器</span>
           </SettingRow>
           {agentModelInstalled ? (
             <SettingRow
               title="裝置端模型"
-              subtitle="刪除後自動退回規則版，不再用已下載的模型排序。"
+              subtitle="刪除後將改用規則排序。"
             >
               <button
                 type="button"
@@ -1290,7 +1279,6 @@ function SettingsContent({
             />
           </label>
           <div className={styles.actions}>
-            <p>確認儲存成功後，變更才會套用至帳號。</p>
             <button type="submit" className="btn primary" disabled={!cloudEnabled || savingProfile}>
               {savingProfile ? '儲存中…' : '儲存資料'}
             </button>

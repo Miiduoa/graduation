@@ -859,7 +859,7 @@ export function GroupDetailScreen(props: any) {
           </Card>
         ) : null}
 
-        <Card title="搜尋" subtitle="群組內搜尋貼文/公告。">
+        <Card title="搜尋">
           <TextInput
             value={q}
             onChangeText={setQ}

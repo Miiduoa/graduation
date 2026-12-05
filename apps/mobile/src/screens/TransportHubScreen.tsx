@@ -1088,7 +1088,7 @@ function ProvidenceTransportHub(props: any) {
 
                 {/* 常搜地點 */}
                 {quickTab === 'none' && (
-                  <Card title="常用目的地" subtitle="點選直接規劃路線">
+                  <Card title="常用目的地">
                     <View style={{ gap: 6 }}>
                       {[
                         { name: '台中車站', lat: 24.137, lng: 120.686 },

@@ -87,7 +87,6 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
   return (
     <SiteShell
       title="學校資訊"
-      subtitle="依目前瀏覽的校園，顯示教育部名錄中的公開聯絡資訊。"
       schoolName={info.name}
     >
       <div className={`pageStack ${styles.page}`}>

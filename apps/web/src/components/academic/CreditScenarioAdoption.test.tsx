@@ -13,7 +13,7 @@ function page(uid = 'alice') { return <CreditPlannerWorkspace key={uid} userId={
 async function setup(plan = sample()) {
   localStorage.setItem(key, JSON.stringify(plan)); const view = render(page());
   await screen.findByLabelText('課程名稱');
-  fireEvent.click(screen.getByText('換個修法，先看差多少'));
+  fireEvent.click(screen.getByText('比較修課方案'));
   fireEvent.click(screen.getByRole('button', { name: '比較只修已選課' }));
   return view;
 }

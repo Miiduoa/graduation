@@ -107,7 +107,6 @@ function ReconciliationWorkspace({ uid, schoolId, lms, returnUrl, canReconnect }
     <section className={styles.panel} aria-label="校方課表與 WOW Class 對照" aria-busy={visible?.status === 'loading'}>
       <header className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>選課與課堂，分開核對</p>
           <h2>學分、上課地點與課堂入口</h2>
           <p className={styles.description}>{lms ? '讀取本人的 e 校園課表，對照目前這份 WOW Class 清單。' : 'WOW Class 暫時未連線，仍可先讀取 e 校園的選課學分與上課地點。'}不更動選課，也不計算畢業採計學分。</p>
         </div>

@@ -29,14 +29,6 @@
   text-underline-offset: 4px;
 }
 
-.starterDescription {
-  margin: -6px 0 0;
-  max-width: 60ch;
-  color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: 1.6;
-}
-
 .starterComposer {
   display: grid;
   min-width: 0;
@@ -376,11 +368,6 @@
 
   .starterHeading h2 {
     font-size: calc(1.125rem + var(--font-body-size) - 1rem);
-  }
-
-  .starterDescription {
-    margin: 0;
-    line-height: 1.45;
   }
 
   .starterComposer {

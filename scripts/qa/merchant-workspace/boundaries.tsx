@@ -88,6 +88,9 @@ window.addEventListener('popstate', () => update({ route: location.pathname + lo
 window.addEventListener('nuni-merchant-workspace-navigation', () =>
   update({ route: location.pathname + location.search }),
 );
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   onClick,
