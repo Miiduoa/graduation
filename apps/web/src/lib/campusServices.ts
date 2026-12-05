@@ -428,6 +428,22 @@ export function presentCampusService<T extends { href: string; text: string; nam
   return service;
 }
 
+/** Quiet directory badges: access is always visible; extra notes stay short. */
+export function directoryServiceStatus(service: {
+  href: string;
+  access: keyof typeof SERVICE_ACCESS;
+  text?: string;
+  note?: string;
+}): { access: string; notes: string[] } {
+  const access = SERVICE_ACCESS[service.access];
+  const notes: string[] = [];
+  const extras = [service.note, service.href === '/lost-found' ? service.text : undefined];
+  for (const extra of extras) {
+    if (extra && extra !== access && !notes.includes(extra)) notes.push(extra);
+  }
+  return { access, notes };
+}
+
 export function visibleCampusServices(schoolLmsEnabled = false) {
   return flattenCampusServices(schoolLmsEnabled);
 }

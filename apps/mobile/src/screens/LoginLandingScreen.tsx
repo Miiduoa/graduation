@@ -309,9 +309,17 @@ export default function LoginLandingScreen() {
           <Text accessibilityRole="header" style={s.heading}>
             {platformReady ? '我的校園' : '校園服務'}
           </Text>
-          {primaryTronClassAction || (!platformReady && !schoolFirst && (
-            <Text style={s.lead}>{hasSchool ? '校園公開資訊免登入。' : '免登入，可先選擇校園服務。'}</Text>
-          ))}
+          {primaryTronClassAction || (
+            <Text style={s.lead}>
+              {platformReady
+                ? '查看課表、處理作業或追蹤訂單。'
+                : schoolFirst
+                  ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
+                  : hasSchool
+                    ? '校園公開資訊免登入。'
+                    : '免登入，可先選擇校園服務。'}
+            </Text>
+          )}
           {currentClassCue ? (
             <View style={s.classCue}>
               <Text accessibilityRole="header" style={s.cardHeading}>nuni 課堂提醒</Text>

@@ -20,7 +20,7 @@ import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  serviceAccessConditions,
+  directoryServiceStatus,
   flattenCampusServices,
   presentCampusService,
   searchCampusServices,
@@ -64,6 +64,11 @@ function readFilters(search: URLSearchParams): Filters {
 
 function experienceWorkContext(experience: AssistantExperience, context: Filters['workContext']): AssistantWorkContext {
   return experience.workContext === 'all' ? context === 'all' ? 'student' : context : experience.workContext;
+}
+
+function directoryStatusText(service: Parameters<typeof directoryServiceStatus>[0]) {
+  const status = directoryServiceStatus(service);
+  return [...status.notes, status.access].join(' ');
 }
 
 function experienceHref(
@@ -275,7 +280,7 @@ export function ExploreExperiences() {
           <div className={styles.categoryHeading}><h2 id={`${id}-services`}>相關服務</h2></div>
           <ul className={styles.serviceResults}>
             {matches.slice(0, 4).map((service) => {
-              const status = serviceAccessConditions(service).join(' · ');
+              const status = directoryStatusText(service);
               return (
                 <li key={service.href}>
                   <Link
@@ -284,7 +289,7 @@ export function ExploreExperiences() {
                     onClick={(event) => rememberService(event, service.href)}
                   >
                     <strong>{service.name}</strong>
-                    {status && <small>{status}</small>}
+                    <small>{status}</small>
                   </Link>
                 </li>
               );
@@ -318,7 +323,7 @@ export function ExploreExperiences() {
                   const availableService = service
                     ? services.find((item) => item.href === service.href)
                     : undefined;
-                  const status = availableService ? serviceAccessConditions(availableService).join(' · ') : undefined;
+                  const status = availableService ? directoryStatusText(availableService) : undefined;
                   const statusId = `${id}-${experience.id}-access`;
                   return (
                     <article

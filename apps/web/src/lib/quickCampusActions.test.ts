@@ -20,9 +20,9 @@ describe('natural-language campus shortcuts', () => {
     expect(getQuickCampusActions(utterance)[0]?.href).toBe(href);
   });
 
-  it('uses the Google account condition when opening orders in the platform food workspace', () => {
+  it('keeps an account requirement when opening orders in the platform food workspace', () => {
     expect(getQuickCampusActions('開啟我的訂單', false, 'platform')[0]).toMatchObject({
-      href: '/food', access: 'platform', serviceId: 'orders',
+      href: '/food', access: 'account', serviceId: 'orders',
     });
   });
 

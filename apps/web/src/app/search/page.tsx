@@ -33,7 +33,8 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
-  serviceAccessConditions,
+  directoryServiceStatus,
+  serviceAccessLabel,
   SERVICE_CATEGORIES,
   searchCampusServices,
   secondaryCampusServices,
@@ -405,22 +406,26 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }) {
-    const conditions = serviceAccessConditions(service, options).join(' · ');
-    return conditions ? <small className={styles.access}>{conditions}</small> : null;
+  function serviceStatus(service: Pick<CampusService, 'href' | 'access'> & { text?: string; note?: string }) {
+    const { notes } = directoryServiceStatus(service);
+    const access = serviceAccessLabel(service.access, options);
+    return [...notes.filter((note) => note !== access), access].join(' · ');
   }
   function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
+    const status = serviceStatus(service);
+    const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
+        aria-describedby={accessId}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
         <div>
           <h3>{service.name}</h3>
-          {serviceConditions(service)}
+          <small id={accessId} className={styles.access}>{status}</small>
         </div>
         <span aria-hidden="true">→</span>
       </Link>
@@ -632,7 +637,7 @@ function ServiceDirectory() {
                     }
                   >
                     <strong>{action.name}</strong>
-                    {serviceConditions(action)}
+                    <small className={styles.access}>{serviceStatus(action)}</small>
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (
