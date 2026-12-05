@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   parseAssistantCourseworkFollowup,
   type AssistantCourseworkFollowup,
@@ -27,7 +27,7 @@ export type AssistantFollowthroughState = {
   checkedAt: string | null;
   error: string;
   paused: boolean;
-  refresh: () => Promise<AssistantFollowthroughResult>;
+  refresh: (options?: { force?: boolean }) => Promise<AssistantFollowthroughResult>;
   setPaused: (paused: boolean) => void;
 };
 
@@ -41,7 +41,7 @@ const EMPTY: Omit<AssistantFollowthroughState, 'scopeKey' | 'refresh' | 'setPaus
   items: [], loading: false, checkedAt: null, error: '', paused: false,
 };
 type Identity = { scope: AssistantFollowthroughScope | null; key: string | null };
-type Controls = { identity: Identity; refresh: () => Promise<AssistantFollowthroughResult>; setPaused: (paused: boolean) => void };
+type Controls = { identity: Identity; refresh: (force?: boolean) => Promise<AssistantFollowthroughResult>; setPaused: (paused: boolean) => void };
 type View = typeof EMPTY & { identity: Identity | null };
 type Sweep = { controller: AbortController; promise: Promise<void> };
 
@@ -62,7 +62,7 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
   const controlsRef = useRef<Controls | null>(null);
   const [view, setView] = useState<View>({ ...EMPTY, identity: null });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = identity.scope;
     if (!target) return;
     const localScope = { owner: 'platform:' + target.accountId, schoolId: target.schoolId };
@@ -75,6 +75,7 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
     let lastStarted: number | null = null;
     let dirty = true;
     let authBlocked = false;
+    let holdAutomaticUntil = 0;
     let registrySignature: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -115,13 +116,29 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
       previous?.controller.abort();
       publish({ loading: false });
     };
-    async function refreshCurrent(): Promise<AssistantFollowthroughResult> {
-      await sweep(true);
+    const retainKnown = (entries: TodayAgentFollowupEntry[], extra: Iterable<AssistantCourseworkFollowup> = []) => {
+      const known = new Map<string, AssistantCourseworkFollowup>();
+      for (const item of currentView.items) known.set(item.mutationId, item);
+      for (const item of extra) known.set(item.mutationId, item);
+      return entries.flatMap(entry => {
+        const item = known.get(entry.card.mutationId);
+        return item ? [item] : [];
+      });
+    };
+    async function refreshCurrent(force = false): Promise<AssistantFollowthroughResult> {
+      // A credential or registry change must finish a real sweep before callers
+      // treat the observation as evidence. Pending work is not a verification error.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await sweep(true, force);
+        if (!active() || paused || !visibleOnline() || (!dirty && !inFlight)) break;
+        force = false;
+      }
       if (!active()) return { items: [], checkedAt: null, error: '登入或校園範圍已變更，這次追蹤已停止。' };
       if (paused) return { items: [], checkedAt: null, error: preferenceError || '自動追蹤目前已暫停。' };
-      if (!visibleOnline()) return { items: [], checkedAt: null, error: '回到此頁並恢復連線後，才能重新核對安排。' };
-      return { items: currentView.items, checkedAt: currentView.checkedAt,
-        error: currentView.error || (currentView.checkedAt === null ? '追蹤資料仍待重新核對。' : '') };
+      if (!visibleOnline()) return { items: currentView.items, checkedAt: currentView.checkedAt,
+        error: '回到此頁並恢復連線後，才能重新核對安排。' };
+      const pending = currentView.loading || dirty;
+      return { items: currentView.items, checkedAt: currentView.checkedAt, error: pending ? '' : currentView.error };
     }
     function readPause(): boolean {
       const raw = localStorage.getItem(preferenceKey);
@@ -138,7 +155,8 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
       dirty = true;
       if (!active() || paused || authBlocked || !visibleOnline() || inFlight) return;
       const due = Math.max(Date.now() + CHANGE_DEBOUNCE_MS,
-        lastStarted === null ? 0 : lastStarted + AUTO_COOLDOWN_MS);
+        lastStarted === null ? 0 : lastStarted + AUTO_COOLDOWN_MS,
+        holdAutomaticUntil);
       // Repeated events cannot postpone an already queued refresh indefinitely.
       if (timer !== undefined && timerAt <= due) return;
       clearTimer();
@@ -188,26 +206,31 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
     function registryChanged() {
       if (!active()) return;
       try {
-        const signature = JSON.stringify(readTodayAgentFollowups(localScope));
+        const entries = readTodayAgentFollowups(localScope);
+        const signature = JSON.stringify(entries);
         if (signature === registrySignature) return;
         registrySignature = signature;
-        // Removal or replacement withdraws the old result immediately, including during a sweep.
-        publish({ items: [], checkedAt: null });
+        lastStarted = null;
+        dirty = true;
+        // Drop only proofs that left the registry. Keep still-tracked items visible.
+        publish({ items: retainKnown(entries), checkedAt: null });
         requestAutomatic();
       } catch {
         clearTimer();
         cancel();
+        lastStarted = null;
         dirty = true;
-        publish({ items: [], checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
+        publish({ checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
       }
     }
-    async function sweep(manual: boolean): Promise<void> {
+    async function sweep(manual: boolean, force = false): Promise<void> {
       if (!active() || paused || !visibleOnline() || (authBlocked && !manual)) return;
       if (inFlight) return inFlight.promise;
       const now = Date.now();
-      const cooldown = manual && (dirty || currentView.checkedAt === null || currentView.error)
-        ? MANUAL_COOLDOWN_MS : AUTO_COOLDOWN_MS;
-      if (lastStarted !== null && now - lastStarted < cooldown) {
+      const cooldown = force || (manual && dirty) ? 0
+        : manual ? MANUAL_COOLDOWN_MS : AUTO_COOLDOWN_MS;
+      // A changed registry is never served from the previous empty or stale sweep.
+      if (cooldown > 0 && lastStarted !== null && now - lastStarted < cooldown) {
         if (!manual) requestAutomatic();
         return;
       }
@@ -218,13 +241,14 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
       try { entries = readTodayAgentFollowups(localScope); }
       catch {
         lastStarted = now;
-        publish({ items: [], loading: false, checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
+        publish({ loading: false, checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
         return;
       }
       const signature = JSON.stringify(entries);
       registrySignature = signature;
       if (!entries.length) {
         lastStarted = now;
+        if (!force && currentView.checkedAt && !currentView.error) return;
         publish({ items: [], loading: false, checkedAt: new Date(now).toISOString(), error: preferenceError });
         return;
       }
@@ -233,13 +257,14 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
       inFlight = run;
       const current = () => active() && inFlight === run && !paused;
       const canRead = () => current() && !run.controller.signal.aborted;
-      publish({ items: [], loading: true, checkedAt: null, error: preferenceError });
+      publish({ loading: true, checkedAt: null, error: preferenceError });
       run.promise = (async () => {
         const results = new Map<string, AssistantCourseworkFollowup>();
         const checked: number[] = [];
         let index = 0;
         let failures = 0;
         let fatal = '';
+        let rateLimited = false;
         try {
           await Promise.all(Array.from({ length: Math.min(3, entries.length) }, async () => {
             while (canRead()) {
@@ -273,7 +298,9 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
                 if (error instanceof ReadFailure && [401, 403, 429].includes(error.status)) {
                   fatal = error.status === 429 ? '追蹤查詢較多，請稍後重新核對。'
                     : '登入或課程權限已變更，請重新確認後再追蹤。';
+                  rateLimited = error.status === 429;
                   authBlocked = error.status !== 429;
+                  if (rateLimited) holdAutomaticUntil = Date.now() + POLL_MS;
                   run.controller.abort();
                   return;
                 }
@@ -283,14 +310,16 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
           }));
           if (!current()) return;
           if (fatal) {
-            publish({ items: [], loading: false, checkedAt: null, error: fatal });
+            publish({ items: rateLimited ? currentView.items : [], loading: false, checkedAt: null, error: fatal });
             return;
           }
-          const after = JSON.stringify(readTodayAgentFollowups(localScope));
+          holdAutomaticUntil = 0;
+          const afterEntries = readTodayAgentFollowups(localScope);
+          const after = JSON.stringify(afterEntries);
           if (after !== signature) {
             registrySignature = after;
             dirty = true;
-            publish({ items: [], loading: false, checkedAt: null });
+            publish({ items: retainKnown(afterEntries, results.values()), loading: false, checkedAt: null });
             return;
           }
           publish({
@@ -300,7 +329,7 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
             error: failures ? `${failures} 筆安排的來源尚未核對完整，請稍後重試。` : preferenceError,
           });
         } catch {
-          if (current()) publish({ items: [], loading: false, checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
+          if (current()) publish({ loading: false, checkedAt: null, error: '安排追蹤紀錄暫時無法核對，原有紀錄仍保留。' });
         } finally {
           if (inFlight === run) {
             inFlight = null;
@@ -322,7 +351,7 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
         if (inFlight) {
           cancel();
           dirty = true;
-          publish({ items: [], checkedAt: null });
+          publish({ loading: false, checkedAt: null });
         }
       } else requestAutomatic();
     };
@@ -365,10 +394,11 @@ export function useAssistantFollowthrough(scope: AssistantFollowthroughScope | n
     };
   }, [identity]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
     const controls = controlsRef.current;
-    if (controls?.identity === identity) return controls.refresh();
-    return { items: [], checkedAt: null, error: '登入或校園尚未確認，暫時無法追蹤安排。' };
+    if (!controls) return { items: [], checkedAt: null, error: '' };
+    if (controls.identity !== identity) return { items: [], checkedAt: null, error: '登入或校園尚未確認，暫時無法追蹤安排。' };
+    return controls.refresh(options?.force === true);
   }, [identity]);
   const setPaused = useCallback((paused: boolean) => {
     const controls = controlsRef.current;

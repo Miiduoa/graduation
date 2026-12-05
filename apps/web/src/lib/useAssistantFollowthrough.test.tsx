@@ -295,9 +295,10 @@ it('queues a saved proof arriving during a read and does not lose it or duplicat
   await act(async () => { await addProof(added); });
   waiting.resolve(json(reply()));
   await settle();
-  expect(view.result.current.items).toEqual([]);
+  expect(view.result.current.items.map(item => item.mutationId)).toEqual([proof().card.mutationId]);
   expect(view.result.current.checkedAt).toBeNull();
-  await advance(60_000);
+  await advance(250);
+  await settle();
   expect(calls).toHaveLength(3);
   expect(view.result.current.items.map(item => item.mutationId)).toEqual([proof().card.mutationId, added.card.mutationId]);
   for (let n = 0; n < 5; n++) act(() => window.dispatchEvent(new StorageEvent('storage', {
@@ -404,6 +405,21 @@ it.each(['future', 'old', 'school', 'mutation', 'event'])('rejects a %s response
   expect(readTodayAgentFollowups(local())).toEqual([proof()]);
 });
 
+it('keeps last known arrangements after a later rate-limited refresh', async () => {
+  seed();
+  let limited = false;
+  api(() => limited ? json({}, 429) : json(reply()));
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  expect(view.result.current.items).toHaveLength(1);
+  limited = true;
+  await advance(60_000);
+  await act(() => view.result.current.refresh());
+  expect(view.result.current.items).toHaveLength(1);
+  expect(view.result.current.checkedAt).toBeNull();
+  expect(view.result.current.error).toContain('請稍後');
+});
+
 it.each([401, 403, 429])('stops the remaining fanout after HTTP %i instead of spending more source reads', async (status) => {
   const entries = Array.from({ length: 6 }, (_, index) => proof('arrangement-000' + index));
   seed(entries);
@@ -437,7 +453,7 @@ it('enforces a real fifteen-second request deadline even when the transport igno
   expect(readTodayAgentFollowups(local())).toEqual([proof()]);
 });
 
-it('coalesces manual refreshes during a sweep and shares the next minute of verified results', async () => {
+it('coalesces overlapping manual refreshes and lets an explicit retry read again', async () => {
   seed();
   const waiting = deferred<Response>();
   let first = true;
@@ -456,8 +472,9 @@ it('coalesces manual refreshes during a sweep and shares the next minute of veri
     expect(await view.result.current.refresh()).toEqual({ items: [reply()], error: '', checkedAt: now.toISOString() });
   });
   expect(calls).toHaveLength(1);
-  await advance(60_000);
-  await act(() => view.result.current.refresh());
+  await act(async () => {
+    expect(await view.result.current.refresh({ force: true })).toEqual({ items: [reply()], error: '', checkedAt: now.toISOString() });
+  });
   expect(calls).toHaveLength(2);
 });
 
@@ -549,6 +566,59 @@ it('stops this page even when the pause preference cannot be saved, and reports 
   await advance(300_250);
   expect(calls).toHaveLength(1);
   expect(readTodayAgentFollowups(local())).toEqual([proof()]);
+});
+
+it('reads a proof saved after the empty mount sweep without treating the wait as a verification error', async () => {
+  const { calls } = api();
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  expect(view.result.current.checkedAt).toBe(now.toISOString());
+  expect(calls).toHaveLength(0);
+  await act(async () => { await addProof(proof()); });
+  let result!: AssistantFollowthroughResult;
+  await act(async () => { result = await view.result.current.refresh(); });
+  expect(result).toMatchObject({ items: [reply()], error: '', checkedAt: now.toISOString() });
+  expect(calls).toHaveLength(1);
+  expect(view.result.current).toMatchObject({ items: [reply()], error: '', loading: false });
+});
+
+it('keeps still-tracked arrangements visible when another proof is added', async () => {
+  seed();
+  const added = proof('arrangement-0002');
+  api(({ body }) => json(reply(body.token === added.card.token ? added : proof())));
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  expect(view.result.current.items).toHaveLength(1);
+  await act(async () => { await addProof(added); });
+  expect(view.result.current.items.map(item => item.mutationId)).toEqual([proof().card.mutationId]);
+  expect(view.result.current.checkedAt).toBeNull();
+  await advance(250);
+  await settle();
+  expect(view.result.current.items.map(item => item.mutationId)).toEqual([proof().card.mutationId, added.card.mutationId]);
+  expect(view.result.current.error).toBe('');
+});
+
+it.each(['hidden', 'offline'])('keeps last known items when a later sweep is interrupted while %s', async (mode) => {
+  seed();
+  const waiting = deferred<Response>();
+  let first = true;
+  const { calls } = api(() => { if (first) { first = false; return json(reply()); } return waiting.promise; });
+  const view = renderHook(() => useAssistantFollowthrough(alice));
+  await settle();
+  expect(view.result.current.items).toHaveLength(1);
+  await advance(60_000);
+  act(() => window.dispatchEvent(new Event('pageshow')));
+  await advance(250);
+  await settle();
+  expect(calls).toHaveLength(2);
+  expect(view.result.current.loading).toBe(true);
+  if (mode === 'hidden') visibility = 'hidden'; else online = false;
+  act(() => { if (mode === 'hidden') document.dispatchEvent(new Event('visibilitychange'));
+    else window.dispatchEvent(new Event('offline')); });
+  waiting.resolve(json(reply()));
+  await settle();
+  expect(view.result.current.items).toHaveLength(1);
+  expect(view.result.current.checkedAt).toBeNull();
 });
 
 it.each(['hidden', 'offline'])('aborts an in-flight sweep on becoming %s and excludes its late response', async (mode) => {

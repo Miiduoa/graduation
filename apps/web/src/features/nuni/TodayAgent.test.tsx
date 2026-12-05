@@ -148,6 +148,23 @@ it('settles an empty shared registry without starting repeated reads or plans', 
   expect(actions()).toEqual([]);
 });
 
+it('confirms after the empty shared sweep and shows tracking without a verification warning', async () => {
+  const card = cardFor();
+  const { actions } = api(card, call => call.action === 'confirm' ? json(receiptFor(card)) : undefined);
+  render(<WithSharedObserver tasks={[urgent]} />);
+  const confirm = await screen.findByRole('button', { name: '確認' });
+  await waitFor(() => expect(sharedObserver?.checkedAt).toBeTruthy());
+  expect(actions().filter(action => action === 'followup')).toEqual([]);
+  fireEvent.click(confirm);
+  const tracked = await screen.findByRole('group', { name: '「資料結構作業」的安排追蹤' });
+  expect(tracked.textContent).toContain('已安排');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: `替「${urgent.title}」找 30 分鐘準備時間` })).toBeNull();
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
+
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
   environment.schoolId = 'pu';

@@ -17,6 +17,15 @@ export const fixtureOptions = new URLSearchParams(location.search);
 export const courseworkScenario = fixtureOptions.get('coursework');
 if (courseworkScenario !== null && !['normal', 'read-failure'].includes(courseworkScenario))
   throw new Error('Unknown coursework fixture scenario');
+function taipeiDay(offsetDays: number) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + offsetDays * 86_400_000));
+}
+const courseworkStudyDate = taipeiDay(2);
 export const courseworkTask = {
   id: 'qa-work',
   courseId: 'qa-course',
@@ -75,7 +84,7 @@ const courseworkCard = {
   destination: '個人行事曆',
   args: {
     title: '準備合成資料模型作業',
-    date: '2026-11-24',
+    date: courseworkStudyDate,
     allDay: false,
     startTime: '14:00',
     endTime: '14:30',
@@ -380,7 +389,7 @@ function courseworkResponse(request: (typeof ledger.requests)[number]): Response
       operation: 'coursework.followup',
       schoolId: 'pu',
       mutationId: courseworkCard.mutationId,
-      checkedAt: '2026-11-24T00:30:00.000Z',
+      checkedAt: new Date().toISOString(),
       status: 'scheduled',
       calendar: 'matching',
       event: { ...courseworkCard.args },

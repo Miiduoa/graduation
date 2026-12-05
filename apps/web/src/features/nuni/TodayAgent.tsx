@@ -169,7 +169,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     update(run, { pending: null });
     if (active(run) && followupQueued.current) {
       followupQueued.current = false;
-      void Promise.resolve().then(() => { if (active(run)) void refreshFollowups(); });
+      void Promise.resolve().then(() => { if (active(run)) void refreshFollowups(false, false); });
     }
   };
   async function send(run: Lifetime, action: Exclude<Pending, null>, input: Record<string, unknown>) {
@@ -199,7 +199,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     return true;
   }
   /** A stored proof selects only a read. The server authenticates its original task association each time. */
-  async function refreshTracking(run: Lifetime, only?: TodayAgentFollowupEntry[]) {
+  async function refreshTracking(run: Lifetime, only?: TodayAgentFollowupEntry[], force = false) {
     const entries = readTodayAgentFollowupsForDisplay(localScope);
     let invalidEvidence = false;
     try { readTodayAgentFollowups(localScope); } catch { invalidEvidence = true; }
@@ -207,7 +207,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     // The site-wide observer owns the read sweep. Sharing it avoids two sets
     // of three concurrent requests competing for the same account allowance.
     const observer = sharedFollowthrough.current;
-    const observed = observer ? await observer.refresh() : null;
+    const observed = observer ? await observer.refresh(force ? { force: true } : undefined) : null;
     if (!active(run)) return;
     if (observed?.error) invalidEvidence = true;
     const results = new Map(stateRef.current.followups.map(item => [item.mutationId, item]));
@@ -416,7 +416,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     if (!run || !active(run)) return;
     // A new global verification replaces the homepage's older observation.
     // refresh() reuses that verified result instead of issuing another sweep.
-    void refreshFollowups();
+    void refreshFollowups(true);
     // Scope is fixed by the parent key; observation values alone trigger reconciliation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followthrough?.checkedAt, followthrough?.error, followthrough?.paused]);
@@ -590,14 +590,14 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     }
     props.onRetry?.();
   }
-  async function refreshFollowups(automatic = false) {
+  async function refreshFollowups(automatic = false, force = !automatic) {
     if (automatic && (document.visibilityState === 'hidden' || Date.now() - lastFollowup.current < FOLLOWUP_COOLDOWN)) return;
     const run = begin('followup');
     if (!run) {
       if (lifetime.current?.busy) followupQueued.current = true;
       return;
     }
-    try { await refreshTracking(run); }
+    try { await refreshTracking(run, undefined, force); }
     catch (error) {
       update(run, { trackingReady: false, trackingError: error instanceof Error ? error.message : '安排追蹤暫時無法讀取，請重新核對。' });
     } finally { finish(run); }
@@ -608,7 +608,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       const run = lifetime.current;
       if (!run || !active(run)) return;
       update(run, { trackingReady: false });
-      void refreshFollowups();
+      void refreshFollowups(false, false);
     };
     const changed = (event: StorageEvent) => {
       if (event.key === null || event.key === todayAgentFollowupStorageKey(localScope)) invalidate();
