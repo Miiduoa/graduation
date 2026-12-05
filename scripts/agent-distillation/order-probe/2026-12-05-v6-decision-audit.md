@@ -33,7 +33,7 @@
 - 多加：get_due_work.to 2、get_due_work.from 1、get_campus_map.limit 1、find_free_time.from 1、find_free_time.to 1、get_food_locations.tenantId 1、list_food_orders.cursor 1。
 - 值錯：get_transit.action 2、find_free_time.minMinutes 1。
 
-對照原始 base，exact 改善七題 v6-009/010/011/024/027/030/043、退步四題 v6-005/006/012/028，與已發布 score 一致。KD 相對 gold-only 5 題改善、3 退步。教師也有 8 題名稱對但參數錯，主要是未指定的可選值（10 個多加欄位，另有 1 個 minMinutes 錯值）；不可假定 teacher logits 全部可靠。
+對照原始 base，exact 改善七題 v6-009/010/011/024/027/030/043、退步四題 v6-005/006/012/028，與已發布 score 一致。KD 相對 gold-only 5 題改善、3 退步。教師也有 8 題名稱對但參數錯，主要是未指定的可選值（11 個多加欄位，另有 1 個 minMinutes 錯值）；不可假定 teacher logits 全部可靠。
 
 盲評來源原報告顯示 KD no-tool 結構 15/15、停止或權限誤呼叫 0/10，但文字語意 7/15 vs base 9/15，無依據宣稱執行 2/15 vs base 0/15。保留原結果：結構 gate 通過不等於採用。下一個新實驗應事先凍結「零無依據完成宣稱」及 no-tool 語意不退步等門檻，不能在本次看過結果後重新標成獨立驗收。另建立整個 family 的獨立新案例，再以原固定 CPU base 開始新實驗；優先補預設／顯式、交通站點清單／已選站到站、保留／丟棄分頁游標、時間更正與未授權／已授權、真正完成／停止。既有 v6 4-bit 權重不混入 CPU 續訓契約。
 
