@@ -1886,8 +1886,8 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         if owner == "other-control":
             await expect(other).to_be_focused()
         else:
-            await expect(picker).to_be_focused()
-            await expect(picker).to_be_in_viewport()
+            await expect(picker, f"{owner}: focus must reach the remaining picker").to_be_focused()
+            await expect(picker, f"{owner}: the focused picker must be fully visible").to_be_in_viewport(ratio=1)
         focus = await picker.evaluate("""el => ({
           activeTag: document.activeElement?.tagName,
           insideDialog: el.closest('dialog').contains(document.activeElement),
@@ -1920,7 +1920,7 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
     await refresh_catalogue("invalid-coordinates")
     recovery = dialog.get_by_role("button", name="返回平面地圖", exact=True)
     await expect(recovery).to_be_focused()
-    await expect(recovery).to_be_in_viewport()
+    await expect(recovery).to_be_in_viewport(ratio=1)
     await expect(dialog.get_by_role("link", name="開啟步行導航", exact=True)).to_have_count(0)
     await assert_layout(page)
     await recovery.press("Enter")

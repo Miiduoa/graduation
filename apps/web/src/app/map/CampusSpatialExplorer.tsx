@@ -1415,7 +1415,15 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     // A deliberate focus move during the update takes precedence. Ref cleanup
     // alone (including Strict Mode replay) must not move a still-connected focus.
     if (previous && !previous.isConnected && target?.isConnected &&
-        target.ownerDocument.activeElement === target.ownerDocument.body) target.focus();
+        target.ownerDocument.activeElement === target.ownerDocument.body) {
+      target.focus({ preventScroll: true });
+      // Removing search controls changes the modal layout. Reveal the new
+      // focus explicitly instead of relying on native focus scrolling.
+      if (target.isConnected && target.ownerDocument.activeElement === target) {
+        try { target.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); }
+        catch { /* Keep the recovered focus in WebViews without scrolling support. */ }
+      }
+    }
   });
   const searchId = useId();
   const searchStatusId = useId();
