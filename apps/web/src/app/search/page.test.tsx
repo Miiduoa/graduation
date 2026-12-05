@@ -133,9 +133,13 @@ vi.mock('@/components/SiteShell', () => ({
 it('keeps every service discoverable without inventing a school selection', () => {
   render(<SearchPage />);
   expandDirectory();
+  const search = screen.getByRole('searchbox', { name: '想找什麼？' });
+  expect(document.getElementById(search.getAttribute('aria-describedby')!)?.textContent).toBe(
+    '按 Enter 查看結果',
+  );
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices().length);
   expect(screen.getByRole('link', { name: /^學校資訊/ }).getAttribute('href')).toBe('/school-info');
-  expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
+  expect(screen.getByRole('link', { name: /^校園活動/ }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: /^宿舍/ }).getAttribute('href')).toBe('/dormitory');
   expect(screen.getByRole('link', { name: /^課程與群組/ }).getAttribute('href')).toBe('/groups');
   expect(screen.getByRole('link', { name: /^成績回饋/ }).getAttribute('href')).toBe(
@@ -306,8 +310,10 @@ it.each(['職涯', '實習', '校內工讀'])(
     expect(target.pathname).toBe('/career');
     expect(target.searchParams.get('campus')).toBe('nthu');
     expect(target.searchParams.has('q')).toBe(false);
-    expect(screen.getByRole('link', { name: /^職涯/ }).getAttribute('href')).toBe(
-      '/career?campus=nthu',
+    const career = screen.getByRole('link', { name: /^職涯/ });
+    expect(career.getAttribute('href')).toBe('/career?campus=nthu');
+    expect(document.getElementById(career.getAttribute('aria-describedby')!)?.textContent).toBe(
+      '可直接瀏覽',
     );
     // A matching catalog result already provides the destination; do not
     // repeat the same career entry as an additional quick action.

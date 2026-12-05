@@ -8,7 +8,7 @@ import { CampusIcon } from './CampusIcon';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
-  serviceAccessConditions,
+  directoryServiceStatus,
   secondaryCampusServices,
   type CampusService,
 } from '@/lib/campusServices';
@@ -126,7 +126,11 @@ function ServiceRow({
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const conditions = serviceAccessConditions(service);
+  const { access, notes } = directoryServiceStatus(service);
+  const statusIds = [
+    ...notes.map((_, index) => `${id}-note-${index}`),
+    `${id}-access`,
+  ];
   const children = showChildren
     ? secondaryCampusServices(service.href, schoolLmsEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
@@ -140,7 +144,7 @@ function ServiceRow({
         data-service-href={service.href}
         onClick={(event) => onVisit(event, service.href)}
         aria-labelledby={`${id}-name`}
-        aria-describedby={conditions.length ? `${id}-access` : undefined}
+        aria-describedby={statusIds.join(' ')}
       >
         <span className={styles.icon} aria-hidden="true">
           <CampusIcon name={serviceJourneyIcon(service.href)} size={22} />
@@ -151,11 +155,14 @@ function ServiceRow({
             {recommended && <span className={styles.recommended}>從這裡開始</span>}
           </div>
         </div>
-        {conditions.length > 0 && (
-          <span id={`${id}-access`} className={styles.access}>
-            {conditions.map((condition) => <span key={condition}>{condition}</span>)}
-          </span>
-        )}
+        <span className={styles.access}>
+          {notes.map((note, index) => (
+            <span key={note} id={`${id}-note-${index}`}>
+              {note}
+            </span>
+          ))}
+          <span id={`${id}-access`}>{access}</span>
+        </span>
         <CampusIcon name="arrow" size={18} />
       </Link>
       {children.length > 0 && (
@@ -165,8 +172,9 @@ function ServiceRow({
           </summary>
           <ul>
             {children.map((child, index) => {
-              const condition = serviceAccessConditions(child).join(' · ');
-              const conditionId = `${id}-child-${index}`;
+              const status = directoryServiceStatus(child);
+              const parts = [...status.notes, status.access];
+              const statusId = `${id}-child-${index}`;
               return (
                 <li key={child.href}>
                   <Link
@@ -174,10 +182,10 @@ function ServiceRow({
                     data-service-href={child.href}
                     onClick={(event) => onVisit(event, child.href)}
                     aria-label={child.name}
-                    aria-describedby={condition ? conditionId : undefined}
+                    aria-describedby={statusId}
                   >
                     <span>{child.name}</span>
-                    {condition && <small id={conditionId}>{condition}</small>}
+                    <small id={statusId}>{parts.join(' · ')}</small>
                     <CampusIcon name="arrow" size={16} />
                   </Link>
                 </li>

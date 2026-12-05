@@ -59,7 +59,7 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
 
 it('訪客能直接選公開公告，校內與跨校交流清楚標示各自帳號需求', () => {
   render(<ConnectPage />);
-  expect(within(screen.getByRole('link', { name: '公告' })).queryByText('可直接瀏覽')).toBeNull();
+  expect(within(screen.getByRole('link', { name: '公告' })).getByText('可直接瀏覽')).toBeTruthy();
   expect(
     within(screen.getByRole('link', { name: '跨校公開交流' })).getByText('Google 帳號'),
   ).toBeTruthy();

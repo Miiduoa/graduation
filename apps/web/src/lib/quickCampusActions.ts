@@ -32,16 +32,16 @@ export function getQuickCampusActions(
     if (!href) return [];
     const directoryService = CAMPUS_SERVICES.find((item) => item.href === href);
     if (directoryService && !visibleCampusServices(schoolLmsEnabled).some((item) => item.href === href)) return [];
-    // A generic orders request keeps its own name even when it resolves to the food workspace.
+    // Generic orders keep an account requirement even when routed to the food workspace.
     const genericOrders = intent.service.id === 'orders';
-    const access = genericOrders && href === '/orders' ? 'account' : directoryService?.access ?? 'account';
+    const existing = genericOrders ? undefined : directoryService;
     return [{
       ...presentCampusService({
-        name: genericOrders ? intent.service.label : directoryService?.name ?? intent.service.label,
+        name: genericOrders ? intent.service.label : existing?.name ?? intent.service.label,
         text: intent.service.summary,
         href,
-        access,
-        note: directoryService?.note,
+        access: existing?.access ?? 'account',
+        note: existing?.note,
       }),
       destination: href,
       serviceId: intent.service.id,
