@@ -87,6 +87,19 @@ describe('audited outdoor campus walking graph', () => {
     expect(route(graph)?.nodes.map(node => node.id)).toEqual([1, 2, 3]);
   });
 
+  it('rejects malformed school identity even when cached data and requested identity match', () => {
+    const result = route(graph)!;
+    for (const identity of [123, {}, ['fixture'], ' fixture', 'fixture ', ' ', '', null]) {
+      const schoolId = identity as unknown as string;
+      expect(findCampusWalkingRoute({ ...graph, schoolId }, schoolId, bounds, 1, 3, now)).toBeNull();
+      expect(isCampusWalkingRouteCurrent({ ...result, schoolId }, schoolId, now)).toBe(false);
+    }
+    expect(findCampusWalkingRoute(graph, 'other', bounds, 1, 3, now)).toBeNull();
+    expect(isCampusWalkingRouteCurrent(result, 'other', now)).toBe(false);
+    expect(findCampusWalkingRoute(graph, 'fixture', bounds, 1, 3, now)).toEqual(result);
+    expect(isCampusWalkingRouteCurrent(result, 'fixture', now)).toBe(true);
+  });
+
   it('does not resume a missing cached route', () => {
     const result = route(graph)!;
     for (const missing of [null, undefined]) {
