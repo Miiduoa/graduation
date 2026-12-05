@@ -462,8 +462,10 @@ async function readOsmFrom(
     rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
   }
   // Fail closed if a fetch adapter follows a redirect despite redirect: 'error'.
-  // Never promote JSON from a different response origin into an OSM snapshot.
-  if (response.redirected === true) {
+  // An adapter may also report redirected=false while exposing a different
+  // final URL. Require an exposed URL to identify the exact requested interpreter,
+  // not merely any allowlisted mirror. Synthetic Responses have no URL metadata.
+  if (response.redirected === true || (response.url && response.url !== endpoint)) {
     cancelUnreadBody(response);
     throw new OverpassRateLimitError(overpassRetryAfterMs(
       providerRetryAfter, Date.now(), response.headers.get('date'),
