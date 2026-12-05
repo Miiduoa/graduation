@@ -612,6 +612,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setSnapshot(null);
     setCourseId(undefined);
     setSchoolPage(null);
+    let refreshConflict = false;
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
       if (!matches()) return;
@@ -620,6 +621,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       void loadCourseIndex(value);
     } catch (failure) {
       if (!matches()) return;
+      if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+        // A concurrent binding won. Never replay the password or accept its
+        // replacement coursework until the user confirms the school account.
+        lost(failure);
+        refreshConflict = true;
+        return;
+      }
       // A lost reply may have changed the binding. A status read must precede another attempt.
       setConnection(null);
       rememberedKey.current = null;
@@ -630,7 +638,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (connectController.current === controller) {
         connectController.current = null;
         lock.current = false;
-        if (current()) setBusy('');
+        if (current()) {
+          setBusy('');
+          if (refreshConflict) void load();
+        }
       }
     }
   }
