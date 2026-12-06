@@ -21,6 +21,14 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from playwright.async_api import Error as PlaywrightError, async_playwright, expect
 
 
+def spoken_new_tab(label):
+    """Name of a link that ends with the hidden new-tab notice.
+
+    A flex-laid link puts a space before the notice; either spacing is the same label, and nothing else may follow.
+    """
+    return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "artifacts/campus-spatial"
 CANVAS = "[data-spatial-canvas]"
@@ -242,7 +250,7 @@ async def assert_navigation(page):
     dialog = dialog_for(page)
     await expect(dialog.get_by_role("heading", name=LIBRARY["name"], exact=True)).to_be_visible()
     href = await assert_walking_link(dialog.get_by_role("link", name="開啟步行導航", exact=True), LIBRARY)
-    await expect(dialog.get_by_role("link", name="查看地點資料來源（另開分頁）", exact=True)).to_have_attribute(
+    await expect(dialog.get_by_role("link", name=spoken_new_tab("查看地點資料來源"))).to_have_attribute(
         "href", LIBRARY["source"]
     )
     return href
@@ -805,7 +813,7 @@ async def desktop(page, requests, resources):
     await expect(selector_for(page)).to_have_value(LIBRARY["id"])
     await assert_navigation(page)
     await assert_layout(page)
-    last = dialog.get_by_role("link", name="查看地點資料來源（另開分頁）", exact=True)
+    last = dialog.get_by_role("link", name=spoken_new_tab("查看地點資料來源"))
     await last.focus()
     await expect(last).to_be_focused()
     await assert_native_tab_boundary(page, "Tab", close)
