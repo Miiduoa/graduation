@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import QuizCenterAiFirstScreen from '../screens/QuizCenterAiFirstScreen';
 import { loadCourseQuizNotices, type CourseQuizNotices } from '../features/courseQuizzes';
@@ -28,11 +29,15 @@ const result: CourseQuizNotices = {
 };
 const route = { params: { groupId: 'course' } };
 beforeEach(() => {
-  jest.resetAllMocks();
+  // Reset only the course loader. A global reset also erases the native
+  // AccessibilityInfo Promise/subscription used by shared press feedback.
   mockUser = { uid: 'alice' };
   mockSchool = { id: 'pu' };
-  load.mockResolvedValue(result);
+  load.mockReset().mockResolvedValue(result);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({ remove: jest.fn() });
 });
+afterEach(() => jest.restoreAllMocks());
 
 test('shows only verified announcements and makes the response boundary clear', async () => {
   const view = render(<QuizCenterAiFirstScreen route={route} />);

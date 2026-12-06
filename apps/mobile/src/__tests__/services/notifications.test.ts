@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import { getDocFromServer, setDoc } from 'firebase/firestore';
 import * as Notifications from 'expo-notifications';
+import { trackEvent } from '../../services/analytics';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -11,10 +12,15 @@ import {
   saveNotificationPreferences,
   enablePushNotificationsForUser,
   syncPushTokenForUser,
+  schedulePushNotification,
 } from '../../services/notifications';
 let mockUid: string | null = 'u1';
 let mockMode = false;
 jest.mock('expo-notifications', () => ({
+  SchedulableTriggerInputTypes: jest.requireActual('expo-notifications/build/Notifications.types')
+    .SchedulableTriggerInputTypes,
+  scheduleNotificationAsync: jest.fn(),
+  getNextTriggerDateAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
   getExpoPushTokenAsync: jest.fn(),
@@ -352,11 +358,18 @@ test('Android creates notification channels before requesting permission and obt
     expect(order.indexOf('channel')).toBeLessThan(order.indexOf('permission'));
     expect(order.indexOf('prompt')).toBeLessThan(order.indexOf('token'));
     for (const id of ['assignments', 'grades', 'orders', 'print', 'bus']) {
-      expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(id, expect.any(Object));
+      expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+        id,
+        expect.any(Object),
+      );
     }
-    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith('dormitory', expect.objectContaining({
-      name: '宿舍通知', importance: Notifications.AndroidImportance.DEFAULT,
-    }));
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+      'dormitory',
+      expect.objectContaining({
+        name: '宿舍通知',
+        importance: Notifications.AndroidImportance.DEFAULT,
+      }),
+    );
   } finally {
     Object.defineProperty(Platform, 'OS', { value: previous, configurable: true });
   }
@@ -366,13 +379,23 @@ test('refreshing an Android push token preserves muted dormitory and coursework 
   const previous = Platform.OS;
   Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
   (Notifications.getNotificationChannelsAsync as jest.Mock).mockResolvedValueOnce([
-    { id: 'dormitory', importance: 0 }, { id: 'assignments', importance: 0 },
+    { id: 'dormitory', importance: 0 },
+    { id: 'assignments', importance: 0 },
   ]);
   try {
     await syncPushTokenForUser('u1');
-    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith('grades', expect.any(Object));
-    expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalledWith('dormitory', expect.anything());
-    expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalledWith('assignments', expect.anything());
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+      'grades',
+      expect.any(Object),
+    );
+    expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalledWith(
+      'dormitory',
+      expect.anything(),
+    );
+    expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalledWith(
+      'assignments',
+      expect.anything(),
+    );
   } finally {
     Object.defineProperty(Platform, 'OS', { value: previous, configurable: true });
   }
@@ -388,4 +411,54 @@ test('push token timeout stays unavailable even if the token arrives later', asy
   pending.resolve({ data: 'ExpoPushToken[late]' });
   await Promise.resolve();
   expect(write).not.toHaveBeenCalled();
+});
+
+test.each([
+  [
+    { weekday: 3, hour: 11, minute: 15, repeats: true },
+    { type: 'weekly', weekday: 3, hour: 11, minute: 15 },
+  ],
+  [
+    { hour: 10, minute: 30, repeats: true },
+    { type: 'daily', hour: 10, minute: 30 },
+  ],
+  [
+    { seconds: 90, hour: 0, minute: 0 },
+    { type: 'timeInterval', seconds: 90, repeats: false },
+  ],
+] as const)('schedules the Expo trigger and logs only its type', async (trigger, expected) => {
+  jest.mocked(Notifications.scheduleNotificationAsync).mockResolvedValueOnce('scheduled');
+  const channel = Platform.OS === 'android' ? { channelId: 'meals' } : {};
+  const data = { cafeteriaId: 'private' };
+  await expect(
+    schedulePushNotification({
+      title: 'private',
+      body: 'private',
+      data,
+      trigger,
+      channelId: 'meals',
+    }),
+  ).resolves.toBe('scheduled');
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
+    content: { title: 'private', body: 'private', data, sound: true },
+    trigger: { ...expected, ...channel },
+  });
+  expect(trackEvent).toHaveBeenCalledWith('notification_scheduled', { triggerType: expected.type });
+});
+
+test('a legacy one-shot clock reminder schedules only its next occurrence', async () => {
+  jest.mocked(Notifications.getNextTriggerDateAsync).mockResolvedValueOnce(1900000000000);
+  await schedulePushNotification({
+    title: 'once',
+    body: '',
+    trigger: { weekday: 2, hour: 6, minute: 30 },
+  });
+  expect(Notifications.getNextTriggerDateAsync).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'weekly', weekday: 2 }),
+  );
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+    expect.objectContaining({
+      trigger: expect.objectContaining({ type: 'date', date: 1900000000000 }),
+    }),
+  );
 });

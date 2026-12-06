@@ -83,7 +83,7 @@ function QuizNotices({
   return (
     <AIDetailScreen
       title="課程測驗"
-      subtitle={data?.groupName ?? '查看教師發布的測驗通知與應試說明。'}
+      subtitle={data?.groupName}
       onBack={() => navigation?.goBack?.()}
     >
       {!uid ? (

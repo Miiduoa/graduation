@@ -197,9 +197,7 @@ function SchoolBus({ schoolId }: { schoolId: string }) {
   return (
     <>
       <section className={styles.focus}>
-        <p className={styles.focusLabel}>出發前確認班次</p>
         <h2>先選路線，再選候車站牌</h2>
-        <p>查詢校園周邊已登錄的公車站點；尚未取得的班次會清楚標示。</p>
         <div className={styles.focusActions}>
           {schoolId === 'pu' && (
             <a
@@ -297,7 +295,6 @@ function BusContext() {
   return (
     <SiteShell
       title="公車與交通"
-      subtitle="查看候車站牌，確認到站資訊。"
       schoolName={schoolId ? schoolName : undefined}
     >
       {browse.status === 'loading' || browse.status === 'error' || !schoolId ? (

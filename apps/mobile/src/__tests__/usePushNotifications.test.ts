@@ -108,7 +108,7 @@ test('hook handleResponse passes the live schoolId from SchoolNavigation args', 
     {
       data: { type: 'grade', gradeId: 'g1', schoolId: 'nthu', channel: 'grades' },
     },
-    { role: 'student', schoolId: 'pu' },
+    { role: 'student', schoolId: 'pu', uid: 'alice' },
   );
   expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
 
@@ -147,7 +147,7 @@ test('hook handleResponse passes the live schoolId from SchoolNavigation args', 
     {
       data: { type: 'grade', gradeId: 'g2', schoolId: 'nthu', channel: 'grades' },
     },
-    { role: 'student', schoolId: 'nthu' },
+    { role: 'student', schoolId: 'nthu', uid: 'alice' },
   );
   expect(mockApply).toHaveBeenCalled();
 });
@@ -164,6 +164,55 @@ test.each([
   expect(navigateFromNotificationData({ ...data, schoolId: 'nthu' }, 'student', 'pu')).toBe(false);
   expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
   expect(mockApply).not.toHaveBeenCalled();
+});
+
+test('a menu push opens the current subscription list and sends other accounts to the inbox', async () => {
+  const real = jest.requireActual(
+    '../utils/notificationDestination',
+  ) as typeof import('../utils/notificationDestination');
+  mockResolve.mockImplementation(real.resolveNotificationDestination);
+  const response = {
+    notification: {
+      request: {
+        identifier: 'menu',
+        content: {
+          data: { type: 'menu_subscription', cafeteriaId: 'cafeteria', meal: 'lunch' },
+        },
+      },
+    },
+  };
+  jest
+    .mocked(notices.getLastNotificationResponseAsync)
+    .mockResolvedValueOnce(response as NativeResponse);
+  const view = renderHook(() => usePushNotifications({ current: null }, 'alice', 'student', 'pu'));
+  await waitFor(() =>
+    expect(mockApply).toHaveBeenCalledWith(
+      {
+        ok: true,
+        mode: 'nested',
+        tab: '校園',
+        screen: 'MenuSubscription',
+        summary: '查看我的菜單訂閱',
+      },
+      { role: 'student' },
+    ),
+  );
+  mockApply.mockClear();
+  await act(async () =>
+    listeners[0]!({
+      notification: {
+        request: {
+          identifier: 'other-menu',
+          content: {
+            data: { type: 'menu_subscription', uid: 'bob', schoolId: 'pu' },
+          },
+        },
+      },
+    }),
+  );
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
+  expect(mockApply).not.toHaveBeenCalled();
+  view.unmount();
 });
 
 test.each([
@@ -261,7 +310,7 @@ test('opens only the latest school push when navigation becomes ready after a ne
     finish(push('old'));
   });
   expect(mockResolve).toHaveBeenCalledTimes(1);
-  expect(mockResolve).toHaveBeenCalledWith({ data: latest.notification.request.content.data }, { role: 'student', schoolId: 'pu' });
+  expect(mockResolve).toHaveBeenCalledWith({ data: latest.notification.request.content.data }, { role: 'student', schoolId: 'pu', uid: 'alice' });
   expect(notices.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
   view.unmount();
 });

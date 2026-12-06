@@ -77,9 +77,7 @@ export default function AdminNotifyPage() {
   return (
     <RequireAdmin>
       <h2>發送站內通知 / 公告</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        Notification 走 <code>notify_course_members</code> RPC（純文字）；公告寫入 <code>announcements</code>（含 body_html、排程、對象範圍）。
-      </p>
+      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>站內通知僅支援純文字，公告可設定發布時間與對象。</p>
 
       <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
         {(['notification', 'announcement'] as const).map((m) => (

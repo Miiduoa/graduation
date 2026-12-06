@@ -38,7 +38,6 @@ export function AdminLogin() {
     <SiteShell
       header={<AdminHeader />}
       title="管理員登入"
-      subtitle="使用具有平台管理權限的帳號管理學校與服務。"
     >
       {completing || auth.loading ? (
         <p role="status" className={common.loading}>
@@ -46,7 +45,6 @@ export function AdminLogin() {
         </p>
       ) : auth.session?.isPlatformOperator ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <p className={styles.eyebrow}>平台管理員</p>
           <h2>管理員已登入</h2>
           <p>目前帳號已具有平台管理權限，可以直接進入管理台。</p>
           <Link className={styles.link} href={destination}>
@@ -55,7 +53,6 @@ export function AdminLogin() {
         </section>
       ) : auth.session || auth.pendingLogout ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <p className={styles.eyebrow}>平台管理員</p>
           <h2>{auth.pendingLogout ? '完成登出後再登入' : '目前帳號沒有管理權限'}</h2>
           <p>請先登出目前帳號，再使用管理員帳號登入。學校管理員身分不能進入此管理台。</p>
           {auth.error && (
@@ -71,7 +68,6 @@ export function AdminLogin() {
         </section>
       ) : auth.error ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <p className={styles.eyebrow}>平台管理員</p>
           <h2>無法確認帳號</h2>
           <p role="alert" className={styles.error}>
             {auth.error}
@@ -132,7 +128,6 @@ function LoginForm({
   return (
     <div className={styles.loginLayout}>
       <form className={styles.loginForm} onSubmit={submit}>
-        <p className={styles.eyebrow}>平台管理員</p>
         <h2 className={styles.loginHeading}>管理員帳號登入</h2>
         <p className={styles.muted}>僅限平台營運帳號。一般登入或校方身分不會取得此權限。</p>
         <Input

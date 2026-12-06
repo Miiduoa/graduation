@@ -941,7 +941,6 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
   return (
     <AIDetailScreen
       title="活動"
-      subtitle="查看時間、地點與主辦單位資訊。"
       onBack={() => navigation?.goBack?.()}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"

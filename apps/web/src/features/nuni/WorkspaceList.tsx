@@ -193,11 +193,7 @@ export function WorkspaceList() {
   return (
     <div className={styles.workspace}>
       <header className={styles.pageHeading}>
-        <div>
-          <p className={styles.kicker}>nuni · 課程空間</p>
-          <h1>我的課程</h1>
-          <p>先處理待辦，再回到每門課的教材與學習紀錄。</p>
-        </div>
+        <h1>我的課程</h1>
         <div className={shared.actions}>
           <Link
             href={campusServiceHref('/grades?tab=feedback', campusSearch)}
@@ -247,10 +243,7 @@ export function WorkspaceList() {
           )}
           <section className={styles.directory} aria-labelledby="course-directory-title">
             <div className={styles.sectionHeading}>
-              <div>
-                <p className={styles.kicker}>課程列表</p>
-                <h2 id="course-directory-title">繼續學習</h2>
-              </div>
+              <h2 id="course-directory-title">課程列表</h2>
               {items && (
                 <span className={styles.resultCount}>
                   {items.filter((item) => item.state === 'active').length} 門進行中
@@ -318,7 +311,7 @@ export function WorkspaceList() {
               <div className={styles.empty}>
                 <CampusIcon name="course" size={30} />
                 <h3>先加入你的第一門課</h3>
-                <p>向老師取得邀請碼，加入後就能在這裡查看教材、處理作業與確認回饋。</p>
+                <p>請向授課老師索取邀請碼。</p>
                 <button
                   type="button"
                   className={shared.button}
@@ -400,14 +393,6 @@ export function WorkspaceList() {
                           </span>
                         </span>
                         <h3>{item.title}</h3>
-                        <span className={styles.courseFooter}>
-                          {item.state === 'archived'
-                            ? '查看教材與紀錄'
-                            : item.memberRole === 'student'
-                              ? '教材、作業與簽到'
-                              : '教材、作業與點名'}
-                          <CampusIcon name="arrow" size={18} />
-                        </span>
                       </Link>
                     </li>
                   ))}
@@ -422,7 +407,7 @@ export function WorkspaceList() {
               <CampusIcon name="library" size={20} />
               <h2>此裝置收藏</h2>
             </div>
-            <p>收藏過的教材放在這裡，方便下次接著看。只保留在此瀏覽器的目前帳號。</p>
+            <p>僅保存在目前帳號使用的瀏覽器。</p>
             <Link
               className={`${shared.button} ${shared.secondary}`}
               href={classroomDirectoryHref(context, 'bookmarks')}
@@ -436,7 +421,6 @@ export function WorkspaceList() {
                 <CampusIcon name="search" size={20} />
                 <h2>找教材</h2>
               </div>
-              <p>從已加入的課程搜尋教材名稱、內容與章節。</p>
               <CourseMaterialSearch key={membershipKey} compact context={context} />
             </section>
           )}
@@ -445,7 +429,6 @@ export function WorkspaceList() {
               <CampusIcon name="course" size={21} />
               <h2>加入新的課程</h2>
             </div>
-            <p>有老師的邀請碼嗎？加入後，作業和教材會出現在你的課程列表。</p>
             <div className={styles.entryActions} role="group" aria-label="選擇課程操作">
               <button
                 className={`${shared.button} ${action === 'create' ? shared.secondary : ''}`}

@@ -30,6 +30,7 @@ const {
   toPublicSsoConfig,
 } = require('./sso/providerRegistry');
 const { createNotificationService } = require('./lib/notificationService');
+const { createAssignmentDueReminder } = require('./assignmentDueReminder');
 const { createLiveSessionHandlers } = require('./attendanceSessions');
 const { createGroupMembershipHandlers } = require('./groupMembership');
 const { createOrderHandler } = require('./createOrder');
@@ -936,16 +937,6 @@ async function getSchoolMemberUids(schoolId) {
   return membersSnap.docs.map((doc) => doc.id);
 }
 
-async function getGroupMemberUids(groupId) {
-  const membersSnap = await db
-    .collection('groups')
-    .doc(groupId)
-    .collection('members')
-    .where('status', '==', 'active')
-    .get();
-  return membersSnap.docs.map((doc) => doc.id);
-}
-
 function getSchoolDirectoryRef(schoolId, uid) {
   return directorySync.getSchoolDirectoryRef(db, schoolId, uid);
 }
@@ -1685,48 +1676,12 @@ exports.assignmentDueReminder = onSchedule(
     region: REGION,
     timeZone: 'Asia/Taipei',
   },
-  async () => {
-    const now = Timestamp.now();
-    const oneDayLater = Timestamp.fromMillis(now.toMillis() + 24 * 60 * 60 * 1000);
-
-    const groupsSnap = await db.collection('groups').get();
-
-    for (const groupDoc of groupsSnap.docs) {
-      const groupId = groupDoc.id;
-
-      const assignmentsSnap = await db
-        .collection('groups')
-        .doc(groupId)
-        .collection('assignments')
-        .where('dueAt', '>=', now)
-        .where('dueAt', '<=', oneDayLater)
-        .get();
-
-      for (const assignmentDoc of assignmentsSnap.docs) {
-        const assignment = assignmentDoc.data();
-        // The legacy != query selected only documents that explicitly carried this field.
-        if (!Object.hasOwn(assignment, 'dueReminderSent') || assignment.dueReminderSent === true)
-          continue;
-        const memberUids = await getGroupMemberUids(groupId);
-        const sent = await require('./assignmentDueWatch').deliverLegacyRoster({
-          db,
-          sourceRef: assignmentDoc.ref,
-          memberUids,
-          dueAt: assignment.dueAt.toMillis(),
-          sendPushToUser,
-        });
-        if (sent) {
-          await db.runTransaction(async (tx) => {
-            const current = await tx.get(assignmentDoc.ref);
-            const due = current.get('dueAt');
-            if (due instanceof Timestamp && due.isEqual(assignment.dueAt)) {
-              tx.update(assignmentDoc.ref, { dueReminderSent: true });
-            }
-          });
-        }
-      }
-    }
-  },
+  createAssignmentDueReminder({
+    db,
+    sendPushToUser,
+    isPersonallyWatched: (tx, ref, uid, dueAt) =>
+      require('./assignmentDueWatch').watchCoversRecipient(tx, db, ref, uid, dueAt, Date.now()),
+  }),
 );
 
 // =====================================================

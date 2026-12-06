@@ -266,9 +266,6 @@ export function MonthCalendar({
           )}
         </div>
       </div>
-      <div className={styles.footer}>
-        <p className={styles.hint}>選一天，查看當日行程</p>
-      </div>
       <p className={styles.srOnly} id={`${descriptionId}-keyboard`}>
         按 Tab 可逐一瀏覽日期與行程。方向鍵移動日期，Home 與 End 移到本週首尾，PageUp 與 PageDown
         切換月份，按 Enter 或空白鍵選取日期。

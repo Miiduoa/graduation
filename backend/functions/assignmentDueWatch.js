@@ -197,7 +197,14 @@ async function enqueue(db, sourceRef, uid, expected, now) {
   };
   const ledger = deliveryRef(db, uid, source);
   return db.runTransaction(async (tx) => {
-    const previous = await tx.get(ledger);
+    const [previous, generalReminder] = await Promise.all([
+      tx.get(ledger),
+      tx.get(
+        db
+          .collection('notificationClaims')
+          .doc(hashEventKey(JSON.stringify(['assignment_due', sourceRef.path, uid]))),
+      ),
+    ]);
     if (previous.get('conditionalCreated') === true) return false;
     const eligible = await readEligibility(tx, db, sourceRef, uid, expected, now());
     if (!eligible) return false;
@@ -212,7 +219,8 @@ async function enqueue(db, sourceRef, uid, expected, now) {
     };
     // An old assignment-wide sent flag cannot prove which user or which deadline was alerted.
     // Only this recipient's exact occurrence reservation can suppress their first conditional push.
-    const legacySent = previous.get('legacyReserved') === true;
+    // The general hourly reminder records its own per-person claim; it has the same effect.
+    const legacySent = previous.get('legacyReserved') === true || generalReminder.exists;
     tx.create(inbox, {
       type: 'assignment',
       title: 'nuni 提醒你有作業明天截止',
@@ -501,4 +509,15 @@ async function runAssignmentDueWatch({
   return { created };
 }
 
-module.exports = { runAssignmentDueWatch, reserveLegacyDuePush, deliverLegacyRoster };
+// True when this person's own rule owns the deadline reminder for the exact occurrence.
+async function watchCoversRecipient(tx, db, sourceRef, uid, dueAt, now) {
+  const expected = dueMillis(dueAt);
+  return Number.isFinite(expected) && !!(await readEligibility(tx, db, sourceRef, uid, expected, now));
+}
+
+module.exports = {
+  runAssignmentDueWatch,
+  reserveLegacyDuePush,
+  deliverLegacyRoster,
+  watchCoversRecipient,
+};

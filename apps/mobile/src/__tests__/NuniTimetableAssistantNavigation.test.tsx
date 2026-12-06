@@ -1053,7 +1053,7 @@ test.each([
   const order = screen.root.findAll(() => true);
   expect(order.indexOf(entry)).toBeLessThan(order.indexOf(screen.getByLabelText('想交給 nuni 的事')));
   expect(screen.getByRole('button', { name: '開啟課表助理' })).toBeTruthy();
-  fireEvent.press(entry);
+  await fireEventAsync.press(entry);
   expect(navigation.getCurrentRoute()).toMatchObject({ name: 'NuniTimetableAssistant', params: { prompt: row.prompt } });
   const composer = await screen.findByLabelText('詢問校園助理');
   expect(composer.props.value).toBe(row.prompt);

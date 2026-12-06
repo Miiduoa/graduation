@@ -19,7 +19,7 @@ const modules = {
       back: () => history.back(),
     });
   `,
-  link: `import {createElement} from 'react'; export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title}){return createElement('main',null,createElement('h1',null,title),children)}`,
 };
 const result = await build({

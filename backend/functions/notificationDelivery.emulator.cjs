@@ -1096,3 +1096,296 @@ test('before-provider read outage requeues both assignment paths and recovery re
     'cancelled',
   );
 });
+const { createAssignmentDueReminder } = require('./assignmentDueReminder');
+
+async function seedCourse(people, assignments) {
+  const batch = db.batch();
+  batch.set(db.doc('groups/c1'), { type: 'course', name: '英文', schoolId: 'pu' });
+  for (const [uid, role] of people) {
+    batch.set(db.doc('users/' + uid), { schoolId: 'pu' });
+    batch.set(db.doc('schools/pu/members/' + uid), { status: 'active' });
+    batch.set(db.doc('groups/c1/members/' + uid), { status: 'active', role });
+  }
+  for (const [id, row] of assignments) {
+    batch.set(db.doc('groups/c1/assignments/' + id), {
+      schoolId: 'pu',
+      groupId: 'c1',
+      title: id,
+      createdBy: 'teacher',
+      published: true,
+      dueAt: new Date(now.getTime() + 3600000).toISOString(),
+      ...row,
+    });
+  }
+  await batch.commit();
+}
+
+test('hourly deadlines page through ISO and timestamp assignments and notify eligible students in their inbox', async () => {
+  await seedCourse(
+    [
+      ['alice', 'member'],
+      ['bob', 'student'],
+      ['ta', 'assistant'],
+      ['teacher', 'owner'],
+      ['former', 'student'],
+      ['revoked', 'student'],
+      ['closed', 'student'],
+    ],
+    [
+      ['iso', {}],
+      ['timestamp', { dueAt: Timestamp.fromMillis(now.getTime() + 7200000) }],
+      ['offset', { dueAt: '2026-10-09T01:30:00+14:00' }],
+      ['old', { dueReminderSent: true }],
+      ['draft', { status: 'draft' }],
+      ['quiz', { type: 'quiz' }],
+      ['wrong', { schoolId: 'other' }],
+      ['past', { dueAt: now.toISOString() }],
+      ['future', { dueAt: new Date(now.getTime() + 25 * 3600000).toISOString() }],
+    ],
+  );
+  const batch = db.batch();
+  batch.update(db.doc('groups/c1/members/former'), { status: 'inactive' });
+  batch.update(db.doc('schools/pu/members/revoked'), { status: 'inactive' });
+  batch.update(db.doc('users/closed'), { status: 'suspended' });
+  batch.set(db.doc('groups/c1/assignments/iso/submissions/bob'), {
+    userId: 'bob',
+    submittedAt: Timestamp.fromDate(now),
+  });
+  batch.set(db.doc('groups/c1/assignments/iso/submissions/alice'), { status: 'draft' });
+  batch.set(db.doc('users/alice/settings/notifications'), { assignments: false });
+  await batch.commit();
+
+  const service = createNotificationService({ db, now: () => now });
+  const attempts = [];
+  const handler = createAssignmentDueReminder({
+    db,
+    now: () => now.getTime(),
+    pageSize: 1,
+    sendPushToUser: async (uid, note, data, category) => {
+      const result = await service.sendPushToUser(uid, note, data, category);
+      attempts.push({ uid, data, reason: result.reason });
+      return result;
+    },
+  });
+  await handler();
+  assert.deepEqual(attempts.map(({ uid, data }) => [uid, data.assignmentId]).sort(), [
+    ['alice', 'iso'],
+    ['alice', 'offset'],
+    ['alice', 'timestamp'],
+    ['bob', 'offset'],
+    ['bob', 'timestamp'],
+  ]);
+  assert.equal(attempts.find(({ uid }) => uid === 'alice').reason, 'category_disabled');
+  const inbox = await db.collection('users/alice/notifications').get();
+  assert.equal(inbox.size, 3);
+  const row = inbox.docs.find((doc) => doc.get('data.assignmentId') === 'iso');
+  assert.deepEqual(row.get('data'), {
+    type: 'assignment_due',
+    groupId: 'c1',
+    assignmentId: 'iso',
+    schoolId: 'pu',
+    channel: 'assignments',
+  });
+  assert.match(row.get('body'), /台北時間 2026\/10\/8\s+13:00/);
+  assert.equal(row.get('read'), false);
+  await row.ref.update({ read: true });
+  await handler();
+  assert.equal(attempts.length, 5);
+  assert.equal((await row.ref.get()).get('read'), true);
+  for (const uid of ['former', 'revoked', 'closed', 'teacher', 'ta']) {
+    assert.equal((await db.collection('users/' + uid + '/notifications').get()).size, 0);
+  }
+});
+
+test('independent recipients progress across a retry, and an overlapping sweep cannot duplicate a push', async () => {
+  await seedCourse(
+    [
+      ['alice', 'student'],
+      ['bob', 'student'],
+    ],
+    [['a1', {}]],
+  );
+  const attempts = [];
+  const entered = barrier();
+  const finish = barrier();
+  let failOnce = true;
+  const handler = createAssignmentDueReminder({
+    db,
+    now: () => now.getTime(),
+    log: { warn() {} },
+    sendPushToUser: async (uid) => {
+      attempts.push(uid);
+      if (uid === 'alice' && failOnce) {
+        failOnce = false;
+        throw new Error('preference read unavailable');
+      }
+      if (uid === 'bob') {
+        entered.release();
+        await finish.promise;
+      }
+    },
+  });
+  const first = handler();
+  await entered.promise;
+  finish.release();
+  await assert.rejects(first, /Incomplete/);
+  const [row] = (await db.collection('users/alice/notifications').get()).docs;
+  await Promise.all([handler(), handler()]);
+  assert.deepEqual(attempts.sort(), ['alice', 'alice', 'bob']);
+  assert.equal((await row.ref.get()).get('read'), false);
+});
+
+test('lost inbox acknowledgement resumes delivery only for a still eligible recipient with an unread receipt', async () => {
+  const people = ['alice', 'read', 'removed', 'revoked', 'submitted'];
+  await seedCourse(
+    people.map((uid) => [uid, 'student']),
+    [['work', {}]],
+  );
+  const attempts = [];
+  const opts = {
+    now: () => now.getTime(),
+    log: { warn() {} },
+    sendPushToUser: async (uid) => {
+      attempts.push(uid);
+      return { status: 'failed', warnings: ['expo_request_failed'] };
+    },
+  };
+  const disconnected = {
+    collection: db.collection.bind(db),
+    collectionGroup: db.collectionGroup.bind(db),
+    async runTransaction(callback) {
+      const result = await db.runTransaction(callback);
+      if (result === true) throw new Error('connection lost after inbox commit');
+      return result;
+    },
+  };
+  await assert.rejects(createAssignmentDueReminder({ ...opts, db: disconnected })(), /Incomplete/);
+  assert.deepEqual(attempts, []);
+  const receipt = async (uid) => {
+    const inbox = await db.collection('users/' + uid + '/notifications').get();
+    assert.equal(inbox.size, 1);
+    return inbox.docs[0].ref;
+  };
+  const original = await receipt('alice');
+  const batch = db.batch();
+  batch.update(await receipt('read'), { read: true });
+  batch.delete(await receipt('removed'));
+  batch.delete(db.doc('schools/pu/members/revoked'));
+  batch.set(db.doc('groups/c1/assignments/work/submissions/late-legacy'), {
+    studentId: 'submitted',
+    submittedAt: Timestamp.fromDate(now),
+  });
+  await batch.commit();
+  const recover = createAssignmentDueReminder({ ...opts, db });
+  await Promise.all([recover(), recover()]);
+  await recover();
+  assert.deepEqual(attempts, ['alice']);
+  assert.equal((await receipt('alice')).id, original.id);
+  assert.equal((await db.collection('users/removed/notifications').get()).size, 0);
+  assert.equal((await (await receipt('read')).get()).get('read'), true);
+});
+
+test('withdrawn or scheduled coursework never exposes its title in the inbox or push', async () => {
+  const rows = [
+    ...[
+      'pending',
+      'unpublished',
+      'ARCHIVED',
+      ' CANCELLED ',
+      'canceled',
+      'deleted',
+      'closed',
+      'draft',
+      'scheduled',
+    ].map((status, index) => ['hidden' + index, { status }]),
+    ['withdrawn', { deleted: true }],
+    ['cancelled', { canceledAt: Timestamp.fromDate(now) }],
+    ['startsLater', { opensAt: new Date(now.getTime() + 15000).toISOString() }],
+    ['invalidStart', { startAt: 'invalid' }],
+    ['publishedLater', { publishAt: Timestamp.fromMillis(now.getTime() + 1000) }],
+    ['closed', { published: false }],
+    ['visible', { opensAt: Timestamp.fromDate(now) }],
+  ];
+  await seedCourse([['alice', 'student']], rows);
+  const attempts = [];
+  await createAssignmentDueReminder({
+    db,
+    now: () => now.getTime(),
+    sendPushToUser: async (_uid, _note, data) => attempts.push(data.assignmentId),
+  })();
+  assert.deepEqual(attempts, ['visible']);
+  const inbox = await db.collection('users/alice/notifications').get();
+  assert.deepEqual(
+    inbox.docs.map((row) => row.get('data.assignmentId')),
+    ['visible'],
+  );
+});
+
+test('legacy receipts recognize Firestore owner precedence and require submission evidence', async () => {
+  const people = ['alice', 'bob', 'chris', 'draft', 'alias', 'wrong'];
+  await seedCourse(
+    people.map((uid) => [uid, 'member']),
+    [['work', {}]],
+  );
+  const receipts = db.collection('groups/c1/assignments/work/submissions');
+  const submittedAt = Timestamp.fromDate(now);
+  const batch = db.batch();
+  batch.set(receipts.doc('auto1'), { userId: 'alice', studentId: 'alias', submittedAt });
+  batch.set(receipts.doc('auto2'), { uid: 'bob', studentId: 'wrong', submittedAt });
+  batch.set(receipts.doc('auto3'), { studentId: 'chris', submittedAt: now.toISOString() });
+  batch.set(receipts.doc('auto4'), { studentId: 'draft', status: 'draft' });
+  // Invalid timestamp is not a submission. With pageSize=1, a later valid receipt must still count.
+  batch.set(receipts.doc('00before'), { userId: 'alice', submittedAt: 'invalid' });
+  await batch.commit();
+  const attempts = [];
+  await createAssignmentDueReminder({
+    db,
+    now: () => now.getTime(),
+    pageSize: 1,
+    sendPushToUser: async (uid) => attempts.push(uid),
+  })();
+  assert.deepEqual(attempts.sort(), ['alias', 'draft', 'wrong']);
+});
+
+test('the hourly reminder yields to a personal due-tomorrow rule, and its own claim stops a later duplicate push', async () => {
+  const { runAssignmentDueWatch, watchCoversRecipient } = require('./assignmentDueWatch');
+  const clock = now.getTime();
+  await seedCourse(
+    [
+      ['alice', 'student'],
+      ['bob', 'student'],
+    ],
+    // 00:30 Taipei tomorrow: inside both the next 24 hours and the personal rule's day.
+    [['work', { dueAt: '2026-10-08T16:30:00.000Z' }]],
+  );
+  const watch = {
+    version: 1,
+    enabled: true,
+    kind: 'unsubmitted-due-tomorrow',
+    schoolId: 'pu',
+    updatedAt: Timestamp.fromMillis(clock),
+  };
+  await db.doc('users/alice/assignmentWatches/pu').set(watch);
+  const pushes = [];
+  const sendPushToUser = async (uid, notification, data) => {
+    pushes.push([uid, data.type]);
+    return { accepted: 1 };
+  };
+  const handler = createAssignmentDueReminder({
+    db,
+    now: () => clock,
+    sendPushToUser,
+    isPersonallyWatched: (tx, ref, uid, dueAt) =>
+      watchCoversRecipient(tx, db, ref, uid, dueAt, clock),
+  });
+  await handler();
+  assert.deepEqual(pushes, [['bob', 'assignment_due']]);
+  assert.equal((await db.collection('users/alice/notifications').get()).size, 0);
+
+  // Bob later turns on the personal rule. The general reminder already told him once.
+  await db.doc('users/bob/assignmentWatches/pu').set(watch);
+  await runAssignmentDueWatch({ db, now: () => clock, sendPushToUser });
+  assert.deepEqual(pushes.filter(([uid]) => uid === 'bob'), [['bob', 'assignment_due']]);
+  await handler();
+  assert.deepEqual(pushes.filter(([uid]) => uid === 'bob'), [['bob', 'assignment_due']]);
+});

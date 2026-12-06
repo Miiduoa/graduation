@@ -29,13 +29,6 @@
   line-height: 1.5;
 }
 
-.subtitle {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-  font-size: 0.9375rem;
-  line-height: 1.7;
-}
-
 .storage {
   margin-bottom: 1.25rem;
   font-size: 0.875rem;

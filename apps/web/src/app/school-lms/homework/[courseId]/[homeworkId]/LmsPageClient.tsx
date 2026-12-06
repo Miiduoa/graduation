@@ -40,7 +40,7 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
   const courseId = schoolLmsPositiveId(String(route.courseId || ''));
   const homeworkId = schoolLmsPositiveId(String(route.homeworkId || ''));
   return (
-    <SiteShell title="作業說明" subtitle="查看本校課堂作業說明。">
+    <SiteShell title="作業說明">
       {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>

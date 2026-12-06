@@ -134,7 +134,7 @@ export default function CourseAppealsScreen() {
   };
 
   return (
-    <Screen title="課程申訴" subtitle="送出後可以在這裡看老師處理到哪。">
+    <Screen title="課程申訴">
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 80 }}>
         <Text style={{ fontSize: 18, fontWeight: '700', color: theme.colors.text }}>
           {top.title}

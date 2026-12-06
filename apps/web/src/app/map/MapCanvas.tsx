@@ -14,6 +14,7 @@ export default function MapCanvas({
   route,
   onSelect,
   myLocation = null,
+  focusRevision = 0,
 }: {
   schoolName?: string;
   locations: MapLocation[];
@@ -21,12 +22,15 @@ export default function MapCanvas({
   route: [MapLocation, MapLocation] | null;
   onSelect: (location: MapLocation) => void;
   myLocation?: MapCoordinate | null;
+  /** Changes only for explicit user requests to focus a place again. */
+  focusRevision?: number;
 }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [runtime, setRuntime] = useState<{ map: LeafletMap; L: LeafletModule } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const focusedMarker = useRef<string | null>(null);
+  const lastCamera = useRef<{ map: LeafletMap; key: string } | null>(null);
 
   useEffect(() => {
     if (!container) return;
@@ -181,6 +185,15 @@ export default function MapCanvas({
   useEffect(() => {
     if (!runtime) return;
     const { map, L } = runtime;
+    // A data refresh can replace the place objects without moving any endpoints.
+    // Preserve a manually chosen overview (or pan) until camera inputs actually change.
+    const pointKey = (place: MapLocation) => [place.id, place.lat, place.lng];
+    const key = JSON.stringify([
+      selected ? [pointKey(selected), focusRevision] : null,
+      route ? route.map(pointKey) : null,
+      !selected && !route ? locations.map(pointKey) : null,
+    ]);
+    if (lastCamera.current?.map === map && lastCamera.current.key === key) return;
     if (selected) {
       map.setView([selected.lat, selected.lng], 18);
     } else {
@@ -192,15 +205,34 @@ export default function MapCanvas({
         });
       }
     }
-  }, [runtime, selected, route, locations]);
+    lastCamera.current = { map, key };
+  }, [runtime, selected, route, locations, focusRevision]);
 
   return (
     <div className={styles.mapFrame}>
-      <div className={styles.mapMasthead} aria-hidden="true">
+      <div className={styles.mapMasthead}>
         <div>
-          <strong>{schoolName || '校園地圖'}</strong>
+          <strong aria-hidden="true">{schoolName || '校園地圖'}</strong>
+          {route && (
+            <button
+              className="btn"
+              type="button"
+              disabled={!runtime}
+              onClick={() => {
+                if (!runtime || !route) return;
+                const { map, L } = runtime;
+                map.fitBounds(L.latLngBounds(route.map((place) => [place.lat, place.lng])), {
+                  padding: [40, 40],
+                  maxZoom: 17,
+                  animate: false,
+                });
+              }}
+            >
+              查看起終點
+            </button>
+          )}
         </div>
-        <span className={styles.north}>N</span>
+        <span className={styles.north} aria-hidden="true">N</span>
       </div>
       <div className={styles.mapSheet}>
         <div

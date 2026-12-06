@@ -25,16 +25,8 @@ import {
 import { getDb, hasUsableFirebaseConfig } from '../firebase';
 import { useAuth } from './auth';
 
-export type NotificationType =
-  | 'announcement'
-  | 'event'
-  | 'group_post'
-  | 'group_invite'
-  | 'assignment'
-  | 'grade'
-  | 'message'
-  | 'library_due'
-  | 'system';
+// Producers can add notification types before a mobile app update reaches users.
+export type NotificationType = string;
 
 export type Notification = {
   id: string;
@@ -82,11 +74,11 @@ function mapNotificationDoc(d: QueryDocumentSnapshot<DocumentData>): Notificatio
   return {
     id: d.id,
     schoolId: data.schoolId,
-    type: data.type ?? 'system',
-    title: data.title ?? '',
-    body: data.body ?? '',
+    type: typeof data.type === 'string' ? data.type : 'system',
+    title: typeof data.title === 'string' ? data.title : '',
+    body: typeof data.body === 'string' ? data.body : '',
     createdAt: data.createdAt,
-    read: data.read ?? false,
+    read: data.read === true,
     data: data.data ?? {},
   };
 }
@@ -111,8 +103,11 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
   activeOwner.current = owner;
   const mounted = useRef(false);
   const isCurrent = useCallback(() => mounted.current && activeOwner.current === owner, [owner]);
-  const cursorRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
-  const loadMoreLock = useRef(false);
+  const pagination = useRef<{
+    owner: NotificationOwner;
+    cursor: QueryDocumentSnapshot<DocumentData> | null;
+    pending: boolean;
+  }>({ owner, cursor: null, pending: false });
   const [state, setState] = useState<NotificationState>(() => ({
     owner,
     items: [],
@@ -131,8 +126,13 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    cursorRef.current = null;
-    loadMoreLock.current = false;
+    // Keep the cursor with the displayed rows in case a same-account refresh fails.
+    const page = {
+      owner,
+      cursor: pagination.current.owner === owner ? pagination.current.cursor : null,
+      pending: true,
+    };
+    pagination.current = page;
     if (!owner.db || !owner.uid) {
       setState({
         owner,
@@ -157,19 +157,19 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
       try {
         const ref = collection(owner.db!, 'users', owner.uid!, 'notifications');
         const snap = await getDocs(query(ref, orderBy('createdAt', 'desc'), limit(PAGE_SIZE)));
-        if (cancelled || !isCurrent()) return;
+        if (cancelled || !isCurrent() || pagination.current !== page) return;
         const items = snap.docs.map(mapNotificationDoc);
-        cursorRef.current = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1]! : null;
+        page.cursor = snap.docs.length >= PAGE_SIZE ? snap.docs[snap.docs.length - 1]! : null;
         setState({
           owner,
           items,
           loading: false,
           loadingMore: false,
-          hasMore: snap.docs.length >= PAGE_SIZE,
+          hasMore: page.cursor !== null,
           error: null,
         });
       } catch (failure: any) {
-        if (!cancelled && isCurrent()) {
+        if (!cancelled && isCurrent() && pagination.current === page) {
           setState((previous) =>
             previous.owner === owner
               ? {
@@ -181,6 +181,8 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
               : previous,
           );
         }
+      } finally {
+        page.pending = false;
       }
     })();
     return () => {
@@ -346,33 +348,33 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
 
   const loadMore = useCallback(async () => {
     if (!owner.uid || !owner.db || !isCurrent()) return;
-    if (!hasMore || loading || loadingMore || loadMoreLock.current) return;
-    const cursor = cursorRef.current;
-    if (!cursor) return;
-    loadMoreLock.current = true;
+    const page = pagination.current;
+    if (page.owner !== owner || page.pending || !page.cursor) return;
+    const isCurrentPage = () => isCurrent() && pagination.current === page;
+    page.pending = true;
     setState((previous) =>
       previous.owner === owner ? { ...previous, loadingMore: true, error: null } : previous,
     );
     try {
       const ref = collection(owner.db, 'users', owner.uid, 'notifications');
       const snap = await getDocs(
-        query(ref, orderBy('createdAt', 'desc'), startAfter(cursor), limit(PAGE_SIZE)),
+        query(ref, orderBy('createdAt', 'desc'), startAfter(page.cursor), limit(PAGE_SIZE)),
       );
-      if (!isCurrent()) return;
-      const page = snap.docs.map(mapNotificationDoc);
-      cursorRef.current = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1]! : cursor;
+      if (!isCurrentPage()) return;
+      const items = snap.docs.map(mapNotificationDoc);
+      page.cursor = snap.docs.length >= PAGE_SIZE ? snap.docs[snap.docs.length - 1]! : null;
       setState((previous) =>
         previous.owner === owner
           ? {
               ...previous,
-              items: dedupeById([...previous.items, ...page]),
+              items: dedupeById([...previous.items, ...items]),
               loadingMore: false,
               hasMore: snap.docs.length >= PAGE_SIZE,
             }
           : previous,
       );
     } catch (failure: any) {
-      if (isCurrent()) {
+      if (isCurrentPage()) {
         setState((previous) =>
           previous.owner === owner
             ? {
@@ -384,12 +386,15 @@ export function NotificationsProvider(props: { children: React.ReactNode }) {
         );
       }
     } finally {
-      loadMoreLock.current = false;
+      page.pending = false;
     }
-  }, [owner, isCurrent, hasMore, loading, loadingMore]);
+  }, [owner, isCurrent]);
 
   const reload = useCallback(() => {
-    if (isCurrent()) setReloadTrigger((value) => value + 1);
+    if (!isCurrent()) return;
+    // Invalidate in-flight pagination immediately, before the first-page effect runs.
+    pagination.current = { ...pagination.current, pending: true };
+    setReloadTrigger((value) => value + 1);
   }, [isCurrent]);
   const value = useMemo(
     () => ({

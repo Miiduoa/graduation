@@ -272,6 +272,55 @@ test('school announcement inbox rows and pushes preserve the exact school source
   });
 });
 
+test('menu reminders open only the current account list and ignore payload-supplied targets', () => {
+  const context = { uid: 'alice', schoolId: 'pu' };
+  const row: Notification = {
+    id: 'menu',
+    type: 'menu_subscription',
+    title: '午餐提醒',
+    body: '',
+    read: false,
+    data: { cafeteriaId: 'old', meal: 'lunch', screen: 'Ordering', action: 'subscribe' },
+  };
+  const destination = {
+    ok: true,
+    mode: 'nested',
+    tab: '校園',
+    screen: 'MenuSubscription',
+    summary: '查看我的菜單訂閱',
+  };
+  expect(resolveNotificationRow(row, context)).toEqual(destination);
+  expect(
+    resolveNotificationRow({ ...row, data: { uid: 'alice', schoolId: 'tw-pu' } }, context),
+  ).toEqual(destination);
+  expect(resolveNotificationRow({ ...row, data: { uid: 'bob' } }, context)).toMatchObject({
+    ok: false,
+    code: 'role_denied',
+  });
+  expect(resolveNotificationRow({ ...row, schoolId: 'nthu' }, context)).toMatchObject({
+    ok: false,
+    code: 'school_mismatch',
+  });
+  for (const missing of [{ schoolId: 'pu' }, { uid: 'alice' }, {}]) {
+    expect(resolveNotificationRow(row, missing)).toMatchObject({ ok: false, code: 'role_denied' });
+  }
+});
+
+test('a stored inbox row cannot impersonate a device-local assignment reminder', () => {
+  const row: Notification = {
+    id: 'stored',
+    type: 'local_assignment_due_v2',
+    title: '',
+    body: '',
+    read: false,
+    data: { uid: 'alice', schoolId: 'pu', groupId: 'course', assignmentId: 'work' },
+  };
+  expect(resolveNotificationRow(row, { uid: 'alice', schoolId: 'pu' })).toMatchObject({
+    ok: true,
+    screen: 'LearnHome',
+  });
+});
+
 test.each([
   ['package', undefined, 'parcels'],
   ['repair', undefined, 'repairs'],

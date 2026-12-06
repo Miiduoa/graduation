@@ -199,6 +199,7 @@ function MapContent({
   const classroomNoteId = useId();
   const loginRouteNoteId = useId();
   const [selection, setSelection] = useState<MapLocation | '' | 'revoked' | null>(null);
+  const [focusRevision, setFocusRevision] = useState(0);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [nearbyOnly, setNearbyOnly] = useState(false);
   const [myLocation, setMyLocation] = useState<MapCoordinate | null>(null);
@@ -305,6 +306,7 @@ function MapContent({
     setEditingClassroom(false);
     searchInputRef.current?.focus();
   }
+  const favoriteFilter = onlyFavorites ? favorites : null;
   const filtered = useMemo(() => {
     const matched = locations.filter(
       (location) =>
@@ -313,13 +315,13 @@ function MapContent({
         (locationMatchesSearch(location, search) ||
           campusPlaceNameMatchesQuery(location.name, search) ||
           classroomIds.has(location.id)) &&
-        (!onlyFavorites || (favorites.status === 'ready' && favorites.ids.has(location.id))) &&
+        (!favoriteFilter || (favoriteFilter.status === 'ready' && favoriteFilter.ids.has(location.id))) &&
         (!nearbyOnly || !myLocation || distanceMeters(myLocation, location) <= 1000),
     );
     if (myLocation)
       matched.sort((a, b) => distanceMeters(myLocation, a) - distanceMeters(myLocation, b));
     return matched;
-  }, [locations, ambiguousPlaceIds, category, search, classroomIds, onlyFavorites, favorites, nearbyOnly, myLocation]);
+  }, [locations, ambiguousPlaceIds, category, search, classroomIds, favoriteFilter, nearbyOnly, myLocation]);
   const focusedPlace = locations.find((location) => location.id === activeFocus);
   // Explicit selections (including closing a detail) and focus links take priority.
   // A missing explicit destination must not silently turn into another building.
@@ -328,9 +330,13 @@ function MapContent({
     ? confirmedRoutePlace(locations, classroom.matches[0] ?? null) : null;
   const automaticClassroomId = placeState.source === 'ready' ? classroomPlace?.id : undefined;
   const automaticPlace = activeFocus ? focusedPlace : locations.find((location) => location.id === automaticClassroomId);
-  const selected = typeof selection === 'object' && selection !== null
-    ? confirmedRoutePlace(locations, selection)
-    : selection === null ? confirmedRoutePlace(locations, automaticPlace ?? null) : null;
+  const selected = useMemo(() => {
+    if (selection === null) return confirmedRoutePlace(locations, automaticPlace ?? null);
+    if (typeof selection !== 'object') return null;
+    const current = confirmedRoutePlace(locations, selection);
+    // The explicit focus revision is separate from refreshed source objects.
+    return current && { ...current };
+  }, [selection, locations, automaticPlace]);
   // Explicitly chosen markers must not silently move or reactivate after a source refresh.
   if (typeof selection === 'object' && selection !== null && !selected) setSelection('revoked');
   const selectedId = selected?.id;
@@ -391,13 +397,16 @@ function MapContent({
   const schoolLoginHref = `/login?reconnect=school&returnUrl=${returnUrl}`;
 
   const pendingRoutePlaces = routeLocations?.filter((place) => isProvidencePendingVerification(publicSchool, place)) ?? [];
-  const selectLocation = useCallback((location: MapLocation) => setSelection({ ...location }), [setSelection]);
+  const selectLocation = useCallback((location: MapLocation) => {
+    setSelection({ ...location });
+    setFocusRevision((revision) => revision + 1);
+  }, [setSelection, setFocusRevision]);
   const walkFrom = myLocation ?? (bundled ? PROVIDENCE_WALK_ORIGIN : null);
 
   const walkFromGate = Boolean(walkFrom && !myLocation);
   // `selected` is the unique current-source marker; an ID lookup on the
   // full list would pick the first duplicate instead of the confirmed place.
-  const mapLocations = [
+  const mapLocations = useMemo(() => [
     ...new Map(
       [
         ...filtered,
@@ -407,7 +416,7 @@ function MapContent({
         ...(selected ? [selected] : []),
       ].map((location) => [location.id, location] as const),
     ).values(),
-  ];
+  ], [filtered, routeLocations, routeStart, routeEnd, selected]);
 
   const canChooseClassroomOrigin = placeState.source === 'ready' &&
     !routeStart && !routeEnd && !routeNeedsConfirmation && (!route || routeDraft !== null);
@@ -885,6 +894,7 @@ function MapContent({
         selected={selected}
         route={routeLocations}
         myLocation={myLocation}
+        focusRevision={focusRevision}
         onSelect={selectLocation}
       />
       {placeState.source === 'error' && (
