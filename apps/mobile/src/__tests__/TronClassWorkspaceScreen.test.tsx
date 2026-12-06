@@ -1255,6 +1255,44 @@ it.each(['unmount', 'owner', 'context', 'background'] as const)(
     if (change !== 'unmount') expect(view.queryByText('已連接 同學 A')).toBeNull();
   },
 );
+it.each(['student-a', 'student-b'])(
+  'reconciles background-cancelled login on foreground without replaying credentials: %s',
+  async account => {
+    mockConnection = { ...disconnected };
+    let finish!: (value: unknown) => void;
+    const pending = new Promise(resolve => { finish = resolve; });
+    mockBffRequest.mockImplementation((path, context, input) =>
+      input.action === 'connect' ? pending : defaultRequest(path, context, input));
+    const appState = jest.spyOn(AppState, 'addEventListener');
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await waitFor(() => expect(actions('connect')).toHaveLength(1));
+    const signal = mockBffRequest.mock.calls.find(call => call[2].action === 'connect')![5] as AbortSignal;
+    const change = appState.mock.calls.find(([event]) => event === 'change')![1];
+    act(() => change('background'));
+    expect(signal.aborted).toBe(true);
+    expect(actions('status')).toHaveLength(1);
+    mockConnection = { ...connection, account, revision: nextRevision,
+      studentKey: account === 'student-a' ? studentKey : 'f'.repeat(64) };
+    act(() => change('active'));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    act(() => change('active'));
+    await act(async () => finish(connection));
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision }]);
+    expect(actions('connect')).toHaveLength(1);
+  },
+);
+
 it('cancels login when the native route loses focus even if the screen stays mounted', async () => {
   mockConnection = { ...disconnected };
   let finish!: (value: unknown) => void;
