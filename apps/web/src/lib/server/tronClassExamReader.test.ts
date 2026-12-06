@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
-import { createTronClassExamReader } from './tronClassIntegrationSource';
+import { createTronClassExamReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
@@ -102,6 +102,32 @@ describe('TronClass exam reader', () => {
       .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
     expect(source.fetchExams).not.toHaveBeenCalled();
     expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('prioritizes binding replacement over a missing course (partial directory: %s)', async (partial) => {
+    const { reader, source, bindings } = setup();
+    const sync = createTronClassIntegrationReader({ bindings, source });
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, opts) => {
+      if (opts.status === 'upcoming') {
+        bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+        if (partial) throw new Error('temporary directory failure');
+        return [];
+      }
+      return [course];
+    });
+    for (const read of [
+      () => reader('platform:pa_fixture', { courseId: 999, revision: binding.revision }),
+      () => sync('platform:pa_fixture', { courseId: 999, revision: binding.revision }),
+    ]) {
+      bindings.assertCurrent.mockResolvedValue(undefined);
+      await expect(read()).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    }
+    expect(source.fetchCourses).toHaveBeenCalledTimes(4);
+    expect(source.fetchExams).not.toHaveBeenCalled();
+    expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
 
   it('does not start another score batch after the binding is replaced', async () => {

@@ -340,6 +340,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           rethrowSession(error);
           errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
         }
+        // Do not classify membership from a directory belonging to a replaced binding.
+        await check();
         const result = await readResult({ binding, courses, errors, check, read, source, now });
         await check();
         return result;
