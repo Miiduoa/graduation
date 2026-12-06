@@ -37,6 +37,18 @@ test('retains previous path selection and tests classifier and workflow edits', 
   assert.throws(() => requiresSuite('missing', diff()));
 });
 
+test('public campus geometry endpoint changes require spatial browser verification', () => {
+  for (const path of [
+    'apps/web/src/app/api/public/campus-footprints/route.ts',
+    'apps/web/src/app/api/public/campus-footprints/route.test.ts',
+    'apps/web/src/app/api/public/providence-east-teaching-reference/route.ts',
+    'apps/web/src/app/api/public/providence-remaining-reference/route.ts',
+  ]) assert.deepEqual(forPath(path), ['spatial'], path);
+  assert.deepEqual(forPath('apps/web/src/app/api/public/campus-footprints-notes/route.ts'), []);
+  assert.deepEqual(forPath('apps/web/src/app/api/public/other-school/route.ts'), []);
+  assert.equal(requiresSuite('spatial', diff('docs/guide.md', 'apps/web/src/app/api/public/campus-footprints/route.ts')), true);
+});
+
 test('dependency-only changes require relevant native and browser verification', () => {
   for (const path of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
     '.npmrc', 'packages/shared/package.json', 'patches/@expo__cli@54.0.23.patch']) {
