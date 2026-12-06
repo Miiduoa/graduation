@@ -37,7 +37,7 @@
 
 每筆建築在 `apps/web/src/app/map/providenceCampus.ts` 都保留回到
 OpenStreetMap 元件頁的網址；站牌保留資料集網址。地點詳情有「查看
-地點來源 ↗」可直接回查。
+地點來源」連結（另開分頁）可直接回查。
 
 ## 使用規則
 
