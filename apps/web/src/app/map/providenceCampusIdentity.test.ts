@@ -118,4 +118,32 @@ describe('Providence map runtime identity', () => {
     expect(withProvidenceCampusPlaces('pu', [valid]).some((p) => p.id === stop.id)).toBe(false);
     expect(withProvidenceCampusPlaces('pu', [invalid]).some((p) => p.id === stop.id)).toBe(true);
   });
+  it('withholds dated stop provenance when explicit directional IDs disagree', () => {
+    const stop = PROVIDENCE_BUS_STOPS.find((entry) => (entry.transitStopIds?.length ?? 0) > 1)!;
+    const ids = [...stop.transitStopIds!];
+    const sparse = [...ids];
+    delete sparse[0];
+    const overrides: unknown[] = [
+      undefined, null, 'not-an-array', [], ids.slice(1),
+      [ids[0], ids[0]], ['unknown-direction', ...ids.slice(1)],
+      [...ids, 'unknown-direction'], sparse,
+    ];
+    for (const transitStopIds of overrides) {
+      const marker = { ...stop, transitStopIds } as unknown as CampusMapPlaceLike;
+      expect(providencePlaceSourceUrl('pu', marker)).toBeNull();
+      // Withholding the source must not delete or replace an otherwise valid live row.
+      expect(withProvidenceCampusPlaces('pu', [marker]).filter((p) => p.id === stop.id))
+        .toEqual([marker]);
+    }
+  });
+
+  it('retains dated stop provenance for reordered exact IDs and legacy rows without IDs', () => {
+    const stop = PROVIDENCE_BUS_STOPS.find((entry) => (entry.transitStopIds?.length ?? 0) > 1)!;
+    const { transitStopIds, ...legacy } = stop;
+    const reordered = { ...stop, transitStopIds: [...transitStopIds!].reverse() };
+    expect(providencePlaceSourceUrl('pu', reordered)).toBe(stop.sourceUrl);
+    expect(providencePlaceSourceUrl('pu', legacy)).toBe(stop.sourceUrl);
+    expect(providencePlaceSourceUrl('other-school', reordered)).toBeNull();
+  });
+
 });
