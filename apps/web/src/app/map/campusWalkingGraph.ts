@@ -81,7 +81,8 @@ export function osmSnapshotIsFresh(osmBaseAt: string | undefined, now: number) {
 export function isCampusWalkingRouteCurrent(
   route: CampusWalkingRoute, schoolId: string, now: number = Date.now(),
 ): boolean {
-  if (!schoolId || !route || route.schoolId !== schoolId ||
+  if (typeof schoolId !== 'string' || !schoolId || schoolId.trim() !== schoolId ||
+      !route || route.schoolId !== schoolId ||
       !osmSnapshotIsFresh(route.osmBaseAt, now) ||
       !Number.isFinite(route.reviewExpiresAtMs) || now >= route.reviewExpiresAtMs ||
       route.attribution !== 'https://www.openstreetmap.org/copyright' ||
@@ -117,7 +118,8 @@ export function findCampusWalkingRoute(
   graph: CampusWalkingGraph, schoolId: string, bounds: CampusWalkingBounds,
   start: number, end: number, now: number = Date.now(),
 ): CampusWalkingRoute | null {
-  if (!schoolId || !graph || !bounds || graph.schoolId !== schoolId || !validId(start) || !validId(end) ||
+  if (typeof schoolId !== 'string' || !schoolId || schoolId.trim() !== schoolId ||
+      !graph || !bounds || graph.schoolId !== schoolId || !validId(start) || !validId(end) ||
       !Array.isArray(graph.nodes) || !Array.isArray(graph.edges) ||
       graph.nodes.length > 2000 || graph.edges.length > 4000 ||
       !Number.isFinite(now) ||

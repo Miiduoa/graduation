@@ -1103,6 +1103,13 @@ it.each(['student-a', 'student-b'])(
     fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
     fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
     await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(view.getByText('校方帳號待確認')).toBeTruthy();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByText(new RegExp(`帳號：${account}`))).toBeTruthy();
+    expect(view.queryByRole('button', { name: '重新連接或切換校方帳號' })).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '解除 TronClass 連接' })).toBeTruthy();
+    expect(actions('disconnect')).toHaveLength(0);
     expect(actions('status')).toHaveLength(2);
     expect(actions('connect')).toHaveLength(1);
     expect(actions('courses')).toHaveLength(0);
@@ -1111,6 +1118,9 @@ it.each(['student-a', 'student-b'])(
     expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
     await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(view.queryByText('校方帳號待確認')).toBeNull();
+    expect(view.getByRole('button', { name: '重新連接或切換校方帳號' })).toBeTruthy();
+    expect(actions('disconnect')).toHaveLength(0);
     expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
     expect(actions('connect')).toHaveLength(1);
   },

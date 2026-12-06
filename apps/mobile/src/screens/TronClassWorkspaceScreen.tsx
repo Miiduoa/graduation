@@ -515,6 +515,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       assignmentBusy ||
       !current() ||
       !statusKnown ||
+      awaitingBindingConsent ||
       !account.trim() ||
       !password
     )
@@ -777,9 +778,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         title={
           !statusKnown
             ? '連接狀態待確認'
-            : connection?.connected
-              ? `已連接 ${connection.userName || connection.account}`
-              : '連接校方帳號'
+            : awaitingBindingConsent
+              ? '校方帳號待確認'
+              : connection?.connected
+                ? `已連接 ${connection.userName || connection.account}`
+                : '連接校方帳號'
         }
       >
         {statusKnown && connection?.connected ? (
@@ -791,7 +794,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
           並在離頁時清除。連接不會改變你的 nuni 身分。
         </Text>
-        {(reconnecting || !connection?.connected) && statusKnown ? (
+        {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
           <>
             <Text style={copy}>
               {owner.startsWith('platform:')
@@ -833,7 +836,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             />
           </>
         ) : null}
-        {statusKnown && connection?.connected && !reconnecting ? (
+        {statusKnown && connection?.connected && !reconnecting && !awaitingBindingConsent ? (
           <AIButton
             label="重新連接或切換校方帳號"
             variant="ghost"
