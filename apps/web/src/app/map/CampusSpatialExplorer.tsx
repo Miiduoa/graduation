@@ -1488,8 +1488,14 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
         locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
     : [];
+  // A bare B1/B2 suffix is a published library floor label, not evidence of
+  // a room. The generic timetable resolver may accept it as a room suffix.
+  // Preserve the sourced facility search above; never let the fallback turn
+  // a building-only basement query into an apparently matched classroom.
   const classroomFallback = classroomMatches.length > 0 &&
-    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)));
+    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)) &&
+      !(school === 'pu' && location.id === 'pu-library' &&
+        /(?:^|[\s\u3400-\u9fff\uf900-\ufaff])b\s*[12]$/u.test(normalizeSpatialSearch(destinationQuery))));
   const matchingPoints = classroomFallback
     ? model.points.filter((point) => classroomMatches.includes(point.location))
     : textMatchingPoints;
