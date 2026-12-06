@@ -120,3 +120,9 @@ pnpm --filter web exec vitest run src/app/map/campusSpatialBenchmark.test.ts
 ## 2026-12-02｜課表到教室獨立驗收
 
 新增 `timetable-to-room` 任務，與 `timetable-to-building` 分開統計。以合法使用的校方房間資料與現場門牌核對目的教室，固定五款產品的任務起點、裝置及場景。只有 `groundTruthLevel=room`、`destinationLevel=room`、`roomCorrect=true` 且原有建築正確性、步數、耗時等檢查均成立，才能記為教室成功。能到建築但找不到房間，若已核對房間真值，記為 `incorrect` 及 `roomCorrect=false`；資料不足則記 `unverified`，不計入完整對照。不得臆測樓層或入口。維持同場景三輪、五產品與獨立證據要求；驗證器不自動排名。新增回歸皆為合成資料，沒有新增現地實測結果。
+
+## 2026-12-07｜無障礙介面與實體路線分開驗收
+
+`task=accessibility` 的每筆紀錄須填 `accessibilityMode`：`interface`（輔助科技操作）或 `physical-route`（實體路線通行）。同一輪五個產品必須使用同一模式，跨輪也不能混合兩種模式湊成三輪；請在場景另記固定的輔助科技、起終點與環境條件。
+
+實體路線已核對真值，且 `routeVerified=true` 才能記為成功；已核對真值而實際不通行，記為 `incorrect` 並填 `routeVerified=false`。路線未確認則記 `unverified`，不計入完整對照。介面測試成功不能推得實體路線可通行；`reviewableTasks` 包含 accessibility 只表示至少一種模式達到人工比較門檻，不代表兩種均已驗收。舊的未分模式紀錄需依原始證據補欄位，不可猜填。此檢查不取代現場坡度、門檻、階梯、電梯及開放條件查核，也不新增無障礙路網。
