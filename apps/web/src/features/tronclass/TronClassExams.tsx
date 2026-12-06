@@ -61,6 +61,11 @@ export function TronClassExams({ client, revision, courseId, query, onConnection
         // The page's verified binding is gone; never keep its private rows on screen.
         setValue(null);
         changed.current(reason);
+      } else if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_COURSE_NOT_FOUND') {
+        // A verified course removal invalidates private exam rows and the parent
+        // coursework view. Re-read status/directory, never replay credentials.
+        setValue(null);
+        changed.current(reason);
       } else setError(tronClassErrorMessage(reason));
     } finally {
       if (request === generation.current) setLoading(false);

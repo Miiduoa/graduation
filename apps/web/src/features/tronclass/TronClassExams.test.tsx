@@ -68,6 +68,33 @@ describe('TronClass exams tab', () => {
     expect(onConnectionChanged).not.toHaveBeenCalled();
   });
 
+  it('retires cached titles and scores when the server confirms course access is gone', async () => {
+    const reason = new TronClassRequestError('TRONCLASS_COURSE_NOT_FOUND', '課程不存在或已無法存取。', 404);
+    const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);
+    const { onConnectionChanged } = setup(read);
+    await screen.findByRole('heading', { name: '期中考' });
+    expect(screen.getByText('已作答 · TronClass 成績 87.5')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    await waitFor(() => expect(onConnectionChanged).toHaveBeenCalledExactlyOnceWith(reason));
+    expect(screen.queryByRole('heading', { name: '期中考' })).toBeNull();
+    expect(screen.queryByText('已作答 · TronClass 成績 87.5')).toBeNull();
+    expect(screen.queryByRole('list', { name: '測驗清單' })).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps last-good exam rows on a transient source failure without revalidating the binding', async () => {
+    const reason = new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '暫時無法讀取 TronClass。', 503);
+    const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);
+    const { onConnectionChanged } = setup(read);
+    await screen.findByRole('heading', { name: '期中考' });
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(reason.message);
+    expect(screen.getByText(/這次讀取未完成，以下保留/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '期中考' })).toBeTruthy();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('hands a replaced binding back to the workspace and removes the previous rows', async () => {
     const reason = new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更。', 409);
     const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);

@@ -2167,7 +2167,9 @@ describe('TronClass coursework continuity', () => {
         return defaultResponse(url, init);
       });
       fireEvent.click(screen.getByRole('button', { name: /^開啟 資料庫/ }));
-      await screen.findByText('目前沒有符合條件的資料。');
+      await screen.findByText(partial
+        ? '這次沒有取得符合條件的資料，可重新同步或到 TronClass 查看。'
+        : '目前沒有符合條件的資料。');
       expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
 
       if (kind === 'refresh') {
