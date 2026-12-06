@@ -119,10 +119,7 @@ export default function DashboardPage() {
 
   return (
     <RequireAdmin>
-      <h2>教學儀表板（學生儀表板／預警／搜尋）</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        對應 view <code>reporting_student_dashboard</code>、<code>reporting_at_risk_students</code> 與 RPC <code>search_course</code>。
-      </p>
+      <h2>教學儀表板</h2>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, maxWidth: 320 }}>
         <span style={{ fontWeight: 700, fontSize: 13 }}>課程</span>

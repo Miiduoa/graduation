@@ -1,0 +1,15 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS apps/mobile/src/__tests__/ui/actionContinuity.test.tsx
+PASS apps/mobile/src/__tests__/ui/brandPrimitives.test.tsx
+PASS apps/mobile/src/__tests__/ui/sharedFeedback.test.tsx
+PASS apps/mobile/src/__tests__/ui/sharedTheme.test.tsx
+PASS apps/mobile/src/__tests__/ui/screenInputContinuity.test.tsx
+
+Test Suites: 5 passed, 5 total
+Tests:       46 passed, 46 total
+Snapshots:   0 total
+Time:        5.25 s, estimated 24 s
+Ran all test suites matching /apps\/mobile\/src\/__tests__\/ui\/actionContinuity.test.tsx|apps\/mobile\/src\/__tests__\/ui\/sharedFeedback.test.tsx|apps\/mobile\/src\/__tests__\/ui\/sharedTheme.test.tsx|apps\/mobile\/src\/__tests__\/ui\/screenInputContinuity.test.tsx|apps\/mobile\/src\/__tests__\/ui\/brandPrimitives.test.tsx/i.

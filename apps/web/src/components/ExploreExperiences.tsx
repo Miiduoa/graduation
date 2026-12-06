@@ -280,18 +280,21 @@ export function ExploreExperiences() {
         <section className={styles.category} aria-labelledby={`${id}-services`}>
           <div className={styles.categoryHeading}><h2 id={`${id}-services`}>相關服務</h2></div>
           <ul className={styles.serviceResults}>
-            {matches.slice(0, 4).map((service) => (
-              <li key={service.href}>
-                <Link
-                  href={campusServiceHref(service.href, campusSearch)}
-                  data-experience-return={service.href}
-                  onClick={(event) => rememberService(event, service.href)}
-                >
-                  <strong>{service.name}</strong>
-                  <small>{directoryStatusText(service)}</small>
-                </Link>
-              </li>
-            ))}
+            {matches.slice(0, 4).map((service) => {
+              const status = directoryStatusText(service);
+              return (
+                <li key={service.href}>
+                  <Link
+                    href={campusServiceHref(service.href, campusSearch)}
+                    data-experience-return={service.href}
+                    onClick={(event) => rememberService(event, service.href)}
+                  >
+                    <strong>{service.name}</strong>
+                    <small>{status}</small>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -321,6 +324,8 @@ export function ExploreExperiences() {
                   const availableService = service
                     ? services.find((item) => item.href === campusLmsServicePath(service.href, lmsMode))
                     : undefined;
+                  const status = availableService ? directoryStatusText(availableService) : undefined;
+                  const statusId = `${id}-${experience.id}-access`;
                   return (
                     <article
                       key={experience.id}
@@ -354,12 +359,13 @@ export function ExploreExperiences() {
                             className={styles.directLink}
                             href={campusServiceHref(availableService.href, campusSearch)}
                             aria-label={`開啟相關服務：${availableService.name}`}
+                            aria-describedby={status ? statusId : undefined}
                             data-experience-return={experience.id}
                             onClick={(event) => rememberService(event, experience.id)}
                           >
                             {availableService.name}
                           </Link>
-                          <p className={styles.access}>{directoryStatusText(availableService)}</p>
+                          {status && <p id={statusId} className={styles.access}>{status}</p>}
                         </div>
                       )}
                     </article>

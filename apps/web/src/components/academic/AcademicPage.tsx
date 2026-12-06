@@ -27,7 +27,7 @@ import { AcademicChangeSummary } from './AcademicChangeSummary';
 type Props<K extends AcademicKind> = {
   kind: K;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   closedAlternative: string;
   lead?: ReactNode;
   workspace?: (scope: { userId: string | null; schoolId: string | null; schoolName: string }) => ReactNode;

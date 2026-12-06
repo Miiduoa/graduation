@@ -33,7 +33,7 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
-        <div><p className={styles.source}>校方課程</p><h2>靜宜玩課雲待辦</h2></div>
+        <h2>靜宜玩課雲待辦</h2>
         <Link className={styles.link} href={workspaceHref}>前往玩課雲課程</Link>
       </div>
       <div aria-live="polite" aria-atomic="true">

@@ -31,10 +31,13 @@ def parse_args(argv=None):
     extensions.add_argument('--security-candidate', action='store_true', help='Build the production-bound runtime dependency security image (deploy/nuni-api/security); never deploy, migrate, or alter default overlays')
     extensions.add_argument('--tronclass-account-closure-candidate', action='store_true', help='Add the TronClass closure outbox migration to the current production API tree; never deploy or migrate')
     extensions.add_argument('--tronclass-account-closure-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 284 SQL; never roll back data')
+    extensions.add_argument('--platform-awareness-candidate', action='store_true', help='Add migration 285 and the notification delivery guard to the current production API tree; never deploy or migrate')
+    extensions.add_argument('--platform-awareness-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 285 SQL; never roll back data')
     parser.add_argument('--assistant-source', type=Path, help='Local archived source for the assistant candidate')
     parser.add_argument('--assistant-permissions-source', type=Path, help='Local authorized archived source for the assistant-permissions candidate')
     parser.add_argument('--lost-found-source', type=Path, help='Local authorized archived source for a lost-found candidate or compatible rollback')
     parser.add_argument('--tronclass-account-closure-source', type=Path, help='Local authorized production API checkout for the TronClass closure candidate')
+    parser.add_argument('--platform-awareness-source', type=Path, help='Local authorized production API checkout that already contains 284 for the 285 candidate')
     parser.add_argument('--prepare-only', action='store_true', help='Write verified build context without building, pushing, deploying or migrating')
     parser.add_argument('--output-dir', type=Path, help='New directory for --prepare-only build context')
     args = parser.parse_args(argv)
@@ -50,8 +53,12 @@ def parse_args(argv=None):
         parser.error('--tronclass-account-closure-source requires --tronclass-account-closure-candidate')
     if args.tronclass_account_closure_candidate and not args.tronclass_account_closure_source:
         parser.error('--tronclass-account-closure-candidate requires --tronclass-account-closure-source')
-    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback):
-        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found or TronClass closure candidate, or compatible rollback')
+    if args.platform_awareness_source and not args.platform_awareness_candidate:
+        parser.error('--platform-awareness-source requires --platform-awareness-candidate')
+    if args.platform_awareness_candidate and not args.platform_awareness_source:
+        parser.error('--platform-awareness-candidate requires --platform-awareness-source')
+    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback):
+        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found, TronClass closure or platform-awareness candidate, or compatible rollback')
     return args
 
 
@@ -60,6 +67,59 @@ def build(args):
         args.output_dir = args.output_dir.resolve()
         if args.output_dir.exists():
             raise SystemExit('Output directory must not exist')
+    if args.platform_awareness_candidate:
+        spec = importlib.util.spec_from_file_location(
+            'platform_awareness_prepare', root / 'agent-awareness/prepare.py')
+        extension = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(extension)
+        context = contextlib.nullcontext(None) if args.prepare_only else tempfile.TemporaryDirectory(prefix='campus-platform-awareness-build-')
+        with context as scratch:
+            checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
+            tree = extension.prepare(checkout, args.platform_awareness_source)
+            print(json.dumps({'candidateTree': tree, 'buildsImage': not args.prepare_only,
+                              'deploys': False, 'runsMigrations': False}))
+            if not args.prepare_only:
+                subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
+                                '--label', 'org.opencontainers.image.revision=' + tree,
+                                '-t', 'nuni-api:platform-awareness-candidate', '.'], cwd=checkout, check=True)
+        return
+    if args.platform_awareness_compatible_rollback:
+        rollback = json.loads((root / 'agent-awareness/rollback-source.json').read_text())
+        project = root.parents[1]
+        dockerfile = root / 'agent-awareness/Dockerfile.rollback'
+        text = dockerfile.read_text()
+        if 'be815455' in text or rollback['staleRollbackDockerfile'] in text:
+            raise SystemExit('Rollback Dockerfile must not reuse the stale be815455 image')
+        if text.count('COPY ') != 1:
+            raise SystemExit('Rollback image must COPY only the 285 SQL')
+        sql_copy = (
+            'COPY deploy/nuni-api/agent-awareness/285_platform_agent_awareness.sql '
+            '/app/apps/api/dist/migrations/285_platform_agent_awareness.sql'
+        )
+        if sql_copy not in text or 'ARG NUNI_API_PRODUCTION_DIGEST' not in text:
+            raise SystemExit('Rollback Dockerfile must FROM the live digest ARG and COPY only 285')
+        for name, checksum in rollback['migrations'].items():
+            if hashlib.sha256((project / name).read_bytes()).hexdigest() != checksum:
+                raise SystemExit('Rollback migration checksum mismatch')
+        if args.prepare_only:
+            args.output_dir.mkdir(parents=True)
+            for name in rollback['migrations']:
+                destination = args.output_dir / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(project / name, destination)
+            shutil.copyfile(dockerfile, args.output_dir / 'Dockerfile')
+            (args.output_dir / 'release-source.json').write_text(json.dumps(rollback, indent=2) + '\n')
+            return
+        digest = os.environ.get('NUNI_API_PRODUCTION_DIGEST', '')
+        if not re.fullmatch('[a-f0-9]{64}', digest):
+            raise SystemExit('NUNI_API_PRODUCTION_DIGEST must be the current production nuni-api image digest (64 hex, no sha256: prefix)')
+        if digest == 'be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2':
+            raise SystemExit('Refusing stale imports rollback digest be815455')
+        subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', str(dockerfile),
+                        '--build-arg', 'NUNI_API_PRODUCTION_DIGEST=' + digest,
+                        '--label', 'org.opencontainers.image.base.digest=sha256:' + digest,
+                        '-t', 'nuni-api:platform-awareness-compatible-rollback', str(project)], check=True)
+        return
     if args.tronclass_account_closure_candidate:
         spec = importlib.util.spec_from_file_location(
             'tronclass_account_closure_prepare', root / 'tronclass-account-closure/prepare.py')

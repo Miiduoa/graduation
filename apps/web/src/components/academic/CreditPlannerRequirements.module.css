@@ -28,19 +28,8 @@
 }
 
 .summaryText {
-  display: grid;
-  gap: 5px;
-}
-
-.summaryText strong {
   font-size: 16px;
   font-weight: 650;
-}
-
-.summaryText small {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .chevron {

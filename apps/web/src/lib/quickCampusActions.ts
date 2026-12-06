@@ -37,16 +37,16 @@ export function getQuickCampusActions(
     const href = campusLmsServicePath(requested, lmsMode);
     const directoryService = visibleCampusServices(lmsMode).find((item) => item.href === href);
     if (!directoryService && CAMPUS_SERVICES.some((item) => item.href === requested)) return [];
-    // The directory's /orders row is school-only; generic orders keep their account-aware identity.
-    const existing = intent.service.id === 'orders'
-      ? undefined
-      : directoryService;
+    // Generic orders keep an account requirement even when routed to the food workspace.
+    const genericOrders = intent.service.id === 'orders';
+    const existing = genericOrders ? undefined : directoryService;
     return [{
       ...presentCampusService({
-        name: existing?.name ?? intent.service.label,
+        name: genericOrders ? intent.service.label : existing?.name ?? intent.service.label,
         text: href !== requested && existing ? existing.text : intent.service.summary,
         href,
         access: existing?.access ?? 'account',
+        note: existing?.note,
       }),
       destination: href,
       serviceId: intent.service.id,

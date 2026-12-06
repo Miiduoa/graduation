@@ -32,6 +32,7 @@ import { CAMPUS_EVENT_MESSAGES, prepareCampusEventRequest } from './campusEventR
 import { parseCampusEventDiscovery, prepareCampusEventDiscovery } from './campusEventDiscovery';
 import { parseCampusMapReadTask, readCampusMapRequest } from './campusMapReadRequest';
 import { FOOD_PICKUP_MESSAGES, prepareSelectedFoodPickupRequest, selectedFoodPickupTarget } from './foodPickupRequest';
+import { createSavedMemoryContext } from './savedMemoryContext';
 const ACTIONS = ['capability', 'ask', 'plan', 'pickup-plan', 'event-preview', 'map-read', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
 const active = new Set<string>();
 const hits = new Map<string, number[]>();
@@ -394,6 +395,7 @@ export async function handleV2(request: NextRequest, action: string) {
           ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}),
         });
       }
+      const savedMemoryContext = createSavedMemoryContext({ accountId: binding.account, schoolId: binding.schoolId });
       const result = await run({
         question,
         ...(profile ? { taskProfile: profile.id } : {}),
@@ -409,6 +411,12 @@ export async function handleV2(request: NextRequest, action: string) {
         model: async (input) => {
           // Model-free task exceptions never authorize a later model fallback.
           if (raw.consent !== true) throw new V2Error(422, 'CONSENT_REQUIRED');
+          const savedMemory = await savedMemoryContext(question, input.signal);
+          if (savedMemory) {
+            const firstUser = input.messages.findIndex(message => message.role !== 'system');
+            const position = firstUser < 0 ? input.messages.length : firstUser;
+            input = { ...input, messages: [...input.messages.slice(0, position), savedMemory, ...input.messages.slice(position)] };
+          }
           const amount =
             Buffer.byteLength(JSON.stringify({ messages: input.messages, tools: input.tools })) +
             input.max_completion_tokens +

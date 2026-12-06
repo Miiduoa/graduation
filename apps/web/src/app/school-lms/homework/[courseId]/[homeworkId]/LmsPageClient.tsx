@@ -43,7 +43,7 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
   const workspaceHref = integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && courseId && homeworkId
     ? tronClassWorkspaceHref(courseId, homeworkId) : null;
   return (
-    <SiteShell title="作業說明" subtitle="查看本校課堂作業說明。">
+    <SiteShell title="作業說明">
       {workspaceHref && <div className={styles.actions}>
         <Link className="btn primary" href={workspaceHref}>在 nuni 開啟作業</Link>
       </div>}

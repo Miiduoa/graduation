@@ -13,7 +13,6 @@ export default function DormStaffPage() {
   return (
     <SiteShell
       title="輔導員工作台"
-      subtitle="處理負責棟別的報修、外宿與包裹，接續追蹤處理進度。"
       schoolName={schoolName}
     >
       {authLoading ? (

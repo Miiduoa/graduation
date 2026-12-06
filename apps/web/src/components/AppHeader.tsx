@@ -28,6 +28,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { observeMobileNavigationInset } from '@/lib/mobileNavigationInset';
 import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
+import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 
 const CampusAssistantEntry = lazy(async () => ({
   default: (await import('./TodayCampusEntry')).TodayCampusEntry,
@@ -438,6 +439,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               >
                 <CampusIcon name={destination.icon} size={17} />
                 <span className={headerStyles.navLabel}>{destination.label}</span>
+                <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}
           </nav>
@@ -445,6 +447,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
               <CampusIcon name="map" size={18} />
               <span>校園生活</span>
+              <NavigationLinkFeedback label="校園生活" />
             </Link>
             <Link
               href={href('/support')}
@@ -452,6 +455,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             >
               <CampusIcon name="support" size={18} />
               <span>支援與回饋</span>
+              <NavigationLinkFeedback label="支援與回饋" />
             </Link>
           </nav>
         </div>
