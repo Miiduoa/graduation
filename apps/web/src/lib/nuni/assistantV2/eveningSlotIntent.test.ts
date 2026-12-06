@@ -43,6 +43,19 @@ describe('an evening clock time alone is not a study slot', () => {
   });
 });
 
+describe('an explicit reservation or review of course material is still a slot request', () => {
+  it.each([
+    '幫我預留今晚七點到八點去運動', '幫我保留明晚七點練球', '明晚七點複習課本', '明晚七點複習考古題', '明晚七點複習考試範圍',
+  ])('%s', (question) => {
+    expect(personalSlotSelect(question)).toBe(true);
+    expect(selectTools(question, false)).toContain('propose_personal_event');
+  });
+
+  it.each(['今晚七點複習班的教室在哪', '今晚八點的複習課在哪', '今晚七點圖書館還開嗎，幫我預留位子'])('%s stays a question', (question) => {
+    expect(personalSlotSelect(question)).toBe(false);
+  });
+});
+
 describe('an evening clock time with study work still reserves the slot', () => {
   it.each([
     ['今晚八點寫', '2026-11-04', '20:00', '21:00'],

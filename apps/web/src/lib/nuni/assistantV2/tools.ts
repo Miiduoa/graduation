@@ -361,8 +361,10 @@ export function studyPlanSelect(question: string): boolean {
 const EVENING_CLOCK = /(?:今晚|今夜|明晚).{0,12}(?:[零一二三四五六七八九十兩\d]+點|\d{1,2}[:：]\d{2})/;
 // Asks to keep or schedule an amount of time, as 幫我留…時間 does.
 const KEEP_TIME = /(?:幫|替|為)我(?:預留|保留|空出|騰出|挪出|安排|規劃|排(?!隊))[^，,。；;！!？?]{0,12}?(?:時間|時段|空檔|小時|鐘頭|分鐘)/;
+// Reserves a slot by name, as 幫我預留今晚七點到八點去運動 does, whatever the plan is.
+const RESERVE_SLOT = /(?:幫|替|為)我(?:預留|保留|空出|騰出|挪出)/;
 // The user's own study work, not a group, room, class or event named after it.
-const OWN_WORK = /(?:寫|做|趕|刷)[^，,。；;！!？?\s]{0,10}?(?:作業|功課|報告|簡報|心得|筆記|題|論文|專題|程式|實驗)|寫(?=$|[，,。！!；;])|讀(?!書(?:會|室|中心)|者)|[念唸]書|看書(?!展)|[KkＫｋ]書(?!中心|室|館)|背(?:單字|書|課文|公式)|複習(?!課|班|考)|預習|自習(?!室|教室|中心|課)|準備[^，,。；;！!？?\s]{0,6}?(?:考試|期中|期末|小考|報告|簡報)/;
+const OWN_WORK = /(?:寫|做|趕|刷)[^，,。；;！!？?\s]{0,10}?(?:作業|功課|報告|簡報|心得|筆記|題|論文|專題|程式|實驗)|寫(?=$|[，,。！!；;])|讀(?!書(?:會|室|中心)|者)|[念唸]書|看書(?!展)|[KkＫｋ]書(?!中心|室|館)|背(?:單字|書|課文|公式)|複習(?!課(?!本)|班|考(?!古|試))|預習|自習(?!室|教室|中心|課)|準備[^，,。；;！!？?\s]{0,6}?(?:考試|期中|期末|小考|報告|簡報)/;
 // Asks to put something on the user's calendar; still a request when phrased as a question.
 const WRITE_REQUEST = /(?:幫|替|為)我(?:新增|建立|加入|加到|記|排(?!隊)|安排|規劃|留(?!言)|預留|保留|空出)|(?:新增|建立|加入|加到|排進|排入|放進|記到|記在|寫進)[^，,。；;！!？?]{0,10}?(?:行程|行事曆|日曆)/;
 // Keeps an amount of time (留一個小時, 空出時間), unlike 停留時間.
@@ -377,6 +379,7 @@ function eveningSlotRequest(question: string): boolean {
   if (!EVENING_CLOCK.test(question)) return false;
   if (KEEP_TIME.test(question)) return true;
   const clauses = question.split(/(?<=[，,。！!？?；;\n])/);
+  if (clauses.some((clause) => RESERVE_SLOT.test(clause) && EVENING_CLOCK.test(clause) && !QUESTION.test(clause))) return true;
   const asks = clauses.filter((clause) => !asksToWrite(clause) && QUESTION.test(clause));
   // A message that asks something and makes no request is a question, even when
   // it says what the user will do then: 今晚九點要讀書，圖書館還開嗎.
