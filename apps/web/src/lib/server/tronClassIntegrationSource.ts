@@ -549,6 +549,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       const include = resolveSnapshotInclude(options);
       const errors: TronClassSyncError[] = [...courseErrors];
       if (options.courseId && !courses.some((course) => course.id === options.courseId)) {
+        // An incomplete directory cannot prove that membership was revoked.
+        if (courseErrors.length > 0) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
       const selected = options.courseId
