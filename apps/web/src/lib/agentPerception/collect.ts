@@ -137,6 +137,18 @@ export function agentIdentityTodayKey(identity: AgentPerceptionIdentity): string
   return agentTodayOwnerKey({ context: identity.context, accountId: identity.accountId, uid: identity.uid });
 }
 
+/** Sources that are the signed-in accounts' own, unlike the device's (timetable) or the campus's (announcements). */
+export const AGENT_ACCOUNT_DOMAINS: readonly AgentSignalDomain[] = ['coursework', 'feedback', 'notification'];
+
+/**
+ * Who is reading those sources, whatever session does it. Signing in again with the same accounts is
+ * the same reader; a school login added, removed or swapped under the same platform account is
+ * another one, and what the previous one read is then no longer this user's to be shown.
+ */
+export function agentIdentityReader(identity: AgentPerceptionIdentity): string {
+  return JSON.stringify([identity.accountId ?? null, identity.uid ?? null]);
+}
+
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**

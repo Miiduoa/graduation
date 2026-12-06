@@ -9,7 +9,7 @@ import {
   watchInAgentMind,
   type AgentMindState,
 } from '@campus/shared/src/agentMind';
-import { buildAgentWorld } from '@campus/shared/src/agentPerception';
+import { agentSignalsFromTasks, buildAgentWorld } from '@campus/shared/src/agentPerception';
 import { createAgentWatch } from '@campus/shared/src/agentWatch';
 import type { CanonicalTask } from '@campus/shared/src/todaySnapshot';
 
@@ -1430,5 +1430,177 @@ describe('adversarial: cost over a simulated day', () => {
     vi.advanceTimersByTime(DAY);
 
     expect(writesTo(setItem)).toBe(0);
+  });
+});
+
+describe('another login under the same account', () => {
+  // The platform account (and with it the scope) stays; only the school login comes and goes.
+  const WITH_SCHOOL: AgentPerceptionIdentity = { ...IDENTITY, uid: 'u-1' };
+  const SCHOOL_OWNER_KEY = 'nuni:ctx-1:acc-1:school:u-1';
+  const schoolReading = (at: number) =>
+    todayReading(at, { ownerKey: SCHOOL_OWNER_KEY, tasks: [task('s-1', '學校帳號的作業', NOW + 2 * DAY)] });
+  const titles = (engine: AgentPerceptionEngine) => engine.getState()?.world?.signals.map((signal) => signal.title) ?? [];
+  const kinds = (engine: AgentPerceptionEngine) => engine.getState()?.insights.map((record) => record.kind) ?? [];
+
+  /** A first visit with the school login signed in, which leaves its coursework stored. */
+  function visitWithSchoolLogin() {
+    publishAgentTodayReading(schoolReading(NOW));
+    const { engine } = makeEngine({ identity: WITH_SCHOOL });
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+    expect(titles(engine)).toContain('學校帳號的作業');
+    engine.dispose();
+    resetAgentReadings();
+  }
+
+  it('coursework read with a school login is forgotten once that login is gone, and is not called done', () => {
+    visitWithSchoolLogin();
+
+    const { engine, onRaised } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+    expect(kinds(engine)).not.toContain('work_done');
+    expect(raisedKinds(onRaised)).not.toContain('work_done');
+  });
+
+  it("the login now signed in is read at the first opportunity, not after the previous login's interval", async () => {
+    visitWithSchoolLogin();
+    net.today.mockImplementation(async () => todayReading(Date.now()));
+
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(8 * SECOND + 500);
+
+    expect(net.today).toHaveBeenCalledTimes(1);
+    expect(titles(engine)).toContain('資料結構作業三');
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+  });
+
+  it("a reading the page already has for the new login replaces the old login's without news about either", () => {
+    visitWithSchoolLogin();
+    publishAgentTodayReading(todayReading(NOW + SECOND));
+
+    const { engine, onRaised } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(2 * SECOND);
+
+    expect(titles(engine)).toContain('資料結構作業三');
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(engine.getState()?.world?.coverage.coursework?.status).toBe('ready');
+    for (const kind of ['work_done', 'new_work']) {
+      expect(kinds(engine)).not.toContain(kind);
+      expect(raisedKinds(onRaised)).not.toContain(kind);
+    }
+  });
+
+  it('the same login coming back keeps what is known and does not read early', async () => {
+    visitWithSchoolLogin();
+    net.today.mockImplementation(async () => schoolReading(Date.now()));
+
+    const { engine } = makeEngine({ identity: WITH_SCHOOL });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(titles(engine)).toContain('學校帳號的作業');
+    expect(net.today).not.toHaveBeenCalled();
+  });
+
+  it('with storage refusing the record of whose login was read, coursework is still kept between passes', async () => {
+    const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {
+      throw quotaError();
+    });
+    net.today.mockImplementation(async () => todayReading(Date.now()));
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(9 * SECOND);
+    expect(titles(engine)).toContain('資料結構作業三');
+
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+
+    expect(titles(engine)).toContain('資料結構作業三');
+    expect(net.today).toHaveBeenCalledTimes(1);
+    setItem.mockRestore();
+  });
+
+  it('signing in again with the same accounts (a new session) keeps what is known', async () => {
+    visitWithSchoolLogin();
+    net.today.mockImplementation(async () => schoolReading(Date.now()));
+
+    const { engine, onRaised } = makeEngine({ identity: { ...WITH_SCHOOL, context: 'ctx-2' } });
+    engine.start();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(titles(engine)).toContain('學校帳號的作業');
+    expect(net.today).not.toHaveBeenCalled();
+    expect(raisedKinds(onRaised)).not.toContain('deadline');
+  });
+
+  it('a copy that does not say who read it is not trusted', () => {
+    visitWithSchoolLogin();
+    const copy = stored()!;
+    window.localStorage.setItem(agentMindStorageKey(IDENTITY.scope), JSON.stringify({ ...copy, reader: undefined }));
+    expect(stored()?.reader).toBeNull();
+
+    const { engine } = makeEngine({ identity: WITH_SCHOOL });
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(stored()?.reader).toBe(JSON.stringify(['acc-1', 'u-1']));
+  });
+
+  it('switched off, what another login read is still forgotten', () => {
+    visitWithSchoolLogin();
+    const copy = stored()!;
+    window.localStorage.setItem(
+      agentMindStorageKey(IDENTITY.scope),
+      JSON.stringify({ ...copy, settings: { ...copy.settings, enabled: false } }),
+    );
+
+    const { engine } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+
+    expect(engine.getState()?.settings.enabled).toBe(false);
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+  });
+
+  it("another tab's copy that a different login read is not shown here, and is put right at once", () => {
+    const { engine } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+    const mine = stored()!;
+    const world = buildAgentWorld({
+      schoolId: 'pu',
+      now: Date.now(),
+      parts: [
+        {
+          domain: 'coursework',
+          status: 'ready',
+          checkedAt: Date.now(),
+          signals: agentSignalsFromTasks([task('s-1', '學校帳號的作業', NOW + 2 * DAY)]),
+        },
+      ],
+    });
+    storeFromAnotherTab({ ...mine, world, reader: JSON.stringify(['acc-1', 'u-1']), updatedAt: Date.now() + 1 }, true);
+
+    expect(titles(engine)).not.toContain('學校帳號的作業');
+    vi.advanceTimersByTime(SECOND);
+    expect(stored()?.world?.signals.some((signal) => signal.title === '學校帳號的作業')).toBe(false);
+    expect(stored()?.reader).toBe(JSON.stringify(['acc-1', null]));
+  });
+
+  it('clearing the device record keeps recording who reads from then on', () => {
+    visitWithSchoolLogin();
+    const { engine } = makeEngine({ identity: WITH_SCHOOL });
+    engine.start();
+    engine.erase();
+
+    expect(stored()?.reader).toBe(JSON.stringify(['acc-1', 'u-1']));
+    expect(titles(engine)).toEqual([]);
   });
 });

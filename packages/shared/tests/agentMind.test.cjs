@@ -1433,3 +1433,203 @@ test('on a busy weekday the errands the user noted are not crowded out by the fr
   const roomy = M.composeAgentBrief(briefState(at, { tasks: tasks.slice(0, 1) }), at);
   assert.ok(roomy.lines.includes('08:00–10:10 有空檔，可以先處理「作業一」。'), roomy.lines.join(' | '));
 });
+
+// ---------------------------------------------------------------------------
+// Whose sign-in the account sources were read with
+// ---------------------------------------------------------------------------
+
+const ACCOUNT_DOMAINS = ['coursework', 'feedback', 'notification'];
+const OTHER_TASKS = [task('9', '期末報告', '英文', '2026-12-08T18:00:00')];
+const titlesIn = (state, domain) => state.world.signals.filter((signal) => signal.domain === domain).map((signal) => signal.title);
+const kindsOf = (records) => records.map((record) => record.kind);
+
+test('a mind starts without a reader, and the first claim only records who is reading', () => {
+  const at = T('2026-12-07T09:00:00');
+  const blank = fresh(at);
+  assert.equal(blank.reader, null);
+  const claimed = M.claimAgentSources(blank, { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+  assert.equal(claimed.reader, 'acc-1/u-1');
+  assert.equal(claimed.world, null);
+  assert.deepEqual(claimed.insights, []);
+  assert.equal(blank.reader, null, 'the input state is not modified');
+});
+
+test('claiming again with the same reader changes nothing at all', () => {
+  const at = T('2026-12-07T09:00:00');
+  const claimed = M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at });
+  const known = attend(claimed, at).state;
+  assert.equal(known.reader, 'acc-1/u-1', 'a pass keeps the reader');
+  const again = M.claimAgentSources(known, { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at + HOUR });
+  assert.equal(again, known);
+});
+
+test('another reader forgets what the previous sign-in read, and keeps what the device itself holds', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  assert.deepEqual(titlesIn(known, 'coursework'), ['作業三']);
+  const classes = titlesIn(known, 'class');
+  assert.ok(classes.length > 0);
+
+  const other = M.claimAgentSources(known, { reader: 'acc-1/', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+
+  assert.equal(other.reader, 'acc-1/');
+  assert.deepEqual(titlesIn(other, 'coursework'), []);
+  assert.equal(other.world.coverage.coursework, undefined, 'coverage goes back to never read, so nothing is carried');
+  assert.deepEqual(titlesIn(other, 'class'), classes);
+  assert.equal(other.world.coverage.class.status, 'ready');
+  assert.equal(other.updatedAt, at + MINUTE);
+  assert.deepEqual(titlesIn(known, 'coursework'), ['作業三'], 'the input state is not modified');
+});
+
+test('the next read after another reader is a first read: nothing is called new or done', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  assert.ok(known.insights.some((record) => record.id.startsWith('deadline:') && record.state === 'new'));
+
+  // Control: the same two readings without a change of reader are reported as work done and new work.
+  const control = attend(known, at + MINUTE, { tasks: OTHER_TASKS });
+  assert.ok(kindsOf(control.raised).includes('work_done'));
+  assert.ok(kindsOf(control.raised).includes('new_work'));
+
+  const other = M.claimAgentSources(known, { reader: 'acc-1/u-2', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+  const pass = attend(other, at + MINUTE, { tasks: OTHER_TASKS });
+
+  assert.deepEqual(pass.changes.filter((change) => change.type !== 'updated'), []);
+  assert.ok(!kindsOf(pass.raised).includes('work_done'));
+  assert.ok(!kindsOf(pass.raised).includes('new_work'));
+  assert.deepEqual(titlesIn(pass.state, 'coursework'), ['期末報告']);
+  // What was said about the previous sign-in's work is closed; the new one's deadline is raised.
+  const old = pass.state.insights.filter((record) => record.title.includes('作業三'));
+  assert.ok(old.length > 0 && old.every((record) => record.state === 'resolved'));
+  assert.ok(pass.raised.some((record) => record.kind === 'deadline' && record.title.includes('期末報告')));
+  assert.equal(pass.state.reader, 'acc-1/u-2');
+});
+
+test('with no reading yet for the new reader, the previous one is not carried along', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  const other = M.claimAgentSources(known, { reader: 'acc-1/u-2', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+  const tt = P.agentSignalsFromTimetable(TIMETABLE, { schoolId: SCHOOL, now: at + MINUTE });
+  const classOnly = P.buildAgentWorld({
+    schoolId: SCHOOL,
+    now: at + MINUTE,
+    parts: [{ domain: 'class', status: tt.status, note: tt.note, checkedAt: at + MINUTE, signals: tt.signals }],
+  });
+
+  const pass = M.attendAgentMind(other, { world: classOnly, now: at + MINUTE });
+
+  assert.deepEqual(titlesIn(pass.state, 'coursework'), []);
+  assert.equal(P.agentCoverage(pass.state.world, 'coursework'), 'off');
+  assert.ok(!kindsOf(pass.raised).includes('work_done'));
+  assert.ok(pass.state.insights.filter((record) => record.title.includes('作業三')).every((record) => record.state === 'resolved'));
+});
+
+test('a topic that is still true for the new reader keeps its state and is not raised again', () => {
+  const at = T('2026-12-07T09:00:00');
+  let known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  known = M.markAgentMindSeen(known, at + MINUTE);
+  const deadline = known.insights.find((record) => record.id.startsWith('deadline:'));
+  assert.equal(deadline.state, 'seen');
+
+  const other = M.claimAgentSources(known, { reader: 'acc-1/', domains: ACCOUNT_DOMAINS, now: at + 2 * MINUTE });
+  const pass = attend(other, at + 2 * MINUTE);
+
+  assert.equal(pass.state.insights.find((record) => record.id === deadline.id).state, 'seen');
+  assert.ok(!pass.raised.some((record) => record.id === deadline.id));
+});
+
+test('one-off news that rests only on the forgotten sources is closed; anything else is left alone', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  const work = known.world.signals.find((signal) => signal.domain === 'coursework');
+  const lesson = known.world.signals.find((signal) => signal.domain === 'class');
+  const records = [
+    insightRecord({ id: 'new:a', kind: 'new_work', signalIds: [work.id], state: 'new' }),
+    insightRecord({ id: 'new:gone', kind: 'work_done', signalIds: ['coursework:no-longer-listed'], state: 'seen' }),
+    insightRecord({ id: 'new:snoozed', kind: 'feedback', signalIds: ['feedback:f-1'], state: 'snoozed', snoozedUntil: at + HOUR }),
+    insightRecord({ id: 'mixed', kind: 'watch_hit', signalIds: [work.id, lesson.id], state: 'new' }),
+    insightRecord({ id: 'class', kind: 'schedule_changed', signalIds: [lesson.id], state: 'new' }),
+    insightRecord({ id: 'plain', kind: 'reminder', signalIds: [], state: 'new' }),
+    insightRecord({ id: 'muted', kind: 'new_work', signalIds: [work.id], state: 'muted', closedAt: at }),
+    insightRecord({ id: 'done', kind: 'new_work', signalIds: [work.id], state: 'dismissed', closedAt: at }),
+  ];
+  const state = { ...known, insights: records };
+
+  const other = M.claimAgentSources(state, { reader: 'acc-1/u-2', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+
+  const by = Object.fromEntries(other.insights.map((record) => [record.id, record]));
+  for (const id of ['new:a', 'new:gone', 'new:snoozed']) {
+    assert.equal(by[id].state, 'resolved', id);
+    assert.equal(by[id].closedAt, at + MINUTE, id);
+    assert.equal(by[id].snoozedUntil, null, id);
+  }
+  assert.equal(by.mixed.state, 'new');
+  assert.equal(by.class.state, 'new');
+  assert.equal(by.plain.state, 'new');
+  assert.deepEqual(by.muted, records[6]);
+  assert.deepEqual(by.done, records[7]);
+  assert.equal(other.insights.length, records.length);
+});
+
+test('a stored copy that does not say who read it is not trusted for another sign-in', () => {
+  const at = T('2026-12-07T09:00:00');
+  const legacy = attend(fresh(at), at).state;
+  assert.equal(legacy.reader, null);
+  assert.deepEqual(titlesIn(legacy, 'coursework'), ['作業三']);
+
+  const claimed = M.claimAgentSources(legacy, { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at + MINUTE });
+
+  assert.deepEqual(titlesIn(claimed, 'coursework'), []);
+  assert.equal(claimed.reader, 'acc-1/u-1');
+});
+
+test('forgetAgentSources returns the same state when nothing is known from those sources', () => {
+  const at = T('2026-12-07T09:00:00');
+  const blank = fresh(at);
+  assert.equal(M.forgetAgentSources(blank, ACCOUNT_DOMAINS, at), blank);
+  const known = attend(blank, at).state;
+  assert.equal(M.forgetAgentSources(known, ['order', 'library'], at + MINUTE), known);
+  assert.equal(M.forgetAgentSources(known, [], at + MINUTE), known);
+  assert.equal(M.forgetAgentSources(known, ['not-a-domain'], at + MINUTE), known);
+  const forgotten = M.forgetAgentSources(known, ['coursework'], at + MINUTE);
+  assert.notEqual(forgotten, known);
+  assert.equal(forgotten.reader, known.reader, 'forgetting alone does not change the reader');
+});
+
+test('a source that only reported "not connected" is forgotten too, so it is read afresh', () => {
+  const at = T('2026-12-07T09:00:00');
+  const world = P.buildAgentWorld({
+    schoolId: SCHOOL,
+    now: at,
+    parts: [{ domain: 'coursework', status: 'missing', note: 'not_connected', signals: [] }],
+  });
+  const known = M.attendAgentMind(fresh(at), { world, now: at }).state;
+  assert.equal(known.world.coverage.coursework.status, 'missing');
+  const forgotten = M.forgetAgentSources(known, ['coursework'], at + MINUTE);
+  assert.equal(forgotten.world.coverage.coursework, undefined);
+});
+
+test('the reader survives storage, and a malformed one reads back as unknown', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  assert.equal(M.parseAgentMind(M.serializeAgentMind(known), SCHOOL).reader, 'acc-1/u-1');
+  const stored = JSON.parse(M.serializeAgentMind(known));
+  for (const bad of [42, {}, [], '', 'x'.repeat(201), 'a\u0000b', null, undefined]) {
+    assert.equal(M.parseAgentMind({ ...stored, reader: bad }, SCHOOL).reader, null, String(bad));
+  }
+  const reset = M.resetAgentMind(known, at + MINUTE);
+  assert.equal(reset.reader, null, 'clearing the device record also forgets who read it');
+});
+
+test('claimAgentSources ignores a reader it could not store and a broken clock', () => {
+  const at = T('2026-12-07T09:00:00');
+  const known = attend(M.claimAgentSources(fresh(at), { reader: 'acc-1/u-1', domains: ACCOUNT_DOMAINS, now: at }), at).state;
+  for (const bad of ['', 'x'.repeat(201), 'a\u0000b', 42, null, undefined]) {
+    assert.equal(M.claimAgentSources(known, { reader: bad, domains: ACCOUNT_DOMAINS, now: at + MINUTE }), known, String(bad));
+  }
+  const odd = M.claimAgentSources(known, { reader: 'acc-1/u-2', domains: ACCOUNT_DOMAINS, now: NaN });
+  assert.equal(odd.reader, 'acc-1/u-2');
+  assert.deepEqual(titlesIn(odd, 'coursework'), []);
+  assert.equal(odd.updatedAt, known.updatedAt, 'a broken clock never yields a state storage refuses to read back');
+  assert.ok(M.parseAgentMind(M.serializeAgentMind(odd), SCHOOL));
+});

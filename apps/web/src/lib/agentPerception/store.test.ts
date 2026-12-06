@@ -382,6 +382,10 @@ describe('agentMindFingerprint', () => {
     expect(agentMindFingerprint(JSON.parse(serializeAgentMind(base)) as AgentMindState)).toBe(print);
   });
 
+  it('changes when the reader of the account sources changes, so that is stored at once', () => {
+    expect(agentMindFingerprint({ ...base, reader: 'someone else' })).not.toBe(print);
+  });
+
   it('changes when a network read refreshed its age, so other tabs keep their cadence', () => {
     const changed = { ...base, world: world(NOW, { courseworkCheckedAt: NOW }) };
     expect(agentMindFingerprint(changed)).not.toBe(print);

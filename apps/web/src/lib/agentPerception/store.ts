@@ -116,6 +116,7 @@ export function agentMindFingerprint(state: AgentMindState): string {
     state.stats,
     state.lastSeenAt,
     state.pausedUntil,
+    state.reader,
     state.insights.map((record) => [record.id, record.state, record.stage, record.level, record.snoozedUntil, record.closedAt]),
     world
       ? [

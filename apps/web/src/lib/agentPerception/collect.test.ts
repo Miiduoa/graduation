@@ -52,6 +52,8 @@ import {
   type AgentTodayReading,
 } from './readings';
 import {
+  AGENT_ACCOUNT_DOMAINS,
+  agentIdentityReader,
   agentIdentityTodayKey,
   agentSourceCheckedAt,
   collectDeviceParts,
@@ -727,6 +729,33 @@ describe('attack: an inbox count never outlives the school login it came from', 
 
   it('still says nothing about the inbox for a school login whose reading has not arrived', () => {
     expect(partsFromTodayReading(identity({ uid: 'u-1' }), null)).toEqual([]);
+  });
+});
+
+describe('agentIdentityReader', () => {
+  it('is the same for a new session of the same accounts, and differs with either account', () => {
+    const both = agentIdentityReader(identity({ uid: 'u-1' }));
+    expect(agentIdentityReader(identity({ uid: 'u-1', context: 'ctx-2' }))).toBe(both);
+    expect(agentIdentityReader(identity({ uid: null }))).not.toBe(both);
+    expect(agentIdentityReader(identity({ uid: 'u-2' }))).not.toBe(both);
+    expect(agentIdentityReader(identity({ uid: 'u-1', accountId: 'acc-2' }))).not.toBe(both);
+    expect(agentIdentityReader(identity({ uid: 'u-1', accountId: null, context: null }))).not.toBe(both);
+  });
+
+  it('cannot be made to collide by ids that contain the separator', () => {
+    expect(agentIdentityReader(identity({ accountId: 'a","b', uid: 'c' }))).not.toBe(
+      agentIdentityReader(identity({ accountId: 'a', uid: 'b","c' })),
+    );
+  });
+
+  it('names a guest too, so its copy is never mistaken for an account\'s', () => {
+    const guest = agentIdentityReader(identity({ uid: null, accountId: null, context: null }));
+    expect(guest).toBeTruthy();
+    expect(guest.length).toBeLessThanOrEqual(200);
+  });
+
+  it('covers exactly the sources read with a sign-in', () => {
+    expect([...AGENT_ACCOUNT_DOMAINS].sort()).toEqual(['coursework', 'feedback', 'notification']);
   });
 });
 

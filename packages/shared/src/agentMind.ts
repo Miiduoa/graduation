@@ -119,6 +119,11 @@ export type AgentMindState = {
   lastActiveAt: number | null;
   /** "先別吵我": no nudge or notification until this instant. */
   pausedUntil: number | null;
+  /**
+   * Which sign-in the account sources in `world` (coursework, feedback, inbox) were read with; null
+   * when unknown. An opaque label the host gives to claimAgentSources and nothing here interprets.
+   */
+  reader: string | null;
   updatedAt: number;
 };
 
@@ -157,6 +162,7 @@ export function createAgentMind(schoolId: string, now: number): AgentMindState {
     lastSeenAt: null,
     lastActiveAt: null,
     pausedUntil: null,
+    reader: null,
     updatedAt: Math.trunc(now),
   };
 }
@@ -439,6 +445,71 @@ export function resetAgentMind(state: AgentMindState, now: number): AgentMindSta
     mutedKinds: [...state.settings.mutedKinds],
   };
   return { ...blank, settings, lastActiveAt: state.lastActiveAt };
+}
+
+export const AGENT_READER_MAX_LENGTH = 200;
+
+/** A reader label as it can be stored and read back; null for anything else. */
+function readerLabel(value: unknown): string | null {
+  if (typeof value !== 'string' || !value || value.length > AGENT_READER_MAX_LENGTH) return null;
+  return /\p{Cc}/u.test(value) ? null : value;
+}
+
+/**
+ * Drop everything known from the given sources: their items, and the fact that they were ever read,
+ * so nothing is carried from them and their next read is a first read (nothing in it is "new", and
+ * nothing missing from it is "done"). One-off news that rests only on those sources is closed here;
+ * standing topics are settled by the pass that follows, which keeps the ones that are still true.
+ */
+export function forgetAgentSources(
+  state: AgentMindState,
+  domains: readonly AgentSignalDomain[],
+  now: number,
+): AgentMindState {
+  const drop = new Set<string>(domains.filter((domain) => AGENT_SIGNAL_DOMAINS.includes(domain)));
+  if (!drop.size) return state;
+  const world = state.world;
+  const known =
+    !!world && (world.signals.some((signal) => drop.has(signal.domain)) || [...drop].some((domain) => domain in world.coverage));
+  const domainOf = (id: string) => id.slice(0, Math.max(0, id.indexOf(':')));
+  const stale = (record: AgentInsightRecord) =>
+    !record.standing &&
+    (record.state === 'new' || record.state === 'seen' || record.state === 'snoozed') &&
+    record.signalIds.length > 0 &&
+    record.signalIds.every((id) => drop.has(domainOf(id)));
+  if (!known && !state.insights.some(stale)) return state;
+  const at = instant(now) ?? state.updatedAt;
+  return {
+    ...state,
+    world:
+      world && known
+        ? {
+            ...world,
+            coverage: Object.fromEntries(Object.entries(world.coverage).filter(([domain]) => !drop.has(domain))),
+            signals: world.signals.filter((signal) => !drop.has(signal.domain)),
+          }
+        : world,
+    insights: state.insights.map((record) =>
+      stale(record) ? { ...record, state: 'resolved', snoozedUntil: null, closedAt: at } : record,
+    ),
+    updatedAt: at,
+  };
+}
+
+/**
+ * Say which sign-in is reading the account sources now. The same reader as before changes nothing.
+ * Another one (a school login added, removed or swapped under the same account), or a stored copy
+ * that does not say who read it, forgets what those sources held: it belongs to someone who is no
+ * longer the one signed in, and must be neither shown nor reported as finished.
+ */
+export function claimAgentSources(
+  state: AgentMindState,
+  input: { reader: string; domains: readonly AgentSignalDomain[]; now: number },
+): AgentMindState {
+  const reader = readerLabel(input.reader);
+  if (reader === null || reader === state.reader) return state;
+  const forgotten = forgetAgentSources(state, input.domains, input.now);
+  return { ...forgotten, reader, updatedAt: instant(input.now) ?? state.updatedAt };
 }
 
 export function pauseAgentMind(state: AgentMindState, until: number | null, now: number): AgentMindState {
@@ -978,6 +1049,7 @@ export function parseAgentMind(input: unknown, schoolId: string): AgentMindState
     lastSeenAt: instant(row.lastSeenAt),
     lastActiveAt: instant(row.lastActiveAt),
     pausedUntil: instant(row.pausedUntil),
+    reader: readerLabel(row.reader),
     updatedAt,
   };
 }

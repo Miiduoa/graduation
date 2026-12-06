@@ -4,6 +4,7 @@ import { agentActivityEvent } from '@campus/shared/src/agentActivity';
 import type { AgentInsightRecord } from '@campus/shared/src/agentInsights';
 import {
   attendAgentMind,
+  claimAgentSources,
   createAgentMind,
   nextAgentMindPassAt,
   pickAgentNudge,
@@ -13,6 +14,8 @@ import {
 import { buildAgentWorld } from '@campus/shared/src/agentPerception';
 import { PERSONAL_IMPORT_CHANGE } from '@/lib/personalImports';
 import {
+  AGENT_ACCOUNT_DOMAINS,
+  agentIdentityReader,
   agentIdentityTodayKey,
   agentSourceCheckedAt,
   collectDeviceParts,
@@ -47,6 +50,10 @@ import { agentMindFingerprint, readAgentMind, removeAgentMind, subscribeAgentMin
  * - a decision by the user is written at once;
  * - a pass writes only when something that must survive a reload changed,
  *   because each write wakes every other open tab.
+ *
+ * The stored state is shared by every sign-in under one account. Coursework, feedback and the inbox
+ * belong to whoever read them, so each copy records its reader and a tab only ever works with what
+ * its own sign-in read.
  */
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -97,6 +104,7 @@ function todayCheckedAt(reading: AgentTodayReading | null): number {
 export function createAgentPerceptionEngine(options: AgentPerceptionEngineOptions): AgentPerceptionEngine {
   const { identity } = options;
   const { scope } = identity;
+  const reader = agentIdentityReader(identity);
   const clock = options.clock ?? Date.now;
   let state: AgentMindState | null = null;
   /** Fingerprint of the stored copy as this tab last read or wrote it. */
@@ -107,6 +115,8 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   let refused = '';
   /** True while memory holds only a blank start that was never stored: any stored copy outranks it. */
   let blank = false;
+  /** True when the copy just loaded had been read by another sign-in, so part of it was dropped. */
+  let foreign = false;
   let disposed = false;
   let started = false;
   let passTimer: ReturnType<typeof setTimeout> | null = null;
@@ -136,18 +146,28 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     }
   };
 
+  /**
+   * What another sign-in read under this account (a school login since signed out or swapped) is
+   * dropped before anything looks at it; the next save stores that. The same reader changes nothing.
+   */
+  const own = (candidate: AgentMindState, now: number) =>
+    claimAgentSources(candidate, { reader, domains: AGENT_ACCOUNT_DOMAINS, now });
+
   /** The newest copy. A stored one at least as new as memory wins, so another tab's decision is never undone. */
   const load = (now: number): AgentMindState => {
     const stored = readAgentMind(scope);
     persisted = stored ? agentMindFingerprint(stored) : '';
     storedAt = stored ? stored.updatedAt : -Infinity;
+    foreign = false;
     if (stored && (!state || blank || stored.updatedAt >= state.updatedAt)) {
       blank = false;
-      return stored;
+      const mine = own(stored, now);
+      foreign = mine !== stored;
+      return mine;
     }
     if (state) return state;
     blank = true;
-    return createAgentMind(scope.schoolId, now);
+    return own(createAgentMind(scope.schoolId, now), now);
   };
 
   const save = (next: AgentMindState, now: number, always: boolean, quiet = false) => {
@@ -353,7 +373,8 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
           const current = load(now);
           state = current;
           safely(() => options.onChange(current, now));
-          if (erased) passSoon();
+          // A copy just cleared, or one another sign-in had read, has to be looked at and stored again.
+          if (erased || foreign) passSoon();
           else schedule(now);
         }),
         subscribeAgentReadings(passSoon),
@@ -431,7 +452,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       removeAgentMind(scope);
       state = null;
       persisted = '';
-      save({ ...createAgentMind(scope.schoolId, now), settings }, now, true);
+      save(own({ ...createAgentMind(scope.schoolId, now), settings }, now), now, true);
       passSoon();
     },
   };
