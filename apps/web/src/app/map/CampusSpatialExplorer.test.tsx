@@ -218,6 +218,32 @@ it('keeps campus-wide safety references available before choosing a destination 
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it.each([
+  { reason: 'invalid coordinates', locations: [{ ...places[0], lat: NaN }], message: '目前沒有可用的地點座標。' },
+  { reason: 'wide area', locations: [...places, { id: 'far-campus', name: '遠距校區', category: '其他', description: '', lat: 25, lng: 121 }], message: '這組地點的範圍超出單一校區' },
+])('retains official safety references when spatial projection fails ($reason)', async ({ locations, message }) => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const props = { locations, selected: null, onSelect: vi.fn() };
+  const view = render(<CampusSpatialExplorer school="pu" {...props} />);
+  const tour = within(await open());
+  expect(tour.getByText(new RegExp(message))).toBeTruthy();
+  const region = tour.getByRole('region', { name: '校方校園安全與無障礙參考' });
+  const guide = within(region).getByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
+  const corridor = within(region).getByRole('link', { name: '校方校園安全走廊（PDF 第 5 頁）' });
+  expect(document.getElementById(guide.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('不代表目前地點的入口或無障礙路線已核實');
+  expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
+    .toContain('非即時道路開放、入口或無障礙導航資料');
+  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(tour.getByRole('button', { name: '返回平面地圖' })).toBeTruthy();
+  view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
+  expect(screen.queryByRole('region', { name: '校方校園安全與無障礙參考' })).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(props.onSelect).not.toHaveBeenCalled();
+});
+
 it('disambiguates same-name campus markers before opening walking or flat-map navigation', async () => {
   const duplicatePlaces: MapLocation[] = [
     { id: 'same-a', name: '教學大樓', category: '教學', description: '', lat: 24.225, lng: 120.58 },
