@@ -197,7 +197,25 @@ export async function loadPersonalTimetableDraft(uid: string, schoolId: string):
   return { ...asStored(draft, schoolId), pendingBase: draft.pendingBase, pendingExceptions: draft.pendingExceptions };
 }
 
+const inflightTimetableLoads = new Map<string, Promise<StoredTimetable>>();
+
 export async function loadPersonalTimetable(
+  uid: string | null,
+  schoolId: string,
+  localOwner?: string,
+): Promise<StoredTimetable> {
+  const owner = localOwner || uid || 'local';
+  const key = JSON.stringify([owner, canonicalSchoolId(schoolId), uid && !localOwner ? 'cloud' : 'local']);
+  const pending = inflightTimetableLoads.get(key);
+  if (pending) return pending;
+  const work = readPersonalTimetable(uid, schoolId, localOwner).finally(() => {
+    if (inflightTimetableLoads.get(key) === work) inflightTimetableLoads.delete(key);
+  });
+  inflightTimetableLoads.set(key, work);
+  return work;
+}
+
+async function readPersonalTimetable(
   uid: string | null,
   schoolId: string,
   localOwner?: string,

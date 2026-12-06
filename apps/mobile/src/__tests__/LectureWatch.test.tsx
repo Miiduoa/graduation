@@ -14,6 +14,7 @@ import {
   snapshotPersonalImports,
   mutatePersonalImportLedger,
 } from '../services/personalImports';
+import { publishSchoolSessionReady } from '../app/SchoolSessionBoundary';
 import { notifyTimetableChanged } from '../widgets/timetableChanges';
 
 const mockState = { uid: 'alice', owner: 'firebase:alice', schoolId: 'tw-pu' };
@@ -153,6 +154,7 @@ beforeEach(async () => {
     now: new Date('2026-12-05T00:00:00Z'),
     doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'],
   });
+  publishSchoolSessionReady(true);
   await AsyncStorage.clear();
   Object.assign(mockState, { uid: 'alice', owner: 'firebase:alice', schoolId: 'tw-pu' });
   rows.clear();
@@ -200,6 +202,7 @@ beforeEach(async () => {
   });
 });
 afterEach(() => {
+  publishSchoolSessionReady(false);
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -246,6 +249,20 @@ test('opening a proposed rule does not enroll; explicit save can confirm an empt
   expect(view.getByText('尚未啟用講座提醒。')).toBeTruthy();
   await refreshLectureWatch(scope);
   expect(mockSet).toHaveBeenCalledTimes(1);
+});
+
+test('a provider waits for the school session before refreshing availability', async () => {
+  publishSchoolSessionReady(false);
+  await putRecords([course]);
+  await changeLectureWatch(scope, null, window);
+  mockRead.mockClear();
+  const view = render(<LectureWatchSyncBridge />);
+  await flush();
+  expect(mockRead).not.toHaveBeenCalled();
+  await act(async () => publishSchoolSessionReady(true));
+  await flush();
+  expect(mockRead).toHaveBeenCalled();
+  view.unmount();
 });
 
 test('a provider follows scoped calendar/timetable changes and foreground without sharing source details or claiming an unreadable calendar is free', async () => {

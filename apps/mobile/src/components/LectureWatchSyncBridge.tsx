@@ -1,16 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { lectureWatchSchoolId } from '@campus/shared/src/lectureWatch';
+import { isSchoolSessionReady, subscribeSchoolSessionReady } from '../app/SchoolSessionBoundary';
 import { refreshLectureWatch, subscribeLectureWatchSettings } from '../features/lectureWatches';
 import { subscribeTodayTimetableSources } from '../hooks/subscribeTodayTimetableSources';
 import { useAuth } from '../state/auth';
 import { usePersonalImportScope } from '../state/personalImportScope';
 
 export function LectureWatchSyncBridge() {
+  const [sessionReady, setSessionReady] = useState(isSchoolSessionReady);
+  useEffect(() => subscribeSchoolSessionReady(setSessionReady), []);
   const imports = usePersonalImportScope();
   const { user } = useAuth();
-  const uid = user?.uid;
+  const uid = sessionReady ? user?.uid : undefined;
   const schoolId =
     uid && imports?.owner === 'firebase:' + uid && lectureWatchSchoolId(imports.schoolId)
       ? imports.schoolId

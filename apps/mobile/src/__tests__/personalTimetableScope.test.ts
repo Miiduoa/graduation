@@ -574,3 +574,39 @@ test('new and changed authoritative timetable copies trigger observers once with
     expect(changed).toHaveBeenCalledTimes(2);
   } finally { unsubscribe(); }
 });
+
+test('in-flight cloud loads share one read so observers cannot stack emulator traffic', async () => {
+  const path = scopedPath('provider', 'pu');
+  mockCloudStore.set(path, { ...make('pu') });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const previous = jest.mocked(getDoc).getMockImplementation();
+  jest.mocked(getDoc).mockImplementation(async (ref: DocRef) => {
+    await wait(20);
+    if (mockFailingPaths.has(ref.path)) throw new Error(`read-failed:${ref.path}`);
+    const data = mockCloudStore.get(ref.path);
+    return {
+      exists: () => data !== undefined,
+      data: () => data,
+    };
+  });
+  const changed = jest.fn(() => {
+    void loadPersonalTimetable('provider', 'pu');
+  });
+  const unsubscribe = subscribeTimetableChanges(changed);
+  try {
+    await Promise.all([
+      loadPersonalTimetable('provider', 'pu'),
+      loadPersonalTimetable('provider', 'pu'),
+      loadPersonalTimetable('provider', 'pu'),
+    ]);
+    await wait(40);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(getDoc).mock.calls.map((call) => (call[0] as DocRef).path)).toEqual([
+      exceptionsPath('provider'),
+      path,
+    ]);
+  } finally {
+    unsubscribe();
+    if (previous) jest.mocked(getDoc).mockImplementation(previous);
+  }
+});
