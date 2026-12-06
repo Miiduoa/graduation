@@ -2254,3 +2254,29 @@ it('offers a status-only retry when automatic read-conflict recovery fails', asy
   expect(actions('connect')).toHaveLength(0);
   expect(actions('disconnect')).toHaveLength(0);
 });
+
+it('hides the previously connected school account after an uncertain status refresh and retries status only', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  let rejectStatus!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'status'
+    ? new Promise((_resolve, reject) => { rejectStatus = reject; })
+    : defaultRequest(path, context, input));
+  fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
+  await act(async () => rejectStatus(new NuniError(503, 'UNAVAILABLE')));
+  await view.findByText('連接狀態待確認');
+  expect(view.queryByText('已連接 同學 A')).toBeNull();
+  expect(view.queryByRole('button', { name: '重新連接或切換校方帳號' })).toBeNull();
+  expect(view.queryByRole('button', { name: '解除 TronClass 連接' })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+  expect(actions('courses')).toHaveLength(1);
+  mockBffRequest.mockImplementation(defaultRequest);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(actions('status')).toHaveLength(3);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+});

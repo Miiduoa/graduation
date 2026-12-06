@@ -428,6 +428,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setBusy('正在讀取連接狀態…');
     setError('');
     setStatusKnown(false);
+    setAwaitingBindingConsent(false);
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
@@ -774,12 +775,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       />
       <AICard
         title={
-          connection?.connected
-            ? `已連接 ${connection.userName || connection.account}`
-            : '連接校方帳號'
+          !statusKnown
+            ? '連接狀態待確認'
+            : connection?.connected
+              ? `已連接 ${connection.userName || connection.account}`
+              : '連接校方帳號'
         }
       >
-        {connection?.connected ? (
+        {statusKnown && connection?.connected ? (
           <Text style={copy}>
             帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
           </Text>
@@ -830,7 +833,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             />
           </>
         ) : null}
-        {connection?.connected && !reconnecting ? (
+        {statusKnown && connection?.connected && !reconnecting ? (
           <AIButton
             label="重新連接或切換校方帳號"
             variant="ghost"
@@ -872,11 +875,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           </View>
         ) : null}
         <AIButton
-          label={awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
+          label={statusKnown && awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
           variant="ghost"
           disabled={!!busy || assignmentBusy}
           onPress={() => {
-            if (awaitingBindingConsent && connection?.connected && current()) {
+            if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
               acceptConnection(connection);
               setError('');
               void loadCourseIndex(connection);
