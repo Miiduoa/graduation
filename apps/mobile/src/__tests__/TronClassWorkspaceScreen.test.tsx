@@ -1293,7 +1293,7 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
-it('clears an unsent school password on route blur without initiating a connection or status refresh', async () => {
+it.each(['route blur', 'app background'] as const)('clears an unsent school password on %s without initiating a connection or status refresh', async event => {
   mockConnection = { ...disconnected };
   const listeners: Record<string, () => void> = {};
   let focused = true;
@@ -1304,16 +1304,23 @@ it('clears an unsent school password on route blur without initiating a connecti
       return jest.fn();
     }),
   } as unknown as React.ContextType<typeof NavigationContext>;
+  const appState = jest.spyOn(AppState, 'addEventListener');
   const view = render(<NavigationContext.Provider value={navigation}>
     <TronClassWorkspaceScreen />
   </NavigationContext.Provider>);
   fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
   fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
   expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).not.toBeDisabled();
-  focused = false;
-  act(() => listeners.blur());
-  focused = true;
-  act(() => listeners.focus());
+  if (event === 'route blur') {
+    focused = false;
+    act(() => listeners.blur());
+    focused = true;
+    act(() => listeners.focus());
+  } else {
+    const change = appState.mock.calls.find(([name]) => name === 'change')![1];
+    act(() => change('background'));
+    act(() => change('active'));
+  }
   expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
   expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).toBeDisabled();
   expect(actions('status')).toHaveLength(1);
