@@ -97,7 +97,9 @@ export function agentPartsFromTodaySnapshot(
   options: { inboxHref?: string | null } = {},
 ): AgentWorldPart[] {
   const input: Partial<SnapshotInput> = isObject(snapshot) ? snapshot : {};
-  const rawSources = Array.isArray(input.sources) ? input.sources : [];
+  // A corrupt stored snapshot is not evidence that no account is connected; keep what was known.
+  if (!Array.isArray(input.sources)) return [];
+  const rawSources: unknown[] = input.sources;
   const sources = objects<SourceRow>(rawSources);
   if (!rawSources.length) {
     return [
@@ -124,7 +126,9 @@ export function agentPartsFromTodaySnapshot(
   }
   const complete = read.length === sources.length && sources.every((source) => !source.error && !source.partialError);
   const status: AgentCoverageStatus = complete ? 'ready' : 'partial';
-  const checkedAt = Math.min(...read.map((source) => readAt(source)!));
+  // A loop, not Math.min(...spread): a huge corrupt list would overflow the call stack.
+  let checkedAt = Infinity;
+  for (const source of read) checkedAt = Math.min(checkedAt, readAt(source)!);
   const parts: AgentWorldPart[] = [
     { domain: 'coursework', status, checkedAt, signals: agentSignalsFromTasks(objects(input.tasks)) },
     { domain: 'feedback', status, checkedAt, signals: agentSignalsFromFeedback(objects(input.recentFeedback)) },
@@ -188,14 +192,20 @@ function clampOption(value: unknown, fallback: number, min: number, max: number)
 
 /** The announcement page path, or null when the id cannot be one path segment. */
 function announcementHref(id: string): string | null {
-  // An id with "/" would be split into another route by the router.
-  if (id.includes('/')) return null;
+  // An id with "/" would be split into another route by the router, and "." or ".." are
+  // dot segments that URL resolution removes (encodeURIComponent leaves dots alone).
+  if (id.includes('/') || id === '.' || id === '..') return null;
   try {
     return `/announcements/${encodeURIComponent(id)}`;
   } catch {
     // Unpaired surrogate: not a real announcement id.
     return null;
   }
+}
+
+function copyText(row: AgentAnnouncementRow): string {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return JSON.stringify([text(row.title), text(row.summary), text(row.office), text(row.source), text(row.category)]);
 }
 
 /**
@@ -220,14 +230,19 @@ export function agentSignalsFromAnnouncements(
       if (!href || publishedAt === null || publishedAt < since || publishedAt > now + DAY) return [];
       return [{ row, href, publishedAt }];
     })
-    // Code-unit tie-break: localeCompare depends on the runtime's ICU data.
-    .sort((a, b) => b.publishedAt - a.publishedAt || agentCompareCodeUnits(a.row.id, b.row.id));
+    // Code-unit tie-break: localeCompare depends on the runtime's ICU data. Two copies of one id
+    // at the same instant are ordered by their text, so the copy kept never depends on input order.
+    .sort(
+      (a, b) =>
+        b.publishedAt - a.publishedAt ||
+        agentCompareCodeUnits(a.row.id, b.row.id) ||
+        agentCompareCodeUnits(copyText(a.row), copyText(b.row)),
+    );
   const seen = new Set<string>();
   const signals: AgentSignal[] = [];
   for (const { row, href, publishedAt } of dated) {
     if (signals.length >= limit) break;
     if (seen.has(row.id)) continue;
-    seen.add(row.id);
     const signal = agentSignal({
       domain: 'announcement',
       key: `a.${row.id}`,
@@ -239,7 +254,10 @@ export function agentSignalsFromAnnouncements(
       state: 'info',
       publishedAt,
     });
-    if (signal) signals.push(signal);
+    // Only a readable copy claims the id: a broken newest copy must not hide an older readable one.
+    if (!signal) continue;
+    seen.add(row.id);
+    signals.push(signal);
   }
   return signals;
 }
@@ -256,8 +274,12 @@ export function agentSignalsFromDormitory(workspace: DormInput, options: { now: 
   // Without a clock, the timer and the "long past" cut cannot be judged; parcels need no clock.
   const now = isObject(options) ? finiteNumber(options.now) : null;
   const signals: AgentSignal[] = [];
+  // A copied or hand-edited notebook can repeat an id; the first copy wins, as the notebook lists it.
+  const ids = new Set<string>();
   const push = (signal: AgentSignal | null) => {
-    if (signal) signals.push(signal);
+    if (!signal || ids.has(signal.id)) return;
+    ids.add(signal.id);
+    signals.push(signal);
   };
   const end = finiteNumber(input.laundryEndAt);
   if (now !== null && end !== null && end > now - 2 * HOUR && end < now + DAY) {

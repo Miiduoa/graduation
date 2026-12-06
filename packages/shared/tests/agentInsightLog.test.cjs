@@ -546,3 +546,70 @@ test('muted records have their own cap, keeping the most recently muted', () => 
   // Stable: the same ones survive the next pass.
   assert.deepEqual(reconcileAgentInsights(log, [], T0 + MINUTE).log.map((record) => record.id).sort(), kept.map((record) => record.id).sort());
 });
+
+// ---------------------------------------------------------------------------
+// second review: adversarial cases
+// ---------------------------------------------------------------------------
+
+test('restore always un-mutes: a muted record whose time has passed becomes history instead of staying muted', () => {
+  const log = [rec('m', 'muted', { validUntil: T0 - DAY, closedAt: T0 - 2 * DAY })];
+  const restored = applyAgentInsightAction(log, { type: 'restore', id: 'm' }, T0);
+  assert.equal(restored[0].state, 'expired');
+  assert.equal(restored[0].closedAt, T0);
+  assert.equal(isAgentInsightActive(restored[0], T0), false);
+  // And the topic can be raised again once it comes back.
+  const back = reconcileAgentInsights(restored, [mk('m', { validUntil: T0 + DAY })], T0 + MINUTE);
+  assert.deepEqual(back.raised.map((record) => record.id), ['m']);
+  // A dismissed record past its time still ignores restore (nothing to bring back).
+  const stale = [rec('d', 'dismissed', { validUntil: T0 })];
+  assert.equal(applyAgentInsightAction(stale, { type: 'restore', id: 'd' }, T0)[0], stale[0]);
+});
+
+test('muted cap boundaries: 0, 1, exactly the cap and one over', () => {
+  const max = insights.AGENT_INSIGHT_MUTED_MAX;
+  const muted = (n) => Array.from({ length: n }, (_, i) => rec(`m${String(i).padStart(3, '0')}`, 'muted', { closedAt: T0 - (i + 1) * MINUTE }));
+  for (const n of [0, 1, max, max + 1]) {
+    const { log, raised } = reconcileAgentInsights(muted(n), [], T0);
+    assert.equal(log.length, Math.min(n, max), String(n));
+    assert.deepEqual(raised, []);
+  }
+  const over = reconcileAgentInsights(muted(max + 1), [], T0).log;
+  assert.equal(byId(over, `m${String(max).padStart(3, '0')}`), undefined, 'the oldest mute is the one dropped');
+});
+
+test('muted records that tie on time are kept by id code units, the same on every runtime', () => {
+  const max = insights.AGENT_INSIGHT_MUTED_MAX;
+  const ids = Array.from({ length: max }, (_, i) => `k${String(i).padStart(3, '0')}`);
+  const log = [...ids, 'a-x', 'A-x', 'a_x'].map((id) => rec(id, 'muted', { closedAt: T0 - HOUR }));
+  const kept = reconcileAgentInsights(log, [], T0).log.map((record) => record.id);
+  assert.equal(kept.length, max);
+  // Code-unit order: 'A-x' < 'a-x' < 'a_x' < 'k...'; localeCompare would put them differently.
+  assert.deepEqual(kept.slice(0, 3), ['A-x', 'a-x', 'a_x']);
+  assert.equal(kept.includes(`k${String(max - 1).padStart(3, '0')}`), false);
+});
+
+test('a huge derived batch keeps the log bounded and a second identical pass raises nothing', () => {
+  const derived = Array.from({ length: 1000 }, (_, i) => mk(`x${String(i).padStart(4, '0')}`, { score: i % 100 }));
+  const first = reconcileAgentInsights([], derived, T0);
+  assert.ok(first.log.length <= AGENT_INSIGHT_LOG_MAX + insights.AGENT_INSIGHT_MUTED_MAX);
+  assert.equal(first.raised.length, AGENT_INSIGHT_LOG_MAX);
+  const second = reconcileAgentInsights(first.log, derived, T0 + MINUTE);
+  assert.deepEqual(second.raised, []);
+});
+
+test('a new record that jumps a stage while its level drops is not raised, and a later rise to its old level is not either', () => {
+  const log = [rec('hw', 'new', { stage: 2, level: 'soon' })];
+  const odd = reconcileAgentInsights(log, [mk('hw', { stage: 3, level: 'fyi' })], T0);
+  assert.deepEqual(odd.raised, []);
+  const back = reconcileAgentInsights(odd.log, [mk('hw', { stage: 3, level: 'soon' })], T0 + MINUTE);
+  assert.deepEqual(back.raised, []);
+  const louder = reconcileAgentInsights(back.log, [mk('hw', { stage: 4, level: 'now' })], T0 + 2 * MINUTE);
+  assert.deepEqual(louder.raised.map((record) => record.id), ['hw']);
+});
+
+test('snooze, dismiss and mute on a muted record do not refresh its forget clock', () => {
+  const log = [rec('m', 'muted', { closedAt: T0 - 44 * DAY })];
+  for (const action of [{ type: 'dismiss', id: 'm' }, { type: 'snooze', id: 'm', until: T0 + HOUR }, { type: 'mute', id: 'm' }]) {
+    assert.equal(applyAgentInsightAction(log, action, T0)[0].closedAt, T0 - 44 * DAY, action.type);
+  }
+});

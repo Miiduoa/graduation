@@ -55,6 +55,9 @@ export async function showAgentNotification(notice: AgentNotice): Promise<boolea
   } catch {
     // Fall through to a page-owned notification.
   }
+  // The user may have revoked the permission while the worker was looked up (that is often why the
+  // worker refused); a page notification would then be dropped by the browser, not shown.
+  if (agentNotificationPermission() !== 'granted') return false;
   try {
     const shown = new Notification(notice.title, options);
     shown.onclick = () => {
@@ -92,7 +95,12 @@ export function answerAgentPresence(): () => void {
   channel.onmessage = (event: MessageEvent<PresenceMessage>) => {
     const message = event.data;
     if (message?.type !== 'ask' || typeof message.id !== 'string') return;
-    if (document.visibilityState === 'visible') channel.postMessage({ type: 'visible', id: message.id });
+    if (document.visibilityState !== 'visible') return;
+    try {
+      channel.postMessage({ type: 'visible', id: message.id });
+    } catch {
+      // A channel the browser closed (page being frozen) cannot answer; the asker then times out to "no".
+    }
   };
   return () => channel.close();
 }

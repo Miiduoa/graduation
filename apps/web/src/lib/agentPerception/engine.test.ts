@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentInsightRecord } from '@campus/shared/src/agentInsights';
 import {
+  cancelAgentReminders,
   createAgentMind,
   rememberInAgentMind,
   remindInAgentMind,
@@ -1121,44 +1122,313 @@ describe('corrupt storage', () => {
   });
 });
 
-describe('adversarial: runtime', () => {
-  function writesTo(setItem: ReturnType<typeof vi.spyOn>) {
-    return setItem.mock.calls.filter(([key]) => key === KEY).length;
+
+// Attacks on the runtime: several tabs on one store, a hostile browser, a clock that jumps, and the
+// cost of a whole day. Two engines in one jsdom window stand in for two tabs: they share localStorage
+// (jsdom fires no 'storage' event in the writing window, so each tab only sees the other through the
+// re-read every transition starts with) and one visibility state.
+describe('adversarial: several tabs on one stored copy', () => {
+  function cancelReminder(engine: AgentPerceptionEngine, id: string) {
+    engine.mutate((state, now) => ({ state: cancelAgentReminders(state, [id], now), result: null }));
   }
 
-  it('PROBE dorm notebook idle writes', () => {
-    window.localStorage.setItem('campus.dormitory.v1:platform%3Aacc-1:pu', '{}');
-    setVisibility('hidden');
-    const { engine } = makeEngine();
-    engine.start();
-    const setItem = vi.spyOn(storageOwner(), 'setItem');
-    vi.advanceTimersByTime(DAY);
-    expect(writesTo(setItem)).toBe(0);
+  it('a decision another tab stores after the clock was set back is not undone by this tab', () => {
+    const a = makeEngine().engine;
+    const b = makeEngine().engine;
+    a.start();
+    b.start();
+    // Both tabs have passed (each pass stamps its own memory with the time of the pass).
+    vi.advanceTimersByTime(2 * MINUTE);
+    // NTP or the user sets the clock back by 90 s; tab A records a decision.
+    vi.setSystemTime(Date.now() - 90 * SECOND);
+    a.mutate((state, now) => ({ state: remember(state, '我住宿舍', now), result: null }));
+
+    b.refresh();
+    vi.advanceTimersByTime(10 * MINUTE);
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(stored()?.memories.map((memory) => memory.text)).toEqual(['我住宿舍']);
+    expect(b.getState()?.memories.map((memory) => memory.text)).toEqual(['我住宿舍']);
   });
 
-  it('PROBE hidden after scheduling', () => {
+  it('a reminder cancelled in another tab after the clock was set back is neither restored nor raised', () => {
+    const a = makeEngine();
+    const b = makeEngine();
+    a.engine.start();
+    b.engine.start();
+    const at = NOW + 10 * MINUTE;
+    const reminder = addReminder(a.engine, at);
+    expect(reminder).not.toBeNull();
+    vi.advanceTimersByTime(2 * MINUTE);
+    expect(b.engine.getState()?.reminders).toHaveLength(1);
+
+    vi.setSystemTime(Date.now() - 90 * SECOND);
+    cancelReminder(a.engine, reminder!.id);
+    b.engine.refresh();
+    vi.advanceTimersByTime(at - Date.now() + 5 * SECOND);
+
+    expect(stored()?.reminders).toEqual([]);
+    expect(raisedKinds(a.onRaised)).not.toContain('reminder');
+    expect(raisedKinds(b.onRaised)).not.toContain('reminder');
+  });
+
+  it('a reminder cancelled in one tab while the other awaits its network read stays cancelled', async () => {
+    let deliver: (reading: AgentTodayReading) => void = () => {};
+    net.today.mockReturnValue(new Promise<AgentTodayReading>((resolve) => (deliver = resolve)));
+    const a = makeEngine();
+    const b = makeEngine();
+    a.engine.start();
+    b.engine.start();
+    const at = NOW + 10 * MINUTE;
+    const reminder = addReminder(a.engine, at)!;
+    b.engine.refresh();
+    // Both tabs' first own read starts and hangs.
+    await vi.advanceTimersByTimeAsync(8 * SECOND);
+    expect(net.today).toHaveBeenCalled();
+
+    cancelReminder(a.engine, reminder.id);
+    deliver(todayReading(Date.now()));
+    await vi.advanceTimersByTimeAsync(at - Date.now() + 5 * SECOND);
+
+    expect(stored()?.reminders).toEqual([]);
+    expect(b.engine.getState()?.reminders).toEqual([]);
+    expect(raisedKinds(b.onRaised)).not.toContain('reminder');
+    // The late reading itself was used: it is data, not a decision.
+    expect(stored()?.world?.coverage.coursework?.status).toBe('ready');
+  });
+
+  it('two hidden tabs and no visible one: the reminder is raised once and notified exactly once', async () => {
+    const a = makeEngine();
+    const b = makeEngine();
+    a.engine.start();
+    b.engine.start();
+    setSettings(a.engine, { systemNotify: true });
+    setVisibility('hidden', true);
+    const at = NOW + 3 * MINUTE;
+    addReminder(a.engine, at);
+    b.engine.refresh();
+
+    await vi.advanceTimersByTimeAsync(at - Date.now() + 5 * SECOND);
+
+    const raised = [...raisedKinds(a.onRaised), ...raisedKinds(b.onRaised)].filter((kind) => kind === 'reminder');
+    expect(raised).toHaveLength(1);
+    expect(presence.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pass timed while the tab was in front still waits 1.5-3 s once the tab is hidden', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const { engine, onRaised } = makeEngine();
     engine.start();
     const at = NOW + 3.5 * MINUTE;
     addReminder(engine, at);
+    // The pass that will raise the reminder is already scheduled, with the 40 ms lag of a visible tab.
     vi.advanceTimersByTime(at - Date.now() - 5 * SECOND);
     setVisibility('hidden', true);
+
     vi.advanceTimersByTime(at - Date.now() + 1400);
     expect(raisedKinds(onRaised)).not.toContain('reminder');
     vi.advanceTimersByTime(1700);
     expect(raisedKinds(onRaised)).toContain('reminder');
   });
+});
 
-  it('PROBE clock backwards', () => {
-    const a = makeEngine().engine;
-    const b = makeEngine().engine;
-    a.start();
-    b.start();
-    vi.advanceTimersByTime(2 * MINUTE);
-    vi.setSystemTime(Date.now() - 90 * SECOND);
-    a.mutate((state, now) => ({ state: remember(state, '我住宿舍', now), result: null }));
-    b.refresh();
-    expect(stored()?.memories.map((m) => m.text)).toEqual(['我住宿舍']);
+describe('adversarial: a hostile browser', () => {
+  const writesTo = (setItem: { mock: { calls: unknown[][] } }) => setItem.mock.calls.filter(([key]) => key === KEY).length;
+
+  it('quota exceeded on every write: a background pass does not retry the same refused state all day', () => {
+    const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {
+      throw quotaError();
+    });
+    const { engine } = makeEngine();
+    engine.start();
+    engine.mutate((state, now) => ({ state: remember(state, '我住宿舍', now), result: null }));
+    vi.advanceTimersByTime(SECOND);
+    setItem.mockClear();
+
+    vi.advanceTimersByTime(DAY);
+    // Before the fix: two serialisations of the whole mind on every pass, about 1,440 a day.
+    expect(writesTo(setItem)).toBe(0);
+
+    // A new decision by the user is always tried at once.
+    engine.mutate((state, now) => ({ state: remember(state, '我早上比較有空', now), result: null }));
+    expect(writesTo(setItem)).toBeGreaterThan(0);
+    expect(engine.getState()?.memories).toHaveLength(2);
+  });
+
+  it('a decision refused by a full storage is saved when the tab goes away, once there is room again', () => {
+    const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {
+      throw quotaError();
+    });
+    const { engine } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(SECOND);
+    engine.mutate((state, now) => ({ state: remember(state, '我住宿舍', now), result: null }));
+    vi.advanceTimersByTime(10 * MINUTE);
+    setItem.mockRestore();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(stored()?.memories.map((memory) => memory.text)).toEqual(['我住宿舍']);
+  });
+
+  it('storage blocked for reads and writes: nothing throws, decisions and visits live in memory, the store reads as unavailable', () => {
+    vi.spyOn(storageOwner(), 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    const setItem = vi.spyOn(storageOwner(), 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    const { engine } = makeEngine();
+    expect(() => engine.start()).not.toThrow();
+    expect(() => engine.mutate((state, now) => ({ state: remember(state, '我住宿舍', now), result: null }))).not.toThrow();
+    vi.advanceTimersByTime(SECOND);
+    expect(() => engine.visit('/announcements')).not.toThrow();
+    vi.advanceTimersByTime(SECOND);
+    setItem.mockClear();
+    vi.advanceTimersByTime(HOUR);
+
+    expect(engine.getState()?.memories.map((memory) => memory.text)).toEqual(['我住宿舍']);
+    expect(engine.getState()?.activity.map((event) => event.href)).toEqual(['/announcements']);
+    expect(engine.getState()?.world?.coverage.class?.status).toBe('unavailable');
+    expect(writesTo(setItem)).toBe(0);
+  });
+
+  it('a record written by an older app version does not break start and is replaced by a working mind', () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ version: 0, schoolId: SCHOOL, insights: 'x', updatedAt: NOW + DAY }));
+    const { engine, onChange } = makeEngine();
+    expect(() => engine.start()).not.toThrow();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(stored()?.version).toBe(1);
+  });
+});
+
+describe('adversarial: lifecycle and clock', () => {
+  it('dispose during an awaited read: the late reading is neither applied, stored nor reported', async () => {
+    let deliver: (reading: AgentAnnouncementReading) => void = () => {};
+    net.announcements.mockReturnValue(new Promise<AgentAnnouncementReading>((resolve) => (deliver = resolve)));
+    const { engine, onChange } = makeEngine();
+    engine.start();
+    const reading = engine.readAnnouncements();
+    engine.dispose();
+    const setItem = vi.spyOn(storageOwner(), 'setItem');
+    onChange.mockClear();
+
+    deliver(announcementReading(NOW));
+    await expect(reading).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(HOUR);
+
+    expect(setItem).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stored()?.world?.coverage.announcement).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('start after dispose does nothing: no pass, no presence answerer, no timer', () => {
+    const { engine, onChange } = makeEngine();
+    engine.dispose();
+    engine.start();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(presence.answer).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("a campus switched while a read is in flight: the old campus's late result reaches neither scope", async () => {
+    let deliver: (reading: AgentAnnouncementReading) => void = () => {};
+    net.announcements.mockReturnValueOnce(new Promise<AgentAnnouncementReading>((resolve) => (deliver = resolve)));
+    const old = makeEngine();
+    old.engine.start();
+    const pending = old.engine.readAnnouncements();
+    old.engine.dispose();
+    const ntuScope = { owner: SCOPE.owner, schoolId: 'ntu' };
+    const next = makeEngine({ identity: { ...IDENTITY, scope: ntuScope } });
+    next.engine.start();
+
+    deliver(announcementReading(NOW, SCHOOL));
+    await pending;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(stored()?.world?.coverage.announcement).toBeUndefined();
+    expect(readAgentMind(ntuScope)?.world?.coverage.announcement).toBeUndefined();
+    expect(next.engine.getState()?.world?.coverage.announcement).toBeUndefined();
+  });
+
+  it('after signing out, a coursework reading published for the previous user is not used', () => {
+    publishAgentTodayReading(todayReading(NOW));
+    const guest = { scope: { owner: 'guest', schoolId: SCHOOL }, uid: null, accountId: null, context: null };
+    const { engine } = makeEngine({ identity: guest });
+    engine.start();
+    publishAgentTodayReading(todayReading(NOW + SECOND));
+    vi.advanceTimersByTime(MINUTE);
+
+    const world = engine.getState()?.world;
+    expect(world?.signals.some((signal) => signal.title === '資料結構作業三')).toBe(false);
+    expect(world?.coverage.coursework?.status).not.toBe('ready');
+  });
+
+  it('a laptop that slept for hours: the late tick raises each reminder once and sends at most one notification', async () => {
+    const { engine, onRaised } = makeEngine();
+    engine.start();
+    setSettings(engine, { systemNotify: true });
+    addReminder(engine, NOW + 10 * MINUTE, '交資料結構作業');
+    addReminder(engine, NOW + 20 * MINUTE, '去宿舍拿包裹');
+    setVisibility('hidden', true);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    // Asleep: the wall clock moves five hours, the pending timer only fires afterwards.
+    vi.setSystemTime(Date.now() + 5 * HOUR);
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+
+    const ids = onRaised.mock.calls.flatMap(([raised]) => raised.filter((record) => record.kind === 'reminder').map((record) => record.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(presence.show.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('adversarial: cost over a simulated day', () => {
+  const writesTo = (setItem: { mock: { calls: unknown[][] } }) => setItem.mock.calls.filter(([key]) => key === KEY).length;
+
+  it('a visible tab with a watch reads coursework at most every 30 min and announcements at most every 2 h', async () => {
+    net.today.mockImplementation(async () => todayReading(Date.now()));
+    net.announcements.mockImplementation(async (schoolId: string) => announcementReading(Date.now(), schoolId));
+    const { engine } = makeEngine();
+    engine.start();
+    addAnnouncementWatch(engine);
+    const setItem = vi.spyOn(storageOwner(), 'setItem');
+
+    await vi.advanceTimersByTimeAsync(DAY);
+
+    expect(net.today.mock.calls.length).toBeLessThanOrEqual(DAY / AGENT_TODAY_EVERY_MS + 1);
+    expect(net.announcements.mock.calls.length).toBeLessThanOrEqual(DAY / AGENT_ANNOUNCEMENTS_EVERY_MS + 1);
+    // One write per fresh network reading, none for idle passes.
+    expect(writesTo(setItem)).toBeLessThanOrEqual(net.today.mock.calls.length + net.announcements.mock.calls.length + 2);
+  });
+
+  it('a hidden idle tab reads nothing and writes nothing all day', async () => {
+    net.today.mockImplementation(async () => todayReading(Date.now()));
+    const { engine } = makeEngine();
+    engine.start();
+    addAnnouncementWatch(engine);
+    setVisibility('hidden', true);
+    const setItem = vi.spyOn(storageOwner(), 'setItem');
+
+    await vi.advanceTimersByTimeAsync(DAY);
+
+    expect(net.today).not.toHaveBeenCalled();
+    expect(net.announcements).not.toHaveBeenCalled();
+    expect(writesTo(setItem)).toBe(0);
+  });
+
+  it('a dormitory notebook on the device does not make an idle tab rewrite storage on every pass', () => {
+    // Before the fix the notebook's per-pass checkedAt counted as a change: 720 writes a day, each one
+    // waking every other open tab.
+    window.localStorage.setItem('campus.dormitory.v1:platform%3Aacc-1:pu', '{}');
+    setVisibility('hidden');
+    const { engine } = makeEngine();
+    engine.start();
+    expect(engine.getState()?.world?.coverage.dormitory?.status).toBe('ready');
+    const setItem = vi.spyOn(storageOwner(), 'setItem');
+
+    vi.advanceTimersByTime(DAY);
+
+    expect(writesTo(setItem)).toBe(0);
   });
 });

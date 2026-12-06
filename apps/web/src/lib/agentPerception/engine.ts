@@ -101,6 +101,10 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   let state: AgentMindState | null = null;
   /** Fingerprint of the stored copy as this tab last read or wrote it. */
   let persisted = '';
+  /** updatedAt of that same stored copy. */
+  let storedAt = -Infinity;
+  /** Fingerprint of the last state the browser refused to store (quota, private mode). */
+  let refused = '';
   /** True while memory holds only a blank start that was never stored: any stored copy outranks it. */
   let blank = false;
   let disposed = false;
@@ -136,6 +140,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   const load = (now: number): AgentMindState => {
     const stored = readAgentMind(scope);
     persisted = stored ? agentMindFingerprint(stored) : '';
+    storedAt = stored ? stored.updatedAt : -Infinity;
     if (stored && (!state || blank || stored.updatedAt >= state.updatedAt)) {
       blank = false;
       return stored;
@@ -147,12 +152,31 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
 
   const save = (next: AgentMindState, now: number, always: boolean, quiet = false) => {
     state = next;
-    if (always || agentMindFingerprint(next) !== persisted) {
-      const saved = writeAgentMind(scope, next, now);
+    // A decision by the user is not a blank start, even if the browser refused to store it: it must
+    // still be flushed when the tab goes away and must not lose to an older stored copy.
+    if (always) blank = false;
+    const print = agentMindFingerprint(next);
+    if (!always && print === persisted) {
+      // Nothing worth keeping changed, so memory is still the stored copy: keep its stamp. A pass
+      // stamps `now` without saving; were memory allowed to look newer than storage, a decision
+      // another tab stores with an earlier clock (the clock was set back) would lose to it and be
+      // written over at this tab's next save.
+      if (next.updatedAt > storedAt) state = { ...next, updatedAt: storedAt };
+    } else if (always || print !== refused) {
+      // Never stamp a copy older than the one it replaces (clock set back): on a tie the stored copy
+      // wins, so every other tab still takes it.
+      const stamped = next.updatedAt < storedAt ? { ...next, updatedAt: storedAt } : next;
+      const saved = writeAgentMind(scope, stamped, now);
       if (saved) {
         state = saved;
         persisted = agentMindFingerprint(saved);
+        storedAt = saved.updatedAt;
+        refused = '';
         blank = false;
+      } else {
+        // Quota or private mode: a background pass retries only once something changed, instead of
+        // serialising the whole mind twice on every pass all day. A user decision always retries.
+        refused = print;
       }
     }
     if (!quiet) {
@@ -302,6 +326,8 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   const flush = (quiet = false) => {
     if (disposed || !state || blank) return;
     const now = clock();
+    // Last chance for a decision the browser refused earlier (storage may have room again by now).
+    refused = '';
     save(load(now), now, false, quiet);
   };
 
@@ -340,7 +366,12 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       });
       listen(document, 'visibilitychange', () => {
         if (visible()) tick();
-        else flush();
+        else {
+          flush();
+          // The pending pass was timed for a tab in front. Hidden now, it must let the tab in front go
+          // first, or both raise the same reminder at once and only the hidden one's pass counts.
+          schedule(clock());
+        }
       });
       listen(window, 'pagehide', () => flush());
       listen(window, 'online', () => readNetwork());

@@ -2,6 +2,7 @@ import { agentActivityAreaLabel, agentRoutinesDueNow, type AgentActivityEvent } 
 import type { AgentMindMemory } from './agentLearning';
 import {
   agentClock,
+  agentCompareCodeUnits,
   agentCoverage,
   agentDayPart,
   agentDayStart,
@@ -247,7 +248,7 @@ function scheduleInsights(context: AgentInsightContext): AgentInsight[] {
         signal.endsAt > now &&
         signal.startsAt < now + 7 * DAY,
     )
-    .sort((a, b) => a.startsAt! - b.startsAt! || a.id.localeCompare(b.id));
+    .sort((a, b) => a.startsAt! - b.startsAt! || agentCompareCodeUnits(a.id, b.id));
   const pairs = new Set<string>();
   for (let left = 0; left < busy.length && pairs.size < 3; left++) {
     for (let right = left + 1; right < busy.length && pairs.size < 3; right++) {
@@ -332,8 +333,10 @@ function deadlineInsights(context: AgentInsightContext): AgentInsight[] {
   if (pile.length >= 3) {
     result.push(
       insight({
-        // Keyed by the day of the earliest deadline, not today's date: the same pile must not be raised again at midnight.
-        id: `cluster:${agentTaipeiDay(pile[0].dueAt!)}`,
+        // Keyed by the day of the LATEST deadline, not today's date: the same pile keeps its id across midnight.
+        // Not the earliest either: handing in (or missing) the first item would then mint a new id and raise
+        // "N 項要交" again for a pile that only got smaller. Only more work at the far end gives a new id.
+        id: `cluster:${agentTaipeiDay(pile[pile.length - 1].dueAt!)}`,
         kind: 'deadline_cluster',
         stage: pile.length,
         level: 'soon',
@@ -416,8 +419,8 @@ function dayInsights(context: AgentInsightContext): AgentInsight[] {
             first?.place && `在 ${first.place}`,
             due.length
               ? `今天截止：${due.slice(0, 2).map((signal) => signal.title).join('、')}${due.length > 2 ? ` 等 ${due.length} 項` : ''}`
-              : // "Nothing due" is only a fact when the coursework source was actually read.
-                reading.courseworkKnown && '今天沒有要交的項目',
+              : // "Nothing due" is only a fact when the coursework source was read in full; a partial read may miss some.
+                agentCoverage(world, 'coursework') === 'ready' && '今天沒有要交的項目',
           ]),
           reason: '今天的課表與待繳整理',
           signals: [...(first ? [first] : []), ...due.slice(0, 3)],
@@ -610,8 +613,12 @@ function errandInsights(context: AgentInsightContext): AgentInsight[] {
     const parcel = signal.kind === 'parcel';
     if (!parcel && signal.kind !== 'milestone') continue;
     const due = signal.dueAt;
-    const days = Math.round((agentDayStart(due) - today) / DAY);
-    const overdue = due <= now;
+    const dayEnd = agentDayStart(due) + DAY;
+    const days = Math.round((dayEnd - DAY - today) / DAY);
+    if (!Number.isFinite(days)) continue;
+    // The resident wrote a day, not a time: the deadline is over only once that whole day is, whatever
+    // time of it the host stored (23:59:00 would otherwise call the parcel late in the last minute).
+    const overdue = days < 0;
     // Stages rise tomorrow(1) -> today(2) -> overdue(3) so an acknowledged note is raised again at each step.
     let stage: number;
     if (overdue) {
@@ -646,7 +653,7 @@ function errandInsights(context: AgentInsightContext): AgentInsight[] {
         signals: [signal],
         href: '/dormitory',
         when: due,
-        validUntil: stage === 3 ? due + 7 * DAY : due,
+        validUntil: stage === 3 ? due + 7 * DAY : dayEnd,
       }),
     );
   }
@@ -931,7 +938,7 @@ function personalInsights(context: AgentInsightContext): AgentInsight[] {
   const dayStart = agentDayStart(now);
   const goals = (context.memories ?? [])
     .filter((memory) => memory.kind === 'goal' && now - memory.updatedAt >= 3 * DAY)
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    .sort((a, b) => a.createdAt - b.createdAt || agentCompareCodeUnits(a.id, b.id));
   const weekday = new Date(dayStart + 8 * HOUR).getUTCDay();
   if (goals.length && (weekday === 1 || weekday === 4) && (part === 'morning' || part === 'noon' || part === 'afternoon')) {
     const week = isoWeek(now);
@@ -1015,7 +1022,9 @@ export function rankAgentInsights<T extends Pick<AgentInsight, 'score' | 'when' 
     (a, b) =>
       b.score - a.score ||
       (a.when ?? Number.MAX_SAFE_INTEGER) - (b.when ?? Number.MAX_SAFE_INTEGER) ||
-      a.id.localeCompare(b.id),
+      // Code units, not localeCompare: the web and native runtimes ship different collation data, and the
+      // order decides which records survive the cap.
+      agentCompareCodeUnits(a.id, b.id),
   );
 }
 
@@ -1114,14 +1123,14 @@ export function reconcileAgentInsights(
     next.set(record.id, record);
     raised.push(record);
   }
-  const ordered = [...next.values()].sort((a, b) => b.raisedAt - a.raisedAt || a.id.localeCompare(b.id));
+  const ordered = [...next.values()].sort((a, b) => b.raisedAt - a.raisedAt || agentCompareCodeUnits(a.id, b.id));
   // Open records are ordered by importance (not recency) so that, past the cap, the same ones are kept on every pass.
   const open = rankAgentInsights(
     ordered.filter((record) => record.state === 'new' || record.state === 'seen' || record.state === 'snoozed'),
   );
   const muted = ordered
     .filter((record) => record.state === 'muted')
-    .sort((a, b) => (b.closedAt ?? b.raisedAt) - (a.closedAt ?? a.raisedAt) || a.id.localeCompare(b.id))
+    .sort((a, b) => (b.closedAt ?? b.raisedAt) - (a.closedAt ?? a.raisedAt) || agentCompareCodeUnits(a.id, b.id))
     .slice(0, AGENT_INSIGHT_MUTED_MAX);
   const closed = ordered.filter(
     (record) => record.state === 'dismissed' || record.state === 'resolved' || record.state === 'expired',
@@ -1160,7 +1169,10 @@ export function applyAgentInsightAction(
     if (action.type === 'snooze')
       // A non-finite time would hide the record forever, which is muting under another name.
       return Number.isFinite(action.until) && action.until > now ? { ...record, state: 'snoozed', snoozedUntil: Math.trunc(action.until), closedAt: null } : record;
-    return record.validUntil > now ? { ...record, state: 'seen', closedAt: null, snoozedUntil: null } : record;
+    if (record.validUntil > now) return { ...record, state: 'seen', closedAt: null, snoozedUntil: null };
+    // Restore must always lift a mute, or the user taps it and the topic stays silenced for 45 more days.
+    // Its time has passed, so it becomes plain history and the topic is raised normally if it comes back.
+    return record.state === 'muted' ? { ...record, state: 'expired', closedAt: now, snoozedUntil: null } : record;
   });
 }
 
@@ -1173,6 +1185,6 @@ export function activeAgentInsights(log: readonly AgentInsightRecord[], now: num
 export function recentAgentInsights(log: readonly AgentInsightRecord[], now: number, limit = 20): AgentInsightRecord[] {
   return log
     .filter((record) => !isAgentInsightActive(record, now) && record.state !== 'muted' && record.state !== 'snoozed')
-    .sort((a, b) => (b.closedAt ?? b.raisedAt) - (a.closedAt ?? a.raisedAt) || a.id.localeCompare(b.id))
+    .sort((a, b) => (b.closedAt ?? b.raisedAt) - (a.closedAt ?? a.raisedAt) || agentCompareCodeUnits(a.id, b.id))
     .slice(0, limit);
 }

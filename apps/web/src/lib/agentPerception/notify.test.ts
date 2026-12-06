@@ -404,3 +404,49 @@ describe('presence between tabs', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('adversarial: notifications and presence', () => {
+  it('returns false and shows no page notification when the permission was revoked while the worker was looked up', async () => {
+    FakeNotification.permission = 'granted';
+    installServiceWorker(async () => {
+      // The user turns notifications off in the browser between the check and the show.
+      FakeNotification.permission = 'denied';
+      return activeRegistration(vi.fn(async () => {
+        throw new TypeError('No notification permission has been granted for this origin.');
+      })).registration;
+    });
+    await expect(showAgentNotification(notice)).resolves.toBe(false);
+    expect(FakeNotification.created).toHaveLength(0);
+  });
+
+  it('returns false when the permission was revoked and no worker is registered', async () => {
+    FakeNotification.permission = 'granted';
+    installServiceWorker(async () => {
+      FakeNotification.permission = 'denied';
+      return undefined;
+    });
+    await expect(showAgentNotification(notice)).resolves.toBe(false);
+    expect(FakeNotification.created).toHaveLength(0);
+  });
+
+  it('a visible tab whose channel can no longer post does not throw out of the message handler', () => {
+    const stop = answerAgentPresence();
+    const answerer = FakeChannel.created[0];
+    answerer.close();
+    expect(() => answerer.onmessage?.({ data: { type: 'ask', id: 'ping-1' } })).not.toThrow();
+    stop();
+  });
+
+  it('two hidden tabs asking at once both hear "no one is looking" and leave no channel open', async () => {
+    visibility = 'hidden';
+    const stopA = answerAgentPresence();
+    const stopB = answerAgentPresence();
+    const results = Promise.all([anotherAgentTabIsVisible(), anotherAgentTabIsVisible()]);
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(results).resolves.toEqual([false, false]);
+    stopA();
+    stopB();
+    expect(FakeChannel.open.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

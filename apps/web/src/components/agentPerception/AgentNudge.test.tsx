@@ -388,3 +388,63 @@ describe('AgentNudge.module.css follows the design rules', () => {
     expect(Number(offset![1])).toBeGreaterThan(Number(pillOffset![1]) + pillHeight);
   });
 });
+
+describe('attack: focus when the note goes away under it', () => {
+  function pageWithNote(value: AgentPerceptionValue) {
+    const onOpen = vi.fn();
+    const page = (next: AgentPerceptionValue) =>
+      wrap(
+        next,
+        <>
+          <button type="button">作業列表</button>
+          <AgentNudge suppressed={false} onOpen={onOpen} />
+        </>,
+      );
+    const view = render(page(value));
+    return { ...view, update: (next: AgentPerceptionValue) => view.rerender(page(next)) };
+  }
+
+  it('「知道了」 pressed from the keyboard returns focus to where the user came from, not to the page body', () => {
+    const value = perception({ nudge: insight('a') });
+    const view = pageWithNote(value);
+    const origin = screen.getByRole('button', { name: '作業列表' });
+    act(() => origin.focus());
+    const done = screen.getByRole('button', { name: '知道了' });
+    act(() => done.focus());
+    fireEvent.click(done);
+    expect(value.act).toHaveBeenCalledWith({ type: 'dismiss', id: 'a' });
+    view.update(perception({ nudge: null }));
+    expect(document.activeElement).toBe(origin);
+  });
+
+  it('the close button returns focus the same way', () => {
+    const value = perception({ nudge: insight('a') });
+    const view = pageWithNote(value);
+    const origin = screen.getByRole('button', { name: '作業列表' });
+    act(() => origin.focus());
+    const close = screen.getByRole('button', { name: '關閉這則提醒' });
+    act(() => close.focus());
+    fireEvent.click(close);
+    view.update(perception({ nudge: null }));
+    expect(document.activeElement).toBe(origin);
+  });
+
+  it('does not take focus back after the user already left the note', () => {
+    const value = perception({ nudge: insight('a') });
+    const view = pageWithNote(value);
+    const origin = screen.getByRole('button', { name: '作業列表' });
+    act(() => origin.focus());
+    act(() => screen.getByRole('button', { name: '知道了' }).focus());
+    act(() => (document.activeElement as HTMLElement).blur());
+    view.update(perception({ nudge: null }));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a note replaced by the next one keeps focus on the same control instead of moving it', () => {
+    const view = pageWithNote(perception({ nudge: insight('a') }));
+    const done = screen.getByRole('button', { name: '知道了' });
+    act(() => done.focus());
+    view.update(perception({ nudge: insight('b') }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '知道了' }));
+  });
+});

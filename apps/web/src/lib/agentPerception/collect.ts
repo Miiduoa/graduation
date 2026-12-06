@@ -16,6 +16,7 @@ import type { AgentWatch } from '@campus/shared/src/agentWatch';
 import { dormStorageKey, normalizeDormWorkspace } from '@campus/shared/src/dormitory';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { manualClassRecords, withClassExceptions } from '@campus/shared/src/timetable/classExceptions';
+import { parseTaipeiInstant, taipeiDayKey } from '@campus/shared/src/taipeiTime';
 import { mergeTodaySnapshots, type SourceSnapshotInput } from '@campus/shared/src/todaySnapshot';
 import { readPersonalImports } from '@/lib/personalImports';
 import { readPersonalTimetableOnDevice } from '@/lib/timetable/store';
@@ -136,12 +137,50 @@ export function agentIdentityTodayKey(identity: AgentPerceptionIdentity): string
   return agentTodayOwnerKey({ context: identity.context, accountId: identity.accountId, uid: identity.uid });
 }
 
-/** Coursework, teacher feedback and unread count. Signed out: reported as not connected. */
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The deadline instant, read as Taipei wall time. The merged snapshot parses
+ * `dueAt` with `Date.parse`, which reads a bare "2026-12-07" as UTC midnight
+ * (08:00 in Taipei) and a zone-less date-time in the browser's own zone, so a
+ * task due "today" would be reported overdue from 8 a.m. A bare date means the
+ * whole Taipei day, as the course page shows it.
+ */
+function taipeiDueMs(dueAt: unknown, fallback: number | null): number | null {
+  if (typeof dueAt !== 'string') return fallback;
+  const text = dueAt.trim();
+  const day = DATE_ONLY.exec(text);
+  if (day) {
+    const end = Date.parse(`${text}T23:59:00+08:00`);
+    // Date.parse rolls "02-30" into March; a typo must not become another day.
+    return Number.isFinite(end) && taipeiDayKey(end) === text ? end : fallback;
+  }
+  return parseTaipeiInstant(text) ?? fallback;
+}
+
+function withTaipeiDeadlines(snapshot: AgentTodayReading['snapshot']): AgentTodayReading['snapshot'] {
+  if (!snapshot || typeof snapshot !== 'object' || !Array.isArray(snapshot.tasks)) return snapshot;
+  return {
+    ...snapshot,
+    tasks: snapshot.tasks.map((task) =>
+      task && typeof task === 'object' ? { ...task, dueMs: taipeiDueMs(task.dueAt, task.dueMs) } : task,
+    ),
+  };
+}
+
+/**
+ * Coursework, teacher feedback and unread count. Signed out: reported as not connected.
+ * Without a school account there is no inbox to count: an unread count carried from a
+ * school login that has since signed out (same platform scope) is cleared, not kept.
+ */
 export function partsFromTodayReading(identity: AgentPerceptionIdentity, reading: AgentTodayReading | null): AgentWorldPart[] {
   const ownerKey = agentIdentityTodayKey(identity);
   if (!ownerKey) return agentPartsFromTodaySnapshot({ tasks: [], recentFeedback: [], unreadCount: 0, sources: [] });
-  if (!reading || reading.ownerKey !== ownerKey) return [];
-  return agentPartsFromTodaySnapshot(reading.snapshot);
+  const noInbox: AgentWorldPart[] = identity.uid
+    ? []
+    : [{ domain: 'notification', status: 'missing', note: 'not_connected', signals: [] }];
+  if (!reading || reading.ownerKey !== ownerKey) return noInbox;
+  return [...agentPartsFromTodaySnapshot(withTaipeiDeadlines(reading.snapshot)), ...noInbox];
 }
 
 export function partFromAnnouncements(

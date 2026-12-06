@@ -43,8 +43,15 @@ export function agentAnnouncementRows(
   }));
 }
 
+/** Campuses whose announcement reading is kept; a campus switch usually goes back and forth between two. */
+const ANNOUNCEMENT_CAMPUSES = 4;
+
 let today: AgentTodayReading | null = null;
-let announcements: AgentAnnouncementReading | null = null;
+/**
+ * One reading per campus, newest campus last. A page's late answer for the campus the user just
+ * left must not evict the reading of the campus now selected.
+ */
+const announcements = new Map<string, AgentAnnouncementReading>();
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -76,7 +83,13 @@ export function publishAgentTodayReading(reading: AgentTodayReading | null): voi
 }
 
 export function publishAgentAnnouncements(reading: AgentAnnouncementReading): void {
-  announcements = reading;
+  announcements.delete(reading.schoolId);
+  announcements.set(reading.schoolId, reading);
+  while (announcements.size > ANNOUNCEMENT_CAMPUSES) {
+    const oldest = announcements.keys().next().value;
+    if (oldest === undefined) break;
+    announcements.delete(oldest);
+  }
   notify();
 }
 
@@ -85,7 +98,7 @@ export function readAgentTodayReading(ownerKey: string | null): AgentTodayReadin
 }
 
 export function readAgentAnnouncements(schoolId: string): AgentAnnouncementReading | null {
-  return announcements?.schoolId === schoolId ? announcements : null;
+  return announcements.get(schoolId) ?? null;
 }
 
 export function subscribeAgentReadings(listener: () => void): () => void {
@@ -98,6 +111,6 @@ export function subscribeAgentReadings(listener: () => void): () => void {
 /** Test seam: forget everything a previous test published. */
 export function resetAgentReadings(): void {
   today = null;
-  announcements = null;
+  announcements.clear();
   listeners.clear();
 }

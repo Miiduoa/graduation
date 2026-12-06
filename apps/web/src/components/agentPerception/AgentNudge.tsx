@@ -26,6 +26,21 @@ export function AgentNudge({ suppressed, onOpen }: { suppressed: boolean; onOpen
   // A note removed while the pointer or focus was inside never gets its leave/blur
   // event, so the hold must end with the note; otherwise the next one would never go away.
   if (!key && held) setHeld(false);
+  /**
+   * Focus inside the note, and where it came from. When the note goes away under the user's focus
+   * (知道了, the close button, another tab handling the item), focus goes back there instead of being
+   * dropped on the page body. The note itself never takes focus.
+   */
+  const inside = useRef(false);
+  const cameFrom = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (key || !inside.current) return;
+    inside.current = false;
+    const target = cameFrom.current;
+    cameFrom.current = null;
+    const focused = document.activeElement;
+    if ((!focused || focused === document.body) && target?.isConnected) target.focus();
+  }, [key]);
   useEffect(() => {
     if (!key || held) return;
     const timer = setTimeout(() => latest.current?.(), SHOW_MS);
@@ -42,8 +57,22 @@ export function AgentNudge({ suppressed, onOpen }: { suppressed: boolean; onOpen
           data-level={nudge.level}
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
-          onFocus={() => setHeld(true)}
-          onBlur={() => setHeld(false)}
+          onFocus={(event) => {
+            if (!inside.current) {
+              const from = event.relatedTarget;
+              cameFrom.current = from instanceof HTMLElement && !event.currentTarget.contains(from) ? from : null;
+            }
+            inside.current = true;
+            setHeld(true);
+          }}
+          onBlur={(event) => {
+            const to = event.relatedTarget;
+            if (!(to instanceof Node && event.currentTarget.contains(to))) {
+              inside.current = false;
+              cameFrom.current = null;
+            }
+            setHeld(false);
+          }}
         >
           <p className={styles.eyebrow}>nuni 注意到</p>
           <p className={styles.title}>{nudge.title}</p>

@@ -364,10 +364,9 @@ describe('page visits', () => {
     expect(stored()?.activity.map((event) => event.href)).toContain('/library');
   });
 
-  // KNOWN BUG in lib/agentPerception/engine.ts (reported, not owned here): the first pass and the
-  // mount-time visit happen in the same millisecond, so the stored copy ties on updatedAt, wins the
-  // next load and the visit is dropped. Flip to `it` once the engine keeps a same-instant visit.
-  it.fails('records the page the app was opened on', async () => {
+  // The first pass and the mount-time visit happen in the same millisecond; the engine now stamps the
+  // visit strictly newer than the copy it grew from, so the stored copy no longer wins the tie.
+  it('records the page the app was opened on', async () => {
     identity.current = { ...identity.current, pathname: '/library' };
     render(tree());
     expect(value().state?.activity.map((event) => event.href)).toContain('/library');
@@ -837,5 +836,59 @@ describe('render discipline', () => {
     render(tree());
     expect(value().ready).toBe(true);
     expect(value().state?.memories).toEqual([]);
+  });
+});
+
+describe('attack: nudge memory and context stability', () => {
+  /** Another tab stores a newer copy and the browser tells this tab about it. */
+  function storeFromAnotherTab(build: (state: AgentMindState) => AgentMindState) {
+    const current = stored()!;
+    const next = build({ ...current, updatedAt: current.updatedAt + MINUTE });
+    const saved = writeAgentMind(scopeOf(ALICE), next, NOW);
+    if (!saved) throw new Error('copy from the other tab was not stored');
+    const key = agentMindStorageKey(scopeOf(ALICE));
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key, newValue: window.localStorage.getItem(key), storageArea: window.localStorage }),
+      );
+    });
+  }
+
+  it('a note the user already closed does not come back once a newer note goes away', () => {
+    seed(ALICE, (state) => ({ ...state, insights: [insight({ id: 'announcement:older', level: 'soon', score: 40 })] }));
+    render(tree());
+    expect(value().nudge?.id).toBe('announcement:older');
+    act(() => value().dismissNudge());
+    expect(value().nudge).toBeNull();
+    // Something more urgent is raised in another tab; this tab shows it, and the user closes it too.
+    storeFromAnotherTab((state) => ({
+      ...state,
+      insights: [...state.insights, insight({ id: 'announcement:urgent', level: 'now', score: 95, raisedAt: NOW })],
+    }));
+    expect(value().nudge?.id).toBe('announcement:urgent');
+    act(() => value().dismissNudge());
+    expect(value().nudge).toBeNull();
+    // The urgent one is handled; the older one was closed already and must stay closed.
+    act(() => value().act({ type: 'dismiss', id: 'announcement:urgent' }));
+    expect(value().active.map((record) => record.id)).toContain('announcement:older');
+    expect(value().nudge).toBeNull();
+  });
+
+  it('a parent re-render that changes nothing keeps the same context value, so consumers are not re-rendered by it', () => {
+    const view = render(tree());
+    const before = value();
+    view.rerender(tree());
+    expect(latest()).toBe(before);
+  });
+
+  it('dismissNudge() from an older render still closes the note that render showed', () => {
+    seed(ALICE, (state) => ({ ...state, insights: [insight()] }));
+    render(tree());
+    const shown = value();
+    expect(shown.nudge?.id).toBe('announcement:seed-1');
+    // A pass replaces the value; a timer still holding the old one fires afterwards.
+    act(() => value().refresh());
+    act(() => shown.dismissNudge());
+    expect(value().nudge).toBeNull();
   });
 });

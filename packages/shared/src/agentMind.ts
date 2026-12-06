@@ -55,6 +55,7 @@ import {
   AGENT_REMINDER_MAX,
   addAgentReminder,
   agentReminderIdOfInsight,
+  agentReminderInsightId,
   completeAgentReminder,
   createAgentReminder,
   nextAgentReminderAt,
@@ -265,9 +266,16 @@ export function markAgentMindSeen(state: AgentMindState, now: number, ids?: read
 export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentInsightAction, { type: 'seen' }>, now: number): AgentMindState {
   const record = state.insights.find((item) => item.id === action.id);
   if (!record) return state;
+  // A wake time storage cannot hold (non-finite, or past the Date range) would be dropped on reload:
+  // a snoozed reminder moved there would simply vanish.
+  if (action.type === 'snooze' && (instant(action.until) === null || !(action.until > now))) return state;
   const reminderId = record.kind === 'reminder' ? agentReminderIdOfInsight(record.id) : null;
   const reminder = reminderId ? state.reminders.find((item) => item.id === reminderId && item.doneAt === null) : undefined;
-  if (reminder && action.type !== 'restore') {
+  // Dismiss and snooze are about one occurrence. An earlier occurrence brought back from history must
+  // not finish or roll the reminder's current one (that would skip tomorrow, or cancel a snoozed time);
+  // it only closes its own record. Mute means "stop this reminder", whichever occurrence it is on.
+  const current = !!reminder && (action.type === 'mute' || agentReminderInsightId(reminder) === record.id);
+  if (reminder && current && action.type !== 'restore') {
     // Acting on a reminder acts on the reminder itself, so it is not raised again.
     const stamp = Math.trunc(now);
     let reminders: AgentReminder[];
@@ -276,7 +284,6 @@ export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentIn
     } else if (action.type === 'mute') {
       reminders = state.reminders.filter((item) => item.id !== reminder.id);
     } else {
-      if (!(action.until > now)) return state;
       if (reminder.repeat) {
         const later = createAgentReminder({ text: reminder.text, at: action.until }, now);
         const added = addAgentReminder(
@@ -423,7 +430,9 @@ export function updateAgentMindSettings(state: AgentMindState, patch: Partial<Ag
  * purpose, so clearing data never switches the assistant back on or changes notification choices.
  */
 export function resetAgentMind(state: AgentMindState, now: number): AgentMindState {
-  const blank = createAgentMind(state.schoolId, now);
+  // A broken clock must not yield a state storage refuses to read back: the host would then start a
+  // fresh mind with the factory settings, switching the assistant back on.
+  const blank = createAgentMind(state.schoolId, instant(now) ?? state.updatedAt);
   const settings: AgentMindSettings = {
     ...state.settings,
     quiet: { ...state.settings.quiet },
@@ -639,8 +648,11 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
   }
   const gap = reading.freeWindows.find((window) => window.endsAt - Math.max(window.startsAt, now) >= HOUR);
   const target = reading.dueToday[0] ?? reading.dueSoon[0];
+  // The free-time line is only a suggestion; it is the first to give way when the brief is full.
+  let suggestion: string | null = null;
   if (gap && target && agentDayPart(now) !== 'night') {
-    lines.push(`${agentClock(Math.max(gap.startsAt, now))}–${agentClock(gap.endsAt)} 有空檔，可以先處理${title(target)}。`);
+    suggestion = `${agentClock(Math.max(gap.startsAt, now))}–${agentClock(gap.endsAt)} 有空檔，可以先處理${title(target)}。`;
+    lines.push(suggestion);
   }
   if (!reading.next && !reading.current && reading.tomorrowFirst && agentDayPart(now) !== 'morning') {
     lines.push(
@@ -714,7 +726,8 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
     state.memories.length ? '你記得我什麼' : '你在留意什麼',
   ].filter(Boolean);
 
-  return { greeting, headline, lines: lines.slice(0, 5), away, suggestions: suggestions.slice(0, 4) };
+  const shown = lines.length > 5 && suggestion !== null ? lines.filter((line) => line !== suggestion) : lines;
+  return { greeting, headline, lines: shown.slice(0, 5), away, suggestions: suggestions.slice(0, 4) };
 }
 
 // ---------------------------------------------------------------------------
@@ -894,6 +907,26 @@ function parseReminder(value: unknown): AgentReminder | null {
   };
 }
 
+/**
+ * Finished reminders are kept for a day next to up to AGENT_REMINDER_MAX open ones, so a busy day can
+ * hold more than the stored cap. Open ones are what the user still waits for: they are kept first, and
+ * the most recently finished fill what room is left.
+ */
+function parseReminders(value: unknown): AgentReminder[] {
+  const all = unique(list(value, AGENT_REMINDER_MAX * 4).flatMap((item) => parseReminder(item) ?? []));
+  const open = all.filter((item) => item.doneAt === null).slice(0, AGENT_REMINDER_MAX);
+  const done = all
+    .filter((item) => item.doneAt !== null)
+    .sort((a, b) => b.doneAt! - a.doneAt! || a.id.localeCompare(b.id))
+    .slice(0, AGENT_REMINDER_MAX * 2 - open.length);
+  return [...open, ...done].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+}
+
+function unique<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+}
+
 function parseActivity(value: unknown): AgentActivityEvent | null {
   const row = record(value);
   const at = instant(row?.at);
@@ -927,10 +960,6 @@ export function parseAgentMind(input: unknown, schoolId: string): AgentMindState
     };
     stats[kind] = { raised: count('raised'), opened: count('opened'), dismissed: count('dismissed') };
   }
-  const unique = <T extends { id: string }>(items: T[]) => {
-    const seen = new Set<string>();
-    return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
-  };
   return {
     version: 1,
     schoolId,
@@ -941,9 +970,7 @@ export function parseAgentMind(input: unknown, schoolId: string): AgentMindState
     insights: unique(list(row.insights, AGENT_INSIGHT_LOG_MAX + AGENT_INSIGHT_MUTED_MAX).flatMap((item) => parseInsight(item) ?? [])),
     memories: unique(list(row.memories, AGENT_MIND_MAX_MEMORIES).flatMap((item) => parseMemory(item) ?? [])),
     watches: unique(list(row.watches, AGENT_WATCH_MAX).flatMap((item) => parseWatch(item) ?? [])),
-    reminders: unique(list(row.reminders, AGENT_REMINDER_MAX * 2).flatMap((item) => parseReminder(item) ?? [])).sort(
-      (a, b) => a.at - b.at || a.id.localeCompare(b.id),
-    ),
+    reminders: parseReminders(row.reminders),
     activity: list(row.activity, AGENT_ACTIVITY_MAX)
       .flatMap((item) => parseActivity(item) ?? [])
       .sort((a, b) => a.at - b.at),

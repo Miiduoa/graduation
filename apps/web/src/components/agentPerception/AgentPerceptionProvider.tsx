@@ -43,6 +43,8 @@ const MINUTE = 60_000;
 const NUDGE_FRESH_MS = 15 * MINUTE;
 /** How long a new watch may wait for a first look at the announcements before answering. */
 const WATCH_READ_WAIT_MS = 4_000;
+/** How many closed notes this tab remembers; far more than can be raised within NUDGE_FRESH_MS. */
+const NUDGE_MEMORY = 50;
 
 type View = { key: string | null; state: AgentMindState | null; now: number };
 const EMPTY: View = { key: null, state: null, now: 0 };
@@ -67,8 +69,12 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
 
   const engineRef = useRef<AgentPerceptionEngine | null>(null);
   const [view, setView] = useState<View>(EMPTY);
-  /** The nudge this tab already showed or the user closed; the insight itself stays new. */
-  const [nudged, setNudged] = useState<string | null>(null);
+  /**
+   * Every nudge this tab already showed or the user closed; the insights themselves stay new.
+   * A list, not the last one only: once a newer note goes away, an older one the user already
+   * closed must not come back as if it were news.
+   */
+  const [nudged, setNudged] = useState<readonly string[]>([]);
   const hydrated = useClientHydrated();
   /** Set once the user answers the browser's prompt; until then the browser's own record is read. */
   const [answered, setAnswered] = useState<AgentNotificationPermission | null>(null);
@@ -180,7 +186,7 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
     const active = state && enabled ? activeAgentInsights(state.insights, now) : [];
     const candidate = state ? pickAgentNudge(state, now, 'app') : null;
     const nudge =
-      candidate && now - candidate.raisedAt < NUDGE_FRESH_MS && nudged !== `${candidate.id}:${candidate.stage}`
+      candidate && now - candidate.raisedAt < NUDGE_FRESH_MS && !nudged.includes(`${candidate.id}:${candidate.stage}`)
         ? candidate
         : null;
     return {
@@ -196,7 +202,10 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
       coverage: state && enabled ? agentCoverageLines(state.world) : [],
       notificationPermission: permission,
       dismissNudge: () => {
-        if (candidate) setNudged(`${candidate.id}:${candidate.stage}`);
+        if (!candidate) return;
+        const closed = `${candidate.id}:${candidate.stage}`;
+        // Bounded: a note older than NUDGE_FRESH_MS is never offered again anyway.
+        setNudged((current) => (current.includes(closed) ? current : [...current, closed].slice(-NUDGE_MEMORY)));
       },
       ...actions,
     };

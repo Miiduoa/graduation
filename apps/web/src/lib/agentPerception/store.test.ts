@@ -441,3 +441,33 @@ describe('agentMindFingerprint', () => {
     expect(agentMindFingerprint(after)).not.toBe(agentMindFingerprint(before));
   });
 });
+
+describe('adversarial: agentMindFingerprint and device-local sources', () => {
+  function withDormitory(at: number, status: 'ready' | 'unavailable' = 'ready'): AgentMindState {
+    const mind = richMind();
+    return {
+      ...mind,
+      world: buildAgentWorld({
+        schoolId: 'pu',
+        now: at,
+        parts: [
+          { domain: 'class', status: 'ready', checkedAt: at, signals: [] },
+          { domain: 'coursework', status: 'ready', checkedAt: NOW - 10 * MINUTE, signals: [] },
+          status === 'ready' ? { domain: 'dormitory', status, checkedAt: at, signals: [] } : { domain: 'dormitory', status, signals: [] },
+        ],
+      }),
+      updatedAt: at,
+    };
+  }
+
+  it('is unchanged by a pass that only re-read the dormitory notebook (each pass stamps it with its own clock)', () => {
+    const first = withDormitory(NOW);
+    const next = withDormitory(NOW + 2 * MINUTE);
+    expect(next.world?.coverage.dormitory?.checkedAt).toBe(NOW + 2 * MINUTE);
+    expect(agentMindFingerprint(next)).toBe(agentMindFingerprint(first));
+  });
+
+  it('still changes when the dormitory notebook becomes unreadable', () => {
+    expect(agentMindFingerprint(withDormitory(NOW, 'unavailable'))).not.toBe(agentMindFingerprint(withDormitory(NOW)));
+  });
+});

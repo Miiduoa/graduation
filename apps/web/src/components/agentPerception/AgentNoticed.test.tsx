@@ -612,3 +612,180 @@ describe('AgentNoticed.module.css follows the design rules', () => {
     expect(css).toMatch(/:focus-visible[\s\S]*?outline:[^;]*var\(--focus-ring/);
   });
 });
+
+describe('attack: identity changes, focus, and what counts as seen', () => {
+  const three = [insight('a', { href: '/a' }), insight('b'), insight('c')];
+  const mem = [
+    { id: 'mem_name', kind: 'preference', text: '稱呼：小安', topic: 'name', source: 'told', createdAt: NOW, updatedAt: NOW },
+  ] as AgentAskReply['saved'];
+  const signedOut = (value: AgentPerceptionValue) => perception({ ...value, ready: false, state: null, brief: null, active: [] });
+
+  it("an answer shown to one account is gone after signing out and in as someone else", async () => {
+    const alice = perception({ ask: vi.fn(async () => reply({ text: '我記得：稱呼小安。', saved: mem })) });
+    const view = show(alice);
+    fireEvent.click(screen.getByRole('button', { name: '接下來有什麼課' }));
+    await settle();
+    expect(screen.getByText('我記得：稱呼小安。')).toBeTruthy();
+    view.update(signedOut(alice));
+    view.update(perception());
+    expect(screen.queryByText('我記得：稱呼小安。')).toBeNull();
+    expect(screen.queryByRole('button', { name: /不要記這個/ })).toBeNull();
+  });
+
+  it('an answer that arrives after the account changed is dropped, not shown to the next account', async () => {
+    let resolve: (value: AgentAskReply) => void = () => {};
+    const onAsk = vi.fn();
+    const alice = perception({ ask: vi.fn(() => new Promise<AgentAskReply>((done) => (resolve = done))) });
+    const view = show(alice, { onAsk });
+    fireEvent.click(screen.getByRole('button', { name: '接下來有什麼課' }));
+    view.update(signedOut(alice));
+    view.update(perception());
+    // The next account's buttons are usable straight away.
+    expect(screen.getByRole('button', { name: '接下來有什麼課' }).hasAttribute('disabled')).toBe(false);
+    resolve(reply({ text: '小安的回答' }));
+    await settle();
+    expect(screen.queryByText('小安的回答')).toBeNull();
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('two taps before React re-renders send only one question', async () => {
+    const value = perception({ ask: vi.fn(async () => reply()) });
+    show(value);
+    const chip = screen.getByRole('button', { name: '接下來有什麼課' });
+    const other = screen.getByRole('button', { name: '最近要交什麼' });
+    act(() => {
+      chip.click();
+      other.click();
+    });
+    await settle();
+    expect(value.ask).toHaveBeenCalledExactlyOnceWith('接下來有什麼課');
+  });
+
+  it('after 「知道了」 removes an item, focus lands on the item that took its place, not on the page body', () => {
+    const value = perception({ active: three });
+    const view = show(value);
+    const button = screen.getByRole('button', { name: '知道了：標題 a' });
+    button.focus();
+    fireEvent.click(button);
+    view.update(perception({ ...value, active: three.slice(1) }));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.closest('li')?.textContent).toContain('標題 b');
+  });
+
+  it('after the last item is snoozed, focus lands on the one before it; with none left, on the heading', () => {
+    const value = perception({ active: three });
+    const view = show(value);
+    const last = screen.getByRole('button', { name: '一小時後再說：標題 c' });
+    last.focus();
+    fireEvent.click(last);
+    view.update(perception({ ...value, active: three.slice(0, 2) }));
+    expect(document.activeElement?.closest('li')?.textContent).toContain('標題 b');
+    const only = screen.getByRole('button', { name: '不再提醒這件事：標題 b' });
+    only.focus();
+    fireEvent.click(only);
+    view.update(perception({ ...value, active: [] }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'nuni 注意到' }));
+  });
+
+  it('does not move focus when the pressed control is still there, or when focus already went elsewhere', () => {
+    const value = perception({ active: three });
+    const view = show(value);
+    const button = screen.getByRole('button', { name: '知道了：標題 a' });
+    button.focus();
+    fireEvent.click(button);
+    // The engine has not dropped it (a pass will); focus stays where the user put it.
+    view.update(perception({ ...value, active: [...three] }));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('pausing swaps the buttons and keeps focus on the control that replaced them, and back again', () => {
+    const value = perception();
+    const view = show(value);
+    const pause = screen.getByRole('button', { name: '暫停一小時' });
+    pause.focus();
+    fireEvent.click(pause);
+    const paused = pauseAgentMind(mind(), NOW + HOUR, NOW);
+    view.update(perception({ ...value, state: paused }));
+    const resume = screen.getByRole('button', { name: '恢復主動提醒' });
+    expect(document.activeElement).toBe(resume);
+    fireEvent.click(resume);
+    view.update(perception({ ...value, state: mind() }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '暫停一小時' }));
+  });
+
+  it('turning noticing back on lands focus on the section heading instead of losing it', () => {
+    const base = updateAgentMindSettings(mind(), { enabled: false }, NOW);
+    const off = perception({ state: base, enabled: false, brief: composeAgentBrief(base, NOW) });
+    const view = show(off);
+    const on = screen.getByRole('button', { name: '打開持續留意' });
+    on.focus();
+    fireEvent.click(on);
+    view.update(perception());
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'nuni 注意到' }));
+  });
+
+  it('「不要記這個」 confirms what was dropped in the live region and keeps focus inside the section', async () => {
+    const value = perception({ ask: vi.fn(async () => reply({ text: '好，我記住了。', saved: mem })) });
+    const { container } = show(value);
+    fireEvent.click(screen.getByRole('button', { name: '接下來有什麼課' }));
+    await settle();
+    const forget = screen.getByRole('button', { name: /^不要記這個/ });
+    forget.focus();
+    fireEvent.click(forget);
+    const live = container.querySelector('[aria-live]')!;
+    expect(live.textContent).toBe('好，不記了：稱呼：小安。');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'nuni 注意到' }));
+  });
+
+  it('removing a watch keeps focus in the same disclosure', () => {
+    const value = perception();
+    const view = show(value);
+    const unwatch = screen.getByRole('button', { name: '不再留意：獎學金的公告' });
+    unwatch.focus();
+    fireEvent.click(unwatch);
+    expect(value.unwatch).toHaveBeenCalledOnce();
+    let state = createAgentMind('pu', NOW - DAY_MS);
+    state = remindInAgentMind(state, { text: '帶報告', at: NOW + 2 * HOUR, repeat: 'daily' }, NOW - HOUR).state;
+    view.update(perception({ ...value, state }));
+    expect(document.activeElement?.tagName).toBe('SUMMARY');
+  });
+
+  it('with twelve new items, only the three on screen are marked seen; the rest once 「顯示全部」 shows them', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => insight(`n${i}`, { state: 'new' }));
+    const value = perception({ active: twelve });
+    show(value);
+    act(() => vi.advanceTimersByTime(1200));
+    expect(value.markSeen).toHaveBeenCalledExactlyOnceWith(['n0', 'n1', 'n2']);
+    fireEvent.click(screen.getByRole('button', { name: '顯示全部 12 件' }));
+    act(() => vi.advanceTimersByTime(1200));
+    expect(value.markSeen).toHaveBeenLastCalledWith(twelve.map((record) => record.id));
+  });
+
+  it('says plainly that a pause does not hold back the reminders the user set, and promises nothing while the browser is closed', () => {
+    const { container } = show(perception());
+    const text = container.textContent ?? '';
+    expect(text).toContain('你自己設的提醒仍會照時間出現');
+    expect(text).toContain('只在這個瀏覽器開著時留意');
+    expect(text).not.toMatch(/關閉瀏覽器(也|仍)|即使.*關閉/);
+  });
+
+  it('two mounted sections each have their own heading id, so each region keeps its own name', () => {
+    render(
+      wrap(
+        perception(),
+        <>
+          <AgentNoticed visible={false} />
+          <AgentNoticed visible={false} />
+        </>,
+      ),
+    );
+    const regions = screen.getAllByRole('region', { name: 'nuni 注意到' });
+    expect(regions).toHaveLength(2);
+    expect(regions[0].getAttribute('aria-labelledby')).not.toBe(regions[1].getAttribute('aria-labelledby'));
+  });
+
+  it('the heading is a focus landing place only, never a tab stop', () => {
+    show(perception());
+    expect(screen.getByRole('heading', { name: 'nuni 注意到' }).getAttribute('tabindex')).toBe('-1');
+  });
+});

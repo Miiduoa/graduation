@@ -204,3 +204,43 @@ describe('resetAgentReadings', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+describe('attack: announcement readings of several campuses', () => {
+  it('a late reading for the campus the user just left does not evict the selected campus\'s reading', () => {
+    const selected = { schoolId: 'nthu', at: NOW, rows: agentAnnouncementRows([{ id: 'n1', title: '選課公告' }]) };
+    publishAgentAnnouncements(selected);
+    // The page for "pu" was unmounted on the switch, but its request still resolves and publishes.
+    publishAgentAnnouncements({ schoolId: 'pu', at: NOW + 1_000, rows: [] });
+    expect(readAgentAnnouncements('nthu')).toBe(selected);
+    expect(readAgentAnnouncements('pu')?.at).toBe(NOW + 1_000);
+  });
+
+  it('keeps a bounded number of campuses, forgetting the one published longest ago', () => {
+    for (const [index, schoolId] of ['a', 'b', 'c', 'd', 'e'].entries()) {
+      publishAgentAnnouncements({ schoolId, at: NOW + index, rows: [] });
+    }
+    expect(readAgentAnnouncements('a')).toBeNull();
+    expect(['b', 'c', 'd', 'e'].map((schoolId) => readAgentAnnouncements(schoolId)?.at)).toEqual([
+      NOW + 1,
+      NOW + 2,
+      NOW + 3,
+      NOW + 4,
+    ]);
+    // Re-publishing a campus makes it the newest again, so it survives the next eviction.
+    publishAgentAnnouncements({ schoolId: 'b', at: NOW + 5, rows: [] });
+    publishAgentAnnouncements({ schoolId: 'f', at: NOW + 6, rows: [] });
+    expect(readAgentAnnouncements('b')?.at).toBe(NOW + 5);
+    expect(readAgentAnnouncements('c')).toBeNull();
+  });
+});
+
+describe('attack: today reading across sign-out', () => {
+  it('a reading left behind by a signed-out identity is never returned to the guest or to the next account', () => {
+    publishAgentTodayReading(todayReading(alice, 9));
+    // useTodaySnapshot publishes nothing while signed out, so the slot still holds alice's reading.
+    expect(readAgentTodayReading(agentTodayOwnerKey({ context: null, accountId: null, uid: null }))).toBeNull();
+    expect(readAgentTodayReading(bob)).toBeNull();
+    // The same platform account with a different school login is another identity.
+    expect(readAgentTodayReading(agentTodayOwnerKey({ context: 'ctx-a', accountId: 'acct-a', uid: null }))).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import type { AgentAskReply } from '@campus/shared/src/agentAsk';
 import { agentDayStart, agentWhen } from '@campus/shared/src/agentPerception';
 import { upcomingAgentReminders, agentReminderRepeatLabel } from '@campus/shared/src/agentReminders';
@@ -40,13 +40,63 @@ export function AgentNoticed({
   onAsk?: (question: string) => void;
 }) {
   const perception = useOptionalAgentPerception();
+  const titleId = useId();
   const [expanded, setExpanded] = useState(false);
   const [answer, setAnswer] = useState<{ question: string; reply: AgentAskReply } | null>(null);
   const [asking, setAsking] = useState('');
   /** Items that were new during this viewing keep their mark until the panel closes. */
   const [fresh, setFresh] = useState<string[]>([]);
+  /** Said once after 「不要記這個」, so the removal is confirmed instead of the answer just vanishing. */
+  const [forgotten, setForgotten] = useState('');
 
-  const newIds = perception?.active.filter((record) => record.state === 'new').map((record) => record.id) ?? [];
+  // The provider reports "not ready" for at least one render whenever the account or campus changes
+  // (and stays so after signing out). What this section holds from the previous identity, an answer
+  // that may quote what it remembered about them above all, must not be shown to the next one.
+  const ready = !!perception?.ready;
+  const [wasReady, setWasReady] = useState(ready);
+  if (ready !== wasReady) {
+    setWasReady(ready);
+    if (!ready) {
+      setAnswer(null);
+      setAsking('');
+      setFresh([]);
+      setForgotten('');
+      setExpanded(false);
+    }
+  }
+  /** Bumped when the identity goes away, so an answer that arrives later is dropped, not shown to the next one. */
+  const generation = useRef(0);
+  useEffect(() => {
+    if (!ready) generation.current += 1;
+  }, [ready]);
+  /** A second tap before React re-rendered the disabled buttons must not send a second question. */
+  const pending = useRef(false);
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  /**
+   * Where focus goes when the control the user just pressed disappears with what it acted on
+   * (an item dismissed, the pause buttons swapped for 恢復). Only lost focus is repaired: if the
+   * control is still there, or focus is already somewhere else, nothing moves.
+   */
+  const landing = useRef<{ from: HTMLElement; to: () => HTMLElement | null } | null>(null);
+  const keepFocus = (event: MouseEvent<HTMLElement>, to: () => HTMLElement | null = () => null) => {
+    landing.current = { from: event.currentTarget, to };
+  };
+  useEffect(() => {
+    const next = landing.current;
+    if (!next) return;
+    landing.current = null;
+    if (next.from.isConnected) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    (next.to() ?? headingRef.current)?.focus();
+  });
+
+  const shownRecords = perception ? (expanded ? perception.active : perception.active.slice(0, SHORT_LIST)) : [];
+  // Only what is on screen counts as seen: items folded behind 「顯示全部」 keep their badge and mark.
+  const newIds = shownRecords.filter((record) => record.state === 'new').map((record) => record.id);
   const newKey = newIds.join('\n');
   const markSeen = perception?.markSeen;
   useEffect(() => {
@@ -69,7 +119,7 @@ export function AgentNoticed({
   const reminders = upcomingAgentReminders(state.reminders, now);
   const seeing = perception.coverage.filter((line) => line.status === 'ready' || line.status === 'partial');
   const blind = perception.coverage.filter((line) => line.status !== 'ready' && line.status !== 'partial');
-  const shown = expanded ? active : active.slice(0, SHORT_LIST);
+  const shown = shownRecords;
   const status = !enabled
     ? '已關閉'
     : paused
@@ -81,35 +131,60 @@ export function AgentNoticed({
           : '目前沒有新的事';
 
   const ask = async (question: string) => {
-    if (asking) return;
+    if (asking || pending.current) return;
     if (!perception.canAnswer(question)) {
       onAsk?.(question);
       return;
     }
+    pending.current = true;
     setAsking(question);
+    setForgotten('');
+    const asked = generation.current;
     try {
       const reply = await perception.ask(question);
+      if (asked !== generation.current) return;
       if (reply) setAnswer({ question, reply });
       else onAsk?.(question);
     } catch {
       // A failed device answer (storage refused the write, say) must not leave the tap
       // unanswered or surface as an unhandled rejection: the conversation can still take it.
-      onAsk?.(question);
+      if (asked === generation.current) onAsk?.(question);
     } finally {
-      setAsking('');
+      pending.current = false;
+      if (asked === generation.current) setAsking('');
     }
   };
 
+  /** After an item goes away, land on the item that took its place, else the one before, else the heading. */
+  const nextItem = (index: number) => () => {
+    const items = listRef.current ? [...listRef.current.children] : [];
+    const item = items[Math.min(index, items.length - 1)];
+    return item?.querySelector<HTMLElement>('a, button') ?? null;
+  };
+  /** A removed watch or reminder row: back to the summary of the same disclosure, not the top of the section. */
+  const moreSummary = () => sectionRef.current?.querySelector<HTMLElement>('summary') ?? null;
+  const pauseControl = () => sectionRef.current?.querySelector<HTMLElement>('[data-pause-control]') ?? null;
+
   return (
-    <section className={styles.noticed} aria-labelledby="agent-noticed-title">
+    <section ref={sectionRef} className={styles.noticed} aria-labelledby={titleId}>
       <div className={styles.heading}>
-        <h3 id="agent-noticed-title">nuni 注意到</h3>
+        {/* tabIndex -1: only a landing place for focus when the pressed control went away, never a tab stop. */}
+        <h3 id={titleId} ref={headingRef} tabIndex={-1}>
+          nuni 注意到
+        </h3>
         <span className={styles.status}>{status}</span>
       </div>
       {!enabled ? (
         <div className={styles.off}>
           <p>{brief.headline}</p>
-          <button type="button" className={styles.primary} onClick={() => perception.updateSettings({ enabled: true })}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={(event) => {
+              keepFocus(event);
+              perception.updateSettings({ enabled: true });
+            }}
+          >
             打開持續留意
           </button>
         </div>
@@ -127,8 +202,8 @@ export function AgentNoticed({
             </ul>
           )}
           {shown.length > 0 && (
-            <ul className={styles.items} aria-label="需要留意的事">
-              {shown.map((record) => (
+            <ul ref={listRef} className={styles.items} aria-label="需要留意的事">
+              {shown.map((record, index) => (
                 <li key={record.id} className={styles.item} data-level={record.level}>
                   <p className={styles.itemTitle}>
                     {(record.state === 'new' || fresh.includes(record.id)) && <span className={styles.mark}>新</span>}
@@ -154,21 +229,30 @@ export function AgentNoticed({
                     {/* Every item repeats these verbs; the label names the item so a screen reader can tell them apart. */}
                     <button
                       type="button"
-                      onClick={() => perception.act({ type: 'dismiss', id: record.id })}
+                      onClick={(event) => {
+                        keepFocus(event, nextItem(index));
+                        perception.act({ type: 'dismiss', id: record.id });
+                      }}
                       aria-label={`知道了：${record.title}`}
                     >
                       知道了
                     </button>
                     <button
                       type="button"
-                      onClick={() => perception.act({ type: 'snooze', id: record.id, until: Date.now() + HOUR })}
+                      onClick={(event) => {
+                        keepFocus(event, nextItem(index));
+                        perception.act({ type: 'snooze', id: record.id, until: Date.now() + HOUR });
+                      }}
                       aria-label={`一小時後再說：${record.title}`}
                     >
                       一小時後再說
                     </button>
                     <button
                       type="button"
-                      onClick={() => perception.act({ type: 'mute', id: record.id })}
+                      onClick={(event) => {
+                        keepFocus(event, nextItem(index));
+                        perception.act({ type: 'mute', id: record.id });
+                      }}
                       aria-label={`不再提醒這件事：${record.title}`}
                     >
                       不再提醒這件事
@@ -193,6 +277,7 @@ export function AgentNoticed({
             </div>
           )}
           <div aria-live="polite">
+            {forgotten && <p className={styles.reason}>{forgotten}</p>}
             {answer && (
               <div className={styles.answer}>
                 <p className={styles.question}>{answer.question}</p>
@@ -210,8 +295,10 @@ export function AgentNoticed({
                   <div className={styles.actions}>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(event) => {
+                        keepFocus(event);
                         perception.forget(answer.reply.saved.map((memory) => memory.id));
+                        setForgotten(`好，不記了：${answer.reply.saved.map((memory) => memory.text).join('、')}。`);
                         setAnswer(null);
                       }}
                       aria-label={`不要記這個：${answer.reply.saved.map((memory) => memory.text).join('、')}`}
@@ -251,7 +338,14 @@ export function AgentNoticed({
                           <strong>{watch.text}</strong>
                           <small>{describeAgentWatch(watch)}</small>
                         </span>
-                        <button type="button" onClick={() => perception.unwatch([watch.id])} aria-label={`不再留意：${watch.text}`}>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            keepFocus(event, moreSummary);
+                            perception.unwatch([watch.id]);
+                          }}
+                          aria-label={`不再留意：${watch.text}`}
+                        >
                           不再留意
                         </button>
                       </li>
@@ -274,7 +368,10 @@ export function AgentNoticed({
                         </span>
                         <button
                           type="button"
-                          onClick={() => perception.cancelReminders([reminder.id])}
+                          onClick={(event) => {
+                            keepFocus(event, moreSummary);
+                            perception.cancelReminders([reminder.id]);
+                          }}
                           aria-label={`取消提醒：${reminder.text}`}
                         >
                           取消
@@ -300,17 +397,39 @@ export function AgentNoticed({
                     .join('、')}。`}
               </p>
               <p className={styles.reason}>只在這個瀏覽器開著時留意，內容只存在這台裝置。</p>
+              {/* Honest about what a pause holds back: reminders the user set still go off (see pickAgentNudge). */}
+              <p className={styles.reason}>暫停只停下 nuni 主動提起的事；你自己設的提醒仍會照時間出現。</p>
               <div className={styles.actions}>
                 {paused ? (
-                  <button type="button" onClick={() => perception.pause(null)}>
+                  <button
+                    type="button"
+                    data-pause-control
+                    onClick={(event) => {
+                      keepFocus(event, pauseControl);
+                      perception.pause(null);
+                    }}
+                  >
                     恢復主動提醒
                   </button>
                 ) : (
                   <>
-                    <button type="button" onClick={() => perception.pause(Date.now() + HOUR)}>
+                    <button
+                      type="button"
+                      data-pause-control
+                      onClick={(event) => {
+                        keepFocus(event, pauseControl);
+                        perception.pause(Date.now() + HOUR);
+                      }}
+                    >
                       暫停一小時
                     </button>
-                    <button type="button" onClick={() => perception.pause(nextMorning(Date.now()))}>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        keepFocus(event, pauseControl);
+                        perception.pause(nextMorning(Date.now()));
+                      }}
+                    >
                       暫停到明天早上
                     </button>
                   </>

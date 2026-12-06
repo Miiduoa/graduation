@@ -82,12 +82,27 @@ export type AgentWhen = {
 const PARTS = '凌晨|清晨|一早|明早|明晚|今晚|早上|上午|中午|下午|傍晚|晚上|半夜|睡前';
 /** A part of day or a clock right after a day-sized span: "三天後早上九點" picks the day, not the instant. */
 const TIME_FOLLOWS = new RegExp(`^\\s*(?:的)?\\s*(?:${PARTS}|\\d{1,2}\\s*[:：]\\s*\\d{2}|${NUM}\\s*[點時])`, 'u');
+/** A spoken clock: "九點" / "八點半" / "八點一刻" / "十點零五分". "第二點" is an ordinal. */
+const SPOKEN_CLOCK = `(?<![第\\d])(${NUM})\\s*[點时時]\\s*(半|[一二兩两三]刻|${NUM}\\s*分?|整)?`;
+
+/**
+ * Whether a clock appears anywhere in the text. A bare part of day is left out: "把晚上的作業交了"
+ * names a thing, not a time. A bare "一點" is an amount ("多喝一點水"), so it only counts with a
+ * minute after it.
+ */
+function namesClock(text: string): boolean {
+  if (/\d{1,2}\s*[:：]\s*\d{2}/u.test(text)) return true;
+  for (const match of text.matchAll(new RegExp(SPOKEN_CLOCK, 'gu'))) if (match[1] !== '一' || match[2]) return true;
+  return false;
+}
 /**
  * Spans too loose to schedule: "一兩天後", "過幾天", "月底". Guessing a day for them would
- * be a reminder at the wrong time, so the sentence is treated as naming no time.
+ * be a reminder at the wrong time, so the sentence is treated as naming no time. Spans this
+ * parser cannot count ("一百天後", "一年後", "十來天後") are here too: otherwise the clock after
+ * them ("一百天後早上九點") would be read alone and land on tomorrow.
  */
 const VAGUE =
-  /[一二兩两三四五六七八九]{2}\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|(?:幾|好幾|十多|多)\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|過(?:幾|一兩|兩三)天|月底|月初|月中|下個?月|個月(?:之後|以後|後)/u;
+  /[一二兩两三四五六七八九]{2}\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|(?:幾|好幾|十多|多)\s*個?\s*(?:天|週|周|星期|禮拜|月)\s*(?:之後|以後|後)|過(?:幾|一兩|兩三)天|月底|月初|月中|下個?月|個月(?:之後|以後|後)|[百千萬來]\s*個?\s*(?:分鐘|分|小時|鐘頭|天|週|周|星期|禮拜|年)\s*(?:之後|以後|後)|(?:\d|[一二兩两三四五六七八九十半])\s*個?\s*年(?:之後|以後|後)/u;
 
 function taipeiDate(year: number, month: number, dayOfMonth: number): number | null {
   const at = Date.UTC(year, month - 1, dayOfMonth) - TAIPEI_OFFSET;
@@ -122,7 +137,9 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
       const days = word === '天' ? 1 : /週|周|星期|禮拜/u.test(word) ? 7 : 0;
       const half = relative[1] === '半' || !!(relative[2] || relative[4]);
       const tail = text.slice(relative.index + relative[0].length);
-      const timed = days > 0 && TIME_FOLLOWS.test(tail);
+      // "三天後點名，早上九點": a clock anywhere else in the sentence is the time on that day,
+      // not something to leave in the reminder text while the span sets the hour.
+      const timed = days > 0 && (TIME_FOLLOWS.test(tail) || namesClock(cut(text, relative)));
       // "兩天半後早上九點" and "一週半後" have no clear day.
       if (half && (timed || days === 7)) return null;
       if (timed) {
@@ -156,7 +173,8 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
     }
   }
   if (!span && day === null) {
-    const date = take(/(?<![\d/])(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})\s*(?:日|號)?(?![\d/])/u);
+    // "第3/4頁" and "3/4章" are pages and fractions, not March 4.
+    const date = take(/(?<![\d/第])(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})\s*(?:日|號)?(?![\d/]|\s*(?:頁|章|題|節))/u);
     if (date) {
       const month = Number(date[1]);
       const dayOfMonth = Number(date[2]);
@@ -165,7 +183,8 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
       // date that just passed (reported as past), "1/1" said then is next year's.
       for (const y of [year - 1, year, year + 1]) {
         const candidate = taipeiDate(y, month, dayOfMonth);
-        if (candidate !== null && candidate >= dayStart - 30 * DAY) {
+        // Never more than a year ahead: "2/29" said in a common year is not two years off.
+        if (candidate !== null && candidate >= dayStart - 30 * DAY && candidate <= dayStart + 366 * DAY) {
           day = candidate;
           break;
         }
@@ -174,8 +193,9 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
     }
   }
   if (!span && day === null) {
-    // "一週一次" / "兩週一" are frequencies, not a weekday.
-    const week = take(/(下下|下|這|本)?\s*個?\s*(?<![\d零一二兩两三四五六七八九十])(?:週|周|星期|禮拜)\s*([一二三四五六日天])(?![次個])/u);
+    // "一週一次" / "兩週一" are frequencies and "這週三個晚上" a count, not a weekday;
+    // "週五個人報告" still is one.
+    const week = take(/(下下|下|這|本)?\s*個?\s*(?<![\d零一二兩两三四五六七八九十])(?:週|周|星期|禮拜)\s*([一二三四五六日天])(?!次|個(?!人|別))/u);
     if (week) {
       const today = new Date(dayStart + TAIPEI_OFFSET).getUTCDay();
       // Weeks run Monday to Sunday, as "下週一" is commonly meant.
@@ -202,7 +222,9 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
   const digital = !!clock;
   if (!clock) {
     // "第二點" is an ordinal, not two o'clock.
-    const spoken = new RegExp(`(?<![第\\d])(${NUM})\\s*[點时時]\\s*(半|[一三]刻|${NUM}\\s*分?|整)?`, 'u').exec(rest);
+    const spoken = new RegExp(SPOKEN_CLOCK, 'u').exec(rest);
+    // "八點四刻" is no quarter there is; better to ask than to read it as 8:04.
+    if (spoken && /^\s*刻/u.test(rest.slice(spoken.index + spoken[0].length))) return null;
     // "多喝一點水" is an amount, not one o'clock.
     if (spoken && !(spoken[1] === '一' && !spoken[2] && !label)) {
       clock = spoken;
@@ -221,7 +243,9 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
         ? 30
         : tail === '一刻'
           ? 15
-          : tail === '三刻'
+          : /^[二兩两]刻$/u.test(tail)
+            ? 30
+            : tail === '三刻'
             ? 45
             : tail && tail !== '整'
               ? (number(tail) ?? -1)
@@ -287,6 +311,8 @@ export type AgentReminderRequest = {
 const EVERY =
   /每(?:個)?(?:週|周|星期|禮拜)(?:的)?([一二三四五六日天])?|平日|每個?(?:上課日|工作日)|(?:週|周)一到(?:週|周)五|每天|每日|天天|每晚|每個?早上|每個?晚上|每早/u;
 
+const REPEATS: readonly AgentReminderRepeat[] = ['daily', 'weekdays', 'weekly'];
+
 const REPEAT_LABEL: Record<AgentReminderRepeat, string> = { daily: '每天', weekdays: '平日', weekly: '每週' };
 
 export function agentReminderRepeatLabel(repeat: AgentReminderRepeat): string {
@@ -314,7 +340,9 @@ export function nextAgentReminderAt(reminder: Pick<AgentReminder, 'at' | 'repeat
 export function parseAgentReminderRequest(input: string, now: number): AgentReminderRequest | null {
   const text = agentPlainText(input, 160)
     .normalize('NFKC')
-    .replace(/[。.!！~～\s]+$/u, '');
+    .replace(/[。.!！~～\s]+$/u, '')
+    // "不要忘記提醒我…" / "別忘了叫我起床" ask for the reminder; only the plain "不要提醒我" refuses.
+    .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?/u, '');
   if (text.length < 4 || text.length > 100) return null;
   // A question about a time ("提醒我一下明天的會議幾點") is never a reminder to set. A question
   // mark or a sentence-final 嗎/呢 anywhere is enough: "可以提醒我嗎，明天九點" is rare enough to ask about.
@@ -332,6 +360,9 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   const before = match[1].trim();
   const verb = match[2].toLowerCase() === 'remind' ? '提醒' : match[2];
   const after = match[3].trim();
+  // "明天不要提醒我" / "明天就不用再叫我了" / "明天要不要提醒我" refuse or ask; they set nothing.
+  // "特別提醒我" / "分別提醒我" are not 別.
+  if (/(?:不用|不必|(?<![特分區識類告個級辨])別|不要|不需要|不需|無須|毋須|甭)(?:再)?$/u.test(before)) return null;
   // "有消息提醒我" is a standing watch, not a timed reminder.
   if (!after && /有(?:新)?(?:的)?(?:消息|公告|更新|通知|動態)|出來|公布|公佈|開放報名|放榜/u.test(before)) return null;
   let whole = `${before} ${after}`.trim();
@@ -364,6 +395,8 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   if (!when && !anchor && verb !== '提醒' && !wakeCall) return null;
   const body = (when ? when.rest : whole)
     .replace(/^(?:[，,、:：]\s*)+/u, '')
+    // What is left of "今天開始…" / "從今天起…" once the day is taken out.
+    .replace(/^(?:從\s*)?(?:開始|起)\s+/u, '')
     // "去" stays: "去實驗室" without it would read as just a place.
     .replace(/^(?:要記得|記得|要|該|得|說)\s*/u, '')
     .replace(/(?:[，,、]\s*)+$/u, '')
@@ -371,12 +404,18 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     .trim();
   if (!body && !when && !anchor && !wakeCall) return null;
   let at = when && !when.past && !when.ask ? when.at : null;
+  let past = when?.past ?? false;
+  // "今天開始每天早上八點" said at 10:00: today's first time has gone by, the repeat has not.
+  if (when && repeat && (when.past || when.ask)) {
+    at = nextAgentReminderAt({ at: when.at, repeat }, now);
+    past = false;
+  }
   if (at !== null && repeat === 'weekdays') at = nextAgentReminderAt({ at, repeat }, at - 1);
   return {
     text: agentPlainText(body || '時間到了', 80),
     at,
     exact: when?.exact ?? false,
-    past: when?.past ?? false,
+    past,
     repeat,
     anchor,
   };
@@ -392,7 +431,7 @@ export function createAgentReminder(
   now: number,
 ): AgentReminder {
   const text = agentPlainText(request.text, 80) || '時間到了';
-  const repeat = request.repeat ?? null;
+  const repeat = REPEATS.includes(request.repeat as AgentReminderRepeat) ? (request.repeat as AgentReminderRepeat) : null;
   // Callers check 'at' first (remindInAgentMind refuses non-finite times); this only keeps a
   // stray NaN or an out-of-range number from being stored, where every comparison would fail.
   const createdAt = validInstant(now) ? Math.trunc(now) : 0;
@@ -413,10 +452,18 @@ export function pruneAgentReminders(reminders: readonly AgentReminder[], now: nu
   // Every rule below must leave its own output alone, so pruning twice is pruning once:
   // a one-off that lapsed more than a day ago is dropped outright rather than closed and
   // then dropped by the next pass, and broken records are dropped rather than closed.
-  const kept = reminders.flatMap((item) => {
-    if (!Number.isFinite(item.at) || (item.doneAt !== null && !Number.isFinite(item.doneAt))) {
+  const kept = reminders.flatMap((stored) => {
+    // Out of the Date range, rolling a repeat forward loses all precision (-1e300 + steps is 0),
+    // and the next pass would move it again.
+    if (!stored || typeof stored !== 'object' || !validInstant(stored.at) || (stored.doneAt != null && !validInstant(stored.doneAt))) {
       changed = true;
       return [];
+    }
+    // A record written without doneAt is an open reminder, not a broken one.
+    let item = stored;
+    if (item.doneAt === undefined) {
+      changed = true;
+      item = { ...item, doneAt: null };
     }
     if (item.doneAt !== null) {
       if (now - item.doneAt < DAY) return [item];
@@ -448,9 +495,11 @@ export function addAgentReminder(
 
 /** The user acknowledged a reminder: a one-off is done, a repeating one waits for its next time. */
 export function completeAgentReminder(reminder: AgentReminder, now: number): AgentReminder {
+  // A broken clock must not write NaN into storage: the reminder's own time stands in for it.
+  const valid = validInstant(now);
   return reminder.repeat
-    ? { ...reminder, at: nextAgentReminderAt(reminder, Math.max(now, reminder.at)) }
-    : { ...reminder, doneAt: Math.trunc(now) };
+    ? { ...reminder, at: nextAgentReminderAt(reminder, valid ? Math.max(now, reminder.at) : reminder.at) }
+    : { ...reminder, doneAt: valid ? Math.trunc(now) : reminder.at };
 }
 
 export function upcomingAgentReminders(reminders: readonly AgentReminder[], now: number): AgentReminder[] {

@@ -18,6 +18,12 @@ import { recentAgentInsights } from '@campus/shared/src/agentInsights';
 export type AgentMindScope = { owner: string; schoolId: string };
 
 const PREFIX = 'campus.agent-mind.v1:';
+/**
+ * Sources read from this device on every pass, stamped with the pass's own clock. Their age says
+ * nothing another tab needs (each tab re-reads them itself), so it must not count as a change:
+ * otherwise every pass of a user with a dormitory notebook rewrites storage and wakes every tab.
+ */
+const DEVICE_DOMAINS: ReadonlySet<string> = new Set(['class', 'calendar', 'dormitory']);
 
 export function agentMindStorageKey(scope: AgentMindScope): string {
   return `${PREFIX}${encodeURIComponent(scope.owner)}:${encodeURIComponent(scope.schoolId)}`;
@@ -118,7 +124,7 @@ export function agentMindFingerprint(state: AgentMindState): string {
             coverage?.status,
             coverage?.note,
             // Device-local sources are re-read on every pass; only a network read's age matters to other tabs.
-            domain === 'class' || domain === 'calendar' ? 0 : coverage?.checkedAt,
+            DEVICE_DOMAINS.has(domain) ? 0 : coverage?.checkedAt,
           ]),
           world.signals.map((signal) => [signal.id, signal.version]),
         ]

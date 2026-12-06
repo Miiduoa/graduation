@@ -43,7 +43,14 @@ vi.mock('@/app/announcements/publicAnnouncements', () => ({
 
 import { personalImportsStorageKey, readPersonalImports } from '@/lib/personalImports';
 import { readPersonalTimetableOnDevice } from '@/lib/timetable/store';
-import { AGENT_ANNOUNCEMENT_ROWS, resetAgentReadings, type AgentTodayReading } from './readings';
+import {
+  AGENT_ANNOUNCEMENT_ROWS,
+  agentAnnouncementRows,
+  publishAgentTodayReading,
+  readAgentTodayReading,
+  resetAgentReadings,
+  type AgentTodayReading,
+} from './readings';
 import {
   agentIdentityTodayKey,
   agentSourceCheckedAt,
@@ -555,7 +562,9 @@ describe('loadAgentTodayReading', () => {
     // Downstream the picture is partial, never a clean "nothing due".
     const parts = partsFromTodayReading(me, reading);
     expect(part(parts, 'coursework')!.status).toBe('partial');
-    expect(part(parts, 'notification')).toBeUndefined();
+    // The shared adapter now reports the failed inbox read as unavailable, so the last count is
+    // carried rather than zeroed (agentSources.ts changed after this test was first written).
+    expect(part(parts, 'notification')).toEqual({ domain: 'notification', status: 'unavailable', signals: [] });
   });
 
   it('records a failing platform read (including a failed module load) without hiding the school data', async () => {
@@ -620,5 +629,184 @@ describe('loadAgentAnnouncementReading', () => {
   it('lets a rejected read propagate so the engine can retry', async () => {
     network.loadRecentAnnouncements.mockRejectedValue(new Error('unavailable'));
     await expect(loadAgentAnnouncementReading(SCHOOL)).rejects.toThrow('unavailable');
+  });
+});
+
+describe('attack: deadlines are read on the Taipei clock', () => {
+  const TODAY_END = new Date('2026-12-07T23:59:00+08:00').getTime();
+  const school = [{ source: 'school' as const, loading: false, error: null, partialError: null, updatedAt: new Date(NOW).toISOString() }];
+  const me = identity({ accountId: null, context: null, uid: 'u-1' });
+  const task = (dueAt: string | null, dueMs: number | null) => ({
+    canonicalId: `school:task:assignment:c-1:${dueAt}`,
+    source: 'school' as const,
+    sourceId: `t-${dueAt}`,
+    courseId: 'c-1',
+    courseName: '資料庫系統',
+    kind: 'assignment' as const,
+    title: '期末報告',
+    dueAt,
+    dueMs,
+    urgency: 'upcoming' as const,
+    acceptsLate: false,
+    href: '/course/c-1',
+  });
+  const dueOf = (dueAt: string | null, dueMs: number | null) => {
+    const reading: AgentTodayReading = {
+      ownerKey: 'school:u-1',
+      snapshot: { tasks: [task(dueAt, dueMs)], recentFeedback: [], unreadCount: 0, sources: school },
+    };
+    return part(partsFromTodayReading(me, reading), 'coursework')!.signals[0]?.dueAt;
+  };
+
+  it('treats a date-only deadline as the end of that Taipei day, so work due today is not reported overdue at 09:55', () => {
+    // What mergeTodaySnapshots computes today: Date.parse reads a bare date as UTC midnight (08:00 Taipei).
+    const utcMidnight = Date.parse('2026-12-07');
+    expect(utcMidnight).toBeLessThan(NOW);
+    const due = dueOf('2026-12-07', utcMidnight);
+    expect(due).toBe(TODAY_END);
+    expect(due).toBeGreaterThan(NOW);
+  });
+
+  it('reads a zone-less date-time as Taipei wall time whatever zone the browser is in', () => {
+    // A browser in UTC would have read 10:00 as 18:00 Taipei.
+    expect(dueOf('2026-12-08T10:00', Date.parse('2026-12-08T10:00:00Z'))).toBe(new Date('2026-12-08T10:00:00+08:00').getTime());
+  });
+
+  it('keeps an explicit instant exactly as written', () => {
+    const iso = '2026-12-08T15:59:00.000Z';
+    expect(dueOf(iso, Date.parse(iso))).toBe(Date.parse(iso));
+  });
+
+  it('never turns an impossible date into another day; the snapshot value is kept', () => {
+    expect(dueOf('2026-02-30', null)).toBeNull();
+    expect(dueOf(null, null)).toBeNull();
+  });
+
+  it('applies the same rule to our own read, where the school store hands back a bare date', async () => {
+    network.loadHomeData.mockResolvedValue({
+      unreadCount: 0,
+      courses: [{ id: 'c-1', name: '資料庫系統', role: 'student' }],
+      tasks: [{ id: 't-1', courseId: 'c-1', courseName: '資料庫系統', title: '期末報告', dueAt: '2026-12-07' }],
+      recentFeedback: [],
+    });
+    const reading = (await loadAgentTodayReading(me))!;
+    const [signal] = part(partsFromTodayReading(me, reading), 'coursework')!.signals;
+    expect(signal.dueAt).toBe(TODAY_END);
+  });
+});
+
+describe('attack: an inbox count never outlives the school login it came from', () => {
+  const platformOnly = identity({ uid: null });
+  const platformReading: AgentTodayReading = {
+    ownerKey: 'nuni:ctx-1:acc-1:school:',
+    snapshot: {
+      tasks: [],
+      recentFeedback: [],
+      unreadCount: 0,
+      sources: [{ source: 'nuni', loading: false, error: null, partialError: null, updatedAt: new Date(NOW).toISOString() }],
+    },
+  };
+
+  it('reports the inbox as not connected for a platform-only session, with or without a reading', () => {
+    const notConnected = { domain: 'notification', status: 'missing', note: 'not_connected', signals: [] };
+    expect(partsFromTodayReading(platformOnly, null)).toEqual([notConnected]);
+    const parts = partsFromTodayReading(platformOnly, platformReading);
+    expect(parts.map((item) => [item.domain, item.status])).toEqual([
+      ['coursework', 'ready'],
+      ['feedback', 'ready'],
+      ['notification', 'missing'],
+    ]);
+  });
+
+  it('replaces the count stored while a school login was attached once that login is gone', () => {
+    // Same platform scope; the school account signed out since the last pass.
+    const stored = world({ notification: { status: 'ready', checkedAt: NOW - 10 * 60_000, note: '' } });
+    const kept = freshestParts(partsFromTodayReading(platformOnly, null), stored);
+    expect(part(kept, 'notification')).toMatchObject({ status: 'missing', note: 'not_connected' });
+  });
+
+  it('still says nothing about the inbox for a school login whose reading has not arrived', () => {
+    expect(partsFromTodayReading(identity({ uid: 'u-1' }), null)).toEqual([]);
+  });
+});
+
+describe('attack: the readings bus never hands one identity another one\'s facts', () => {
+  const reading = (ownerKey: string): AgentTodayReading => ({
+    ownerKey,
+    snapshot: {
+      tasks: [],
+      recentFeedback: [],
+      unreadCount: 7,
+      sources: [{ source: 'school', loading: false, error: null, partialError: null, updatedAt: new Date(NOW).toISOString() }],
+    },
+  });
+
+  it('after an account switch the next identity sees nothing of the previous one\'s reading, even on the first pass', () => {
+    const alice = identity({ accountId: null, context: null, uid: 'alice' });
+    const bob = identity({ accountId: null, context: null, uid: 'bob' });
+    publishAgentTodayReading(reading(agentIdentityTodayKey(alice)!));
+    expect(partsFromTodayReading(bob, readAgentTodayReading(agentIdentityTodayKey(bob)))).toEqual([]);
+    // Signed out in between: reported as not connected, not as alice's 7 unread.
+    const guest = identity({ owner: 'guest', accountId: null, context: null, uid: null });
+    const parts = partsFromTodayReading(guest, readAgentTodayReading(agentIdentityTodayKey(guest)));
+    expect(parts.every((item) => item.status === 'missing' && item.signals.length === 0)).toBe(true);
+  });
+
+  it('does not use a platform+school reading once the school login is dropped from the session', () => {
+    publishAgentTodayReading(reading('nuni:ctx-1:acc-1:school:u-1'));
+    const parts = partsFromTodayReading(identity({ uid: null }), readAgentTodayReading('nuni:ctx-1:acc-1:school:'));
+    expect(part(parts, 'coursework')).toBeUndefined();
+    expect(part(parts, 'notification')!.status).toBe('missing');
+  });
+});
+
+describe('attack: dormitory notebook ownership across sign-in and sign-out', () => {
+  const notebook = { version: 1, parcels: [{ id: 'p-9', title: '別人的包裹', pickupPoint: '收發室', collected: false, createdAt: NOW }] };
+
+  it('a guest never reads the notebook of an account that used this device, and the account never reads the guest\'s', () => {
+    localStorage.setItem(dormStorageKey('firebase:u-1', SCHOOL), JSON.stringify(notebook));
+    const guest = identity({ owner: 'guest', uid: null, accountId: null, context: null });
+    expect(part(collectDeviceParts(guest, NOW), 'dormitory')).toBeUndefined();
+    localStorage.clear();
+    localStorage.setItem(dormStorageKey('guest', SCHOOL), JSON.stringify(notebook));
+    expect(part(collectDeviceParts(identity({ uid: 'u-1' }), NOW), 'dormitory')).toBeUndefined();
+  });
+
+  it('clears the school login\'s parcels when it signs out but the platform scope stays', () => {
+    localStorage.setItem(dormStorageKey('firebase:u-1', SCHOOL), JSON.stringify(notebook));
+    const before = part(collectDeviceParts(identity({ uid: 'u-1' }), NOW), 'dormitory')!;
+    expect(before.signals).toHaveLength(1);
+    const previous = world({ dormitory: { status: 'ready', checkedAt: NOW, note: '' } });
+    expect(part(collectDeviceParts(identity({ uid: null }), NOW, previous), 'dormitory')).toMatchObject({
+      status: 'missing',
+      signals: [],
+    });
+  });
+});
+
+describe('attack: announcement rows from a page', () => {
+  it('drops rows without a date, far in the future or older than the window, and counts a duplicate id once', () => {
+    const rows = agentAnnouncementRows([
+      { id: 'a-1', title: '停水通知', publishedAt: '2026-12-07T08:00:00+08:00' },
+      { id: 'a-1', title: '停水通知（重複）', publishedAt: '2026-12-07T08:00:00+08:00' },
+      { id: 'a-2', title: '沒有日期', publishedAt: '' },
+      { id: 'a-3', title: '沒有日期 null', publishedAt: null },
+      { id: 'a-4', title: '下個月的公告', publishedAt: '2027-01-07T08:00:00+08:00' },
+      { id: 'a-5', title: '去年的公告', publishedAt: '2025-12-07T08:00:00+08:00' },
+      // A bare date is a Taipei day, as the feed writes it.
+      { id: 'a-6', title: '期末考週', publishedAt: '2026-12-07' },
+    ]);
+    const [announcement] = partFromAnnouncements(identity(), { schoolId: SCHOOL, at: NOW, rows }, NOW);
+    expect(announcement.signals.map((signal) => signal.title)).toEqual(['停水通知', '期末考週']);
+    expect(announcement.signals[1].publishedAt).toBe(new Date('2026-12-07T00:00:00+08:00').getTime());
+  });
+
+  it('stamps a reading with when it was read, not with the newest announcement in it', () => {
+    const rows = agentAnnouncementRows([{ id: 'a-1', title: '停水通知', publishedAt: '2026-12-07T09:50:00+08:00' }]);
+    const [announcement] = partFromAnnouncements(identity(), { schoolId: SCHOOL, at: NOW - 3 * HOUR, rows }, NOW);
+    expect(announcement.checkedAt).toBe(NOW - 3 * HOUR);
+    // A tab holding this old reading must not overwrite a newer check stored by another tab.
+    const stored = world({ announcement: { status: 'ready', checkedAt: NOW - HOUR, note: '' } });
+    expect(freshestParts([announcement], stored)).toEqual([]);
   });
 });
