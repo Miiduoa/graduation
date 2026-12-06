@@ -245,7 +245,6 @@ export function FoodMenu({
         </Button>
         <div className={styles.bar}>
           <div>
-            <p className={styles.eyebrow}>選餐與取餐</p>
             <h2>{menu.data?.location.name ?? '菜單'}</h2>
             {menu.data?.location.zoneLabel && (
               <p className={styles.muted}>{menu.data.location.zoneLabel}</p>
@@ -575,7 +574,6 @@ export function FoodMenu({
           className={`${styles.panel} ${styles.confirmation}`}
           aria-label="送出前確認"
         >
-          <p className={styles.eyebrow}>最後確認</p>
           <h3>確認這份餐點</h3>
           {menu.data && <p>取餐門市：{menu.data.location.name}</p>}
           {quote.lines.map((line, index) => (

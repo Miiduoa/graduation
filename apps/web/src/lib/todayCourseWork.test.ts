@@ -109,6 +109,7 @@ it('opens the real assignment or quiz hash and never swaps a quiz onto an assign
   const quiz = task({
     kind: 'quiz',
     id: 'quiz-1',
+    courseId: 'phys',
     href: '/classroom/course/phys#quiz-quiz-1',
   });
   expect(courseTaskHref(assignment)).toBe('/classroom/course/cs101#assignment-hw-1');
@@ -185,4 +186,36 @@ it('reconstructs a task link if its explicit hash points to a different kind or 
     .toBe('/course/cs101?campus=pu#assignment-hw%2D1');
   expect(courseTaskHref(task({ href: '/course/cs101#assignment-%ZZ' })))
     .toBe('/course/cs101#assignment-hw-1');
+});
+
+it('keeps today and calendar links scoped to the task course even when work IDs collide', () => {
+  const wrongCourse = task({ href: '/course/other#assignment-hw-1' });
+  const wrongQuizCourse = task({
+    kind: 'quiz', id: 'q1', href: '/classroom/course/other#quiz-q1',
+  });
+  expect(courseTaskHref(wrongCourse)).toBe('/course/cs101#assignment-hw-1');
+  expect(courseTaskHref(wrongQuizCourse)).toBe('/course/cs101#quiz-q1');
+  expect(calendarDueItemsFromTasks([wrongCourse, wrongQuizCourse]).map((item) => item.href))
+    .toEqual(['/course/cs101#assignment-hw-1', '/course/cs101#quiz-q1']);
+  expect(courseTaskHref(task({ href: '/classroom/course/cs%31%30%31?campus=pu#assignment-hw-1' })))
+    .toBe('/classroom/course/cs%31%30%31?campus=pu#assignment-hw-1');
+  expect(courseTaskHref(task({ href: '/course/%ZZ#assignment-hw-1' })))
+    .toBe('/course/cs101#assignment-hw-1');
+});
+
+it('keeps both calendar entries when two courses have the same assignment ID', () => {
+  const first = task({ href: '/course/other#assignment-hw-1' });
+  const second = task({
+    courseId: 'other',
+    courseName: '另一門課',
+    href: '/course/other#assignment-hw-1',
+  });
+
+  const entries = calendarDueItemsFromTasks([first, second]);
+  expect(entries.map(({ id, courseId, href }) => ({ id, courseId, href }))).toEqual([
+    { id: 'cs101:hw-1', courseId: 'cs101', href: '/course/cs101#assignment-hw-1' },
+    { id: 'other:hw-1', courseId: 'other', href: '/course/other#assignment-hw-1' },
+  ]);
+  expect(entries[0].dueDate).toBe(entries[1].dueDate);
+  expect(first.href).toBe('/course/other#assignment-hw-1');
 });

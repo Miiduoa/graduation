@@ -101,7 +101,7 @@ beforeEach(() => {
 
 it('searches the current school directory and links the selected real recipient', async () => {
   render(<NewPrivateConversation session={session} />);
-  const input = screen.getByRole('searchbox', { name: '同學姓名' });
+  const input = screen.getByRole('searchbox', { name: '同校同學姓名' });
   expect(document.activeElement).toBe(input);
   fireEvent.change(input, { target: { value: '陳' } });
   fireEvent.submit(input.closest('form')!);
@@ -116,7 +116,7 @@ it('searches the current school directory and links the selected real recipient'
 it('offers retry for directory failure and discards old results after editing the search', async () => {
   vi.mocked(findPrivateMessageRecipients).mockRejectedValueOnce(new Error('offline'));
   render(<NewPrivateConversation session={session} />);
-  const input = screen.getByRole('searchbox', { name: '同學姓名' });
+  const input = screen.getByRole('searchbox', { name: '同校同學姓名' });
   fireEvent.change(input, { target: { value: '陳' } });
   fireEvent.submit(input.closest('form')!);
   await screen.findByText('這次沒有搜尋成功');
@@ -361,7 +361,6 @@ it('renders the Promise-based new-message route with its selected peer', async (
     render(<Suspense fallback={<p>載入路由…</p>}><NewDmPage searchParams={params} /></Suspense>);
   });
   await screen.findByRole('heading', { name: '陳小文' });
-  expect(screen.getByText('尋找同校同學，傳送文字或照片開啟對話。')).toBeTruthy();
   expect(preparePrivateConversation).toHaveBeenCalledWith(session, 'bob', expect.any(AbortSignal));
 });
 

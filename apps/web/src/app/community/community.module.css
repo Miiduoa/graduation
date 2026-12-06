@@ -139,8 +139,7 @@
 }
 .quickLinks a {
   display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
   min-height: 44px;
   padding: 8px 0;
   text-decoration: none;
@@ -155,10 +154,6 @@
 .quickLinks strong {
   font-size: var(--font-body-sm-size);
   font-weight: 650;
-}
-.quickLinks span {
-  font-size: 12px;
-  color: var(--muted);
 }
 
 .communitySection {
@@ -738,10 +733,7 @@
   .quickLinks a {
     flex: 0 0 auto;
   }
-  .quickLinks span {
-    display: none;
   }
-}
 @media (max-width: 540px) {
   .feedDiscovery {
     align-items: stretch;

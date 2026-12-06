@@ -316,6 +316,101 @@ describe('optional spatial canvas lifecycle', () => {
     expect(frames.size).toBe(0);
   });
 
+  it.each(['width', 'height'] as const)('pauses a zero-%s viewport and redraws once on same-size recovery', (dimension) => {
+    const { scene, bounds, renderer } = setup();
+    drawFrame();
+    scene.setView({ selectedId: 'hall', overhead: false, motion: true, dark: false });
+    drawFrame(100);
+    expect(frames.size).toBe(1);
+    const count = renderer.render.mock.calls.length;
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(0);
+    scene.setView({ selectedId: 'library', overhead: true, motion: true, dark: true });
+    scene.setActive(false);
+    scene.setActive(true);
+    expect(frames.size).toBe(0);
+    drawFrame(1000);
+    expect(renderer.render).toHaveBeenCalledTimes(count);
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    expect(frames.size).toBe(1);
+    drawFrame();
+    expect(renderer.render).toHaveBeenCalledTimes(count + 1);
+    expect(renderer.setSize).toHaveBeenCalledTimes(1);
+    const target = focusOnGround(lastCamera(renderer));
+    expect(target.x).toBeCloseTo(model.points[0].x, 6);
+    expect(target.z).toBeCloseTo(model.points[0].z, 6);
+    expect(frames.size).toBe(0);
+  });
+
+  it.each(['width', 'height'] as const)('blocks marker and keyboard input while a zero-%s viewport is collapsed', (dimension) => {
+    const { scene, container, bounds, onSelect, onCameraChange } = setupControlled();
+    drawFrame();
+    const button = [...container.querySelectorAll<HTMLButtonElement>('[data-spatial-marker]')]
+      .find((marker) => !marker.hidden)!;
+    const layer = button.parentElement!;
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(layer.hasAttribute('inert')).toBe(true);
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(button.tabIndex).toBe(-1);
+    expect(button.hidden).toBe(true);
+    button.click();
+    container.focus();
+    expect(keyboard(container, 'ArrowRight').defaultPrevented).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onCameraChange).not.toHaveBeenCalled();
+
+    // A visibility resume must not make a still-collapsed surface interactive.
+    scene.setActive(false);
+    scene.setActive(true);
+    expect(layer.hasAttribute('inert')).toBe(true);
+    expect(button.tabIndex).toBe(-1);
+    button.click();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    // The previous label positions cannot be activated before reprojection.
+    expect(button.hidden).toBe(true);
+    button.click();
+    expect(onSelect).not.toHaveBeenCalled();
+    drawFrame();
+    expect(button.hidden).toBe(false);
+    expect(layer.hasAttribute('inert')).toBe(false);
+    expect(layer.hasAttribute('aria-hidden')).toBe(false);
+    expect(button.tabIndex).toBe(0);
+    button.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    container.focus();
+    expect(keyboard(container, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a claimed drag when the map collapses', () => {
+    const { scene, bounds, container, captured, onCameraChange } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 180 });
+    expect(captured.has(1)).toBe(true);
+    const count = onCameraChange.mock.calls.length;
+    bounds.width = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(captured.size).toBe(0);
+    expect(frames.size).toBe(0);
+    pointer(container, 'pointermove', { clientX: 240 });
+    pointer(container, 'pointerup', { clientX: 260 });
+    expect(onCameraChange).toHaveBeenCalledTimes(count);
+    bounds.width = 800;
+    window.dispatchEvent(new Event('resize'));
+    drawFrame();
+    expect(frames.size).toBe(0);
+    scene.dispose();
+  });
+
   it('bounds DPR and total GPU pixels while preserving the displayed camera aspect', () => {
     vi.stubGlobal('devicePixelRatio', 3);
     const { renderer, bounds } = setup();
@@ -489,6 +584,39 @@ describe('optional spatial canvas lifecycle', () => {
     expect(hall.hidden).toBe(false);
     expect(hall.style.display).not.toBe('none');
   });
+
+  it.each([
+    ['short viewport', 320, 90, 100, 88],
+    ['narrow viewport', 120, 480, 110, 44],
+  ] as const)('hides an oversized label and restores keyboard focus after a %s resize',
+    (_scenario, width, height, labelWidth, labelHeight) => {
+      const { scene, container, bounds, onSelect } = setup(buildCampusSpatialModel([locations[0]]));
+      scene.setView({ selectedId: 'library', overhead: true, motion: false, dark: false });
+      drawFrame();
+      const button = container.querySelector<HTMLButtonElement>('[data-spatial-marker="library"]')!;
+      expect(button.hidden).toBe(false);
+      Object.defineProperties(button, {
+        offsetWidth: { configurable: true, get: () => labelWidth },
+        offsetHeight: { configurable: true, get: () => labelHeight },
+      });
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      Object.assign(bounds, { width, height });
+      window.dispatchEvent(new Event('resize'));
+      drawFrame();
+      expect(button.hidden).toBe(true);
+      expect(button.style.display).toBe('none');
+      expect(document.activeElement).toBe(container);
+      expect(onSelect).not.toHaveBeenCalled();
+      Object.assign(bounds, { width: 800, height: 480 });
+      window.dispatchEvent(new Event('resize'));
+      drawFrame();
+      expect(button.hidden).toBe(false);
+      expect(document.activeElement).toBe(container);
+      button.click();
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith('library');
+      expect(frames.size).toBe(0);
+    });
 
   it('does not take focus from an external selector during a camera change or resize', () => {
     const { scene, bounds } = setup();
@@ -724,6 +852,53 @@ describe('controlled spatial camera input', () => {
     expect(onCameraChange).toHaveBeenCalledTimes(2);
   });
 
+  it.each([false, true])('preserves controlled zoom during rotation (already claimed=%s)', (claimed) => {
+    const { container, setView, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    if (claimed) {
+      pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 200 });
+      expect(captured.has(1)).toBe(true);
+    }
+    setView({ zoom: 1.75 });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    expect(onCameraChange.mock.calls.at(-1)![0].zoom).toBe(1.75);
+    expect(onCameraChange.mock.calls.at(-1)![0].bearing).toBeCloseTo(DEFAULT_SPATIAL_BEARING + 45, 8);
+    setView({ zoom: 2 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 500, buttons: 0 });
+    expect(onCameraChange.mock.calls.at(-1)![0].zoom).toBe(2);
+    expect(onCameraChange.mock.calls.at(-1)![0].bearing).toBeCloseTo(DEFAULT_SPATIAL_BEARING + 90, 8);
+    expect(captured.size).toBe(0);
+    drawFrame();
+    expect(frames.size).toBe(0);
+  });
+
+  it.each([false, true])('keeps an external north reset during rotation (already claimed=%s)', (claimed) => {
+    const { container, setView, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    if (claimed) {
+      pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 200 });
+      expect(captured.has(1)).toBe(true);
+    }
+    setView({ bearing: 0, zoom: 1.5 });
+    const callsAtReset = onCameraChange.mock.calls.length;
+    expect(captured.size).toBe(0);
+    if (claimed) expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 }).defaultPrevented).toBe(false);
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 500, buttons: 0 });
+    expect(onCameraChange).toHaveBeenCalledTimes(callsAtReset);
+
+    // A deliberate new drag starts from the externally controlled north-up view.
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 300, buttons: 0 });
+    expect(onCameraChange).toHaveBeenLastCalledWith({ bearing: 45, zoom: 1.5 });
+    expect(captured.size).toBe(0);
+    drawFrame();
+    expect(frames.size).toBe(0);
+  });
+
   it.each([2, 4])('ends a primary mouse drag when only button mask %s remains', (buttons) => {
     const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
     drawFrame();
@@ -795,6 +970,34 @@ describe('controlled spatial camera input', () => {
     pointer(button, 'pointerup');
     button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
     expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([1, 2])('keeps the drag click guard after auxiliary mouse button %s', (button) => {
+    const { container, onSelect, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    const label = [...container.querySelectorAll('button')].find((item) => !item.hidden)!;
+    pointer(container, 'pointerdown', { pointerType: 'mouse' });
+    pointer(container, 'pointermove', { pointerType: 'mouse', clientX: 300 });
+    pointer(container, 'pointerup', { pointerType: 'mouse', clientX: 300, buttons: 0 });
+    expect(captured.size).toBe(0);
+
+    // An auxiliary press is not a fresh primary tap and must not clear the guard.
+    pointer(label, 'pointerdown', { pointerType: 'mouse', button, buttons: button === 1 ? 4 : 2 });
+    pointer(label, 'pointerup', { pointerType: 'mouse', button, buttons: 0 });
+    const staleClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(staleClick);
+    expect(staleClick.defaultPrevented).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // A deliberate primary press and keyboard activation remain available.
+    pointer(label, 'pointerdown', { pointerType: 'mouse' });
+    pointer(label, 'pointerup', { pointerType: 'mouse', buttons: 0 });
+    const deliberateClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(deliberateClick);
+    expect(deliberateClick.defaultPrevented).toBe(false);
+    label.click();
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a second touch from turning a claimed drag into an accidental place selection', () => {
@@ -1232,7 +1435,7 @@ it('distinguishes duplicate 3D POI names by category and list position without i
     { id: 'unknown-empty', name: '同名站點', category: '', description: '', lat: 24.004, lng: 120.004 },
     { id: 'unknown-label', name: '同名站點', category: '未分類', description: '', lat: 24.005, lng: 120.005 },
   ];
-  const { container, onSelect } = setup(buildCampusSpatialModel(repeated));
+  const { scene, container, onSelect } = setup(buildCampusSpatialModel(repeated));
   const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
     `button[data-spatial-marker="${id}"]`,
   )!;
@@ -1252,6 +1455,12 @@ it('distinguishes duplicate 3D POI names by category and list position without i
   expect(getMarker('teaching').getAttribute('aria-label')).toBe('聚焦同名大樓（教學）');
   expect(new Set(repeated.map(({ id }) => getMarker(id).getAttribute('aria-label'))).size)
     .toBe(repeated.length);
+  // Labels are initially hidden until their real screen positions are known.
+  getMarker('office-b').click();
+  expect(onSelect).not.toHaveBeenCalled();
+  scene.setView({ selectedId: 'office-b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  expect(getMarker('office-b').hidden).toBe(false);
   getMarker('office-b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('office-b');
 });
@@ -1264,7 +1473,7 @@ it('identifies same-name spatial markers using recorded building and floor conte
     { id: 'b', name: '討論室', category: '教學', description: '', lat: 24.001, lng: 120.001, building: '乙棟', floor: 'B1F' },
     { id: 'c', name: '討論室', category: '教學', description: '', lat: 24.002, lng: 120.002, building: ' ', floor: ' ' },
   ];
-  const { container, onSelect } = setup(buildCampusSpatialModel(repeated));
+  const { scene, container, onSelect } = setup(buildCampusSpatialModel(repeated));
   const getMarker = (id: string) => container.querySelector<HTMLButtonElement>(
     `button[data-spatial-marker="${id}"]`,
   )!;
@@ -1282,6 +1491,9 @@ it('identifies same-name spatial markers using recorded building and floor conte
   expect(getMarker('c').children).toHaveLength(0);
   expect(getMarker('b').getAttribute('aria-label')).toBe('聚焦討論室（教學 · 地點資料：乙棟 · 樓層：B1F · 清單第 2 項） · 地圖座標 24.001, 120.001');
   expect(getMarker('c').title).toBe('討論室（教學 · 清單第 3 項）');
+  scene.setView({ selectedId: 'b', overhead: false, motion: false, dark: false });
+  drawFrame();
+  expect(getMarker('b').hidden).toBe(false);
   getMarker('b').click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('b');
 });
@@ -1304,6 +1516,10 @@ it('reserves separate building context for a long same-name marker on a narrow s
   expect(button.children[1].textContent).toBe('資料：乙棟 · B1F · 第 2 項');
   expect(button.title).toContain(longName);
   expect(button.getAttribute('aria-label')).toContain('乙棟 · 樓層：B1F');
+  const obscured = container.querySelector<HTMLButtonElement>('[data-spatial-marker="room-a"]')!;
+  expect(obscured.hidden).toBe(true);
+  obscured.click();
+  expect(onSelect).not.toHaveBeenCalled();
   button.click();
   expect(onSelect).toHaveBeenCalledExactlyOnceWith('room-b');
 });

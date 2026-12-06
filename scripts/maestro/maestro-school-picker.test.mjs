@@ -115,7 +115,7 @@ test('guest map returns toward the map shortcut after campus selection without d
   assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: UP/);
   assert.match(after, /- assertVisible:\n\s+id: public-Map/);
   assert.match(after, /- tapOn:\n\s+id: public-Map/);
-  assert.match(after, /找到校園地點，再安排怎麼過去。/);
+  assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: campus-map-screen/);
   assert.match(after, /校區位置\|尚未提供校園地點\|目前無法讀取校園地點/);
   assert.match(after, /- tapOn:\n\s+text: '返回'/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: login-landing/);

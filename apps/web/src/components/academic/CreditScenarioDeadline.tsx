@@ -19,8 +19,8 @@ export function CreditScenarioDeadline({ before, after }: { before: CreditPlan; 
   const invalid = limit === null || limit < 1 || limit > 40;
 
   return <section className={styles.panel} aria-label="目標學期比較">
-    <header><span className={styles.eyebrow}>看期限，不只看總量</span>
-      <h4>這個學期前，學分來得及嗎？</h4>
+    <header>
+      <h4>目標學期的學分缺口</h4>
       <p>只計入期限前排定的課程，並假設全部通過且獲採計。</p>
     </header>
     <div className={styles.controls}>

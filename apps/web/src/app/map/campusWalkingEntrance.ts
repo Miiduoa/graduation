@@ -18,6 +18,11 @@ type EntranceRouteResult =
   | { status: 'unverified-entrance' | 'route-unavailable' }
   | { status: 'ready'; route: CampusWalkingRoute; entranceEvidenceUrl: string; destination: Readonly<Destination> };
 
+// Cached source/context can be absent or malformed during recovery.
+function isRecord(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function sameDestination(a: Destination, b: Destination): boolean {
   return a.id === b.id && a.name === b.name && a.category === b.category &&
     a.lat === b.lat && a.lng === b.lng && a.building === b.building && a.floor === b.floor;
@@ -35,9 +40,9 @@ export function isCampusEntranceRouteCurrent(
   const [candidates, schoolId, , originNodeId, destination, , , now] = args;
   // Cached handoff data may be incomplete after serialization or migration.
   // Validate the route shape before dereferencing its nodes and destination.
-  if (!result || result.status !== 'ready' ||
+  if (!isRecord(candidates) || !isRecord(destination) || !result || result.status !== 'ready' ||
       !isCampusWalkingRouteCurrent(result.route, schoolId, now) ||
-      !result.destination || typeof result.destination !== 'object' ||
+      !isRecord(result.destination) ||
       result.route.nodes[0]?.id !== originNodeId ||
       result.route.osmBaseAt !== candidates.osmBaseAt ||
       !sameDestination(result.destination, destination)) return false;
@@ -91,8 +96,12 @@ export function routeToCampusEntrance(
 ): EntranceRouteResult {
   // A reviewed entrance does not establish a destination outside the trusted
   // campus extent. Validate the marker as well as the solver's network nodes.
-  if (!schoolId || candidates.graph.schoolId !== schoolId || !Number.isFinite(now) ||
-      !destination.id || !destination.name || !Number.isFinite(destination.lat) ||
+  if (!schoolId || !isRecord(candidates) || !isRecord(candidates.graph) ||
+      !isRecord(destination) || !isRecord(bounds) ||
+      candidates.graph.schoolId !== schoolId || !Number.isFinite(now) ||
+      typeof destination.id !== 'string' || !destination.id ||
+      typeof destination.name !== 'string' || !destination.name ||
+      typeof destination.category !== 'string' || !Number.isFinite(destination.lat) ||
       !Number.isFinite(destination.lng) ||
       ![bounds.south, bounds.north, bounds.west, bounds.east].every(Number.isFinite) ||
       bounds.south < -90 || bounds.north > 90 || bounds.west < -180 || bounds.east > 180 ||
@@ -102,6 +111,11 @@ export function routeToCampusEntrance(
       !Array.isArray(entranceReviews) || entranceReviews.length > 2000 ||
       !Array.isArray(candidates.nodes) || candidates.nodes.length > 2000) {
     return { status: 'unverified-entrance' };
+  }
+  // Validate every candidate node before find() can visit malformed or sparse rows.
+  // A partial cache cannot establish a trustworthy entrance identity.
+  for (const node of candidates.nodes) {
+    if (!isRecord(node)) return { status: 'unverified-entrance' };
   }
   // A malformed catalogue row must not throw or silently hide a competing
   // review. A clearly foreign-school row cannot affect this school's route.

@@ -71,6 +71,7 @@ import {
 } from '@/lib/webPreferences';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { AgentMemorySettings } from './AgentMemorySettings';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -102,14 +103,14 @@ type ProfileFormState = {
   bio: string;
 };
 
-const SECTIONS: { id: Section; label: string; description: string }[] = [
-  { id: 'general', label: '一般', description: '校園與服務資訊' },
-  { id: 'account', label: '帳號', description: '個人資料與登入' },
-  { id: 'notifications', label: '通知', description: '接收類型與勿擾時段' },
-  { id: 'assistant', label: '助理權限', description: '助理可執行的寫入動作' },
-  { id: 'platform', label: '平台權限', description: 'Google 帳號的服務使用範圍' },
-  { id: 'appearance', label: '外觀', description: '色彩、字級與閱讀方式' },
-  { id: 'privacy', label: '隱私', description: '個人資料與存取範圍' },
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'general', label: '一般' },
+  { id: 'account', label: '帳號' },
+  { id: 'notifications', label: '通知' },
+  { id: 'assistant', label: '助理權限' },
+  { id: 'platform', label: '平台權限' },
+  { id: 'appearance', label: '外觀' },
+  { id: 'privacy', label: '隱私' },
 ];
 
 const THEME_COLORS = [
@@ -166,11 +167,11 @@ function SettingRow({
   );
 }
 
-function SectionHeading({ title, children }: { title: string; children: ReactNode }) {
+function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className={styles.sectionHeading}>
       <h2>{title}</h2>
-      <p>{children}</p>
+      {children && <p>{children}</p>}
     </div>
   );
 }
@@ -655,7 +656,7 @@ function SettingsContent({
   function renderGeneral() {
     return (
       <div className={styles.stack}>
-        <SectionHeading title="一般設定">查看校園服務的資料來源與使用資訊。</SectionHeading>
+        <SectionHeading title="一般設定" />
         <section className={styles.group} aria-label="校園與語言">
           <SettingRow
             title="校園服務資料來源"
@@ -663,10 +664,10 @@ function SettingsContent({
           >
             <span className={styles.value}>校園服務</span>
           </SettingRow>
-          <SettingRow title="介面語言" subtitle="目前以繁體中文提供服務。">
+          <SettingRow title="介面語言">
             <span className={styles.value}>繁體中文</span>
           </SettingRow>
-          <SettingRow title="此瀏覽器的外觀" subtitle="色彩、字級與閱讀偏好會保留在這個瀏覽器。">
+          <SettingRow title="此瀏覽器的外觀">
             <button type="button" className="btn" onClick={() => openSection('appearance')}>
               調整外觀
             </button>
@@ -679,17 +680,11 @@ function SettingsContent({
           </h3>
           <div className={styles.group}>
             <Link href={`/terms${schoolSearch}`} className={styles.linkRow}>
-              <span>
-                <strong>服務條款</strong>
-                <span>服務範圍與帳號使用約定</span>
-              </span>
+              <strong>服務條款</strong>
               <span aria-hidden="true">↗</span>
             </Link>
             <Link href={`/privacy${schoolSearch}`} className={styles.linkRow}>
-              <span>
-                <strong>隱私政策</strong>
-                <span>資料蒐集、使用與保存方式</span>
-              </span>
+              <strong>隱私政策</strong>
               <span aria-hidden="true">↗</span>
             </Link>
           </div>
@@ -702,7 +697,7 @@ function SettingsContent({
     if (!user)
       return (
         <div className={styles.stack}>
-          <SectionHeading title="通知設定">依帳號來源查看通知的設定方式。</SectionHeading>
+          <SectionHeading title="通知設定" />
           <NuniAccountPanel />
           {nuni.loading || nuni.pendingLogout || nuni.error ? null : nuni.session ? (
             <section className={styles.notice}>
@@ -735,14 +730,13 @@ function SettingsContent({
     const notificationRows: Array<{
       key: NotificationToggleKey;
       title: string;
-      subtitle: string;
     }> = [
-      { key: 'announcements', title: '公告', subtitle: '校方公告與課務更新' },
-      { key: 'events', title: '活動', subtitle: '校園活動與社團行程' },
-      { key: 'groups', title: '群組', subtitle: '課程與社群互動' },
-      { key: 'assignments', title: '作業', subtitle: '截止提醒與繳交更新' },
-      { key: 'grades', title: '成績', subtitle: '分數公布與成績異動' },
-      { key: 'messages', title: '訊息', subtitle: '訊息與服務通知' },
+      { key: 'announcements', title: '公告' },
+      { key: 'events', title: '活動' },
+      { key: 'groups', title: '群組' },
+      { key: 'assignments', title: '作業' },
+      { key: 'grades', title: '成績' },
+      { key: 'messages', title: '訊息' },
     ];
     return (
       <div className={styles.stack}>
@@ -767,7 +761,7 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="推播通知"
-            subtitle="設定帳號的通知偏好；裝置是否收到推播，也取決於系統通知權限。"
+            subtitle="接收推播需開啟裝置的通知權限。"
           >
             <Toggle
               label="推播通知"
@@ -788,7 +782,7 @@ function SettingsContent({
               </h3>
               <div className={styles.group}>
                 {notificationRows.map((row) => (
-                  <SettingRow key={row.key} title={row.title} subtitle={row.subtitle}>
+                  <SettingRow key={row.key} title={row.title}>
                     <Toggle
                       label={row.title}
                       disabled={!cloudEnabled || savingNotifications}
@@ -802,7 +796,7 @@ function SettingsContent({
               </div>
             </section>
             <section className={styles.group} aria-label="勿擾時段">
-              <SettingRow title="勿擾時段" subtitle="在指定時段暫停推播提醒。">
+              <SettingRow title="勿擾時段">
                 <Toggle
                   label="勿擾時段"
                   disabled={!cloudEnabled || savingNotifications}
@@ -860,7 +854,6 @@ function SettingsContent({
           </>
         )}
         <div className={styles.actions}>
-          <p>變更後請儲存，才會更新帳號偏好。</p>
           <button
             type="button"
             className="btn primary"
@@ -882,8 +875,9 @@ function SettingsContent({
     return (
       <div className={styles.stack}>
         <SectionHeading title="助理權限">
-          設定助理可以代你完成哪些事。每項動作獨立授權，開啟後仍需每次確認。
+          管理記憶、持續留意的來源、提醒時機與代辦動作。
         </SectionHeading>
+        {showPlatform && <AgentMemorySettings />}
         {showPlatform && <PlatformAssistantPermissions returnUrl={settingsReturn} />}
         {user && <>
         {user && !isFirebaseConfigured() && (
@@ -916,7 +910,6 @@ function SettingsContent({
           </div>
         </section>
         <div className={styles.actions}>
-          <p>變更後請儲存，才會更新帳號偏好。</p>
           <button
             type="button"
             className="btn primary"
@@ -934,7 +927,7 @@ function SettingsContent({
   function renderAppearance() {
     return (
       <div className={styles.stack}>
-        <SectionHeading title="外觀設定">調整適合你的閱讀方式，所有頁面會一起套用。</SectionHeading>
+        <SectionHeading title="外觀設定" />
         <div className={styles.savedNotice} role="status">
           <span>
             {!localPrefsReady
@@ -952,7 +945,7 @@ function SettingsContent({
           </button>
         </div>
         <div className={styles.group}>
-          <SettingRow title="色彩模式" subtitle="深色使用純黑背景，也可跟隨裝置的明暗設定。">
+          <SettingRow title="色彩模式">
             <div className={styles.segmented} role="group" aria-label="色彩模式">
               {(
                 [
@@ -972,7 +965,7 @@ function SettingsContent({
               ))}
             </div>
           </SettingRow>
-          <SettingRow title="字級" subtitle="一起調整標題與內文大小。">
+          <SettingRow title="字級">
             <div className={styles.segmented} role="group" aria-label="字級">
               {(
                 [
@@ -992,17 +985,14 @@ function SettingsContent({
               ))}
             </div>
           </SettingRow>
-          <SettingRow title="緊湊模式" subtitle="減少頁面間距與卡片留白。">
+          <SettingRow title="緊湊模式">
             <Toggle
               label="緊湊模式"
               value={appearancePrefs.compactMode}
               onChange={(value) => updateAppearance('compactMode', value)}
             />
           </SettingRow>
-          <SettingRow
-            title="動畫效果"
-            subtitle="關閉後減少移動與轉場；也會尊重裝置的減少動態設定。"
-          >
+          <SettingRow title="動畫效果">
             <Toggle
               label="動畫效果"
               value={appearancePrefs.animations}
@@ -1044,7 +1034,6 @@ function SettingsContent({
             <div className={styles.preview}>
               <span className={styles.previewLabel}>色彩預覽</span>
               <strong>nuni</strong>
-              <p>色彩會依明暗模式調整，讓文字保持清楚。</p>
               <span className={styles.previewAccent}>你的校園日常</span>
             </div>
           </div>
@@ -1056,11 +1045,11 @@ function SettingsContent({
   function renderPrivacy() {
     return (
       <div className={styles.stack}>
-        <SectionHeading title="隱私與個人資料">了解哪些資料可以修改，以及誰能存取。</SectionHeading>
+        <SectionHeading title="隱私與個人資料" />
         <div className={styles.group}>
           <SettingRow
             title="個人資料"
-            subtitle="姓名、學號與系所由你自行填寫，不會因此取得學校或課程權限。"
+            subtitle="自行填寫的資料無法作為校籍證明。"
           >
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
@@ -1068,20 +1057,17 @@ function SettingsContent({
           </SettingRow>
           <SettingRow
             title="課程與訊息"
-            subtitle="存取範圍依帳號與成員資格決定。目前未提供個人頁公開範圍的調整。"
+            subtitle="個人頁的公開範圍無法調整。"
           >
             <span className={styles.value}>依成員資格</span>
           </SettingRow>
-          <SettingRow
-            title="此瀏覽器的偏好"
-            subtitle="外觀設定只儲存在目前瀏覽器，其他裝置需個別設定。"
-          >
-            <span className={styles.value}>本機保存</span>
+          <SettingRow title="外觀偏好">
+            <span className={styles.value}>僅存於此瀏覽器</span>
           </SettingRow>
           {agentModelInstalled ? (
             <SettingRow
               title="裝置端模型"
-              subtitle="刪除後自動退回規則版，不再用已下載的模型排序。"
+              subtitle="刪除後將改用規則排序。"
             >
               <button
                 type="button"
@@ -1146,9 +1132,7 @@ function SettingsContent({
     if (!user)
       return (
         <div className={styles.stack}>
-          <SectionHeading title="帳號設定">
-            查看課程與學校帳號，管理此瀏覽器的登入狀態。
-          </SectionHeading>
+          <SectionHeading title="帳號設定" />
           <NuniAccountPanel />
           {!nuni.loading && !nuni.pendingLogout && !nuni.error && !nuni.session && (
             <section className={styles.notice}>
@@ -1185,7 +1169,7 @@ function SettingsContent({
             : '尚未登入';
     return (
       <div className={styles.stack}>
-        <SectionHeading title="帳號設定">更新個人資料，管理此瀏覽器的登入狀態。</SectionHeading>
+        <SectionHeading title="帳號設定" />
         <NuniAccountPanel />
         <h3 className={styles.groupHeading}>學校帳號個人資料</h3>
         <div className={styles.identity}>
@@ -1297,7 +1281,6 @@ function SettingsContent({
             />
           </label>
           <div className={styles.actions}>
-            <p>確認儲存成功後，變更才會套用至帳號。</p>
             <button type="submit" className="btn primary" disabled={!cloudEnabled || savingProfile}>
               {savingProfile ? '儲存中…' : '儲存資料'}
             </button>
@@ -1361,7 +1344,6 @@ function SettingsContent({
                 onClick={() => navigateSettingsSection(section.id)}
               >
                 <strong>{section.label}</strong>
-                <span>{section.description}</span>
               </button>
             ))}
           </nav>

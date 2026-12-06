@@ -100,7 +100,7 @@ it('carries the current course search and filters into device bookmarks without 
 
 it('combines role, archive and normalized name search, then clears an empty result back to active courses', async () => {
   render(<WorkspaceList />);
-  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  await screen.findByRole('link', { name: '修課學生 Data 資料庫系統' });
   expect(screen.queryByRole('link', { name: /資料庫入門/ })).toBeNull();
   const filters = within(screen.getByRole('group', { name: '篩選課程' }));
   fireEvent.click(filters.getByRole('button', { name: /我教的課/ }));

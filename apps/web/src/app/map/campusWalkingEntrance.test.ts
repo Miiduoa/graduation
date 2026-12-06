@@ -93,6 +93,37 @@ describe('reviewed outdoor entrance route handoff', () => {
     expect(current(result)).toBe(true);
   });
 
+
+  it('fails closed for malformed current source and navigation context, then recovers', () => {
+    const data = candidates();
+    const result = plan();
+    expect(result.status).toBe('ready');
+    const unavailable = (...args: Parameters<typeof routeToCampusEntrance>) => {
+      expect(routeToCampusEntrance(...args).status).toBe('unverified-entrance');
+      expect(isCampusEntranceRouteCurrent(result, ...args)).toBe(false);
+    };
+    const malformedSources: unknown[] = [
+      null, undefined, {}, { ...data, graph: null }, { ...data, graph: [] },
+      { ...data, nodes: [null, ...data.nodes] },
+      { ...data, nodes: [undefined, ...data.nodes] },
+      { ...data, nodes: [[], ...data.nodes] },
+      { ...data, nodes: Object.assign(new Array<unknown>(3), { 1: data.nodes[0], 2: data.nodes[1] }) },
+    ];
+    for (const value of malformedSources) {
+      unavailable(value as typeof data, 'fixture', bounds, 1, destination, [review], [segment], now);
+    }
+    for (const value of [null, undefined, []] as unknown[]) {
+      unavailable(data, 'fixture', value as typeof bounds, 1, destination, [review], [segment], now);
+      unavailable(data, 'fixture', bounds, 1, value as typeof destination, [review], [segment], now);
+    }
+    const malformedDestination = { ...destination, category: 1 } as unknown as typeof destination;
+    unavailable(data, 'fixture', bounds, 1, malformedDestination,
+      [{ ...review, destination: malformedDestination }], [segment], now);
+    expect(plan().status).toBe('ready');
+    expect(isCampusEntranceRouteCurrent(result, data, 'fixture', bounds, 1, destination,
+      [review], [segment], now)).toBe(true);
+  });
+
   it('invalidates previously ready routes when trusted reviews change without an OSM update', () => {
     const data = candidates();
     const result = plan();

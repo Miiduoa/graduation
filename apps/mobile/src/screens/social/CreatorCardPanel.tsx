@@ -326,8 +326,6 @@ function ScopedCreatorCardPanel({
           {!!linkError && <Text accessibilityRole="alert" style={styles.error}>{linkError}</Text>}
           {own && (
             <View style={styles.actions}>
-              {!state.value?.headline && !state.value?.bio && !state.value?.linkUrl &&
-                <Text style={styles.note}>介紹你的興趣或作品，讓同學更容易認識你。</Text>}
               <CardButton label={state.value ? '編輯社群簡介' : '建立社群簡介'} onPress={beginEdit} />
             </View>
           )}

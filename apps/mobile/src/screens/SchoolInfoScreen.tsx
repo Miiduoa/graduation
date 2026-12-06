@@ -108,7 +108,6 @@ function SchoolInfoContent({
   return (
     <AIDetailScreen
       title="學校資訊"
-      subtitle="官方總機、網站、名錄地址與校方服務。"
       onBack={() => navigation?.goBack?.()}
     >
       <View style={styles.page}>

@@ -163,7 +163,7 @@ it('retains drafts on a failed background refresh and through retry', async () =
   await mount();
   write('B', '網路失敗時仍保留的內容');
   const sibling = answer('B');
-  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '更新課程' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('無法讀取課程'));
   expect(answer('B')).toBe(sibling);
   expect(answer('B').value).toBe('網路失敗時仍保留的內容');
@@ -181,7 +181,7 @@ it.each([
   vi.mocked(loadCourseWork).mockResolvedValueOnce(coursework()).mockRejectedValueOnce(rejection);
   await mount();
   write('B', '不得保留在失去權限的畫面');
-  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '更新課程' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('無法讀取課程'));
   expect(screen.queryByText('私人教材')).toBeNull();
   expect(screen.queryByText('僅限修課者')).toBeNull();
@@ -206,7 +206,7 @@ it.each(['account', 'school', 'course'] as const)(
     write('A', '舊範圍送出內容');
     write('B', '舊範圍私人草稿');
     submit('A');
-    fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新課程' }));
     if (change === 'account') auth.user = { uid: 'bob' };
     if (change === 'school') school.selectedSchoolId = 'school-b';
     const nextParams = change === 'course' ? Promise.resolve({ courseId: 'course-b' }) : params;
@@ -435,21 +435,19 @@ it('lands on material and published assignment or quiz hashes and marks each as 
 it('lands on the week section from the today page', async () => {
   window.history.replaceState(null, '', '/course/course#week');
   await mount();
-  const week = await screen.findByRole('region', { name: '本週' });
+  const week = await screen.findByRole('region', { name: '本週到期' });
   await waitFor(() => expect(week.getAttribute(COURSE_WORK_LANDING_ATTR)).toBe('true'));
 });
 
 it('offers scoped course counts and accessible shortcuts without inventing a workload', async () => {
   await mount();
-  const summary = document.querySelector('[aria-label="課程摘要"]');
-  expect(summary).not.toBeNull();
-  expect(summary?.textContent).toContain('0本週到期');
-  expect(summary?.textContent).toContain('1課程教材');
-  expect(summary?.textContent).toContain('2作業與評量');
   const navigation = screen.getByRole('navigation', { name: '課程內容捷徑' });
-  expect(within(navigation).getByRole('link', { name: '本週待辦' }).getAttribute('href')).toBe('#week');
-  expect(within(navigation).getByRole('link', { name: '教材櫃' }).getAttribute('href')).toBe('#course-materials-title');
-  expect(within(navigation).getByRole('link', { name: '作業與評量' }).getAttribute('href')).toBe('#assignments');
+  const week = within(navigation).getByRole('link', { name: /^本週到期\s*0 項$/ });
+  const materials = within(navigation).getByRole('link', { name: /^課程教材\s*1 項$/ });
+  const assignments = within(navigation).getByRole('link', { name: /^作業與評量\s*2 項$/ });
+  expect(week.getAttribute('href')).toBe('#week');
+  expect(materials.getAttribute('href')).toBe('#course-materials-title');
+  expect(assignments.getAttribute('href')).toBe('#assignments');
 });
 
 it.each([
@@ -461,7 +459,7 @@ it.each([
     assignments: [assignment('work-1', { type, dueAt: new Date().toISOString() })],
   }));
   await mount();
-  const week = screen.getByRole('region', { name: '本週' });
+  const week = screen.getByRole('region', { name: '本週到期' });
   const link = within(week).getByRole('link', { name: /作業 work-1/ });
   const card = screen.getByRole('region', { name: '作業 work-1' });
   expect(link.getAttribute('href')).toBe(`#${kind}-work-1`);
@@ -474,7 +472,7 @@ it.each([
 });
 
 it.each([
-  ['教材櫃', 'course-materials-title'],
+  ['課程教材', 'course-materials-title'],
   ['作業與評量', 'assignments'],
 ] as const)('focuses the %s shortcut and returns to the same weekly task', async (name, id) => {
   vi.mocked(loadCourseWork).mockResolvedValue(coursework({
@@ -486,11 +484,11 @@ it.each([
   await waitFor(() => expect(document.activeElement).toBe(card));
   write('A', '切換內容後仍保留這份草稿');
   const navigation = screen.getByRole('navigation', { name: '課程內容捷徑' });
-  fireEvent.click(within(navigation).getByRole('link', { name }));
+  fireEvent.click(within(navigation).getByRole('link', { name: new RegExp(`^${name}`) }));
   const heading = document.getElementById(id);
   await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(card.hasAttribute(COURSE_WORK_LANDING_ATTR)).toBe(false);
-  fireEvent.click(within(screen.getByRole('region', { name: '本週' })).getByRole('link', { name: /作業 A/ }));
+  fireEvent.click(within(screen.getByRole('region', { name: '本週到期' })).getByRole('link', { name: /作業 A/ }));
   await waitFor(() => expect(document.activeElement).toBe(card));
   expect(card.getAttribute(COURSE_WORK_LANDING_ATTR)).toBe('true');
   expect(answer('A').value).toBe('切換內容後仍保留這份草稿');
@@ -505,7 +503,7 @@ it('revisits the current task without requiring another hashchange, while modifi
   await mount();
   const card = screen.getByRole('region', { name: '作業 A' });
   await waitFor(() => expect(document.activeElement).toBe(card));
-  const link = within(screen.getByRole('region', { name: '本週' })).getByRole('link', { name: /作業 A/ });
+  const link = within(screen.getByRole('region', { name: '本週到期' })).getByRole('link', { name: /作業 A/ });
   const field = answer('A');
   field.focus();
   fireEvent.click(link, { ctrlKey: true });
@@ -527,7 +525,7 @@ it('can return to the same card after a missing task link without a background r
     window.history.replaceState(null, '', '/course/course#assignment-gone');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
-  const refresh = screen.getByRole('button', { name: '重新整理' });
+  const refresh = screen.getByRole('button', { name: '更新課程' });
   refresh.focus();
   await act(async () => {
     window.history.replaceState(null, '', '/course/course#assignment-A');
