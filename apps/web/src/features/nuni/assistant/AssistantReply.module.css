@@ -129,16 +129,19 @@
 }
 
 .bubbleUser {
-  background: var(--accent-soft);
+  max-width: min(78%, 560px);
+  padding: 10px 18px;
+  background: var(--panel);
   color: var(--text);
-  border-radius: var(--radius-sm);
-  border-inline-end: 2px solid var(--brand);
+  border-radius: 22px;
+  white-space: pre-wrap;
 }
 
 .bubbleAssistant {
   color: var(--text);
   padding-inline: 0;
   max-width: 100%;
+  line-height: 1.7;
 }
 
 .bubble p,
@@ -450,19 +453,62 @@
 }
 
 .sources {
-  margin: 0;
+  margin: 10px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .sources summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  list-style: none;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 500;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.sources summary::-webkit-details-marker {
+  display: none;
+}
+
+.sources summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--presence);
+  box-shadow: 0 0 0 3px var(--presence-soft);
+}
+
+.sources summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 2px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.sources[open] summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.sources summary:hover {
+  background: var(--bg-soft);
 }
 
 .sources ul {
-  margin: 8px 0 0;
-  padding-left: 1.1em;
+  margin: 10px 0 0 6px;
+  padding: 2px 0 2px 16px;
+  border-inline-start: 2px solid var(--border);
+  list-style: none;
 }
 
 .sources li + li {
@@ -493,7 +539,7 @@
   gap: 12px;
   justify-items: start;
   padding: 22px 0;
-  border-top: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border);
 }
 
 .empty h2 {
@@ -576,27 +622,31 @@
 }
 
 .chip {
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 40px;
+  padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  color: var(--brand);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
 .chip:hover {
-  background: var(--accent-soft);
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
 }
 
 .stopReply {
-  min-height: 44px;
+  min-height: 40px;
   margin-left: auto;
-  padding: 7px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -609,33 +659,107 @@
   background: var(--accent-soft);
 }
 
+/* nuni v2 thinking state: one breathing presence mark and a shimmering label.
+   Only real progress is named; elapsed seconds are decoration. */
 .typing {
   flex-wrap: wrap;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   min-height: 36px;
-  padding: 10px 14px;
+  padding: 8px 0;
 }
 
-.typing span[aria-hidden='true'] {
-  width: 7px;
-  height: 7px;
+.presenceOrb {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--muted);
-  animation: assistantTyping 1s ease-in-out infinite;
+  background: radial-gradient(
+    circle at 35% 35%,
+    color-mix(in srgb, var(--presence) 55%, #fff),
+    var(--presence) 70%
+  );
+  box-shadow: 0 0 0 0 var(--presence-glow);
+  animation: presenceBreathe 1.6s var(--ease-in-out) infinite;
 }
 
-.typing span[aria-hidden='true']:nth-child(1) {
-  animation-delay: 0s;
+.thinkingLabel {
+  color: var(--muted);
+  font-size: 14px;
+  background: linear-gradient(
+      90deg,
+      var(--muted) 0%,
+      var(--muted) 35%,
+      var(--text) 50%,
+      var(--muted) 65%,
+      var(--muted) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: thinkingShimmer 2.2s linear infinite;
 }
 
-.typing span[aria-hidden='true']:nth-child(2) {
-  animation-delay: 0.15s;
+.thinkingElapsed {
+  color: var(--muted-light);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
-.typing span[aria-hidden='true']:nth-child(3) {
-  animation-delay: 0.3s;
+/* A fresh answer unfolds from the top. The text exists in full for assistive
+   technology and search from the first frame; only its painting is masked. */
+@property --reveal-edge {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    animation: replyReveal var(--reveal-duration, 900ms) cubic-bezier(0.3, 0.6, 0.3, 1) both;
+  }
+}
+
+.replyActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+  margin-inline-start: -8px;
+}
+
+.replyAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.replyAction:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.replyActionStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .composerDock {
@@ -654,10 +778,11 @@
   display: flex;
   gap: 8px;
   align-items: flex-end;
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  padding: 8px 8px 8px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-composer, 28px);
   background: var(--surface);
+  box-shadow: var(--shadow-composer);
 }
 
 .composer label {
@@ -686,29 +811,75 @@
 }
 
 .composer:focus-within {
-  outline: 3px solid var(--focus-ring);
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
+/* The label stays in the button for assistive technology and tests; the
+   visible control is an icon, drawn with the button's own text color. */
 .send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  width: 44px;
   min-width: 44px;
+  height: 44px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   background: var(--brand);
   color: var(--on-brand);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 650;
+  font-family: inherit;
+  font-size: 0;
+  line-height: 0;
   cursor: pointer;
+  transition:
+    transform var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+/* Page-level button resets restore the font; the composer scope keeps the
+   icon-only geometry without raising every send rule's specificity. */
+.composer .send {
+  font-size: 0;
+  line-height: 0;
+}
+
+.send::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5m-6 6 6-6 6 6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5m-6 6 6-6 6 6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* The stop control replaces send while a read can still be cancelled. */
+.send[type='button']::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  -webkit-mask: none;
+  mask: none;
+}
+
+.send:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .send:disabled {
   background: var(--panel);
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--disabled-text);
+  box-shadow: none;
   cursor: default;
 }
 
@@ -816,6 +987,62 @@
   }
 }
 
+@keyframes presenceBreathe {
+  0%,
+  100% {
+    transform: scale(0.86);
+    box-shadow: 0 0 0 0 var(--presence-glow);
+  }
+  50% {
+    transform: scale(1);
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+@keyframes thinkingShimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+@keyframes replyReveal {
+  0% {
+    --reveal-edge: -10%;
+    opacity: 0.4;
+    -webkit-mask-image: linear-gradient(
+      #000 0 var(--reveal-edge),
+      transparent calc(var(--reveal-edge) + 10%)
+    );
+    mask-image: linear-gradient(
+      #000 0 var(--reveal-edge),
+      transparent calc(var(--reveal-edge) + 10%)
+    );
+  }
+  25% {
+    opacity: 1;
+  }
+  99.9% {
+    --reveal-edge: 100%;
+    -webkit-mask-image: linear-gradient(
+      #000 0 var(--reveal-edge),
+      transparent calc(var(--reveal-edge) + 10%)
+    );
+    mask-image: linear-gradient(
+      #000 0 var(--reveal-edge),
+      transparent calc(var(--reveal-edge) + 10%)
+    );
+  }
+  100% {
+    --reveal-edge: 100%;
+    opacity: 1;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
 @keyframes assistantTyping {
   0%,
   80%,
@@ -859,9 +1086,45 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .typing span[aria-hidden='true'] {
+  .presenceOrb,
+  .thinkingLabel,
+  .reveal {
     animation: none;
-    opacity: 0.7;
+  }
+
+  .thinkingLabel {
+    -webkit-text-fill-color: currentColor;
+    background: none;
+  }
+}
+
+:global(html[data-reduced-motion='true']) :is(.presenceOrb, .thinkingLabel, .reveal) {
+  animation: none;
+}
+
+:global(html[data-reduced-motion='true']) .thinkingLabel {
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+
+@media (forced-colors: active) {
+  .send,
+  .composer .send {
+    width: auto;
+    padding-inline: 14px;
+    border: 1px solid ButtonText;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .send::before {
+    display: none;
+  }
+
+  .thinkingLabel {
+    -webkit-text-fill-color: currentColor;
+    background: none;
   }
 }
 
@@ -953,21 +1216,8 @@
   outline-offset: 2px;
 }
 .empty .chips {
-  display: grid;
+  justify-content: center;
   width: 100%;
-  gap: 0 20px;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-}
-.empty .chip {
-  padding: 10px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  text-align: start;
-}
-.empty .chip:hover {
-  background: var(--accent-soft);
 }
 
 /* The primary workspace scrolls as one surface. The same inline engine keeps
@@ -996,16 +1246,16 @@
   bottom: 0;
   z-index: 3;
   padding: 14px 4px 4px;
-  background: var(--bg);
-  border-block-start: 1px solid var(--border);
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
 }
 
 .workspaceThread .composer {
   container: assistant-composer / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  padding: 10px 10px 10px 18px;
-  border-radius: 20px;
+  align-items: end;
+  padding: 8px 8px 8px 20px;
+  border-radius: var(--radius-composer, 28px);
   background: var(--surface);
 }
 
@@ -1016,21 +1266,21 @@
   line-height: 1.6;
 }
 
-.workspaceThread .send {
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--bg);
-}
-
 .workspaceThread .send:disabled {
   background: var(--panel);
-  color: var(--muted);
+  color: var(--disabled-text);
 }
 
 .workspaceThread .empty {
+  justify-items: center;
   border: 0;
-  padding-block: clamp(20px, 5dvh, 56px);
-  gap: 16px;
+  padding-block: clamp(32px, 12dvh, 120px) clamp(16px, 4dvh, 40px);
+  gap: 14px;
+  text-align: center;
+}
+
+.workspaceThread .empty p {
+  margin-inline: auto;
 }
 
 .workspaceThread .empty h2 {
@@ -1085,6 +1335,6 @@
     min-width: 0;
   }
   .workspaceThread .send {
-    padding-inline: 10px;
+    padding-inline: 0;
   }
 }

@@ -1,6 +1,6 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import { useAssistantWorkspaceHandoff, useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { publicCourseCompoundRequest } from '@campus/shared/src/publicCourseCompound';
 import { parseAssistantPublicCourseResults } from '@campus/shared/src/assistantPublicCourseResults';
@@ -66,6 +66,51 @@ export function assistantQuestionReadRoute(taskProfile: AssistantRoleProfileId, 
     personal: !restricted && !roleGuide && personal !== null,
     preferCampusReads: personal?.kind === 'calendar',
   };
+}
+
+/** Elapsed time is decoration for sighted users; the status text announces once. */
+function ThinkingElapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return seconds >= 2 ? <span className={styles.thinkingElapsed} aria-hidden="true">{seconds} 秒</span> : null;
+}
+
+/** Copying is local and explicit; it never sends the reply anywhere. */
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  if (!text.trim()) return null;
+  return (
+    <div className={styles.replyActions}>
+      <button type="button" className={styles.replyAction} aria-label={copied ? '已複製回覆' : '複製回覆'}
+        title={copied ? '已複製' : '複製'}
+        onClick={() => {
+          void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false));
+        }}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          {copied
+            ? <path d="m5 12.5 4.5 4.5L19 7.5" />
+            : <><rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>}
+        </svg>
+      </button>
+      <span className={styles.replyActionStatus} aria-live="polite">{copied ? '已複製' : ''}</span>
+    </div>
+  );
+}
+
+/** A fresh reply unfolds top to bottom; its full text is in the DOM from the start. */
+function revealStyle(answer: string) {
+  const duration = Math.min(1600, Math.max(450, 300 + answer.length * 8));
+  return { '--reveal-duration': `${duration}ms` } as CSSProperties;
 }
 
 function ReplyBody({ reply }: { reply: V2Turn['reply'] }) {
@@ -170,6 +215,8 @@ export function AssistantThread({
   const fullWorkspace = inline && workspace?.presentation === 'workspace';
   const fieldId = useId();
   const log = useRef<HTMLDivElement>(null);
+  // Turns already present when this thread mounts are history, not new replies.
+  const [settledTurns] = useState(turns.length);
   const shell = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -446,7 +493,9 @@ export function AssistantThread({
               </div>
             </div>
             <div className={`${styles.row} ${styles.rowAssistant}`}>
-              <div className={`${styles.bubble} ${styles.bubbleAssistant}`}>
+              <div className={[styles.bubble, styles.bubbleAssistant,
+                i === turns.length - 1 && i >= settledTurns && styles.reveal].filter(Boolean).join(' ')}
+                style={i === turns.length - 1 && i >= settledTurns ? revealStyle(turn.reply.answer) : undefined}>
                 {turn.publicCourse?.read ? <PublicCourseAssistantResult read={turn.publicCourse.read} /> : turn.publicCourse ? <p>{turn.reply.answer}</p> : inline ? (
                   <SpokenReply text={turn.reply.answer} disabled={pending}>
                     <ReplyBody reply={turn.reply} />
@@ -494,6 +543,7 @@ export function AssistantThread({
                     </ul>
                   </details>
                 ) : null}
+                {!turn.publicCourse?.read && !parseAssistantTaskPlan(turn.reply.taskPlan) && <CopyReply text={turn.reply.answer} />}
               </div>
             </div>
             {renderPlanComparison?.(turn)}
@@ -517,10 +567,9 @@ export function AssistantThread({
         {pending ? (
           <div className={`${styles.row} ${styles.rowAssistant}`}>
             <div className={`${styles.bubble} ${styles.bubbleAssistant} ${styles.typing}`} role="status">
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
-              <span className={styles.muted}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
+              <span className={styles.presenceOrb} aria-hidden="true" />
+              <span className={styles.thinkingLabel}>{pendingLabel ?? (asking ? '正在整理回覆' : '正在核對操作結果')}</span>
+              <ThinkingElapsed />
               {asking ? (
                 <button type="button" className={styles.stopReply} onClick={onStopAsk} data-assistant-stop-read="true">
                   停止這次回答

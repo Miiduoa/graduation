@@ -705,3 +705,29 @@
     outline-offset: -2px;
   }
 }
+
+/* nuni v2: the greeting and composer lead the page. The page title becomes a
+   quiet, centered date line instead of a second headline above the assistant. */
+.screen > .header {
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-block: clamp(4px, 2vh, 16px) 0;
+  border-bottom: 0;
+}
+
+.screen > .header .title {
+  color: var(--text);
+  font: 600 var(--font-body-size) / 1.5 var(--font-ui);
+  letter-spacing: 0;
+}
+
+.screen > .header .date {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+.screen > .taskEntry {
+  padding-block: 0 clamp(24px, 5vh, 48px);
+  border-bottom: 1px solid var(--border);
+}

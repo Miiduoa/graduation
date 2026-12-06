@@ -342,3 +342,22 @@
     display: none;
   }
 }
+
+/* nuni v2: a quiet presence mark beside the assistant's name. */
+.wsHeading :is(h1, h2)::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  vertical-align: 0.15em;
+  background: var(--presence);
+  box-shadow: 0 0 0 3px var(--presence-soft);
+}
+
+@media (forced-colors: active) {
+  .wsHeading :is(h1, h2)::before {
+    display: none;
+  }
+}
