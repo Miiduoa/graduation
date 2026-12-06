@@ -1,5 +1,7 @@
 # nuni-api runtime dependency + JSON parser security candidate
 
+> **2026-12-07 更新：** 本目錄的候選（tree `e21d11bf…`）以 10 月的 `b0a10ac…` 為底，migration 只到 279，不含通知防護與背景讀取；現行正式 nuni-api 已是 `sha256:a0b2bd6c…`（revision `6d4a8981…`），**這個候選不能上線**。疊在現行正式來源上的版本見 [current-base](current-base/README.md)。
+
 2026-11-01 發布決策：本目錄的安全依賴更新另案發布，不併入 composed 281／撤回過濾這次發布；兩個候選互斥，任何一個都不能宣稱為「main 全部 API 修正」。281 操作見 [runbook](../composed/RUNBOOK.md)。
 
 Opt-in rebuild of the **currently deployed** API source tree with patched compatible dependency pins and a bounded Fastify malformed/empty JSON → HTTP 400 fix. This directory does **not** change default `source.json` / composed / food-ordering candidates.

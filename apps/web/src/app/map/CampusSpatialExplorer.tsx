@@ -90,6 +90,8 @@ const PROVIDENCE_CLASSROOM_LIST_URL = 'https://dorac.pu.edu.tw/p/405-1059-35479%
 const PROVIDENCE_CLASSROOM_BUILDING_CODES_URL = 'https://dorac.pu.edu.tw/p/16-1059-71708.php?Lang=zh-tw';
 // Linked by the official Student Affairs homepage as 校園無障礙地圖. Campus-wide reference only.
 const PROVIDENCE_ACCESSIBILITY_GUIDE_URL = 'https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf';
+// September 2026 campus safety bulletin, page 5. Link the original, not its illustration.
+const PROVIDENCE_SAFETY_CORRIDOR_URL = 'https://osacsc.pu.edu.tw/var/file/63/1063/attach/3/pta_57747_8261255_77335.pdf#page=5';
 // The API bounds decoded upstream Overpass to 500 KB. A very large or
 // ambiguous downstream Content-Length must not make mobile JSON parsing
 // allocate unbounded memory if an intermediary changes the response.
@@ -1236,11 +1238,24 @@ function spatialSearchTerms(value: string): string[] {
 // An explicit published unit + its correct floor can locate the building,
 // never an indoor destination. A floor alone or an unverified unit is not enough.
 function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
-  if (terms.length !== 2 && terms.length !== 3) return false;
+  // The published library directory also uses compact labels such as 自習室B2.
+  // Expand only inside this exact building's sourced alias lookup; other
+  // schools and arbitrary classroom codes keep their existing interpretation.
+  const unitTerms = school === 'pu' && location.id === 'pu-library'
+    ? terms.flatMap((term) => {
+        const compact = /^(.*?[\u3400-\u9fff\uf900-\ufaff])(b[12])$/u.exec(term);
+        return compact ? [compact[1], compact[2]] : [term];
+      })
+    : terms;
+  if (unitTerms.length !== 2 && unitTerms.length !== 3) return false;
   const floors: string[] = [];
   const names: string[] = [];
-  for (const term of terms) {
-    const floor = spatialSearchFloor(term);
+  for (const term of unitTerms) {
+    // The library's published directory uses B1/B2 without an F suffix.
+    // Accept these exact tokens only with a published library facility alias;
+    // do not reinterpret classroom codes or bare basement tokens elsewhere.
+    const floor = spatialSearchFloor(term) ??
+      (school === 'pu' && location.id === 'pu-library' && /^b[12]$/.test(term) ? term : null);
     if (floor === null) names.push(term);
     else floors.push(floor);
   }
@@ -1473,8 +1488,14 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
         locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
     : [];
+  // A bare B1/B2 suffix is a published library floor label, not evidence of
+  // a room. The generic timetable resolver may accept it as a room suffix.
+  // Preserve the sourced facility search above; never let the fallback turn
+  // a building-only basement query into an apparently matched classroom.
   const classroomFallback = classroomMatches.length > 0 &&
-    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)));
+    classroomMatches.every((location) => Boolean(providencePlaceSourceUrl(school, location)) &&
+      !(school === 'pu' && location.id === 'pu-library' &&
+        /(?:^|[\s\u3400-\u9fff\uf900-\ufaff])b\s*[12]$/u.test(normalizeSpatialSearch(destinationQuery))));
   const matchingPoints = classroomFallback
     ? model.points.filter((point) => classroomMatches.includes(point.location))
     : textMatchingPoints;
@@ -1485,6 +1506,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   const selectId = useId();
   const progressId = useId();
   const directionsNoteId = useId();
+  const accessibilityGuideNoteId = useId();
+  const safetyCorridorNoteId = useId();
   const footprintCooldownNoteId = useId();
   const historicalCoverageNoteId = useId();
   const eastCoverageNoteId = useId();
@@ -2230,6 +2253,25 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     />;
   }
 
+  // Campus-wide official references remain useful even when geometry cannot be projected.
+  // They do not depend on a selected marker or authorize a navigation destination.
+  const campusSafetyReferences = school === 'pu' && (
+    <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
+      <p className={styles.note}>
+        <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
+          校方無障礙設施位置資料（PDF）
+        </a>
+        {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
+      </p>
+      <p className={styles.note}>
+        <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
+          校方校園安全走廊（PDF 第 5 頁）
+        </a>
+        {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
+      </p>
+    </section>
+  );
+
   return (
     <Modal
       isOpen
@@ -2242,12 +2284,15 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
         原圖面地點已變更或無法唯一確認，已關閉圖面編輯；未下載的編輯內容不會轉移到其他地點。請重新選擇建築。
       </p>}
       {model.unavailableReason ? (
-        <div className={styles.unavailable} role="status">
+        <>
+          <div className={styles.unavailable} role="status">
           <p>{model.unavailableReason === 'area-too-large'
             ? '這組地點的範圍超出單一校區，請縮小地圖篩選範圍後再開啟導覽。'
             : '目前沒有可用的地點座標。'}</p>
           <button ref={unavailableReturnRef} className="btn" type="button" onBlur={clearRecoveredSearchFocus} onClick={onClose}>返回平面地圖</button>
-        </div>
+          </div>
+          {campusSafetyReferences}
+        </>
       ) : (
         <div className={styles.layout}>
           <div className={styles.visual}>
@@ -2581,6 +2626,22 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     這筆主顧樓地點尚未與校園已核對資料對上，暫不顯示校方樓層單位，避免把單位誤掛到其他位置。
                   </p>
                 )}
+                {school === 'pu' && source !== null && place.id === 'pu-library' && (
+                  <div className={styles.officialFloors}>
+                    <strong>蓋夏圖書館 · 校方樓層參考</strong>
+                    <p>地下 2 樓：自習室；地下 1、2 樓：期刊室。</p>
+                    <p>1 樓：借還書服務、自助借書機。</p>
+                    <p>2 樓：數位學習中心、音樂欣賞室。</p>
+                    <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
+                    <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看圖書館完整樓層導覽
+                    </a>
+                    <a href="https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
+                      查看各樓層開放時間
+                    </a>
+                    <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
+                  </div>
+                )}
                 {school === 'pu' && source !== null && place.id === 'pu-boduo' && (
                   <div className={styles.officialFloors}>
                     <strong>伯鐸樓 · 校方公開門牌參考</strong>
@@ -2657,14 +2718,6 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                 )}
               </section>
               <div className={styles.actions}>
-                {school === 'pu' && (
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-                      校方無障礙設施位置資料（PDF）
-                    </a>
-                    {' '}供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。
-                  </p>
-                )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
                 {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
               </div>
@@ -2673,6 +2726,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   ? '先前選擇的地點已變更或不在目前地圖範圍，已停用導航。請重新選擇地點，核對標記位置後再開啟導航。'
                   : '請選擇地點，確認位置後再開啟導航。'}
               </p>}
+              {campusSafetyReferences}
             </div>
         </div>
       )}

@@ -356,12 +356,47 @@ export function studyPlanSelect(question: string): boolean {
   question = withoutDeclinedPlanning(question);
   return /規劃|安排|排寫/.test(question) || /幫我排(?!隊)/.test(question);
 }
+// An evening clock time only says when. 今晚8點的公車還有嗎 or 今晚九點圖書館還能讀書嗎
+// asks about something else at that time; it does not ask to keep the time.
+const EVENING_CLOCK = /(?:今晚|今夜|明晚).{0,12}(?:[零一二三四五六七八九十兩\d]+點|\d{1,2}[:：]\d{2})/;
+// Asks to keep or schedule an amount of time, as 幫我留…時間 does.
+const KEEP_TIME = /(?:幫|替|為)我(?:預留|保留|空出|騰出|挪出|安排|規劃|排(?!隊))[^，,。；;！!？?]{0,12}?(?:時間|時段|空檔|小時|鐘頭|分鐘)/;
+// Reserves a slot by name, as 幫我預留今晚七點到八點去運動 does, whatever the plan is.
+const RESERVE_SLOT = /(?:幫|替|為)我(?:預留|保留|空出|騰出|挪出)/;
+// The user's own study work, not a group, room, class or event named after it.
+const OWN_WORK = /(?:寫|做|趕|刷)[^，,。；;！!？?\s]{0,10}?(?:作業|功課|報告|簡報|心得|筆記|題|論文|專題|程式|實驗)|寫(?=$|[，,。！!；;])|讀(?!書(?:會|室|中心)|者)|[念唸]書|看書(?!展)|[KkＫｋ]書(?!中心|室|館)|背(?:單字|書|課文|公式)|複習(?!課(?!本)|班|考(?!古|試))|預習|自習(?!室|教室|中心|課)|準備[^，,。；;！!？?\s]{0,6}?(?:考試|期中|期末|小考|報告|簡報)/;
+// Asks to put something on the user's calendar; still a request when phrased as a question.
+const WRITE_REQUEST = /(?:幫|替|為)我(?:新增|建立|加入|加到|記|排(?!隊)|安排|規劃|留(?!言)|預留|保留|空出)|(?:新增|建立|加入|加到|排進|排入|放進|記到|記在|寫進)[^，,。；;！!？?]{0,10}?(?:行程|行事曆|日曆)/;
+// Keeps an amount of time (留一個小時, 空出時間), unlike 停留時間.
+const KEEP_AMOUNT = /(?:預留|保留|空出|騰出|挪出|(?<![停逗滯居殘])留)(?:一?[個段點些]|[一二兩三四五六七八九十\d]+個?半?)?(?:時間|時段|空檔|小時|鐘頭)/;
+// Asks something or asks to look something up. 寫幾題 and 讀幾頁 count work instead.
+const QUESTION = /[？?嗎吗呢]|哪|誰|幾(?!乎|題|頁|章|篇)|什麼|甚麼|啥|怎麼|怎樣|如何|是否|多少|多久|(\p{Script=Han})[不沒]\1|請問|告訴我|推薦|(?:幫|替)我(?:查|找|看)(?!時間)|[查找](?:一下|看看)|查詢/u;
+// 今晚8點可以留一個小時讀書嗎 asks to keep time for the user's work even without 幫我.
+function asksToWrite(clause: string): boolean {
+  return WRITE_REQUEST.test(clause) || (KEEP_AMOUNT.test(clause) && OWN_WORK.test(clause));
+}
+function eveningSlotRequest(question: string): boolean {
+  if (!EVENING_CLOCK.test(question)) return false;
+  if (KEEP_TIME.test(question)) return true;
+  const clauses = question.split(/(?<=[，,。！!？?；;\n])/);
+  if (clauses.some((clause) => RESERVE_SLOT.test(clause) && EVENING_CLOCK.test(clause) && !QUESTION.test(clause))) return true;
+  const asks = clauses.filter((clause) => !asksToWrite(clause) && QUESTION.test(clause));
+  // A message that asks something and makes no request is a question, even when
+  // it says what the user will do then: 今晚九點要讀書，圖書館還開嗎.
+  if (asks.length && !clauses.some(asksToWrite)) return false;
+  // Without its questions, the message must still give the evening time and the
+  // user's own work: 今晚8點寫作業, but not 今晚8點的公車還有嗎，幫我記一下要讀書.
+  const statements = clauses.filter((clause) => !asks.includes(clause)).join('');
+  return EVENING_CLOCK.test(statements) && OWN_WORK.test(statements);
+}
+/** A request to keep time for the user's own work (留一小時, 幫我留…時間,
+ * 今晚八點幫我排寫作業). Mentioning an evening time is not enough. */
 export function personalSlotSelect(question: string): boolean {
   question = withoutDeclinedPlanning(question);
   return (
     /留.?(?:一)?小時/.test(question) ||
     /幫我留(?!言)[\s\S]{0,12}(?:時間|作業|讀書|寫|小時)/.test(question) ||
-    /(?:今晚|今夜|明晚).{0,12}(?:[零一二三四五六七八九十兩\d]+點|\d{1,2}[:：]\d{2})/.test(question)
+    eveningSlotRequest(question)
   );
 }
 export function parseClock(raw: unknown): string | undefined {
@@ -482,9 +517,19 @@ export function studyWindow(question: string, answer = ''): { from: string; to: 
   return { from: '08:00', to: '22:00' };
 }
 export const toolNames = Object.keys(definitions);
+// A personal event is requested by name (行程／事件), by reserving a slot, or by
+// filing an evening time in the calendar (「今晚…記到行事曆」). An evening word
+// alone only dates another request: 「今晚的公車還有嗎」, 「今晚學餐還有開嗎」.
+// Other calendar mentions keep their existing page and event-selection routes.
+function personalEventRequested(question: string): boolean {
+  return /行程|事件/.test(question) || personalSlotSelect(question) ||
+    (/今晚|今夜|明晚/.test(question) && /行事曆|日曆/.test(question));
+}
 // Role overviews and the fixed library directory are deliberately not mixed with
 // the broader campus-info keyword tools for the same clause.
 const dedicatedRead = (name: string) => isRoleWorkspaceTool(name) || name === 'get_library_catalog';
+// Cafeteria wording for get_dining; 學餐 is the usual short form of 學生餐廳.
+const diningQuestion = (question: string) => /吃|中午|餐廳|學餐/.test(question);
 // One executable reader/proposal per explicitly requested domain takes precedence
 // over optional context and secondary tools when the eight-tool budget is full.
 function requestedToolDomains(question: string, simulation: boolean, schoolId = ''): [string, string][] {
@@ -532,11 +577,9 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
   add(campusLookup && /活動/.test(campusQuestion) && !/開啟|打開|前往|進入|報名/.test(campusQuestion), '公開活動', 'get_campus_events');
   add(foodOrderIntent(question) || (/點餐|菜單|便當/.test(question) && !genericOrderQuestion(question)), '點餐',
     /再點|跟上次一樣/.test(question) ? 'reorder_last_food_order' : 'get_food_menu');
-  add(/吃|中午|餐廳/.test(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
+  add(diningQuestion(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
   add(/課|有空|下午|行程/.test(question) && !studyPlanSelect(question), '課表／行程', 'get_schedule');
-  add(!studyPlanSelect(question) &&
-    (/行程|事件|今晚|今夜|明晚/.test(question) || personalSlotSelect(question)),
-    '個人事件', 'propose_personal_event');
+  add(!studyPlanSelect(question) && personalEventRequested(question), '個人事件', 'propose_personal_event');
   add(/成績|學分/.test(question) && /匯入|儲存|保存|本機紀錄/.test(question),
     '匯入學業紀錄', 'get_imported_academics');
   add(/功能|服務|能做|可以做|開啟|打開|帶我到|宿舍|請假|社群|私訊|帳號|設定|學分/.test(question),
@@ -625,11 +668,11 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
       'propose_personal_event',
       'propose_study_plan',
     );
-  if (/行程|事件|今晚|今夜|明晚/.test(question)) add('propose_personal_event');
+  if (personalEventRequested(question)) add('propose_personal_event');
   if (/課|有空|下午|行程|規劃/.test(question))
     add('get_schedule', 'get_calendar', 'find_free_time');
   if (/教材/.test(question)) add('list_courses', 'get_materials');
-  if (/吃|中午|餐廳|規劃/.test(question)) add('get_dining');
+  if (diningQuestion(question) || /規劃/.test(question)) add('get_dining');
   if (foodOrderIntent(question))
     add(
       'get_food_locations',
@@ -684,7 +727,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
       'get_due_work',
       'find_free_time',
       'propose_study_plan',
-      ...(/吃|餐廳|中午/.test(question) ? ['get_dining'] : []),
+      ...(diningQuestion(question) ? ['get_dining'] : []),
       ...connected.map(read => read.tool),
     ].slice(0, 8);
   if (names.length <= 8) return names;
