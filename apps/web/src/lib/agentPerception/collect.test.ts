@@ -57,6 +57,8 @@ import {
   agentIdentityTodayKey,
   agentSourceCheckedAt,
   collectDeviceParts,
+  AGENT_CLOCK_SLACK_MS,
+  agentReadAt,
   freshestParts,
   loadAgentAnnouncementReading,
   loadAgentTodayReading,
@@ -68,6 +70,8 @@ import {
 
 // Monday morning in Taipei, first semester of ROC year 115.
 const NOW = new Date('2026-12-07T09:55:00+08:00').getTime();
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const SCHOOL = 'pu';
@@ -484,6 +488,72 @@ describe('freshestParts', () => {
   });
 });
 
+describe('readings dated by a clock that was since put back', () => {
+  const coursework = (status: AgentWorldPart['status'], checkedAt?: number): AgentWorldPart => ({
+    domain: 'coursework',
+    status,
+    checkedAt,
+    signals: [],
+  });
+
+  it.each([
+    [NOW - HOUR, NOW - HOUR],
+    [NOW, NOW],
+    // Two tabs read the same clock a moment apart.
+    [NOW + 500, NOW + 500],
+    [NOW + AGENT_CLOCK_SLACK_MS, NOW + AGENT_CLOCK_SLACK_MS],
+    [NOW + AGENT_CLOCK_SLACK_MS + 1, 0],
+    [NOW + 8 * HOUR, 0],
+    [0, 0],
+    [-5, 0],
+    [Number.NaN, 0],
+    [Number.POSITIVE_INFINITY, 0],
+    [null, 0],
+    [undefined, 0],
+  ])('agentReadAt(%s) -> %s', (at, expected) => {
+    expect(agentReadAt(at, NOW)).toBe(expected);
+  });
+
+  it('a properly dated reading replaces a stored one dated in the future', () => {
+    const stored = world({ coursework: { status: 'ready', checkedAt: NOW + 8 * HOUR, note: '' } });
+    const incoming = coursework('ready', NOW - MINUTE);
+    expect(freshestParts([incoming], stored, NOW)).toEqual([incoming]);
+    // Without the time of the pass there is nothing to judge the stored date against.
+    expect(freshestParts([incoming], stored)).toEqual([]);
+  });
+
+  it('a reading dated in the future is left out: how old it really is cannot be told', () => {
+    const stored = world({ coursework: { status: 'ready', checkedAt: NOW - HOUR, note: '' } });
+    expect(freshestParts([coursework('ready', NOW + 8 * HOUR)], stored, NOW)).toEqual([]);
+    expect(freshestParts([coursework('partial', NOW + 8 * HOUR)], null, NOW)).toEqual([]);
+    expect(freshestParts([coursework('ready', NOW + 8 * HOUR)], world({}), NOW)).toEqual([]);
+  });
+
+  it('what a part says without a date is kept as before', () => {
+    const stored = world({ coursework: { status: 'ready', checkedAt: NOW + 8 * HOUR, note: '' } });
+    expect(freshestParts([coursework('missing')], stored, NOW)).toEqual([coursework('missing')]);
+    expect(freshestParts([coursework('unavailable')], stored, NOW)).toEqual([]);
+  });
+
+  it('device sources are stamped by the pass itself and always kept', () => {
+    const parts: AgentWorldPart[] = [{ domain: 'class', status: 'ready', checkedAt: NOW, signals: [] }];
+    const stored = world({ class: { status: 'ready', checkedAt: NOW + 8 * HOUR, note: '' } });
+    expect(freshestParts(parts, stored, NOW)).toEqual(parts);
+  });
+
+  it('a moment of difference between two tabs is not a clock change', () => {
+    const stored = world({ coursework: { status: 'ready', checkedAt: NOW + 500, note: '' } });
+    expect(freshestParts([coursework('ready', NOW - SECOND)], stored, NOW)).toEqual([]);
+    expect(freshestParts([coursework('ready', NOW + 800)], stored, NOW)).toEqual([coursework('ready', NOW + 800)]);
+  });
+
+  it('agentSourceCheckedAt reports a stored future date as never read when given the time', () => {
+    const stored = world({ coursework: { status: 'ready', checkedAt: NOW + 8 * HOUR, note: '' } });
+    expect(agentSourceCheckedAt(stored, 'coursework', NOW)).toBe(0);
+    expect(agentSourceCheckedAt(stored, 'coursework')).toBe(NOW + 8 * HOUR);
+  });
+});
+
 describe('agentSourceCheckedAt and watchesNeedAnnouncements', () => {
   it('returns the last successful read time and 0 otherwise', () => {
     const stored = world({
@@ -635,7 +705,7 @@ describe('loadAgentAnnouncementReading', () => {
 });
 
 describe('attack: deadlines are read on the Taipei clock', () => {
-  const TODAY_END = new Date('2026-12-07T23:59:00+08:00').getTime();
+  const TODAY_END = new Date('2026-12-07T23:59:59+08:00').getTime();
   const school = [{ source: 'school' as const, loading: false, error: null, partialError: null, updatedAt: new Date(NOW).toISOString() }];
   const me = identity({ accountId: null, context: null, uid: 'u-1' });
   const task = (dueAt: string | null, dueMs: number | null) => ({
@@ -661,7 +731,7 @@ describe('attack: deadlines are read on the Taipei clock', () => {
   };
 
   it('treats a date-only deadline as the end of that Taipei day, so work due today is not reported overdue at 09:55', () => {
-    // What mergeTodaySnapshots computes today: Date.parse reads a bare date as UTC midnight (08:00 Taipei).
+    // What a producer using Date.parse would hand over: a bare date read as UTC midnight (08:00 Taipei).
     const utcMidnight = Date.parse('2026-12-07');
     expect(utcMidnight).toBeLessThan(NOW);
     const due = dueOf('2026-12-07', utcMidnight);

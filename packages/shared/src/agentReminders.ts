@@ -1,5 +1,5 @@
 import { sha256 } from 'js-sha256';
-import { agentDayStart, agentPlainText } from './agentPerception';
+import { agentCompareCodeUnits, agentDayStart, agentPlainText } from './agentPerception';
 
 /**
  * "明天早上九點提醒我交作業": reminders the user asks for in their own words.
@@ -24,6 +24,8 @@ export type AgentReminder = {
 export const AGENT_REMINDER_MAX = 40;
 /** A reminder nobody acknowledged stops being raised after this long. */
 export const AGENT_REMINDER_LAPSE_MS = 12 * 60 * 60_000;
+/** The text of a reminder asked for with nothing to say ("記得叫我"). */
+export const AGENT_REMINDER_PLACEHOLDER = '時間到了';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -263,7 +265,7 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
     else if (!label && !digital && hour >= 1 && hour <= 5 && !wake) hour += 12;
   }
   if (day === null && hour === null && !label) {
-    const soon = /等一下|待會兒?|等等|晚點|晚一點|過一會兒?/u.exec(text);
+    const soon = /等一下|待會兒?|等會兒?|等等|晚點|晚一點|稍後|稍晚|過一會兒?/u.exec(text);
     return soon ? { at: now + 30 * MINUTE, rest: cut(text, soon), exact: false, past: false } : null;
   }
   let exact = hour !== null;
@@ -333,9 +335,73 @@ export function nextAgentReminderAt(reminder: Pick<AgentReminder, 'at' | 'repeat
   return at;
 }
 
+/** A task that is nothing but a question: "提醒我什麼" / "你提醒我幾點" / "提醒我哪些事". */
+const ONLY_QUESTION =
+  /^(?:會|能|可以)?\s*(?:什麼|甚麼|啥|哪些|哪個|哪裡|哪天|幾點|幾號|幾時|何時|多久|多少|什麼時候|甚麼時候)(?:事情?|東西|時候)?(?:呢|啊|呀)?$/u;
+/**
+ * A question word anywhere in the task asks to be told something now: "提醒我下一堂課在哪", "提醒我交什麼作業".
+ * 幾 only asks at the end ("報告要交幾頁"); before a noun it is "a few" ("買幾個便當"), and 幾何 is a word.
+ */
+const TASK_QUESTION =
+  /什麼|甚麼|啥|哪|多少|怎麼|怎樣|如何|為什麼|為何|是不是|有沒有|要不要|是否|對不對|幾點|幾號|幾月|幾時|何時|多久|幾(?!何)\S?(?:呢|啊|呀)?$/u;
+/** "去哪裡都要帶傘" / "什麼時候都可以": a question word before 都/也 means "any", not a question. */
+const ANY_WORD = /(?:什麼|甚麼|哪(?:裡|裏|邊|兒|個|些|間|天)?|多少|幾\S)[^都也，,\s]{0,6}?[都也]/gu;
+/** Asking about a time before the verb ("何時提醒我繳費") or asking about the reminding itself ("你怎麼沒提醒我"). */
+const LEAD_QUESTION =
+  /什麼|甚麼|啥|哪|多少|怎麼|怎樣|如何|為什麼|為何|是不是|有沒有|是否|幾點|幾號|幾月|幾時|何時|多久/u;
+/** A task that is itself asking, checking or deciding something ("問老師報告幾號交") keeps its question words. */
+const ASKING_TASK =
+  /^(?:去|再|先|要)?(?:(?:跟|向|找|和)[^\s，,]{1,8}?)?(?:問|詢問|確認|查|看看|決定|討論|想想|想一下|想好|想清楚)(?:一下|問|看)?/u;
+/**
+ * Words about the telling, not the task: emphasis ("特別", "一定要", "別忘了"), manner ("早點", "準時", "提前一天"),
+ * a moment too loose to be a time ("到時候", "改天", "下次") and how often ("常常", "隨時", "每次都").
+ * "明天特別提醒我交作業" is a reminder to 交作業, and "改天提醒我" is not a reminder called 改天.
+ */
+const TELLING =
+  '(?:特別|一定要?|務必|千萬要?|順便|記得要?|可?(?:不要|別)忘(?:了|記)(?:要)?|到時候?|屆時|改天|下次|哪天|有一天|過(?:兩|一)天|過一?陣子' +
+  '|(?<![明今清])[早快]一?點|準時|按時|即時|及時|大聲|小聲|盡量|儘量|盡快|儘快|趕快|馬上|立刻|直接|好好' +
+  '|(?:提前|提早|事先|預先)(?:\\s*(?:\\d+|[一二兩两三四五六七八九十半]+)\\s*個?(?:分鐘|小時|天|週|周|星期|禮拜))?' +
+  '|常常|經常|時常|不時|隨時|定期|定時|每次|一直|持續|不斷|(?<![很好許太更最不麼眾諸大居繁過])多|(?<![首京成大古國故帝])都' +
+  // One character is an adverb only where it is not the end of a word: "書要還" returns a book, "很重要" is important.
+  '|也|(?<![成遷將早高屈造])就|(?<![歸償退交要該得去來])還(?:要|是)?|(?<![重需必主摘綱只想扼首機紀概簡提大])要)';
+/** Those words right before the verb: "明天特別提醒我交作業", "明天別忘了提醒我", "改天再提醒我". */
+const ASK_ADVERB = new RegExp(`${TELLING}+$`, 'u');
+/** Of those, the ones that ask for a habit, which is nothing to schedule: "多提醒我", "隨時提醒我", "以後都提醒我". */
+const HOW_OFTEN = /常常|經常|時常|不時|隨時|定期|定時|每次|一直|持續|不斷|多|都/u;
+/** What is left of a lead that only says "from now on" or "afterwards". */
+const AFTERWARDS = /^(?:之後|以後|然後|今後|往後|從今以後|從現在開始|從現在起)$/u;
+const ONLY_TELLING = new RegExp(
+  `^(?:${TELLING}|${EVERY.source}|${VAGUE.source}|之後|以後|然後|今後|往後|沒事|有事|有空|等我一下|的|了|再|請|先|\\s)+$`,
+  'u',
+);
+
+/**
+ * True when the words say only how, how often or roughly when to tell ("特別", "到時候", "提前一天", "每次都"):
+ * they name no task to be reminded of, and nothing to look for either.
+ */
+export function agentOnlyAboutTelling(words: string): boolean {
+  return ONLY_TELLING.test(agentPlainText(words, 80).normalize('NFKC'));
+}
+
+/** A moment or a manner of telling, as opposed to emphasis ("也", "一定要") and how often ("都", "常常"). */
+const MOMENT = /到時|屆時|改天|下次|哪天|有一天|過(?:兩|一)天|過一?陣子|提前|提早|事先|預先|[早快]一?點|準時|按時|順便/u;
+
+/**
+ * The words about the telling at the end of `words` ("作業也" → "也", "考試到時候" → "到時候"), what comes
+ * before them, and whether they name a moment or a manner. Those make the sentence a reminder
+ * ("考試到時候提醒我"); emphasis does not change what a sentence is about ("獎學金公告也告訴我").
+ */
+export function agentTellingTail(words: string): { head: string; tail: string; moment: boolean } {
+  const text = agentPlainText(words, 80).normalize('NFKC');
+  const tail = ASK_ADVERB.exec(text)?.[0] ?? '';
+  return { head: text.slice(0, text.length - tail.length).trim(), tail, moment: MOMENT.test(tail) };
+}
+
 /**
  * Understand "提醒我…" / "…叫我…". Returns null for a question, a standing
  * watch ("有消息提醒我"), or a sentence that is not asking to be reminded.
+ * Question words inside the task ("提醒我問老師報告幾號交", "提醒我買幾個便當") do not make it a
+ * question; this is the only place that decides whether a reminder sentence is one.
  */
 export function parseAgentReminderRequest(input: string, now: number): AgentReminderRequest | null {
   const text = agentPlainText(input, 160)
@@ -344,17 +410,13 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
     // "不要忘記提醒我…" / "別忘了叫我起床" ask for the reminder; only the plain "不要提醒我" refuses.
     .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?/u, '');
   if (text.length < 4 || text.length > 100) return null;
-  // A question about a time ("提醒我一下明天的會議幾點") is never a reminder to set. A question
-  // mark or a sentence-final 嗎/呢 anywhere is enough: "可以提醒我嗎，明天九點" is rare enough to ask about.
-  if (
-    /[?？]|[嗎呢](?=$|[，,。.!！、\s])|什麼|甚麼|哪些|哪個|幾個|幾點|幾號|幾月|幾時|多少|多久|何時|啥|有沒有|是不是|怎麼|如何/u.test(
-      text,
-    )
-  )
-    return null;
+  // A question mark or a clause-final 嗎/呢 anywhere is a question: "可以提醒我嗎，明天九點" is rare
+  // enough to ask about. 呢 inside a word ("毛呢外套") is not.
+  if (/[?？]|[嗎呢](?=$|[，,。.!！、\s])/u.test(text)) return null;
   if (/^(?:不用|不必|別|不要|取消|停止|暫停)/u.test(text)) return null;
   const match =
-    /^(?:請|麻煩)?(?:你)?(?:記得|到時候|到時|可以|能不能|可不可以)?(.*?)(?:的時候|時)?(?:再)?(提醒|叫|通知)(?:一下)?我(?:一下|一聲)?(.*)$/u.exec(text) ??
+    // The 時 of "下課時" is not part of the task; the 時 of 隨時 / 準時 / 屆時 / 半小時 is part of a word.
+    /^(?:請|麻煩)?(?:你)?(?:記得|到時候|到時|可以|能不能|可不可以)?(.*?)(?:的時候|(?<![隨不定準按屆到即及同平有臨暫小])時)?(?:再)?(提醒|叫|通知)(?:一下)?我(?:一下|一聲)?(.*)$/u.exec(text) ??
     /^(?:please\s+)?()(remind) me (?:to\s+)?(.*)$/iu.exec(text);
   if (!match) return null;
   const before = match[1].trim();
@@ -363,15 +425,29 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   // "明天不要提醒我" / "明天就不用再叫我了" / "明天要不要提醒我" refuse or ask; they set nothing.
   // "特別提醒我" / "分別提醒我" are not 別.
   if (/(?:不用|不必|(?<![特分區識類告個級辨])別|不要|不需要|不需|無須|毋須|甭)(?:再)?$/u.test(before)) return null;
+  // "你昨天沒提醒我" / "你忘了提醒我交作業" report a lapse; "別忘了提醒我" is a request.
+  if (/(?:沒有?|(?<!不要|別)忘(?:了|記)(?:了)?)$/u.test(before)) return null;
+  // "你都不提醒我" / "都沒人提醒我" / "你很少提醒我" complain; they ask for nothing to be set.
+  if (/(?:不|不會|不肯|不想|不太|沒有?人|無人|很少|難得|懶得|從未|從來沒有?)$/u.test(before)) return null;
   // "有消息提醒我" is a standing watch, not a timed reminder.
   if (!after && /有(?:新)?(?:的)?(?:消息|公告|更新|通知|動態)|出來|公布|公佈|開放報名|放榜/u.test(before)) return null;
-  let whole = `${before} ${after}`.trim();
+  // Words about the telling come off the end of the lead: "明天特別提醒我交作業", "改天再提醒我".
+  const said = ASK_ADVERB.exec(before)?.[0] ?? '';
+  let lead = before.slice(0, before.length - said.length).trim();
+  // "之後提醒我" / "以後都提醒我": what is left of the lead names no task either.
+  const afterwards = AFTERWARDS.test(lead);
+  if (afterwards) lead = '';
+  // "多提醒我" / "隨時提醒我" / "以後都提醒我" ask for a habit, which is nothing to schedule.
+  const habit = HOW_OFTEN.test(said);
+  // "特別提醒我" / "記得提醒我" / "到時候提醒我" still ask for a reminder with nothing else said.
+  const adverb = !habit && (said !== '' || afterwards || /^(?:請|麻煩)?(?:你)?(?:記得|到時候?)/u.test(text));
+  let whole = `${lead} ${after}`.trim();
   // "叫我起床" and "記得叫我" ask for a reminder even before a time is named; "我媽都叫我起床"
   // reports something, and "叫我小安" / "叫我一聲" are not reminders at all.
   const wakeCall =
     verb === '叫' &&
-    before.replace(EVERY, '').trim() === '' &&
-    (/^(?:起床|起來)(?:喔|哦|啦|吧|囉)?$/u.test(after) || (!after && /^(?:請|麻煩)?(?:你)?記得叫我/u.test(text)));
+    lead.replace(EVERY, '').trim() === '' &&
+    (/^(?:起床|起來)(?:喔|哦|啦|吧|囉)?$/u.test(after) || (!after && adverb));
 
   let repeat: AgentReminderRepeat | null = null;
   const every = EVERY.exec(whole);
@@ -393,16 +469,43 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   }
   // Without a time, "叫我小安" is a name and "通知我" is not a reminder.
   if (!when && !anchor && verb !== '提醒' && !wakeCall) return null;
+  // "月底" / "過幾天" are times too loose to schedule, but times all the same: left in the task, every
+  // sentence that names a time for it ("明天早上九點提醒我月底繳房租") would be too loose again.
+  const vague = when ? null : VAGUE.exec(whole);
+  if (vague) {
+    whole = `${whole.slice(0, vague.index)} ${whole.slice(vague.index + vague[0].length)}`.trim();
+    // A clock said with it ("月底下午三點") goes too: it has no day to belong to.
+    whole = parseAgentWhen(whole, now)?.rest ?? whole;
+  }
   const body = (when ? when.rest : whole)
     .replace(/^(?:[，,、:：]\s*)+/u, '')
     // What is left of "今天開始…" / "從今天起…" once the day is taken out.
     .replace(/^(?:從\s*)?(?:開始|起)\s+/u, '')
+    // What is left of "以後每天早上八點…" / "每次上課前…" once the time is taken out.
+    .replace(/^(?:以後|之後|今後|往後|從今以後|從現在開始|從現在起|每一?次)\s+/u, '')
     // "去" stays: "去實驗室" without it would read as just a place.
     .replace(/^(?:要記得|記得|要|該|得|說)\s*/u, '')
+    // What is left of "十點的會" once the time is taken out; "的確" and "的士" are words.
+    .replace(/^的(?![確士話])\s*/u, '')
     .replace(/(?:[，,、]\s*)+$/u, '')
+    // A closing particle is tone, not task; "酒吧" and "網吧" are places.
+    .replace(/(?<=\S)(?:喔|哦|啦|囉|唷|(?<![酒網貼氧書水琴])吧)$/u, '')
     .replace(/\s+/gu, ' ')
-    .trim();
-  if (!body && !when && !anchor && !wakeCall) return null;
+    .trim()
+    // "再提醒我一次" names no task, and neither does the 沒事 of "下課沒事提醒我".
+    .replace(/^(?:一次|一遍|一回|一下下?|沒事|有空|有時間|等我(?:一下)?|時間到了?)(?:的話|的時候|時)?$/u, '');
+  // "特別提醒我" / "每天提醒我" alone still ask for a reminder; what and when are asked back.
+  if (!body && !when && !anchor && !wakeCall && !adverb && !vague && !repeat) return null;
+  // The sentence is itself a question when the task is only a question phrase, or holds a question
+  // word without being a task of asking or checking. "查什麼" asks what to check: still a question.
+  const task = body.replace(/\s+/gu, '');
+  const asking = ASKING_TASK.exec(task);
+  if (ONLY_QUESTION.test(asking ? task.slice(asking[0].length) : task)) return null;
+  if (!asking && TASK_QUESTION.test(task.replace(ANY_WORD, ''))) return null;
+  // "何時提醒我繳費" / "你怎麼沒提醒我" / "明天幾點都可以，提醒我…": the 時 of 何時 is read as "when"
+  // above, so the words before the verb are checked as written.
+  const written = text.slice(0, text.length - match[3].length).replace(/\s+/gu, '');
+  if (!ASKING_TASK.test(written) && LEAD_QUESTION.test(written)) return null;
   let at = when && !when.past && !when.ask ? when.at : null;
   let past = when?.past ?? false;
   // "今天開始每天早上八點" said at 10:00: today's first time has gone by, the repeat has not.
@@ -412,7 +515,7 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   }
   if (at !== null && repeat === 'weekdays') at = nextAgentReminderAt({ at, repeat }, at - 1);
   return {
-    text: agentPlainText(body || '時間到了', 80),
+    text: agentPlainText(body || AGENT_REMINDER_PLACEHOLDER, 80),
     at,
     exact: when?.exact ?? false,
     past,
@@ -430,7 +533,7 @@ export function createAgentReminder(
   request: { text: string; at: number; repeat?: AgentReminderRepeat | null },
   now: number,
 ): AgentReminder {
-  const text = agentPlainText(request.text, 80) || '時間到了';
+  const text = agentPlainText(request.text, 80) || AGENT_REMINDER_PLACEHOLDER;
   const repeat = REPEATS.includes(request.repeat as AgentReminderRepeat) ? (request.repeat as AgentReminderRepeat) : null;
   // Callers check 'at' first (remindInAgentMind refuses non-finite times); this only keeps a
   // stray NaN or an out-of-range number from being stored, where every comparison would fail.
@@ -446,7 +549,28 @@ export function createAgentReminder(
   };
 }
 
-/** Close one-off reminders nobody acknowledged, move repeating ones on, and drop finished ones after a day. */
+/**
+ * The bound storage reads reminders back with (agentMind parseReminders): the first
+ * AGENT_REMINDER_MAX open ones in list order, and the most recently finished filling the rest of
+ * AGENT_REMINDER_MAX * 2. Keeping the live list inside it means a reload never loses a reminder the
+ * user can still see. Ids are unique because addAgentReminder never adds one twice. Order is kept;
+ * null when nothing has to go.
+ */
+function boundAgentReminders(reminders: readonly AgentReminder[]): AgentReminder[] | null {
+  const open = reminders.filter((item) => item.doneAt === null).slice(0, AGENT_REMINDER_MAX);
+  const done = reminders
+    .filter((item) => item.doneAt !== null)
+    .sort((a, b) => b.doneAt! - a.doneAt! || agentCompareCodeUnits(a.id, b.id))
+    .slice(0, AGENT_REMINDER_MAX * 2 - open.length);
+  if (open.length + done.length === reminders.length) return null;
+  const keep = new Set<AgentReminder>([...open, ...done]);
+  return reminders.filter((item) => keep.has(item));
+}
+
+/**
+ * Close one-off reminders nobody acknowledged, move repeating ones on, drop finished ones after a day,
+ * and keep the list within what storage reads back (the most recently finished are kept).
+ */
 export function pruneAgentReminders(reminders: readonly AgentReminder[], now: number): AgentReminder[] {
   let changed = false;
   // Every rule below must leave its own output alone, so pruning twice is pruning once:
@@ -476,7 +600,36 @@ export function pruneAgentReminders(reminders: readonly AgentReminder[], now: nu
     const doneAt = item.at + AGENT_REMINDER_LAPSE_MS;
     return now - doneAt < DAY ? [{ ...item, doneAt }] : [];
   });
+  const bounded = boundAgentReminders(kept);
+  if (bounded) return bounded;
   return changed ? kept : (reminders as AgentReminder[]);
+}
+
+/**
+ * One-off reminders whose time went by while nothing could raise them: exactly those that
+ * pruneAgentReminders(reminders, now) closes or drops for lapsing (still open, a valid `at` more than
+ * AGENT_REMINDER_LAPSE_MS before `now`), whose current insight id is not in `shown`. Newest time
+ * first, then id. Call it on the list before pruning it: pruning closes them, and they are gone
+ * from this answer afterwards.
+ */
+export function missedAgentReminders(
+  reminders: readonly AgentReminder[],
+  shown: ReadonlySet<string>,
+  now: number,
+): AgentReminder[] {
+  if (!validInstant(now) || !Array.isArray(reminders)) return [];
+  return reminders
+    .filter(
+      (item) =>
+        !!item &&
+        typeof item === 'object' &&
+        validInstant(item.at) &&
+        item.doneAt == null &&
+        !item.repeat &&
+        now - item.at > AGENT_REMINDER_LAPSE_MS &&
+        !shown.has(agentReminderInsightId(item)),
+    )
+    .sort((a, b) => b.at - a.at || agentCompareCodeUnits(a.id, b.id));
 }
 
 /** Add a reminder; finished ones make room first. Null when the list is full. */
@@ -487,13 +640,21 @@ export function addAgentReminder(
 ): AgentReminder[] | null {
   const live = pruneAgentReminders(reminders, now);
   const open = live.filter((item) => item.doneAt === null);
+  // The same id is the same reminder (same text, time, repeat and creation instant); storage keeps one.
+  if (live.some((item) => item.id === reminder.id)) return live;
   if (open.some((item) => item.text === reminder.text && item.repeat === reminder.repeat && Math.abs(item.at - reminder.at) < MINUTE))
     return live;
   if (open.length >= AGENT_REMINDER_MAX) return null;
-  return [...live, reminder].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  // One more open reminder leaves one less slot for finished ones.
+  const added = [...live, reminder];
+  return (boundAgentReminders(added) ?? added).sort((a, b) => a.at - b.at || agentCompareCodeUnits(a.id, b.id));
 }
 
-/** The user acknowledged a reminder: a one-off is done, a repeating one waits for its next time. */
+/**
+ * The user acknowledged a reminder: a one-off is done, a repeating one waits for its next time.
+ * Replacing an open entry with its result never takes a list past the stored bound: one fewer open
+ * reminder leaves room for one more finished one.
+ */
 export function completeAgentReminder(reminder: AgentReminder, now: number): AgentReminder {
   // A broken clock must not write NaN into storage: the reminder's own time stands in for it.
   const valid = validInstant(now);
@@ -505,13 +666,13 @@ export function completeAgentReminder(reminder: AgentReminder, now: number): Age
 export function upcomingAgentReminders(reminders: readonly AgentReminder[], now: number): AgentReminder[] {
   return reminders
     .filter((item) => item.doneAt === null && item.at > now)
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    .sort((a, b) => a.at - b.at || agentCompareCodeUnits(a.id, b.id));
 }
 
 export function dueAgentReminders(reminders: readonly AgentReminder[], now: number): AgentReminder[] {
   return reminders
     .filter((item) => item.doneAt === null && item.at <= now && now - item.at <= AGENT_REMINDER_LAPSE_MS)
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    .sort((a, b) => a.at - b.at || agentCompareCodeUnits(a.id, b.id));
 }
 
 export type AgentReminderRemoval = { all: true } | { all: false; topic: string };

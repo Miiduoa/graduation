@@ -1383,6 +1383,111 @@ describe('adversarial: lifecycle and clock', () => {
   });
 });
 
+describe('a clock that was fast and is then put right', () => {
+  // A laptop that boots another system which keeps the hardware clock in local time comes back
+  // eight hours ahead in Taipei until the time is synchronised again.
+  const AHEAD = 8 * HOUR;
+  const titles = (engine: AgentPerceptionEngine) => engine.getState()?.world?.signals.map((signal) => signal.title) ?? [];
+
+  it('a stored reading dated in the future does not hold back the next real one', async () => {
+    vi.setSystemTime(NOW + AHEAD);
+    publishAgentTodayReading(todayReading(NOW + AHEAD, { tasks: [task('t-old', '舊的作業', NOW + 2 * DAY)] }));
+    const before = makeEngine();
+    before.engine.start();
+    expect(stored()?.world?.coverage.coursework?.checkedAt).toBe(NOW + AHEAD);
+    before.engine.dispose();
+    resetAgentReadings();
+
+    vi.setSystemTime(NOW);
+    net.today.mockImplementation(async () => todayReading(Date.now(), { tasks: [task('t-new', '新的作業', NOW + 3 * DAY)] }));
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(8 * SECOND);
+
+    expect(net.today).toHaveBeenCalledTimes(1);
+    expect(titles(engine)).toContain('新的作業');
+    expect(titles(engine)).not.toContain('舊的作業');
+    expect(engine.getState()?.world?.coverage.coursework?.checkedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('the first own read is not put off until the old time comes round again', async () => {
+    vi.setSystemTime(NOW + AHEAD);
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    vi.setSystemTime(NOW);
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    expect(net.today).toHaveBeenCalledTimes(1);
+  });
+
+  it('own reads keep their 30-minute rhythm instead of waiting eight hours', async () => {
+    vi.setSystemTime(NOW + AHEAD);
+    net.today.mockImplementation(async () => todayReading(Date.now()));
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(8 * SECOND);
+    expect(net.today).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(NOW);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    // The reading held from before cannot be dated any more, so a new one is taken straight away…
+    expect(net.today).toHaveBeenCalledTimes(2);
+    expect(engine.getState()?.world?.coverage.coursework?.checkedAt).toBeLessThanOrEqual(Date.now());
+    // …and from there on the usual interval applies.
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(net.today).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    expect(net.today).toHaveBeenCalledTimes(3);
+  });
+
+  it('a reading kept from before is not taken for the freshest one', async () => {
+    vi.setSystemTime(NOW + AHEAD);
+    net.today.mockImplementationOnce(async () => todayReading(Date.now(), { tasks: [task('t-old', '舊的作業', NOW + 2 * DAY)] }));
+    const { engine } = makeEngine();
+    engine.start();
+    await vi.advanceTimersByTimeAsync(8 * SECOND);
+    expect(titles(engine)).toContain('舊的作業');
+
+    vi.setSystemTime(NOW);
+    // The page reads properly dated coursework after the correction: it is the one to believe.
+    publishAgentTodayReading(todayReading(NOW, { tasks: [task('t-new', '新的作業', NOW + 3 * DAY)] }));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(titles(engine)).toContain('新的作業');
+    expect(titles(engine)).not.toContain('舊的作業');
+  });
+
+  it('announcements are read again as well', async () => {
+    vi.setSystemTime(NOW + AHEAD);
+    net.announcements.mockImplementation(async () => announcementReading(Date.now()));
+    const { engine } = makeEngine();
+    engine.start();
+    addAnnouncementWatch(engine);
+    await vi.advanceTimersByTimeAsync(8 * SECOND);
+    expect(net.announcements).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(NOW);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(net.announcements).toHaveBeenCalledTimes(2);
+    expect(engine.getState()?.world?.coverage.announcement?.checkedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('two tabs a moment apart still keep the fresher reading', () => {
+    // Not a clock change: another tab stamped its reading just after this pass read the time.
+    publishAgentTodayReading(todayReading(NOW - MINUTE, { tasks: [task('t-old', '舊的作業', NOW + 2 * DAY)] }));
+    const { engine } = makeEngine();
+    engine.start();
+    const other = buildAgentWorld({
+      schoolId: SCHOOL,
+      now: NOW + 500,
+      parts: [{ domain: 'coursework', status: 'ready', checkedAt: NOW + 500, signals: agentSignalsFromTasks([task('t-new', '新的作業', NOW + 3 * DAY)]) }],
+    });
+    storeFromAnotherTab({ ...engine.getState()!, world: other, updatedAt: NOW + 500 }, true);
+    vi.advanceTimersByTime(2 * SECOND);
+    expect(titles(engine)).toContain('新的作業');
+    expect(stored()?.world?.coverage.coursework?.checkedAt).toBe(NOW + 500);
+  });
+});
+
 describe('adversarial: cost over a simulated day', () => {
   const writesTo = (setItem: { mock: { calls: unknown[][] } }) => setItem.mock.calls.filter(([key]) => key === KEY).length;
 

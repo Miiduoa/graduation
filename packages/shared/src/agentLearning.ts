@@ -39,7 +39,6 @@ const SENSITIVE =
 
 /** Not a statement about the user: a question, a request, or a passing wish. */
 const QUESTION = /[?？]|嗎[。.!！~～\s]*$|呢[。.!！~～\s]*$|什麼|甚麼|怎麼|怎樣|如何|哪裡|哪個|哪些|哪一|幾點|幾個|多少|是否|有沒有|是不是|能不能|可不可以|會不會|要不要|為什麼|為何/u;
-const REQUEST = /^(?:請|麻煩|幫我|幫忙|可以幫|能幫|給我|告訴我|跟我說|提醒我|查|找|開|帶我|顯示|列出)/u;
 
 /**
  * Every invisible or layout-changing character except the emoji joiner. Memory text is shown in plain-text UI and
@@ -155,13 +154,13 @@ const GOAL_TIME = '(?:這學期|下學期|今年|明年|這個月|畢業前|畢�
 const NAME_WORD = /^(?:\p{Script=Han}{2,4}|[A-Za-z][A-Za-z .'-]{1,19})$/u;
 /** "我叫了外送 / 我叫他不要來 / 我叫不到車 / 我叫 Uber" use 叫 as "call for / tell", not as "am named". */
 const NOT_A_NAME =
-  /[了過著來去到起醒不沒他她你妳您它們的車人錯誰啥麼什這那做幫叫等]|^(?:媽|爸|哥|姊|姐|弟|妹|阿姨|阿伯|阿嬤|阿公|阿媽|奶奶|爺爺|老公|老婆|寶貝|親愛|學長|學姊|學姐|學弟|學妹|助教|老師|教授|同學|室友|朋友|報告|作業|功課|簡報|外送|外賣|計程|救護|警察|飲料|便當|披薩|餐點|宵夜|早餐|午餐|晚餐)|^(?:uber|taxi|lyft|foodpanda|ubereats)\b/iu;
+  /[了過著來去到起醒不沒我他她你妳您它們的車人錯誰啥麼什這那做幫叫等]|^(?:媽|爸|哥|姊|姐|弟|妹|阿姨|阿伯|阿嬤|阿公|阿媽|奶奶|爺爺|老公|老婆|寶貝|親愛|學長|學姊|學姐|學弟|學妹|助教|老師|教授|同學|室友|朋友|報告|作業|功課|簡報|外送|外賣|計程|救護|警察|飲料|便當|披薩|餐點|宵夜|早餐|午餐|晚餐)|^(?:uber|taxi|lyft|foodpanda|ubereats)\b/iu;
 /**
  * "我叫麥當勞 / 我叫小黃" order food or a taxi; "大家都叫我閉嘴 / 多休息" quote advice; "我叫 test / system / nuni"
  * is a placeholder or the assistant itself; "我的名字是秘密" is a joke.
  */
 const NOT_A_NAME_EITHER =
-  /麥當勞|肯德基|摩斯|必勝客|達美樂|拿坡里|漢堡|小黃|好友|閉嘴|休息|加油|小心|努力|冷靜|安靜|秘密|祕密|保密|^(?:多|少|快|早|別|先|再|要|記得|趕快|好好|乖乖|認真|滾|走開)|^(?:ok|okay|hi|hello|hey|yo|test|testing|null|undefined|nan|none|admin|root|system|user|assistant|bot|ai|gpt|chatgpt|claude|gemini|siri|nuni)$/iu;
+  /麥當勞|肯德基|摩斯|必勝客|達美樂|拿坡里|漢堡|小黃|好友|閉嘴|休息|加油|小心|努力|冷靜|安靜|秘密|祕密|保密|一下|一聲|^(?:多|少|快|早|別|先|再|要|記得|趕快|好好|乖乖|認真|滾|走開)|^(?:ok|okay|hi|hello|hey|yo|test|testing|null|undefined|nan|none|admin|root|system|user|assistant|bot|ai|gpt|chatgpt|claude|gemini|siri|nuni)$/iu;
 
 function nameOf(raw: string): string {
   const name = clean(raw);

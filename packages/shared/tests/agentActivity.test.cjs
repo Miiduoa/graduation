@@ -790,3 +790,27 @@ test('the summary text inputs: current is never a quiet page even right at 23:59
   assert.equal(summary.current, null);
   assert.deepEqual(summary.recent.map((e) => e.label), ['微積分']);
 });
+
+// --- ordering -----------------------------------------------------------------
+
+/** Run with a localeCompare that sorts backwards, as a runtime without ICU data might. */
+function withReversedLocaleCompare(run) {
+  const original = String.prototype.localeCompare;
+  String.prototype.localeCompare = function reversed(other) {
+    return this < other ? 1 : this > other ? -1 : 0;
+  };
+  try {
+    return run();
+  } finally {
+    String.prototype.localeCompare = original;
+  }
+}
+
+test('ties in frequent and in routines are broken by area in code-unit order, whatever the locale', () => {
+  const events = [ev(now - day, '/library'), ev(now - day, '/bus'), ev(now - day, '/food')];
+  const frequent = withReversedLocaleCompare(() => summarizeAgentActivity(events, now).frequent);
+  assert.deepEqual(frequent.map((row) => row.area), ['food', 'library', 'transit']);
+  const lunch = [2, 3, 4].flatMap((d) => ['/library', '/food', '/bus'].map((path) => ev(at(`2026-12-0${d}T12:00:00+08:00`), path)));
+  const routines = withReversedLocaleCompare(() => agentRoutinesDueNow(lunch, now));
+  assert.deepEqual(routines.map((row) => row.area), ['food', 'library', 'transit']);
+});

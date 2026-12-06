@@ -1,9 +1,9 @@
 import { agentActivityAreaLabel, agentRoutinesDueNow, type AgentActivityEvent } from './agentActivity';
 import type { AgentMindMemory } from './agentLearning';
 import {
+  agentAt,
   agentClock,
   agentCompareCodeUnits,
-  agentCoverage,
   agentDayPart,
   agentDayStart,
   agentPlainText,
@@ -18,9 +18,11 @@ import {
 } from './agentPerception';
 import {
   AGENT_REMINDER_LAPSE_MS,
+  AGENT_REMINDER_PLACEHOLDER,
   agentReminderInsightId,
   agentReminderRepeatLabel,
   dueAgentReminders,
+  parseAgentReminderRequest,
   type AgentReminder,
 } from './agentReminders';
 import { pendingAgentWatchHits, type AgentWatch } from './agentWatch';
@@ -130,6 +132,8 @@ export type AgentInsightContext = {
   reminders?: readonly AgentReminder[];
   memories?: readonly AgentMindMemory[];
   activity?: readonly AgentActivityEvent[];
+  /** One-off reminders that lapsed without ever being shown, newest first (from missedAgentReminders). */
+  missedReminders?: readonly AgentReminder[];
   /** Minutes before a class or event to raise it. */
   leadMinutes?: number;
 };
@@ -373,7 +377,10 @@ function deadlineInsights(context: AgentInsightContext): AgentInsight[] {
           level: 'soon',
           bonus: 3,
           title: `${agentClock(from)}–${agentClock(until)} 有空檔，可以先處理${quote(target.title)}`,
-          body: `${quote(target.title)}${agentWhen(target.dueAt!, now)} 截止；這段時間你的課表和行事曆沒有安排。`,
+          // Free time from a partly read timetable is only free as far as what was read.
+          body: `${quote(target.title)}${agentWhen(target.dueAt!, now)} 截止；${
+            reading.scheduleComplete ? '這段時間你的課表和行事曆沒有安排。' : '已讀到的課表和行事曆在這段時間沒有安排，課表只讀到一部分。'
+          }`,
           reason: '空檔剛好在截止之前',
           signals: [target],
           ask: `幫我安排時間完成「${target.title}」`,
@@ -393,6 +400,9 @@ function dayInsights(context: AgentInsightContext): AgentInsight[] {
   const dayStart = agentDayStart(now);
   const part = agentDayPart(now);
   const classes = (signals: readonly AgentSignal[]) => signals.filter((signal) => signal.domain === 'class');
+  // A partly read timetable may miss classes: no counts, no "first", no "no class".
+  const complete = reading.scheduleComplete;
+  const partialNote = !complete && '課表只讀到一部分';
 
   if (part === 'morning' && reading.scheduleKnown) {
     const total = classes(reading.wholeDay);
@@ -409,18 +419,23 @@ function dayInsights(context: AgentInsightContext): AgentInsight[] {
           level: 'soon',
           bonus: 5,
           title: first
-            ? started
-              ? `今天還有 ${ahead.length} 堂課，下一堂 ${agentClock(first.startsAt!)} ${first.title}`
-              : `今天 ${total.length} 堂課，第一堂 ${agentClock(first.startsAt!)} ${first.title}`
-            : started
-              ? `今天接下來沒有課，有 ${due.length} 項今天截止`
-              : `今天沒有排課，有 ${due.length} 項今天截止`,
+            ? !complete
+              ? `今天 ${agentClock(first.startsAt!)} 有課：${first.title}`
+              : started
+                ? `今天還有 ${ahead.length} 堂課，下一堂 ${agentClock(first.startsAt!)} ${first.title}`
+                : `今天 ${total.length} 堂課，第一堂 ${agentClock(first.startsAt!)} ${first.title}`
+            : !complete
+              ? `有 ${due.length} 項今天截止`
+              : started
+                ? `今天接下來沒有課，有 ${due.length} 項今天截止`
+                : `今天沒有排課，有 ${due.length} 項今天截止`,
           body: join([
-            first?.place && `在 ${first.place}`,
+            first && agentAt(first.place),
             due.length
               ? `今天截止：${due.slice(0, 2).map((signal) => signal.title).join('、')}${due.length > 2 ? ` 等 ${due.length} 項` : ''}`
               : // "Nothing due" is only a fact when the coursework source was read in full; a partial read may miss some.
-                agentCoverage(world, 'coursework') === 'ready' && '今天沒有要交的項目',
+                reading.courseworkComplete && '今天沒有要交的項目',
+            partialNote,
           ]),
           reason: '今天的課表與待繳整理',
           signals: [...(first ? [first] : []), ...due.slice(0, 3)],
@@ -456,12 +471,15 @@ function dayInsights(context: AgentInsightContext): AgentInsight[] {
           level: first && first.startsAt! - (dayStart + DAY) <= 9 * HOUR + 10 * MINUTE ? 'soon' : 'fyi',
           bonus: 2,
           title: first
-            ? `明天第一堂 ${agentClock(first.startsAt!)}：${first.title}`
+            ? complete
+              ? `明天第一堂 ${agentClock(first.startsAt!)}：${first.title}`
+              : `明天 ${agentClock(first.startsAt!)} 有課：${first.title}`
             : `明天有 ${due.length} 項要交`,
           body: join([
-            first?.place && `在 ${first.place}`,
-            first && `共 ${tomorrow.length} 堂課`,
+            first && agentAt(first.place),
+            first && complete && `共 ${tomorrow.length} 堂課`,
             due.length ? `明天截止：${due.slice(0, 2).map((signal) => signal.title).join('、')}${due.length > 2 ? ` 等 ${due.length} 項` : ''}` : '',
+            first && partialNote,
           ]),
           reason: '先幫你看好明天',
           signals: [...(first ? [first] : []), ...due.slice(0, 3)],
@@ -923,6 +941,74 @@ function reminderInsights(context: AgentInsightContext): AgentInsight[] {
     );
 }
 
+const MISSED_TOLD = 3;
+
+/** One-hour-later sentence that sets the reminder again, or null when its text would not come back unchanged. */
+function missedAsk(reminder: AgentReminder, now: number): string | null {
+  const text = reminder.text === AGENT_REMINDER_PLACEHOLDER ? '' : reminder.text;
+  const ask = agentPlainText(`一小時後提醒我${text}`, 160);
+  const parsed = parseAgentReminderRequest(ask, now);
+  return parsed && parsed.at !== null && parsed.text === reminder.text ? ask : null;
+}
+
+/**
+ * Reminders whose time passed while nothing could show them. The ids start with 'missed:', which
+ * agentReminderIdOfInsight does not map back to a reminder: dismissing the notice completes nothing.
+ */
+function missedReminderInsights(context: AgentInsightContext): AgentInsight[] {
+  const { now } = context;
+  const missed = (context.missedReminders ?? []).filter(
+    (item) =>
+      !!item &&
+      typeof item === 'object' &&
+      typeof item.id === 'string' &&
+      typeof item.text === 'string' &&
+      Number.isFinite(item.at) &&
+      agentWhen(item.at, now) !== '',
+  );
+  const result = missed.slice(0, MISSED_TOLD).map((reminder) =>
+    insight({
+      id: `missed:${reminder.id}`,
+      kind: 'reminder',
+      level: 'soon',
+      bonus: 6,
+      title: `錯過的提醒：${reminder.text}`,
+      body: `原定${agentWhen(reminder.at, now)} 提醒你，那時 nuni 沒有開著`,
+      reason: '這個提醒到時間時沒能顯示',
+      href: null,
+      ask: missedAsk(reminder, now),
+      when: reminder.at,
+      validUntil: now + 2 * DAY,
+      standing: false,
+    }),
+  );
+  const rest = missed.slice(MISSED_TOLD);
+  if (rest.length) {
+    result.push(
+      insight({
+        // Each reminder is missed only once, so its newest one names this summary. A day-based id would fold
+        // a later wave into an earlier summary the user may already have dismissed, and it would never show.
+        id: `missed:more:${rest[0].id}`,
+        kind: 'reminder',
+        level: 'soon',
+        bonus: 3,
+        title: `還有 ${rest.length} 個提醒也過了時間`,
+        body:
+          rest
+            .slice(0, 3)
+            .map((reminder) => quote(reminder.text))
+            .join('、') + (rest.length > 3 ? `等 ${rest.length} 個` : ''),
+        reason: '這些提醒到時間時沒能顯示',
+        href: null,
+        ask: '我有哪些提醒',
+        validUntil: now + 2 * DAY,
+        standing: false,
+      }),
+    );
+  }
+  return result;
+}
+
 function isoWeek(now: number): string {
   // Monday-based week of the Taipei calendar.
   const day = new Date(agentDayStart(now) + 8 * HOUR);
@@ -1007,6 +1093,7 @@ export function noticeAgentInsights(context: AgentInsightContext): AgentInsight[
     ...changeInsights(context),
     ...watchInsights(context),
     ...reminderInsights(context),
+    ...missedReminderInsights(context),
     ...personalInsights(context),
   ].filter((item) => item.title && item.validUntil > context.now);
   const byId = new Map<string, AgentInsight>();
@@ -1057,6 +1144,7 @@ export const AGENT_INSIGHT_MUTED_MAX = 40;
 const LEVEL_RANK: Record<AgentInsightLevel, number> = { fyi: 0, soon: 1, now: 2 };
 const HISTORY_MS = 3 * DAY;
 const MUTE_MS = 45 * DAY;
+const SNOOZE_MAX_MS = 7 * DAY;
 
 export function isAgentInsightActive(record: AgentInsightRecord, now: number): boolean {
   if (record.validUntil <= now) return false;
@@ -1168,7 +1256,15 @@ export function applyAgentInsightAction(
     if (action.type === 'mute') return { ...record, state: 'muted', closedAt: now, snoozedUntil: null };
     if (action.type === 'snooze')
       // A non-finite time would hide the record forever, which is muting under another name.
-      return Number.isFinite(action.until) && action.until > now ? { ...record, state: 'snoozed', snoozedUntil: Math.trunc(action.until), closedAt: null } : record;
+      // An absurdly distant time is held to SNOOZE_MAX_MS for the same reason.
+      return Number.isFinite(action.until) && action.until > now
+        ? {
+            ...record,
+            state: 'snoozed',
+            snoozedUntil: Math.trunc(Math.min(action.until, now + SNOOZE_MAX_MS)),
+            closedAt: null,
+          }
+        : record;
     if (record.validUntil > now) return { ...record, state: 'seen', closedAt: null, snoozedUntil: null };
     // Restore must always lift a mute, or the user taps it and the topic stays silenced for 45 more days.
     // Its time has passed, so it becomes plain history and the topic is raised normally if it comes back.

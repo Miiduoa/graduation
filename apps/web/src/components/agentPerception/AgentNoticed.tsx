@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { AgentAskReply } from '@campus/shared/src/agentAsk';
 import { agentDayStart, agentWhen } from '@campus/shared/src/agentPerception';
 import { upcomingAgentReminders, agentReminderRepeatLabel } from '@campus/shared/src/agentReminders';
@@ -15,6 +15,8 @@ const DAY = 24 * HOUR;
 const SHORT_LIST = 3;
 /** Looking at the list for this long counts as having seen it. */
 const SEEN_AFTER_MS = 1200;
+/** Longer than any sentence the device understands; the rest is the conversation's business. */
+const SAY_MAX = 200;
 
 /**
  * "明天早上" as people mean it: 08:00 Taipei on the next day, except in the small hours,
@@ -33,21 +35,32 @@ function nextMorning(now: number): number {
 export function AgentNoticed({
   visible,
   onAsk,
+  withField = false,
 }: {
   /** The panel holding this section is open. */
   visible: boolean;
-  /** Hand a question the device cannot answer by itself to the conversation. */
-  onAsk?: (question: string) => void;
+  /**
+   * Hand a question the device cannot answer by itself to the conversation.
+   * Returning false says it was not taken (no campus chosen, a check in progress).
+   */
+  onAsk?: (question: string) => boolean | void;
+  /**
+   * Give the section a text field of its own. For someone whose panel has no conversation to type
+   * into (a guest), it is the only way to tell the assistant to watch, remind or remember something.
+   */
+  withField?: boolean;
 }) {
   const perception = useOptionalAgentPerception();
   const titleId = useId();
+  const fieldId = useId();
   const [expanded, setExpanded] = useState(false);
   const [answer, setAnswer] = useState<{ question: string; reply: AgentAskReply } | null>(null);
   const [asking, setAsking] = useState('');
   /** Items that were new during this viewing keep their mark until the panel closes. */
   const [fresh, setFresh] = useState<string[]>([]);
-  /** Said once after 「不要記這個」, so the removal is confirmed instead of the answer just vanishing. */
-  const [forgotten, setForgotten] = useState('');
+  /** One line in the live region: what 「不要記這個」 dropped, or why a typed sentence went nowhere. */
+  const [note, setNote] = useState('');
+  const [typed, setTyped] = useState('');
 
   // The provider reports "not ready" for at least one render whenever the account or campus changes
   // (and stays so after signing out). What this section holds from the previous identity, an answer
@@ -60,7 +73,8 @@ export function AgentNoticed({
       setAnswer(null);
       setAsking('');
       setFresh([]);
-      setForgotten('');
+      setNote('');
+      setTyped('');
       setExpanded(false);
     }
   }
@@ -130,29 +144,48 @@ export function AgentNoticed({
           ? `${active.length} 件事`
           : '目前沒有新的事';
 
-  const ask = async (question: string) => {
-    if (asking || pending.current) return;
-    if (!perception.canAnswer(question)) {
-      onAsk?.(question);
-      return;
-    }
+  /** Hand a sentence on to the conversation. False, with a line saying so: nothing took it. */
+  const handOn = (question: string): boolean => {
+    const taken = onAsk ? onAsk(question) !== false : false;
+    setNote(taken ? '' : '這句話我在這台裝置上還處理不了。可以問課表、待繳、提醒，或交代我留意、提醒、記住一件事。');
+    return taken;
+  };
+
+  /** Resolves true when the sentence was taken: answered here, or handed on. */
+  const ask = async (question: string): Promise<boolean> => {
+    if (asking || pending.current) return false;
+    if (!perception.canAnswer(question)) return handOn(question);
     pending.current = true;
     setAsking(question);
-    setForgotten('');
+    setNote('');
     const asked = generation.current;
     try {
       const reply = await perception.ask(question);
-      if (asked !== generation.current) return;
-      if (reply) setAnswer({ question, reply });
-      else onAsk?.(question);
+      // Someone else's by now: there is nothing left here to keep or to say.
+      if (asked !== generation.current) return true;
+      if (!reply) return handOn(question);
+      setAnswer({ question, reply });
+      return true;
     } catch {
       // A failed device answer (storage refused the write, say) must not leave the tap
       // unanswered or surface as an unhandled rejection: the conversation can still take it.
-      if (asked === generation.current) onAsk?.(question);
+      return asked === generation.current ? handOn(question) : true;
     } finally {
       pending.current = false;
       if (asked === generation.current) setAsking('');
     }
+  };
+
+  const say = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const sentence = typed.trim();
+    if (!sentence || asking || pending.current) return;
+    // The sentence leaves the field only once something has taken it, so it is never lost.
+    const sent = (taken: boolean) => {
+      if (taken) setTyped((current) => (current.trim() === sentence ? '' : current));
+    };
+    if (perception.canAnswer(sentence)) void ask(sentence).then(sent);
+    else sent(handOn(sentence));
   };
 
   /** After an item goes away, land on the item that took its place, else the one before, else the heading. */
@@ -276,8 +309,28 @@ export function AgentNoticed({
               ))}
             </div>
           )}
+          {withField && (
+            <form className={styles.say} onSubmit={say}>
+              <label htmlFor={fieldId}>交代或詢問 nuni</label>
+              <div className={styles.sayRow}>
+                <input
+                  id={fieldId}
+                  type="text"
+                  value={typed}
+                  maxLength={SAY_MAX}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  placeholder="例如：明天早上八點提醒我帶報告"
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+                <button type="submit" disabled={!typed.trim() || !!asking}>
+                  送出
+                </button>
+              </div>
+            </form>
+          )}
           <div aria-live="polite">
-            {forgotten && <p className={styles.reason}>{forgotten}</p>}
+            {note && <p className={styles.reason}>{note}</p>}
             {answer && (
               <div className={styles.answer}>
                 <p className={styles.question}>{answer.question}</p>
@@ -298,7 +351,7 @@ export function AgentNoticed({
                       onClick={(event) => {
                         keepFocus(event);
                         perception.forget(answer.reply.saved.map((memory) => memory.id));
-                        setForgotten(`好，不記了：${answer.reply.saved.map((memory) => memory.text).join('、')}。`);
+                        setNote(`好，不記了：${answer.reply.saved.map((memory) => memory.text).join('、')}。`);
                         setAnswer(null);
                       }}
                       aria-label={`不要記這個：${answer.reply.saved.map((memory) => memory.text).join('、')}`}

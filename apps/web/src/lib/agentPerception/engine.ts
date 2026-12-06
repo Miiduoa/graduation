@@ -17,6 +17,7 @@ import {
   AGENT_ACCOUNT_DOMAINS,
   agentIdentityReader,
   agentIdentityTodayKey,
+  agentReadAt,
   agentSourceCheckedAt,
   collectDeviceParts,
   freshestParts,
@@ -93,12 +94,13 @@ export type AgentPerceptionEngine = {
   erase(): void;
 };
 
-function todayCheckedAt(reading: AgentTodayReading | null): number {
+/** -1: no reading. 0: nothing came back, or it cannot be dated at `now` (see `agentReadAt`). */
+function todayCheckedAt(reading: AgentTodayReading | null, now: number): number {
   if (!reading) return -1;
   const stamps = reading.snapshot.sources
     .map((source) => (source.updatedAt ? Date.parse(source.updatedAt) : NaN))
     .filter((value) => Number.isFinite(value));
-  return stamps.length ? Math.min(...stamps) : 0;
+  return stamps.length ? agentReadAt(Math.min(...stamps), now) : 0;
 }
 
 export function createAgentPerceptionEngine(options: AgentPerceptionEngineOptions): AgentPerceptionEngine {
@@ -256,10 +258,10 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       return;
     }
     const pageToday = readAgentTodayReading(agentIdentityTodayKey(identity));
-    const today = todayCheckedAt(ownToday) > todayCheckedAt(pageToday) ? ownToday : pageToday;
+    const today = todayCheckedAt(ownToday, now) > todayCheckedAt(pageToday, now) ? ownToday : pageToday;
     const pageAnnouncements = readAgentAnnouncements(scope.schoolId);
-    const announcements =
-      (ownAnnouncements?.at ?? -1) > (pageAnnouncements?.at ?? -1) ? ownAnnouncements : pageAnnouncements;
+    const announcedAt = (reading: AgentAnnouncementReading | null) => (reading ? agentReadAt(reading.at, now) : -1);
+    const announcements = announcedAt(ownAnnouncements) > announcedAt(pageAnnouncements) ? ownAnnouncements : pageAnnouncements;
     const parts = freshestParts(
       [
         ...collectDeviceParts(identity, now, base.world),
@@ -267,6 +269,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
         ...partFromAnnouncements(identity, announcements, now),
       ],
       base.world,
+      now,
     );
     const world = buildAgentWorld({ schoolId: scope.schoolId, now, parts });
     const result = attendAgentMind(base, { world, now, foreground: visible() });
@@ -286,14 +289,15 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   const readToday = () => {
     if (todayBusy || !agentIdentityTodayKey(identity)) return;
     const now = clock();
-    if (now - Math.max(agentSourceCheckedAt(state?.world ?? null, 'coursework'), todayAttemptAt) < AGENT_TODAY_EVERY_MS) return;
+    const last = Math.max(agentSourceCheckedAt(state?.world ?? null, 'coursework', now), agentReadAt(todayAttemptAt, now));
+    if (now - last < AGENT_TODAY_EVERY_MS) return;
     todayBusy = true;
     todayAttemptAt = now;
     loadAgentTodayReading(identity)
       .then((reading) => {
         if (disposed || !reading) return;
         // Nothing came back: try again sooner than a full interval.
-        if (todayCheckedAt(reading) <= 0) todayAttemptAt = now - AGENT_TODAY_EVERY_MS + RETRY_MS;
+        if (todayCheckedAt(reading, clock()) <= 0) todayAttemptAt = now - AGENT_TODAY_EVERY_MS + RETRY_MS;
         ownToday = reading;
         pass();
       })
@@ -310,8 +314,8 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     if (disposed || scope.schoolId === 'personal' || !state?.settings.enabled) return Promise.resolve();
     if (announcementsBusy) return announcementsBusy;
     const now = clock();
-    const checked = agentSourceCheckedAt(state?.world ?? null, 'announcement');
-    if (now - Math.max(checked, announcementsAttemptAt) < maxAgeMs) return Promise.resolve();
+    const checked = agentSourceCheckedAt(state?.world ?? null, 'announcement', now);
+    if (now - Math.max(checked, agentReadAt(announcementsAttemptAt, now)) < maxAgeMs) return Promise.resolve();
     announcementsAttemptAt = now;
     announcementsBusy = loadAgentAnnouncementReading(scope.schoolId, now - checked >= ANNOUNCEMENTS_CATCH_UP_MS)
       .then((reading) => {
@@ -332,7 +336,9 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   const readNetwork = (now = false) => {
     if (disposed || !state?.settings.enabled || !visible() || navigator.onLine === false) return;
     // `now`: the user asked for a fresh look; otherwise leave the page's own first requests alone.
-    if (!now && clock() < firstReadAt) return;
+    // The wait is never longer than the delay itself, whatever happens to the clock meanwhile.
+    const wait = firstReadAt - clock();
+    if (!now && wait > 0 && (wait <= FIRST_READ_DELAY_MS || firstReadAt === Infinity)) return;
     readToday();
     if (watchesNeedAnnouncements(state.watches)) void readAnnouncements();
   };

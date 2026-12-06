@@ -595,7 +595,7 @@ test('parseAgentWhen: weeks from now, and spans too vague to schedule', () => {
   ]);
   const vague = R.parseAgentReminderRequest('提醒我月底繳房租', MON_0900);
   assert.equal(vague.at, null);
-  assert.equal(vague.text, '月底繳房租');
+  assert.equal(vague.text, '繳房租');
   assert.equal(R.parseAgentReminderRequest('一兩天後提醒我還書', MON_0900).at, null);
 });
 
@@ -1060,4 +1060,398 @@ test('second review: createAgentReminder and completeAgentReminder never store a
   assert.ok(Number.isFinite(done.doneAt));
   const weekly = R.createAgentReminder({ text: '交週報', at: MON_0900, repeat: 'weekly' }, MON_0900);
   assert.equal(R.completeAgentReminder(weekly, NaN).at, MON_0900 + 7 * DAY);
+});
+
+// ---------------------------------------------------------------------------
+// Ordering, the finished-reminder bound, missed reminders, and question sentences.
+
+/** Run with a localeCompare that sorts backwards, as a runtime without ICU data might. */
+function withReversedLocaleCompare(run) {
+  const original = String.prototype.localeCompare;
+  String.prototype.localeCompare = function reversed(other) {
+    return this < other ? 1 : this > other ? -1 : 0;
+  };
+  try {
+    return run();
+  } finally {
+    String.prototype.localeCompare = original;
+  }
+}
+
+test('reminders at the same instant are ordered by id in code-unit order, whatever the locale', () => {
+  const at = T('2026-12-07 10:00');
+  const items = ['甲', '乙', '丙', '丁'].map((text) => reminder(text, at));
+  const ids = items.map((item) => item.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  withReversedLocaleCompare(() => {
+    let list = [];
+    for (const item of items) list = R.addAgentReminder(list, item, MON_0900);
+    assert.deepEqual(list.map((item) => item.id), ids);
+    assert.deepEqual(R.upcomingAgentReminders([...items].reverse(), MON_0900).map((item) => item.id), ids);
+    assert.deepEqual(R.dueAgentReminders([...items].reverse(), at + MIN).map((item) => item.id), ids);
+  });
+});
+
+/** The rule storage applies when it reads reminders back (agentMind parseReminders). */
+function storedReminders(list) {
+  const seen = new Set();
+  const all = list.slice(0, R.AGENT_REMINDER_MAX * 4).filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+  const open = all.filter((item) => item.doneAt === null).slice(0, R.AGENT_REMINDER_MAX);
+  const done = all
+    .filter((item) => item.doneAt !== null)
+    .sort((a, b) => b.doneAt - a.doneAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, R.AGENT_REMINDER_MAX * 2 - open.length);
+  return [...open, ...done].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+test('finished reminders never push the live list past what storage reads back', () => {
+  const now = MON_0900;
+  let list = [];
+  for (let i = 0; i < 50; i++) {
+    const item = reminder(`完成${i}`, now + HOUR + i * MIN);
+    list = R.addAgentReminder(list, item, now);
+    list = list.map((entry) => (entry.id === item.id ? R.completeAgentReminder(entry, now - 50 * MIN + i * MIN) : entry));
+  }
+  for (let i = 0; i < 40; i++) list = R.addAgentReminder(list, reminder(`待辦${i}`, now + DAY + i * MIN), now);
+  assert.equal(list.filter((item) => item.doneAt === null).length, 40);
+  assert.ok(list.length <= R.AGENT_REMINDER_MAX * 2, `${list.length} entries`);
+  assert.deepEqual(JSON.parse(JSON.stringify(storedReminders(list))), JSON.parse(JSON.stringify(list)));
+  // The most recently finished are the ones kept.
+  const done = list.filter((item) => item.doneAt !== null).map((item) => item.text);
+  assert.equal(done.length, 40);
+  assert.ok(done.includes('完成49'));
+  assert.ok(!done.includes('完成0'));
+  // A full list stays full: no new open one, and pruning keeps it as it is.
+  assert.equal(R.addAgentReminder(list, reminder('多一個', now + 2 * DAY), now), null);
+  assert.equal(R.pruneAgentReminders(list, now), list);
+});
+
+test('pruning trims finished reminders to the stored bound and keeps the newest', () => {
+  const now = MON_0900;
+  const open = Array.from({ length: 10 }, (_, i) => reminder(`待辦${i}`, now + HOUR + i * MIN));
+  const done = Array.from({ length: 80 }, (_, i) => ({ ...reminder(`完成${i}`, now - 2 * HOUR + i * MIN), doneAt: now - 90 * MIN + i * MIN }));
+  const list = [...done, ...open].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const pruned = R.pruneAgentReminders(list, now);
+  assert.equal(pruned.length, 80);
+  assert.equal(pruned.filter((item) => item.doneAt === null).length, 10);
+  assert.ok(pruned.every((item) => item.doneAt === null || item.doneAt >= now - 90 * MIN + 10 * MIN));
+  assert.deepEqual(storedReminders(pruned), pruned);
+  assert.equal(R.pruneAgentReminders(pruned, now), pruned, 'pruning twice is pruning once');
+  assert.equal(list.length, 90, 'input is not mutated');
+});
+
+test('any reachable list survives storage unchanged', () => {
+  const random = lcg(7);
+  let now = MON_0900;
+  let list = [];
+  for (let step = 0; step < 600; step++) {
+    now += Math.floor(random() * 40) * MIN;
+    const roll = random();
+    if (roll < 0.6) {
+      const repeat = random() < 0.15 ? 'daily' : null;
+      const next = R.addAgentReminder(list, R.createAgentReminder({ text: `事${step}`, at: now + Math.floor(random() * 600) * MIN, repeat }, now), now);
+      if (next) list = next;
+    } else if (roll < 0.9 && list.length) {
+      const target = list[Math.floor(random() * list.length)];
+      list = list.map((item) => (item.id === target.id && item.doneAt === null ? R.completeAgentReminder(item, now) : item));
+      list.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    } else {
+      list = [...R.pruneAgentReminders(list, now)].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
+    assert.ok(list.length <= R.AGENT_REMINDER_MAX * 2, `step ${step}: ${list.length}`);
+    assert.deepEqual(storedReminders(list), list, `step ${step}`);
+  }
+});
+
+test('missedAgentReminders: one-offs closed for lapsing and never shown, newest first', () => {
+  assert.equal(typeof R.missedAgentReminders, 'function');
+  const at = T('2026-12-07 10:00');
+  const one = reminder('交作業', at);
+  const list = [one];
+  const edge = at + R.AGENT_REMINDER_LAPSE_MS;
+  for (const now of [edge - 1, edge, edge + 1]) {
+    const closed = R.pruneAgentReminders(list, now).some((item) => item.id === one.id && item.doneAt !== null) ||
+      !R.pruneAgentReminders(list, now).some((item) => item.id === one.id);
+    assert.equal(R.missedAgentReminders(list, new Set(), now).length === 1, closed, `now = edge ${now - edge}`);
+  }
+  assert.deepEqual(R.missedAgentReminders(list, new Set(), edge), []);
+  assert.deepEqual(R.missedAgentReminders(list, new Set(), edge + 1), [one]);
+  // Long gone: pruning drops it outright, and it was still never shown.
+  assert.deepEqual(R.missedAgentReminders(list, new Set(), at + 5 * DAY), [one]);
+  // Shown once: not missed.
+  assert.deepEqual(R.missedAgentReminders(list, new Set([R.agentReminderInsightId(one)]), edge + 1), []);
+  // Done, or repeating: never missed.
+  assert.deepEqual(R.missedAgentReminders([{ ...one, doneAt: at + MIN }], new Set(), edge + 1), []);
+  assert.deepEqual(R.missedAgentReminders([reminder('背單字', at, { repeat: 'daily' })], new Set(), edge + 1), []);
+});
+
+test('missedAgentReminders: ordering, bad input, and the input left alone', () => {
+  const now = T('2026-12-08 12:00');
+  const a = reminder('甲', T('2026-12-07 08:00'));
+  const b = reminder('乙', T('2026-12-07 09:00'));
+  const c = reminder('丙', T('2026-12-07 09:00'));
+  const d = reminder('丁', T('2026-12-08 11:00'));
+  const list = [a, b, c, d];
+  const snapshot = JSON.stringify(list);
+  const [first, second] = [b, c].sort((x, y) => (x.id < y.id ? -1 : 1));
+  assert.deepEqual(withReversedLocaleCompare(() => R.missedAgentReminders(list, new Set(), now)), [first, second, a]);
+  assert.equal(JSON.stringify(list), snapshot);
+  assert.deepEqual(R.missedAgentReminders(list, new Set(), NaN), []);
+  assert.deepEqual(R.missedAgentReminders(list, new Set(), Infinity), []);
+  assert.deepEqual(R.missedAgentReminders([{ ...a, at: NaN }, { ...b, at: Infinity }, { ...c, at: -Infinity }], new Set(), now), []);
+  assert.deepEqual(R.missedAgentReminders([null, undefined, 3, { ...a, doneAt: undefined }], new Set(), now), [{ ...a, doneAt: undefined }]);
+  assert.deepEqual(R.missedAgentReminders([], new Set(), now), []);
+});
+
+test('a question word inside the task does not stop a request', () => {
+  checkRequests([
+    ['提醒我問老師報告幾號交', MON_1500, 'ask', '問老師報告幾號交'],
+    ['明天提醒我問老師報告幾號交', MON_1500, '2026-12-08 09:00', '問老師報告幾號交'],
+    ['提醒我買幾個便當', MON_1500, 'ask', '買幾個便當'],
+    ['提醒我明天交幾何作業', MON_1500, '2026-12-08 09:00', '交幾何作業'],
+    ['提醒我明天去哪裡都要帶傘', MON_1500, '2026-12-08 09:00', '去哪裡都要帶傘'],
+    ['提醒我拿毛呢外套', MON_1500, 'ask', '拿毛呢外套'],
+    ['三十分鐘後提醒我確認哪些人要來', MON_1500, '2026-12-07 15:30', '確認哪些人要來'],
+    ['記得提醒我跟助教確認期中考幾點開始', MON_1500, 'ask', '跟助教確認期中考幾點開始'],
+  ]);
+});
+
+test('a sentence that is itself a question is never a request', () => {
+  checkRequests([
+    ['你會提醒我什麼', MON_1500, 'null'],
+    ['提醒我什麼', MON_1500, 'null'],
+    ['你提醒我幾點', MON_1500, 'null'],
+    ['提醒我一下明天的會議幾點', MON_1500, 'null'],
+    ['可以提醒我嗎', MON_1500, 'null'],
+    ['你可以提醒我嗎？', MON_1500, 'null'],
+    ['提醒功能怎麼用', MON_1500, 'null'],
+    ['我有哪些提醒', MON_1500, 'null'],
+    ['明天的會議幾點提醒我？', MON_1500, 'null'],
+    ['你會提醒我什麼時候該交作業嗎', MON_1500, 'null'],
+    ['提醒我哪些事', MON_1500, 'null'],
+    ['提醒我明天要帶什麼', MON_1500, 'null'],
+    ['何時提醒我繳費', MON_1500, 'null'],
+    ['提醒我明天幾號交報告', MON_1500, 'null'],
+  ]);
+});
+
+test('the placeholder text for a request with no body is exported', () => {
+  assert.equal(R.AGENT_REMINDER_PLACEHOLDER, '時間到了');
+  assert.equal(R.parseAgentReminderRequest('記得叫我', MON_0900).text, R.AGENT_REMINDER_PLACEHOLDER);
+  assert.equal(R.parseAgentReminderRequest('明天早上七點叫我', MON_0900).text, R.AGENT_REMINDER_PLACEHOLDER);
+  assert.equal(R.createAgentReminder({ text: '', at: MON_0900 + HOUR }, MON_0900).text, R.AGENT_REMINDER_PLACEHOLDER);
+});
+
+test('reminder text leaves out adverbs, trailing particles and a stray 的', () => {
+  checkRequests([
+    ['明天特別提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['明天一定要提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['叫我起床吧', MON_1500, 'ask', '起床'],
+    ['提醒我交作業喔', MON_1500, 'ask', '交作業'],
+    ['提醒我兩天後十點的會', MON_1500, '2026-12-09 10:00', '會'],
+    ['兩天後十點的會提醒我', MON_1500, '2026-12-09 10:00', '會'],
+    ['提醒我明天晚上的課', MON_1500, '2026-12-08 20:00', '課'],
+    // Words that only look like the leftovers stay whole.
+    ['提醒我明天去酒吧', MON_1500, '2026-12-08 09:00', '去酒吧'],
+    ['提醒我明天的確要交', MON_1500, '2026-12-08 09:00', '的確要交'],
+    ['提醒我特別注意安全', MON_1500, 'ask', '特別注意安全'],
+    // An adverb alone is no task, but the sentence still asks for a reminder.
+    ['特別提醒我', MON_1500, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+});
+
+test('a question folded into a reminder request is still a question', () => {
+  checkRequests([
+    ['提醒我交什麼作業', MON_1500, 'null'],
+    ['提醒我交哪份作業', MON_1500, 'null'],
+    ['提醒我報告要交幾頁', MON_1500, 'null'],
+    ['提醒我心得要寫多少字', MON_1500, 'null'],
+    ['提醒我一下下一堂課在哪', MON_1500, 'null'],
+    ['提醒我考試在哪間教室', MON_1500, 'null'],
+    ['提醒我哪天要考試', MON_1500, 'null'],
+    ['提醒我是不是要交作業', MON_1500, 'null'],
+    ['提醒我有沒有交作業', MON_1500, 'null'],
+    ['提醒我如何回家', MON_1500, 'null'],
+    ['提醒我明天交作業的提醒在哪', MON_1500, 'null'],
+    // Asking or checking with nothing to ask about is a question too.
+    ['提醒我查什麼', MON_1500, 'null'],
+    ['提醒我想吃什麼', MON_1500, 'null'],
+    // Tasks of asking, checking or deciding keep their question words; so do "a few" and "wherever".
+    ['提醒我想想要送什麼禮物', MON_1500, 'ask', '想想要送什麼禮物'],
+    ['提醒我查一下哪間教室', MON_1500, 'ask', '查一下哪間教室'],
+    ['提醒我帶幾支筆', MON_1500, 'ask', '帶幾支筆'],
+    ['提醒我讀幾何', MON_1500, 'ask', '讀幾何'],
+    ['提醒我不管去哪都要帶傘', MON_1500, 'ask', '不管去哪都要帶傘'],
+  ]);
+});
+
+test('asking why or whether the assistant reminded is not a request', () => {
+  checkRequests([
+    ['你怎麼沒提醒我', MON_1500, 'null'],
+    ['為什麼沒有提醒我交作業', MON_1500, 'null'],
+    ['你是不是忘了提醒我交作業', MON_1500, 'null'],
+    ['你有沒有提醒我交作業', MON_1500, 'null'],
+    ['如何讓你提醒我', MON_1500, 'null'],
+    ['你昨天沒提醒我交作業', MON_1500, 'null'],
+    ['你忘了提醒我交作業', MON_1500, 'null'],
+    // Asking not to forget is a request, and the asking is not part of the task.
+    ['明天別忘了提醒我交作業', MON_1500, '2026-12-08 09:00', '交作業'],
+    ['千萬別忘了提醒我交作業', MON_1500, 'ask', '交作業'],
+    ['你可別忘了提醒我', MON_1500, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+});
+
+test('a span too loose to schedule is left out of the task, so naming a time for it works', () => {
+  checkRequests([
+    ['提醒我月底繳房租', MON_0900, 'ask', '繳房租'],
+    ['月底下午三點提醒我繳房租', MON_0900, 'ask', '繳房租'],
+    ['過幾天提醒我還書', MON_0900, 'ask', '還書'],
+    ['一兩天後提醒我', MON_0900, 'ask', R.AGENT_REMINDER_PLACEHOLDER],
+    ['明天早上九點提醒我繳房租', MON_0900, '2026-12-08 09:00', '繳房租'],
+  ]);
+});
+
+test('words about the telling are not the task: emphasis, manner and loose moments ask what time', () => {
+  const none = R.AGENT_REMINDER_PLACEHOLDER;
+  checkRequests([
+    // Nothing but the asking: still a request, with nothing to quote back.
+    ['特別提醒我', MON_0900, 'ask', none],
+    ['一定要提醒我', MON_0900, 'ask', none],
+    ['記得提醒我', MON_0900, 'ask', none],
+    ['到時候提醒我', MON_0900, 'ask', none],
+    ['到時候記得提醒我', MON_0900, 'ask', none],
+    ['改天提醒我', MON_0900, 'ask', none],
+    ['下次提醒我', MON_0900, 'ask', none],
+    ['之後提醒我', MON_0900, 'ask', none],
+    ['之後再提醒我', MON_0900, 'ask', none],
+    ['提前一天提醒我', MON_0900, 'ask', none],
+    ['快點提醒我', MON_0900, 'ask', none],
+    ['一定要叫我', MON_0900, 'ask', none],
+    ['到時候叫我', MON_0900, 'ask', none],
+    ['早點叫我', MON_0900, 'ask', none],
+    ['記得準時叫我', MON_0900, 'ask', none],
+    // With a task, the task is all that is quoted back.
+    ['過兩天提醒我交作業', MON_0900, 'ask', '交作業'],
+    ['考試到時候提醒我', MON_0900, 'ask', '考試'],
+    ['報告要提前提醒我', MON_0900, 'ask', '報告'],
+    ['作業也提醒我', MON_0900, 'ask', '作業'],
+    ['提前一天提醒我交報告', MON_0900, 'ask', '交報告'],
+    ['還要提醒我買牛奶', MON_0900, 'ask', '買牛奶'],
+    ['千萬要記得提醒我交作業', MON_0900, 'ask', '交作業'],
+    // With a time, the time is kept and the adverb dropped.
+    ['明天也提醒我交作業', MON_0900, '2026-12-08 09:00', '交作業'],
+    ['明天就提醒我', MON_0900, '2026-12-08 09:00', none],
+    ['明天早點提醒我', MON_0900, '2026-12-08 09:00', none],
+    ['明天七點準時叫我起床', MON_0900, '2026-12-08 07:00', '起床'],
+    ['明天提前十分鐘叫我', MON_0900, '2026-12-08 09:00', none],
+    // "明早一點" is one o'clock at night, not "a bit earlier".
+    ['明早一點提醒我', MON_0900, '2026-12-08 01:00', none],
+    // "稍後" is as soon as "晚點".
+    ['稍後提醒我喝水', MON_0900, '2026-12-07 09:30', '喝水'],
+    ['等會提醒我喝水', MON_0900, '2026-12-07 09:30', '喝水'],
+  ]);
+});
+
+test('the 時 of 隨時, 準時 and 屆時 is part of the word, and one character is not always an adverb', () => {
+  checkRequests([
+    ['隨時提醒我喝水', MON_0900, 'ask', '喝水'],
+    ['定時提醒我吃藥', MON_0900, 'ask', '吃藥'],
+    ['下課時提醒我買午餐', MON_0900, 'ask', '買午餐'],
+    // 還 returns a book, 重要 is important, 很多 is a lot: none of them is "also", "must" or "more".
+    ['書要還的時候提醒我', MON_0900, 'ask', '書要還'],
+    ['圖書館的書要還提醒我', MON_0900, 'ask', '圖書館的書要還'],
+    ['這件事很重要提醒我', MON_0900, 'ask', '這件事很重要'],
+    ['作業很多提醒我', MON_0900, 'ask', '作業很多'],
+    ['歸還提醒我', MON_0900, 'ask', '歸還'],
+    // After the verb, the same words belong to the task.
+    ['提醒我多喝水', MON_0900, 'ask', '多喝水'],
+    ['提醒我早點睡', MON_0900, 'ask', '早點睡'],
+    ['提醒我準時出門', MON_0900, 'ask', '準時出門'],
+    ['提醒我順便買牛奶', MON_0900, 'ask', '順便買牛奶'],
+    ['提醒我改天去剪頭髮', MON_0900, 'ask', '改天去剪頭髮'],
+    ['提醒我以後要早起', MON_0900, 'ask', '以後要早起'],
+  ]);
+  assert.equal(R.parseAgentReminderRequest('下課時提醒我買午餐', MON_0900).anchor, 'after_class');
+});
+
+test('asking for a habit, or only for "once more", sets nothing', () => {
+  checkRequests([
+    ['多提醒我', MON_0900, 'null'],
+    ['常常提醒我', MON_0900, 'null'],
+    ['隨時提醒我', MON_0900, 'null'],
+    ['不時提醒我', MON_0900, 'null'],
+    ['定期提醒我', MON_0900, 'null'],
+    ['定時提醒我', MON_0900, 'null'],
+    ['以後都提醒我', MON_0900, 'null'],
+    ['以後每次都提醒我', MON_0900, 'null'],
+    ['再提醒我一次', MON_0900, 'null'],
+    ['提醒我一次', MON_0900, 'null'],
+    ['再叫我一次', MON_0900, 'null'],
+    ['等我一下再提醒我', MON_0900, 'null'],
+    ['時間到提醒我', MON_0900, 'null'],
+    ['時間到了叫我', MON_0900, 'null'],
+    ['沒事叫我', MON_0900, 'null'],
+    ['到時候通知我', MON_0900, 'null'],
+    // A habit with a task is a task with no time yet.
+    ['常常提醒我喝水', MON_0900, 'ask', '喝水'],
+    ['要多提醒我喝水', MON_0900, 'ask', '喝水'],
+    ['以後都提醒我喝水', MON_0900, 'ask', '喝水'],
+    // "Once more" with a time is a reminder at that time.
+    ['半小時後再提醒我一次', MON_0900, '2026-12-07 09:30', R.AGENT_REMINDER_PLACEHOLDER],
+    ['明天再提醒我一次', MON_0900, '2026-12-08 09:00', R.AGENT_REMINDER_PLACEHOLDER],
+  ]);
+});
+
+test('a repeat said with nothing else is still a request, and keeps its repeat', () => {
+  const none = R.AGENT_REMINDER_PLACEHOLDER;
+  for (const [sentence, repeat, text] of [
+    ['每天提醒我', 'daily', none],
+    ['每週提醒我', 'weekly', none],
+    ['平日提醒我', 'weekdays', none],
+    ['每天都提醒我吃藥', 'daily', '吃藥'],
+    ['提醒我每天喝水', 'daily', '喝水'],
+  ]) {
+    const request = R.parseAgentReminderRequest(sentence, MON_0900);
+    assert.ok(request, sentence);
+    assert.equal(request.at, null, sentence);
+    assert.equal(request.repeat, repeat, sentence);
+    assert.equal(request.text, text, sentence);
+  }
+  // What is left of "以後每天…" / "每次上課前…" once the time is taken out is not part of the task.
+  const pills = R.parseAgentReminderRequest('以後每天早上八點提醒我吃藥', MON_0900);
+  assert.equal(pills.text, '吃藥');
+  assert.equal(pills.repeat, 'daily');
+  assert.equal(fmt(pills.at), '2026-12-08 08:00');
+  const laptop = R.parseAgentReminderRequest('每次上課前提醒我帶筆電', MON_0900);
+  assert.equal(laptop.text, '帶筆電');
+  assert.equal(laptop.anchor, 'before_class');
+  // The anchor stands with nothing else said about the task.
+  const idle = R.parseAgentReminderRequest('下課沒事提醒我', MON_0900);
+  assert.equal(idle.text, none);
+  assert.equal(idle.anchor, 'after_class');
+});
+
+test('a complaint about not being reminded is not a request', () => {
+  checkRequests([
+    ['你都不提醒我', MON_0900, 'null'],
+    ['你也不提醒我', MON_0900, 'null'],
+    ['都沒人提醒我', MON_0900, 'null'],
+    ['你很少提醒我', MON_0900, 'null'],
+    ['你不會提醒我', MON_0900, 'null'],
+    ['你從來沒有提醒我', MON_0900, 'null'],
+    // "別忘了" and "不要忘記" still ask.
+    ['不要忘記提醒我交作業', MON_0900, 'ask', '交作業'],
+  ]);
+});
+
+test('agentOnlyAboutTelling and agentTellingTail read the words about the telling', () => {
+  for (const words of ['特別', '一定要', '到時候', '提前一天', '每次都', '每天', '平日', '月底', '過幾天', '之後', '沒事', '還要', '再'])
+    assert.equal(R.agentOnlyAboutTelling(words), true, words);
+  for (const words of ['獎學金', '多益', '都更', '作業也', '首都', '重要', '', '   ', '下課'])
+    assert.equal(R.agentOnlyAboutTelling(words), false, words);
+  assert.deepEqual(R.agentTellingTail('作業也'), { head: '作業', tail: '也', moment: false });
+  assert.deepEqual(R.agentTellingTail('考試到時候'), { head: '考試', tail: '到時候', moment: true });
+  assert.deepEqual(R.agentTellingTail('報告要提前'), { head: '報告', tail: '要提前', moment: true });
+  assert.deepEqual(R.agentTellingTail('獎學金的消息都'), { head: '獎學金的消息', tail: '都', moment: false });
+  for (const words of ['獎學金', '首都', '成就', '重要', '書要還', '很多', '摘要', ''])
+    assert.deepEqual(R.agentTellingTail(words), { head: words, tail: '', moment: false }, words);
 });

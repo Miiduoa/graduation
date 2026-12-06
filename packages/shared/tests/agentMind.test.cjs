@@ -54,8 +54,8 @@ function capture(at, options = {}) {
   const parts = [
     unread
       ? { domain: 'class', status: 'unavailable', note: 'read_failed', checkedAt: at, signals: [] }
-      : { domain: 'class', status: tt.status, note: tt.note, checkedAt: at, signals: tt.signals },
-    { domain: 'coursework', status: 'ready', checkedAt: at, signals: P.agentSignalsFromTasks(options.tasks ?? TASKS) },
+      : { domain: 'class', status: options.classStatus ?? tt.status, note: tt.note, checkedAt: at, signals: tt.signals },
+    { domain: 'coursework', status: options.courseworkStatus ?? 'ready', checkedAt: at, signals: P.agentSignalsFromTasks(options.tasks ?? TASKS) },
   ];
   if (options.announcements) parts.push({ domain: 'announcement', status: 'ready', checkedAt: at, signals: options.announcements });
   if (options.dormitory) parts.push({ domain: 'dormitory', status: 'ready', checkedAt: at, signals: options.dormitory });
@@ -620,7 +620,7 @@ test('brief headline: a ready order beats everything, then the current class', (
 
 test('brief headline: the next class within the hour, then a deadline within three hours', () => {
   const at = T('2026-12-07T09:55:00');
-  assert.equal(M.composeAgentBrief(briefState(at), at).headline, '15 分鐘後是「微積分」，在 主顧 101。');
+  assert.equal(M.composeAgentBrief(briefState(at), at).headline, '15 分鐘後是「微積分」，在主顧 101。');
   const lateAt = T('2026-12-07T13:00:00');
   const tasks = [task('9', '實驗報告', '微積分', '2026-12-07T14:30:00')];
   assert.equal(M.composeAgentBrief(briefState(lateAt, { tasks }), lateAt).headline, '「實驗報告」還有 1 小時 30 分截止。');
@@ -628,7 +628,7 @@ test('brief headline: the next class within the hour, then a deadline within thr
 
 test('brief headline: the next thing later today, and a finished day', () => {
   const at = T('2026-12-07T13:00:00');
-  assert.equal(M.composeAgentBrief(briefState(at), at).headline, '下一件事是 15:10 的「英文」，在 伯鐸 202，還有 2 小時 10 分。');
+  assert.equal(M.composeAgentBrief(briefState(at), at).headline, '下一件事是 15:10 的「英文」，在伯鐸 202，還有 2 小時 10 分。');
   const evening = T('2026-12-07T18:00:00');
   const brief = M.composeAgentBrief(briefState(evening), evening);
   assert.equal(brief.headline, '今天的課都結束了。');
@@ -642,7 +642,7 @@ test('on a day without classes the brief says so and points at tomorrow; the rem
   state = M.remindInAgentMind(state, { text: '吃早餐', at: T('2026-12-07T00:00:00') }, at).state;
   const brief = M.composeAgentBrief(state, at);
   assert.equal(brief.headline, '今天沒有排課。');
-  assert.ok(brief.lines.includes('明天第一堂是 10:10 的「微積分」，在 主顧 101。'));
+  assert.ok(brief.lines.includes('明天第一堂是 10:10 的「微積分」，在主顧 101。'));
   assert.ok(brief.lines.includes('今天還會提醒你：23:30 整理書包。'), brief.lines.join(' | '));
 });
 
@@ -888,7 +888,7 @@ test('a timetable that could not be read is reported as such, not as missing', (
   // A failed read after a good one carries the known classes, so the brief still talks about them.
   const known = attend(fresh(at), at).state;
   const carried = attend(known, at + MINUTE, { classStatus: 'unavailable' }).state;
-  assert.equal(M.composeAgentBrief(carried, at + MINUTE).headline, '下一件事是 15:10 的「英文」，在 伯鐸 202，還有 2 小時 9 分。');
+  assert.equal(M.composeAgentBrief(carried, at + MINUTE).headline, '下一件事是 15:10 的「英文」，在伯鐸 202，還有 2 小時 9 分。');
   // Missing and stale keep their own wording.
   assert.equal(M.composeAgentBrief(briefState(at, { timetable: [] }), at).headline, '我還看不到你的課表，加入後我才能提醒上課和找空檔。');
 });
@@ -976,7 +976,7 @@ test('resetAgentMind forgets everything gathered but keeps the settings the user
   assert.equal(reset.world, null);
   assert.deepEqual([reset.insights, reset.memories, reset.watches, reset.reminders, reset.activity], [[], [], [], [], []]);
   assert.deepEqual(reset.stats, {});
-  assert.deepEqual([reset.lastSeenAt, reset.pausedUntil], [null, null]);
+  assert.deepEqual([reset.lastSeenAt, reset.lastActiveAt, reset.pausedUntil], [null, null, null]);
   assert.equal(reset.updatedAt, at + MINUTE);
   assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(reset), SCHOOL), reset);
   reset.settings.mutedKinds.push('routine');
@@ -1632,4 +1632,352 @@ test('claimAgentSources ignores a reader it could not store and a broken clock',
   assert.deepEqual(titlesIn(odd, 'coursework'), []);
   assert.equal(odd.updatedAt, known.updatedAt, 'a broken clock never yields a state storage refuses to read back');
   assert.ok(M.parseAgentMind(M.serializeAgentMind(odd), SCHOOL));
+});
+
+// ---------------------------------------------------------------------------
+// Stored page visits are cleaned like new ones
+// ---------------------------------------------------------------------------
+
+test('stored page visits are read back under the same privacy rules as new visits', () => {
+  const at = T('2026-12-07T10:00:00');
+  const raw = JSON.parse(M.serializeAgentMind(fresh(at)));
+  const token = 'Ab3dEf6hIj9kLm2nOp5q';
+  raw.activity = [
+    { at: at - 5 * MINUTE, area: 'messages', label: '王小明', href: '/dms/u_12345' },
+    { at: at - 4 * MINUTE, area: 'timetable', label: '王小明的課表', href: `/timetable/s/${token}` },
+    { at: at - 3 * MINUTE, area: 'orders', label: '雞腿便當', href: '/orders/3f2a9c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b/receipt' },
+    { at: at - 2 * MINUTE, area: 'coursework', label: '微積分', href: '/classroom/course/c1' },
+    { at: at - MINUTE, area: 'social', label: '林同學', href: 'javascript:alert(1)' },
+  ];
+  const parsed = M.parseAgentMind(JSON.stringify(raw), SCHOOL);
+  assert.deepEqual(
+    parsed.activity.map((item) => [item.area, item.label, item.href]),
+    [
+      ['messages', '', '/dms'],
+      ['timetable', '', '/timetable'],
+      ['orders', '雞腿便當', '/orders'],
+      ['coursework', '微積分', '/classroom/course/c1'],
+      ['social', '', null],
+    ],
+  );
+  assert.ok(!M.serializeAgentMind(parsed).includes(token));
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(parsed), SCHOOL), parsed, 'cleaning is a fixed point');
+});
+
+// ---------------------------------------------------------------------------
+// The brief: campus, overdue work, places and partial reads
+// ---------------------------------------------------------------------------
+
+test('the brief treats a stored world of another campus as no world', () => {
+  const at = T('2026-12-07T13:00:00');
+  const state = { ...briefState(at), world: capture(at, { schoolId: 'ntu' }) };
+  const brief = M.composeAgentBrief(state, at);
+  assert.equal(brief.headline, '我正在讀你的課表和待繳，稍等一下。');
+  assert.deepEqual([brief.lines, brief.suggestions], [[], []]);
+});
+
+test('the brief lists work overdue within two weeks and only counts what is older', () => {
+  const at = T('2026-12-07T13:00:00');
+  const recent = task('r', '近期作業', '微積分', '2026-12-04T23:59:00');
+  const old = task('o', '很久以前', '英文', '2026-11-10T23:59:00');
+  const both = M.composeAgentBrief(briefState(at, { tasks: [recent, old] }), at);
+  assert.ok(
+    both.lines.includes('有 1 項已過截止還在待繳：「近期作業」。更早還有 1 項過了截止超過兩週，仍標示為待繳。'),
+    both.lines.join(' | '),
+  );
+  assert.ok(!both.lines.some((line) => line.includes('很久以前')));
+  const onlyOld = M.composeAgentBrief(briefState(at, { tasks: [old] }), at);
+  assert.ok(onlyOld.lines.includes('有 1 項過了截止超過兩週，仍標示為待繳。'), onlyOld.lines.join(' | '));
+  assert.ok(!onlyOld.lines.some((line) => line.includes('已過截止還在待繳')));
+});
+
+test('places in the brief take no space after 在 when they start in Chinese, and keep it before Latin', () => {
+  const at = T('2026-12-07T09:55:00');
+  const rows = [row('a', '微積分', 1, '10:10', '12:00', 'M101', '王老師'), ...TIMETABLE.slice(1)];
+  assert.equal(M.composeAgentBrief(briefState(at, { timetable: rows }), at).headline, '15 分鐘後是「微積分」，在 M101。');
+  const sunday = T('2026-12-06T19:00:00');
+  const brief = M.composeAgentBrief(briefState(sunday), sunday);
+  assert.ok(brief.lines.includes('明天第一堂是 10:10 的「微積分」，在主顧 101。'), brief.lines.join(' | '));
+  for (const line of [brief.headline, ...brief.lines]) assert.doesNotMatch(line, /在 \p{Script=Han}/u);
+});
+
+test('with coursework read only in part, the brief never implies the list is complete', () => {
+  const at = T('2026-12-07T13:00:00');
+  const none = M.composeAgentBrief(briefState(at, { tasks: [], courseworkStatus: 'partial' }), at);
+  assert.ok(none.lines.includes('已讀到的課程中，三天內沒有要交的作業或測驗。'), none.lines.join(' | '));
+  const full = M.composeAgentBrief(briefState(at, { tasks: [] }), at);
+  assert.ok(full.lines.includes('三天內沒有要交的作業或測驗。'), full.lines.join(' | '));
+  const tasks = [
+    task('d', '今天的', '微積分', '2026-12-07T23:00:00'),
+    task('r', '近期作業', '微積分', '2026-12-04T23:59:00'),
+  ];
+  const some = M.composeAgentBrief(briefState(at, { tasks, courseworkStatus: 'partial' }), at);
+  assert.ok(some.lines.includes('已讀到的課程中，有 1 項已過截止還在待繳：「近期作業」。'), some.lines.join(' | '));
+  assert.ok(some.lines.includes('已讀到的課程中，今天截止 1 項：「今天的」 23:00。'), some.lines.join(' | '));
+  const soon = M.composeAgentBrief(briefState(at, { courseworkStatus: 'partial' }), at);
+  assert.ok(soon.lines.some((line) => line.startsWith('已讀到的課程中，三天內要交 1 項')), soon.lines.join(' | '));
+  for (const brief of [none, some, soon]) {
+    assert.ok(!brief.lines.some((line) => /^(?:有 \d|今天截止|三天內)/u.test(line)), brief.lines.join(' | '));
+    assert.ok(!brief.lines.some((line) => /沒讀到|讀不到|不完整/u.test(line)), 'the chat adds its own note about missing courses');
+  }
+});
+
+test('with the timetable read only in part, the brief never implies the day is complete', () => {
+  const afternoon = T('2026-12-07T13:00:00');
+  const mid = M.composeAgentBrief(briefState(afternoon, { classStatus: 'partial' }), afternoon);
+  assert.equal(mid.headline, '已讀到的下一件事是 15:10 的「英文」，在伯鐸 202，還有 2 小時 10 分。');
+  assert.ok(mid.lines.includes('今天已讀到 2 堂課，已上完 1 堂；15:10 英文。'), mid.lines.join(' | '));
+  const evening = T('2026-12-07T18:00:00');
+  const done = M.composeAgentBrief(briefState(evening, { classStatus: 'partial' }), evening);
+  assert.equal(done.headline, '已讀到的課今天都結束了。');
+  assert.ok(done.lines.includes('今天已讀到的 2 堂課都上完了。'), done.lines.join(' | '));
+  assert.ok(done.lines.includes('明天 08:10 有課：「程式設計」，在電腦教室。'), done.lines.join(' | '));
+  const sunday = T('2026-12-06T19:00:00');
+  const empty = M.composeAgentBrief(briefState(sunday, { classStatus: 'partial' }), sunday);
+  assert.equal(empty.headline, '已讀到的課表今天沒有排課。');
+  const during = T('2026-12-07T10:30:00');
+  const now = M.composeAgentBrief(briefState(during, { classStatus: 'partial' }), during);
+  assert.ok(now.lines.includes('已讀到的下一件事是 15:10 的「英文」，在伯鐸 202。'), now.lines.join(' | '));
+  const morning = T('2026-12-07T08:00:00');
+  const gap = M.composeAgentBrief(
+    briefState(morning, { classStatus: 'partial', tasks: [task('1', '作業一', '微積分', '2026-12-07T23:59:00')] }),
+    morning,
+  );
+  assert.ok(gap.lines.includes('08:00–10:10 已讀到的課表沒有安排，可以先處理「作業一」。'), gap.lines.join(' | '));
+  for (const brief of [mid, done, empty, now, gap]) {
+    for (const line of [brief.headline, ...brief.lines]) {
+      assert.doesNotMatch(line, /^(?:今天沒有排課|今天的課都結束|明天第一堂|接著是|下一件事|今天 \d+ 堂課)/u, line);
+      assert.doesNotMatch(line, /有空檔/u, line);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Acting on a muted record, stored instants, tie-breaks and labels
+// ---------------------------------------------------------------------------
+
+test('dismissing, snoozing or muting a record that is already muted changes nothing at all', () => {
+  const at = T('2026-12-07T09:00:00');
+  const muted = insightRecord({ id: 'a:1', kind: 'announcement', state: 'muted', closedAt: at - HOUR });
+  const state = { ...fresh(at), insights: [muted], stats: { announcement: { raised: 1, opened: 0, dismissed: 3 } } };
+  for (const action of [{ type: 'dismiss', id: 'a:1' }, { type: 'mute', id: 'a:1' }, { type: 'snooze', id: 'a:1', until: at + HOUR }]) {
+    const next = M.actOnAgentInsight(state, action, at);
+    assert.equal(next, state, action.type);
+  }
+  assert.ok(!M.isAgentKindQuieted(state, 'announcement'));
+  const restored = M.actOnAgentInsight(state, { type: 'restore', id: 'a:1' }, at);
+  assert.equal(restored.insights[0].state, 'seen', 'restore still lifts the mute');
+});
+
+test('a stored world stamped near the end of the Date range reads back as no world, and the rest survives', () => {
+  const state = richState();
+  const raw = JSON.parse(M.serializeAgentMind(state));
+  raw.world.capturedAt = 8.64e15 - DAY;
+  const parsed = M.parseAgentMind(JSON.stringify(raw), SCHOOL);
+  assert.ok(parsed);
+  assert.equal(parsed.world, null);
+  assert.deepEqual(parsed.memories, state.memories);
+  assert.deepEqual(parsed.reminders, state.reminders);
+  assert.deepEqual(parsed.insights, state.insights);
+  const late = JSON.parse(M.serializeAgentMind(state));
+  late.world.signals[0].startsAt = 8.64e15 - 1;
+  assert.equal(M.parseAgentMind(JSON.stringify(late), SCHOOL).world.signals[0].startsAt, null);
+  const at = T('2026-12-07T10:00:00');
+  assert.doesNotThrow(() => M.composeAgentBrief(parsed, at));
+});
+
+test('reminders at the same minute are ordered by code units, not by the runtime locale', () => {
+  const at = T('2026-12-07T09:00:00');
+  const make = (id) => ({ id, text: id, at: T('2026-12-06T08:00:00'), repeat: 'daily', createdAt: at - 2 * DAY, doneAt: null });
+  const state = { ...fresh(at), reminders: [make('rem_a'), make('rem_B')] };
+  const pass = attend(state, at);
+  assert.deepEqual(pass.state.reminders.map((item) => item.id), ['rem_B', 'rem_a']);
+  const due = { id: 'rem_000000000000000c', text: '喝水', at: at + 2 * HOUR, repeat: null, createdAt: at - DAY, doneAt: null };
+  const later = { ...pass.state, reminders: [...pass.state.reminders, due].reverse() };
+  const raised = attend(later, at + 2 * HOUR + MINUTE);
+  const record = raised.state.insights.find((item) => item.id === R.agentReminderInsightId(due));
+  assert.ok(record);
+  const acted = M.actOnAgentInsight(raised.state, { type: 'dismiss', id: record.id }, at + 2 * HOUR + MINUTE);
+  assert.deepEqual(acted.reminders.map((item) => item.id), [due.id, 'rem_B', 'rem_a']);
+});
+
+test('the away summary names errands the user noted', () => {
+  const at = T('2026-12-07T13:00:00');
+  const state = {
+    ...briefState(at),
+    lastSeenAt: null,
+    insights: [insightRecord({ id: 'errand:x', kind: 'errand', standing: false, raisedAt: at - MINUTE })],
+  };
+  assert.equal(M.composeAgentBrief(state, at).away, '我注意到：宿舍筆記的日期 1 項。');
+});
+
+// ---------------------------------------------------------------------------
+// Reminders whose time went by unseen
+// ---------------------------------------------------------------------------
+
+function setReminder(state, text, local, created, repeat) {
+  const added = M.remindInAgentMind(state, { text, at: T(local), repeat }, created);
+  assert.ok(added.reminder);
+  return added;
+}
+const missedOf = (records) => records.filter((record) => record.id.startsWith('missed:'));
+/** What the list shows now: open records whose time has not run out. */
+const activeIds = (state, at) =>
+  state.insights.filter((record) => ['new', 'seen'].includes(record.state) && record.validUntil > at).map((record) => record.id);
+
+test('a one-off reminder that lapsed with no pass is told once, closed, and stays until dismissed or two days pass', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const late = T('2026-12-07T21:00:00');
+  const pass = attend(state, late);
+  const told = missedOf(pass.raised);
+  assert.deepEqual(told.map((record) => record.id), [`missed:${reminder.id}`]);
+  assert.ok(told[0].title.startsWith('錯過的提醒：'), told[0].title);
+  assert.ok(!pass.raised.some((record) => record.id === R.agentReminderInsightId(reminder)));
+  assert.notEqual(pass.state.reminders.find((item) => item.id === reminder.id).doneAt, null, 'the reminder is closed');
+  let current = pass.state;
+  for (const at of [late + 10 * MINUTE, late + 3 * HOUR, late + DAY]) {
+    const next = attend(current, at);
+    assert.deepEqual(missedOf(next.raised), [], `not raised again at ${new Date(at).toISOString()}`);
+    assert.ok(M.parseAgentMind(M.serializeAgentMind(next.state), SCHOOL));
+    current = next.state;
+    assert.ok(activeIds(current, at).includes(`missed:${reminder.id}`));
+  }
+  const after = attend(current, late + 2 * DAY + MINUTE);
+  assert.ok(!activeIds(after.state, late + 2 * DAY + MINUTE).includes(`missed:${reminder.id}`));
+  assert.deepEqual(missedOf(after.raised), []);
+});
+
+
+test('a reminder that was raised on time is not reported as missed later', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const onTime = attend(state, T('2026-12-07T08:00:30'));
+  assert.ok(onTime.raised.some((record) => record.id === R.agentReminderInsightId(reminder)));
+  const late = attend(onTime.state, T('2026-12-07T21:00:00'));
+  assert.deepEqual(missedOf(late.raised), []);
+  assert.deepEqual(missedOf(late.state.insights), []);
+});
+
+test('a repeating reminder is never reported as missed', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state } = setReminder(fresh(created), '吃藥', '2026-12-07T08:00:00', created, 'daily');
+  const late = attend(state, T('2026-12-07T21:00:00'));
+  assert.deepEqual(missedOf(late.state.insights), []);
+});
+
+test('dismissing the missed notice changes no reminder and counts nothing', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const late = T('2026-12-07T21:00:00');
+  const pass = attend(state, late);
+  const done = M.actOnAgentInsight(pass.state, { type: 'dismiss', id: `missed:${reminder.id}` }, late + MINUTE);
+  assert.equal(done.reminders, pass.state.reminders);
+  assert.equal(done.stats, pass.state.stats);
+  assert.equal(done.insights.find((record) => record.id === `missed:${reminder.id}`).state, 'dismissed');
+  assert.deepEqual(missedOf(attend(done, late + 2 * MINUTE).raised), []);
+});
+
+test('with the assistant off nothing is derived; switched back on, the missed notice appears once', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const off = M.updateAgentMindSettings(state, { enabled: false }, created + MINUTE);
+  const late = T('2026-12-07T21:00:00');
+  const quiet = attend(off, late);
+  assert.equal(quiet.state, off);
+  assert.deepEqual(quiet.raised, []);
+  const on = M.updateAgentMindSettings(off, { enabled: true }, late + MINUTE);
+  const first = attend(on, late + 2 * MINUTE);
+  assert.deepEqual(missedOf(first.raised).map((record) => record.id), [`missed:${reminder.id}`]);
+  const second = attend(first.state, late + 10 * MINUTE);
+  assert.deepEqual(missedOf(second.raised), []);
+});
+
+test('a reminder raised on time is not reported as missed after the assistant is switched off and on again', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const onTime = attend(state, T('2026-12-07T08:00:30'));
+  assert.ok(onTime.raised.some((record) => record.id === R.agentReminderInsightId(reminder)));
+  const off = M.updateAgentMindSettings(onTime.state, { enabled: false }, T('2026-12-07T09:00:00'));
+  assert.equal(M.countNewAgentInsights(off, T('2026-12-07T09:00:00')), 0);
+  assert.equal(M.pickAgentNudge(off, T('2026-12-07T09:00:00')), null);
+  assert.ok(off.insights.every((record) => record.kind === 'reminder'), 'only the trace of the shown reminder is kept');
+  const stored = M.parseAgentMind(M.serializeAgentMind(off), SCHOOL);
+  const on = M.updateAgentMindSettings(stored, { enabled: true }, T('2026-12-07T21:00:00'));
+  const late = attend(on, T('2026-12-07T21:01:00'));
+  assert.deepEqual(missedOf(late.raised), []);
+  assert.deepEqual(missedOf(late.state.insights), []);
+});
+
+test('switched back on while the reminder is still due, it shows once and is not reported later', () => {
+  const created = T('2026-12-07T07:00:00');
+  const { state, reminder } = setReminder(fresh(created), '交作業', '2026-12-07T08:00:00', created);
+  const onTime = attend(state, T('2026-12-07T08:00:30'));
+  const off = M.updateAgentMindSettings(onTime.state, { enabled: false }, T('2026-12-07T08:10:00'));
+  const on = M.updateAgentMindSettings(off, { enabled: true }, T('2026-12-07T09:00:00'));
+  const back = attend(on, T('2026-12-07T09:00:30'));
+  assert.ok(M.countNewAgentInsights(back.state, T('2026-12-07T09:00:30')) >= 1);
+  assert.ok(back.state.insights.some((record) => record.id === R.agentReminderInsightId(reminder) && record.state === 'new'));
+  assert.deepEqual(missedOf(attend(back.state, T('2026-12-07T21:00:00')).raised), []);
+});
+
+test('two waves of missed reminders on the same day are both told, even after the first summary was dismissed', () => {
+  const created = T('2026-12-06T07:00:00');
+  let state = fresh(created);
+  const first = ['交作業', '倒垃圾', '買水', '繳學費'];
+  const second = ['還書', '洗衣服', '寄信', '領包裹'];
+  first.forEach((text, i) => { state = setReminder(state, text, `2026-12-06T09:0${i}:00`, created).state; });
+  second.forEach((text, i) => { state = setReminder(state, text, `2026-12-07T01:0${i}:00`, created).state; });
+  const morning = attend(state, T('2026-12-07T00:30:00'));
+  const firstMore = missedOf(morning.raised).filter((record) => record.id.startsWith('missed:more:'));
+  assert.equal(firstMore.length, 1);
+  assert.equal(firstMore[0].title, '還有 1 個提醒也過了時間');
+  const waved = M.actOnAgentInsight(morning.state, { type: 'dismiss', id: firstMore[0].id }, T('2026-12-07T00:31:00'));
+  const later = attend(waved, T('2026-12-07T13:30:00'));
+  const told = missedOf(later.raised);
+  assert.equal(told.filter((record) => !record.id.startsWith('missed:more:')).length, 3);
+  const secondMore = told.filter((record) => record.id.startsWith('missed:more:'));
+  assert.equal(secondMore.length, 1, 'the one beyond three is summed up again, not folded into the dismissed summary');
+  assert.equal(secondMore[0].title, '還有 1 個提醒也過了時間');
+  assert.notEqual(secondMore[0].id, firstMore[0].id);
+});
+
+test('a broken clock in any reducer never makes the stored mind unreadable', () => {
+  const at = T('2026-12-07T09:55:00');
+  let base = attend(fresh(at), at).state;
+  base = M.remindInAgentMind(base, { text: '交作業', at: at + HOUR }, at).state;
+  base = M.pauseAgentMind(base, at + HOUR, at);
+  const id = base.insights[0].id;
+  const reminderId = base.reminders[0].id;
+  const reducers = {
+    seen: (s, now) => M.markAgentMindSeen(s, now),
+    open: (s, now) => M.openAgentInsight(s, id, now),
+    dismiss: (s, now) => M.actOnAgentInsight(s, { type: 'dismiss', id }, now),
+    mute: (s, now) => M.actOnAgentInsight(s, { type: 'mute', id }, now),
+    remember: (s, now) => M.rememberInAgentMind(s, { kind: 'note', text: '住男一舍', topic: 'dorm' }, 'told', now).state,
+    remind: (s, now) => M.remindInAgentMind(s, { text: '還書', at: at + 2 * HOUR }, now).state,
+    cancel: (s, now) => M.cancelAgentReminders(s, [reminderId], now),
+    settings: (s, now) => M.updateAgentMindSettings(s, { leadMinutes: 30 }, now),
+    pause: (s, now) => M.pauseAgentMind(s, null, now),
+    activity: (s, now) => M.recordAgentMindActivity(s, { at: now, area: 'food', label: '', href: '/food' }),
+    attend: (s, now) => M.attendAgentMind(s, { world: capture(at), now }).state,
+  };
+  for (const [name, reduce] of Object.entries(reducers)) {
+    for (const now of [Number.NaN, Infinity, 9e15, -1]) {
+      const next = reduce(base, now);
+      const back = M.parseAgentMind(M.serializeAgentMind(next), SCHOOL);
+      assert.ok(back, `${name} at ${now}: the whole mind would be lost on reload`);
+      assert.equal(back.updatedAt, next.updatedAt, `${name} at ${now}`);
+    }
+  }
+});
+
+test('a reminder at a time storage cannot hold is refused rather than lost on reload', () => {
+  const at = T('2026-12-07T09:00:00');
+  const far = M.remindInAgentMind(fresh(at), { text: '很久以後', at: 8.64e15 - HOUR }, at);
+  assert.equal(far.reminder, null);
+  assert.deepEqual(far.state.reminders, []);
+  const ok = M.remindInAgentMind(fresh(at), { text: '明年', at: T('2027-12-07T09:00:00') }, at);
+  assert.ok(ok.reminder);
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(ok.state), SCHOOL).reminders, ok.state.reminders);
 });

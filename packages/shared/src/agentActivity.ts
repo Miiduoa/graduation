@@ -1,4 +1,4 @@
-import { agentPlainText, agentSignalHref } from './agentPerception';
+import { agentCompareCodeUnits, agentPlainText, agentSignalHref } from './agentPerception';
 
 /**
  * What the user has been doing inside the app, kept on this device only.
@@ -373,7 +373,7 @@ export function summarizeAgentActivity(events: readonly AgentActivityEvent[], no
   }
   const frequent = [...byArea.entries()]
     .map(([area, row]) => ({ area, days: row.days.size, visits: row.visits }))
-    .sort((a, b) => b.days - a.days || b.visits - a.visits || a.area.localeCompare(b.area));
+    .sort((a, b) => b.days - a.days || b.visits - a.visits || agentCompareCodeUnits(a.area, b.area));
   return { current, recent, frequent };
 }
 
@@ -450,5 +450,5 @@ export function agentRoutinesDueNow(events: readonly AgentActivityEvent[], now: 
       minute: (minute + [...row.minutes].sort((a, b) => a - b)[Math.floor(row.minutes.length / 2)] + 1440) % 1440,
       href: ROUTINE_HREF[area] ?? '/',
     }))
-    .sort((a, b) => b.days - a.days || a.area.localeCompare(b.area));
+    .sort((a, b) => b.days - a.days || agentCompareCodeUnits(a.area, b.area));
 }

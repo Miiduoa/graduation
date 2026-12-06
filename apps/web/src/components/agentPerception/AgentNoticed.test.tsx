@@ -53,7 +53,7 @@ function insight(id: string, patch: Partial<AgentInsightRecord> = {}): AgentInsi
 
 const brief = (patch: Partial<AgentBrief> = {}): AgentBrief => ({
   greeting: '早安，小安',
-  headline: '下一件事是 10:10 的「微積分」，在 理學院 201，還有 15 分鐘。',
+  headline: '下一件事是 10:10 的「微積分」，在理學院 201，還有 15 分鐘。',
   lines: ['今天 3 堂課；10:10 微積分、13:10 英文、15:10 程式設計。', '今天截止 1 項：「線代作業 5」 23:59。'],
   away: '你上次看過之後：新公告 2 項。',
   suggestions: ['接下來有什麼課', '最近要交什麼'],
@@ -124,12 +124,16 @@ function wrap(value: AgentPerceptionValue | null, node: ReactNode) {
   );
 }
 
-function show(value: AgentPerceptionValue | null, props: { visible?: boolean; onAsk?: (q: string) => void } = {}) {
-  const result = render(wrap(value, <AgentNoticed visible={props.visible ?? true} onAsk={props.onAsk} />));
+function show(
+  value: AgentPerceptionValue | null,
+  props: { visible?: boolean; onAsk?: (q: string) => boolean | void; withField?: boolean } = {},
+) {
+  const node = (visible: boolean) => <AgentNoticed visible={visible} onAsk={props.onAsk} withField={props.withField} />;
+  const result = render(wrap(value, node(props.visible ?? true)));
   return {
     ...result,
     update(next: AgentPerceptionValue | null, nextProps: { visible?: boolean } = {}) {
-      result.rerender(wrap(next, <AgentNoticed visible={nextProps.visible ?? props.visible ?? true} onAsk={props.onAsk} />));
+      result.rerender(wrap(next, node(nextProps.visible ?? props.visible ?? true)));
     },
   };
 }
@@ -196,7 +200,7 @@ describe('AgentNoticed: switched off', () => {
 describe('AgentNoticed: the brief', () => {
   it('shows the greeting with the headline, what happened while away, and each line as a list item', () => {
     show(perception());
-    expect(screen.getByText('早安，小安。下一件事是 10:10 的「微積分」，在 理學院 201，還有 15 分鐘。')).toBeTruthy();
+    expect(screen.getByText('早安，小安。下一件事是 10:10 的「微積分」，在理學院 201，還有 15 分鐘。')).toBeTruthy();
     expect(screen.getByText('你上次看過之後：新公告 2 項。')).toBeTruthy();
     const lines = screen.getByText(/今天 3 堂課/).closest('ul')!;
     expect(within(lines).getAllByRole('listitem').map((li) => li.textContent)).toEqual(brief().lines);
@@ -375,6 +379,149 @@ describe('AgentNoticed: suggestion chips are answered inline', () => {
     fireEvent.click(screen.getByRole('button', { name: '接下來有什麼課' }));
     await settle();
     expect(screen.queryByRole('button', { name: /不要記這個/ })).toBeNull();
+  });
+});
+
+describe('AgentNoticed: saying something to it where there is no conversation field', () => {
+  const FIELD = '交代或詢問 nuni';
+  const field = () => screen.getByRole('textbox', { name: FIELD }) as HTMLInputElement;
+  const send = () => screen.getByRole('button', { name: '送出' }) as HTMLButtonElement;
+  const say = (text: string) => {
+    fireEvent.change(field(), { target: { value: text } });
+    fireEvent.submit(field().closest('form')!);
+  };
+
+  it('has no text field of its own by default: the conversation below is where people type', () => {
+    show(perception());
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '送出' })).toBeNull();
+  });
+
+  it('offers one labelled field with an example, and a send button that waits for something to send', () => {
+    show(perception(), { withField: true });
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(field().getAttribute('placeholder')).toContain('提醒我');
+    expect(field().maxLength).toBe(200);
+    expect(send().disabled).toBe(true);
+    fireEvent.change(field(), { target: { value: '   ' } });
+    expect(send().disabled).toBe(true);
+    fireEvent.change(field(), { target: { value: '你注意到什麼' } });
+    expect(send().disabled).toBe(false);
+  });
+
+  it('answers a sentence the device understands right there, and empties the field', async () => {
+    const ask = vi.fn(async () => reply({ text: '好，明天 08:00 提醒你「帶報告」。', links: [], suggestions: [] }));
+    const onAsk = vi.fn();
+    show(perception({ ask }), { onAsk, withField: true });
+    say('  明天早上八點提醒我帶報告  ');
+    await settle();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('明天早上八點提醒我帶報告');
+    expect(screen.getByText('好，明天 08:00 提醒你「帶報告」。')).toBeTruthy();
+    expect(field().value).toBe('');
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('hands any other sentence to the conversation, and empties the field', () => {
+    const onAsk = vi.fn();
+    const value = perception({ canAnswer: vi.fn(() => false) });
+    show(value, { onAsk, withField: true });
+    say('學生證掉了怎麼辦');
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith('學生證掉了怎麼辦');
+    expect(value.ask).not.toHaveBeenCalled();
+    expect(field().value).toBe('');
+  });
+
+  it('ignores an empty or blank sentence', () => {
+    const onAsk = vi.fn();
+    const value = perception();
+    show(value, { onAsk, withField: true });
+    say('');
+    say('   ');
+    expect(value.ask).not.toHaveBeenCalled();
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('does not send a second sentence while the first is being answered, and keeps what was typed meanwhile', async () => {
+    let resolve!: (value: AgentAskReply | null) => void;
+    const value = perception({ ask: vi.fn(() => new Promise<AgentAskReply | null>((done) => (resolve = done))) });
+    show(value, { withField: true });
+    say('你注意到什麼');
+    expect(send().disabled).toBe(true);
+    say('今天有什麼事');
+    expect(value.ask).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe('今天有什麼事');
+    await act(async () => resolve(reply()));
+    expect(send().disabled).toBe(false);
+  });
+
+  it('with no conversation to hand a sentence to, says so and keeps the sentence in the field', () => {
+    const value = perception({ canAnswer: vi.fn(() => false) });
+    show(value, { withField: true });
+    say('學生證掉了怎麼辦');
+    expect(field().value).toBe('學生證掉了怎麼辦');
+    expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+  });
+
+  it('keeps the sentence and says so when the conversation does not take it', () => {
+    // No campus chosen yet, say: the workspace refuses the question.
+    const onAsk = vi.fn(() => false);
+    show(perception({ canAnswer: vi.fn(() => false) }), { onAsk, withField: true });
+    say('學生證掉了怎麼辦');
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith('學生證掉了怎麼辦');
+    expect(field().value).toBe('學生證掉了怎麼辦');
+    expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+  });
+
+  it('keeps the sentence when the device could not answer after all and nothing else takes it', async () => {
+    const onAsk = vi.fn(() => false);
+    show(perception({ ask: vi.fn(async () => null) }), { onAsk, withField: true });
+    say('你注意到什麼');
+    await settle();
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith('你注意到什麼');
+    expect(field().value).toBe('你注意到什麼');
+    expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+  });
+
+  it('keeps the sentence in the field until it has been answered', async () => {
+    let resolve!: (value: AgentAskReply | null) => void;
+    const value = perception({ ask: vi.fn(() => new Promise<AgentAskReply | null>((done) => (resolve = done))) });
+    show(value, { withField: true });
+    say('你注意到什麼');
+    expect(field().value).toBe('你注意到什麼');
+    await act(async () => resolve(reply()));
+    expect(field().value).toBe('');
+  });
+
+  it('clears the note about an unhandled sentence once another one is answered', async () => {
+    const canAnswer = vi.fn((text: string) => text === '你注意到什麼');
+    show(perception({ canAnswer, ask: vi.fn(async () => reply()) }), { withField: true });
+    say('學生證掉了怎麼辦');
+    expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+    say('你注意到什麼');
+    await settle();
+    expect(screen.queryByText(/這句話我在這台裝置上還處理不了/)).toBeNull();
+  });
+
+  it('a suggested question nothing can take says so instead of doing nothing', () => {
+    const onAsk = vi.fn(() => false);
+    show(perception({ canAnswer: vi.fn(() => false) }), { onAsk });
+    fireEvent.click(within(screen.getByRole('group', { name: '可以直接問' })).getAllByRole('button')[0]);
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+  });
+
+  it('is not offered while noticing is switched off', () => {
+    const state = updateAgentMindSettings(mind(), { enabled: false }, NOW);
+    show(perception({ state, enabled: false }), { withField: true });
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('drops what was typed when the account changes', () => {
+    const view = show(perception(), { withField: true });
+    fireEvent.change(field(), { target: { value: '記住我不吃牛肉' } });
+    view.update(perception({ ready: false }));
+    view.update(perception());
+    expect(field().value).toBe('');
   });
 });
 
@@ -609,6 +756,8 @@ describe('AgentNoticed.module.css follows the design rules', () => {
     expect(css).toMatch(/\.actions button,[\s\S]*?min-height:\s*44px/);
     expect(css).toMatch(/\.chips button,\s*\.primary\s*\{[\s\S]*?min-height:\s*44px/);
     expect(css).toMatch(/\.more summary\s*\{[\s\S]*?min-height:\s*44px/);
+    expect(css).toMatch(/\.sayRow input\s*\{[\s\S]*?min-height:\s*44px/);
+    expect(css).toMatch(/\.sayRow input:focus-visible/);
     expect(css).toMatch(/:focus-visible[\s\S]*?outline:[^;]*var\(--focus-ring/);
   });
 });

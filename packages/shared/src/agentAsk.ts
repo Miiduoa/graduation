@@ -24,6 +24,7 @@ import {
   type AgentMindState,
 } from './agentMind';
 import {
+  agentAt,
   agentClock,
   agentDayStart,
   agentFreeWindows,
@@ -36,6 +37,7 @@ import {
 } from './agentPerception';
 import {
   AGENT_REMINDER_MAX,
+  AGENT_REMINDER_PLACEHOLDER,
   agentReminderRepeatLabel,
   agentRemindersMatching,
   dueAgentReminders,
@@ -73,7 +75,8 @@ export type AgentAskIntent =
   | { type: 'tomorrow' }
   | { type: 'week' }
   | { type: 'next_class' }
-  | { type: 'deadlines'; range: 'today' | 'tomorrow' | 'week' | 'all' }
+  /** exams: the question named a quiz or exam, which may be announced in class rather than listed. */
+  | { type: 'deadlines'; range: 'today' | 'tomorrow' | 'week' | 'all'; exams?: true }
   | { type: 'free'; day: 'today' | 'tomorrow' }
   | { type: 'noticed' }
   | { type: 'know' }
@@ -160,6 +163,11 @@ const WORK_NOUN = /作業|報告|功課|小考|測驗|考試|期中|期末|專�
 const NOT_COURSEWORK =
   /報名|申請|加退選|選課|繳費|學費|多益|托福|雅思|英檢|日檢|檢定|國考|體檢|健檢|簽證|護照|證件|學生證|信用卡|帳單|房租|租約|電費|水費|獎學金|會員|訂閱|優惠|定存|保險|駕照/iu;
 
+/** Handing in is always the student's own work. */
+const HAND_IN = /要交|該交|沒交|未交|待繳|繳交/u;
+/** A time scope makes a deadline question about the student's list: "這週有什麼截止". */
+const DUE_WHEN = /今天|今晚|今日|明天|明日|後天|這幾天|(?:這|本|下)個?(?:週|周|星期|禮拜)|最近|目前|現在|月底/u;
+
 /** The text before a deadline word names the student's work, or nothing but scope. */
 function ownWorkScope(prefix: string): boolean {
   return WORK_NOUN.test(prefix) || prefix.replace(DUE_SCOPE, '') === '';
@@ -183,7 +191,7 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
   if (q.length <= 40) {
     const pause =
       /^(?:請|麻煩)?(?:你)?(?:先|暫時|今天|今晚)?(?:別|不要|不用|暫停|停止)(?:再)?(?:一直)?(提醒|吵|通知|打擾|煩)(?:我)?(?:了|啦)?(.*)$/u.exec(bare) ??
-      /^(?:我要|我想|讓我|我需要)?()(?:專心|安靜|靜一靜|勿擾|專注)(?:模式)?(.*)$/u.exec(bare);
+      /^(?:我要|我想|讓我|我需要|請|麻煩)?(?:你)?(?:先)?()(?:專心|安靜|靜一靜|勿擾|專注)(?:模式)?(.*)$/u.exec(bare);
     // "不用提醒我倒垃圾了" cancels one reminder; "不用提醒我了" / "別提醒我一小時" asks for quiet.
     const span = /^[\s，,]*(?:到|直到)?\s*(?:(?:\d+|[零一二兩两三四五六七八九十半]+)\s*個?\s*半?\s*(?:分鐘|分|小時|鐘頭|天)|明天|明早|今晚|今天|晚上|下課|睡醒|起床|一下|一陣子|一會兒?|整天)/u;
     // "我要專心準備考試" / "我要專心讀書的方法" talk about studying, not about the assistant.
@@ -200,8 +208,9 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
   }
   const unremind = parseAgentReminderRemoval(q);
   if (unremind) return { type: 'remind_remove', removal: unremind };
-  // "留意清單" asks to see the list; it is not a watch on the word "清單".
-  if (/^(?:你的|我的)?留意清單$/u.test(bare)) return { type: 'watching' };
+  // "留意清單" / "我的留意" ask to see the list; they are not a watch on the word "清單". A bare "留意" names nothing.
+  if (/^(?:看|列出|顯示|打開|給我看)?(?:一下)?(?:(?:你的|我的)留意(?:清單|列表|項目)?|留意(?:清單|列表|項目))$/u.test(bare))
+    return { type: 'watching' };
   const removal = parseAgentWatchRemoval(q);
   if (removal) return { type: 'watch_remove', removal };
   const request = parseAgentWatchRequest(q);
@@ -216,8 +225,8 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
     /^(?:你)?(?:有|還有)(?:什麼|沒有)(?:事)?要提醒我的(?:事)?(?:嗎|呢)?$/u.test(bare)
   )
     return { type: 'reminders' };
-  // "提醒我一下明天的會議幾點" is a question, not a reminder to set.
-  const remind = ASKING.test(q) ? null : parseAgentReminderRequest(q, now);
+  // parseAgentReminderRequest tells "提醒我一下明天的會議幾點" (a question) from "提醒我問老師報告幾號交" (a task).
+  const remind = parseAgentReminderRequest(q, now);
   if (remind) return { type: 'remind_add', request: remind };
 
   if (
@@ -305,7 +314,11 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
   // Whatever the deadline word is about has to be the student's own work: "房租什麼時候要交" /
   // "護照什麼時候到期" / "這堂課有報告嗎" carry a subject the device knows nothing about.
   const due = new RegExp(DUE, 'iu').exec(bare);
-  const dueOwn = !!due && ownWorkScope(bare.slice(0, due.index));
+  // "什麼時候截止" / "到期了嗎" name no subject and no scope: they continue whatever was being discussed.
+  const dueOwn =
+    !!due &&
+    ownWorkScope(bare.slice(0, due.index)) &&
+    (HAND_IN.test(bare) || WORK_NOUN.test(bare) || /我/u.test(bare) || DUE_WHEN.test(bare));
   const has = new RegExp(`(?:有|還有|有沒有|剩)(?:什麼|哪些|啥|幾個|幾項|多少)?${work}(?:要交|要寫|沒交|還沒交|沒寫|要做|待繳|截止)?(?:的)?(?:嗎|呢)?$`, 'u').exec(bare);
   if (
     !NOT_COURSEWORK.test(q) &&
@@ -324,6 +337,7 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
     return {
       type: 'deadlines',
       range: /明天/u.test(q) ? 'tomorrow' : /今天|今晚|今日/u.test(q) ? 'today' : /(?:這|本)(?:週|周|星期|禮拜)/u.test(q) ? 'week' : 'all',
+      ...(/小考|考試|測驗|期中考|期末考|quiz|exam/iu.test(q) ? { exams: true as const } : {}),
     };
   // Start-anchored on the student and a time of day: "會議室什麼時候有空" / "球場今天有空嗎" ask about a
   // room, "空堂在哪裡讀書好" asks for a place, and a bare "我還有多少時間" continues the conversation.
@@ -369,6 +383,7 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
   const asked =
     '(?:早上|上午|中午|下午|晚上)?(?:我)?(?:' +
     '(?:的)?(?:還)?(?:有|要|該|得|需要|應該)?(?:注意|做|忙|幹|處理)?(?:什麼|哪些|啥|甚麼|嘛|幾堂課?|幾件事)(?:事情?|課|行程|安排|計畫|活動|重點)?(?:要做|要注意|要忙|要處理|要上)?(?:的)?(?:嗎|呢)?' +
+    '|(?:需要|要|該|應該)注意的事(?:情|項)?' +
     '|(?:的)?(?:行程|安排|計畫|重點|課表|課程|課)(?:是什麼|有哪些|有什麼|呢|如何|怎麼樣)?' +
     '|(?:有課|忙|有事|有沒有課|很忙|會很忙|忙不忙|有沒有事)(?:嗎|呢)?)';
   const about = (when: string) => new RegExp(`^(?:我)?(?:${when})${asked}$`, 'u').test(bare);
@@ -383,9 +398,14 @@ export function parseAgentAsk(input: string, now: number): AgentAskIntent | null
     // Only news for the student, from school: "台積電有什麼新消息" is general news.
     /^(?:(?:我|學校|系上|系辦|課程|你那邊|最近|今天|現在|目前|這週|還)(?:的)?)*有(?:什麼|啥|哪些|沒有)(?:新的?|新鮮事|新消息|新變化|變化|更新|新東西|新通知|新公告)(?:公告|通知|消息|變化|東西|事)?(?:嗎|呢)?$/u.test(bare) ||
     // Anchored: "期末報告有什麼要注意的" asks for advice about a topic.
-    /^(?:我)?(?:現在|最近|今天|目前)?(?:有|還有)(?:什麼|啥|哪些)(?:是)?(?:我)?(?:要|需要|該|應該)(?:注意|留意|知道|處理)的?(?:事)?(?:嗎|呢)?$/u.test(bare) ||
+    /^(?:我)?(?:現在|最近|今天|目前)?(?:有|還有)(?:什麼|啥|哪些)(?:是)?(?:我)?(?:要|需要|該|應該)(?:我)?(?:注意|留意|知道|處理)的?(?:事)?(?:嗎|呢)?$/u.test(bare) ||
+    // Anchored on now: "開車需要注意的事" / "面試要注意什麼" ask for advice about a topic.
+    /^(?:我)?(?:目前|現在)(?:我)?(?:有)?(?:什麼)?(?:需要|要|該|應該)(?:注意|留意)(?:的事(?:情|項)?|什麼|哪些)(?:嗎|呢)?$/u.test(bare) ||
+    // What the assistant itself did lately is what it noticed and raised.
+    /^你(?:最近|剛剛|剛才|今天)(?:有)?(?:幫我)?(?:做|處理|整理)(?:了)?(?:什麼|哪些|啥)(?:事)?(?:呢|嗎)?$/u.test(bare) ||
+    /^(?:(?:助理|nuni|你)(?:的)?)?最新(?:的)?(?:簡報|摘要)$/iu.test(bare) ||
     /^(?:最近|今天)?我(?:最近|今天)?(?:錯過|漏掉|漏看)(?:了)?(?:什麼|哪些)(?:事|消息|通知|公告)?(?:了)?(?:嗎|呢)?$/u.test(bare) ||
-    /^(?:我的)?近況(?:如何|呢|怎樣|怎麼樣)?$/u.test(bare) ||
+    /^(?:我的|最新|目前|我(?:最新|目前)的?)?近況(?:如何|呢|怎樣|怎麼樣)?$/u.test(bare) ||
     /整理(?:一下)?(?:我的?)?(?:現在|目前|最近|今天)(?:的)?(?:狀況|重點|情況)$/u.test(bare) ||
     /^(?:幫我)?整理(?:一下)?我的(?:狀況|情況|近況)$/u.test(bare) ||
     /^(?:有事嗎|有什麼事嗎|怎麼了嗎|有新消息嗎|有更新嗎)$/u.test(bare)
@@ -404,22 +424,58 @@ function learnedOrNull(text: string): AgentAskIntent | null {
  * nothing but such statements, so there is no other request left to answer.
  */
 export function analyzeAgentUtterance(input: string): { candidates: AgentMemoryCandidate[]; pure: boolean } {
-  const candidates = learnFromUtterance(input);
-  if (!candidates.length) return { candidates, pure: false };
-  const sentences = agentPlainText(input, 400)
-    .split(/[。！!；;\n\r]+|[，,](?=\s*(?:而且|然後|還有|另外|所以|但是|不過)?我)/u)
+  const whole = learnFromUtterance(input);
+  if (typeof input !== 'string') return { candidates: whole, pure: false };
+  // Every clause is judged on its own: "我喜歡吃辣，推薦我午餐" states a fact and then asks for something.
+  let subject = false;
+  const clauses = agentPlainText(input, 400)
+    .split(/[。！!；;\n\r，,]+/u)
     .map((part) => part.trim())
-    .filter((part) => part.length >= 2);
-  const pure = sentences.length > 0 && sentences.every((part) => learnFromUtterance(part).length > 0);
+    .filter((part) => part.length >= 2)
+    .map((part) => {
+      if (learnFromUtterance(part).length) {
+        // Whatever learnFromUtterance reads is about the user, so later clauses share its subject.
+        subject = true;
+        return { text: part, role: 'statement' as const };
+      }
+      // "住在男一舍" after "我是資工系大二，" keeps the subject; "媽媽不吃牛" is about someone else. With no
+      // earlier "我…" a bare "不吃牛" may answer something the conversation asked, and "住在哪" / "叫我一聲"
+      // were never statements.
+      const own = `我${part}`;
+      if (
+        subject &&
+        !/^我|^叫(?:我|你|妳)/u.test(part) &&
+        !REQUEST_CLAUSE.test(part) &&
+        !CLAUSE_QUESTION.test(part) &&
+        !SOMEONE_ELSE.test(part) &&
+        learnFromUtterance(own).length
+      )
+        return { text: own, role: 'statement' as const };
+      const asks = REQUEST_CLAUSE.test(part) || CLAUSE_QUESTION.test(part);
+      return { text: part, role: asks ? ('ask' as const) : ('other' as const) };
+    });
+  // Learned again as one text, so a retraction or "不要記" anywhere in the message still stops it.
+  const learned = clauses.length ? learnFromUtterance(clauses.map((clause) => clause.text).join('。')) : [];
+  const pure = clauses.length > 0 && clauses.every((clause) => clause.role === 'statement') && learned.length > 0;
+  // A clause that is neither a statement nor a separate ask ("除非是我媽煮的") may qualify the statement: only
+  // what the message yields as a whole is kept then.
+  const candidates = clauses.some((clause) => clause.role === 'other') ? whole : learned;
   return { candidates, pure };
 }
+
+/** A clause that asks the assistant to do something. */
+const REQUEST_CLAUSE = /^(?:請|麻煩|幫我|幫忙|可以|能不能|可不可以|你|妳|給我|告訴我|跟我說|提醒我|推薦|介紹|查|找|列出|安排|教我|帶我)/u;
+/** A clause that asks something. */
+const CLAUSE_QUESTION =
+  /[?？]|[嗎呢]$|什麼|甚麼|啥|哪|幾|多少|怎麼|怎樣|如何|是否|有沒有|是不是|能不能|可不可以|會不會|要不要|為什麼/u;
+const SOMEONE_ELSE = /他|她|你|妳|媽|爸|哥|姊|姐|弟|妹|朋友|室友|同學|老師|教授|男友|女友|家人|大家|別人/u;
 
 // ---------------------------------------------------------------------------
 // Answers
 // ---------------------------------------------------------------------------
 
 const name = (signal: AgentSignal) => `「${agentPlainText(signal.title, 30)}」`;
-const where = (signal: AgentSignal) => (signal.place ? `，在 ${signal.place}` : '');
+const where = (signal: AgentSignal) => (signal.place ? `，${agentAt(signal.place)}` : '');
 const slot = (signal: AgentSignal) =>
   `${agentClock(signal.startsAt!)}–${agentClock(signal.endsAt!)} ${agentPlainText(signal.title, 30)}${signal.place ? `（${signal.place}）` : ''}`;
 const bullet = (lines: readonly string[]) => lines.map((line) => `・${line}`).join('\n');
@@ -449,14 +505,6 @@ function worldMissing(state: AgentMindState): string {
   if (state.world && state.world.schoolId !== state.schoolId)
     return '我手上的課表和待繳不是這個學校的，所以先不拿來回答。重新讀取這個學校的資料後，再問我一次。';
   return '我還沒讀到你的課表和待繳，所以現在沒辦法回答。開啟今日頁面讓我讀一次，再問我一次。';
-}
-
-/** Overdue work older than this is history, not a to-do: counted apart so every answer agrees. */
-const OVERDUE_WINDOW = 14 * DAY;
-
-function overdueSplit(overdue: readonly AgentSignal[], now: number): { recent: AgentSignal[]; older: AgentSignal[] } {
-  const recent = overdue.filter((signal) => now - signal.dueAt! <= OVERDUE_WINDOW);
-  return { recent, older: overdue.filter((signal) => !recent.includes(signal)) };
 }
 
 /**
@@ -492,6 +540,20 @@ function dueLine(signal: AgentSignal, now: number): string {
   if (due === null) return `${agentPlainText(signal.title, 40)}${course}：未設定截止時間`;
   if (due <= now) return `${agentPlainText(signal.title, 40)}${course}：${agentWhen(due, now)} 已截止，還在待繳${signal.detail.includes('可補交') ? '（可補交）' : ''}`;
   return `${agentPlainText(signal.title, 40)}${course}：${agentWhen(due, now)} 截止，還有 ${agentSpan(due - now)}`;
+}
+
+/** Sentences that ask for the same reminder with a time, each of which parses back as one. */
+function reminderTimes(request: AgentReminderRequest, now: number, tonight: boolean): string[] {
+  const ask = request.text === AGENT_REMINDER_PLACEHOLDER ? '叫我' : `提醒我${request.text}`;
+  // "每天提醒我吃藥" asked for a repeat: a suggestion without it would set a single reminder.
+  if (request.repeat) {
+    const every =
+      request.repeat === 'weekly' ? `每週${'日一二三四五六'[new Date(now + 8 * HOUR).getUTCDay()]}` : request.repeat === 'weekdays' ? '平日' : '每天';
+    return [`${every}早上八點${ask}`, `${every}晚上九點${ask}`];
+  }
+  // "今晚八點" said after eight has already gone by.
+  const evening = tonight && agentDayStart(now) + 20 * HOUR - now > 30 * MINUTE;
+  return [`30 分鐘後${ask}`, ...(evening ? [`今晚八點${ask}`] : []), `明天早上九點${ask}`];
 }
 
 function reply(text: string, extra: Partial<AgentAskReply> = {}): AgentAskReply {
@@ -603,7 +665,12 @@ export function answerAgentAsk(
       return {
         state: result.state,
         reply: reply(
-          `記住了（${agentMemoryKindLabel(result.memory.kind)}）：${result.memory.text}${result.replaced ? `\n原本記的是「${result.replaced.text}」，已更新。` : ''}`,
+          `記住了（${agentMemoryKindLabel(result.memory.kind)}）：${result.memory.text}${
+            // A learned memory confirmed with the same words is not an update worth announcing.
+            result.replaced && result.replaced.text !== result.memory.text
+              ? `\n原本記的是「${result.replaced.text}」，已更新。`
+              : ''
+          }`,
           { saved: [result.memory], suggestions: ['你記得我什麼'], basis: '只存在這台裝置，你可以隨時叫我忘記' },
         ),
       };
@@ -660,7 +727,9 @@ export function answerAgentAsk(
     }
     case 'remind_add': {
       const request = intent.request;
-      const label = `「${agentPlainText(request.text, 40)}」`;
+      // A request with no body ("記得叫我") carries the placeholder text, which is not worth quoting back.
+      const bodyless = request.text === AGENT_REMINDER_PLACEHOLDER;
+      const label = bodyless ? '' : `「${agentPlainText(request.text, 40)}」`;
       let at = request.at;
       let anchored = '';
       let unanchored = '';
@@ -692,19 +761,14 @@ export function answerAgentAsk(
             : request.anchor
             ? `我在今天的課表裡找不到可以對照的課，${label}要幾點提醒？`
             : `好，${label}要什麼時候提醒你？`;
-        return {
-          state,
-          reply: reply(why, {
-            suggestions: [`30 分鐘後提醒我${request.text}`, `今晚八點提醒我${request.text}`, `明天早上九點提醒我${request.text}`],
-          }),
-        };
+        return { state, reply: reply(why, { suggestions: reminderTimes(request, now, true) }) };
       }
       // A time that is not ahead of now is refused before the list is even looked at.
       if (!Number.isFinite(at) || at <= now)
         return {
           state,
           reply: reply(`${Number.isFinite(at) ? `${agentWhen(at, now)} ` : '這個時間'}已經過了，${label}要改成什麼時候提醒？`, {
-            suggestions: [`30 分鐘後提醒我${request.text}`, `明天早上九點提醒我${request.text}`],
+            suggestions: reminderTimes(request, now, false),
           }),
         };
       const result = remindInAgentMind(state, { text: request.text, at, repeat: request.repeat }, now);
@@ -826,8 +890,8 @@ export function answerAgentAsk(
         // "今天幾點下課" is answered by the end of the last class, which the brief does not state.
         intent.type === 'today' && reading.scheduleKnown && last
           ? last.endsAt! > now
-            ? `最後一堂是${name(last)}，${agentClock(last.endsAt!)} 下課。`
-            : `今天的課 ${agentClock(last.endsAt!)} 就上完了。`
+            ? `${reading.scheduleComplete ? '' : '讀到的'}最後一堂是${name(last)}，${agentClock(last.endsAt!)} 下課。`
+            : `${reading.scheduleComplete ? '今天的課' : '讀到的課今天'} ${agentClock(last.endsAt!)} 就上完了。`
           : '',
         events.length ? `行事曆：${events.slice(0, 3).map((signal) => (signal.allDay ? `${agentPlainText(signal.title, 20)}（全天）` : slot(signal))).join('、')}。` : '',
         reading.courseworkKnown ? '' : courseworkMissing(world),
@@ -850,13 +914,15 @@ export function answerAgentAsk(
       const later = world.signals
         .filter((signal) => signal.domain === 'class' && signal.state !== 'cancelled' && signal.startsAt !== null && signal.startsAt >= dayStart + DAY)
         .sort((a, b) => a.startsAt! - b.startsAt!)[0];
+      // Only a fully read timetable may say there is no class.
+      const read = reading.scheduleComplete ? '' : '讀到的課表裡，';
       const lines = [
         current ? `現在是${name(current)}（${agentClock(current.startsAt!)}–${agentClock(current.endsAt!)}${current.place ? `，${current.place}` : ''}）。` : '',
         next
           ? `下一堂是 ${agentClock(next.startsAt!)} 的${name(next)}${where(next)}，還有 ${agentSpan(next.startsAt! - now)}。`
           : later
-            ? `今天沒有接下來的課了。下一堂是${agentWhen(later.startsAt!, now)}的${name(later)}${where(later)}。`
-            : '今天沒有接下來的課，未來七天的課表裡也沒有排課。',
+            ? `${read}今天沒有接下來的課了。下一堂是${agentWhen(later.startsAt!, now)}的${name(later)}${where(later)}。`
+            : `${read}今天沒有接下來的課，未來七天的課表裡也沒有排課。`,
         next?.context ? `授課：${next.context}。` : '',
       ].filter(Boolean);
       return {
@@ -878,9 +944,15 @@ export function answerAgentAsk(
           ? scheduleMissing(world)
           : classes.length
             ? `明天 ${classes.length} 堂課，第一堂 ${agentClock(classes[0].startsAt!)}：\n${bullet(classes.map(slot))}`
-            : '明天沒有排課。',
+            : reading.scheduleComplete
+              ? '明天沒有排課。'
+              : '讀到的課表裡，明天沒有排課。',
         events.length ? `行事曆：${events.slice(0, 3).map((signal) => (signal.allDay ? `${agentPlainText(signal.title, 20)}（全天）` : slot(signal))).join('、')}。` : '',
-        due.length ? `明天截止 ${due.length} 項：\n${bullet(due.slice(0, 5).map((signal) => dueLine(signal, now)))}` : reading.courseworkKnown ? '明天沒有要交的項目。' : courseworkMissing(world),
+        due.length
+          ? `明天截止 ${due.length} 項：\n${bullet(due.slice(0, 5).map((signal) => dueLine(signal, now)))}`
+          : reading.courseworkKnown
+            ? `${reading.courseworkComplete ? '' : '讀到的部分裡，'}明天沒有要交的項目。`
+            : courseworkMissing(world),
       ].filter(Boolean);
       return {
         state,
@@ -908,13 +980,15 @@ export function answerAgentAsk(
         .sort((a, b) => a.startsAt! - b.startsAt!);
       const due = reading.openWork.filter((signal) => signal.dueAt !== null && signal.dueAt > now && signal.dueAt < horizon);
       const lines = [
-        reading.scheduleKnown ? `接下來七天還有 ${classes.length} 堂課。` : scheduleMissing(world),
+        reading.scheduleKnown
+          ? `${reading.scheduleComplete ? '' : '讀到的課表裡，'}接下來七天還有 ${classes.length} 堂課。`
+          : scheduleMissing(world),
         due.length
           ? `要交 ${due.length} 項：\n${bullet(due.slice(0, 6).map((signal) => dueLine(signal, now)))}`
           : reading.courseworkKnown
-            ? '七天內沒有要交的作業或測驗。'
+            ? `${reading.courseworkComplete ? '' : '讀到的部分裡，'}七天內沒有要交的作業或測驗。`
             : courseworkMissing(world),
-        overdueSplit(reading.overdue, now).recent.length ? `另外有 ${overdueSplit(reading.overdue, now).recent.length} 項已過截止還在待繳。` : '',
+        reading.overdue.length ? `另外有 ${reading.overdue.length} 項已過截止還在待繳。` : '',
         events.length ? `行程 ${events.length} 個：\n${bullet(events.slice(0, 5).map((signal) => `${agentWhen(signal.startsAt!, now)} ${agentPlainText(signal.title, 30)}`))}` : '',
       ].filter(Boolean);
       return {
@@ -930,28 +1004,32 @@ export function answerAgentAsk(
       const end =
         intent.range === 'today' ? dayStart + DAY : intent.range === 'tomorrow' ? dayStart + 2 * DAY : intent.range === 'week' ? dayStart + 7 * DAY : Infinity;
       const begin = intent.range === 'tomorrow' ? dayStart + DAY : -Infinity;
-      const split = overdueSplit(reading.overdue, now);
-      const overdue = intent.range === 'tomorrow' ? [] : split.recent;
+      const overdue = intent.range === 'tomorrow' ? [] : reading.overdue;
       // Long-overdue work is only worth a count, and only when the whole list was asked for.
-      const older = intent.range === 'all' ? split.older : [];
+      const older = intent.range === 'all' ? reading.staleOverdue : [];
       const upcoming = reading.openWork.filter((signal) => signal.dueAt !== null && signal.dueAt > now && signal.dueAt >= begin && signal.dueAt < end);
       const undated = intent.range === 'all' ? reading.openWork.filter((signal) => signal.dueAt === null) : [];
       const label = { today: '今天', tomorrow: '明天', week: '這週', all: '目前' }[intent.range];
-      const partial = world.coverage.coursework?.status === 'partial';
+      const partial = !reading.courseworkComplete;
+      const read = partial ? '讀到的部分裡，' : '';
+      // An empty list says nothing about quizzes and exams announced in class.
+      const exams = intent.exams && !upcoming.length ? '課堂上的小考或考試不一定會列在這裡。' : '';
       if (!overdue.length && !upcoming.length && !undated.length && !older.length)
         return {
           state,
-          reply: reply(`${label}沒有待繳的作業或測驗。${partial ? '（有些課程這次沒讀到，結果可能不完整。）' : ''}`, {
+          reply: reply(`${read}${label}沒有待繳的作業或測驗。${partial ? '有些課程這次沒讀到，清單可能不完整。' : ''}${exams}`, {
             suggestions: intent.range === 'all' ? ['我什麼時候有空'] : ['最近要交什麼'],
             basis: basis(world, ['coursework'], now),
           }),
         };
       const lines = [
-        upcoming.length ? `${label}待繳 ${upcoming.length} 項：\n${bullet(upcoming.slice(0, 8).map((signal) => dueLine(signal, now)))}${upcoming.length > 8 ? `\n…還有 ${upcoming.length - 8} 項` : ''}` : `${label}沒有即將截止的項目。`,
+        upcoming.length ? `${label}待繳 ${upcoming.length} 項：\n${bullet(upcoming.slice(0, 8).map((signal) => dueLine(signal, now)))}${upcoming.length > 8 ? `\n…還有 ${upcoming.length - 8} 項` : ''}` : `${read}${label}沒有即將截止的項目。`,
         overdue.length ? `已過截止還在待繳 ${overdue.length} 項：\n${bullet(overdue.slice(0, 4).map((signal) => dueLine(signal, now)))}` : '',
         undated.length ? `沒有截止時間的 ${undated.length} 項：${undated.slice(0, 3).map(name).join('、')}。` : '',
-        older.length ? `更早還有 ${older.length} 項過了截止超過兩週，仍標示為待繳。` : '',
+        // "更早還有" only reads right under a list of what went overdue more recently.
+        older.length ? `${overdue.length ? '更早還' : ''}有 ${older.length} 項過了截止超過兩週，仍標示為待繳。` : '',
         partial ? '有些課程這次沒讀到，清單可能不完整。' : '',
+        exams,
       ].filter(Boolean);
       const first = upcoming[0] ?? overdue[0];
       return {
@@ -987,6 +1065,7 @@ export function answerAgentAsk(
           windows.slice(0, 5).map((window) => `${agentClock(window.startsAt)}–${agentClock(window.endsAt)}（${agentSpan(window.endsAt - window.startsAt)}）`),
         )}`,
         target ? `最近要交的是${name(target)}（${agentWhen(target.dueAt!, now)}），可以排在其中一段。` : '',
+        reading.scheduleComplete ? '' : '課表只讀到一部分，這些時段裡可能還有沒讀到的課。',
       ].filter(Boolean);
       return {
         state,
@@ -1003,7 +1082,7 @@ export function answerAgentAsk(
       const urgent = reading.dueToday.find((signal) => signal.dueAt! - now <= 3 * HOUR);
       const target = reading.dueToday[0] ?? reading.dueSoon[0];
       const gap = reading.freeWindows.find((window) => window.startsAt <= now + 5 * MINUTE && window.endsAt - now >= 30 * MINUTE);
-      const late = overdueSplit(reading.overdue, now).recent.find((signal) => signal.detail.includes('可補交'));
+      const late = reading.overdue.find((signal) => signal.detail.includes('可補交'));
       const goal = state.memories.find((memory) => memory.kind === 'goal');
       let text: string;
       let link: AgentSignal | undefined;
@@ -1034,7 +1113,10 @@ export function answerAgentAsk(
         text = `下一件事是 ${agentClock(next.startsAt!)} 的${name(next)}${where(next)}，在那之前沒有要趕的事。`;
         link = next;
       } else {
-        text = reading.scheduleKnown || reading.courseworkKnown ? '目前沒有要趕的事。' : '我還看不到你的課表和作業，所以沒辦法幫你排先後。';
+        text =
+          reading.scheduleKnown || reading.courseworkKnown
+            ? `${reading.scheduleComplete && reading.courseworkComplete ? '' : '讀到的部分裡，'}目前沒有要趕的事。`
+            : '我還看不到你的課表和作業，所以沒辦法幫你排先後。';
         if (goal && (reading.scheduleKnown || reading.courseworkKnown)) text += `要不要把時間留給你的目標「${goal.text}」？`;
       }
       // Advice that silently ignores unread coursework would look complete.
@@ -1171,14 +1253,13 @@ export function buildAgentSituation(state: AgentMindState, now: number, maxChars
     const reading = readAgentNow(world, now);
     if (reading.current) parts.push(`進行中：${quote(reading.current.title)}到${agentClock(reading.current.endsAt!)}`);
     if (reading.next) parts.push(`下一件：${agentClock(reading.next.startsAt!)} ${quote(reading.next.title)}${reading.next.place ? `@${quote(reading.next.place, 10)}` : ''}`);
-    else if (reading.scheduleKnown) parts.push('今天已無課');
+    else if (reading.scheduleKnown) parts.push(reading.scheduleComplete ? '今天已無課' : '讀到的課表今天已無課');
     else parts.push('課表未知');
     const due = [...reading.dueToday, ...reading.dueSoon].slice(0, 3);
     if (due.length) parts.push(`待繳：${due.map((signal) => `${quote(signal.title)}(${agentWhen(signal.dueAt!, now)})`).join('、')}`);
-    else if (reading.courseworkKnown) parts.push('三天內無待繳');
+    else if (reading.courseworkKnown) parts.push(reading.courseworkComplete ? '三天內無待繳' : '讀到的作業三天內無待繳');
     else parts.push('作業未知');
-    const overdue = overdueSplit(reading.overdue, now).recent;
-    if (overdue.length) parts.push(`逾期未交${overdue.length}項`);
+    if (reading.overdue.length) parts.push(`逾期未交${reading.overdue.length}項`);
     const gap = reading.freeWindows[0];
     if (gap) parts.push(`空檔：${agentClock(Math.max(gap.startsAt, now))}–${agentClock(gap.endsAt)}`);
     if (reading.tomorrowFirst) parts.push(`明天首堂：${agentClock(reading.tomorrowFirst.startsAt!)} ${quote(reading.tomorrowFirst.title)}`);

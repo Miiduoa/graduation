@@ -818,3 +818,68 @@ test('timetable: a moved class that now overlaps another class keeps both explan
   const tue = timetable([elsewhere, english], MON_0900).signals.find((s) => s.title === '微積分');
   assert.equal(tue.detail, '由 2026-12-07 調整到這個時段，與另一堂課時段重疊');
 });
+
+test('tasks and feedback: null, non-object rows and rows without a usable canonicalId are skipped', () => {
+  const good = task('1', '作業一', '2026-12-07T23:59:00+08:00');
+  const tasks = [null, undefined, 42, 'x', good, { ...task('2', '作業二', null), canonicalId: '' }, { ...task('3', '作業三', null), canonicalId: 7 }, { ...task('4', '作業四', null), canonicalId: undefined }];
+  let out;
+  assert.doesNotThrow(() => { out = P.agentSignalsFromTasks(tasks); });
+  assert.deepEqual(out.map((s) => s.title), ['作業一']);
+  const fb = (id, title) => ({ canonicalId: id, source: 'nuni', kind: 'assignment', courseId: 'c', courseName: '英文', title, feedback: '', score: 90, reviewedAt: null, submittedAt: null, href: '/x' });
+  const rows = [null, 3, fb('f1', '作文一'), fb('', '空'), fb(null, '無'), fb(5, '數字'), fb('f2', '作文二')];
+  assert.doesNotThrow(() => { out = P.agentSignalsFromFeedback(rows); });
+  assert.deepEqual(out.map((s) => s.title), ['作文一', '作文二']);
+  assert.deepEqual(P.agentSignalsFromTasks(null), []);
+  assert.deepEqual(P.agentSignalsFromFeedback(undefined), []);
+});
+
+test('feedback: a review time without a zone is read as Taipei time', () => {
+  const row = { canonicalId: 'f1', source: 'nuni', kind: 'assignment', courseId: 'c', courseName: '英文', title: '作文一', feedback: '', score: null, reviewedAt: '2026-12-06T18:00:00', submittedAt: null, href: '/x' };
+  const [s] = P.agentSignalsFromFeedback([row]);
+  assert.equal(s.publishedAt, Date.parse('2026-12-06T18:00:00+08:00'));
+  const [z] = P.agentSignalsFromFeedback([{ ...row, reviewedAt: '2026-12-06T10:00:00Z' }]);
+  assert.equal(z.publishedAt, Date.parse('2026-12-06T10:00:00Z'));
+});
+
+test('timetable: class signals for each day are exactly what the timetable view shows for that day', () => {
+  const T = (() => {
+    const prev = require.extensions['.ts'];
+    require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText, filename);
+    try {
+      return { ...require('../src/imports/today.ts'), ...require('../src/todayPriority.ts') };
+    } finally {
+      require.extensions['.ts'] = prev;
+    }
+  })();
+  const unlabelled = { academicYear: '未填', semester: '未填' };
+  const old = { academicYear: '114', semester: '2' };
+  const records = [
+    calculus,
+    english,
+    timetableRow('c', '物理', 1, '13:10', '15:00'),
+    timetableRow('o1', '舊學期國文', 1, '08:10', '10:00', old),
+    timetableRow('o2', '舊學期歷史', 2, '10:10', '12:00', old),
+    timetableRow('manual:m1', '手動加的社會學', 1, '15:10', '17:00', unlabelled),
+    timetableRow('manual:m2', '手動加的哲學', 3, '10:10', '12:00', unlabelled),
+    // Same meeting entered both by hand and by import.
+    timetableRow('manual:m3', '微積分', 1, '10:10', '12:00', unlabelled),
+  ];
+  for (const [label, records_] of [['mixed', records], ['reversed', [...records].reverse()]]) {
+    for (let offset = 0; offset < 7; offset++) {
+      const time = MON_0900 + offset * DAY;
+      const signals = timetable(records_, time).signals.filter((s) => s.state === 'active');
+      const dayStart = Date.parse(`${P.agentTaipeiDay(time)}T00:00:00+08:00`);
+      const todays = signals.filter((s) => s.endsAt > dayStart && s.startsAt < dayStart + DAY);
+      for (const termKey of [T.currentTimetableTermKey(records_, 'pu', new Date(time)), undefined]) {
+        const view = T.buildPersonalToday(records_, { schoolId: 'pu', termKey, now: new Date(time) });
+        assert.deepEqual(
+          byStart(todays).map((s) => s.title),
+          view.today.map((entry) => entry.row.title),
+          `${label} day +${offset} term ${termKey}`,
+        );
+      }
+    }
+  }
+});

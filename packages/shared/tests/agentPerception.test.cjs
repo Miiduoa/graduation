@@ -890,3 +890,76 @@ test('agentPlainText: ordinary text with joiners, markup and instruction-like se
   assert.equal(P.agentPlainText(42, 10), '');
   assert.equal(P.agentPlainText('abc', NaN), '');
 });
+
+test('agentPlainText removes every invisible format character without leaving a gap', () => {
+  assert.equal(P.agentPlainText('a­b', 100), 'ab');
+  for (const ch of ['­', '᠎', '⁥', '￹', '￺', '￻', '؀', '۝', '\u{110BD}', '\u{1D173}']) {
+    assert.equal(P.agentPlainText(`期${ch}中考`, 100), '期中考', ch.codePointAt(0).toString(16));
+  }
+  // Tag characters, including the language tag and a cancel tag outside a flag.
+  assert.equal(P.agentPlainText('作業\u{E0001}\u{E0065}\u{E006E}說明\u{E007F}', 100), '作業說明');
+  assert.equal(P.agentPlainText('\u{E0020}\u{E0041}', 100), '');
+  for (const text of ['a­b', '作業\u{E0001}說明', '期᠎中']) assert.ok(!/\p{Cf}/u.test(P.agentPlainText(text, 100)));
+});
+
+test('agentPlainText keeps emoji joiners, flags and the existing spacing of listed format characters', () => {
+  const family = '👨‍👩‍👧‍👦';
+  assert.equal(P.agentPlainText(`家人${family}`, 100), `家人${family}`);
+  assert.equal(P.agentPlainText('台灣🇹🇼日本🇯🇵', 100), '台灣🇹🇼日本🇯🇵');
+  // U+200C and the bidi controls still separate words.
+  assert.equal(P.agentPlainText('a‌b', 100), 'a b');
+  assert.equal(P.agentPlainText('a⁦b', 100), 'a b');
+});
+
+test('agentPlainText counts only the characters it keeps toward the length cap', () => {
+  assert.equal(P.agentPlainText('­'.repeat(500) + '期中考', 3), '期中考');
+  assert.equal(P.agentPlainText('期­中\u{E0041}考試', 4), '期中考試');
+  const out = P.agentPlainText('資­'.repeat(300), 10);
+  assert.equal(out, '資'.repeat(9) + '…');
+});
+
+test('readAgentNow: overdue covers the last 14 days; older open work is staleOverdue', () => {
+  const t = (key, title, dueAt) => sig({ key, title, dueAt });
+  const w = world(now, [part('coursework', [
+    t('a', '剛過', now - hour),
+    t('b', '剛好十四天', now - P.AGENT_OVERDUE_WINDOW_MS),
+    t('c', '十四天多一分', now - P.AGENT_OVERDUE_WINDOW_MS - minute),
+    t('d', '一個月前', now - 30 * day),
+    t('e', '明天', now + day),
+  ], 'ready', now)]);
+  const r = P.readAgentNow(w, now);
+  assert.equal(P.AGENT_OVERDUE_WINDOW_MS, 14 * day);
+  assert.deepEqual(r.overdue.map((s) => s.title), ['剛好十四天', '剛過']);
+  assert.deepEqual(r.staleOverdue.map((s) => s.title), ['一個月前', '十四天多一分']);
+  assert.deepEqual(r.openWork.map((s) => s.title), ['一個月前', '十四天多一分', '剛好十四天', '剛過', '明天']);
+});
+
+test('readAgentNow: courseworkComplete and scheduleComplete only for fully ready sources', () => {
+  for (const [status, known, complete] of [['ready', true, true], ['partial', true, false], ['missing', false, false], ['unavailable', false, false]]) {
+    const r = P.readAgentNow(world(now, [part('class', [], status, now), part('coursework', [], status, now)]), now);
+    assert.equal(r.scheduleKnown, known, status);
+    assert.equal(r.courseworkKnown, known, status);
+    assert.equal(r.scheduleComplete, complete, status);
+    assert.equal(r.courseworkComplete, complete, status);
+  }
+  const none = P.readAgentNow(world(now, []), now);
+  assert.equal(none.scheduleComplete, false);
+  assert.equal(none.courseworkComplete, false);
+  const bad = P.readAgentNow(world(now, [part('class', [], 'ready', now), part('coursework', [sig({ dueAt: now - 30 * day })], 'ready', now)]), NaN);
+  assert.deepEqual(bad.staleOverdue, []);
+  assert.equal(bad.scheduleComplete, false);
+  assert.equal(bad.courseworkComplete, false);
+});
+
+test('agentAt joins Chinese places without a space and others with one', () => {
+  assert.equal(P.agentAt('主顧 101'), '在主顧 101');
+  assert.equal(P.agentAt('M101'), '在 M101');
+  assert.equal(P.agentAt(''), '');
+  assert.equal(P.agentAt('   '), '');
+  assert.equal(P.agentAt('ㄅ教室'), '在ㄅ教室');
+  assert.equal(P.agentAt('カフェ'), '在カフェ');
+  assert.equal(P.agentAt('Ｍ１０１'), '在Ｍ１０１');
+  assert.equal(P.agentAt('𠀀館'), '在𠀀館');
+  assert.equal(P.agentAt('3F 教室'), '在 3F 教室');
+  assert.equal(P.agentAt(' 主顧 101 '), '在主顧 101');
+});

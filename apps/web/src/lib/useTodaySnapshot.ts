@@ -15,7 +15,7 @@ import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { isRetryableSchoolReadCode, loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
-import { publishAgentTodayReading } from '@/lib/agentPerception/readings';
+import { agentTodayOwnerKey, publishAgentTodayReading } from '@/lib/agentPerception/readings';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useSchoolRole } from '@/lib/useSchoolRole';
 
@@ -81,12 +81,8 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
   const sessionLoading = !hydrated || authLoading || nuni.loading;
   const blocked = nuni.pendingLogout || (Boolean(nuni.error) && !uid);
 
-  const ownerKey =
-    context && accountId
-      ? `nuni:${context}:${accountId}:school:${uid ?? ''}`
-      : uid
-        ? `school:${uid}`
-        : null;
+  // One definition, shared with the assistant, so a reading published below is always found by it.
+  const ownerKey = agentTodayOwnerKey({ context, accountId, uid });
 
   const activeSources = useMemo<ActiveSource[]>(() => {
     const list: ActiveSource[] = [];

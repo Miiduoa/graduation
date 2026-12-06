@@ -158,6 +158,57 @@
   background: var(--panel);
 }
 
+.say {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px 4px;
+}
+
+.say label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.sayRow {
+  display: flex;
+  gap: 8px;
+}
+
+.sayRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius, 14px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  /* Below 16px, iOS zooms the page when the field takes focus. */
+  font-size: 1rem;
+}
+
+.sayRow button {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sayRow button:hover:not(:disabled) {
+  background: var(--panel);
+}
+
+.sayRow button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .off {
   display: grid;
   gap: 10px;
@@ -258,6 +309,8 @@
 .rows button:focus-visible,
 .chips button:focus-visible,
 .primary:focus-visible,
+.sayRow input:focus-visible,
+.sayRow button:focus-visible,
 .more summary:focus-visible,
 .heading h3:focus-visible {
   outline: 2px solid var(--focus-ring, var(--brand));

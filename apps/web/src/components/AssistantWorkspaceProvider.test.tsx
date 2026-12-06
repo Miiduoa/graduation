@@ -77,6 +77,7 @@ vi.mock('./TodayCampusEntry', async () => {
       active,
       paused,
       focusRequest,
+      quietFocus,
       inlineDraft,
       preferredWorkContext,
       onNavigate,
@@ -84,6 +85,7 @@ vi.mock('./TodayCampusEntry', async () => {
       active: boolean;
       paused: boolean;
       focusRequest: number;
+      quietFocus?: boolean;
       inlineDraft: { text: string; setText: Dispatch<SetStateAction<string>> };
       preferredWorkContext?: AssistantWorkContext;
       onNavigate: (href: string) => void;
@@ -109,6 +111,7 @@ vi.mock('./TodayCampusEntry', async () => {
           <input
             ref={field}
             aria-label="助理輸入"
+            data-quiet-focus={quietFocus ? 'true' : 'false'}
             disabled={paused}
             value={inlineDraft.text}
             onChange={(event) => inlineDraft.setText(event.target.value)}
@@ -1156,10 +1159,223 @@ describe('what nuni noticed on this device', () => {
   it('writes nothing to browser storage when a nudge and a badge are showing', async () => {
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem');
     render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
-    const field = await openWorkspace('nuni 注意到 2 件事');
+    const field = await openWorkspace('看看');
     fireEvent.change(field, { target: { value: '不儲存到瀏覽器資料庫' } });
     fireEvent.click(screen.getByRole('button', { name: '收合' }));
-    await openWorkspace('nuni 注意到 2 件事');
+    await openWorkspace('接續任務');
     expect(storageWrite).not.toHaveBeenCalled();
+  });
+
+  describe('the count is said once', () => {
+    it('leaves the count to the nudge while one is showing', () => {
+      render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
+      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'nuni 注意到 2 件事' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '接續任務' })).toBeNull();
+    });
+
+    it('brings the count back to the pill once the nudge is gone', () => {
+      const view = render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
+      view.rerender(noticedTree(perception({ badgeCount: 2, nudge: null })));
+      expect(screen.getByRole('button', { name: 'nuni 注意到 2 件事' })).toBeTruthy();
+    });
+
+    it('keeps the way back to a started task beside the nudge, without repeating the count', async () => {
+      render(noticedTree(perception({ badgeCount: 2, nudge: nudge() })));
+      await openWorkspace();
+      fireEvent.click(screen.getByRole('button', { name: '收合' }));
+      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '接續任務' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'nuni 注意到 2 件事' })).toBeNull();
+    });
+
+    it('still says a verified followthrough beside the nudge: that is a different thing to come back for', async () => {
+      state.context = 'a'.repeat(43);
+      const event = { title: '準備資料庫報告', date: '2099-12-05', allDay: false, startTime: '18:00', endTime: '18:30' };
+      const scope = { owner: 'platform:' + state.accountId, schoolId: 'pu' };
+      const checkedAt = new Date(NOW).toISOString();
+      localStorage.setItem(todayAgentFollowupStorageKey(scope), JSON.stringify({ version: 1, ...scope, entries: [{
+        issuedContext: state.context, conversationId: 'original-conversation', verifiedAt: checkedAt,
+        card: { tool: 'propose_personal_event', args: event, schoolId: 'pu', mutationId: 'tracked-calendar-001',
+          token: 'signed-tracking-token', destination: '個人行事曆' },
+      }] }));
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+        version: 1, operation: 'coursework.followup', schoolId: 'pu', mutationId: 'tracked-calendar-001',
+        checkedAt, status: 'source_changed', calendar: 'matching', event,
+        task: { workspaceId: 'cw_12345678-1234-1234-1234-123456789abc', taskId: 'assignment-one', kind: 'assignment' },
+        source: { title: '資料庫報告', courseName: '資料庫', dueAt: '2099-12-06T15:59:00Z', state: 'open', submitted: false },
+      }), { headers: { 'Content-Type': 'application/json' } })));
+      render(noticedTree(perception({ badgeCount: 3, nudge: nudge() })));
+      expect(await screen.findByRole('button', { name: '1 件事需留意' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '看看' })).toBeTruthy();
+    });
+  });
+
+  describe('opening the panel to read what was noticed', () => {
+    /** A phone or tablet: the first pointer is a finger, and focusing a field raises the keyboard. */
+    function touchScreen() {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }));
+    }
+    const panel = () => screen.getByRole('region', { name: '校園助理' });
+    const scrollRoot = () => panel().querySelector<HTMLElement>('[data-assistant-scroll-root]')!;
+
+    it('focuses the typing field without scrolling to it, so the list stays in view', async () => {
+      render(noticedTree(perception({ badgeCount: 2 })));
+      const field = await openWorkspace();
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('true');
+    });
+
+    it('leaves the typing field alone on a touch screen, where focus would raise the keyboard over the list', async () => {
+      touchScreen();
+      render(noticedTree(perception({ badgeCount: 2 })));
+      const field = await openWorkspace();
+      await act(async () => {});
+      expect(document.activeElement).toBe(panel());
+      expect(document.activeElement).not.toBe(field);
+    });
+
+    it('still works where the browser cannot say what kind of pointer it has', async () => {
+      vi.stubGlobal('matchMedia', undefined);
+      render(noticedTree(perception({ badgeCount: 2 })));
+      const field = await openWorkspace();
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('true');
+    });
+
+    it('focuses the typing field as before when there is nothing new to read, touch screen or not', async () => {
+      touchScreen();
+      render(noticedTree(perception({ badgeCount: 0 })));
+      const field = await openWorkspace();
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    it('focuses the typing field as before without the attention layer', async () => {
+      touchScreen();
+      render(tree());
+      const field = await openWorkspace();
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    it('focuses the typing field as before when the open names the work to do', async () => {
+      touchScreen();
+      render(noticedTree(perception({ badgeCount: 2 })));
+      const field = await openWorkspace('授課助理');
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    it('starts the panel at its top when it is opened to read, and keeps the place otherwise', async () => {
+      const view = render(noticedTree(perception({ badgeCount: 2 })));
+      await openWorkspace();
+      scrollRoot().scrollTop = 240;
+      expect(scrollRoot().scrollTop).toBe(240);
+      fireEvent.click(screen.getByRole('button', { name: '收合' }));
+      await openWorkspace();
+      expect(scrollRoot().scrollTop).toBe(0);
+
+      scrollRoot().scrollTop = 240;
+      fireEvent.click(screen.getByRole('button', { name: '收合' }));
+      view.rerender(noticedTree(perception({ badgeCount: 0 })));
+      await openWorkspace();
+      expect(scrollRoot().scrollTop).toBe(240);
+    });
+
+    it('reads the count as it is at the moment of opening, not as it was when the page loaded', async () => {
+      touchScreen();
+      const view = render(noticedTree(perception({ badgeCount: 0 })));
+      view.rerender(noticedTree(perception({ badgeCount: 1 })));
+      const field = await openWorkspace();
+      await act(async () => {});
+      expect(document.activeElement).not.toBe(field);
+    });
+
+    it('a question handed on from the list still lands in the typing field', async () => {
+      touchScreen();
+      // A guest: the public service finder takes the question without a conversation engine.
+      state.uid = null;
+      state.context = null;
+      const value = perception({
+        badgeCount: 2,
+        brief: { greeting: '早安', headline: '下一件事是 10:10 的「微積分」。', lines: [], away: null, suggestions: ['圖書館幾點開'] },
+      });
+      render(noticedTree(value));
+      const field = await openWorkspace();
+      await act(async () => {});
+      expect(document.activeElement).not.toBe(field);
+      fireEvent.click(screen.getByRole('button', { name: '圖書館幾點開' }));
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect((field as HTMLInputElement).value).toBe('圖書館幾點開');
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+
+    it('a question another page hands in takes the typing field even with things to read', async () => {
+      touchScreen();
+      state.uid = null;
+      state.context = null;
+      render(noticedTree(perception({ badgeCount: 2 })));
+      act(() => { state.workspace!.requestEntry({ prompt: '宿舍報修怎麼申請' }); });
+      const field = await screen.findByRole('textbox', { name: '助理輸入' });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect((field as HTMLInputElement).value).toBe('宿舍報修怎麼申請');
+    });
+
+    it('returning from sign-in to the typing field is not an open to read', async () => {
+      touchScreen();
+      window.history.replaceState({}, '', '/?campus=pu#campus-assistant-entry');
+      render(noticedTree(perception({ badgeCount: 2 })));
+      const field = await screen.findByRole('textbox', { name: '助理輸入' });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      expect(field.getAttribute('data-quiet-focus')).toBe('false');
+    });
+  });
+
+  describe('a field of its own for someone with no conversation to type into', () => {
+    it('gives a guest the field inside the list', async () => {
+      state.uid = null;
+      state.context = null;
+      render(noticedTree(perception()));
+      await openWorkspace();
+      const noticed = screen.getByRole('region', { name: 'nuni 注意到' });
+      const field = screen.getByRole('textbox', { name: '交代或詢問 nuni' });
+      expect(noticed.contains(field)).toBe(true);
+    });
+
+    it('keeps what a guest typed when no campus is chosen and the question cannot be handed on', async () => {
+      state.uid = null;
+      state.context = null;
+      // 「不限校園」: the workspace takes no question without a campus to ask about.
+      state.schoolId = null;
+      render(noticedTree(perception()));
+      await openWorkspace();
+      const field = screen.getByRole('textbox', { name: '交代或詢問 nuni' }) as HTMLInputElement;
+      fireEvent.change(field, { target: { value: '圖書館幾點開' } });
+      fireEvent.submit(field.closest('form')!);
+      expect(field.value).toBe('圖書館幾點開');
+      expect(screen.getByText(/這句話我在這台裝置上還處理不了/)).toBeTruthy();
+      expect((screen.getByRole('textbox', { name: '助理輸入' }) as HTMLInputElement).value).toBe('');
+    });
+
+    it('adds no second field for someone signed in, who types into the conversation', async () => {
+      render(noticedTree(perception()));
+      await openWorkspace();
+      expect(screen.queryByRole('textbox', { name: '交代或詢問 nuni' })).toBeNull();
+    });
+
+    it('adds no second field for a school login without a platform account either', async () => {
+      state.context = null;
+      render(noticedTree(perception()));
+      await openWorkspace();
+      expect(screen.queryByRole('textbox', { name: '交代或詢問 nuni' })).toBeNull();
+    });
   });
 });

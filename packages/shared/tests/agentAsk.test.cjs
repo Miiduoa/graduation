@@ -189,7 +189,7 @@ test('remember keeps the topic the user stated; sensitive facts are flagged', ()
 test('next_class names the class, time, room and wait', () => {
   const state = mind(MON_0955);
   const { reply } = ask(state, '下一堂課在哪', MON_0955);
-  assert.match(reply.text, /下一堂是 10:10 的「微積分」，在 主顧 101，還有 15 分鐘/u);
+  assert.match(reply.text, /下一堂是 10:10 的「微積分」，在主顧 101，還有 15 分鐘/u);
   assert.ok(reply.links.every((link) => sameOrigin(link.href)));
   assert.match(reply.basis, /課表/u);
 });
@@ -249,7 +249,7 @@ test('week counts the classes left in the next seven days', () => {
 test('now says to head to class within 15 minutes of it', () => {
   const now = at('2026-12-07T09:58:00+08:00');
   const { reply } = ask(mind(now), '我現在該做什麼', now);
-  assert.match(reply.text, /準備去上課：10:10 的「微積分」，在 主顧 101，還有 12 分鐘/u);
+  assert.match(reply.text, /準備去上課：10:10 的「微積分」，在主顧 101，還有 12 分鐘/u);
 });
 
 test('now puts work due within three hours first when no class is imminent', () => {
@@ -312,7 +312,7 @@ test('a deadline at exactly now counts as passed, not upcoming', () => {
 
 test('partial coursework reads are flagged as possibly incomplete', () => {
   const state = mind(MON_0955, { coursework: 'partial' });
-  assert.match(ask(state, '最近要交什麼', MON_0955).reply.text, /目前沒有待繳的作業或測驗。（有些課程這次沒讀到，結果可能不完整。）/u);
+  assert.match(ask(state, '最近要交什麼', MON_0955).reply.text, /^讀到的部分裡，目前沒有待繳的作業或測驗。有些課程這次沒讀到，清單可能不完整。$/u);
 });
 
 test('deadline lists are capped at eight with a remainder line', () => {
@@ -467,7 +467,7 @@ test('a reminder for a time that already passed asks again instead of saving', (
 test('today summarises the day from the world and marks it seen', () => {
   const state = mind(MON_0955, { tasks: [work('hw3', '作業三', '2026-12-07T23:59:00+08:00')] });
   const out = ask(state, '今天有什麼', MON_0955);
-  assert.match(out.reply.text, /^早安。15 分鐘後是「微積分」，在 主顧 101。/u);
+  assert.match(out.reply.text, /^早安。15 分鐘後是「微積分」，在主顧 101。/u);
   assert.match(out.reply.text, /今天 2 堂課；10:10 微積分、15:10 英文/u);
   assert.match(out.reply.text, /今天截止 1 項：「作業三」 23:59/u);
   assert.equal(out.state.lastSeenAt, MON_0955);
@@ -641,7 +641,7 @@ test('deadline questions about format or content are not deadline lists', () => 
     assert.equal(A.parseAgentAsk(input, MON_0955), null, input);
   }
   const ranges = {
-    作業截止了嗎: 'all', 截止日期是什麼時候: 'all', 有東西要交嗎: 'all', 今天要交的有哪些: 'today', deadline是什麼時候: 'all',
+    作業截止了嗎: 'all', 有東西要交嗎: 'all', 今天要交的有哪些: 'today', 作業的deadline是什麼時候: 'all',
     有沒有作業沒交: 'all', 繳交期限是什麼時候: 'all', 明天要交什麼: 'tomorrow', 這週要交什麼: 'week',
   };
   for (const [input, range] of Object.entries(ranges)) assert.deepEqual(A.parseAgentAsk(input, MON_0955), { type: 'deadlines', range }, input);
@@ -721,9 +721,8 @@ test('overdue work counts the same everywhere: 14 days, older work only noted in
   assert.match(A.buildAgentSituation(state, MON_0955, 1200), /逾期未交1項/u);
   // Ten days overdue counts; with nothing else open, old work is still mentioned in the full list.
   const onlyOld = mind(MON_0955, { tasks: [work('old', '很久以前', '2026-11-10T23:59:00+08:00')] });
-  const text = ask(onlyOld, '最近要交什麼', MON_0955).reply.text;
-  assert.match(text, /更早還有 1 項/u);
-  assert.doesNotMatch(text, /目前沒有待繳/u);
+  // "更早還有" needs a list of more recent overdue work above it; alone, the count is said plainly.
+  assert.equal(ask(onlyOld, '最近要交什麼', MON_0955).reply.text, '目前沒有即將截止的項目。\n有 1 項過了截止超過兩週，仍標示為待繳。');
   // "now" does not push work that went overdue weeks ago.
   const lateOnly = mind(at('2026-12-07T13:00:00+08:00'), { tasks: [work('old', '很久以前', '2026-11-10T23:59:00+08:00', { detail: '可補交' })] });
   assert.doesNotMatch(ask(lateOnly, '我現在該做什麼', at('2026-12-07T13:00:00+08:00')).reply.text, /很久以前/u);
@@ -895,7 +894,7 @@ test('deadline words about bills, documents and other people\'s schedules are no
       '體檢報告什麼時候', '簽證什麼時候到期', '手機帳單什麼時候要繳交',
     ],
     deadlines: [
-      '作業截止了嗎', '什麼時候截止', '截止日期是什麼時候', '期末報告什麼時候截止', '微積分作業什麼時候交', '有什麼快截止的',
+      '作業截止了嗎', '我的作業什麼時候截止', '這週有什麼截止', '期末報告什麼時候截止', '微積分作業什麼時候交', '我有什麼快截止的',
       '明天有小考嗎', '今天有作業嗎', '還有什麼沒交', '我的報告什麼時候要交', '最近要交什麼', '這週有什麼要交', '還有哪些作業沒交',
     ],
   }), []);
@@ -1015,4 +1014,269 @@ test('buildAgentSituation neutralises look-alike quote marks and hostile text in
   const long = A.buildAgentSituation(mind(MON_0955, { tasks: [work('l', '長'.repeat(10_000), '2026-12-07T23:59:00+08:00')] }), MON_0955, 1200);
   assert.ok(long.length <= 1200);
   assert.ok(!/長{15}/u.test(long), long);
+});
+
+// ---------------------------------------------------------------------------
+// Mixed messages, more ways to ask, reminders with question words, partial sources
+// ---------------------------------------------------------------------------
+
+test('a statement about the user followed by a request or question is not pure', () => {
+  for (const input of ['我比較喜歡早上讀書，幫我安排今晚的進度', '我喜歡吃辣，推薦我午餐', '我不吃牛，晚餐吃什麼好', '我住男一舍，附近有什麼吃的', '我想考研究所，要怎麼準備']) {
+    const analysis = A.analyzeAgentUtterance(input);
+    assert.equal(analysis.pure, false, input);
+    assert.ok(analysis.candidates.length > 0, input);
+    assert.equal(A.parseAgentAsk(input, MON_0955), null, input);
+  }
+  assert.deepEqual(A.analyzeAgentUtterance('我不吃牛，晚餐吃什麼好').candidates.map((item) => item.text), ['不吃牛']);
+  for (const input of ['我不吃牛肉', '我住在男一舍，不吃牛肉', '我比較喜歡早上讀書，而且我不喝咖啡', '叫我小安', '我是資工系大二，住在男一舍']) {
+    const analysis = A.analyzeAgentUtterance(input);
+    assert.equal(analysis.pure, true, input);
+    assert.equal(A.parseAgentAsk(input, MON_0955)?.type, 'learned', input);
+  }
+  assert.deepEqual(A.analyzeAgentUtterance('我住在男一舍，不吃牛肉').candidates.map((item) => item.text), ['住在男一舍', '不吃牛肉']);
+  // A clause that qualifies or retracts the statement keeps the whole message from being learned clause by clause.
+  for (const input of ['我不吃牛，除非是我媽煮的', '我不吃牛，開玩笑的', '我不吃牛，你不要記', '我住男一舍，媽媽不吃牛']) {
+    assert.equal(A.analyzeAgentUtterance(input).pure, false, input);
+    assert.ok(!A.analyzeAgentUtterance(input).candidates.some((item) => /媽/u.test(item.text)), input);
+  }
+  assert.deepEqual(A.analyzeAgentUtterance('我不吃牛，你不要記').candidates, []);
+  assert.deepEqual(A.analyzeAgentUtterance('我不吃牛，開玩笑的').candidates, []);
+});
+
+test('more ways to ask what needs attention, about today, for quiet and for the watch list', () => {
+  assert.deepEqual(misses({
+    noticed: [
+      '最新近況', '目前近況', '我的近況', '目前需要注意的事', '助理最新簡報', '我現在該注意什麼', '有什麼需要我注意的', '有什麼要注意的嗎',
+      '你最近做了什麼', '你剛剛做了什麼', '你最近幫我做了什麼',
+    ],
+    today: ['今天需要注意的事', '今天要注意什麼', '今天有什麼要注意的'],
+    pause: ['先安靜兩小時', '安靜一小時', '先安靜一下'],
+    watching: ['留意列表', '我的留意', '留意項目', '看留意清單', '列出留意清單', '留意清單'],
+    null: [
+      '圖書館安靜嗎', '哪裡比較安靜', '安靜的讀書地方', '最新消息', '最近有什麼新聞', '開車需要注意的事', '面試要注意什麼', '出國需要注意什麼',
+      '這題要注意什麼', '留意', '你做了什麼', '你最近在做什麼研究', '最新的手機', '期末考需要注意的事',
+    ],
+  }), []);
+  assert.equal(A.parseAgentAsk('先安靜兩小時', MON_0955).until, MON_0955 + 2 * HOUR);
+  assert.equal(A.parseAgentAsk('安靜一小時', MON_0955).until, MON_0955 + HOUR);
+});
+
+test('question words inside a reminder task do not stop the request; questions are not requests', () => {
+  for (const input of ['提醒我明天交幾何作業', '提醒我明天去哪裡都要帶傘', '提醒我買幾個便當', '提醒我問老師報告幾號交']) {
+    assert.equal(A.parseAgentAsk(input, MON_0955)?.type, 'remind_add', input);
+  }
+  assert.equal(A.parseAgentAsk('提醒我問老師報告幾號交', MON_0955).request.text, '問老師報告幾號交');
+  for (const input of ['提醒我一下明天的會議幾點', '你會提醒我什麼', '可以提醒我嗎']) {
+    assert.notEqual(A.parseAgentAsk(input, MON_0955)?.type, 'remind_add', input);
+  }
+});
+
+test('every time suggested for an untimed reminder parses back as a timed reminder', () => {
+  const state = mind(MON_0955);
+  for (const input of ['提醒我交作業', '提醒我買幾個便當', '提醒我問老師報告幾號交', '記得叫我', '叫我起床']) {
+    const { reply } = ask(state, input, MON_0955);
+    assert.ok(reply.suggestions.length >= 2, input);
+    for (const item of reply.suggestions) {
+      assert.doesNotMatch(item, /時間到了/u, `${input}: ${item}`);
+      const parsed = A.parseAgentAsk(item, MON_0955);
+      assert.equal(parsed?.type, 'remind_add', `${input}: ${item}`);
+      assert.ok(Number.isFinite(parsed.request.at) && parsed.request.at > MON_0955, `${input}: ${item}`);
+    }
+  }
+  const bare = ask(state, '記得叫我', MON_0955).reply;
+  assert.ok(bare.suggestions.includes('30 分鐘後叫我'), bare.suggestions.join('|'));
+  assert.doesNotMatch(bare.text, /時間到了/u);
+  // Late in the evening "今晚八點" has gone by and is not offered.
+  const late = at('2026-12-07T21:00:00+08:00');
+  for (const item of ask(mind(late), '提醒我交作業', late).reply.suggestions) {
+    const parsed = A.parseAgentAsk(item, late);
+    assert.ok(parsed.request.at > late, item);
+  }
+});
+
+test('remember only says something was updated when the text changed', () => {
+  let out = ask(mind(MON_0955), '我不吃牛', MON_0955);
+  out = ask(out.state, '記住我不吃牛', MON_0955);
+  assert.equal(out.state.memories.length, 1);
+  assert.doesNotMatch(out.reply.text, /原本記的是/u);
+  out = ask(ask(mind(MON_0955), '記住我住男一舍', MON_0955).state, '記住我住男二舍', MON_0955);
+  assert.match(out.reply.text, /原本記的是「住在男一舍」，已更新/u);
+});
+
+test('deadline questions with no subject or scope are left to the conversation', () => {
+  assert.deepEqual(misses({
+    null: ['什麼時候截止', '截止了嗎', '截止日期是什麼時候', '什麼時候到期', '到期了嗎', '幾號截止', 'deadline是什麼時候', '有什麼快截止的'],
+    deadlines: [
+      '我有什麼要交', '有什麼要交的嗎', '最近要交什麼', '今天有什麼要截止', '這週有什麼截止', '我的作業什麼時候截止', '作業什麼時候截止',
+      '還有什麼沒交', '有什麼快到期的作業', '我有什麼快截止的', '繳交期限是什麼時候', '作業截止了嗎',
+    ],
+  }), []);
+});
+
+test('overdue counts come from the shared reading: recent listed, stale only counted', () => {
+  const tasks = [work('old', '很久以前', '2026-11-10T23:59:00+08:00'), work('recent', '近期作業', '2026-12-04T23:59:00+08:00')];
+  const state = mind(MON_0955, { tasks });
+  const text = ask(state, '最近要交什麼', MON_0955).reply.text;
+  assert.match(text, /已過截止還在待繳 1 項/u);
+  assert.match(text, /更早還有 1 項過了截止超過兩週，仍標示為待繳。/u);
+  assert.match(ask(state, '這週有什麼', MON_0955).reply.text, /另外有 1 項已過截止還在待繳/u);
+  assert.match(A.buildAgentSituation(state, MON_0955, 1200), /逾期未交1項/u);
+});
+
+test('a partly read source is never presented as complete', () => {
+  const partWork = mind(MON_0955, { coursework: 'partial' });
+  assert.match(ask(partWork, '最近要交什麼', MON_0955).reply.text, /^讀到的部分裡，目前沒有待繳的作業或測驗。/u);
+  assert.match(ask(partWork, '今天有什麼作業要交', MON_0955).reply.text, /^讀到的部分裡，今天沒有待繳的作業或測驗。/u);
+  assert.match(ask(partWork, '明天有什麼', MON_0955).reply.text, /讀到的部分裡，明天沒有要交的項目。/u);
+  assert.match(ask(partWork, '這週有什麼', MON_0955).reply.text, /讀到的部分裡，七天內沒有要交的作業或測驗。/u);
+  assert.match(A.buildAgentSituation(partWork, MON_0955, 1200), /讀到的作業三天內無待繳/u);
+  const full = mind(MON_0955);
+  assert.match(ask(full, '明天有什麼', MON_0955).reply.text, /^明天 1 堂課/mu);
+  assert.match(ask(full, '明天有什麼', MON_0955).reply.text, /^明天沒有要交的項目。/mu);
+  // A partly read timetable: no "no class" claim without saying it was only partly read.
+  const partClass = (now) => {
+    const tt = P.agentSignalsFromTimetable(RECORDS, { schoolId: 'pu', now });
+    const w = P.buildAgentWorld({ schoolId: 'pu', now, parts: [
+      { domain: 'class', status: 'partial', note: '', checkedAt: now, signals: tt.signals },
+      { domain: 'coursework', status: 'ready', checkedAt: now, signals: [] },
+    ] });
+    return M.attendAgentMind(M.createAgentMind('pu', now), { world: w, now }).state;
+  };
+  const evening = at('2026-12-07T17:30:00+08:00');
+  assert.match(ask(partClass(evening), '等一下有課嗎', evening).reply.text, /讀到的課表裡，今天沒有接下來的課了/u);
+  const saturday = at('2026-12-12T10:00:00+08:00');
+  assert.match(ask(partClass(saturday), '明天有什麼', saturday).reply.text, /讀到的課表裡，明天沒有排課。/u);
+  assert.match(ask(partClass(saturday), '這週有什麼', saturday).reply.text, /讀到的課表裡，接下來七天還有 \d+ 堂課/u);
+  assert.match(ask(partClass(MON_0955), '我今天幾點下課', MON_0955).reply.text, /讀到的最後一堂是「英文」，17:00 下課/u);
+  assert.match(ask(partClass(MON_0955), '我什麼時候有空', MON_0955).reply.text, /課表只讀到一部分/u);
+  assert.match(A.buildAgentSituation(partClass(evening), evening, 1200), /讀到的課表今天已無課/u);
+  const sunday = at('2026-12-06T10:00:00+08:00');
+  assert.match(ask(mind(sunday), '明天有什麼', sunday).reply.text, /明天 2 堂課/u);
+  assert.match(ask(mind(saturday), '明天有什麼', saturday).reply.text, /^明天沒有排課。/u);
+});
+
+test('places are written without a space before a Chinese name and with one before a Latin name', () => {
+  const latin = RECORDS.map((item) => (item.id === 'a' ? { ...item, location: 'M101' } : item));
+  assert.match(ask(mind(MON_0955), '下一堂課在哪', MON_0955).reply.text, /「微積分」，在主顧 101，/u);
+  assert.match(ask(mind(MON_0955, { records: latin }), '下一堂課在哪', MON_0955).reply.text, /「微積分」，在 M101，/u);
+  const now = at('2026-12-07T09:58:00+08:00');
+  assert.match(ask(mind(now, { records: latin }), '我現在該做什麼', now).reply.text, /準備去上課：10:10 的「微積分」，在 M101，/u);
+});
+
+test('an empty answer about a quiz or exam says in-class tests may not be listed', () => {
+  const state = mind(MON_0955);
+  for (const input of ['明天有小考嗎', '這週有小考嗎', '今天有測驗嗎']) {
+    const text = ask(state, input, MON_0955).reply.text;
+    assert.match(text, /課堂上的小考或考試不一定會列在這裡/u, input);
+  }
+  assert.doesNotMatch(ask(state, '明天有作業嗎', MON_0955).reply.text, /小考/u);
+  const quiz = mind(MON_0955, { tasks: [work('q1', '小考一', '2026-12-08T10:00:00+08:00', { kind: 'quiz' })] });
+  assert.doesNotMatch(ask(quiz, '明天有小考嗎', MON_0955).reply.text, /不一定會列在這裡/u);
+  assert.deepEqual(A.parseAgentAsk('明天有作業嗎', MON_0955), { type: 'deadlines', range: 'tomorrow' });
+});
+
+test('a subject is carried only from a clause that states it, and never into a question', () => {
+  assert.deepEqual(misses({
+    null: ['不吃牛', '喜歡辣的', '叫小明', '討厭下雨', '住在哪', '叫我一聲', '叫我一下', '叫我吃飯'],
+    learned: ['我是大一，叫小明', '我住在男一舍，不吃牛肉', '我是資工系大二，住在男一舍'],
+  }), []);
+  assert.deepEqual(A.analyzeAgentUtterance('不吃辣，推薦晚餐').candidates, []);
+  assert.deepEqual(A.analyzeAgentUtterance('我住男一舍，住在哪比較近').candidates.map((item) => item.text), ['住在男一舍']);
+});
+
+test('asking why a reminder did not come is not a new reminder', () => {
+  assert.deepEqual(misses({
+    null: ['你怎麼沒提醒我', '為什麼沒有提醒我交作業', '你是不是忘了提醒我交作業', '你有沒有提醒我交作業', '如何讓你提醒我', '提醒我交什麼作業', '提醒我一下下一堂課在哪'],
+    remind_add: ['明天別忘了提醒我交作業', '提醒我想想要送什麼禮物'],
+  }), []);
+});
+
+test('a reminder said with a loose span offers times that can be set', () => {
+  const state = mind(MON_0955);
+  for (const input of ['提醒我月底繳房租', '過幾天提醒我還書']) {
+    const { reply } = ask(state, input, MON_0955);
+    assert.ok(reply.suggestions.length >= 2, input);
+    for (const item of reply.suggestions) {
+      const parsed = A.parseAgentAsk(item, MON_0955);
+      assert.equal(parsed?.type, 'remind_add', `${input}: ${item}`);
+      assert.ok(parsed.request.at > MON_0955, `${input}: ${item}`);
+    }
+  }
+});
+
+test('a sentence about how or when to be reminded is a reminder, never a watch on its adverb', () => {
+  const none = '時間到了';
+  for (const [text, body] of [
+    ['特別提醒我', none], ['一定要提醒我', none], ['務必提醒我', none], ['到時候提醒我', none], ['到時候記得提醒我', none],
+    ['過幾天提醒我', none], ['改天提醒我', none], ['下次提醒我', none], ['提前一天提醒我', none], ['早點叫我', none],
+    ['考試到時候提醒我', '考試'], ['報告要提前提醒我', '報告'], ['作業也提醒我', '作業'], ['還書提醒我', '還書'],
+    ['作業要交提醒我', '作業要交'],
+  ]) {
+    const intent = A.parseAgentAsk(text, MON_0955);
+    assert.equal(intent?.type, 'remind_add', text);
+    assert.equal(intent.request.text, body, text);
+    assert.equal(intent.request.at, null, text);
+    // With no time named, the answer asks for one and sets nothing.
+    const state = mind(MON_0955);
+    const answer = A.answerAgentAsk(state, intent, MON_0955);
+    assert.equal(answer.state, state, text);
+    assert.match(answer.reply.text, /要什麼時候提醒你/u, text);
+    assert.ok(answer.reply.suggestions.length >= 2, text);
+    for (const next of answer.reply.suggestions) {
+      const again = A.parseAgentAsk(next, MON_0955);
+      assert.equal(again?.type, 'remind_add', `${text} -> ${next}`);
+      assert.ok(again.request.at > MON_0955, `${text} -> ${next}`);
+      assert.equal(again.request.text, body, `${text} -> ${next}`);
+    }
+  }
+  assert.equal(A.parseAgentAsk('兩天後十點的會提醒我', MON_0955)?.type, 'remind_add');
+  // News to wait for is still a watch, whatever the telling verb.
+  for (const text of ['成績出來叫我', '有實習的公告提醒我', '只要停課就提醒我', '獎學金公告也告訴我', '實習有消息一定要告訴我'])
+    assert.equal(A.parseAgentAsk(text, MON_0955)?.type, 'watch_add', text);
+});
+
+test('habits, complaints and moments the device cannot see are left to the conversation', () => {
+  for (const text of [
+    // habits
+    '多提醒我', '常常提醒我', '隨時提醒我', '不時提醒我', '定期提醒我', '定時提醒我', '以後都提醒我', '以後每次都提醒我',
+    // "once more" with nothing to repeat
+    '再提醒我一次', '再叫我一次', '等我一下再提醒我',
+    // complaints
+    '你都不提醒我', '你也不提醒我', '都沒人提醒我', '都沒人告訴我', '學校都不通知我',
+    // moments only the user can see
+    '吃飯叫我', '開會叫我', '上課叫我', '老師來了叫我', '外送到了叫我', '可以了叫我', '時間到叫我', '到站叫我', '沒事叫我',
+    '過兩天再告訴我', '到時候通知我',
+  ])
+    assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+});
+
+test('a repeat with no time keeps its repeat in every suggested time', () => {
+  for (const [text, repeat, body] of [
+    ['每天提醒我吃藥', 'daily', '吃藥'],
+    ['平日提醒我帶便當', 'weekdays', '帶便當'],
+    ['每週提醒我倒垃圾', 'weekly', '倒垃圾'],
+    ['每天提醒我', 'daily', '時間到了'],
+  ]) {
+    const state = mind(MON_0955);
+    const answer = ask(state, text, MON_0955);
+    assert.equal(answer.state, state, text);
+    assert.match(answer.reply.text, /要什麼時候提醒你/u, text);
+    assert.equal(answer.reply.suggestions.length, 2, text);
+    for (const next of answer.reply.suggestions) {
+      const set = ask(state, next, MON_0955);
+      assert.equal(set.state.reminders.length, 1, `${text} -> ${next}`);
+      assert.equal(set.state.reminders[0].repeat, repeat, `${text} -> ${next}`);
+      assert.equal(set.state.reminders[0].text, body, `${text} -> ${next}`);
+      assert.ok(set.state.reminders[0].at > MON_0955, `${text} -> ${next}`);
+    }
+  }
+  // Monday: a weekly repeat with no day named is offered on the day it was asked.
+  assert.deepEqual(ask(mind(MON_0955), '每週提醒我倒垃圾', MON_0955).reply.suggestions, ['每週一早上八點提醒我倒垃圾', '每週一晚上九點提醒我倒垃圾']);
+});
+
+test('叫我 with an action after it, or about the speaker, is never learned as a name', () => {
+  for (const text of ['我叫我一下', '我叫一下', '我叫我自己', '朋友都叫我一聲', '叫我一下', '叫我一聲'])
+    assert.equal(A.parseAgentAsk(text, MON_0955), null, text);
+  assert.equal(A.parseAgentAsk('我叫小安', MON_0955)?.type, 'learned');
+  assert.equal(A.parseAgentAsk('叫我小安', MON_0955)?.type, 'learned');
 });

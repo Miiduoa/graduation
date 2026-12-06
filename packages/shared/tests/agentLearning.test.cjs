@@ -1021,3 +1021,9 @@ test('rank breaks ties by code point, so the order is the same on every machine 
   const ranked = rankAgentMindMemories([tie('mem_b'), tie('mem__'), tie('mem_B'), tie('mem_ä')], 'xyz', 10).map((m) => m.id);
   assert.deepEqual(ranked, ['mem_B', 'mem__', 'mem_b', 'mem_ä']);
 });
+
+test('"我叫…" about the speaker or about an action is not a name', () => {
+  assertNothing(['我叫我一下', '我叫我自己', '我叫一下', '我叫一聲', '朋友都叫我一聲', '大家都叫我一下']);
+  assert.equal(only('我叫小安').text, '名字：小安');
+  assert.equal(only('大家都叫我阿明').text, '稱呼：阿明');
+});

@@ -16,8 +16,7 @@ import type { AgentWatch } from '@campus/shared/src/agentWatch';
 import { dormStorageKey, normalizeDormWorkspace } from '@campus/shared/src/dormitory';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
 import { manualClassRecords, withClassExceptions } from '@campus/shared/src/timetable/classExceptions';
-import { parseTaipeiInstant, taipeiDayKey } from '@campus/shared/src/taipeiTime';
-import { mergeTodaySnapshots, type SourceSnapshotInput } from '@campus/shared/src/todaySnapshot';
+import { mergeTodaySnapshots, taskDueMs, type SourceSnapshotInput } from '@campus/shared/src/todaySnapshot';
 import { readPersonalImports } from '@/lib/personalImports';
 import { readPersonalTimetableOnDevice } from '@/lib/timetable/store';
 import {
@@ -149,33 +148,19 @@ export function agentIdentityReader(identity: AgentPerceptionIdentity): string {
   return JSON.stringify([identity.accountId ?? null, identity.uid ?? null]);
 }
 
-const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 /**
- * The deadline instant, read as Taipei wall time. The merged snapshot parses
- * `dueAt` with `Date.parse`, which reads a bare "2026-12-07" as UTC midnight
- * (08:00 in Taipei) and a zone-less date-time in the browser's own zone, so a
- * task due "today" would be reported overdue from 8 a.m. A bare date means the
- * whole Taipei day, as the course page shows it.
+ * A reading may come from a producer that worked the deadline instant out differently (an older page
+ * bundle, a test double). The instant is derived again from the deadline as written, by the same
+ * rule the merged snapshot uses: a bare date is the whole Taipei day, a zone-less time is Taipei time.
  */
-function taipeiDueMs(dueAt: unknown, fallback: number | null): number | null {
-  if (typeof dueAt !== 'string') return fallback;
-  const text = dueAt.trim();
-  const day = DATE_ONLY.exec(text);
-  if (day) {
-    const end = Date.parse(`${text}T23:59:00+08:00`);
-    // Date.parse rolls "02-30" into March; a typo must not become another day.
-    return Number.isFinite(end) && taipeiDayKey(end) === text ? end : fallback;
-  }
-  return parseTaipeiInstant(text) ?? fallback;
-}
-
 function withTaipeiDeadlines(snapshot: AgentTodayReading['snapshot']): AgentTodayReading['snapshot'] {
   if (!snapshot || typeof snapshot !== 'object' || !Array.isArray(snapshot.tasks)) return snapshot;
   return {
     ...snapshot,
     tasks: snapshot.tasks.map((task) =>
-      task && typeof task === 'object' ? { ...task, dueMs: taipeiDueMs(task.dueAt, task.dueMs) } : task,
+      task && typeof task === 'object' && typeof task.dueAt === 'string'
+        ? { ...task, dueMs: taskDueMs(task.dueAt) ?? task.dueMs }
+        : task,
     ),
   };
 }
@@ -211,26 +196,52 @@ export function partFromAnnouncements(
   ];
 }
 
+/** Two tabs read the same clock a moment apart; a date further ahead than this was not stamped by it. */
+export const AGENT_CLOCK_SLACK_MS = 60_000;
+
+/**
+ * When something was read, as far as it can be trusted at `now`. A date later than now was stamped
+ * by a clock that has since been put back (a wrong time corrected, another system's idea of the
+ * hardware clock). How old such a reading really is cannot be told, so it counts as never read:
+ * it is neither the freshest thing here nor a reason to wait before reading again.
+ */
+export function agentReadAt(at: number | null | undefined, now: number): number {
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 && at <= now + AGENT_CLOCK_SLACK_MS ? at : 0;
+}
+
 /**
  * Every open tab runs its own passes. A tab holding an older network reading
  * must not overwrite what another tab read more recently, so those parts are
  * left out and the stored copy is carried instead.
+ *
+ * With the time of the pass, dates are judged by `agentReadAt`: a network reading dated in the
+ * future is left out, and a stored one gives way to the next properly dated reading.
  */
-export function freshestParts(parts: readonly AgentWorldPart[], stored: AgentWorld | null): AgentWorldPart[] {
-  if (!stored) return [...parts];
+export function freshestParts(
+  parts: readonly AgentWorldPart[],
+  stored: AgentWorld | null,
+  now = Number.POSITIVE_INFINITY,
+): AgentWorldPart[] {
+  const readAt = (at: number | null | undefined) => (now === Number.POSITIVE_INFINITY ? (at ?? 0) : agentReadAt(at, now));
   return parts.filter((part) => {
     if (!NETWORK_DOMAINS.has(part.domain)) return true;
-    const known = stored.coverage[part.domain];
+    const read = part.status === 'ready' || part.status === 'partial';
+    if (read && typeof part.checkedAt === 'number' && part.checkedAt > 0 && readAt(part.checkedAt) === 0) return false;
+    const known = stored?.coverage[part.domain];
     if (!known || (known.status !== 'ready' && known.status !== 'partial')) return true;
-    if (part.status !== 'ready' && part.status !== 'partial') return part.status !== 'unavailable';
-    return (part.checkedAt ?? 0) >= (known.checkedAt ?? 0);
+    if (!read) return part.status !== 'unavailable';
+    return readAt(part.checkedAt) >= readAt(known.checkedAt);
   });
 }
 
-/** When a network source was last read successfully, per the stored picture; 0 when never. */
-export function agentSourceCheckedAt(world: AgentWorld | null, domain: AgentSignalDomain): number {
+/**
+ * When a network source was last read successfully, per the stored picture; 0 when never.
+ * With `now`, a stored date in the future counts as never (see `agentReadAt`).
+ */
+export function agentSourceCheckedAt(world: AgentWorld | null, domain: AgentSignalDomain, now?: number): number {
   const coverage = world?.coverage[domain];
-  return coverage && (coverage.status === 'ready' || coverage.status === 'partial') ? (coverage.checkedAt ?? 0) : 0;
+  const at = coverage && (coverage.status === 'ready' || coverage.status === 'partial') ? (coverage.checkedAt ?? 0) : 0;
+  return now === undefined ? at : agentReadAt(at, now);
 }
 
 /** Announcements are read on our own only while a standing watch could match one. */

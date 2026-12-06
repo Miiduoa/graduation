@@ -7,6 +7,7 @@ import {
   type AgentSignalDomain,
   type AgentWorld,
 } from './agentPerception';
+import { agentOnlyAboutTelling, agentTellingTail } from './agentReminders';
 
 /**
  * Standing instructions: "幫我留意獎學金的公告", "實習有消息跟我說".
@@ -51,7 +52,7 @@ const GENERIC = /^(?:新|最新|任何|所有|全部|相關|有關|關於|的|�
  * A time or condition makes this a reminder, not a keyword watch. "考完試再告訴我" and
  * "下課後告訴我" wait for a moment, not for an item to appear.
  */
-const CONDITIONAL = /今天|明天|後天|今晚|明早|下週|下周|下星期|下禮拜|這週|這周|本週|[0-9０-９]+\s*[點时時:：分]|之前|以前|到期|截止前|快要|開始前|幾點|的時候|(?:做|考|寫|忙|弄|吃|讀|聽)完(?![整善備全美])|(?:下課|放學|到家|回家)了?$|(?:之後|以後|後)$|^(?:等等|等一下|待會|晚點|晚一點)|有空$/u;
+const CONDITIONAL = /今天|明天|後天|今晚|明早|下週|下周|下星期|下禮拜|這週|這周|本週|[0-9０-９]+\s*[點时時:：分]|之前|以前|到期|截止前|快要|開始前|幾點|的時候|(?:做|考|寫|忙|弄|吃|讀|聽)完(?![整善備全美])|(?:下課|放學|到家|回家)了?$|(?:之後|以後|後)$|^(?:等等|等一下|待會|晚點|晚一點)|(?:有空|沒事|沒課|有時間)$/u;
 /**
  * "晚上的活動" / "下個月的活動" scope a watch to a time the engine cannot filter on; keeping
  * "晚上" as the term would match any item that merely mentions the evening.
@@ -61,7 +62,7 @@ const TIME_SCOPED = /^(?:早上|上午|中午|下午|傍晚|晚上|半夜|凌晨
  * Topics that are about the conversation itself ("謝謝你", "等你查好", "不懂的地方"),
  * or a bare state ("好了", "到了", "想到"), never something to match items on.
  */
-const NOT_A_TOPIC = /(?<!迷)你|妳|您|不懂|不清楚|不知道|不確定|疑問|[?？]|^(?:想到|看到|查好|弄好|做好|好|到|出來|公布|公佈|開放|更新|出現)了?$|^(?:安全|身體|健康|休息|保暖|作息|飲食)$/u;
+const NOT_A_TOPIC = /(?<!迷)你|妳|您|(?:找|叫|等|輪到|換|問|幫|讓)我|沒有?人|無人|不$|不懂|不清楚|不知道|不確定|疑問|[?？]|^(?:想到|看到|查好|弄好|做好|好|到|出來|公布|公佈|開放|更新|出現|可以|結束|開始|完成|搞定|時間到|快到|到站)了?$|^(?:安全|身體|健康|休息|保暖|作息|飲食)$/u;
 /** English references to the conversation ("it", "your day") name nothing to match items on. */
 const NOT_A_TOPIC_EN = /^(?:it|that|this|these|those|them|him|her|me|everything|anything|something|nothing|what .*|how .*)$|\b(?:you|your|yours|yourself)\b/iu;
 /** Kinds of item named on their own; a watch phrased with one of them is about that kind. */
@@ -106,11 +107,21 @@ function splitTerms(topic: string): string[] {
   return [...new Set(pieces)].slice(0, AGENT_WATCH_MAX_TERMS);
 }
 
+/** The end of a topic that says news came, as the second pattern reads it: "實習有消息", "成績公布了", "獎學金的公告". */
+const NEWS_TAIL =
+  /(?:一)?(?:(?:有|出現|出來|公布|公佈|開放|更新)(?:了|以後|之後|後)?)?(?:新)?(?:的)?(消息|公告|更新|通知|動態)?(?:了)?(?:的話|時)?[，,\s]*$/u;
+
+/**
+ * 獎學金有消息跟我說 / 有實習的公告通知我 / 如果有期中考的公告就告訴我.
+ * Groups: 1 a condition, 2 "有", 3 the topic, 4 news arriving, 5 the kind of item, 6 the telling verb.
+ */
+const TOLD =
+  /^(?:(如果|要是|只要|一旦)|以後|之後)?(一有|有)?(.+?)(?:一)?((?:有|出現|出來|公布|公佈|開放|更新)(?:了|以後|之後|後)?)?(?:新)?(?:的)?(消息|公告|更新|通知|動態)?(?:了)?(?:的話|時)?[，,\s]*(?:就|再|請|馬上|立刻|記得)?(跟我說|告訴我|通知我|提醒我|叫我|讓我知道)(?:一聲|一下)?[。.!！\s]*$/u;
+
 const ADD_PATTERNS: readonly RegExp[] = [
   // 幫我留意獎學金的公告 / 請持續關注實習消息，有的話跟我說
   /^(?:請|麻煩)?(?:你)?(?:幫我|替我|幫忙|可以幫我|能幫我|可不可以幫我|能不能幫我)?(?:持續|繼續|一直|多|隨時)?(?:留意|注意|盯著|盯|關注|追蹤|監看|看著|keep an eye (?:out )?(?:on|for)|watch (?:out )?for)(?:一下|著)?(?:看看)?(?:有沒有|是否有|有無)?(.+?)(?:[，,。.!！\s]*(?:有|一有|如果有)?(?:的話|消息|更新|新的)?(?:就|再|請|馬上|立刻)?(?:跟我說|告訴我|通知我|提醒我|叫我|讓我知道)(?:一聲|一下)?)?[。.!！\s]*$/iu,
-  // 獎學金有消息跟我說 / 有實習的公告通知我 / 如果有期中考的公告就告訴我
-  /^(?:如果|要是|只要|一旦|以後|之後)?(?:一有|有)?(.+?)(?:一)?(?:(?:有|出現|出來|公布|公佈|開放|更新)(?:了|以後|之後|後)?)?(?:新)?(?:的)?(消息|公告|更新|通知|動態)?(?:了)?(?:的話|時)?[，,\s]*(?:就|再|請|馬上|立刻|記得)?(?:跟我說|告訴我|通知我|提醒我|叫我|讓我知道)(?:一聲|一下)?[。.!！\s]*$/u,
+  TOLD,
   // "tell me about X" asks for an answer now; only "tell me when/if there is X" waits.
   /^(?:please\s+)?(?:(?:let me know|notify me|alert me)\s+(?:about|of)|(?:let me know|notify me|tell me|alert me)\s+(?:when there(?:'s| is| are)(?: any)?(?: news (?:on|about))?|if there(?:'s| is| are)(?: any)?))\s+(.+?)[.!\s]*$/iu,
 ];
@@ -147,14 +158,37 @@ export function parseAgentWatchRequest(input: string): AgentWatchRequest | null 
   for (const pattern of ADD_PATTERNS) {
     const match = pattern.exec(text);
     if (!match) continue;
-    const topic = match[1].trim();
+    const told = pattern === TOLD;
+    let topic = (told ? match[3] : match[1]).trim();
+    let kind = (told && match[5]) || '';
+    const tell = told ? match[6] : '';
+    // Whether the sentence itself says there is news to wait for ("有…", "…出來", "…的公告", "只要…").
+    let marked = told && !!(match[1] || match[2] || match[4] || kind);
+    if (told) {
+      // "特別提醒我" / "到時候記得提醒我" / "提前一天告訴我" say how or when to tell, not what to look for.
+      if (agentOnlyAboutTelling(topic)) return null;
+      const telling = agentTellingTail(topic);
+      if (telling.tail) {
+        // "考試到時候提醒我" / "報告要提前提醒我" name a moment or a manner, which makes them reminders.
+        if (telling.moment) return null;
+        // The 也 of "獎學金公告也告訴我" is emphasis: what is before it is read again without it.
+        const news = NEWS_TAIL.exec(telling.head);
+        topic = telling.head.slice(0, news?.index ?? telling.head.length).trim();
+        kind = kind || news?.[1] || '';
+        marked = marked || !!news?.[0].trim();
+      }
+    }
     if (!topic || CONDITIONAL.test(topic) || TIME_SCOPED.test(topic) || NOT_A_TOPIC.test(topic) || NOT_A_TOPIC_EN.test(topic))
       return null;
+    // "吃飯叫我" / "還書提醒我" / "作業要交提醒我" ask to be called or reminded, at a moment the assistant
+    // may not even be able to see. 叫我 and 提醒我 report news only when the sentence says there is some
+    // ("成績出來叫我", "有實習的公告提醒我", "只要停課就提醒我").
+    if ((tell === '叫我' || tell === '提醒我') && !marked) return null;
     // "提醒我明天交作業" / "告訴我今天有什麼課" are not watches.
     if (/^(?:我|你|他|她|它|這|那|怎|為何|為什麼|是否|要不要|該不該)/u.test(topic)) return null;
     const domains = [
       ...new Set(
-        DOMAIN_HINTS.flatMap(([hint, hinted]) => (hint.test(`${topic}${match[2] ?? ''}`) ? hinted : [])),
+        DOMAIN_HINTS.flatMap(([hint, hinted]) => (hint.test(`${topic}${kind}`) ? hinted : [])),
       ),
     ] as AgentSignalDomain[];
     const terms = splitTerms(topic);

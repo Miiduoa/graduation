@@ -613,3 +613,15 @@ test('snooze, dismiss and mute on a muted record do not refresh its forget clock
     assert.equal(applyAgentInsightAction(log, action, T0)[0].closedAt, T0 - 44 * DAY, action.type);
   }
 });
+
+test('a snooze is held to at most 7 days', () => {
+  const log = [rec('a', 'seen')];
+  for (const until of [1e300, Date.parse('9999-12-31T00:00:00Z'), Number.MAX_SAFE_INTEGER, T0 + 8 * DAY]) {
+    const next = applyAgentInsightAction(log, { type: 'snooze', id: 'a', until }, T0);
+    assert.equal(next[0].state, 'snoozed', String(until));
+    assert.equal(next[0].snoozedUntil, T0 + 7 * DAY, String(until));
+  }
+  for (const until of [T0 + 7 * DAY, T0 + 3 * DAY]) {
+    assert.equal(applyAgentInsightAction(log, { type: 'snooze', id: 'a', until }, T0)[0].snoozedUntil, until);
+  }
+});

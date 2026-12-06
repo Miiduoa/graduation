@@ -961,3 +961,70 @@ test('review: a bare state, a later moment or "any change" names nothing to watc
   assert.deepEqual(W.parseAgentWatchRequest('let me know about schedule changes')?.terms, ['schedule changes']);
   assert.deepEqual(W.parseAgentWatchRequest('成績出來了跟我說')?.terms, ['成績']);
 });
+
+test('words about how or when to tell are never a topic to watch for', () => {
+  for (const text of [
+    // emphasis, manner and loose moments
+    '特別提醒我', '一定要提醒我', '務必提醒我', '千萬要提醒我', '順便提醒我', '到時候提醒我', '到時候記得提醒我',
+    '過幾天提醒我', '改天提醒我', '下次提醒我', '過兩天再告訴我', '早點叫我', '早一點叫我', '大聲叫我',
+    '提早提醒我', '提前提醒我', '提前一天提醒我', '等我一下再提醒我', '以後每次都提醒我',
+    // how often
+    '每天提醒我', '每週提醒我', '平日提醒我', '常常提醒我', '定期提醒我',
+    // a bare state, or something about the speaker
+    '可以了叫我', '結束叫我', '開始了叫我', '時間到叫我', '時間到了提醒我', '到站叫我', '快到了叫我',
+    '沒事叫我', '下課沒事提醒我', '有人找我叫我',
+    // complaints
+    '都沒人提醒我', '都沒人告訴我', '學校都不通知我',
+  ])
+    assert.equal(W.parseAgentWatchRequest(text), null, text);
+});
+
+test('叫我 and 提醒我 are a watch only when the sentence says there is news to wait for', () => {
+  // A moment the assistant cannot see, or a task to be reminded of: left to the reminder parser.
+  for (const text of [
+    '吃飯叫我', '開會叫我', '上課叫我', '老師來了叫我', '外送到了叫我', '公車快到了叫我', '實習叫我',
+    '作業提醒我', '還書提醒我', '作業要交提醒我', '圖書館的書要還提醒我', '獎學金提醒我', '兩天後十點的會提醒我',
+    '考試到時候提醒我', '報告要提前提醒我', '開會順便提醒我',
+  ])
+    assert.equal(W.parseAgentWatchRequest(text), null, text);
+  // "有…", "…出來", "…的公告", "只要…" say what to wait for.
+  const table = [
+    ['成績出來叫我', ['成績'], ['feedback']],
+    ['期中考成績出來叫我', ['期中考成績'], ['feedback']],
+    ['有實習的公告叫我', ['實習'], ['announcement']],
+    ['獎學金有消息叫我一聲', ['獎學金'], ['announcement']],
+    ['成績公布了提醒我', ['成績'], ['feedback']],
+    ['選課開放提醒我', ['選課'], []],
+    ['有停課公告提醒我', ['停課'], ['announcement']],
+    ['只要停課就提醒我', ['停課'], []],
+    ['如果有徵才說明會就提醒我', ['徵才說明會'], ['event', 'calendar', 'announcement']],
+  ];
+  for (const [text, terms, domains] of table) {
+    const request = W.parseAgentWatchRequest(text);
+    assert.ok(request, text);
+    assert.deepEqual(request.terms, terms, text);
+    assert.deepEqual(request.domains, domains, text);
+  }
+});
+
+test('emphasis before the telling verb is not part of the topic', () => {
+  const table = [
+    ['獎學金公告也告訴我', ['獎學金'], ['announcement']],
+    ['獎學金的消息都告訴我', ['獎學金'], ['announcement']],
+    ['實習一定要告訴我', ['實習'], []],
+    ['實習有消息一定要告訴我', ['實習'], ['announcement']],
+    ['期中考成績出來記得跟我說', ['期中考成績'], ['feedback']],
+  ];
+  for (const [text, terms, domains] of table) {
+    const request = W.parseAgentWatchRequest(text);
+    assert.ok(request, text);
+    assert.deepEqual(request.terms, terms, text);
+    assert.deepEqual(request.domains, domains, text);
+  }
+  // Words that only look like an adverb at their end stay whole.
+  assert.deepEqual(W.parseAgentWatchRequest('幫我留意都更說明會')?.terms, ['都更說明會']);
+  assert.deepEqual(W.parseAgentWatchRequest('多益有消息跟我說')?.terms, ['多益']);
+  assert.deepEqual(W.parseAgentWatchRequest('東京都的交換計畫有消息告訴我')?.terms, ['東京都的交換計畫']);
+  // What is left once the emphasis is gone still has to be a topic.
+  for (const text of ['下課也告訴我', '好了也告訴我', '你也告訴我']) assert.equal(W.parseAgentWatchRequest(text), null, text);
+});

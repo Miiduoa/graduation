@@ -10,6 +10,7 @@ import {
   validClassDate,
   validateClassException,
 } from './timetable/classExceptions';
+import { parseTaipeiInstant } from './taipeiTime';
 import { currentTimetableTermKey } from './todayPriority';
 import type { CanonicalFeedback, CanonicalTask } from './todaySnapshot';
 
@@ -160,6 +161,11 @@ const TRAILING_EMOJI_SEQUENCE = new RegExp(
 // subdivision flag (black flag, tag letters or digits, cancel tag), which is kept whole.
 const TAG_RUN = /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]+\u{E007F})|[\u{E0000}-\u{E007F}]+/gu;
 const REGIONAL_INDICATORS_AT_END = /[\u{1F1E6}-\u{1F1FF}]+$/u;
+// Any other invisible format character (soft hyphen, Mongolian vowel separator, annotation marks...)
+// is dropped outright, so a filter on the raw text cannot be dodged by hiding one inside a word.
+// Joiners left at this point sit inside emoji sequences and well-formed subdivision flags are kept.
+// U+2065 is unassigned but sits in the invisible-operator block and renders as nothing.
+const OTHER_FORMAT = /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]+\u{E007F})|\u200D|[\p{Cf}\u2065]/gu;
 
 /** Source text is displayed as plain text; strip controls and bidi overrides, never interpret it. */
 export function agentPlainText(value: unknown, max: number): string {
@@ -171,6 +177,7 @@ export function agentPlainText(value: unknown, max: number): string {
     // Removed without a space: a joiner between letters is invisible, so no gap appeared there.
     .replace(STRAY_ZWJ, '')
     .replace(/[\p{Cc}\p{Zl}\p{Zp}\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/gu, ' ')
+    .replace(OTHER_FORMAT, (match: string, flag: string | undefined) => flag ?? (match === '\u200D' ? match : ''))
     .replace(/\s+/gu, ' ')
     .trim();
   if (cleaned.length <= limit) return cleaned;
@@ -699,9 +706,18 @@ export function agentSignalsFromPersonalEvents(
   return { status: 'ready', note: '', signals };
 }
 
+/** A row whose identity is unusable would collapse into one id with every other such row. */
+function hasCanonicalId(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const id = (row as { canonicalId?: unknown }).canonicalId;
+  return typeof id === 'string' && id !== '';
+}
+
 /** Pending coursework already merged for the home page. Listed tasks are not yet submitted. */
 export function agentSignalsFromTasks(tasks: readonly CanonicalTask[]): AgentSignal[] {
-  return tasks.flatMap((task) => {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.flatMap((task: CanonicalTask) => {
+    if (!hasCanonicalId(task)) return [];
     const signal = agentSignal({
       domain: 'coursework',
       key: agentSignalKey([task.canonicalId]),
@@ -719,8 +735,11 @@ export function agentSignalsFromTasks(tasks: readonly CanonicalTask[]): AgentSig
 
 /** Published teacher feedback. Only the fact and the score are kept, never the comment text. */
 export function agentSignalsFromFeedback(feedback: readonly CanonicalFeedback[]): AgentSignal[] {
-  return feedback.flatMap((row) => {
-    const reviewed = row.reviewedAt ? Date.parse(row.reviewedAt) : NaN;
+  if (!Array.isArray(feedback)) return [];
+  return feedback.flatMap((row: CanonicalFeedback) => {
+    if (!hasCanonicalId(row)) return [];
+    // A stamp without a zone is Taipei wall time, whatever zone the device is in.
+    const reviewed = typeof row.reviewedAt === 'string' && row.reviewedAt ? parseTaipeiInstant(row.reviewedAt) : null;
     const signal = agentSignal({
       domain: 'feedback',
       key: agentSignalKey([row.canonicalId, row.reviewedAt]),
@@ -730,7 +749,7 @@ export function agentSignalsFromFeedback(feedback: readonly CanonicalFeedback[])
       detail: row.score !== null && Number.isFinite(row.score) ? `得分 ${row.score}` : '老師已回饋',
       href: row.href,
       state: 'info',
-      publishedAt: Number.isFinite(reviewed) ? reviewed : null,
+      publishedAt: validInstant(reviewed) ? reviewed : null,
     });
     return signal ? [signal] : [];
   });
@@ -823,6 +842,9 @@ export function agentDayStart(now: number): number {
 
 export type AgentFreeWindow = { startsAt: number; endsAt: number };
 
+/** How long past its deadline open work still counts as overdue rather than long forgotten. */
+export const AGENT_OVERDUE_WINDOW_MS = 14 * DAY;
+
 export type AgentNow = {
   now: number;
   day: string;
@@ -838,14 +860,22 @@ export type AgentNow = {
   tomorrowCount: number;
   /** Open coursework ordered by deadline; overdue first. */
   openWork: AgentSignal[];
+  /** Open work whose deadline passed at most AGENT_OVERDUE_WINDOW_MS ago, oldest first. */
   overdue: AgentSignal[];
+  /** Open work past its deadline by more than AGENT_OVERDUE_WINDOW_MS that the source still lists, oldest first. */
+  staleOverdue: AgentSignal[];
   dueToday: AgentSignal[];
   dueSoon: AgentSignal[];
   /** Gaps of at least 30 minutes between now and the end of today's commitments (08:00–22:00). */
   freeWindows: AgentFreeWindow[];
   /** False when the timetable is missing or stale: "no class" must not be claimed. */
   scheduleKnown: boolean;
+  /** True only when the class timetable was read in full ('ready'); scheduleKnown also accepts 'partial'. */
+  scheduleComplete: boolean;
+  /** Coursework was read at least in part ('ready' or 'partial'). */
   courseworkKnown: boolean;
+  /** True only when coursework was read in full ('ready'): "nothing is due" may be claimed. */
+  courseworkComplete: boolean;
 };
 
 function busy(signal: AgentSignal): boolean {
@@ -899,11 +929,14 @@ export function readAgentNow(world: AgentWorld, now: number): AgentNow {
       tomorrowCount: 0,
       openWork: [],
       overdue: [],
+      staleOverdue: [],
       dueToday: [],
       dueSoon: [],
       freeWindows: [],
       scheduleKnown: false,
+      scheduleComplete: false,
       courseworkKnown: false,
+      courseworkComplete: false,
     };
   }
   const dayStart = agentDayStart(now);
@@ -923,7 +956,10 @@ export function readAgentNow(world: AgentWorld, now: number): AgentNow {
         (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER) ||
         agentCompareCodeUnits(a.id, b.id),
     );
-  const scheduleKnown = ['ready', 'partial'].includes(agentCoverage(world, 'class'));
+  const scheduleCoverage = agentCoverage(world, 'class');
+  const courseworkCoverage = agentCoverage(world, 'coursework');
+  const late = openWork.filter((signal) => signal.dueAt !== null && signal.dueAt <= now);
+  const overdueSince = now - AGENT_OVERDUE_WINDOW_MS;
   return {
     now,
     day: agentTaipeiDay(now),
@@ -935,12 +971,15 @@ export function readAgentNow(world: AgentWorld, now: number): AgentNow {
     tomorrowFirst: tomorrow[0] ?? null,
     tomorrowCount: tomorrow.length,
     openWork,
-    overdue: openWork.filter((signal) => signal.dueAt !== null && signal.dueAt <= now),
+    overdue: late.filter((signal) => signal.dueAt! >= overdueSince),
+    staleOverdue: late.filter((signal) => signal.dueAt! < overdueSince),
     dueToday: openWork.filter((signal) => signal.dueAt !== null && signal.dueAt > now && signal.dueAt < dayEnd),
     dueSoon: openWork.filter((signal) => signal.dueAt !== null && signal.dueAt >= dayEnd && signal.dueAt < now + 3 * DAY),
     freeWindows: agentFreeWindows(world, now),
-    scheduleKnown,
-    courseworkKnown: ['ready', 'partial'].includes(agentCoverage(world, 'coursework')),
+    scheduleKnown: scheduleCoverage === 'ready' || scheduleCoverage === 'partial',
+    scheduleComplete: scheduleCoverage === 'ready',
+    courseworkKnown: courseworkCoverage === 'ready' || courseworkCoverage === 'partial',
+    courseworkComplete: courseworkCoverage === 'ready',
   };
 }
 
@@ -955,6 +994,16 @@ export function agentClock(at: number): string {
   if (!validInstant(at)) return '';
   const date = new Date(at + TAIPEI_OFFSET);
   return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+// Han, Bopomofo, kana, CJK symbols and full-width forms read as Chinese text: no space after 在.
+const CJK_START = /^[\p{Script=Han}\p{Script=Bopomofo}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\uFF00-\uFFEF]/u;
+
+/** 在主顧 101 / 在 M101 / '' when there is no place. */
+export function agentAt(place: string): string {
+  const text = typeof place === 'string' ? place.trim() : '';
+  if (!text) return '';
+  return CJK_START.test(text) ? `在${text}` : `在 ${text}`;
 }
 
 /** 今天 14:10 / 明天 09:10 / 週五 23:59 / 12/20（週日）23:59 */

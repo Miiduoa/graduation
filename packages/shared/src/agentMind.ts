@@ -2,6 +2,7 @@ import {
   AGENT_ACTIVITY_AREAS,
   AGENT_ACTIVITY_MAX,
   AGENT_ACTIVITY_RETENTION_MS,
+  agentActivityEvent,
   recordAgentActivity,
   type AgentActivityArea,
   type AgentActivityEvent,
@@ -32,7 +33,9 @@ import {
   AGENT_SIGNAL_DOMAINS,
   AGENT_SIGNAL_STATES,
   AGENT_WORLD_MAX_SIGNALS,
+  agentAt,
   agentClock,
+  agentCompareCodeUnits,
   agentCoverage,
   agentDayPart,
   agentDayStart,
@@ -58,6 +61,7 @@ import {
   agentReminderInsightId,
   completeAgentReminder,
   createAgentReminder,
+  missedAgentReminders,
   nextAgentReminderAt,
   pruneAgentReminders,
   upcomingAgentReminders,
@@ -167,6 +171,16 @@ export function createAgentMind(schoolId: string, now: number): AgentMindState {
   };
 }
 
+/** The time a reducer records. A broken clock keeps the last one: storage refuses any other stamp. */
+function stampOf(state: AgentMindState, now: number): number {
+  return instant(now) ?? state.updatedAt;
+}
+
+/** Time order with a tie-break that does not depend on the runtime's locale data. */
+function byTime(a: AgentReminder, b: AgentReminder): number {
+  return a.at - b.at || agentCompareCodeUnits(a.id, b.id);
+}
+
 function bump(
   stats: AgentMindState['stats'],
   kind: AgentInsightKind,
@@ -204,22 +218,28 @@ export function attendAgentMind(
   input: { world: AgentWorld; now: number; foreground?: boolean },
 ): AgentMindPass {
   const now = Math.trunc(input.now);
-  if (!state.settings.enabled || !Number.isFinite(now) || input.world.schoolId !== state.schoolId)
+  // A clock storage cannot hold would leave a state that is never read back.
+  if (!state.settings.enabled || instant(now) === null || input.world.schoolId !== state.schoolId)
     return { state, raised: [], changes: [] };
   const previous = state.world?.schoolId === state.schoolId ? state.world : null;
   const world = carryAgentWorld(previous, input.world);
   const changes = diffAgentWorlds(previous, world);
   const activity = state.settings.activity ? state.activity : [];
+  // Read before pruning: pruning closes a lapsed one-off reminder, and with it the trace that no pass
+  // ever showed it. Anything in the log, open or closed, counts as shown.
+  const shown = new Set(state.insights.map((record) => record.id));
+  const missedReminders = missedAgentReminders(state.reminders, shown, now);
   const pruned = pruneAgentReminders(state.reminders, now);
   // Pruning rolls a lapsed repeating reminder forward in place; storage reads reminders back in time
   // order, so the live list is kept in that order too.
-  const reminders = pruned === state.reminders ? pruned : [...pruned].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const reminders = pruned === state.reminders ? pruned : [...pruned].sort(byTime);
   const derived = noticeAgentInsights({
     world,
     now,
     changes,
     watches: state.watches,
     reminders,
+    missedReminders,
     memories: state.memories,
     activity,
     leadMinutes: state.settings.leadMinutes,
@@ -263,8 +283,8 @@ export function markAgentMindSeen(state: AgentMindState, now: number, ids?: read
   return {
     ...state,
     insights: fresh ? applyAgentInsightAction(state.insights, { type: 'seen', ids }, now) : state.insights,
-    lastSeenAt: Math.trunc(now),
-    updatedAt: Math.trunc(now),
+    lastSeenAt: instant(now) ?? state.lastSeenAt,
+    updatedAt: stampOf(state, now),
   };
 }
 
@@ -272,6 +292,8 @@ export function markAgentMindSeen(state: AgentMindState, now: number, ids?: read
 export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentInsightAction, { type: 'seen' }>, now: number): AgentMindState {
   const record = state.insights.find((item) => item.id === action.id);
   if (!record) return state;
+  // Only restore lifts a mute. Any other tap leaves the record as it is, so it must not count as disinterest either.
+  if (record.state === 'muted' && action.type !== 'restore') return state;
   // A wake time storage cannot hold (non-finite, or past the Date range) would be dropped on reload:
   // a snoozed reminder moved there would simply vanish.
   if (action.type === 'snooze' && (instant(action.until) === null || !(action.until > now))) return state;
@@ -283,7 +305,7 @@ export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentIn
   const current = !!reminder && (action.type === 'mute' || agentReminderInsightId(reminder) === record.id);
   if (reminder && current && action.type !== 'restore') {
     // Acting on a reminder acts on the reminder itself, so it is not raised again.
-    const stamp = Math.trunc(now);
+    const stamp = stampOf(state, now);
     let reminders: AgentReminder[];
     if (action.type === 'dismiss') {
       reminders = state.reminders.map((item) => (item.id === reminder.id ? completeAgentReminder(item, now) : item));
@@ -316,7 +338,7 @@ export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentIn
     }
     return {
       ...state,
-      reminders: reminders.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id)),
+      reminders: reminders.sort(byTime),
       insights: applyAgentInsightAction(state.insights, { type: 'dismiss', id: record.id }, now),
       updatedAt: stamp,
     };
@@ -324,7 +346,8 @@ export function actOnAgentInsight(state: AgentMindState, action: Exclude<AgentIn
   // A reminder is the user's own request: waving away one that is already finished or gone is not disinterest.
   const learns = (action.type === 'dismiss' || action.type === 'mute') && record.kind !== 'reminder';
   const stats = learns ? bump(state.stats, record.kind, 'dismissed') : state.stats;
-  return { ...state, insights: applyAgentInsightAction(state.insights, action, now), stats, updatedAt: Math.trunc(now) };
+  const insights = applyAgentInsightAction(state.insights, action, now);
+  return { ...state, insights, stats, updatedAt: stampOf(state, now) };
 }
 
 /** The user opened what an insight points at: that kind is worth raising. */
@@ -335,7 +358,7 @@ export function openAgentInsight(state: AgentMindState, id: string, now: number)
     ...state,
     insights: applyAgentInsightAction(state.insights, { type: 'seen', ids: [id] }, now),
     stats: bump(state.stats, record.kind, 'opened'),
-    updatedAt: Math.trunc(now),
+    updatedAt: stampOf(state, now),
   };
 }
 
@@ -348,7 +371,7 @@ export function rememberInAgentMind(
   const result = upsertAgentMindMemory(state.memories, candidate, source, now);
   if (!result) return { state, memory: null, replaced: null };
   return {
-    state: { ...state, memories: result.memories, updatedAt: Math.trunc(now) },
+    state: { ...state, memories: result.memories, updatedAt: stampOf(state, now) },
     memory: result.memory,
     replaced: result.replaced,
   };
@@ -357,7 +380,7 @@ export function rememberInAgentMind(
 export function forgetInAgentMind(state: AgentMindState, ids: readonly string[] | 'all', now: number): AgentMindState {
   const memories = ids === 'all' ? [] : state.memories.filter((memory) => !ids.includes(memory.id));
   if (memories.length === state.memories.length) return state;
-  return { ...state, memories, updatedAt: Math.trunc(now) };
+  return { ...state, memories, updatedAt: stampOf(state, now) };
 }
 
 /** Add a standing watch. What already matches is reported in the reply, not raised again later. */
@@ -372,13 +395,13 @@ export function watchInAgentMind(
   const stored: AgentWatch = { ...markAgentWatchReported(watch, matches, now), lastHitAt: null };
   const watches = addAgentWatch(state.watches, stored);
   if (!watches) return { state, watch: null, matches: [] };
-  return { state: { ...state, watches, updatedAt: Math.trunc(now) }, watch: stored, matches };
+  return { state: { ...state, watches, updatedAt: stampOf(state, now) }, watch: stored, matches };
 }
 
 export function unwatchInAgentMind(state: AgentMindState, ids: readonly string[], now: number): AgentMindState {
   const watches = state.watches.filter((watch) => !ids.includes(watch.id));
   if (watches.length === state.watches.length) return state;
-  return { ...state, watches, updatedAt: Math.trunc(now) };
+  return { ...state, watches, updatedAt: stampOf(state, now) };
 }
 
 /** Add a timed reminder. Null when the list is full. */
@@ -387,14 +410,15 @@ export function remindInAgentMind(
   request: { text: string; at: number; repeat?: AgentReminderRepeat | null },
   now: number,
 ): { state: AgentMindState; reminder: AgentReminder | null } {
-  if (!Number.isFinite(request.at) || request.at <= now) return { state, reminder: null };
+  // A time storage refuses would be dropped on reload, and the reminder with it.
+  if (instant(request.at) === null || request.at <= now) return { state, reminder: null };
   const reminder = createAgentReminder(request, now);
   const reminders = addAgentReminder(state.reminders, reminder, now);
   if (!reminders) return { state, reminder: null };
   const saved = reminders.find((item) => item.id === reminder.id) ??
     reminders.find((item) => item.doneAt === null && item.text === reminder.text && Math.abs(item.at - reminder.at) < MINUTE) ??
     reminder;
-  return { state: { ...state, reminders, updatedAt: Math.trunc(now) }, reminder: saved };
+  return { state: { ...state, reminders, updatedAt: stampOf(state, now) }, reminder: saved };
 }
 
 export function cancelAgentReminders(state: AgentMindState, ids: readonly string[], now: number): AgentMindState {
@@ -408,31 +432,37 @@ export function cancelAgentReminders(state: AgentMindState, ids: readonly string
     ...state,
     reminders,
     insights: state.insights.filter((record) => !(record.kind === 'reminder' && gone(record.id))),
-    updatedAt: Math.trunc(now),
+    updatedAt: stampOf(state, now),
   };
 }
 
 export function recordAgentMindActivity(state: AgentMindState, event: AgentActivityEvent): AgentMindState {
   if (!state.settings.enabled || !state.settings.activity) return state;
   const activity = recordAgentActivity(state.activity, event);
-  return activity === state.activity ? state : { ...state, activity, updatedAt: Math.max(state.updatedAt, event.at) };
+  if (activity === state.activity) return state;
+  return { ...state, activity, updatedAt: Math.max(state.updatedAt, instant(event.at) ?? 0) };
 }
 
 export function updateAgentMindSettings(state: AgentMindState, patch: Partial<AgentMindSettings>, now: number): AgentMindState {
   const settings = parseSettings({ ...state.settings, ...patch }, state.settings);
+  // The record of a reminder occurrence already raised is the only proof it was shown: without it, the
+  // first pass after switching back on would report that reminder as missed.
+  const shown = new Set(state.reminders.filter((item) => item.doneAt === null).map(agentReminderInsightId));
   // Turning something off also clears what it had gathered.
   return {
     ...state,
     settings,
     activity: settings.activity && settings.enabled ? state.activity : [],
     world: settings.enabled ? state.world : null,
-    insights: settings.enabled ? state.insights : [],
-    updatedAt: Math.trunc(now),
+    insights: settings.enabled
+      ? state.insights
+      : state.insights.filter((record) => record.kind === 'reminder' && shown.has(record.id)),
+    updatedAt: stampOf(state, now),
   };
 }
 
 /**
- * "Clear what you gathered about me": a blank mind for the same campus. The settings are kept on
+ * "Clear what you gathered about me": a blank mind for the same campus. Only the settings are kept, on
  * purpose, so clearing data never switches the assistant back on or changes notification choices.
  */
 export function resetAgentMind(state: AgentMindState, now: number): AgentMindState {
@@ -444,7 +474,7 @@ export function resetAgentMind(state: AgentMindState, now: number): AgentMindSta
     quiet: { ...state.settings.quiet },
     mutedKinds: [...state.settings.mutedKinds],
   };
-  return { ...blank, settings, lastActiveAt: state.lastActiveAt };
+  return { ...blank, settings };
 }
 
 export const AGENT_READER_MAX_LENGTH = 200;
@@ -514,7 +544,7 @@ export function claimAgentSources(
 
 export function pauseAgentMind(state: AgentMindState, until: number | null, now: number): AgentMindState {
   const pausedUntil = until !== null && Number.isFinite(until) && until > now ? Math.min(Math.trunc(until), now + 7 * DAY) : null;
-  return pausedUntil === state.pausedUntil ? state : { ...state, pausedUntil, updatedAt: Math.trunc(now) };
+  return pausedUntil === state.pausedUntil ? state : { ...state, pausedUntil, updatedAt: stampOf(state, now) };
 }
 
 function minuteOfDay(now: number): number {
@@ -534,6 +564,8 @@ export function isAgentQuietTime(settings: AgentMindSettings, now: number): bool
 
 /**
  * The one insight worth interrupting the user with right now, or null.
+ * It picks among everything the state holds: a host that wants to announce only what one pass raised
+ * must hand it a state whose insights are restricted to those records.
  * In-app nudges respect "pause" and learned disinterest; quiet hours only
  * silence system notifications, because an in-app nudge is seen only by
  * someone who is already using the app.
@@ -639,12 +671,43 @@ export function agentPreferredName(memories: readonly AgentMindMemory[]): string
 }
 
 const title = (signal: AgentSignal) => `「${agentPlainText(signal.title, 30)}」`;
-const at = (signal: AgentSignal) => (signal.place ? `，在 ${signal.place}` : '');
+const at = (signal: AgentSignal) => (signal.place ? `，${agentAt(signal.place)}` : '');
+
+/** One-off kinds the away summary counts; null for kinds it never meets or does not summarise. */
+const AWAY_LABEL: Record<AgentInsightKind, string | null> = {
+  class_soon: null,
+  class_changed: null,
+  event_soon: null,
+  deadline: null,
+  deadline_overdue: null,
+  deadline_cluster: null,
+  focus_window: null,
+  conflict: null,
+  morning_brief: null,
+  tomorrow: null,
+  new_work: '新作業',
+  work_changed: '截止時間異動',
+  work_done: '完成或移除的作業',
+  feedback: '老師回饋',
+  announcement: '新公告',
+  notification: '新通知',
+  order: '訂單更新',
+  timer: null,
+  library: null,
+  watch_hit: '你要我留意的消息',
+  goal_checkin: null,
+  routine: null,
+  coverage_gap: null,
+  schedule_changed: '行程變動',
+  reminder: null,
+  errand: '宿舍筆記的日期',
+};
 
 export function composeAgentBrief(state: AgentMindState, now: number): AgentBrief {
   const name = agentPreferredName(state.memories);
   const greeting = `${GREETING[agentDayPart(now)]}${name ? `，${name}` : ''}`;
-  const world = state.world;
+  // A capture of another campus says nothing about this one.
+  const world = state.world?.schoolId === state.schoolId ? state.world : null;
   if (!state.settings.enabled || !world) {
     return {
       greeting,
@@ -659,6 +722,9 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
   const left = reading.today.filter((signal) => signal.domain === 'class');
   const urgent = reading.dueToday[0] ?? null;
   const ready = world.signals.find((signal) => signal.domain === 'order' && signal.state === 'ready');
+  // A source read only in part may hold more than was seen: every claim is about what was read.
+  const partClasses = reading.scheduleKnown && !reading.scheduleComplete;
+  const seenWork = reading.courseworkComplete ? '' : '已讀到的課程中，';
   const lines: string[] = [];
   let headline: string;
 
@@ -666,7 +732,9 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
     headline = `${title(ready)}可以取餐了。`;
   } else if (reading.current) {
     headline = `現在是${title(reading.current)}（到 ${agentClock(reading.current.endsAt!)}${reading.current.place ? `，${reading.current.place}` : ''}）。`;
-    if (reading.next) lines.push(`接著是 ${agentClock(reading.next.startsAt!)} 的${title(reading.next)}${at(reading.next)}。`);
+    const next = reading.next;
+    const lead = partClasses ? '已讀到的下一件事是' : '接著是';
+    if (next) lines.push(`${lead} ${agentClock(next.startsAt!)} 的${title(next)}${at(next)}。`);
   } else if (reading.next && reading.next.startsAt! - now <= HOUR) {
     headline = `${agentSpan(reading.next.startsAt! - now)}後是${title(reading.next)}${at(reading.next)}。`;
   } else if (urgent && urgent.dueAt! - now <= 3 * HOUR) {
@@ -681,53 +749,68 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
         : '我還看不到你的課表，加入後我才能提醒上課和找空檔。';
   } else if (reading.next) {
     const gap = reading.next.startsAt! - now;
-    headline = `下一件事是 ${agentClock(reading.next.startsAt!)} 的${title(reading.next)}${at(reading.next)}，還有 ${agentSpan(gap)}。`;
-  } else if (classes.length && !left.length) {
-    headline = '今天的課都結束了。';
-  } else if (reading.tomorrowFirst && agentDayPart(now) !== 'morning') {
-    headline = '今天沒有排課。';
+    const next = `${agentClock(reading.next.startsAt!)} 的${title(reading.next)}${at(reading.next)}`;
+    headline = `${partClasses ? '已讀到的' : ''}下一件事是 ${next}，還有 ${agentSpan(gap)}。`;
+  } else if (classes.length) {
+    headline = partClasses ? '已讀到的課今天都結束了。' : '今天的課都結束了。';
   } else {
-    headline = classes.length ? '今天的課都結束了。' : '今天沒有排課。';
+    headline = partClasses ? '已讀到的課表今天沒有排課。' : '今天沒有排課。';
   }
 
   if (reading.scheduleKnown && classes.length && !reading.current) {
     const done = classes.length - left.length;
+    const count = partClasses ? `今天已讀到 ${classes.length} 堂課` : `今天 ${classes.length} 堂課`;
     lines.push(
       left.length
-        ? `今天 ${classes.length} 堂課${done ? `，已上完 ${done} 堂` : ''}；${left
+        ? `${count}${done ? `，已上完 ${done} 堂` : ''}；${left
             .slice(0, 3)
             .map((signal) => `${agentClock(signal.startsAt!)} ${agentPlainText(signal.title, 16)}`)
             .join('、')}${left.length > 3 ? ' 等' : ''}。`
-        : `今天 ${classes.length} 堂課都上完了。`,
+        : partClasses
+          ? `今天已讀到的 ${classes.length} 堂課都上完了。`
+          : `今天 ${classes.length} 堂課都上完了。`,
     );
   }
+  // Work more than two weeks late is usually forgotten in the source rather than still pending, so it
+  // is only counted, in the words the chat uses for the same fact.
+  const stale = reading.staleOverdue.length;
   if (reading.overdue.length) {
-    lines.push(`有 ${reading.overdue.length} 項已過截止還在待繳：${reading.overdue.slice(0, 2).map(title).join('、')}。`);
+    lines.push(
+      `${seenWork}有 ${reading.overdue.length} 項已過截止還在待繳：${reading.overdue.slice(0, 2).map(title).join('、')}。${
+        stale ? `更早還有 ${stale} 項過了截止超過兩週，仍標示為待繳。` : ''
+      }`,
+    );
+  } else if (stale) {
+    lines.push(`${seenWork}有 ${stale} 項過了截止超過兩週，仍標示為待繳。`);
   }
   if (reading.dueToday.length) {
     lines.push(
-      `今天截止 ${reading.dueToday.length} 項：${reading.dueToday
+      `${seenWork}今天截止 ${reading.dueToday.length} 項：${reading.dueToday
         .slice(0, 3)
         .map((signal) => `${title(signal)} ${agentClock(signal.dueAt!)}`)
         .join('、')}。`,
     );
   } else if (reading.dueSoon.length) {
     const first = reading.dueSoon[0];
-    lines.push(`三天內要交 ${reading.dueSoon.length} 項，最近的是${title(first)}（${agentWhen(first.dueAt!, now)}）。`);
-  } else if (reading.courseworkKnown && !reading.overdue.length) {
-    lines.push('三天內沒有要交的作業或測驗。');
+    lines.push(`${seenWork}三天內要交 ${reading.dueSoon.length} 項，最近的是${title(first)}（${agentWhen(first.dueAt!, now)}）。`);
+  } else if (reading.courseworkKnown && !reading.overdue.length && !stale) {
+    lines.push(`${seenWork}三天內沒有要交的作業或測驗。`);
   }
   const gap = reading.freeWindows.find((window) => window.endsAt - Math.max(window.startsAt, now) >= HOUR);
   const target = reading.dueToday[0] ?? reading.dueSoon[0];
   // The free-time line is only a suggestion; it is the first to give way when the brief is full.
   let suggestion: string | null = null;
   if (gap && target && agentDayPart(now) !== 'night') {
-    suggestion = `${agentClock(Math.max(gap.startsAt, now))}–${agentClock(gap.endsAt)} 有空檔，可以先處理${title(target)}。`;
+    const span = `${agentClock(Math.max(gap.startsAt, now))}–${agentClock(gap.endsAt)}`;
+    suggestion = `${span} ${partClasses ? '已讀到的課表沒有安排' : '有空檔'}，可以先處理${title(target)}。`;
     lines.push(suggestion);
   }
   if (!reading.next && !reading.current && reading.tomorrowFirst && agentDayPart(now) !== 'morning') {
+    const first = reading.tomorrowFirst;
     lines.push(
-      `明天第一堂是 ${agentClock(reading.tomorrowFirst.startsAt!)} 的${title(reading.tomorrowFirst)}${at(reading.tomorrowFirst)}。`,
+      partClasses
+        ? `明天 ${agentClock(first.startsAt!)} 有課：${title(first)}${at(first)}。`
+        : `明天第一堂是 ${agentClock(first.startsAt!)} 的${title(first)}${at(first)}。`,
     );
   }
   const allDay = world.signals.filter(
@@ -770,19 +853,8 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
     (record) => !record.standing && record.state === 'new' && record.validUntil > now && (since === null || record.raisedAt > since),
   );
   const counts = new Map<string, number>();
-  const label: Partial<Record<AgentInsightKind, string>> = {
-    new_work: '新作業',
-    work_changed: '截止時間異動',
-    work_done: '完成或移除的作業',
-    feedback: '老師回饋',
-    announcement: '新公告',
-    notification: '新通知',
-    watch_hit: '你要我留意的消息',
-    schedule_changed: '行程變動',
-    order: '訂單更新',
-  };
   for (const record of news) {
-    const key = label[record.kind];
+    const key = AWAY_LABEL[record.kind];
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const away = counts.size
@@ -808,8 +880,12 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
+// agentPerception refuses instants within two days of the end of the Date range (the +08:00 shift and
+// next-day maths would leave it); storage refuses the same, so nothing read back breaks formatting later.
+const MAX_INSTANT = 8.64e15 - 2 * DAY;
 function instant(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 8.64e15 ? Math.trunc(value) : null;
+  const valid = typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_INSTANT;
+  return valid ? Math.trunc(value) : null;
 }
 function list(value: unknown, max: number): unknown[] {
   return Array.isArray(value) ? value.slice(0, max) : [];
@@ -988,9 +1064,9 @@ function parseReminders(value: unknown): AgentReminder[] {
   const open = all.filter((item) => item.doneAt === null).slice(0, AGENT_REMINDER_MAX);
   const done = all
     .filter((item) => item.doneAt !== null)
-    .sort((a, b) => b.doneAt! - a.doneAt! || a.id.localeCompare(b.id))
+    .sort((a, b) => b.doneAt! - a.doneAt! || agentCompareCodeUnits(a.id, b.id))
     .slice(0, AGENT_REMINDER_MAX * 2 - open.length);
-  return [...open, ...done].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  return [...open, ...done].sort(byTime);
 }
 
 function unique<T extends { id: string }>(items: T[]): T[] {
@@ -1003,7 +1079,13 @@ function parseActivity(value: unknown): AgentActivityEvent | null {
   const at = instant(row?.at);
   const area = oneOf(row?.area, AGENT_ACTIVITY_AREAS) as AgentActivityArea | null;
   if (!row || at === null || !area) return null;
-  return { at, area, label: agentPlainText(row.label, 60), href: agentSignalHref(row.href) };
+  // History saved by an older build may hold paths and labels a new visit would not keep: clean it the
+  // way the activity module cleans a new visit.
+  const label = agentPlainText(row.label, 60);
+  const visit = typeof row.href === 'string' ? agentActivityEvent({ at, pathname: row.href, label, area }) : null;
+  if (visit) return visit;
+  // No safe path: the visit stays without one, and keeps its label only where the area itself allows it.
+  return { at, area, label: agentActivityEvent({ at, pathname: '/', label, area })?.label ?? '', href: null };
 }
 
 /** Read stored state back. Anything malformed is dropped; a wrong campus or version yields null. */
