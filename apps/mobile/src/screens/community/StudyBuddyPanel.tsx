@@ -17,7 +17,7 @@
  *  - 學習檔案與讀書會只存在這台裝置，其他同學看不到，所以沒有「啟用配對」開關，
  *    也沒有「申請加入」
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -31,7 +31,6 @@ import {
   LayoutAnimation,
   UIManager,
   Platform,
-  Animated,
   Alert,
   Switch,
   Pressable,
@@ -104,28 +103,20 @@ function formatStudyStyle(style: StudyProfile['studyStyle']): string {
 
 const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
   const s = useThemeStyleSheet(createStyles);
-  const scale = useRef(new Animated.Value(1)).current;
   const matchColor = scoreColor(match.matchScore);
 
-  const press = () => {
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 0.96, duration: 100, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 100, useNativeDriver: true }),
-    ]).start();
-  };
-
+  // The card is informational; only BuddyContactButton performs an action.
   return (
-    <Animated.View
+    <View
       style={[
         s.matchCard,
         {
-          transform: [{ scale }],
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
         },
       ]}
     >
-      <TouchableOpacity onPress={press} activeOpacity={0.85}>
+      <View>
         {/* 示範配對不是實際同學：在卡片最上方用文字標示，不只靠按鈕下方的說明。 */}
         {match.isSample ? (
           <View style={s.sampleTag}>
@@ -186,10 +177,9 @@ const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
             ))}
           </View>
         ) : null}
-      </TouchableOpacity>
-      {/* 放在卡片的點按區之外，螢幕閱讀器才能單獨聚焦這顆按鈕。 */}
+      </View>
       <BuddyContactButton match={match} />
-    </Animated.View>
+    </View>
   );
 };
 

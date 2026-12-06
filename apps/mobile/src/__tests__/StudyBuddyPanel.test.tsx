@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Switch } from 'react-native';
+import { Alert, Switch, Text, TouchableOpacity } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StudyBuddyPanel } from '../screens/community/StudyBuddyPanel';
 import { CampusSocialNavProvider } from '../screens/social/CampusSocialNavContext';
@@ -147,6 +147,16 @@ describe('夥伴配對：示範配對只給示範帳號與示範模式', () => {
       includeSamples: false,
     });
     expect(view.queryByText('示範資料')).toBeNull();
+  });
+
+  test('學伴資訊卡片不是沒有實際動作的點按區', async () => {
+    loadMatches.mockResolvedValue([buddy()]);
+    const view = await openPanel();
+    await waitFor(() => expect(view.getByText('小柏')).toBeTruthy());
+    const enclosingTouchables = view.UNSAFE_queryAllByType(TouchableOpacity).filter(
+      (node) => node.findAllByType(Text).some((child) => child.props.children === '小柏'),
+    );
+    expect(enclosingTouchables).toHaveLength(0);
   });
 
   test('示範帳號要求示範配對，並在卡片上標示示範資料', async () => {

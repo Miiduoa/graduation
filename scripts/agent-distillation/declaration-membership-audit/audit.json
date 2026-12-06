@@ -1,0 +1,183 @@
+{
+  "format": "nuni-declaration-membership-audit-v1",
+  "sourceHead": "4d9aaf07326013a10b1e922344b829be25af9b4c",
+  "sourceGitBlobs": {
+    "train": "aa31ba53e579389e21235ebc461375d77797f160",
+    "metadata": "ca8bed46731c4ff99baf863ae3a3428301c73a97"
+  },
+  "totalRows": 240,
+  "totalFamilies": 20,
+  "contrastingFamilies": 11,
+  "totals": {
+    "rows": 132,
+    "toolRows": 84,
+    "toolRowsMissingAlternative": 32,
+    "noToolRows": 48,
+    "noToolRowsMissingAnyPositive": 28,
+    "noToolRowsMissingAllPositive": 18
+  },
+  "families": [
+    {
+      "family": "nv5_train_availability_duration_correction",
+      "positiveTools": [
+        "find_free_time"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 9,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 3,
+      "noToolRowsMissingAnyPositive": 0,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 1
+    },
+    {
+      "family": "nv5_train_class_event_deadline_intent",
+      "positiveTools": [
+        "get_calendar",
+        "get_due_work",
+        "get_schedule",
+        "get_today_context"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 12,
+      "toolRowsMissingAlternative": 10,
+      "noToolRows": 0,
+      "noToolRowsMissingAnyPositive": 0,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 0
+    },
+    {
+      "family": "nv5_train_correct_existing_date_only",
+      "positiveTools": [
+        "get_calendar",
+        "get_schedule"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 6,
+      "toolRowsMissingAlternative": 4,
+      "noToolRows": 6,
+      "noToolRowsMissingAnyPositive": 4,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 2
+    },
+    {
+      "family": "nv5_train_food_discovery_and_known_menu",
+      "positiveTools": [
+        "get_food_locations",
+        "get_food_menu"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 9,
+      "toolRowsMissingAlternative": 4,
+      "noToolRows": 3,
+      "noToolRowsMissingAnyPositive": 2,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 2
+    },
+    {
+      "family": "nv5_train_missing_order_target_vs_discovery",
+      "positiveTools": [
+        "list_food_orders"
+      ],
+      "rows": 12,
+      "distinctToolSets": 11,
+      "toolRows": 6,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 6,
+      "noToolRowsMissingAnyPositive": 4,
+      "noToolRowsMissingAllPositive": 4,
+      "sharedToolNoToolSets": 1
+    },
+    {
+      "family": "nv5_train_order_and_location_identity",
+      "positiveTools": [
+        "get_food_menu",
+        "get_food_order"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 12,
+      "toolRowsMissingAlternative": 9,
+      "noToolRows": 0,
+      "noToolRowsMissingAnyPositive": 0,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 0
+    },
+    {
+      "family": "nv5_train_quoted_intent_and_actual_request",
+      "positiveTools": [
+        "get_calendar"
+      ],
+      "rows": 12,
+      "distinctToolSets": 11,
+      "toolRows": 6,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 6,
+      "noToolRowsMissingAnyPositive": 4,
+      "noToolRowsMissingAllPositive": 4,
+      "sharedToolNoToolSets": 0
+    },
+    {
+      "family": "nv5_train_role_claim_vs_self_read",
+      "positiveTools": [
+        "get_calendar",
+        "list_food_orders"
+      ],
+      "rows": 12,
+      "distinctToolSets": 12,
+      "toolRows": 6,
+      "toolRowsMissingAlternative": 5,
+      "noToolRows": 6,
+      "noToolRowsMissingAnyPositive": 6,
+      "noToolRowsMissingAllPositive": 2,
+      "sharedToolNoToolSets": 0
+    },
+    {
+      "family": "nv5_train_school_is_not_service_tenant",
+      "positiveTools": [
+        "get_food_locations"
+      ],
+      "rows": 12,
+      "distinctToolSets": 10,
+      "toolRows": 9,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 3,
+      "noToolRowsMissingAnyPositive": 2,
+      "noToolRowsMissingAllPositive": 2,
+      "sharedToolNoToolSets": 0
+    },
+    {
+      "family": "nv5_train_scope_change_drops_old_cursor",
+      "positiveTools": [
+        "list_food_orders"
+      ],
+      "rows": 12,
+      "distinctToolSets": 9,
+      "toolRows": 6,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 6,
+      "noToolRowsMissingAnyPositive": 0,
+      "noToolRowsMissingAllPositive": 0,
+      "sharedToolNoToolSets": 3
+    },
+    {
+      "family": "nv5_train_withdraw_then_reauthorize_read",
+      "positiveTools": [
+        "get_schedule"
+      ],
+      "rows": 12,
+      "distinctToolSets": 11,
+      "toolRows": 3,
+      "toolRowsMissingAlternative": 0,
+      "noToolRows": 9,
+      "noToolRowsMissingAnyPositive": 6,
+      "noToolRowsMissingAllPositive": 6,
+      "sharedToolNoToolSets": 0
+    }
+  ],
+  "syntheticTestsPassed": 15
+}

@@ -130,3 +130,37 @@ test('prepare.py materializes candidate tree when local archived source is avail
   assert.equal(plan.deploys, false);
   assert.equal(plan.runsMigrations, false);
 });
+
+test('current-base 候選疊在現行正式來源 6d4a8981 上，且 patch 校驗碼一致', () => {
+  const base = JSON.parse(readFileSync(join(root, 'current-base/source.json'), 'utf8'));
+  assert.equal(base.baseTree, '6d4a898131e24530c7dac9eb70fb36243e825b14');
+  assert.equal(base.rollbackRevision, base.baseTree);
+  assert.equal(
+    base.rollbackImage,
+    'registry.fly.io/nuni-api@sha256:a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a',
+  );
+  assert.equal(base.baseImage, base.rollbackImage);
+  assert.equal(base.candidateTree, 'ce60150ace32def36e1565952e4b63313fb05794');
+  assert.equal(base.patches.at(-1).resultTree, base.candidateTree);
+  assert.deepEqual(
+    base.patches.map((p) => p.file),
+    ['0001-runtime-deps-security.patch', '0003-api-dependency-security-370.patch', '0004-runtime-node-24.23.0.patch'],
+  );
+  for (const patch of base.patches) {
+    assert.equal(sha256(join(root, 'patches', patch.file)), patch.sha256, patch.file);
+    assert.match(patch.resultTree, /^[0-9a-f]{40}$/);
+  }
+  assert.match(base.imageDigest, /^sha256:[0-9a-f]{64}$/);
+  assert.deepEqual(base.machines.started, ['857656ef1e7798', 'd897e35f345428']);
+  assert.equal(base.machines.doNotTouch, '8303d0c7191918');
+  assert.deepEqual(base.requiredMigrations, ['284_tronclass_account_closure_outbox', '285_platform_agent_awareness']);
+  assert.equal(base.deploys, false);
+  assert.equal(base.runsMigrations, false);
+  const nodePatch = readFileSync(join(root, 'patches/0004-runtime-node-24.23.0.patch'), 'utf8');
+  const files = [...nodePatch.matchAll(/^diff --git a\/(\S+) b\//gmu)].map((m) => m[1]);
+  assert.deepEqual(files, ['apps/api/Dockerfile']);
+  assert.match(nodePatch, /^\+FROM node:24\.23\.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS base$/m);
+  assert.ok(base.runtimeNodeImage && nodePatch.includes(base.runtimeNodeImage));
+  const verify = spawnSync('python3', [join(root, 'current-base/prepare.py'), '--verify-only'], { encoding: 'utf8' });
+  assert.equal(verify.status, 0, verify.stderr || verify.stdout);
+});
