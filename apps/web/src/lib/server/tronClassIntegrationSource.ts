@@ -1,5 +1,6 @@
 import type { TronClassCourseExams, TronClassExamScore, TronClassExamSubmission } from '@campus/shared/src/tronClassCourseExams';
 import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
+import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
@@ -40,7 +41,7 @@ const MAX_FEED_ITEMS = 5_000;
 
 type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
 type Source = LmsReadonlySource;
-type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'errors'>;
+type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'otherActivities' | 'errors'>;
 type ReadStep = <T>(request: (options: LmsReadOptions) => Promise<T>) => Promise<T>;
 
 function record(value: unknown): Record<string, unknown> {
@@ -211,10 +212,51 @@ function visibleSourceRows(rows: unknown[]): unknown[] {
   return rows.filter((raw) => isTronClassSourceVisible(raw) && !denied.has(positiveId(record(raw).id) ?? 0));
 }
 
+/** The unfiltered feed establishes coverage; another feed may only deny or conflict, never add rows. */
+function otherActivities(
+  rows: unknown[], observedRows: unknown[], course: TronClassCourseSummary,
+): TronClassOtherActivity[] | null {
+  const denied = new Set<number>();
+  const signatures = new Map<number, string>();
+  const conflicting = new Set<number>();
+  for (const raw of observedRows) {
+    const row = record(raw);
+    const id = positiveId(row.id);
+    if (!id) continue;
+    if (!isTronClassSourceVisible(row)) { denied.add(id); continue; }
+    const signature = JSON.stringify([
+      row.course_id === undefined ? course.id : positiveId(row.course_id),
+      text(row.type, 40).toLowerCase(), text(row.title || row.name),
+    ]);
+    if (signatures.has(id) && signatures.get(id) !== signature) conflicting.add(id);
+    signatures.set(id, signature);
+  }
+  const result: TronClassOtherActivity[] = [];
+  const seen = new Set<number>();
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const row = record(raw);
+    if (!isTronClassSourceVisible(row)) continue;
+    // An unreadable type could itself be an omitted action, so it cannot prove an empty index.
+    if (typeof row.type !== 'string' || !row.type.trim() || row.type.length > 40) return null;
+    const type = normalizeTronClassOtherActivityType(row.type);
+    if (!type) continue;
+    const id = positiveId(row.id);
+    const title = text(row.title || row.name);
+    if (!id || !title || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) return null;
+    if (denied.has(id)) continue;
+    if (conflicting.has(id)) return null;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push({ id, courseId: course.id, title, type, href: tronClassCourseHref(course.id) });
+  }
+  return result;
+}
+
 async function readContents(
   source: Source, cookies: Record<string, string>, course: TronClassCourseSummary,
   check: () => Promise<void>, read: ReadStep,
-  include: { announcements?: boolean; materials?: boolean } = { announcements: true, materials: true },
+  include: { announcements?: boolean; materials?: boolean; otherActivities?: boolean } = { announcements: true, materials: true },
 ): Promise<CourseContents> {
   await check();
   const load = async (request: (options: LmsReadOptions) => Promise<LmsReadResult<unknown[]>>) => {
@@ -253,13 +295,28 @@ async function readContents(
     if (!seenAnnouncements.has(key)) { seenAnnouncements.add(key); announcements.push(item); }
   };
   for (const raw of visibleSourceRows(notices.ok ? notices.value : [])) addAnnouncement(announcement(raw, course, 'course'));
-  const activityRows = visibleSourceRows([...(activities.ok ? activities.value : []), ...(courseware.ok ? courseware.value : [])]);
+  const observedRows = [...(activities.ok ? activities.value : []), ...(courseware.ok ? courseware.value : [])];
+  const activityRows = visibleSourceRows(observedRows);
+  // Conflicting copies must not put a known discussion or school action back into materials.
+  const nonMaterialIds = new Set(activityRows.flatMap(raw => {
+    const row = record(raw);
+    const id = positiveId(row.id);
+    return id && normalizeTronClassOtherActivityType(row.type) ? [id] : [];
+  }));
   for (const raw of activityRows) {
-    const item = needMaterials ? material(raw, course) : null;
+    const item = needMaterials && !nonMaterialIds.has(positiveId(record(raw).id) ?? 0) ? material(raw, course) : null;
     if (item && !seenMaterials.has(item.id)) { seenMaterials.add(item.id); materials.push(item); }
     if (needAnnouncements && isAnnouncementActivityType(record(raw).type)) addAnnouncement(announcement(raw, course, 'activity'));
   }
-  return { announcements, materials, errors };
+  const activityIndex = include.otherActivities && activities.ok
+    ? otherActivities(activities.value, observedRows, course) : null;
+  if (include.otherActivities && activities.ok && activityIndex === null &&
+    !errors.some(error => error.area === 'materials')) {
+    // Keep legacy error areas compatible. Collection presence, not this area,
+    // determines whether the other-activity index was completely read.
+    errors.push({ courseId: course.id, area: 'materials', message: `${course.name}的其他課程活動尚未完整讀取，請重新整理。` });
+  }
+  return { announcements, materials, errors, ...(activityIndex === null ? {} : { otherActivities: activityIndex }) };
 }
 
 export type TronClassReaderDependencies = {
@@ -640,9 +697,12 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         };
         await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
       }
-      const contents = (include.announcements || include.materials) && options.courseId
+      const contents: CourseContents = (include.announcements || include.materials) && options.courseId
         ? await readContents(source, binding.cookies, selected[0], check, read, {
           announcements: include.announcements, materials: include.materials,
+          // Explicit include belongs to permission-scoped/Agent reads. Do not
+          // give those callers an extra category they did not authorize.
+          otherActivities: options.include === undefined && authorization === undefined,
         })
         : { announcements: [], materials: [], errors: [] };
       errors.push(...contents.errors);
@@ -650,6 +710,7 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         revision: binding.revision, fetchedAt: new Date(now()).toISOString(), courses,
         homework: homework.sort((a, b) => a.courseId - b.courseId || a.id - b.id),
         announcements: contents.announcements, materials: contents.materials,
+        ...(contents.otherActivities === undefined ? {} : { otherActivities: contents.otherActivities }),
         errors, partial: errors.length > 0,
       };
     }, signal, authorization, options.revision);

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import TronClassPage from '@/app/tronclass/page';
 import { platformDestination } from '@/lib/accountDestination';
@@ -469,14 +469,17 @@ it('uses the directory for an unscoped link and round-trips the supported course
 });
 
 it('opens other school activities within the verified course and rechecks once on return without claiming completion', async () => {
-  const { calls } = school();
+  const { calls, read } = school();
+  read.mockResolvedValue({ ...snapshot, otherActivities: [] });
   render(await page({ courseId: '12', view: 'school' }));
   const activity = await screen.findByRole('link', { name: /開啟 資訊管理 的課程活動/ });
   expect(activity.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
   expect(await screen.findByText('0 分')).toBeTruthy();
   expect(screen.getByText('尚未公布')).toBeTruthy();
-  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'course-grades']);
-  expect(calls.at(-1)).toEqual({ action: 'course-grades', courseId: 12, revision });
+  expect(await screen.findByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeTruthy();
+  expect(calls.slice(0, 2).map(row => row.action)).toEqual(['status', 'courses']);
+  expect(calls.slice(2).map(row => row.action).sort()).toEqual(['course-grades', 'sync']);
+  expect(calls.find(row => row.action === 'course-grades')).toEqual({ action: 'course-grades', courseId: 12, revision });
   expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   expect(screen.queryByRole('searchbox', { name: '搜尋' })).toBeNull();
   fireEvent.click(activity);
@@ -484,6 +487,7 @@ it('opens other school activities within the verified course and rechecks once o
   fireEvent.focus(window);
   fireEvent.focus(window);
   await waitFor(() => expect(calls.filter(row => row.action === 'sync')).toEqual([
+    { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
     { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
   ]));
   expect(screen.getByText('已返回課程。')).toBeTruthy();
@@ -494,6 +498,115 @@ it('opens other school activities within the verified course and rechecks once o
   expect(screen.queryByText(/已繳交|已交卷|已完成/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '作業' }));
   await screen.findByRole('button', { name: '準備作業' });
+  expect(calls.filter(row => row.action === 'sync')).toHaveLength(2);
+});
+
+it.each(['legacy', 'partial activity source'] as const)('does not treat %s without the optional activity field as an empty course', async state => {
+  const { calls, read } = school();
+  read.mockResolvedValue({ ...snapshot,
+    ...(state === 'legacy' ? {} : { partial: true, errors: [
+      { area: 'materials', courseId: 12, message: '其他課程活動尚未完整讀取' },
+    ] }),
+  });
+  render(await page({ courseId: '12', view: 'school' }));
+  if (state === 'legacy') {
+    expect(await screen.findByText(/目前無法確認這門課的其他活動/)).toBeTruthy();
+  } else {
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('部分課程來源未完整讀取，活動清單仍無法確認。');
+    expect(within(alert).getByText('其他課程活動尚未完整讀取')).toBeTruthy();
+  }
+  expect(await screen.findByText('0 分')).toBeTruthy();
+  const region = screen.getByRole('region', { name: '活動清單' });
+  expect(within(region).queryByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeNull();
+  expect(within(region).queryByRole('list', { name: '其他活動清單' })).toBeNull();
+  expect((within(region).getByRole('button', { name: '重新讀取活動清單' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(calls.filter(row => row.action === 'sync')).toEqual([
+    { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
+  ]);
+});
+
+it('uses the current course snapshot for activities, withdraws failed refresh rows and retries without discarding grades', async () => {
+  const { calls, read } = school();
+  const value: TronClassSnapshot = { ...snapshot, otherActivities: [
+    { id: 91, courseId: 12, title: '課程回饋問卷', type: 'survey', href: 'https://tronclass.pu.edu.tw/course/12/content' },
+  ] };
+  read.mockResolvedValue(value);
+  render(await page({ courseId: '12' }));
+  await screen.findByRole('button', { name: '準備作業' });
+  fireEvent.click(screen.getByRole('button', { name: '成績與其他活動' }));
+  const region = screen.getByRole('region', { name: '活動清單' });
+  expect(await within(region).findByRole('link', { name: '到校方課程查看：課程回饋問卷（另開分頁）' })).toBeTruthy();
+  expect(await screen.findByText('0 分')).toBeTruthy();
+  expect(calls.filter(row => row.action === 'sync')).toHaveLength(1);
+  read.mockRejectedValueOnce(new Error('synthetic offline response'));
+  fireEvent.click(within(region).getByRole('button', { name: '重新讀取活動清單' }));
+  expect((await within(region).findByRole('alert')).textContent).toContain('活動清單讀取失敗');
+  expect(within(region).queryByRole('list', { name: '其他活動清單' })).toBeNull();
+  expect(within(region).queryByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeNull();
+  expect(screen.getByText('0 分')).toBeTruthy();
+  fireEvent.click(within(region).getByRole('button', { name: '重新讀取活動清單' }));
+  expect(await within(region).findByRole('link', { name: '到校方課程查看：課程回饋問卷（另開分頁）' })).toBeTruthy();
+  expect(calls.filter(row => row.action === 'sync')).toHaveLength(3);
+  expect(calls.filter(row => row.action === 'course-grades')).toHaveLength(1);
+});
+
+it('rejects a foreign-course activity payload instead of displaying it or turning it into known empty', async () => {
+  const { read } = school();
+  read.mockResolvedValue({ ...snapshot, otherActivities: [
+    { id: 91, courseId: 99, title: '不屬於本課的活動', type: 'survey', href: 'https://tronclass.pu.edu.tw/course/99/content' },
+  ] });
+  render(await page({ courseId: '12', view: 'school' }));
+  const region = await screen.findByRole('region', { name: '活動清單' });
+  expect((await within(region).findByRole('alert')).textContent).toContain('活動清單讀取失敗');
+  expect(within(region).queryByText('不屬於本課的活動')).toBeNull();
+  expect(within(region).queryByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeNull();
+  expect(await screen.findByText('0 分')).toBeTruthy();
+});
+
+it('keeps an old empty activity response out of an A to B to A navigation sequence', async () => {
+  const { calls, read, directory, index } = school();
+  const otherCourse = { ...course, id: 13, name: '資料庫', href: 'https://tronclass.pu.edu.tw/course/13/content' };
+  directory.mockResolvedValue({ ...index, courses: [course, otherCourse] });
+  let finishOldA!: (value: TronClassSnapshot) => void;
+  let finishB!: (value: TronClassSnapshot) => void;
+  let finishNewA!: (value: TronClassSnapshot) => void;
+  read.mockReturnValueOnce(new Promise(resolve => { finishOldA = resolve; }))
+    .mockReturnValueOnce(new Promise(resolve => { finishB = resolve; }))
+    .mockReturnValueOnce(new Promise(resolve => { finishNewA = resolve; }));
+  const view = render(await page({ courseId: '12', view: 'school' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  view.rerender(await page({ courseId: '13', view: 'school' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  const oldEmpty = { ...snapshot, courses: [course, otherCourse], otherActivities: [] };
+  await act(async () => finishOldA(oldEmpty));
+  expect(screen.getByText('正在讀取活動清單…')).toBeTruthy();
+  expect(screen.queryByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeNull();
+  view.rerender(await page({ courseId: '12', view: 'school' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  await act(async () => finishB(oldEmpty));
+  expect(screen.getByText('正在讀取活動清單…')).toBeTruthy();
+  expect(screen.queryByText('這次同步沒有列出其他活動。完整內容請到校方課程查看。')).toBeNull();
+  await act(async () => finishNewA({ ...snapshot, courses: [course, otherCourse], otherActivities: [
+    { id: 92, courseId: 12, title: '目前課程討論', type: 'discussion', href: 'https://tronclass.pu.edu.tw/course/12/content' },
+  ] }));
+  expect(await screen.findByRole('link', { name: '到校方課程查看：目前課程討論（另開分頁）' })).toBeTruthy();
+  expect(calls.filter(row => row.action === 'sync').map(row => row.courseId)).toEqual([12, 13, 12]);
+});
+
+it('retires a late activity response when the account changes even if course and binding IDs match', async () => {
+  const { read, calls } = school();
+  let finish!: (value: TronClassSnapshot) => void;
+  read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = render(await page({ courseId: '12', view: 'school' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  account.owner = 'another-account';
+  view.rerender(await page({ courseId: '12', view: 'school' }));
+  await act(async () => finish({ ...snapshot, otherActivities: [
+    { id: 93, courseId: 12, title: '先前帳號的問卷', type: 'survey', href: 'https://tronclass.pu.edu.tw/course/12/content' },
+  ] }));
+  expect(screen.queryByText('先前帳號的問卷')).toBeNull();
+  expect(screen.queryByRole('region', { name: '活動清單' })).toBeNull();
   expect(calls.filter(row => row.action === 'sync')).toHaveLength(1);
 });
 

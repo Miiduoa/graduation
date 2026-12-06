@@ -67,6 +67,25 @@ it('requires authentication before any binding or school access', async () => {
   expect(bindings.getStatus).not.toHaveBeenCalled();
 });
 
+it('keeps the read-only activity index behind selected-course sync and final actor reauthentication', async () => {
+  const { request, read, authenticate, getSubmissions } = setup();
+  const otherActivities = [{ id: 701, courseId: 101, title: '課堂點名', type: 'attendance',
+    href: 'https://tronclass.pu.edu.tw/course/101/content' }];
+  read.mockResolvedValue({ revision, fetchedAt: '2026-12-06T00:00:00.000Z', courses: [],
+    homework: [], announcements: [], materials: [], otherActivities, errors: [], partial: false });
+  const input = { action: 'sync', courseId: 101, revision, courseContextVersion: 1 };
+  const success = await request(input);
+  expect(success.status).toBe(200);
+  expect(await success.json()).toHaveProperty('otherActivities', otherActivities);
+  expect(read).toHaveBeenCalledExactlyOnceWith(ownerKey, { courseId: 101, revision }, expect.any(AbortSignal));
+  expect(success.headers.get('cache-control')).toBe('no-store, private');
+  authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'different-owner' });
+  const changed = await request(input);
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).not.toHaveProperty('otherActivities');
+  expect(getSubmissions).not.toHaveBeenCalled();
+});
+
 it('reads exams only with a checked course and binding and rechecks the actor before disclosure', async () => {
   const { request, authenticate, exams, getSubmissions } = setup();
   expect((await request({ action: 'exams', courseId: 101 })).status).toBe(422);

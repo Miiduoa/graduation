@@ -415,6 +415,91 @@ it('does not refresh an old school view when its native close arrives after the 
   expect(actions('submit')).toHaveLength(0);
 });
 
+describe('scoped other-activity discovery', () => {
+  const activity = { id: 31, courseId: 10, title: '第一週點名', type: 'attendance' as const,
+    href: 'https://tronclass.pu.edu.tw/course/10/content' };
+  const route = { params: { courseId: '10', view: 'school', campus: 'pu' } };
+
+  it('opens a listed activity in the exact school course and refreshes the same scoped list on return', async () => {
+    mockSnapshot = { ...snapshot, otherActivities: [activity,
+      { ...activity, id: 32, type: 'forum', title: '期中討論區' }],
+    };
+    const view = render(<TronClassWorkspaceScreen route={route} />);
+    await view.findByRole('button', { name: activity.title });
+    expect(view.getByText('點名 · 開啟校方課程活動')).toBeTruthy();
+    expect(view.getByText('討論區 · 開啟校方課程活動')).toBeTruthy();
+    expect(view.getByText(/活動清單讀取於/)).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: activity.title }));
+    expect(view.getByTestId('tronclass-school-webview').props.source).toEqual({ uri: activity.href });
+    mockSnapshot = { ...snapshot, otherActivities: [{ ...activity, title: '第二週點名' }] };
+    fireEvent.press(view.getByRole('button', { name: '返回課務' }));
+    expect(actions('sync')).toHaveLength(1);
+    fireEvent.press(view.getByRole('button', { name: '離開校方頁面' }));
+    await view.findByRole('button', { name: '第二週點名' });
+    expect(actions('sync')).toHaveLength(2);
+    expect(actions('sync').every(input => input.courseId === 10 && input.revision === revision)).toBe(true);
+    expect(view.getByRole('button', { name: '成績與其他活動' })).toHaveAccessibilityState({ selected: true });
+    expect(view.queryByText(/已簽到|已填答/)).toBeNull();
+    expect(actions('submit')).toHaveLength(0);
+    expect(actions('prepare')).toHaveLength(0);
+  });
+
+  it('removes stale activity rows during a failed refresh, retains grades and retries only this course', async () => {
+    let reads = 0;
+    let fail!: (error: unknown) => void;
+    mockSnapshot = { ...snapshot, otherActivities: [activity] };
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'sync') {
+        reads++;
+        if (reads === 2) return new Promise((_resolve, reject) => { fail = reject; });
+        if (reads === 3) return Promise.resolve({ ...snapshot,
+          otherActivities: [{ ...activity, title: '重新取得的點名' }],
+        });
+      }
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen route={route} />);
+    await view.findByRole('button', { name: activity.title });
+    await view.findByText('課程總成績：0');
+    fireEvent.press(view.getByRole('button', { name: '重新讀取活動清單' }));
+    expect(view.getByLabelText('正在讀取活動清單')).toBeTruthy();
+    expect(view.queryByRole('button', { name: activity.title })).toBeNull();
+    expect(view.getByText('課程總成績：0')).toBeTruthy();
+    await act(async () => { fail(new NuniError(0, 'NETWORK_ERROR')); });
+    expect(view.getByText('活動清單讀取失敗，請重新讀取，或開啟校方課程活動確認。')).toBeTruthy();
+    expect(view.queryByRole('button', { name: activity.title })).toBeNull();
+    expect(view.queryByText(/這次同步沒有列出其他活動/)).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '重新讀取活動清單' }));
+    await view.findByRole('button', { name: '重新取得的點名' });
+    expect(actions('sync').map(input => input.courseId)).toEqual([10, 10, 10]);
+    expect(actions('course-grades')).toHaveLength(1);
+    expect(view.getByText('課程總成績：0')).toBeTruthy();
+  });
+
+  it.each(['teacher', 'unknown'] as const)('keeps authorized activities usable without a personal grade read for %s', async courseRole => {
+    mockSnapshot = { ...snapshot, courses: [{ ...snapshot.courses[0], courseRole }], otherActivities: [activity] };
+    const view = render(<TronClassWorkspaceScreen route={route} />);
+    fireEvent.press(await view.findByRole('button', { name: activity.title }));
+    expect(view.getByTestId('tronclass-school-webview').props.source).toEqual({ uri: activity.href });
+    expect(actions('course-grades')).toHaveLength(0);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+  });
+
+  it('shows scoped source-read errors on the school tab when activities are unavailable without hiding published grades', async () => {
+    mockSnapshot = { ...snapshot, partial: true,
+      errors: [{ courseId: 10, area: 'materials', message: '課程內容來源暫時無法讀取。' }],
+    };
+    const view = render(<TronClassWorkspaceScreen route={route} />);
+    await view.findByText('部分課程來源未完整讀取，活動清單仍無法確認。');
+    expect(view.getByText('課程內容來源暫時無法讀取。')).toBeTruthy();
+    expect(view.queryByText(/這次同步沒有列出其他活動/)).toBeNull();
+    await view.findByText('課程總成績：0');
+    fireEvent.press(view.getByRole('button', { name: '開啟校方課程活動' }));
+    expect(view.getByTestId('tronclass-school-webview').props.source).toEqual({ uri: activity.href });
+  });
+});
+
 it('opens a practice form in the course, keeps it mounted on exit confirmation and reads only its school record after leaving', async () => {
   let reads = 0;
   mockBffRequest.mockImplementation(async (path, context, input) => {
@@ -2450,16 +2535,21 @@ it('keeps the latest selected course when an earlier course read finishes later'
   const courses = [...snapshot.courses, { ...snapshot.courses[0], id: 11, name: '資料庫' }];
   mockSnapshot = { ...snapshot, courses };
   let resolveFirst: (value: unknown) => void = () => undefined;
-  mockBffRequest.mockImplementation((path, context, input) => {
-    if (input.action === 'sync' && input.courseId === 10)
+  let firstSignal: AbortSignal | undefined;
+  mockBffRequest.mockImplementation((path, context, input, _token, _authorization, signal) => {
+    if (input.action === 'sync' && input.courseId === 10) {
+      firstSignal = signal;
       return new Promise((resolve) => {
         resolveFirst = resolve;
       });
+    }
     if (input.action === 'sync' && input.courseId === 11)
       return Promise.resolve({
         ...snapshot,
         courses,
         homework: [{ ...homework, courseId: 11, courseName: '資料庫', title: '資料庫作業' }],
+        otherActivities: [{ id: 31, courseId: 11, title: '資料庫問卷', type: 'survey',
+          href: 'https://tronclass.pu.edu.tw/course/11/content' }],
       });
     return defaultRequest(path, context, input);
   });
@@ -2467,12 +2557,17 @@ it('keeps the latest selected course when an earlier course read finishes later'
   await chooseCourse(view);
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
   await chooseCourse(view, '資料庫 · 115-1 · CS101');
+  expect(firstSignal?.aborted).toBe(true);
   await view.findByRole('button', { name: '資料庫作業' });
   await act(async () => {
-    resolveFirst({ ...snapshot, courses });
+    resolveFirst({ ...snapshot, courses, otherActivities: [{ id: 31, courseId: 10, title: '上一門課點名', type: 'attendance',
+      href: 'https://tronclass.pu.edu.tw/course/10/content' }] });
   });
   expect(view.getByRole('button', { name: '資料庫作業' })).toBeTruthy();
   expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '成績與其他活動' }));
+  expect(await view.findByRole('button', { name: '資料庫問卷' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '上一門課點名' })).toBeNull();
 });
 it('retries a partial course read with the same explicit course ID', async () => {
   let failed = false;

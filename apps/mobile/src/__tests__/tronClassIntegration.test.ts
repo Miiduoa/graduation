@@ -24,6 +24,65 @@ import {
 } from './fixtures/tronClassIntegration';
 
 const scope = { courseId: homework.courseId, homeworkId: homework.id, operationId };
+describe('native other-activity snapshot contract', () => {
+  const activity = { id: 31, courseId: 10, title: '第一週點名', type: 'attendance' as const,
+    href: 'https://tronclass.pu.edu.tw/course/10/content' };
+
+  it('preserves omitted versus known-empty activity data and copies validated descriptive rows', () => {
+    expect(parseNativeTronClassSnapshot(snapshot)).not.toHaveProperty('otherActivities');
+    expect(parseNativeTronClassSnapshot({ ...snapshot, otherActivities: [] }).otherActivities).toEqual([]);
+    const value = parseNativeTronClassSnapshot({ ...snapshot, otherActivities: [activity] });
+    expect(value.otherActivities).toEqual([activity]);
+    expect(value.otherActivities?.[0]).not.toBe(activity);
+  });
+
+  it.each([
+    null,
+    [{ ...activity, courseId: 99, href: 'https://tronclass.pu.edu.tw/course/99/content' }],
+    [{ ...activity, href: 'https://tronclass.pu.edu.tw/course/10/content#/attendance/31' }],
+    [{ ...activity, type: 'peer_review' }],
+    [{ ...activity, completed: true }],
+  ])('rejects malformed or out-of-scope optional activity data: %j', otherActivities => {
+    expect(() => parseNativeTronClassSnapshot({ ...snapshot, otherActivities }))
+      .toThrow(expect.objectContaining({ code: 'INVALID_RESPONSE' }));
+  });
+
+  it('rejects a foreign activity even when that course is present in the returned directory', async () => {
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, upload: jest.fn(),
+      request: jest.fn(async () => ({ ...snapshot,
+        courses: [...snapshot.courses, { ...snapshot.courses[0], id: 11 }],
+        otherActivities: [{ ...activity, courseId: 11, href: 'https://tronclass.pu.edu.tw/course/11/content' }],
+      })),
+    });
+    await expect(client.sync(revision, 10)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it.each(['cancelled', 'owner-changed'] as const)('does not reuse a late activity-bearing snapshot after %s', reason => {
+    let live = true;
+    let finish!: (value: unknown) => void;
+    const controller = new AbortController();
+    const request = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => live,
+      upload: jest.fn(), request });
+    const result = client.sync(revision, 10, controller.signal);
+    expect(request).toHaveBeenCalledWith({ action: 'sync', revision, courseId: 10, courseContextVersion: 1 }, controller.signal);
+    if (reason === 'cancelled') controller.abort();
+    else live = false;
+    finish({ ...snapshot, otherActivities: [activity] });
+    return expect(result).rejects.toMatchObject({ code: reason === 'cancelled' ? 'REQUEST_CANCELLED' : 'SESSION_CHANGED' });
+  });
+
+  it('does not dispatch a snapshot read that was already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const request = jest.fn();
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
+      upload: jest.fn(), request });
+    await expect(client.sync(revision, 10, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('native server-side submission recovery', () => {
   const reply = { source: 'tronclass', schoolId: 'pu', courseId: homework.courseId,
     homeworkId: homework.id, revision, operationId };

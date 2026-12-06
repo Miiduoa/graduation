@@ -4,6 +4,7 @@ import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseExams, decodeTronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseGrades } from '@campus/shared/src/tronClassCourseGrades';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import {
@@ -179,7 +180,10 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
     snapshot.materials.some(outsideCourseScope)
   )
     return invalid();
-  return snapshot;
+  const otherActivities = value.otherActivities === undefined ? undefined
+    : decodeTronClassOtherActivities(value.otherActivities, { courseIds: [...courses] });
+  if (otherActivities === null) return invalid();
+  return otherActivities === undefined ? snapshot : { ...snapshot, otherActivities };
 }
 
 function isReceipt(
@@ -440,19 +444,19 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, courseContextVersion: 1 })) ?? invalid(), expectedRevision);
     },
-    async sync(expectedRevision: string, courseId?: number) {
+    async sync(expectedRevision: string, courseId?: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }),
+          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }, signal),
         ),
         expectedRevision,
       );
       if (
         courseId !== undefined &&
         (!value.courses.some((course) => course.id === courseId) ||
-          [...value.homework, ...value.announcements, ...value.materials].some(
+          [...value.homework, ...value.announcements, ...value.materials, ...(value.otherActivities ?? [])].some(
             (row) => row.courseId !== courseId,
           ))
       )

@@ -48,6 +48,7 @@ import {
 import { TronClassSchoolAccount, TronClassSchoolForm } from './tronclass/TronClassSchoolForm';
 import { TronClassCourseExams } from './tronclass/TronClassCourseExams';
 import { TronClassCourseGrades } from './tronclass/TronClassCourseGrades';
+import { TronClassOtherActivities } from './tronclass/TronClassOtherActivities';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -298,12 +299,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const navigation = React.useContext(NavigationContext);
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
   const [snapshot, setSnapshotState] = useState<TronClassSnapshot | null>(null);
+  const [snapshotReadScope, setSnapshotReadScope] = useState<number | null>();
   const latestSnapshot = useRef<TronClassSnapshot | null>(null);
   function setSnapshot(next: React.SetStateAction<TronClassSnapshot | null>) {
     // A pending directory request must see every accepted read or clear,
     // including updates made before React commits the next render.
     const value = typeof next === 'function' ? next(latestSnapshot.current) : next;
     latestSnapshot.current = value;
+    if (value === null) setSnapshotReadScope(undefined);
     setSnapshotState(value);
   }
   const [courseIndex, setCourseIndexState] = useState<TronClassCourseIndex | null>(null);
@@ -341,6 +344,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const [drafts, setDrafts] = useState<TronClassLocalDraft[]>([]);
   const retainedDrafts = useRef<TronClassLocalDraft[]>([]);
   const [courseLoading, setCourseLoading] = useState(false);
+  const [courseReadFailed, setCourseReadFailed] = useState(false);
   const [fileCache] = useState(() => new NativeTronClassFileCache());
   const reviewedSchoolBinding = useRef<string | null>(null);
   const reviewScope = connection?.connected && connection.studentKey && connection.revision
@@ -349,6 +353,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const pendingEntry = useRef(initialCourse);
   const pendingHomework = useRef(initialHomework);
   const courseRequest = useRef(0);
+  const courseController = useRef<AbortController | null>(null);
   const indexRequest = useRef(0);
   const directorySequence = useRef(0);
   const acceptedDirectorySequence = useRef(0);
@@ -361,6 +366,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const connectController = useRef<AbortController | null>(null);
   const refreshAfterInterruptedLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
+  function invalidateCourseRead() {
+    ++courseRequest.current;
+    courseController.current?.abort();
+    courseController.current = null;
+  }
   const clearDrafts = () => {
     retainedDrafts.current = [];
     fileCache.clear();
@@ -417,7 +427,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           const roles = new Map(data.courses.map(course => [course.id, course.courseRole ?? 'unknown']));
           if (retained.courses.some(course => !roles.has(course.id) ||
             roles.get(course.id) !== (course.courseRole ?? 'unknown'))) {
-            ++courseRequest.current;
+            invalidateCourseRead();
             setSnapshot(null);
             setSelected(null);
             setCourseId(undefined);
@@ -451,6 +461,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     if (!connectionValue.connected || !connectionValue.revision) return;
     const expectedRevision = connectionValue.revision;
     const run = ++courseRequest.current;
+    courseController.current?.abort();
+    const controller = new AbortController();
+    courseController.current = controller;
     const directoryOrder = ++directorySequence.current;
     if (target !== courseId) {
       setQuery('');
@@ -461,13 +474,15 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     }
     setCourseId(target);
     setCourseLoading(true);
+    setCourseReadFailed(false);
     setError('');
-    const matches = () => current() && courseRequest.current === run &&
+    const matches = () => current() && !controller.signal.aborted && courseRequest.current === run &&
       latestConnection.current?.revision === expectedRevision;
     try {
-      const value = await client.sync(expectedRevision, target ?? undefined);
+      const value = await client.sync(expectedRevision, target ?? undefined, controller.signal);
       if (matches()) {
         setNow(Date.now());
+        setSnapshotReadScope(target);
         setSnapshot(value);
         if (pendingHomework.current !== undefined && target === initialCourse) {
           const row = value.homework.find((item) => item.courseId === target && item.id === pendingHomework.current);
@@ -492,8 +507,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
-      else setError(nativeTronClassError(failure));
-    } finally { if (matches()) setCourseLoading(false); }
+      else {
+        setCourseReadFailed(true);
+        setError(nativeTronClassError(failure));
+      }
+    } finally {
+      if (matches()) setCourseLoading(false);
+      if (courseController.current === controller) courseController.current = null;
+    }
   }
   function recoverReadConflict(failure: unknown): boolean {
     if (!(failure instanceof NuniError) || failure.code !== 'TRONCLASS_BINDING_CHANGED') return false;
@@ -507,7 +528,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setDisconnectRevision(null);
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -534,7 +555,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     refreshAfterInterruptedLogin.current = false;
     // A fresh status lookup invalidates any earlier unlink confirmation.
     setDisconnectRevision(null);
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -605,6 +626,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
     return () => {
       mounted.current = false;
+      courseController.current?.abort();
+      courseController.current = null;
       if (connectController.current) {
         // A context refresh can remount this workspace for the same nuni owner.
         // The cancelled request may already have committed on the server.
@@ -640,7 +663,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     const controller = new AbortController();
     connectController.current = controller;
     const matches = () => current() && connectController.current === controller && !controller.signal.aborted;
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -711,7 +734,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
       disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setCourseIndex(null);
     setIndexError('');
@@ -778,7 +801,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     if (!current() || lock.current || assignmentBusy) return;
     pendingHomework.current = undefined;
     // A late course response must not reopen private content after returning.
-    ++courseRequest.current;
+    invalidateCourseRead();
     setCourseId(undefined);
     setSchoolPage(null);
     setSelected(null);
@@ -790,7 +813,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setTab('homework');
   }
   function revokeCourseAccess() {
-    ++courseRequest.current;
+    invalidateCourseRead();
     ++indexRequest.current;
     setSnapshot(null);
     setSelected(null);
@@ -889,6 +912,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
   const announcements = snapshot?.announcements.filter((row) => row.courseId === courseId) ?? [];
   const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
+  const activityReadKey = courseRequest.current;
   const chooseAssignment = (row: TronClassHomework) => {
     if (!ready || assignmentBusy || !current() || courseworkRoles.get(row.courseId) === 'teacher') return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
@@ -1132,7 +1156,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
             if (!current() || latestConnection.current?.revision !== connection.revision) return;
             // A read already in flight may still contain the pre-submission
             // status. Later explicit refreshes remain authoritative.
-            ++courseRequest.current;
+            invalidateCourseRead();
             setCourseLoading(false);
             setSnapshot((value) => value?.revision === connection.revision ? {
               ...value,
@@ -1238,12 +1262,16 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           onOpenSchoolGrades={() => openSchoolCoursePage(tcBuildScoreUrl(selectedCourse.id), selectedCourse.name + ' · 課程成績', selectedCourse.id)}
         />
       ) : null}
-      {canReadCourses && !selected && selectedCourse && tab === 'school' ? (
-        <AICard title="校方課程活動">
-          <Text style={copy}>以下功能在校方頁面操作，可能需要重新登入。</Text>
-          <AIButton label="開啟校方課程活動" variant="ghost"
-            onPress={() => openSchoolCoursePage(`https://tronclass.pu.edu.tw/course/${selectedCourse.id}/content`, selectedCourse.name + ' · 課程活動', selectedCourse.id)} />
-        </AICard>
+      {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'school' ? (
+        <TronClassOtherActivities
+          key={`activities:${connection.revision}:${selectedCourse.id}:${selectedCourse.courseRole ?? 'unknown'}`}
+          courseId={selectedCourse.id} courseName={selectedCourse.name} revision={connection.revision}
+          readKey={activityReadKey} readCourseId={snapshotReadScope} snapshot={snapshot}
+          loading={courseLoading} readFailed={courseReadFailed}
+          isCurrent={() => isBindingCurrent() && courseRequest.current === activityReadKey && latestSnapshot.current === snapshot}
+          onRetry={() => void selectCourse(selectedCourse.id)}
+          onOpen={(url, title) => openSchoolCoursePage(url, title, selectedCourse.id)}
+        />
       ) : null}
       {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'exams' ? (
         <TronClassCourseExams

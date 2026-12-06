@@ -2,9 +2,11 @@ import type { TronClassSubmissionHistory } from '@campus/shared/src/tronClassSub
 import type { TronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 import type { TronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
+import type { TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 
 export type { TronClassCourseIndex, TronClassCourseSummary } from '@campus/shared/src/tronClassCourseIndex';
 export type { TronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
+export type { TronClassOtherActivity, TronClassOtherActivityType } from '@campus/shared/src/tronClassOtherActivities';
 
 export type {
   TronClassAcknowledgedReadbackConfirmation,
@@ -69,6 +71,8 @@ export type TronClassSnapshot = {
   homework: TronClassHomeworkItem[];
   announcements: TronClassAnnouncement[];
   materials: TronClassMaterial[];
+  /** Omitted means not read or unavailable. [] means the selected course feed was read successfully. */
+  otherActivities?: TronClassOtherActivity[];
   errors: TronClassSyncError[];
   partial: boolean;
 };

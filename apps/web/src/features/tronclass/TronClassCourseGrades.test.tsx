@@ -125,7 +125,8 @@ describe('native Web course grades', () => {
     const f = fixture();
     const onReturn = vi.fn();
     render(<TronClassCourseActivities {...f} courseId={10} courseName="資料庫" revision={revision}
-      courseRole="student" onReturn={onReturn} />);
+      courseRole="student" onReturn={onReturn} snapshot={null} loading={false}
+      readError="" onRefresh={vi.fn()} />);
     await screen.findByText('0 分');
     f.courseGrades.mockResolvedValue({ ...grades, totalScore: { state: 'published', score: 81.5 } });
     fireEvent.focus(window);
@@ -145,7 +146,8 @@ describe('native Web course grades', () => {
     f.courseGrades.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     const onReturn = vi.fn();
     const view = render(<TronClassCourseActivities {...f} courseId={10} courseName="資料庫" revision={revision}
-      courseRole="student" onReturn={onReturn} />);
+      courseRole="student" onReturn={onReturn} snapshot={null} loading={false}
+      readError="" onRefresh={vi.fn()} />);
     const signal = f.courseGrades.mock.calls[0][1] as AbortSignal;
     fireEvent.click(screen.getByRole('link', { name: '查看 資料庫 的課程成績（校方頁面，另開分頁）' }));
     fireEvent.blur(window);

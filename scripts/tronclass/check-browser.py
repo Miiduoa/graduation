@@ -52,6 +52,16 @@ CLARITY_HOMEWORK = [
     dict(HOMEWORK[0], id=56, courseName='資料庫系統', title='已繳交的舊作業', deadline='2026-11-15T15:59:00.000Z', submitted=True),
     dict(HOMEWORK[1], title='前一學期作業'),
 ]
+OTHER_ACTIVITIES = [
+    dict(id=91, courseId=12, title='專題進度課堂點名', type='attendance',
+         href='https://tronclass.pu.edu.tw/course/12/content'),
+    dict(id=92, courseId=12, title='本週學習回顧問卷', type='survey',
+         href='https://tronclass.pu.edu.tw/course/12/content'),
+    dict(id=93, courseId=12, title='期末報告交流討論', type='forum',
+         href='https://tronclass.pu.edu.tw/course/12/content'),
+    dict(id=94, courseId=12, title='專題線上課堂', type='live',
+         href='https://tronclass.pu.edu.tw/course/12/content'),
+]
 
 
 class Fixture:
@@ -71,6 +81,11 @@ class Fixture:
         self.session_reads = []
         self.courses = CLARITY_COURSES if mode == 'clarity' else COURSES
         self.homework = CLARITY_HOMEWORK if mode == 'clarity' else HOMEWORK
+        # None models an older BFF that does not provide an activity index.
+        # Per-course payloads also let boundary tests deliberately return an
+        # invalid foreign-course row without the fixture silently fixing it.
+        self.other_activity_payloads = {12: OTHER_ACTIVITIES, 13: []} if mode == 'clarity' else None
+        self.other_activity_feed_failed = False
         self.read_plans = {'status': [], 'courses': [], 'sync': []}
         self.pending_reads = {}
         self.read_started = {}
@@ -202,6 +217,12 @@ class Fixture:
                         files=[dict(name=file[0], allowDownload=True,
                             downloadHref=f'https://tronclass.pu.edu.tw/api/uploads/{key}/blob') for key, file in MATERIAL_FILES.items()])],
                     errors=[], partial=False)
+                if course is not None and self.other_activity_payloads is not None:
+                    if self.other_activity_feed_failed:
+                        result.update(partial=True, errors=[dict(courseId=course, area='materials',
+                            message='合成驗收：校方活動來源暫時無法讀取。')])
+                    else:
+                        result['otherActivities'] = self.other_activity_payloads.get(course, [])
             elif action == 'prepare':
                 row = next(item for item in self.homework if item['id'] == body['homeworkId'])
                 result = dict(source='tronclass', schoolId='pu', courseId=row['courseId'], homeworkId=row['id'],
@@ -452,6 +473,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     grade_reads = [row for row in fixture.actions if row['action'] == 'course-grades']
     assert len(grade_reads) == 1 and grade_reads[0]['courseId'] == 12
     assert grade_reads[0]['revision'] == REVISION
+    await expect_activity_index(page)
     score_link = page.get_by_role('link', name='查看 資料庫系統 的課程成績（校方頁面，另開分頁）', exact=True)
     await expect(score_link).to_have_attribute('href', 'https://tronclass.pu.edu.tw/course/12/score#/')
     await capture(page, prefix+'-school-activities', report, theme)
@@ -543,6 +565,121 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
             f'{status} keeps the last-good list and the original draft on reopening', f'late successful reads can restore content after a {denied_action} denial'],
         externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
     await context.close()
+    report.pop('activeScenario', None)
+
+
+async def expect_activity_index(page):
+    region = page.get_by_role('region', name='活動清單', exact=True)
+    activities = region.get_by_role('list', name='其他活動清單', exact=True)
+    await expect(activities.get_by_role('listitem')).to_have_count(len(OTHER_ACTIVITIES))
+    for row in OTHER_ACTIVITIES:
+        item = activities.get_by_role('listitem').filter(has=page.get_by_text(row['title'], exact=True))
+        await expect(item).to_be_visible()
+        link = item.get_by_role('link', name=f"到校方課程查看：{row['title']}（另開分頁）", exact=True)
+        await expect(link).to_have_attribute('href', row['href'])
+        await expect(link).to_have_attribute('target', '_blank')
+    for label in ['點名', '問卷', '討論']:
+        await expect(activities.get_by_text(label, exact=True)).to_be_visible()
+    await expect(region.get_by_text('請在校方課程中選擇要操作的活動。', exact=True)).to_be_visible()
+    await expect(region.get_by_text('已完成', exact=True)).to_have_count(0)
+    await expect(region.get_by_text('已送出', exact=True)).to_have_count(0)
+    return region
+
+
+async def run_activity_index_scenario(browser, origin, report, width, theme):
+    name = f'{width}-{theme}-activity-index'
+    context = await browser.new_context(viewport=dict(width=width, height=844),
+        color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+    await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
+    fixture = Fixture('clarity', origin)
+    await context.route('**/*', fixture.handle)
+    page = await context.new_page()
+    await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+    page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+    page.on('console', lambda message: report['consoleErrors'].append(message.text)
+        if message.type == 'error' else None)
+    report['activeScenario'] = dict(name=name, actions=fixture.actions,
+        readOutcomes=fixture.read_outcomes, unhandled=fixture.unhandled)
+    try:
+        # A direct activity-tab entry must request this course's snapshot too.
+        await page.goto(origin+'/tronclass?campus=pu&courseId=12&view=school', wait_until='networkidle')
+        region = await expect_activity_index(page)
+        grades = page.get_by_role('region', name='本人成績', exact=True)
+        await expect(grades.get_by_text('課程總成績', exact=True).locator('..')).to_have_text('課程總成績0 分')
+        assert [row.get('courseId') for row in fixture.actions if row['action'] == 'sync'] == [12]
+        await capture(page, name+'-available', report, theme)
+
+        # Opening the generic same-course source and returning cannot mark an
+        # activity as completed or trigger a school writer.
+        async with context.expect_page() as opened:
+            await region.get_by_role('link', name=f"到校方課程查看：{OTHER_ACTIVITIES[0]['title']}（另開分頁）", exact=True).click()
+        school_page = await opened.value
+        await expect(school_page).to_have_url('https://tronclass.pu.edu.tw/course/12/content')
+        await page.evaluate("window.dispatchEvent(new Event('blur'))")
+        await school_page.close()
+        await page.bring_to_front()
+        await page.evaluate("window.dispatchEvent(new Event('focus'))")
+        await expect(page.get_by_text('已返回課程。', exact=True)).to_be_visible()
+        await expect_activity_index(page)
+
+        refresh = region.get_by_role('button', name='重新讀取活動清單', exact=True)
+        fixture.other_activity_payloads = None
+        await refresh.click()
+        await expect(region.get_by_text('目前無法確認這門課的其他活動。可重新讀取，或到校方課程查看。', exact=True)).to_be_visible()
+        await expect(region.get_by_role('list', name='其他活動清單', exact=True)).to_have_count(0)
+        await expect(region.get_by_text('這次同步沒有列出其他活動。完整內容請到校方課程查看。', exact=True)).to_have_count(0)
+        await capture(page, name+'-legacy-unavailable', report, theme)
+
+        fixture.other_activity_payloads = {12: [], 13: []}
+        await refresh.click()
+        await expect(region.get_by_text('這次同步沒有列出其他活動。完整內容請到校方課程查看。', exact=True)).to_be_visible()
+        await capture(page, name+'-known-empty', report, theme)
+
+        fixture.other_activity_payloads = {12: OTHER_ACTIVITIES, 13: []}
+        fixture.other_activity_feed_failed = True
+        await refresh.click()
+        await expect(region.get_by_role('alert')).to_contain_text('部分課程來源未完整讀取，活動清單仍無法確認。')
+        await expect(region.get_by_text('合成驗收：校方活動來源暫時無法讀取。', exact=True)).to_be_visible()
+        await expect(region.get_by_text('這次同步沒有列出其他活動。完整內容請到校方課程查看。', exact=True)).to_have_count(0)
+        await expect(region.get_by_role('list', name='其他活動清單', exact=True)).to_have_count(0)
+        await expect(grades.get_by_text('課程總成績', exact=True).locator('..')).to_have_text('課程總成績0 分')
+        await capture(page, name+'-feed-unavailable', report, theme)
+
+        fixture.other_activity_feed_failed = False
+        fixture.other_activity_payloads = {12: [dict(OTHER_ACTIVITIES[0], courseId=13,
+            href='https://tronclass.pu.edu.tw/course/13/content')], 13: []}
+        await refresh.click()
+        await expect(region.get_by_role('alert')).to_be_visible()
+        await expect(region.get_by_role('list', name='其他活動清單', exact=True)).to_have_count(0)
+        await expect(grades.get_by_text('課程總成績', exact=True).locator('..')).to_have_text('課程總成績0 分')
+        await capture(page, name+'-foreign-course-rejected', report, theme)
+
+        fixture.other_activity_payloads = {12: OTHER_ACTIVITIES, 13: []}
+        await refresh.click()
+        await expect_activity_index(page)
+        fixture.plan_read('sync', tag='late-activity-course')
+        await refresh.click()
+        await fixture.wait_for_read('late-activity-course')
+        await select_course(page, '13')
+        await expect(page.locator('#tronclass-homework-13-52')).to_be_visible()
+        await page.get_by_role('button', name='成績與其他活動', exact=True).click()
+        await expect(region.get_by_text('這次同步沒有列出其他活動。完整內容請到校方課程查看。', exact=True)).to_be_visible()
+        await fixture.release_read('late-activity-course')
+        await page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        await expect(region.get_by_role('list', name='其他活動清單', exact=True)).to_have_count(0)
+        await expect(region.get_by_text(OTHER_ACTIVITIES[0]['title'], exact=True)).to_have_count(0)
+        await capture(page, name+'-late-course-read', report, theme)
+        assert not fixture.pending_reads and not any(fixture.read_plans.values())
+        assert not fixture.unhandled, fixture.unhandled
+        assert not any(row['action'] in ('connect', 'disconnect', 'upload', 'submit') for row in fixture.actions)
+        report['scenarios'].append(dict(name=name, actions=fixture.actions, readOutcomes=fixture.read_outcomes,
+            checks=['direct school tab reads the selected course snapshot', 'known activities retain type and same-course source',
+                'return is not a completion receipt', 'legacy missing field is not a known empty list',
+                'feed failure hides old activities while preserving independently read grades',
+                'foreign-course payload is rejected', 'late old-course response cannot restore its activity list'],
+            externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
+    finally:
+        await context.close()
     report.pop('activeScenario', None)
 
 
@@ -1202,6 +1339,8 @@ async def run_browser(origin):
             await run_today_homework_scenario(browser, origin, report)
             await run_classroom_entry_scenario(browser, origin, report)
             await run_public_classroom_scenario(browser, origin, report)
+            for width, theme in [(390, 'light'), (1440, 'dark')]:
+                await run_activity_index_scenario(browser, origin, report, width, theme)
             await browser.close()
         expected_scenarios = [
             f'{width}-{theme}-{mode}'
@@ -1212,9 +1351,10 @@ async def run_browser(origin):
             '1440-light-two-tabs-binding', '390-dark-two-tabs-binding',
             '390-today-to-homework', '390-classroom-school-first',
             '390-public-coursework-entry',
+            '390-light-activity-index', '1440-dark-activity-index',
         ]
         assert [scenario['name'] for scenario in report['scenarios']] == expected_scenarios, \
-            'Preserve all 22 original scenarios in order, then verify the new public coursework entry'
+            'Preserve all 23 existing scenarios in order, then verify both activity-index scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report

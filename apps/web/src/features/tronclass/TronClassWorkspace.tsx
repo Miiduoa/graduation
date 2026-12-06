@@ -968,6 +968,9 @@ function ConnectedWorkspace({
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
     navigation.intent ? null : readTronClassSnapshot(snapshotScope, connection),
   );
+  // The snapshot includes a full course directory even for a single-course read.
+  // Its directory cannot establish which course an empty activity array covers.
+  const [snapshotReadScope, setSnapshotReadScope] = useState<string | null>(navigation.intent ? null : 'all');
   const [courseIndex, setCourseIndex] = useState<TronClassCourseIndex | null>(null);
   const [indexError, setIndexError] = useState('');
   const [directoryNotice, setDirectoryNotice] = useState('');
@@ -1040,7 +1043,10 @@ function ConnectedWorkspace({
     setLoading(true);
     setSyncError('');
     setDirectoryNotice('');
-    if (replace) setSnapshot(null);
+    if (replace) {
+      setSnapshot(null);
+      setSnapshotReadScope(null);
+    }
     try {
       let value = await client.sync(
         scope === 'all' ? undefined : Number(scope),
@@ -1086,6 +1092,7 @@ function ConnectedWorkspace({
         } else pendingTarget.current = null;
       }
       setSnapshot(value);
+      setSnapshotReadScope(scope);
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
         const errors = value.errors
@@ -1193,7 +1200,7 @@ function ConnectedWorkspace({
             setCourse(String(requested.courseId));
             setTab(requested.view ?? 'homework');
             focusCourseHeading.current = true;
-            if (requested.view === 'exams' || requested.view === 'school')
+            if (requested.view === 'exams')
               pendingTarget.current = null;
             else void sync(String(requested.courseId), true);
           } else {
@@ -1349,7 +1356,7 @@ function ConnectedWorkspace({
     setSelected(null);
     setSelectedDraft(undefined);
     setTab(value);
-    if (!usesSnapshot && value !== 'exams' && value !== 'school' && !snapshot && !loading)
+    if (value !== 'exams' && (!snapshot || (value === 'school' && snapshotReadScope !== course)) && !loading)
       void sync();
     if (!keepSearch) setQuery('');
     navigation.replace(
@@ -1800,6 +1807,10 @@ function ConnectedWorkspace({
           courseName={selectedCourse.name}
           courseRole={selectedCourse.courseRole}
           revision={revision}
+          snapshot={snapshotReadScope === course ? snapshot : null}
+          loading={loading}
+          readError={syncError}
+          onRefresh={() => { void sync(); }}
           onConnectionChanged={onConnectionChanged}
           onReturn={() => {
             void sync();

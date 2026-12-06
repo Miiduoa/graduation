@@ -198,6 +198,40 @@ describe('TronClass client response boundary', () => {
     courses: [...snapshot.courses, { ...snapshot.courses[0], id: 102, name: '另一門課' }],
   };
 
+  const otherActivity = { id: 701, courseId: 101, title: '課堂點名', type: 'attendance',
+    href: 'https://tronclass.pu.edu.tw/course/101/content' };
+
+  it('keeps missing activity coverage distinct from a decoded empty collection and copies valid rows', () => {
+    expect(parseTronClassResult('sync', snapshot, { courseId: 101 })).not.toHaveProperty('otherActivities');
+    expect(parseTronClassResult('sync', { ...snapshot, otherActivities: [] }, { courseId: 101 }))
+      .toHaveProperty('otherActivities', []);
+    const value = { ...snapshot, otherActivities: [otherActivity] };
+    const result = parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }) as typeof value;
+    expect(result).toEqual(value);
+    expect(result.otherActivities[0]).not.toBe(otherActivity);
+  });
+
+  it.each([
+    null, [otherActivity, otherActivity], [{ ...otherActivity, href: 'https://untrusted.invalid' }],
+    [{ ...otherActivity, courseId: 999 }], [{ ...otherActivity, submitted: true }],
+    [{ ...otherActivity, type: 'peer_review' }], [{ ...otherActivity, title: '' }],
+  ])('rejects malformed or fabricated other activities in a successful sync %j', otherActivities => {
+    expect(() => parseTronClassResult('sync', { ...snapshot, otherActivities }, { courseId: 101 }))
+      .toThrowError('尚未收到可確認的回覆');
+  });
+
+  it('does not disclose another indexed course’s actions through a selected-course response', () => {
+    const value = { ...multiCourseSnapshot, otherActivities: [{ ...otherActivity, courseId: 102,
+      href: 'https://tronclass.pu.edu.tw/course/102/content' }] };
+    expect(() => parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision })).toThrow();
+    expect(parseTronClassResult('sync', value, { revision: snapshot.revision })).toEqual(value);
+  });
+
+  it('does not accept action rows from a replaced binding even with a matching course', () => {
+    expect(() => parseTronClassResult('sync', { ...snapshot, otherActivities: [otherActivity], revision: 'b'.repeat(32) },
+      { courseId: 101, revision: snapshot.revision })).toThrowError('TronClass 連線已變更');
+  });
+
   it('keeps the full course index when the scoped coursework belongs only to the requested course', () => {
     expect(parseTronClassResult('sync', multiCourseSnapshot, {
       courseId: 101, revision: snapshot.revision,

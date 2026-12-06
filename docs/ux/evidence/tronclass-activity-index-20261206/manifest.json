@@ -1,0 +1,612 @@
+{
+  "recordedAt": "2026-12-06T05:34:48.576635+00:00",
+  "coreSourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "coreSourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+  "laterCompatibilityHead": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+  "zip": {
+    "path": "raw-evidence.zip",
+    "bytes": 206732,
+    "sha256": "77b05a487c2b61fc293b22111829f34a24c29d40b2e0d0336e3a9cfc52db3d05"
+  },
+  "archiveEntries": [
+    {
+      "path": "activity-index-legacy-final-review/review-5dca-initial.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy-final-review/review-5dca-initial.json",
+      "bytes": 5325,
+      "sha256": "ce6bd40e21e1ad1b16f31747e871556b750ab5f144712dfa4126b05757a855eb"
+    },
+    {
+      "path": "activity-index-legacy-final-review/review-final.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy-final-review/review-final.json",
+      "bytes": 7906,
+      "sha256": "d53f7bfacdaf25e4c709a0046671d2b60fb03440ee4ec4a9d9af9b96d769e1d4"
+    },
+    {
+      "path": "activity-index-legacy-symbol-audit/compiler-receipt.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy-symbol-audit/compiler-receipt.json",
+      "bytes": 3573,
+      "sha256": "7f05f072431ca2641906eb201bed8b72fbeacb6c3131d212e6e8a9addc454c14"
+    },
+    {
+      "path": "activity-index-legacy-symbol-audit/compiler.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy-symbol-audit/compiler.log",
+      "bytes": 1488,
+      "sha256": "65b51a983fef3f3ed87028cbc6b79491c08d735326ba509ab9856109b1bf9aeb"
+    },
+    {
+      "path": "activity-index-legacy-symbol-audit/summary.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy-symbol-audit/summary.json",
+      "bytes": 4894,
+      "sha256": "17b39767cfd993e541bfa67c4f48996783ae84792fbf593e58db9672712b8d04"
+    },
+    {
+      "path": "activity-index-legacy/focused-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/focused-results.json",
+      "bytes": 13367,
+      "sha256": "62a0f709b165a1c7d8cc0376f0a9bcf1552c4abc4e3d509e8ebd3c5a404ba822"
+    },
+    {
+      "path": "activity-index-legacy/focused.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/focused.json",
+      "bytes": 1452,
+      "sha256": "2a14ac384447631306313cf4b33a9a9ee5ce0679961f040957b95e2bd14c71fa"
+    },
+    {
+      "path": "activity-index-legacy/focused.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/focused.log",
+      "bytes": 4129,
+      "sha256": "75819577b063c447962d5d8112b520637da9e6fd33668c4979f48ed98038fcc9"
+    },
+    {
+      "path": "activity-index-legacy/lint.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/lint.json",
+      "bytes": 1352,
+      "sha256": "4d6e6286498851739a46591bb29ae1267808570864c8383c5914e088de65794e"
+    },
+    {
+      "path": "activity-index-legacy/lint.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/lint.log",
+      "bytes": 350,
+      "sha256": "cb8fe092ced4d83705061965e0990421cb144fab6bc3901ee99a897dd6d0fdde"
+    },
+    {
+      "path": "activity-index-legacy/red-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/red-results.json",
+      "bytes": 12283,
+      "sha256": "45924a567bd37716eab11cefe2a3280a5d6025a9be1926df18f32d1ba81cfb4a"
+    },
+    {
+      "path": "activity-index-legacy/red-source-before.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/red-source-before.json",
+      "bytes": 512,
+      "sha256": "9727e95c075549a934cd92d84aff4b18106a2890d793af671f61e4b44dc281d6"
+    },
+    {
+      "path": "activity-index-legacy/red.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/red.log",
+      "bytes": 4842,
+      "sha256": "2e74ad5ac9f2f8749c459fe7b81de3dd0994ab98b839a54276c4e2c37af3a38d"
+    },
+    {
+      "path": "activity-index-legacy/summary.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-legacy/summary.json",
+      "bytes": 2504,
+      "sha256": "a9db295dccc7c03cb541aa88e3cb992534b575bf40c6d9ce46db99f44abc658d"
+    },
+    {
+      "path": "activity-index-mobile-review/review.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-mobile-review/review.json",
+      "bytes": 4169,
+      "sha256": "4492224b796a77c9e4e92f186b847d0a5645e3c7766d472f775cb61e29015b6b"
+    },
+    {
+      "path": "activity-index-root/browser.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser.json",
+      "bytes": 10258,
+      "sha256": "d64280ce1c154f8c9cdc092659192eb1417aab0584cf8916358f921ae73dd06b"
+    },
+    {
+      "path": "activity-index-root/browser.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser.log",
+      "bytes": 171,
+      "sha256": "ce24ca34ad14562ed39fa4edb48d9db6108bab19e2725c8114ea23ad60600099"
+    },
+    {
+      "path": "activity-index-root/browser/report.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/report.json",
+      "bytes": 81135,
+      "sha256": "412ffd7a8227ef929d83fd4fa2cb3aba9447d6f620288af8fbb0b6e7eab7c129"
+    },
+    {
+      "path": "activity-index-root/grade-fixture-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/grade-fixture-results.json",
+      "bytes": 4890,
+      "sha256": "5c57f71be91d9cec6b0c3591033ed0e1cc195636f5a3ba03d531a4bd7dd0ebbc"
+    },
+    {
+      "path": "activity-index-root/grade-fixture.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/grade-fixture.log",
+      "bytes": 1018,
+      "sha256": "0ec12d6170fbf93607cf79bd0622c846601350361a5f2af30350223bcf34b0dc"
+    },
+    {
+      "path": "activity-index-root/map-graph-main5a-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-graph-main5a-results.json",
+      "bytes": 14466,
+      "sha256": "ba852059d1f9de7dc63dff03121af3a255e0daa4b53a35bb87d44c624e38f5ec"
+    },
+    {
+      "path": "activity-index-root/map-graph-main5a.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-graph-main5a.json",
+      "bytes": 11036,
+      "sha256": "3b57611018031e69c8718edf8c36f52184eb3d4604be26cb6e767e9657a7ae81"
+    },
+    {
+      "path": "activity-index-root/map-graph-main5a.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-graph-main5a.log",
+      "bytes": 1022,
+      "sha256": "c00b4cb202e867993d237a541114926476c923dd5e53e0b9e303f196520d4dbc"
+    },
+    {
+      "path": "activity-index-root/map-regression.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-regression.json",
+      "bytes": 10299,
+      "sha256": "0148cce7c64aca4d16ff612ab1bf50cd7881d5163018d40639900832bfd9b6b1"
+    },
+    {
+      "path": "activity-index-root/map-regression.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-regression.log",
+      "bytes": 1184,
+      "sha256": "83954ce37fce42c43743dab67796192a01d9a02dde1daa10b8c603072d063a33"
+    },
+    {
+      "path": "activity-index-root/map-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/map-results.json",
+      "bytes": 14817,
+      "sha256": "527acc55c6bdf8a3d3e3bfb8a379199ba17e50919f63c6483ada4d47cb2ac8e8"
+    },
+    {
+      "path": "activity-index-root/web-build.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-build.json",
+      "bytes": 10268,
+      "sha256": "2e8e15f6abab305599a2238dccc05e0f9383041fc89f225fc0c858040698022c"
+    },
+    {
+      "path": "activity-index-root/web-build.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-build.log",
+      "bytes": 10462,
+      "sha256": "06b05f7e8e404312ac98407938c0ff23eff9cb27cf87102e8d38dec926131c7b"
+    },
+    {
+      "path": "activity-index-root/web-typecheck-initial-red.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck-initial-red.json",
+      "bytes": 10057,
+      "sha256": "fc7fa159f62d4f9f1ad7800c58579477f277c830905d159be76d6037a1d541f0"
+    },
+    {
+      "path": "activity-index-root/web-typecheck-initial-red.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck-initial-red.log",
+      "bytes": 1598,
+      "sha256": "963470227b0549d7e084e33d22b99145b983c70f6ed7943f918992669497344a"
+    },
+    {
+      "path": "activity-index-root/web-typecheck-main5a.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck-main5a.json",
+      "bytes": 10833,
+      "sha256": "1175b82bba1724762625f240b075cb656ea41cfb5e58082e723bcde69a2e42ef"
+    },
+    {
+      "path": "activity-index-root/web-typecheck-main5a.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck-main5a.log",
+      "bytes": 594,
+      "sha256": "29462556d40509f483300a951aa2851c84a706cce20e1ee39b4151031a01b43a"
+    },
+    {
+      "path": "activity-index-root/web-typecheck.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck.json",
+      "bytes": 10236,
+      "sha256": "a4175ba7081289a384366d046bbe591d27e65b28dda4d3c1284dd7ca16a540f0"
+    },
+    {
+      "path": "activity-index-root/web-typecheck.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/web-typecheck.log",
+      "bytes": 594,
+      "sha256": "29462556d40509f483300a951aa2851c84a706cce20e1ee39b4151031a01b43a"
+    },
+    {
+      "path": "activity-index-type-overlap/green-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/green-results.json",
+      "bytes": 7232,
+      "sha256": "b93169b31e00543b83c446db6bf60087075ade8ae3199dfbcd6c8b4d539ac733"
+    },
+    {
+      "path": "activity-index-type-overlap/green.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/green.json",
+      "bytes": 1389,
+      "sha256": "ccbd366c738c53a722942151ec849da1b88e0a319d657211d04fc97356d68e51"
+    },
+    {
+      "path": "activity-index-type-overlap/green.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/green.log",
+      "bytes": 2814,
+      "sha256": "ed5ba326a5732c2aa6eff91b718f756d1a470f38ccdc466e9bb14a8dc63b464b"
+    },
+    {
+      "path": "activity-index-type-overlap/lint.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/lint.json",
+      "bytes": 1404,
+      "sha256": "55200b8b0a868b58346862b10f9eef8cb690fc70ac1bf6e48de1b2be28ab7528"
+    },
+    {
+      "path": "activity-index-type-overlap/lint.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/lint.log",
+      "bytes": 1788,
+      "sha256": "cdb78bfdd31acc81753381761b5fd18959a865257d7eca24a3c42e1454634b55"
+    },
+    {
+      "path": "activity-index-type-overlap/mobile-type-overlap-receipt.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/mobile-type-overlap-receipt.json",
+      "bytes": 8868,
+      "sha256": "5c821fd57c9caffd5179dbed37869f6c104e905912cdb013fccd1d767799aaa4"
+    },
+    {
+      "path": "activity-index-type-overlap/red-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/red-results.json",
+      "bytes": 10364,
+      "sha256": "45d09a97b4ec70271f6dd10355ae15eefcbdb7f1f3995ea49627e7c32d9e2e02"
+    },
+    {
+      "path": "activity-index-type-overlap/red.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/red.json",
+      "bytes": 1387,
+      "sha256": "dbadc3036a5b13d8307a792370360ae1849e982e2a53ccf82b615659ce116d11"
+    },
+    {
+      "path": "activity-index-type-overlap/red.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/red.log",
+      "bytes": 4174,
+      "sha256": "4c7264d76aaddbd0220836fa021b422820b32a09c2f48e838ef9f653b184d8c4"
+    },
+    {
+      "path": "activity-index-type-overlap/typecheck.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/typecheck.json",
+      "bytes": 1339,
+      "sha256": "1336011823a5382e6727742a9e3930a4f230572dc057e98a306951e77367d083"
+    },
+    {
+      "path": "activity-index-type-overlap/typecheck.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-type-overlap/typecheck.log",
+      "bytes": 174,
+      "sha256": "119993fee89521c0aae7896b4a56857f0721429ac7a7a287dd47c5031fa4b6fd"
+    },
+    {
+      "path": "activity-index-web/eslint-final.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/eslint-final.log",
+      "bytes": 349,
+      "sha256": "811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726"
+    },
+    {
+      "path": "activity-index-web/eslint-source-error-final.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/eslint-source-error-final.log",
+      "bytes": 349,
+      "sha256": "811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726"
+    },
+    {
+      "path": "activity-index-web/final-copy-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/final-copy-results.json",
+      "bytes": 25691,
+      "sha256": "1e7425ba1d5926aaf1990e0e2c87e6117aa6505553d85231a39f4c6a8b1e937b"
+    },
+    {
+      "path": "activity-index-web/final-copy.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/final-copy.log",
+      "bytes": 1734,
+      "sha256": "7f58c6ba7f2972cd869cfb48e5ea32354126e5daf9046fa67be2241f9693941d"
+    },
+    {
+      "path": "activity-index-web/focused-initial-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/focused-initial-results.json",
+      "bytes": 33996,
+      "sha256": "cdcc95fe9fa3471a7d7f0067632678d8e5146adb8605b35f4ff456b6375d979d"
+    },
+    {
+      "path": "activity-index-web/focused-initial.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/focused-initial.log",
+      "bytes": 14419,
+      "sha256": "e5a30e988ce1ad29052ca9442418b1f7f78fa2c93d55ba52e6dff68c96b81b4f"
+    },
+    {
+      "path": "activity-index-web/focused-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/focused-results.json",
+      "bytes": 76820,
+      "sha256": "13dce8d1db60188f836200d7618036af3fc4121df0687c58cd5a18badbe0f618"
+    },
+    {
+      "path": "activity-index-web/focused.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/focused.log",
+      "bytes": 2613,
+      "sha256": "fe5ea098ffc266854775c991db6801f66c7ee434e5a77974813bc1f15cef93e7"
+    },
+    {
+      "path": "activity-index-web/source-error-final-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/source-error-final-results.json",
+      "bytes": 26822,
+      "sha256": "a79a5a772968c95c83714ab9622d5d8aacfb03f66dd52623d4d25be44072f40c"
+    },
+    {
+      "path": "activity-index-web/source-error-final.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/source-error-final.log",
+      "bytes": 1742,
+      "sha256": "4757f48fee022186554641deb2348728877dccaacf840400997f8826885ea398"
+    },
+    {
+      "path": "activity-index-web/source-error-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/source-error-results.json",
+      "bytes": 27137,
+      "sha256": "2d77aab0a6709106e36adf21bbb24b83be5e9a1bb13b97624aa3014f63643122"
+    },
+    {
+      "path": "activity-index-web/source-error.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/source-error.log",
+      "bytes": 8533,
+      "sha256": "abf5302b9c5fb83227b77569f326444af3ed8b1e06c516c4eaf2c245bce63a98"
+    },
+    {
+      "path": "activity-index-web/web-ui-receipt-before-source-error.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/web-ui-receipt-before-source-error.json",
+      "bytes": 5024,
+      "sha256": "1ac6abc09cbb9939b82eccce5464dac9ebc465089e9b5c5d19f1bd4d9d99f24f"
+    },
+    {
+      "path": "activity-index-web/web-ui-receipt.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-web/web-ui-receipt.json",
+      "bytes": 11385,
+      "sha256": "d4526cbf802927805d1a2eb0addf3124cb336cda587b0c2a39f02d2af059dde8"
+    },
+    {
+      "path": "activity-index/legacy-symbol-final/audit.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/legacy-symbol-final/audit.log",
+      "bytes": 558,
+      "sha256": "50fee0b4ecc6ec90b89cc95b42acac765fa3f97b54019c8790c738e59a4e05e2"
+    },
+    {
+      "path": "activity-index/legacy-symbol-final/compiler-receipt.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/legacy-symbol-final/compiler-receipt.json",
+      "bytes": 2643,
+      "sha256": "aad3de48477678f6a24a4a1885f5fae46d3982609505e8f74432da06a90c6973"
+    },
+    {
+      "path": "activity-index/mobile-final-receipt.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-final-receipt.json",
+      "bytes": 15847,
+      "sha256": "d65bad0316e632a27069d2348c5bd307e625e7a8db6e2486dc9acd70cb774dc8"
+    },
+    {
+      "path": "activity-index/mobile-focused-final.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-focused-final.json",
+      "bytes": 124533,
+      "sha256": "d2600d780be29a7c349842728d7631173449979222f6446c0661d860f12a5c8c"
+    },
+    {
+      "path": "activity-index/mobile-focused-final.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-focused-final.log",
+      "bytes": 1222,
+      "sha256": "07bd54ae2f35ec2eb55b35c772659cc478b4ac020236b0ca25fa41b231c9e53e"
+    },
+    {
+      "path": "activity-index/mobile-legacy-readers-final.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-legacy-readers-final.json",
+      "bytes": 6834,
+      "sha256": "731d613733783ef191927977f400069aa54f93b7b6f6dd51c6d6701a8acd9afe"
+    },
+    {
+      "path": "activity-index/mobile-legacy-readers-final.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-legacy-readers-final.log",
+      "bytes": 2604,
+      "sha256": "5981eeea064e4ede77098fa473e1beb3b100081d332e016c9d6f12efed1d9990"
+    },
+    {
+      "path": "activity-index/mobile-legacy-readers-red.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-legacy-readers-red.json",
+      "bytes": 37679,
+      "sha256": "2a0548185e5c40b862081a9770f854d67d6af7b073a167598a919833ae04749c"
+    },
+    {
+      "path": "activity-index/mobile-legacy-readers-red.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-legacy-readers-red.log",
+      "bytes": 10419,
+      "sha256": "d98b76ab678083ac2bb67956985300b34b5ea354d0ddbad09d37ef12c7088985"
+    },
+    {
+      "path": "activity-index/mobile-lint.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-lint.log",
+      "bytes": 1788,
+      "sha256": "692973e79e51b6ca70fdc932d4fe41df234e3c1d284be7d01f836fb9f94195d3"
+    },
+    {
+      "path": "activity-index/mobile-tests-initial-red.json.gz",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-tests-initial-red.json.gz",
+      "bytes": 16046,
+      "sha256": "0a5360e90782b59a59dcc0014f300ace31ee9f77321e74ab74f41d372ec98ea6"
+    },
+    {
+      "path": "activity-index/mobile-tests-initial-red.log.gz",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-tests-initial-red.log.gz",
+      "bytes": 4424,
+      "sha256": "7966a6871a26d85a0b918fcbaf0e349f0eba076bba5666f6a4e6d72648c3c4d6"
+    },
+    {
+      "path": "activity-index/mobile-typecheck.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/mobile-typecheck.log",
+      "bytes": 174,
+      "sha256": "db12ad97221988bf346c55d06788e21a01bb6a683d69266bf732ed4d6d9763c8"
+    },
+    {
+      "path": "activity-index/owned-verification-summary.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/owned-verification-summary.json",
+      "bytes": 4909,
+      "sha256": "2607397f57d992b8506196f263c07d8e98f1579f0be86c3aa564c38ffeaa505f"
+    },
+    {
+      "path": "activity-index/shared-focused.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-focused.json",
+      "bytes": 3444,
+      "sha256": "851287456d4a0cc01683b257e174f1a9d2b21810bbe698878bd35848e898651b"
+    },
+    {
+      "path": "activity-index/shared-focused.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-focused.log",
+      "bytes": 5574,
+      "sha256": "c59ee3c4375adfac594b4d202205f94b993e2c4dbd8bb93f29be420f810219da"
+    },
+    {
+      "path": "activity-index/shared-lint.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-lint.json",
+      "bytes": 3561,
+      "sha256": "a80698462c1f72fc046f7a92ef5425aa608a97436f0f02500a4c13beaf2a0a98"
+    },
+    {
+      "path": "activity-index/shared-lint.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-lint.log",
+      "bytes": 350,
+      "sha256": "cb8fe092ced4d83705061965e0990421cb144fab6bc3901ee99a897dd6d0fdde"
+    },
+    {
+      "path": "activity-index/shared-typecheck.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-typecheck.json",
+      "bytes": 3491,
+      "sha256": "8e05acb0d588e084e1b9a37d8098ba419a948bdf4a49786cd7cc60274a2e2232"
+    },
+    {
+      "path": "activity-index/shared-typecheck.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/shared-typecheck.log",
+      "bytes": 175,
+      "sha256": "e36aac0ec25f0df90bec7253e7660583368ffc4ba4765c22cf5519dda8bb96be"
+    },
+    {
+      "path": "activity-index/source-red-metadata.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/source-red-metadata.json",
+      "bytes": 1424,
+      "sha256": "4d7ad106e5ab89e77ee2ed8d98e5549b9cb0f6ae2e13903ab481f13ed121cda5"
+    },
+    {
+      "path": "activity-index/source-red.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/source-red.json",
+      "bytes": 52442,
+      "sha256": "3d44d43895e75b6e51246cebf1a36ebd245b8a74087597ffa58edf534485dec7"
+    },
+    {
+      "path": "activity-index/source-red.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/source-red.log",
+      "bytes": 15388,
+      "sha256": "9ba919b9f20b0d8d92859991935c1f220b4047ac8eeb35fc6889911a200c624b"
+    },
+    {
+      "path": "activity-index/web-focused-results.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/web-focused-results.json",
+      "bytes": 250684,
+      "sha256": "54fd0e1d7d191a09b9ddd2d607b0846afe2ea738b906982140aead7783c80515"
+    },
+    {
+      "path": "activity-index/web-focused.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/web-focused.json",
+      "bytes": 3976,
+      "sha256": "b4983fd7b563e717db0683f665a1dcd47ca1481962a2c70c3b5b17229ea114b6"
+    },
+    {
+      "path": "activity-index/web-focused.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/web-focused.log",
+      "bytes": 2776,
+      "sha256": "92f2997e7efd8a5b2cfcbdb0730ec7a4a49556ae7086321b7cbe5068fe961d99"
+    },
+    {
+      "path": "activity-index/web-lint.json",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/web-lint.json",
+      "bytes": 4369,
+      "sha256": "0fd8706db3c1cb9c45f1d746d2783475185ab1ef92058c42309914ecf045e772"
+    },
+    {
+      "path": "activity-index/web-lint.log",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index/web-lint.log",
+      "bytes": 350,
+      "sha256": "cb8fe092ced4d83705061965e0990421cb144fab6bc3901ee99a897dd6d0fdde"
+    }
+  ],
+  "archiveEntryCount": 87,
+  "allArchiveEntriesVerifiedAfterWrite": true,
+  "outerFiles": [
+    {
+      "path": "README.md",
+      "bytes": 5437,
+      "sha256": "6b10513698e936cd6d75a10bdbd140a68887c1395eef4a14b028ecaa26ff630e"
+    },
+    {
+      "path": "browser-summary.json",
+      "bytes": 1368,
+      "sha256": "14a5e7ce689bbb5f6bae8e95339acfedaa2abc8ede4562b2b3f72862be8d2899"
+    },
+    {
+      "path": "captures-manifest.json",
+      "bytes": 85982,
+      "sha256": "16f8094cdf7dd32b835292090bcabdba72baed54c5f751cabe668bae68834544"
+    },
+    {
+      "path": "compatibility-main5a.json",
+      "bytes": 2039,
+      "sha256": "dc51640e3b142e983fd52f874758cbadc0ae238e1b2fa9ec6fa994846cc416d2"
+    },
+    {
+      "path": "gates.json",
+      "bytes": 6886,
+      "sha256": "84adec11e4d90f15e8bd9b08eb5ae2c8443b48ccdd2ed6349d82f080ec87d3ba"
+    },
+    {
+      "path": "grade-fixture-observation.json",
+      "bytes": 1022,
+      "sha256": "92af804057e3014b25bc4381841e8ede309c2c312df5ec4372cfe679d733d40d"
+    },
+    {
+      "path": "history.json",
+      "bytes": 3323,
+      "sha256": "34ff38838c2f67dd7185aebac98e036186a656109bcfdd38bb8fca6b3a1495cf"
+    },
+    {
+      "path": "ledger.json",
+      "bytes": 17585,
+      "sha256": "7fd392a48ab0736f93437264ca26ea9ccb06a8f67147098e59ece6b03c39e277"
+    },
+    {
+      "path": "raw-evidence.zip",
+      "bytes": 206732,
+      "sha256": "77b05a487c2b61fc293b22111829f34a24c29d40b2e0d0336e3a9cfc52db3d05"
+    },
+    {
+      "path": "screenshots/1440-dark-activity-index-feed-unavailable.png",
+      "bytes": 125895,
+      "sha256": "9a2a7aca28ac63265acf7279931d0badb4e09f1661b7e0d30ca06d5fb7ddd2c4"
+    },
+    {
+      "path": "screenshots/320-light-text200-clarity-school-activities.png",
+      "bytes": 173906,
+      "sha256": "72a1b6030a1c08e0a694b588d98c03d69f504f881cd14641dac1d5dc667c2f19"
+    },
+    {
+      "path": "screenshots/390-light-activity-index-available.png",
+      "bytes": 122077,
+      "sha256": "cdd193604351b6b0514213378d0068ef5e82342923f7fa098cc4486f3d5f4f07"
+    },
+    {
+      "path": "screenshots/390-light-activity-index-known-empty.png",
+      "bytes": 95428,
+      "sha256": "1ea0891196980d4d753d794150990e2f9eee6fb13f19463c359c1a9f42afc8ac"
+    },
+    {
+      "path": "source.json",
+      "bytes": 12990,
+      "sha256": "3fbc8ce6216e754d2f969b1a8d46351c43c0cf0605a96e664a0ec63bcca64c12"
+    }
+  ],
+  "manifestSelfHashExcluded": true,
+  "assemblyScriptIsNotAPublishedEvidenceEntry": true,
+  "contentScope": "Whitelist of related local synthetic validation reports/logs and review receipts. No dependency trees, school third-party bundles, account session dumps, or complete screenshot archives."
+}

@@ -547,6 +547,25 @@
 .contentRow {
   padding: 24px 0;
 }
+.activityHeading {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.activityHeading h3 {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.activityList .contentRow {
+  padding-block: 16px;
+}
+.activityList .sourceLink {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  font-size: 14px;
+}
 .bodyText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -5,6 +5,7 @@ import { decodeTronClassCourseExams, decodeTronClassExamScore, type TronClassCou
 import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   decodeTronClassPreparationCancellation,
@@ -314,6 +315,12 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
       snapshot.materials.some(outsideCourseScope)
     )
       return invalidResponse();
+    if (snapshot.otherActivities !== undefined) {
+      const otherActivities = decodeTronClassOtherActivities(snapshot.otherActivities, {
+        courseIds: [...courses], ...(isId(requestedCourse) ? { courseId: requestedCourse } : {}),
+      }) ?? invalidResponse();
+      return { ...snapshot, otherActivities };
+    }
   } else if (action === 'prepare') {
     if (
       value.source !== 'tronclass' ||
