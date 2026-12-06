@@ -28,7 +28,15 @@ import type { TCCourse } from './tronClassClient';
 // ─── Types ───────────────────────────────────────────────
 
 export type StudyProfile = {
+  /** 配對用的識別碼。課程名冊給的是 TronClass 成員編號，不是 App 帳號。 */
   userId: string;
+  /**
+   * 這位同學的 App 帳號 uid。只有資料來源能確認帳號時才填；
+   * 課程名冊與示範資料都沒有，因此無法私訊。
+   */
+  accountUid?: string;
+  /** 沒有真實名冊時補上的示範資料，不是實際同學。 */
+  isSample?: boolean;
   displayName: string;
   department: string;
   courses: string[]; // course names
@@ -56,6 +64,10 @@ export type TimeSlot = {
 
 export type BuddyMatch = {
   userId: string;
+  /** 可開啟私訊的 App 帳號 uid；資料來源無法確認帳號時為 null。 */
+  accountUid: string | null;
+  /** 這筆配對是示範資料，不是實際同學。 */
+  isSample: boolean;
   displayName: string;
   department: string;
   matchScore: number; // 0-100
@@ -512,6 +524,8 @@ function computeMatchScore(me: StudyProfile, other: StudyProfile): BuddyMatch {
 
   return {
     userId: other.userId,
+    accountUid: other.accountUid ?? null,
+    isSample: other.isSample === true,
     displayName: other.displayName,
     department: other.department,
     matchScore,
@@ -592,6 +606,7 @@ function generateMockProfiles(myProfile: StudyProfile): StudyProfile[] {
 
     profiles.push({
       userId: `mock_${i}`,
+      isSample: true,
       displayName: names[i] || `同學${i + 1}`,
       department: departments[i % departments.length],
       courses,
