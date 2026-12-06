@@ -259,7 +259,6 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           title="尚未有互評任務"
           subtitle="老師在 TronClass 發布並分配互評後，你評分的對象會出現在這裡。"
           hint="可先從課程卡重新進入，或請教師確認互評時程。"
-          showCalmHero
           actionText="返回上一頁"
           onAction={() => navigation.goBack()}
         />

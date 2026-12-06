@@ -358,7 +358,6 @@ export default function CourseScoresScreen(props: RouteProps) {
           title="尚無可顯示的成績"
           subtitle="當教師發布作業、測驗或評分項目後，分數會自動匯總到此頁。"
           hint="請確認已登入課務帳號，或稍後下拉重新整理。"
-          showCalmHero
         />
       ) : (
         rows.map((r) => {

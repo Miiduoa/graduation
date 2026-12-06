@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Dimensions,
+  Easing,
   Modal as RNModal,
   Pressable,
   Text,
@@ -17,8 +18,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from './navigationTheme';
 import { theme, softShadowStyle } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+/** Close enough to full size that the dialog reads as arriving, not popping. */
+const MODAL_ENTER_SCALE = 0.96;
 
 type ModalProps = {
   visible: boolean;
@@ -44,19 +49,40 @@ export function Modal({
   footer,
 }: ModalProps) {
   useThemeVersion();
+  const reducedMotion = useReducedMotion();
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  const scaleAnim = useRef(new Animated.Value(MODAL_ENTER_SCALE)).current;
 
   useEffect(() => {
-    if (visible) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.spring(scaleAnim, { toValue: 1, friction: 9, tension: 80, useNativeDriver: true }),
-      ]).start();
-    } else {
-      Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+    if (!visible) {
+      fadeAnim.setValue(0);
+      return;
     }
-  }, [visible]);
+    if (reducedMotion) {
+      fadeAnim.setValue(1);
+      scaleAnim.setValue(1);
+      return;
+    }
+    // Each opening starts from the same place; a dialog grows a little into
+    // position and never overshoots it.
+    scaleAnim.setValue(MODAL_ENTER_SCALE);
+    const animation = Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: theme.animation.normal,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: theme.animation.normal,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [visible, reducedMotion]);
 
   const getSizeStyle = (): any => {
     switch (size) {

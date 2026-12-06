@@ -9,13 +9,14 @@ export function AppActionIcon(props: {
   name: GeneratedButtonIconId;
   size: number;
   style?: StyleProp<ImageStyle | ViewStyle | TextStyle>;
-  /** 使用 Ionicons 以提升小尺寸／網格內的語意辨識度 */
+  /** 預設使用 Ionicons；傳入 'image' 才會改用點陣圖 */
   fallback?: 'image' | 'ionicon';
   /** 僅在 fallback === 'ionicon' 時生效；預設跟隨主題主文字色 */
   color?: string;
 }) {
   useThemeVersion();
-  const fallback = props.fallback ?? 'image';
+  // One drawn icon set everywhere; a bitmap is used only where it is asked for.
+  const fallback = props.fallback ?? 'ionicon';
   if (fallback === 'ionicon') {
     const ionName = GENERATED_ICON_IONICON[props.name];
     const color = props.color ?? theme.colors.text;

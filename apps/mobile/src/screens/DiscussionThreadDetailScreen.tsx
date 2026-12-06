@@ -130,7 +130,6 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
           title="此討論尚無回覆"
           subtitle="成為第一位回覆的同學，或請教師在 TronClass 開啟討論。"
           hint="可下拉重新整理以同步最新內容。"
-          showCalmHero
         />
       ) : (
         posts.map((p) => (

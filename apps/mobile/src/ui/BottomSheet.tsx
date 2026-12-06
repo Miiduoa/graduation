@@ -61,7 +61,8 @@ export function BottomSheet({
   const animateToPosition = useCallback(
     (toValue: number, duration = 300) => {
       Animated.parallel([
-        Animated.spring(translateY, { toValue, friction: 10, tension: 80, useNativeDriver: true }),
+        // Critically damped, so the sheet never lifts off the bottom edge.
+        Animated.spring(translateY, { toValue, ...theme.animation.spring, useNativeDriver: true }),
         Animated.timing(backdropOpacity, {
           toValue: toValue >= SCREEN_HEIGHT ? 0 : 1,
           duration: duration / 2,

@@ -384,7 +384,6 @@ export default function CourseDiscussionScreen(props: RouteProps) {
             title="還沒有討論串"
             subtitle="你可以是第一個提問的人，老師或同學回覆後會出現在這裡。"
             hint="發起短標題問題，並在教材頁對照章節，回覆會更快。"
-            showCalmHero
           />
         ) : (
           threads.map((t) => (

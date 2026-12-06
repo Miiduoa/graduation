@@ -258,7 +258,7 @@ function TokenExpiredModal() {
               marginBottom: 16,
             }}
           >
-            <AppActionIcon name="ic_session_expired_clock" size={32} />
+            <AppActionIcon name="ic_session_expired_clock" size={30} color={theme.colors.danger} />
           </View>
 
           <Text
@@ -978,7 +978,7 @@ class AppErrorBoundary extends React.Component<
               marginBottom: 20,
             }}
           >
-            <AppActionIcon name="ic_warning_triangle" size={36} />
+            <AppActionIcon name="ic_warning_triangle" size={32} color={theme.colors.danger} />
           </View>
           <Text
             style={{

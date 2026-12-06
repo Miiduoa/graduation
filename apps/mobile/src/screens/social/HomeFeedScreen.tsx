@@ -793,7 +793,6 @@ function HomeFeedContent() {
                   </View>
                 </View>
               ) : <EmptyState
-                showCalmHero
                 title={
                   filter === 'following' ? '追蹤的作者尚未發文'
                     : filter === 'saved' ? '還沒有收藏貼文'
