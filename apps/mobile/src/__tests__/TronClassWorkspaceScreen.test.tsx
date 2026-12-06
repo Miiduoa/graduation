@@ -1508,6 +1508,49 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['route blur', 'app background'] as const)(
+  'requires a fresh unlink confirmation after %s without issuing a write or refresh',
+  async event => {
+    let focused = true;
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => focused,
+      addListener: jest.fn((name: string, listener: () => void) => {
+        listeners[name] = listener;
+        return jest.fn();
+      }),
+    } as unknown as React.ContextType<typeof NavigationContext>;
+    const appState = jest.spyOn(AppState, 'addEventListener');
+    const view = render(<NavigationContext.Provider value={navigation}>
+      <TronClassWorkspaceScreen />
+    </NavigationContext.Provider>);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    const statusBefore = actions('status').length;
+    const coursesBefore = actions('courses').length;
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+    if (event === 'route blur') {
+      focused = false;
+      act(() => listeners.blur());
+      focused = true;
+      act(() => listeners.focus());
+    } else {
+      const change = appState.mock.calls.find(([name]) => name === 'change')![1];
+      act(() => change('background'));
+      act(() => change('active'));
+    }
+    expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('status')).toHaveLength(statusBefore);
+    expect(actions('courses')).toHaveLength(coursesBefore);
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
+    expect(actions('disconnect')[0].expectedRevision).toBe(revision);
+  },
+);
+
 it('clears local content before an explicit unlink even when the unlink reply is lost', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
