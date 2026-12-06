@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import { useSearchParams } from 'next/navigation';
 import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
+import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
@@ -164,6 +165,7 @@ function ServiceRow({
           <span id={`${id}-access`}>{access}</span>
         </span>
         <CampusIcon name="arrow" size={18} />
+        <NavigationLinkFeedback label={service.name} />
       </Link>
       {children.length > 0 && (
         <details className={styles.related}>
@@ -187,6 +189,7 @@ function ServiceRow({
                     <span>{child.name}</span>
                     <small id={statusId}>{parts.join(' · ')}</small>
                     <CampusIcon name="arrow" size={16} />
+                    <NavigationLinkFeedback label={child.name} />
                   </Link>
                 </li>
               );
@@ -215,6 +218,8 @@ export function ServiceDirectory({
   const id = useId();
   const composing = useRef(false);
   const search = useRef<HTMLInputElement>(null);
+  const allCategories = useRef<HTMLButtonElement>(null);
+  const publicFilter = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const directory = useRef<HTMLDivElement>(null);
   const historyReturn = useSyncExternalStore(
@@ -408,6 +413,19 @@ export function ServiceDirectory({
     search.current?.focus();
   }
 
+  function removeFilter(filter: 'query' | 'group' | 'publicOnly') {
+    if (filter === 'query') {
+      updateFilters({ ...filters, query: '' });
+      search.current?.focus();
+    } else if (filter === 'group') {
+      updateFilters({ ...filters, group: 'all' });
+      allCategories.current?.focus();
+    } else {
+      updateFilters({ ...filters, publicOnly: false });
+      publicFilter.current?.focus();
+    }
+  }
+
   const renderServices = (services: readonly CampusService[], grouped = false) => (
     <ul className={styles.serviceList}>
       {services.map((service) => (
@@ -507,6 +525,7 @@ export function ServiceDirectory({
             {[{ id: 'all', label: '全部' }, ...groups].map((group) => (
               <button
                 key={group.id}
+                ref={group.id === 'all' ? allCategories : undefined}
                 type="button"
                 aria-pressed={filters.group === group.id}
                 aria-label={group.label}
@@ -526,6 +545,7 @@ export function ServiceDirectory({
           </div>
           <label className={styles.publicFilter}>
             <input
+              ref={publicFilter}
               type="checkbox"
               checked={Boolean(filters.publicOnly)}
               onChange={(event) => updateFilters({ ...filters, publicOnly: event.target.checked })}
@@ -534,6 +554,46 @@ export function ServiceDirectory({
             只看免登入服務
           </label>
         </div>
+        {filtering && (
+          <div className={styles.activeFilters} role="group" aria-label="目前篩選條件">
+            {searching && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label={`移除關鍵字「${filters.query.trim()}」`}
+                aria-controls={resultsId}
+                onClick={() => removeFilter('query')}
+              >
+                <span>「{filters.query.trim()}」</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+            {filters.group !== 'all' && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label={`移除分類「${groups.find((group) => group.id === filters.group)?.label}」`}
+                aria-controls={resultsId}
+                onClick={() => removeFilter('group')}
+              >
+                <span>{groups.find((group) => group.id === filters.group)?.label}</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+            {filters.publicOnly && (
+              <button
+                type="button"
+                className={styles.filterChip}
+                aria-label="移除免登入限制"
+                aria-controls={resultsId}
+                onClick={() => removeFilter('publicOnly')}
+              >
+                <span>免登入</span>
+                <span className={styles.removeFilter} aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <section id={resultsId} aria-label="服務搜尋結果">
@@ -586,6 +646,16 @@ export function ServiceDirectory({
                 {(filters.group !== 'all' || searching) && (
                   <button type="button" className={styles.recoveryAction} onClick={broadenResults}>
                     {filters.group !== 'all' ? '搜尋所有分類' : '清除關鍵字'}
+                    <CampusIcon name="arrow" size={16} />
+                  </button>
+                )}
+                {filters.publicOnly && (
+                  <button
+                    type="button"
+                    className={styles.recoveryAction}
+                    onClick={() => removeFilter('publicOnly')}
+                  >
+                    不限登入狀態
                     <CampusIcon name="arrow" size={16} />
                   </button>
                 )}

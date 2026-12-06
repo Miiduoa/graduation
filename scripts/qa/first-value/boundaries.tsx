@@ -55,6 +55,9 @@ export function navigate(href: string) {
   history.pushState({}, '', url.pathname + url.search + url.hash);
   update({ pathname: url.pathname, search: url.search.slice(1) });
 }
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({ href = '/', onClick, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
   function follow(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);

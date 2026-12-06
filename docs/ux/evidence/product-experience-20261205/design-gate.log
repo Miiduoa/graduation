@@ -1,0 +1,62 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:12) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the real nuni global stylesheet keeps shared font, focus and motion guarantees
+ok 1 - the real nuni global stylesheet keeps shared font, focus and motion guarantees
+  ---
+  duration_ms: 2.676248
+  type: 'test'
+  ...
+# Subtest: the diff checker catches new transition: all, including multiline declarations
+ok 2 - the diff checker catches new transition: all, including multiline declarations
+  ---
+  duration_ms: 0.798011
+  type: 'test'
+  ...
+# Subtest: deletions, comments, and unrelated file changes are not failures
+ok 3 - deletions, comments, and unrelated file changes are not failures
+  ---
+  duration_ms: 0.341774
+  type: 'test'
+  ...
+# Subtest: a missing keyboard focus ring is reported
+ok 4 - a missing keyboard focus ring is reported
+  ---
+  duration_ms: 0.682256
+  type: 'test'
+  ...
+# Subtest: comments cannot satisfy or trigger a stylesheet rule
+ok 5 - comments cannot satisfy or trigger a stylesheet rule
+  ---
+  duration_ms: 0.238015
+  type: 'test'
+  ...
+# Subtest: first-use homepage focus remains visible in the real component stylesheet
+ok 6 - first-use homepage focus remains visible in the real component stylesheet
+  ---
+  duration_ms: 0.739966
+  type: 'test'
+  ...
+# Subtest: the design gate rejects clipped or absent keyboard focus in first-use hero
+ok 7 - the design gate rejects clipped or absent keyboard focus in first-use hero
+  ---
+  duration_ms: 0.341034
+  type: 'test'
+  ...
+# Subtest: brand border treatments use the shared theme rather than legacy purple
+ok 8 - brand border treatments use the shared theme rather than legacy purple
+  ---
+  duration_ms: 1.276338
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 130.761546

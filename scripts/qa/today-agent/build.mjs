@@ -10,7 +10,7 @@ await mkdir(output, { recursive: true });
 const boundaries = {
   campus: `export const useCampusBrowseContext=()=>({status:'ready',schoolId:'fixture-campus-a'});`,
   enabled: `export const useAssistantEnabled=()=>true;`,
-  link: `import {createElement} from 'react'; export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
 };
 const result = await build({
   absWorkingDir: root,

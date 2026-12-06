@@ -123,6 +123,43 @@
   gap: 4px 20px;
   min-width: 0;
 }
+.activeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--brand);
+  background: var(--accent-soft);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-label-size);
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.filterChip > span:first-child { min-width: 0; }
+.removeFilter { flex: none; font-size: 1.25em; line-height: 1; }
+.filterChip:active { opacity: 0.7; }
+@media (hover: hover) and (pointer: fine) {
+  .filterChip:hover { border-color: var(--brand); }
+}
+@media (forced-colors: active) {
+  .filterChip { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+}
 /* Categories read as one tab rail: a single 44px line that scrolls sideways
    instead of wrapping into extra rows on narrow phones. */
 .categories {
@@ -286,6 +323,7 @@
   border-bottom: 1px solid var(--border);
 }
 .service {
+  position: relative;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto 1.125rem;
   grid-template-areas: 'icon body access go';
@@ -384,6 +422,7 @@
   margin: 0;
 }
 .related a {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

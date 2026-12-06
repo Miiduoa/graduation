@@ -76,6 +76,18 @@ it('uses the fixed BFF and native Platform authorization for account permission 
   );
 });
 
+it('scopes awareness GETs without turning arbitrary paths or mutations into query proxies', async () => {
+  const fetchMock = jest.fn(async () => ({ ok: true, text: async () => '{}' }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await nuniBffRequest('agent-awareness', handle, undefined, undefined, { schoolId: 'pu' });
+  expect(fetchMock).toHaveBeenCalledWith('https://nuni.tw/api/nuni/agent-awareness?schoolId=pu',
+    expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: `Platform ${handle}` }) }));
+  await expect(nuniBffRequest('agent-awareness', handle, undefined, undefined, { schoolId: 'pu&accountId=other' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('agent-awareness', handle, { command: 'write' }, undefined, { schoolId: 'pu' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('assistant-permissions', handle, undefined, undefined, { schoolId: 'pu' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ['lost response', undefined, { status: 0, code: 'NETWORK_ERROR' }],
   ...[500, 502, 503, 504].map((status) => [
