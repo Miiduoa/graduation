@@ -34,7 +34,7 @@ jest.mock('../features/academics/creditPlanRepository', () => ({
 
 const read = jest.mocked(readMobileCreditPlan);
 const write = jest.mocked(writeMobileCreditPlan);
-const hero = '把未來的學分，排成可執行的計畫。';
+const hero = '已確認採計（手填）';
 const success = '所有變更已保存在這台裝置。';
 type ScreenView = ReturnType<typeof render>;
 function deferred() {

@@ -8,6 +8,7 @@ import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { useLocationHash } from '@/lib/useLocationHash';
 import MapCanvas from './MapCanvas';
 import CampusSpatialExplorer from './CampusSpatialExplorer';
+import OfficialEntranceReference from './OfficialEntranceReference';
 import {
   clearDeviceMapFavorites,
   deviceMapFavoritesKey,
@@ -198,6 +199,7 @@ function MapContent({
   const classroomNoteId = useId();
   const loginRouteNoteId = useId();
   const [selection, setSelection] = useState<MapLocation | '' | 'revoked' | null>(null);
+  const [focusRevision, setFocusRevision] = useState(0);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [nearbyOnly, setNearbyOnly] = useState(false);
   const [myLocation, setMyLocation] = useState<MapCoordinate | null>(null);
@@ -304,6 +306,7 @@ function MapContent({
     setEditingClassroom(false);
     searchInputRef.current?.focus();
   }
+  const favoriteFilter = onlyFavorites ? favorites : null;
   const filtered = useMemo(() => {
     const matched = locations.filter(
       (location) =>
@@ -312,13 +315,13 @@ function MapContent({
         (locationMatchesSearch(location, search) ||
           campusPlaceNameMatchesQuery(location.name, search) ||
           classroomIds.has(location.id)) &&
-        (!onlyFavorites || (favorites.status === 'ready' && favorites.ids.has(location.id))) &&
+        (!favoriteFilter || (favoriteFilter.status === 'ready' && favoriteFilter.ids.has(location.id))) &&
         (!nearbyOnly || !myLocation || distanceMeters(myLocation, location) <= 1000),
     );
     if (myLocation)
       matched.sort((a, b) => distanceMeters(myLocation, a) - distanceMeters(myLocation, b));
     return matched;
-  }, [locations, ambiguousPlaceIds, category, search, classroomIds, onlyFavorites, favorites, nearbyOnly, myLocation]);
+  }, [locations, ambiguousPlaceIds, category, search, classroomIds, favoriteFilter, nearbyOnly, myLocation]);
   const focusedPlace = locations.find((location) => location.id === activeFocus);
   // Explicit selections (including closing a detail) and focus links take priority.
   // A missing explicit destination must not silently turn into another building.
@@ -327,9 +330,13 @@ function MapContent({
     ? confirmedRoutePlace(locations, classroom.matches[0] ?? null) : null;
   const automaticClassroomId = placeState.source === 'ready' ? classroomPlace?.id : undefined;
   const automaticPlace = activeFocus ? focusedPlace : locations.find((location) => location.id === automaticClassroomId);
-  const selected = typeof selection === 'object' && selection !== null
-    ? confirmedRoutePlace(locations, selection)
-    : selection === null ? confirmedRoutePlace(locations, automaticPlace ?? null) : null;
+  const selected = useMemo(() => {
+    if (selection === null) return confirmedRoutePlace(locations, automaticPlace ?? null);
+    if (typeof selection !== 'object') return null;
+    const current = confirmedRoutePlace(locations, selection);
+    // The explicit focus revision is separate from refreshed source objects.
+    return current && { ...current };
+  }, [selection, locations, automaticPlace]);
   // Explicitly chosen markers must not silently move or reactivate after a source refresh.
   if (typeof selection === 'object' && selection !== null && !selected) setSelection('revoked');
   const selectedId = selected?.id;
@@ -354,6 +361,12 @@ function MapContent({
     if (routeDraft === null) return deepLinkRoute;
     return routeStart && routeEnd && distinctWalkingPlaces(routeStart, routeEnd) ? [routeStart, routeEnd] : null;
   }, [deepLinkRoute, routeDraft, routeStart, routeEnd]);
+  // Keep the entrance reference with the confirmed destination while choosing
+  // an origin as well as after completing the route. Selecting another marker
+  // must not hide the destination's reference. The classroom card takes precedence.
+  const routeDestination = routeLocations?.[1] ?? (awaitingOrigin ? routeEnd : null);
+  const routeReferencePlace = placeState.source === 'ready' && routeDestination &&
+    classroomPlace?.id !== routeDestination.id ? routeDestination : null;
   // Only a user-initiated classroom route edit moves focus. Loading a shared
   // route or refreshing the catalogue must not interrupt keyboard navigation.
   useEffect(() => {
@@ -390,13 +403,16 @@ function MapContent({
   const schoolLoginHref = `/login?reconnect=school&returnUrl=${returnUrl}`;
 
   const pendingRoutePlaces = routeLocations?.filter((place) => isProvidencePendingVerification(publicSchool, place)) ?? [];
-  const selectLocation = useCallback((location: MapLocation) => setSelection({ ...location }), [setSelection]);
+  const selectLocation = useCallback((location: MapLocation) => {
+    setSelection({ ...location });
+    setFocusRevision((revision) => revision + 1);
+  }, [setSelection, setFocusRevision]);
   const walkFrom = myLocation ?? (bundled ? PROVIDENCE_WALK_ORIGIN : null);
 
   const walkFromGate = Boolean(walkFrom && !myLocation);
   // `selected` is the unique current-source marker; an ID lookup on the
   // full list would pick the first duplicate instead of the confirmed place.
-  const mapLocations = [
+  const mapLocations = useMemo(() => [
     ...new Map(
       [
         ...filtered,
@@ -406,7 +422,7 @@ function MapContent({
         ...(selected ? [selected] : []),
       ].map((location) => [location.id, location] as const),
     ).values(),
-  ];
+  ], [filtered, routeLocations, routeStart, routeEnd, selected]);
 
   const canChooseClassroomOrigin = placeState.source === 'ready' &&
     !routeStart && !routeEnd && !routeNeedsConfirmation && (!route || routeDraft !== null);
@@ -661,6 +677,9 @@ function MapContent({
                   在 Apple 地圖選擇起點
                 </a>
               </div>
+              {routeReferencePlace && (
+                <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+              )}
             </>
           )}
           <button className="btn" type="button" onClick={clearRoute}>
@@ -698,6 +717,9 @@ function MapContent({
                 <strong>「{pendingRoutePlaces.map((place) => place.name).join('」、「')}」只有單一資料來源，位置待再次確認。</strong>
               )}
             </p>
+            {routeReferencePlace && (
+              <OfficialEntranceReference schoolId={publicSchool} location={routeReferencePlace} locations={locations} />
+            )}
           </div>
           <div className={styles.actions}>
             <a
@@ -824,6 +846,7 @@ function MapContent({
                 </button>
               )}
             </div>
+            <OfficialEntranceReference schoolId={publicSchool} location={classroomPlace} locations={locations} />
           </> : classroom.status === 'ambiguous' ? <>
             <p>有多個相符地點，請核對位置後選擇。</p>
             <p id={classroomNoteId}>候選地點是建築標記，並非已核實的入口或室內教室；路線由第三方地圖規劃。</p>
@@ -884,6 +907,7 @@ function MapContent({
         selected={selected}
         route={routeLocations}
         myLocation={myLocation}
+        focusRevision={focusRevision}
         onSelect={selectLocation}
       />
       {placeState.source === 'error' && (
@@ -958,6 +982,7 @@ function MapContent({
         <CampusSpatialExplorer
           school={school}
           locations={mapLocations}
+          sourceLocations={locations}
           selected={selected}
           mapRoute={routeLocations}
           onSelect={selectLocation}
@@ -1016,31 +1041,12 @@ function MapContent({
           <div>
             <p className={styles.eyebrow}>{selected.category}</p>
             <h2>{selected.name}</h2>
-            {selected.description && <p>{selected.description}</p>}
-            {(selected.building || selected.floor) && (
-              <p>{[selected.building, selected.floor && `樓層：${selected.floor}`].filter(Boolean).join(' · ')}</p>
-            )}
-            {Boolean(selected.facilities?.length) && (
-              <p>提供設施：{selected.facilities!.join('、')}</p>
-            )}
-            {walkFrom && (
-              <p>
-                {walkFromGate
-                  ? `從校園出入口（OpenStreetMap 閘門標記）直線約 ${formatDistance(distanceMeters(walkFrom, selected))}；`
-                  : `距離我的位置約 ${formatDistance(distanceMeters(walkFrom, selected))}（直線距離）；`}
-                {walkingEstimateLabel(distanceMeters(walkFrom, selected))}
-              </p>
-            )}
-            <p id={detailNoteId}>
+            <p id={detailNoteId} className={styles.navigationNote}>
               導航目的地為地點標記，並非已核實的校舍入口或室內教室；請依現場指標確認。從目前位置導航時，起點由地圖服務確認。
               {isProvidencePendingVerification(publicSchool, selected) && (
                 <strong>這個地點目前只有單一資料來源，位置待再次確認，先不要把它當成已核對的導航點。</strong>
               )}
             </p>
-            {((awaitingOrigin && routeEnd && !distinctWalkingPlaces(routeEnd, selected)) ||
-              (routeStart && !routeNeedsConfirmation && !distinctWalkingPlaces(routeStart, selected))) && (
-              <p className={styles.note}>起點與終點必須為不同位置；同一座標不代表已核實的室內動線。</p>
-            )}
             <div className={styles.actions}>
               <a
                 className="btn"
@@ -1060,6 +1066,32 @@ function MapContent({
               >
                 使用 Apple 地圖從目前位置導航
               </a>
+            </div>
+            {selected.description && <p>{selected.description}</p>}
+            {(selected.building || selected.floor) && (
+              <p>{[selected.building, selected.floor && `樓層：${selected.floor}`].filter(Boolean).join(' · ')}</p>
+            )}
+            {Boolean(selected.facilities?.length) && (
+              <p>提供設施：{selected.facilities!.join('、')}</p>
+            )}
+            {/* Keep one reference per building when a classroom or route card already presents it. */}
+            {!(placeState.source === 'ready' &&
+              (classroomPlace?.id === selected.id || routeReferencePlace?.id === selected.id)) && (
+              <OfficialEntranceReference schoolId={publicSchool} location={selected} locations={locations} />
+            )}
+            {walkFrom && (
+              <p>
+                {walkFromGate
+                  ? `從校園出入口（OpenStreetMap 閘門標記）直線約 ${formatDistance(distanceMeters(walkFrom, selected))}；`
+                  : `距離我的位置約 ${formatDistance(distanceMeters(walkFrom, selected))}（直線距離）；`}
+                {walkingEstimateLabel(distanceMeters(walkFrom, selected))}
+              </p>
+            )}
+            {((awaitingOrigin && routeEnd && !distinctWalkingPlaces(routeEnd, selected)) ||
+              (routeStart && !routeNeedsConfirmation && !distinctWalkingPlaces(routeStart, selected))) && (
+              <p className={styles.note}>起點與終點必須為不同位置；同一座標不代表已核實的室內動線。</p>
+            )}
+            <div className={styles.actions}>
               {isBusStopLocation(selected) && (
                 <Link className="btn primary" href={`/bus?schoolId=${encodeURIComponent(school)}`}>
                   查看即時到站

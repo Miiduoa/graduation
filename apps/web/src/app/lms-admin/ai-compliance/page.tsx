@@ -105,10 +105,7 @@ export default function AiCompliancePage() {
   return (
     <RequireAdmin>
       <h2>資料處理設定（保留期／個資／跨境）</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        對應 <code>ai_compliance_policies</code>；Edge function <code>material-ai-pipeline</code>／<code>ai-course-assistant</code>{' '}
-        會根據此組態套用 quota 與保留期。修改後請通知 SRE／法務 留底。
-      </p>
+      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>變更後請通知維運與法務人員留存紀錄。</p>
 
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {!draft ? <p style={{ color: 'var(--muted)' }}>載入中…（或 migration 未到帳）</p> : null}

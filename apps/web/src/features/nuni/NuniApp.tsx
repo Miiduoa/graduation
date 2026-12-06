@@ -624,7 +624,6 @@ function TronClassEntry({ context }: { context: string }) {
   return (
     <section className={styles.panel}>
       <h2>連接靜宜大學的玩課雲課程</h2>
-      <p className={styles.muted}>同步學校作業、公告與教材，並在 nuni 整理要繳交的內容。</p>
       <Link className={styles.button} href="/tronclass">
         連接 TronClass
       </Link>

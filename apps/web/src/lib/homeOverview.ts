@@ -238,7 +238,7 @@ export async function loadHomeData(
             courseId: course.id,
             courseName: course.name,
             title,
-            dueAt: forCalendar ? assignmentDeadline(assignment.dueAt) : dateString(assignment.dueAt),
+            dueAt: assignmentDeadline(assignment.dueAt),
             href,
             acceptsLate: assignment.allowLateSubmission === true,
           });
@@ -249,7 +249,8 @@ export async function loadHomeData(
   if (forCalendar && missingTaskRead && !checkedAnyWork) throw new Error('目前無法確認課程期限。');
   tasks.sort(
     (a, b) =>
-      (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity),
+      (a.dueAt ? parseTaipeiInstant(a.dueAt) ?? Infinity : Infinity) -
+      (b.dueAt ? parseTaipeiInstant(b.dueAt) ?? Infinity : Infinity),
   );
   return {
     courses,

@@ -267,6 +267,12 @@
   font-family: var(--font-heading);
   font-size: 1.375rem;
 }
+.detail .navigationNote {
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .detail .eyebrow {
   display: inline-block;
   margin-bottom: 10px;

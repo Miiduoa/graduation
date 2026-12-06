@@ -41,8 +41,7 @@ function InstallSuggestion() {
   return (
     <section className={styles.notice} aria-label="加入主畫面">
       <div className={styles.content}>
-        <h2 className={styles.title}>下次，從主畫面打開 nuni</h2>
-        <p className={styles.description}>課表、作業與校園服務，少找一次網址。</p>
+        <h2 className={styles.title}>將 nuni 加入主畫面</h2>
       </div>
       <div className={styles.actions}>
         {installation.canPrompt || installation.busy ? (

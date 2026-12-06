@@ -9,7 +9,7 @@ const root = path.resolve(directory, '../../..');
 const output = path.join(root, 'artifacts/role-workflows');
 const boundaries = {
   link: `import {createElement} from 'react';
-export default function Link({children,prefetch,replace,scroll,...props}) {
+export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}) {
   return createElement('a',props,children);
 }`,
   navigation: `import {useMemo,useSyncExternalStore} from 'react';

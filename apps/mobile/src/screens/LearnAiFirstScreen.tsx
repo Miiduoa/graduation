@@ -38,7 +38,7 @@ function toneColor(tone: RowTone | undefined): string {
 /** Hairline list row: status line, bold title, readable metadata, optional chevron. */
 function LearnRow(props: {
   title: string;
-  subtitle?: string;
+  metadata?: string;
   status?: string;
   tone?: RowTone;
   onPress: () => void;
@@ -56,7 +56,7 @@ function LearnRow(props: {
           <Text style={[s.rowStatus, { color: toneColor(props.tone) }]}>{props.status}</Text>
         ) : null}
         <Text style={s.rowTitle}>{props.title}</Text>
-        {props.subtitle ? <Text style={s.rowMeta}>{props.subtitle}</Text> : null}
+        {props.metadata ? <Text style={s.rowMeta}>{props.metadata}</Text> : null}
       </View>
       <Text
         accessibilityElementsHidden
@@ -323,12 +323,12 @@ export default function LearnAiFirstScreen() {
           </ScrollView>
 
           <View style={s.section}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>
-              近期課務
-            </Text>
-            <Text style={s.sectionMeta}>
-              {'目前符合條件：' + filteredTasks.length + ' 項 · 依優先處理順序排列'}
-            </Text>
+            <View style={s.sectionHeading}>
+              <Text accessibilityRole="header" style={s.sectionTitle}>
+                近期課務
+              </Text>
+              <Text style={s.sectionCount}>{filteredTasks.length + ' 項'}</Text>
+            </View>
             {filteredTasks.length ? (
               filteredTasks.slice(0, visibleCount).map((task) => {
                 const status = describeLearningTask(task, clock);
@@ -336,7 +336,7 @@ export default function LearnAiFirstScreen() {
                   <LearnRow
                     key={task.id + ':' + task.groupId}
                     title={task.title}
-                    subtitle={task.groupName + (task.subtitle ? ' · ' + task.subtitle : '')}
+                    metadata={task.groupName + (task.subtitle ? ' · ' + task.subtitle : '')}
                     status={status.label}
                     tone={status.tone}
                     onPress={() => openTask(task)}
@@ -377,25 +377,33 @@ export default function LearnAiFirstScreen() {
                     course.unreadCount > 0 ? String(course.unreadCount) + ' 則未讀' : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || '開啟課程查看最新教材與內容';
+                    .join(' · ');
                 return (
                   <View key={course.groupId} style={s.course}>
-                    <Text style={s.rowTitle}>{course.name}</Text>
-                    <Text style={s.rowMeta}>{counts}</Text>
-                    <View style={s.courseActions}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={course.name + '，教材'}
-                        onPress={() =>
-                          safeNavigate(navigation, 'CourseHub', {
-                            groupId: course.groupId,
-                            groupName: course.name,
-                          })
-                        }
-                        style={({ pressed }) => [s.actionPrimary, pressed && s.pressed]}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={[course.name, counts, '開啟課程'].filter(Boolean).join('，')}
+                      onPress={() =>
+                        safeNavigate(navigation, 'CourseHub', {
+                          groupId: course.groupId,
+                          groupName: course.name,
+                        })
+                      }
+                      style={({ pressed }) => [s.courseEntry, pressed && s.pressed]}
+                    >
+                      <View style={s.rowCopy}>
+                        <Text style={s.rowTitle}>{course.name}</Text>
+                        {counts ? <Text style={s.rowMeta}>{counts}</Text> : null}
+                      </View>
+                      <Text
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        style={s.chevron}
                       >
-                        <Text style={s.actionPrimaryText}>教材</Text>
-                      </Pressable>
+                        ›
+                      </Text>
+                    </Pressable>
+                    <View style={s.courseActions}>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={course.name + '，課程動態'}
@@ -438,26 +446,22 @@ export default function LearnAiFirstScreen() {
         {isTronClassDataFetchEnabled() && (
           <LearnRow
             title="靜宜玩課雲課程與作業"
-            subtitle="連接你的靜宜帳號，查看課程與核對作業"
             onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
             styles={s}
           />
         )}
         <LearnRow
           title="匯入我的資料"
-          subtitle="截圖、文字、檔案；課表、成績與行事曆"
           onPress={() => safeNavigate(navigation, 'PersonalImport')}
           styles={s}
         />
         <LearnRow
           title="課程申訴"
-          subtitle="看申訴處理到哪"
           onPress={() => safeNavigate(navigation, 'CourseAppeals')}
           styles={s}
         />
         <LearnRow
           title="課綱查詢"
-          subtitle="搜尋課程內容與授課資訊"
           onPress={() => safeNavigate(navigation, 'CourseCatalog')}
           styles={s}
         />
@@ -533,12 +537,17 @@ const createStyles = () => {
       lineHeight: 26,
       fontWeight: '800',
     },
-    sectionMeta: {
+    sectionHeading: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    sectionCount: {
       color: theme.colors.textSecondary,
       fontSize: 13,
       lineHeight: 19,
-      marginTop: 2,
-      marginBottom: 4,
     },
     row: {
       minHeight: 56,
@@ -573,23 +582,22 @@ const createStyles = () => {
     moreAction: { minHeight: 48, justifyContent: 'center' },
     moreActionText: { color: theme.colors.accent, fontSize: 14, lineHeight: 20, fontWeight: '700' },
     course: {
-      paddingTop: 14,
+      paddingVertical: 4,
       borderBottomWidth: hairline,
       borderBottomColor: theme.colors.border,
+    },
+    courseEntry: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 10,
     },
     courseActions: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'center',
       marginLeft: -12,
-      marginTop: 4,
-    },
-    actionPrimary: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-    actionPrimaryText: {
-      color: theme.colors.accent,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: '800',
     },
     actionSecondary: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
     actionSecondaryText: {

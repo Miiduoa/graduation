@@ -1,94 +1,167 @@
-.overview {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0 18px;
-}
-
-.stat {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.stat strong {
-  font-size: clamp(22px, 4vw, 32px);
-  line-height: 1.2;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.stat span {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.jumpNavigation {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 8px 16px;
   margin-bottom: 20px;
 }
 
-.jumpNavigation a {
-  display: inline-flex;
+.tools {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.tools > a,
+.tools > button {
   min-height: 44px;
-  padding: 8px 15px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.role {
+  color: var(--muted);
+  font-size: var(--font-label-size);
+}
+
+.jumpNavigation {
+  container: course-navigation / inline-size;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+  margin-bottom: 24px;
+  border-block: 1px solid var(--border);
+  font-size: var(--font-body-size);
+}
+
+.jumpNavigation a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 12px 4px;
+  border-radius: var(--radius-sm);
   color: var(--text);
-  background: var(--surface);
   text-decoration: none;
-  font-size: 13px;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.jumpNavigation a:hover {
-  background: color-mix(in srgb, var(--surface) 85%, var(--text) 15%);
-  border-color: var(--border-strong);
+.count {
+  color: var(--muted);
+  font-size: var(--font-label-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
-.jumpNavigation a:focus-visible {
+.jumpNavigation a:focus-visible,
+.task:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
-.dueDate {
-  display: inline-block;
-  margin-left: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 400;
+.task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-width: 0;
+  min-height: 56px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
 }
 
-@media (max-width: 560px) {
-  .overview {
-    gap: 8px;
-  }
+.task strong {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: var(--font-body-size);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 
-  .stat {
-    padding: 14px 10px;
-    border-radius: var(--radius-sm);
-  }
+.material {
+  min-width: 0;
+  margin-top: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
 
-  .stat strong {
-    font-size: 25px;
-  }
+.materialHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
 
-  .stat span {
-    font-size: 11px;
-  }
+.materialHeading h3 {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 
+.materialHeading > span {
+  color: var(--muted);
+  font-size: var(--font-label-size);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.materialDescription {
+  margin-block: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.material > a {
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dueDate {
+  display: inline-block;
+  font-size: var(--font-label-size);
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@container course-navigation (max-width: 24em) {
   .jumpNavigation a {
-    flex: 1;
-    justify-content: center;
+    grid-column: 1 / -1;
+    min-height: 48px;
+  }
+
+  .jumpNavigation a + a {
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jumpNavigation a:hover {
+    background: var(--bg-soft);
+  }
+
+  .task:hover strong {
+    color: var(--brand);
   }
 }

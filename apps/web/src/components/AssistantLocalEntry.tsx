@@ -15,7 +15,7 @@ function LocalEntry({ owner, schoolId }: { owner: string; schoolId: string }) {
   return (
     <details>
       <summary style={{ minHeight: 44, paddingBlock: 12 }}>查詢課表、行程與個人紀錄</summary>
-      <p>可以問「我今天有什麼課」「下一堂課在哪裡」「今天的課表和行程有衝突嗎？」，也能查看匯入成績或開啟服務。資料由這台裝置直接整理。</p>
+      <p>使用這台裝置上的課表、行程與匯入紀錄。</p>
       <form aria-label="裝置服務查詢" onSubmit={(event) => {
         event.preventDefault();
         const result = answerAssistantLocally(question, { owner, schoolId });

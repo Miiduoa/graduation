@@ -17,8 +17,9 @@
 }
 
 .navigation button {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   width: 100%;
   padding: 14px 12px;
   text-align: left;
@@ -47,12 +48,6 @@
 .navigation strong {
   font-size: var(--font-body-size);
   font-weight: 600;
-}
-
-.navigation button > span {
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.5;
 }
 
 .profileLink {
@@ -86,7 +81,7 @@
 }
 
 .sectionHeading h2 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: var(--font-h2-size);
   font-weight: 600;
   font-family: var(--font-heading);
@@ -116,7 +111,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px 24px;
-  padding: 22px 0;
+  min-height: 52px;
+  padding: 12px 0;
 }
 
 .row + .row,
@@ -139,8 +135,17 @@
 }
 
 .rowText p {
+  margin-top: 6px;
   font-size: var(--font-body-sm-size);
   max-width: 38em;
+}
+
+.rowText h3 {
+  margin: 0;
+}
+
+.sectionHeading p {
+  margin-top: 8px;
 }
 
 .control {
@@ -167,13 +172,6 @@
 .linkRow strong {
   font-size: var(--font-body-size);
   font-weight: 600;
-}
-
-.linkRow > span:first-child > span {
-  display: block;
-  margin-top: 6px;
-  font-size: var(--font-body-sm-size);
-  color: var(--muted);
 }
 
 .toggle {
@@ -298,7 +296,6 @@
   gap: 16px;
 }
 
-.actions p,
 .savedNotice > span {
   margin: 0;
   color: var(--muted);
@@ -532,7 +529,6 @@
     border-bottom: 2px solid transparent;
   }
 
-  .navigation button > span,
   .profileLink {
     display: none;
   }

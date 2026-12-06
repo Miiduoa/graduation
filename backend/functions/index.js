@@ -30,6 +30,7 @@ const {
   toPublicSsoConfig,
 } = require('./sso/providerRegistry');
 const { createNotificationService } = require('./lib/notificationService');
+const { createAssignmentDueReminder } = require('./assignmentDueReminder');
 const { createLiveSessionHandlers } = require('./attendanceSessions');
 const { createGroupMembershipHandlers } = require('./groupMembership');
 const { createOrderHandler } = require('./createOrder');
@@ -936,16 +937,6 @@ async function getSchoolMemberUids(schoolId) {
   return membersSnap.docs.map((doc) => doc.id);
 }
 
-async function getGroupMemberUids(groupId) {
-  const membersSnap = await db
-    .collection('groups')
-    .doc(groupId)
-    .collection('members')
-    .where('status', '==', 'active')
-    .get();
-  return membersSnap.docs.map((doc) => doc.id);
-}
-
 function getSchoolDirectoryRef(schoolId, uid) {
   return directorySync.getSchoolDirectoryRef(db, schoolId, uid);
 }
@@ -1669,74 +1660,7 @@ exports.assignmentDueReminder = onSchedule(
     region: REGION,
     timeZone: 'Asia/Taipei',
   },
-  async () => {
-    const now = Timestamp.now();
-    const oneDayLater = Timestamp.fromMillis(now.toMillis() + 24 * 60 * 60 * 1000);
-
-    const groupsSnap = await db.collection('groups').get();
-
-    for (const groupDoc of groupsSnap.docs) {
-      const groupId = groupDoc.id;
-      const groupName = groupDoc.data().name || '課程';
-
-      const assignmentsSnap = await db
-        .collection('groups')
-        .doc(groupId)
-        .collection('assignments')
-        .where('dueAt', '>=', now)
-        .where('dueAt', '<=', oneDayLater)
-        .where('dueReminderSent', '!=', true)
-        .get();
-
-      for (const assignmentDoc of assignmentsSnap.docs) {
-        const assignment = assignmentDoc.data();
-        const assignmentId = assignmentDoc.id;
-
-        const submissionsSnap = await db
-          .collection('groups')
-          .doc(groupId)
-          .collection('assignments')
-          .doc(assignmentId)
-          .collection('submissions')
-          .get();
-
-        const submittedUids = new Set(submissionsSnap.docs.map((d) => d.data().studentId));
-
-        const memberUids = await getGroupMemberUids(groupId);
-        const teacherId = assignment.createdBy;
-        const unsubmittedUids = memberUids.filter(
-          (uid) => uid !== teacherId && !submittedUids.has(uid),
-        );
-
-        if (unsubmittedUids.length > 0) {
-          const dueAt = assignment.dueAt?.toDate();
-          const diffHours = dueAt
-            ? Math.round((dueAt.getTime() - Date.now()) / (1000 * 60 * 60))
-            : 24;
-
-          const notification = {
-            title: `⏰ ${groupName} 作業即將截止`,
-            body: `${assignment.title || '作業'} 還有約 ${diffHours} 小時截止，請盡快繳交！`,
-          };
-
-          const data = {
-            type: 'assignment_due',
-            groupId,
-            assignmentId,
-            channel: 'groups',
-          };
-
-          await sendPushToMultipleUsers(unsubmittedUids, notification, data, 'assignments');
-
-          await assignmentDoc.ref.update({ dueReminderSent: true });
-
-          console.log(
-            `Sent due reminder for assignment ${assignmentId} to ${unsubmittedUids.length} students`,
-          );
-        }
-      }
-    }
-  },
+  createAssignmentDueReminder({ db, sendPushToUser }),
 );
 
 // =====================================================

@@ -57,7 +57,7 @@ export function ClubProfile({
     );
   }
   return (
-    <Card title="社團" subtitle="生活 › 社團">
+    <Card title="社團">
       {error ? (
         <Text accessibilityRole="alert">{error}</Text>
       ) : !profile ? (

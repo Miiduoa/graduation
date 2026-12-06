@@ -14,11 +14,11 @@ import styles from './community.module.css';
 
 type TabKey = 'feed' | 'boards' | 'realtime' | 'buddy';
 
-const TABS: { key: TabKey; label: string; desc: string }[] = [
-  { key: 'feed', label: '校園動態', desc: '新鮮事、提問與分享' },
-  { key: 'boards', label: '主題看板', desc: '系所、課程與興趣' },
-  { key: 'realtime', label: '限時與打卡', desc: '此刻發生的事' },
-  { key: 'buddy', label: '學習夥伴', desc: '一起讀書、交換經驗' },
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'feed', label: '校園動態' },
+  { key: 'boards', label: '主題看板' },
+  { key: 'realtime', label: '限時與打卡' },
+  { key: 'buddy', label: '學習夥伴' },
 ];
 
 function activeTabFor(value: string | null): TabKey {
@@ -89,7 +89,6 @@ function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; scho
               type="button"
               aria-pressed={activeTab === tab.key}
               onClick={() => switchTab(tab.key)}
-              title={tab.desc}
             >
               <strong>{tab.label}</strong>
             </button>
@@ -106,19 +105,15 @@ function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; scho
       <nav className={styles.quickLinks} aria-label="延伸交流服務">
         <Link href="/dms">
           <strong>私人訊息</strong>
-          <span>接續一對一對話</span>
         </Link>
         <Link href="/groups">
           <strong>課程與興趣群組</strong>
-          <span>與成員一起協作</span>
         </Link>
         <Link href="/friends">
           <strong>尋找同學</strong>
-          <span>管理好友與邀請</span>
         </Link>
         <Link href="/social">
           <strong>跨校公開交流</strong>
-          <span>探索其他校園話題</span>
         </Link>
       </nav>
     </div>

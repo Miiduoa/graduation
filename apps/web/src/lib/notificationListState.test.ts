@@ -36,6 +36,8 @@ it('combines unread, category and normalized text filters while preserving serve
 
 it.each([
   ['order', '訂單與取餐'],
+  ['menu_subscription', '菜單訂閱'],
+  ['ai_proactive', '助理提醒'],
   ['leave', '請假'],
   ['feedback', '課業回饋'],
   ['live_session', '課堂點名'],
