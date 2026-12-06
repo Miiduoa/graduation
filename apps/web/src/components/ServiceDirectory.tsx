@@ -164,7 +164,7 @@ function ServiceRow({
           ))}
           <span id={`${id}-access`}>{access}</span>
         </span>
-        <CampusIcon name="arrow" size={18} />
+        <CampusIcon name="chevron" size={18} />
         <NavigationLinkFeedback label={service.name} />
       </Link>
       {children.length > 0 && (
@@ -188,7 +188,7 @@ function ServiceRow({
                   >
                     <span>{child.name}</span>
                     <small id={statusId}>{parts.join(' · ')}</small>
-                    <CampusIcon name="arrow" size={16} />
+                    <CampusIcon name="chevron" size={16} />
                     <NavigationLinkFeedback label={child.name} />
                   </Link>
                 </li>
@@ -646,7 +646,6 @@ export function ServiceDirectory({
                 {(filters.group !== 'all' || searching) && (
                   <button type="button" className={styles.recoveryAction} onClick={broadenResults}>
                     {filters.group !== 'all' ? '搜尋所有分類' : '清除關鍵字'}
-                    <CampusIcon name="arrow" size={16} />
                   </button>
                 )}
                 {filters.publicOnly && (
@@ -656,7 +655,6 @@ export function ServiceDirectory({
                     onClick={() => removeFilter('publicOnly')}
                   >
                     不限登入狀態
-                    <CampusIcon name="arrow" size={16} />
                   </button>
                 )}
               </div>

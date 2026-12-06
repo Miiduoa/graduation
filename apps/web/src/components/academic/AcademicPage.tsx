@@ -21,6 +21,7 @@ import styles from './academic.module.css';
 import { PersonalImportSummary } from '@/components/imports/PersonalImportSummary';
 import { AcademicRefreshControls } from './AcademicRefreshControls';
 import { AcademicChangeSummary } from './AcademicChangeSummary';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props<K extends AcademicKind> = {
   kind: K;
@@ -142,7 +143,7 @@ function RecordContent<K extends AcademicKind>({
             target="_blank"
             rel="noopener noreferrer"
           >
-            前往 e 校園 ↗
+            前往 e 校園<ExternalMark />
           </a>
         </div>
       </section>
@@ -177,7 +178,7 @@ function RecordContent<K extends AcademicKind>({
           })}{' '}
           讀取{state.refreshing ? '（正在更新）' : ''}
           </p>
-          {gradeRecords && <p>顯示本次取得的成績範圍；課堂作業與教材請至 <a href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">WOW Class ↗</a>。</p>}
+          {gradeRecords && <p>顯示本次取得的成績範圍；課堂作業與教材請至 <a href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">WOW Class<ExternalMark /></a>。</p>}
         </div>
         <button className="btn" disabled={state.refreshing} onClick={() => void refresh()}>
           {state.refreshing ? '更新中…' : '更新資料'}

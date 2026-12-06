@@ -85,7 +85,7 @@ function OrderContent({
     >
       <div className={styles.page}>
         <Link className={styles.back} href={backHref}>
-          <CampusIcon name="arrow" size={18} />
+          <CampusIcon name="chevron" size={18} />
           返回店面
         </Link>
         {shop === undefined ? (
@@ -145,7 +145,7 @@ function OrderContent({
                 }}
               >
                 {SHOWCASE_ORDER_BUTTON_TEXT}
-                <CampusIcon name="arrow" size={18} />
+                <CampusIcon name="external" size={18} />
               </a>
               <Link className="btn" href={backHref}>
                 再看看菜單

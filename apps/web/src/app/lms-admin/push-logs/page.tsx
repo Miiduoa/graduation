@@ -1,6 +1,7 @@
 'use client';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { useNotice } from '@/components/ui/Toast';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -48,6 +49,7 @@ type RetryCurvePoint = { bucket_hour: string; status: string; event_count: numbe
 
 /** 對齊 Dispatch：尚待派發、未放棄、且已達重試門檻者視為「卡住（DLQ 候選）」。 */
 export default function PushLogsPage() {
+  const notice = useNotice();
   const [rows, setRows] = useState<PushLogRow[]>([]);
   const [filterId, setFilterId] = useState('');
   const [stuckThreshold, setStuckThreshold] = useState(3);
@@ -156,11 +158,11 @@ export default function PushLogsPage() {
     });
     setDlqBusyId(null);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
     if (data !== true) {
-      window.alert('未取得更新（通知可能已成功 dispatched 或非平台管理員）；請檢察 RLS。');
+      notice('未取得更新（通知可能已成功 dispatched 或非平台管理員）；請檢查 RLS。', 'info');
       return;
     }
     await Promise.all([loadDlq(), loadSummary()]);
@@ -176,10 +178,10 @@ export default function PushLogsPage() {
     });
     setBulkBusy(false);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
-    window.alert(`成功清除 ${data ?? 0} 列重試鎖`);
+    notice(`成功清除 ${data ?? 0} 列重試鎖`, 'success');
     await Promise.all([loadDlq(), loadSummary()]);
   }
 
@@ -193,10 +195,10 @@ export default function PushLogsPage() {
     });
     setBulkBusy(false);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
-    window.alert(`成功放棄 ${data ?? 0} 列`);
+    notice(`成功放棄 ${data ?? 0} 列`, 'success');
     await Promise.all([loadDlq(), loadSummary()]);
   }
 
@@ -207,10 +209,10 @@ export default function PushLogsPage() {
     const { data, error: rErr } = await supabase.rpc('admin_purge_expired_dlq');
     setBulkBusy(false);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
-    window.alert(`已清除 ${data ?? 0} 筆 log`);
+    notice(`已清除 ${data ?? 0} 筆 log`, 'success');
     await Promise.all([loadDlq(), loadSummary()]);
   }
 
@@ -262,7 +264,7 @@ export default function PushLogsPage() {
         <SummaryCell label="待派發 (total)" value={summary?.pending_total} />
         <SummaryCell label="卡住 (≥3 次)" value={summary?.stuck_ge3} highlight={!!(summary?.stuck_ge3 ?? 0)} />
         <SummaryCell
-          label="窮舉 (已放棄)"
+          label="窮舉（已放棄）"
           value={summary?.exhausted_total}
           highlight={!!(summary?.exhausted_total ?? 0)}
         />
@@ -489,7 +491,7 @@ function BulkActions({
   if (ids.length === 0) return null;
   return (
     <div style={{ margin: '8px 0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <span style={{ fontSize: 13, color: 'var(--text)' }}>已選 {ids.length} 筆 ▸</span>
+      <span style={{ fontSize: 13, color: 'var(--text)' }}>已選 {ids.length} 筆</span>
       <button type="button" disabled={disabled} onClick={() => onRetry(ids)} style={dangerBtnStyle}>
         批次清除重試鎖
       </button>

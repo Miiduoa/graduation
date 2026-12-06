@@ -29,13 +29,13 @@
      150–250ms, sheets and dialogs up to 320ms. Exits run faster than entries.
      Nothing in the interface eases in. */
   --motion-press: 120ms;
+  /* How far a pressed control squeezes. One value, so every control answers alike. */
+  --press-scale: 0.97;
   --motion-fast: 140ms;
   --motion-normal: 200ms;
   --motion-enter: 260ms;
   --motion-exit: 160ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* ── Backgrounds ── */
   --bg: #ffffff;
@@ -253,15 +253,21 @@ body {
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
-  /* Classic scrollbars keep their gutter, so pages of different lengths and
-     scroll-locked dialogs do not shift the layout sideways. */
-  scrollbar-gutter: stable;
   background: var(--bg);
   /* Rotating a phone must not inflate the text. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* A tap always answers. Controls with their own pressed state turn this off. */
   -webkit-tap-highlight-color: var(--tap-highlight);
+}
+
+/* On a desktop window classic scrollbars keep their gutter, so pages of different
+   lengths and scroll-locked dialogs do not shift the layout sideways. A narrow
+   window keeps every pixel: at 320px the gutter would cost a twentieth of the width. */
+@media (min-width: 761px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 @media (max-width: 760px) {
@@ -374,6 +380,24 @@ textarea::placeholder {
   color: var(--text);
 }
 
+/* Han characters have no italic face; a browser fakes one by slanting every stroke.
+   Emphasis and titles keep the upright face, and prose gives emphasis its weight. */
+em,
+i,
+cite,
+dfn,
+var,
+address {
+  font-style: normal;
+}
+
+/* Native checkboxes, radios, sliders and progress bars, and the text cursor,
+   take the campus colour rather than each browser's own blue. */
+:root {
+  accent-color: var(--brand);
+  caret-color: var(--brand);
+}
+
 /* Keyboard focus: one ring for every control. */
 :where(button, input, textarea, select, summary, a):focus-visible {
   outline: 3px solid var(--focus-ring);
@@ -472,17 +496,46 @@ textarea {
   }
 }
 
-/* The press is the answer to the tap: quick, small, and gone on release. */
+/* The press is the answer to the tap: quick, small, and gone on release.
+   The dim does not depend on movement, so it stays when motion is reduced. */
 .btn:active {
   background: var(--panel2);
-  transform: scale(0.97);
+  opacity: 0.86;
+}
+
+/* The squeeze. `.btn` has it built in; a control with its own look adds `.pressable`. */
+.btn:active,
+.pressable:active {
+  transform: scale(var(--press-scale));
+}
+
+/* Squeezed, a control pulls every edge in by 1.5% of its size. A press on that rim
+   would slide out from under the pointer, and the click would go to whatever is
+   behind. This clear layer is scaled back up by what the control gives up, so a
+   pressed control keeps the footprint it had. It sits at full size from the first
+   frame, whatever the pace of the squeeze, and -1px takes it over the border. */
+.btn:active::after,
+.pressable:active::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  transform: scale(calc(1 / var(--press-scale)));
 }
 
 .btn:disabled,
 .btn[aria-disabled='true'] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* A disabled control does not answer a press. */
+:is(.btn, .pressable):is(:disabled, [aria-disabled='true']) {
   transform: none;
+}
+
+:is(.btn, .pressable):is(:disabled, [aria-disabled='true'])::after {
+  content: none;
 }
 
 .btn:focus-visible {
@@ -618,8 +671,13 @@ select.input option {
     scroll-behavior: auto !important;
   }
 
-  .btn:active {
+  /* No squeeze, so no footprint to keep either. The dim still answers the press. */
+  :is(.btn, .pressable):active {
     transform: none;
+  }
+
+  :is(.btn, .pressable):active::after {
+    content: none;
   }
 
   .skeleton {
@@ -643,8 +701,12 @@ select.input option {
   scroll-behavior: auto !important;
 }
 
-:root[data-reduced-motion='true'] .btn:active {
+:root[data-reduced-motion='true'] :is(.btn, .pressable):active {
   transform: none;
+}
+
+:root[data-reduced-motion='true'] :is(.btn, .pressable):active::after {
+  content: none;
 }
 
 :root[data-reduced-motion='true'] .skeleton {

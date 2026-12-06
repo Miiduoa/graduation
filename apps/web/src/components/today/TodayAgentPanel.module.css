@@ -69,7 +69,7 @@
 }
 
 .pickerSummary:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -242,7 +242,7 @@
 
 .panel a:focus-visible,
 .panel button:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -395,7 +395,7 @@
 }
 
 .recentSummary:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 

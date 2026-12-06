@@ -122,7 +122,7 @@
 .field select:focus,
 .field textarea:focus,
 .kinds button:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .upload {
@@ -345,7 +345,7 @@
   overflow-wrap: anywhere;
 }
 .recordEditor :is(input, select, textarea, button, summary):focus-visible {
-  outline: 2px solid var(--focus-ring, var(--brand));
+  outline: 3px solid var(--focus-ring, var(--brand));
   outline-offset: 3px;
 }
 .recordEditActions {
@@ -411,7 +411,7 @@
   }
 }
 .schoolPageCandidates button:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .schoolPageCandidates button:disabled {
@@ -506,7 +506,7 @@
 .row:focus-visible,
 .sourcePane a:focus-visible,
 .root summary:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .field input[aria-invalid='true'],

@@ -31,7 +31,7 @@
   .tracer button:hover, .fileButton:hover { border-color: var(--trace-accent); }
 }
 .tracer button:disabled { opacity: 0.5; cursor: default; }
-.tracer button:focus-visible, .tracer input:focus-visible, .canvas:focus-visible, .tracer summary:focus-visible, .fileButton:has(+ input:focus-visible) { outline: 3px solid var(--trace-accent); outline-offset: 3px; }
+.tracer button:focus-visible, .tracer input:focus-visible, .canvas:focus-visible, .tracer summary:focus-visible, .fileButton:has(+ input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .tracer input { width: 100%; min-width: 0; }
 .tracer label { display: grid; gap: 5px; font-size: 0.8125rem; min-width: 0; overflow-wrap: anywhere; }
 .heading { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }

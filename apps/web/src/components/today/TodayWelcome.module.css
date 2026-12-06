@@ -330,14 +330,13 @@
   border-radius: var(--radius-sm);
 }
 
+/* Both carry `.pressable`, which adds the squeeze. */
 .welcome .primary:active {
   background: color-mix(in srgb, var(--brand) 86%, #000000);
-  transform: scale(0.97);
 }
 
 .serviceSearch button:active {
   background: var(--panel2);
-  transform: scale(0.97);
 }
 
 .shortcut:active {
@@ -454,19 +453,9 @@
   transition: none;
 }
 
-:global([data-reduced-motion='true']) .welcome .primary:active,
-:global([data-reduced-motion='true']) .serviceSearch button:active {
-  transform: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
   .shortcuts :is(a, button, label) {
     transition: none;
-  }
-
-  .welcome .primary:active,
-  .serviceSearch button:active {
-    transform: none;
   }
 }

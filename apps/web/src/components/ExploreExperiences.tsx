@@ -348,7 +348,7 @@ export function ExploreExperiences() {
                             }}
                           >
                             <span id={`${id}-${experience.id}`}>{experience.title}</span>
-                            <CampusIcon name="arrow" size={16} />
+                            <CampusIcon name="chevron" size={16} />
                           </Link>
                         </h3>
                       </div>

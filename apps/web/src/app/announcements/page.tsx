@@ -510,7 +510,7 @@ function AnnouncementReader({
                   onClick={() => void share(announcement)}
                   aria-label={`分享公告：${announcement.title}`}
                 >
-                  分享公告 ↗
+                  分享公告
                 </button>
               )}
             </article>

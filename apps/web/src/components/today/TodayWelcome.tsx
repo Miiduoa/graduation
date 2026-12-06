@@ -61,7 +61,7 @@ export function TodayWelcome({
             <Link
               ref={primaryActionRef}
               href={needsSchool || hasTimetable ? timetableHref : importHref}
-              className={styles.primary}
+              className={`${styles.primary} pressable`}
             >
               <CampusIcon name={needsSchool || hasTimetable ? 'timetable' : 'import'} size={18} />
               {needsSchool ? '選校園、整理課表' : hasTimetable ? '查看這週課表' : '匯入我的課表'}
@@ -148,7 +148,9 @@ export function TodayServiceShortcuts({
             }}
           />
         </label>
-        <button type="submit">搜尋</button>
+        <button type="submit" className="pressable">
+          搜尋
+        </button>
       </Form>
       <div className={styles.shortcutGrid}>
         {TODAY_SERVICE_SHORTCUTS.map((item) => (

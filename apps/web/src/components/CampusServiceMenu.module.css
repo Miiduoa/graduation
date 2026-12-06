@@ -532,9 +532,19 @@
     display: none;
   }
 
+  /* One scroller for the whole sheet. With the search pinned, large text could
+     leave the results a strip shorter than a single row. */
+  .menuPanel {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
   .menuContents {
+    flex-shrink: 0;
     gap: 20px 12px;
     padding: 16px 20px 20px;
+    overflow-y: visible;
   }
 
   .menuGroup h2 {

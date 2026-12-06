@@ -26,4 +26,4 @@
 .danger { color: var(--danger, #a0322b); }
 .notice { display: grid; gap: 9px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); line-height: 1.65; overflow-wrap: anywhere; }
 .editor { display: grid; gap: 12px; }
-.section > summary:focus-visible, .linkButton:focus-visible, .toggle:focus-visible, .field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }
+.section > summary:focus-visible, .linkButton:focus-visible, .toggle:focus-visible, .field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 3px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }

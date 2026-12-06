@@ -87,7 +87,7 @@ it('opens the real public document and does not read a course collection or demo
     path: 'schools/pu/announcements/notice-1',
   });
   expect(screen.queryByRole('link', { name: /前往.*課程/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '← 返回公告列表' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '返回公告列表' }).getAttribute('href')).toBe(
     '/announcements?schoolId=pu',
   );
 });
@@ -282,7 +282,7 @@ it('hides cms-none demo school details when NEXT_PUBLIC_APP_ENV is unset', async
   expect(screen.queryByText('示範大學')).toBeNull();
   expect(screen.getByRole('heading', { name: '目前沒有公開公告' })).toBeTruthy();
   expect(getDocFromServer).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: '← 返回公告列表' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '返回公告列表' }).getAttribute('href')).toBe(
     '/announcements',
   );
 });
@@ -305,7 +305,7 @@ it('reads announcement details from the selected campus, not a stale schoolId', 
   expect(getDocFromServer).toHaveBeenCalledExactlyOnceWith({
     path: 'schools/nthu/announcements/notice-1',
   });
-  expect(screen.getByRole('link', { name: '← 返回公告列表' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '返回公告列表' }).getAttribute('href')).toBe(
     '/announcements?schoolId=nthu&campus=nthu',
   );
 });
@@ -366,7 +366,7 @@ it('returns to the same campus and list filters without accepting arbitrary retu
   });
   await screen.findByText('實際公告詳情');
   const target = new URL(
-    screen.getByRole('link', { name: '← 返回公告列表' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '返回公告列表' }).getAttribute('href')!,
     window.location.origin,
   );
   expect(target.pathname).toBe('/announcements');

@@ -490,7 +490,11 @@ function LocalAssistantDisclosure({
               rows={1}
               maxLength={1000}
             />
-            <button className={styles.openTask} type="submit" disabled={!text.trim()}>
+            <button
+              className={`${styles.openTask} pressable`}
+              type="submit"
+              disabled={!text.trim()}
+            >
               繼續
             </button>
           </form>

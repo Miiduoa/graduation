@@ -221,14 +221,13 @@
   color: var(--on-brand);
 }
 
+/* Both carry `.pressable`, which adds the squeeze. */
 .primary:active {
   background: color-mix(in srgb, var(--brand) 86%, #000000);
-  transform: scale(0.97);
 }
 
 .secondary:active {
   background: var(--panel2);
-  transform: scale(0.97);
 }
 
 /* The heading's action reads as a quiet link, like 「看完整課表」. */
@@ -390,17 +389,6 @@
     padding-right: 14px;
     background-image: none;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .primary:active,
-  .secondary:active {
-    transform: none;
-  }
-}
-
-:global([data-reduced-motion='true']) :is(.primary, .secondary):active {
-  transform: none;
 }
 
 @media (max-width: 640px) {

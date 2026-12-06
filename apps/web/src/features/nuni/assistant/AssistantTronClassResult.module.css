@@ -22,4 +22,4 @@
 .download { margin-block: 12px; }
 .download button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .error { color: var(--danger, #b94131); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
-.result button:focus-visible, .result a:focus-visible, .result summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.result button:focus-visible, .result a:focus-visible, .result summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }

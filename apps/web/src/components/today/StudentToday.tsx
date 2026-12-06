@@ -552,7 +552,7 @@ function TodoList({
                   </span>
                 </Link>
                 {primary && (
-                  <Link className={styles.submit} href={assignmentSubmitHref(item)}>
+                  <Link className={`${styles.submit} pressable`} href={assignmentSubmitHref(item)}>
                     {TODAY_COPY.goSubmit}
                   </Link>
                 )}

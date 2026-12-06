@@ -108,7 +108,7 @@ function StorefrontContent({
     >
       <div className={styles.page}>
         <Link className={styles.back} href={cafeteriaListHref(context.schoolId)}>
-          <CampusIcon name="arrow" size={18} />
+          <CampusIcon name="chevron" size={18} />
           {CAFETERIA_BACK_TO_LIST_TEXT}
         </Link>
         {error ? (
@@ -153,7 +153,6 @@ function StorefrontContent({
                   href={`/cafeteria/${encodeURIComponent(id)}/order?schoolId=${encodeURIComponent(context.schoolId)}`}
                 >
                   {SHOWCASE_ORDER_BUTTON_TEXT}
-                  <CampusIcon name="arrow" size={18} />
                 </Link>
               ) : null}
             </div>

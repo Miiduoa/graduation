@@ -101,7 +101,7 @@ it('shows source course content and working destinations with a dedicated permis
   await act(async () => {
     render(<TeacherCoursePage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByRole('link', { name: 'Lecture notes ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Lecture notes（另開分頁）' }).getAttribute('href')).toBe(
     'https://school.test/notes',
   );
   expect(screen.getByRole('link', { name: '課堂點名' }).getAttribute('href')).toContain(

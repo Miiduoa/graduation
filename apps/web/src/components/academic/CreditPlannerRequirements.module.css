@@ -22,7 +22,7 @@
 }
 
 .details > summary:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
   border-radius: var(--radius);
 }
@@ -126,7 +126,7 @@
 .milestoneForm button:focus-visible,
 .milestones button:focus-visible,
 .milestones input:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

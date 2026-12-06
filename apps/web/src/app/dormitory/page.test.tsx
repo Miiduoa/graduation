@@ -49,7 +49,7 @@ it('offers a working repair editor and records self-reported status only', () =>
   render(<DormitoryPage />);
   fireEvent.click(screen.getByRole('button', { name: '設備問題' }));
   expect(screen.queryByText(DORM_REPAIR_DISALLOWED_COPY)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '＋ 記錄問題' }));
+  fireEvent.click(screen.getByRole('button', { name: '記錄問題' }));
   fireEvent.change(screen.getByRole('textbox', { name: '問題名稱 *' }), { target: { value: '冷氣異音' } });
   fireEvent.change(screen.getByRole('textbox', { name: '位置' }), { target: { value: '寢室窗邊' } });
   expect(screen.getByRole('button', { name: DORM_REPAIR_COPY.saveMemo })).toBeTruthy();
@@ -170,7 +170,7 @@ it('shows verified PU housing reference only for the selected school', () => {
 it('adds, completes and edits a personal date with storage persistence', () => {
   render(<DormitoryPage />);
   fireEvent.click(screen.getByRole('button', { name: '重要日期' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 新增日期' }));
+  fireEvent.click(screen.getByRole('button', { name: '新增日期' }));
   fireEvent.change(screen.getByRole('textbox', { name: '事項名稱 *' }), { target: { value: '住宿繳費截止' } });
   fireEvent.change(screen.getByLabelText('日期 *'), { target: { value: '2026-11-15' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存日期' }));
@@ -262,7 +262,7 @@ it('keeps repair copy honest: local memo only, no ticket or school-progress clai
   expect(screen.getByText(DORM_REPAIR_COPY.intro)).toBeTruthy();
   expect(screen.getByText(DORM_REPAIR_COPY.emptyHint)).toBeTruthy();
   expect(screen.queryByText(DORM_REPAIR_DISALLOWED_COPY)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '＋ 記錄問題' }));
+  fireEvent.click(screen.getByRole('button', { name: '記錄問題' }));
   expect(screen.getByRole('button', { name: DORM_REPAIR_COPY.saveMemo })).toBeTruthy();
   expect(screen.getByLabelText(DORM_REPAIR_COPY.referenceLabel)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /送出/ })).toBeNull();

@@ -29,6 +29,7 @@ import {
 } from '@/lib/leaveRequests';
 import { LeaveFailurePanel, LeaveStatusPanel } from './LeaveStatusPanel';
 import styles from './leave.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const PROVIDENCE_GUIDE = 'https://osasa.pu.edu.tw/p/412-1063-5627.php?Lang=zh-tw';
 const EMPTY_COURSES: PersonalCourse[] = [];
@@ -152,7 +153,7 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
       <SiteShell title="請假" schoolName={school.selectedSchool?.name}>
         <SchoolAccountRequired returnUrl={returnUrl} alternative="可先使用學校正式請假管道辦理。" />
         {school.selectedSchoolId === 'pu' && (
-          <p><a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">靜宜大學學生請假說明 ↗</a></p>
+          <p><a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">靜宜大學學生請假說明<ExternalMark /></a></p>
         )}
       </SiteShell>
     );
@@ -374,7 +375,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
             <span>正式請假</span>
             <strong>需至學校管道完成</strong>
             {schoolId === 'pu'
-              ? <a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">查看靜宜學生請假說明 ↗</a>
+              ? <a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">查看靜宜學生請假說明<ExternalMark /></a>
               : <span>請依 {schoolName} 規定辦理</span>}
           </div>
         </section>
@@ -458,7 +459,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                     <legend>2. 會缺哪幾門課？</legend>
                     <p className={styles.help}>根據所選日期，預先勾選課表裡星期相符的課程；可以自行增減。</p>
                     {available.length === 0
-                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><p>先匯入或新增這所學校的課表，回來就能直接選課。</p><Link href="/timetable" className={styles.textLink}>前往我的課表 ↗</Link></div>
+                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><p>先匯入或新增這所學校的課表，回來就能直接選課。</p><Link href="/timetable" className={styles.textLink}>前往我的課表</Link></div>
                       : <>
                           <div className={styles.selectionSummary}>
                             <span>{selectedIds.length} 門已選</span>
@@ -490,7 +491,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                   </fieldset>
                   <div className={styles.submitArea}>
                     <div><strong>{formatLeaveRange(startDate, endDate)} · {selectedIds.length} 門課</strong><p>送出的是 nuni 站內請假紀錄，非校方正式核假。</p></div>
-                    <button className={styles.primary} type="button" disabled={busy || !datesOk || !selectedIds.length || !loaded} onClick={() => void submit()}>{busy ? '處理中…' : '建立請假紀錄'}</button>
+                    <button className={`${styles.primary} pressable`} type="button" disabled={busy || !datesOk || !selectedIds.length || !loaded} onClick={() => void submit()}>{busy ? '處理中…' : '建立請假紀錄'}</button>
                   </div>
                 </div>
               </section>

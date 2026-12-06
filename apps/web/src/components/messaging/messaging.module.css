@@ -419,7 +419,7 @@
   border-color: var(--brand);
 }
 .reactionButton:disabled { cursor: not-allowed; opacity: 0.6; }
-.reactionButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.reactionButton:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 
 
 /* Conversation actions remain available without forcing a reader away from older messages. */

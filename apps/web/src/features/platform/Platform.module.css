@@ -190,7 +190,7 @@
 
 .tabs button:focus-visible,
 .tabPanel:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--brand));
+  outline: 3px solid var(--focus-ring, var(--brand));
   outline-offset: 2px;
 }
 

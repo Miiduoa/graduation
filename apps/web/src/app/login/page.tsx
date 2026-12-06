@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { BackMark } from '@/components/BackMark';
 import Link from 'next/link';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
@@ -37,6 +38,7 @@ import {
   campusServiceHref,
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -288,7 +290,7 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      前往 {officialLms.label} <span aria-hidden="true">↗</span>
+      前往 {officialLms.label}<ExternalMark />
     </a>
   );
   const directoryLink = (
@@ -300,7 +302,7 @@ function LoginForm({
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
       >
-        {TRONCLASS_LOGIN_DIRECTORY.label} <span aria-hidden="true">↗</span>
+        {TRONCLASS_LOGIN_DIRECTORY.label}<ExternalMark />
       </a>
       {TRONCLASS_LOGIN_DIRECTORY.description}
     </p>
@@ -437,15 +439,15 @@ function LoginForm({
           HTML、PDF、CSV 與截圖。先核對預覽再儲存，不必提供學校密碼。
         </p>
         <Link href={importHref} className="btn">
-          前往資料匯入 <span aria-hidden="true">↗</span>
+          前往資料匯入
         </Link>
       </div>
       <div className={styles.helpLinks}>
         <Link href={href('/privacy')}>
-          了解資料使用方式 <span aria-hidden="true">↗</span>
+          了解資料使用方式
         </Link>
         <Link href={href('/terms')}>
-          閱讀使用條款 <span aria-hidden="true">↗</span>
+          閱讀使用條款
         </Link>
       </div>
       {schoolTask && (
@@ -454,7 +456,7 @@ function LoginForm({
         </Link>
       )}
       <Link href={href('/')} className={styles.backLink}>
-        ← 返回首頁
+        <BackMark /> 返回首頁
       </Link>
     </details>
   );
@@ -515,7 +517,7 @@ function LoginForm({
                 {otherSchoolEntry.links.map((link) => (
                   <a key={link.url} className="btn" href={link.url} target="_blank"
                     rel="noopener noreferrer" referrerPolicy="no-referrer">
-                    前往 {link.label} <span aria-hidden="true">↗</span>
+                    前往 {link.label}<ExternalMark />
                   </a>
                 ))}
               </div>

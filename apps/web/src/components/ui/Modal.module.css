@@ -74,7 +74,8 @@
   .close:hover { background: var(--accent-soft); border-color: var(--border-strong); }
 }
 .close:active { background: var(--accent-soft); border-color: var(--border-strong); }
-@keyframes appear { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+/* The dialog rises into place. It is not scaled, so its fields and buttons keep their full size while it opens. */
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes dim { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 420px) {
   .header { padding: 18px 20px; }

@@ -301,8 +301,6 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-lg);
-  /* A popover grows from the control that opened it, never from its own centre. */
-  transform-origin: top right;
   animation: panelEnter var(--motion-normal) var(--ease-out);
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -313,7 +311,6 @@
 .campus > details > div {
   right: auto;
   left: 0;
-  transform-origin: top left;
 }
 
 .accountPanel {
@@ -688,7 +685,6 @@
     left: max(12px, env(safe-area-inset-left, 0px));
     width: auto;
     max-height: calc(100dvh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px);
-    transform-origin: bottom center;
     animation-name: panelEnterFromBottom;
   }
 }
@@ -936,14 +932,16 @@
   }
 }
 
+/* The panel drops a few pixels from its trigger. It is not scaled: a scaled
+   panel would shrink the controls inside it below their 44px target while it opens. */
 @keyframes panelEnter {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0);
   }
 }
 

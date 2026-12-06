@@ -404,7 +404,8 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
       await navigator.clipboard.writeText(url);
       notice('已複製連結', 'success');
     } catch {
-      alert(`連結：${url}`);
+      // No share sheet and no clipboard: this page's own address is the link.
+      notice('這個瀏覽器無法自動複製，請從網址列複製這一頁的連結。', 'error');
     }
   };
 

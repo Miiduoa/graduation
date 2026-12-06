@@ -300,13 +300,13 @@
 .textButton:focus-visible,
 .search input:focus-visible,
 .overview:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
 .activityIndex a:focus-visible,
 .nextTask:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
 }
 

@@ -988,7 +988,7 @@ it('links a selected Providence bus stop to the live bus page', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '查看靜宜大學（校門）' }));
   const live = screen.getByRole('link', { name: '查看即時到站' });
   expect(live.getAttribute('href')).toBe('/bus?schoolId=pu');
-  expect(screen.getByRole('link', { name: '查看地點來源 ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '查看地點來源（另開分頁）' }).getAttribute('href')).toBe(
     'https://data.gov.tw/dataset/81555',
   );
 });
@@ -1294,7 +1294,7 @@ it('opens an explicitly labeled map search for the selected university when POIs
   vi.mocked(loadMapLocations).mockResolvedValue([]);
   render(<MapClient school="nthu" schoolName="國立清華大學" />);
   expect(await screen.findByText('目前沒有可顯示的校園地點')).toBeTruthy();
-  const link = screen.getByRole('link', { name: '在 Google 地圖搜尋國立清華大學 ↗' });
+  const link = screen.getByRole('link', { name: '在 Google 地圖搜尋國立清華大學（另開分頁）' });
   const url = new URL(link.getAttribute('href')!);
   expect(url.hostname).toBe('www.google.com');
   expect(url.pathname).toBe('/maps/search/');

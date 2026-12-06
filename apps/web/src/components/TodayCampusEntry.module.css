@@ -127,10 +127,10 @@
   flex: none;
 }
 
+/* Both buttons carry `.pressable`, which adds the squeeze. */
 .composerFooter button:active:not(:disabled),
 .openTask:active:not(:disabled) {
   background: var(--panel2);
-  transform: scale(0.97);
 }
 
 .composerFooter button:disabled,
@@ -373,13 +373,4 @@
   .openTask {
     transition: none;
   }
-
-  .composerFooter button:active:not(:disabled),
-  .openTask:active:not(:disabled) {
-    transform: none;
-  }
-}
-
-:global(html[data-reduced-motion='true']) :is(.composerFooter button, .openTask):active:not(:disabled) {
-  transform: none;
 }

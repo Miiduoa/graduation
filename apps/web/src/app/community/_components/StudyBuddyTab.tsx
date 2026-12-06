@@ -195,7 +195,7 @@ export function CourseReviewSection(props: {
           className="btn"
           onClick={() => setFormOpen(true)}
         >
-          ＋ 寫評價
+          寫評價
         </button>
       </div>
 
@@ -720,7 +720,7 @@ export function StudyGroupSection(props: {
           className="btn"
           onClick={() => setFormOpen(true)}
         >
-          ＋ 建立讀書會
+          發起讀書會
         </button>
       </div>
 

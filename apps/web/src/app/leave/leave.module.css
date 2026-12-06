@@ -6,7 +6,7 @@
   color: var(--text);
 }
 .workspace :where(button, input, select, textarea, a):focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .intro {
@@ -210,7 +210,6 @@
   cursor: pointer;
   transition: transform .12s, opacity .12s;
 }
-.primary:not(:disabled):active { transform: scale(.99); }
 .primary:disabled { opacity: .45; cursor: not-allowed; }
 .notice, .alert { border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 17px; background: var(--bg-soft); font-size: 13px; line-height: 1.75; margin: 12px 0 18px; }
 .alert { border-color: var(--warning); }
@@ -245,7 +244,7 @@
 .details li span { flex-shrink: 0; }
 .notice, .requestId { overflow-wrap: anywhere; }
 .lookup { margin: 18px 0; scroll-margin-top: 90px; overflow-wrap: anywhere; }
-.lookup:focus { outline: 3px solid var(--brand); outline-offset: 3px; }
+.lookup:focus { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .description { overflow-wrap: anywhere; white-space: pre-wrap; }
 .reviewGrid { display: grid; gap: 14px; }
 .reviewCard { border-top: 1px solid var(--border); padding: 20px 0; }

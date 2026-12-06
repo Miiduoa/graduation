@@ -654,7 +654,9 @@ async def scenario(browser, origin, config, report):
         trigger = page.get_by_role('button', name='顯示完成通知', exact=True)
         await trigger.scroll_into_view_if_needed()
         box = await trigger.bounding_box()
-        await page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        # Press on the rim, one pixel inside the right edge, where a squeezed button no longer reaches.
+        rim_x = box['x'] + box['width'] - 1
+        await page.mouse.move(rim_x, box['y'] + box['height'] / 2)
         await expect(trigger).to_have_css('opacity', '1')
         await page.mouse.down()
         assert await trigger.evaluate("node => node.matches(':active')"), 'The real button was not pressed'
@@ -664,7 +666,11 @@ async def scenario(browser, origin, config, report):
             assert await trigger.evaluate("node => getComputedStyle(node).transform === 'none'"), 'Reduced motion did not suppress press displacement'
             assert await trigger.evaluate("node => getComputedStyle(node).transitionDuration.split(',').every(value => parseFloat(value) <= .001)"), 'Reduced motion transition remained active'
         else:
-            await expect(trigger).to_have_css('transform', 'none')
+            # The press squeezes the button by 3% in place; nothing around it moves.
+            await expect(trigger).to_have_css('transform', 'matrix(0.97, 0, 0, 0.97, 0, 0)')
+            assert await trigger.evaluate('(node, x) => node.getBoundingClientRect().right < x', rim_x), 'The press was not on the rim the squeeze gives up'
+            # The notification asserted below appears only if the release still lands on the button.
+            assert await trigger.evaluate('(node, [x, y]) => node.contains(document.elementFromPoint(x, y))', [rim_x, box['y'] + box['height'] / 2]), 'A pressed button gave up its footprint; a press on its rim would miss'
         await page.mouse.up()
         await expect(trigger).to_have_css('opacity', '1')
         notification = page.get_by_role('status').filter(has_text='已儲存安排')
@@ -695,7 +701,7 @@ async def scenario(browser, origin, config, report):
         assert abs(float(text_sizes['message'].removesuffix('px')) - float(text_sizes['detailToken'].removesuffix('rem')) * text_sizes['rootSize']) < .1, text_sizes
         await trigger.focus()
         await expect(notification).to_have_count(0, timeout=5000)
-        report['checks'].append('Pressed feedback respects motion preferences; completion toast fits, announces status, pauses during focus and resumes afterward')
+        report['checks'].append('Pressed feedback respects motion preferences and keeps the button footprint; completion toast fits, announces status, pauses during focus and resumes afterward')
 
         report['checks'].append('Notification title and detail follow the active site text preference')
 

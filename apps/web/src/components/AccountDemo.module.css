@@ -104,7 +104,7 @@
 }
 .workspace button:focus-visible,
 .workspace a:focus-visible {
-  outline: 3px solid var(--brand, #314d40);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .workspace .primary {

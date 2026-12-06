@@ -200,6 +200,11 @@
   font-weight: 650;
 }
 
+/* Upright like everything else here; a lighter step than strong. */
+.prose em {
+  font-weight: 600;
+}
+
 .prose code {
   font-size: 0.9em;
   padding: 1px 5px;

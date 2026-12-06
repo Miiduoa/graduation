@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { useNotice } from '@/components/ui/Toast';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 
 type CapRow = {
@@ -22,6 +23,7 @@ const ROLE_LABEL: Record<RoleKey, string> = {
 };
 
 export default function RoleMatrixPage() {
+  const notice = useNotice();
   const [rows, setRows] = useState<CapRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export default function RoleMatrixPage() {
     });
     setBusyKey(null);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
     setInfo(`${ROLE_LABEL[role]} × ${slug} → ${next ? '允許' : '禁止'}`);
@@ -101,7 +103,7 @@ export default function RoleMatrixPage() {
     });
     setBusyKey(null);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
     setInfo(`已新增能力 slug：${trimmed}（預設僅教師為 true）`);

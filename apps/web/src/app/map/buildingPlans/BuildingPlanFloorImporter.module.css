@@ -1,6 +1,6 @@
 .importer { min-width: 0; border: 1px solid var(--plan-border); border-radius: var(--radius); margin-bottom: 12px; }
 .importer summary { cursor: pointer; min-height: 44px; padding: 12px 14px; font-weight: 600; font-size: 0.875rem; }
-.importer summary:focus-visible, .fields input:focus-visible, .fields select:focus-visible, .fileButton:has(+ input:focus-visible), .prepared:focus-visible { outline: 3px solid var(--plan-accent); outline-offset: 3px; }
+.importer summary:focus-visible, .fields input:focus-visible, .fields select:focus-visible, .fileButton:has(+ input:focus-visible), .prepared:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .content { padding: 0 14px 16px; display: grid; gap: 12px; min-width: 0; }
 .fields { display: grid; gap: 12px; min-width: 0; border: 0; padding: 0; margin: 0; }
 .fields:disabled > .actions { opacity: 0.5; }

@@ -845,7 +845,7 @@
   padding: 16px 16px 36px;
   color: #f3faf6;
   text-align: left;
-  background: linear-gradient(155deg, #314e45, #192c26);
+  background: #21382f;
 }
 .storyVideoBadge {
   display: inline-flex;
@@ -1260,10 +1260,12 @@
   border-radius: var(--radius);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--motion-press) var(--ease-out);
+  transition: opacity var(--motion-press) var(--ease-out);
 }
+/* A tile this large stays put under the finger and dims instead, so no press
+   near its edge can slide off it. */
 .storyTile:active {
-  transform: scale(0.98);
+  opacity: 0.86;
 }
 @media (max-width: 420px) {
   .storyGrid {
@@ -2034,12 +2036,9 @@
   .composer textarea {
     transition: none;
   }
-  .storyTile:active {
-    transform: none;
-  }
 }
-:global([data-reduced-motion='true']) .storyTile:active {
-  transform: none;
+:global([data-reduced-motion='true']) .storyTile {
+  transition: none;
 }
 :global([data-reduced-motion='true']) :is(.textButton, .rowLink, .rowBlockLink, .mediaAdd) {
   transition: none;

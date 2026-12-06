@@ -108,7 +108,7 @@ function RecipientSearch({ session }: { session: MessagingSession }) {
                       <strong>{person.displayName}</strong>
                       {person.department && <span className={styles.recipientDepartment}>{person.department}</span>}
                     </span>
-                    <span className={styles.muted} aria-hidden="true">開始聊天 ›</span>
+                    <span className={styles.muted} aria-hidden="true">開始聊天</span>
                   </Link>
                 </li>
               ))}

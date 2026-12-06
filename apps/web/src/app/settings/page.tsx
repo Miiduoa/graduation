@@ -40,6 +40,7 @@ import { deleteTodaySenseModelCache } from '@/lib/todaySenseAgentRuntime';
 import { AccountDemoSettings } from '@/components/AccountDemoSettings';
 import { PWAInstallSettings } from '@/components/PWAInstallSettings';
 import { SiteShell } from '@/components/SiteShell';
+import { RowChevron } from '@/components/RowChevron';
 import { NuniAccountPanel } from '@/components/NuniAccountPanel';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useToast } from '@/components/ui';
@@ -681,11 +682,11 @@ function SettingsContent({
           <div className={styles.group}>
             <Link href={`/terms${schoolSearch}`} className={styles.linkRow}>
               <strong>服務條款</strong>
-              <span aria-hidden="true">↗</span>
+              <RowChevron />
             </Link>
             <Link href={`/privacy${schoolSearch}`} className={styles.linkRow}>
               <strong>隱私政策</strong>
-              <span aria-hidden="true">↗</span>
+              <RowChevron />
             </Link>
           </div>
         </section>
@@ -1351,7 +1352,7 @@ function SettingsContent({
             className={styles.profileLink}
             href={campusServiceHref('/profile', campusSearch)}
           >
-            返回個人資料 <span aria-hidden="true">↗</span>
+            返回個人資料
           </Link>
         </aside>
         <div

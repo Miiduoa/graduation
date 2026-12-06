@@ -1,5 +1,6 @@
 import { safeTronClassHref } from '@/lib/tronClassIntegrationClient';
 import styles from './tronclass.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export function tronClassTime(value: string | null): string {
   if (!value) return '未提供時間';
@@ -19,7 +20,7 @@ export function SourceLink({ href, children }: { href: string | null; children: 
   return safe ? (
     <a className={styles.sourceLink} href={safe} target="_blank" rel="noopener noreferrer">
       {children}
-      <span aria-hidden="true"> ↗</span>
+      <ExternalMark />
     </a>
   ) : null;
 }

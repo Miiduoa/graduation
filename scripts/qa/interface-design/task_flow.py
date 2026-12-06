@@ -329,8 +329,8 @@ async def assert_enter_keeps_draft(page, dialog):
 
 async def slow_pending_parent_forms(page, report, capture):
     for kind, region_name, opener_name, dialog_name, submit_name in (
-        ('review', '課程評價父層驗收', '＋ 寫評價', '寫課程評價', '送出評價'),
-        ('group', '讀書會父層驗收', '＋ 建立讀書會', '建立讀書會', '建立讀書會'),
+        ('review', '課程評價父層驗收', '寫評價', '寫課程評價', '送出評價'),
+        ('group', '讀書會父層驗收', '發起讀書會', '建立讀書會', '建立讀書會'),
     ):
         region = page.get_by_role('region', name=region_name, exact=True)
         opener = region.get_by_role('button', name=opener_name, exact=True)

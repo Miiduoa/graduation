@@ -188,7 +188,7 @@
 }
 
 .course a:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 2px;
 }

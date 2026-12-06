@@ -56,7 +56,7 @@
 .form select:focus-visible,
 .form input[type='search']:focus-visible,
 .form textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .form textarea {
@@ -141,7 +141,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.recoveryAction:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.recoveryAction:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .recoveryAction:disabled { opacity: .65; cursor: wait; }
 @media (max-width: 560px) {
   .recovery { padding: 14px; }

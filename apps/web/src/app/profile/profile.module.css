@@ -60,7 +60,7 @@
 .studentCard:focus-visible,
 .service:focus-visible,
 .settings:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
   border-radius: var(--radius-sm);
 }

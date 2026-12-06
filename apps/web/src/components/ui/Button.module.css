@@ -97,12 +97,12 @@
   }
 }
 
-/* The press answers within a frame: a darker fill and a 3% squeeze. */
+/* The press answers within a frame with a darker fill. The squeeze, and the
+   footprint it keeps, come with `.btn` in globals.css. */
 .button:global(.btn):not(:disabled):active {
   background: var(--button-pressed);
   border-color: var(--button-border);
   box-shadow: none;
-  transform: scale(0.97);
 }
 
 .button:global(.btn):focus-visible {
@@ -172,10 +172,6 @@
     transition: none;
   }
 
-  .button:global(.btn):not(:disabled):active {
-    transform: none;
-  }
-
   .spinner {
     animation: none;
   }
@@ -188,10 +184,6 @@
 
 :global(:root[data-reduced-motion='true']) .button:global(.btn) {
   transition: none;
-}
-
-:global(:root[data-reduced-motion='true']) .button:global(.btn):not(:disabled):active {
-  transform: none;
 }
 
 :global(:root[data-reduced-motion='true']) .spinner {

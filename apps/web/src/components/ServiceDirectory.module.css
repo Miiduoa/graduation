@@ -504,12 +504,13 @@
   font-weight: 600;
   cursor: pointer;
 }
-.recoveryAction > svg {
-  flex-shrink: 0;
-}
 @media (hover: hover) and (pointer: fine) {
   .searchSubmit:hover {
     background: var(--accent-soft);
+  }
+  .recoveryAction:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .service:hover,
   .clearSearch:hover {
@@ -537,6 +538,9 @@
 .related a:active,
 .related summary:active {
   color: var(--brand);
+}
+.recoveryAction:active {
+  opacity: 0.7;
 }
 @container service-directory (max-width: 56em) {
   .group {

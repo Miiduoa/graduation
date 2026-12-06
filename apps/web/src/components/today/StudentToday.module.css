@@ -394,12 +394,13 @@
 }
 
 .classroomLink {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-self: end;
   min-height: 44px;
   max-width: 100%;
-  margin-right: 4px;
+  margin-inline: 9px 4px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   color: var(--brand);
@@ -408,6 +409,17 @@
   text-underline-offset: 4px;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+/* The row ends in its own chevron. A rule between the two keeps that chevron
+   from reading as part of this link. */
+.classroomLink::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: -5px;
+  width: 1px;
+  background: var(--border);
 }
 
 @media (max-width: 26rem) {
@@ -419,6 +431,10 @@
     justify-self: start;
     /* Line the link up with the class title above it. */
     margin: -6px 0 6px calc(4.5rem + 18px);
+  }
+
+  .classroomLink::before {
+    content: none;
   }
 }
 
@@ -688,9 +704,9 @@
   background: var(--panel2);
 }
 
+/* `.pressable` on the link adds the squeeze. */
 .submit:active {
   background: color-mix(in srgb, var(--brand) 86%, #000000);
-  transform: scale(0.97);
 }
 
 @media (max-width: 600px) {
@@ -734,6 +750,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Stacked, the clock sits above the class. The bar still runs the length of
+     the class, and the clock, the title and the link share one text edge. */
   .scheduleRow {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -741,15 +759,28 @@
       'time chevron'
       'body body';
     align-items: start;
-    gap: 8px 12px;
+    gap: 0 12px;
   }
 
   .scheduleRow .time {
     grid-area: time;
     flex-direction: row;
     flex-wrap: wrap;
+    justify-content: flex-start;
     align-items: baseline;
     gap: 4px 8px;
+    padding-block-end: 6px;
+    padding-inline-start: 14px;
+    border-inline-start: 2px solid var(--border-strong);
+  }
+
+  .priority .scheduleRow .time {
+    padding-inline-start: 13px;
+    border-inline-start: 3px solid var(--brand);
+  }
+
+  .ended.scheduleRow .time {
+    border-inline-start-color: var(--border);
   }
 
   .scheduleRow .rowBody {
@@ -778,6 +809,15 @@
     max-width: calc(100% - 24px);
     margin: -4px 12px 8px;
   }
+
+  /* 12px row padding, the bar and its 14px gap, less the link's own padding. */
+  .classroomLink {
+    margin-inline-start: 18px;
+  }
+
+  .classroomLink::before {
+    content: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -787,17 +827,10 @@
   .bone {
     animation: none;
   }
-  .submit:active {
-    transform: none;
-  }
 }
 
 :global([data-reduced-motion='true']) .bone {
   animation: none;
-}
-
-:global([data-reduced-motion='true']) .submit:active {
-  transform: none;
 }
 
 @media (prefers-contrast: more) {

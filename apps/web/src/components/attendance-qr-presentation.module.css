@@ -12,7 +12,7 @@
   line-height: 1.5;
 }
 .launch { margin-top: 12px; }
-.launch:focus-visible, .close:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.launch:focus-visible, .close:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .error { color: var(--text); font-size: 13px; line-height: 1.7; }
 .dialog {
   box-sizing: border-box;

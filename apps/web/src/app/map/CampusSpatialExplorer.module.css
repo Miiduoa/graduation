@@ -18,7 +18,7 @@
   background: var(--panel, var(--surface));
 }
 .sceneHost { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; }
-.sceneHost:focus-visible { outline: 3px solid var(--brand); outline-offset: -4px; }
+.sceneHost:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -4px; }
 .sceneHost canvas { display: block; width: 100%; height: 100%; }
 .compass {
   display: flex;
@@ -231,7 +231,7 @@
 }
 .source { display: inline-flex; align-items: center; justify-content: center; font-size: 0.8125rem; }
 .unavailable { max-width: 48ch; margin: 12px auto; line-height: 1.8; }
-.layout :is(button, select, input, a, summary):focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.layout :is(button, select, input, a, summary):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }

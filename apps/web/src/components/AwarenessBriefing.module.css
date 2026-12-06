@@ -10,4 +10,4 @@
 .items li { padding-block: 10px; }
 .items li + li { border-top: 1px solid var(--border); }
 .items strong { font-weight: 600; overflow-wrap: anywhere; }
-.heading:focus-visible, .actions button:focus-visible, .actions a:focus-visible, .items a:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }
+.heading:focus-visible, .actions button:focus-visible, .actions a:focus-visible, .items a:focus-visible { outline: 3px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }

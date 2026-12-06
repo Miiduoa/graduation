@@ -33,7 +33,7 @@
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .root :is(button, input, select, textarea, summary, h3, h4):focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -67,7 +67,7 @@
   min-width: 0;
 }
 .stepHeading { font-size: 13px; color: var(--muted); padding-bottom: 20px; border-bottom: 1px solid var(--border); }
-.root .stepHeading:focus { outline: 2px solid var(--brand); outline-offset: 4px; }
+.root .stepHeading:focus { outline: 3px solid var(--focus-ring); outline-offset: 4px; }
 .passage { animation: reveal .18s ease-out; }
 .sourceHeading { margin: 24px 0 12px; font-size: 12px; color: var(--muted); }
 .sourceHeading h4 { margin: 0; font-size: 13px; font-weight: 500; }
@@ -75,7 +75,7 @@
 .sourceTableGroup { margin: 0 0 20px; padding: 16px; border: 1px solid var(--border); background: var(--surface); }
 .sourceTableGroup h5 { margin: 0; font-size: 15px; font-weight: 600; }
 .sourceTableScroll { max-width: 100%; overflow-x: auto; margin-top: 12px; }
-.sourceTableScroll:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.sourceTableScroll:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .sourceTable { border-collapse: collapse; min-width: 100%; width: max-content; font-size: 14px; line-height: 1.65; }
 .sourceTable caption { text-align: start; padding: 6px 0; color: var(--muted); font-size: 12px; }
 .sourceTable :is(th, td) { border: 1px solid var(--border-strong); padding: 9px 12px; max-width: 28ch; min-width: 8ch; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
@@ -93,7 +93,7 @@
 .restorePreview { margin: 20px 0; padding: 20px; border: 1px solid var(--brand); background: var(--surface); }
 .closeWarning { margin: 16px 0; padding: 20px; border: 1px solid var(--border-strong); background: var(--surface); }
 .closeWarning h4 { margin: 0; font-size: 17px; }
-.closeWarning h4:focus { outline: 2px solid var(--brand); outline-offset: 4px; }
+.closeWarning h4:focus { outline: 3px solid var(--focus-ring); outline-offset: 4px; }
 .restorePreview h4 { margin: 0; font-size: 17px; }
 .progressFacts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin: 18px 0; }
 .progressFacts div { min-width: 0; }
@@ -126,7 +126,7 @@
 
 /* Source-linked reading, explanation and practice; each stage remains readable on narrow screens. */
 .evidenceHighlight { border-radius: 2px; background: color-mix(in srgb, var(--brand) 19%, var(--surface)); color: var(--text); }
-.evidenceHighlight:focus { outline: 3px solid var(--brand); outline-offset: 3px; }
+.evidenceHighlight:focus { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .evidencePath { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; align-items: start; }
 .evidenceStep { min-width: 0; border: 1px solid var(--border-strong); padding: 16px; background: var(--surface); }
 .evidenceStepHeading { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 14px; }
@@ -157,7 +157,7 @@
 /* Original-source numeric comparison uses native accessible meters, not inferred charts. */
 .sourceValueComparison { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--border); }
 .sourceValueComparison summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 1.6; }
-.sourceValueComparison summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.sourceValueComparison summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .sourceValueList { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .sourceValueList li { min-width: 0; }
 .sourceValueRow { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -170,19 +170,19 @@
   cursor: pointer; text-align: start;
 }
 .sourceLineJump:focus-visible, .sourceTable tbody tr:focus {
-  outline: 2px solid var(--brand); outline-offset: 2px;
+  outline: 3px solid var(--focus-ring); outline-offset: 2px;
 }
 
 
 /* Selectable source lines work with long-press even without clipboard permission. */
 .sourceTableSelection { margin-top: 12px; border: 1px solid var(--border); padding: 8px 12px; }
 .sourceTableSelection summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; line-height: 1.6; font-size: 14px; }
-.sourceTableSelection summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.sourceTableSelection summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .sourceTableSelection textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; resize: vertical; font: 16px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); white-space: pre; overflow: auto; }
-.sourceTableSelection textarea:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sourceTableSelection textarea:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .sourceTableSelection .sourceExcerptWithHeader {
   min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
 .sourceTableSelection button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; margin: 6px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
-.sourceTableSelection button:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.sourceTableSelection button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }

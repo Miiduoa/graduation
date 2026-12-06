@@ -48,7 +48,7 @@
 }
 .manager button:disabled, .manager button[aria-disabled='true'] { cursor: default; opacity: 0.5; }
 .manager button:focus-visible, .manager input:focus-visible, .manager summary:focus-visible, .source a:focus-visible, .error:focus {
-  outline: 3px solid var(--floor-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .manager input { width: 100%; min-width: 0; }

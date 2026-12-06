@@ -6,6 +6,7 @@ import {
   type PersonalCourse,
 } from '@campus/shared';
 import styles from './timetableAgenda.module.css';
+import { RowChevron } from '@/components/RowChevron';
 
 type TimetableAgendaProps = {
   courses: PersonalCourse[];
@@ -77,7 +78,7 @@ export function TimetableAgenda({
                           {course.teacher ? ` · ${course.teacher}` : ''}
                         </span>
                         <span className={styles.chevron} aria-hidden="true">
-                          ›
+                          <RowChevron />
                         </span>
                       </button>
                     </li>

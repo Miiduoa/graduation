@@ -29,7 +29,7 @@
   .workspace button:hover, .fileButton:hover { border-color: var(--plan-accent); }
 }
 .workspace button:focus-visible, .workspace select:focus-visible, .searchControls input:focus-visible, .room:focus-visible, .fileButton:has(+ input:focus-visible) {
-  outline: 3px solid var(--plan-accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .workspace button[aria-pressed='true'] { background: color-mix(in srgb, var(--plan-accent) 13%, var(--plan-panel)); border-color: var(--plan-accent); }

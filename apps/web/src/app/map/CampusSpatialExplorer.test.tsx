@@ -4600,7 +4600,7 @@ it('preserves single-source warnings and their exact source links', async () => 
   render(<CampusSpatialExplorer school="pu" locations={[parking]} selected={parking} onSelect={vi.fn()} />);
   const dialog = await open();
   expect(within(dialog).getByText(/僅有單一資料來源/)).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '查看地點資料來源 ↗' }).getAttribute('href')).toBe(parking.sourceUrl);
+  expect(within(dialog).getByRole('link', { name: '查看地點資料來源（另開分頁）' }).getAttribute('href')).toBe(parking.sourceUrl);
   expect(within(dialog).getByRole('slider').hasAttribute('disabled')).toBe(true);
   expect(within(dialog).getByRole('button', { name: '上一個地點' }).hasAttribute('disabled')).toBe(true);
 });
@@ -8236,7 +8236,7 @@ it.each([
   const notice = within(dialog).getByText(/尚未與校園已核對資料對上.*暫不顯示校方樓層單位/);
   expect(notice.getAttribute('role')).toBe('status');
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).queryByRole('link', { name: '查看地點資料來源 ↗' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '查看地點資料來源（另開分頁）' })).toBeNull();
 });
 
 it.each([
@@ -8556,7 +8556,7 @@ it('keeps relation-only Providence POIs navigable without requesting unsupported
   expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(within(dialog).getByRole('heading', { name: relationPlace.name })).toBeTruthy();
   expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '查看地點資料來源 ↗' }).getAttribute('href'))
+  expect(within(dialog).getByRole('link', { name: '查看地點資料來源（另開分頁）' }).getAttribute('href'))
     .toBe('https://www.openstreetmap.org/relation/9246899');
 });
 

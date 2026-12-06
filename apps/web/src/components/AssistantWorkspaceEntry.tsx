@@ -103,6 +103,7 @@ export function AssistantWorkspaceEntry({
           </span>
           <button
             type="submit"
+            className="pressable"
             disabled={workspace.paused}
             data-assistant-workspace-trigger="true"
             aria-controls="campus-assistant-workspace"

@@ -99,7 +99,7 @@ it('登入功能關閉時不提供無效的重新登入按鈕', async () => {
   fireEvent.click(screen.getByRole('button', { name: '核對校方課表' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('link', { name: '重新連線 e 校園' })).toBeNull();
-  expect(screen.getByRole('link', { name: '前往 e 校園 ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '前往 e 校園（另開分頁）' })).toBeTruthy();
 });
 
 it('帳號切換立即移除資料，A→B→A 不恢復舊對照', async () => {

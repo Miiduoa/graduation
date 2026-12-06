@@ -68,10 +68,6 @@
   cursor: progress;
 }
 
-.external svg {
-  transform: rotate(-45deg);
-}
-
 .status {
   flex: 1 0 100%;
   min-height: 0;

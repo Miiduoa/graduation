@@ -86,7 +86,7 @@
   flex: 1 1 160px;
 }
 .bookmarkButton:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .cabinetSearch {
@@ -156,7 +156,7 @@
   line-height: 1.6;
 }
 .searchHit:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .materials > li {

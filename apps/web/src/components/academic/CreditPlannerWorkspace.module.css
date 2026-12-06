@@ -94,7 +94,7 @@
 .workspace button:focus-visible,
 .workspace input:focus-visible,
 .workspace select:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

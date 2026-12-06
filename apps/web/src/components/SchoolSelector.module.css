@@ -116,9 +116,6 @@
   scroll-padding-block: 12px;
   scrollbar-width: thin;
   box-shadow: var(--shadow-lg);
-  /* Grows from the trigger's corner; a host that moves the panel sets the
-     matching origin there. */
-  transform-origin: top right;
   animation: popoverReveal var(--motion-normal) var(--ease-out) both;
 }
 
@@ -347,14 +344,15 @@
   }
 }
 
+/* Dropped, not scaled, so the rows keep their full tap height while it opens. */
 @keyframes popoverReveal {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0);
   }
 }
 
