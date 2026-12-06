@@ -1,10 +1,20 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
-import { Animated, StyleSheet, Text, TextInput, View } from 'react-native';
+import { act, fireEvent, render, userEvent } from '@testing-library/react-native';
+import { Animated, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { AIButton, AIChip, AIRow, AISection } from '../../ui/aiFirst';
 import { Button, Card } from '../../ui/components';
 import { ActionPressable } from '../../ui/interactive/ActionPressable';
 import { applyTheme, theme } from '../../ui/theme';
+
+function motionTransform(control: { parent?: unknown; props?: { style?: StyleProp<ViewStyle> } }) {
+  let node: { parent?: unknown; props?: { style?: StyleProp<ViewStyle> } } | undefined = control;
+  while (node) {
+    const transform = StyleSheet.flatten(node.props?.style)?.transform;
+    if (transform) return transform;
+    node = node.parent as typeof node;
+  }
+  return undefined;
+}
 
 let mockReducedMotion = false;
 jest.mock('../../hooks/useReducedMotion', () => ({
@@ -60,7 +70,7 @@ test('reducing motion during a press cancels movement without disabling the cont
   mockReducedMotion = true;
   view.rerender(<AIChip label="本週" active onPress={onPress} />);
   expect(stop).toHaveBeenCalled();
-  expect(control).toHaveStyle({ transform: [{ scale: 1 }] });
+  expect(motionTransform(control)).toEqual([{ scale: 1 }]);
   fireEvent(control, 'pressOut', {});
   fireEvent(control, 'pressIn', {});
   fireEvent.press(control);
@@ -80,7 +90,7 @@ test('a pending button settles an interrupted press and preserves its action lab
   fireEvent(control, 'pressIn', {});
   view.rerender(<Button text="儲存提醒" onPress={onPress} loading />);
   expect(stop).toHaveBeenCalled();
-  expect(control).toHaveStyle({ transform: [{ scale: 1 }] });
+  expect(motionTransform(control)).toEqual([{ scale: 1 }]);
   expect(control).toHaveAccessibilityState({ disabled: true, busy: true });
   expect(view.getByText('儲存提醒')).toBeVisible();
   fireEvent.press(control);
@@ -110,7 +120,8 @@ test('screen transforms and press callbacks survive the shared feedback layer', 
   fireEvent(control, 'pressOut', {});
   expect(onPressIn).toHaveBeenCalledTimes(1);
   expect(onPressOut).toHaveBeenCalledTimes(1);
-  expect(control).toHaveStyle({ transform: [{ translateX: 12 }, { scale: 1 }], minHeight: 48 });
+  expect(control).toHaveStyle({ minHeight: 48 });
+  expect(motionTransform(control)).toEqual([{ translateX: 12 }, { scale: 1 }]);
 });
 
 test.each(['light', 'dark'] as const)('service rows keep their label and status readable while pressed in %s mode', (mode) => {
@@ -185,4 +196,40 @@ test('pressable cards expose the destination as a button', () => {
   const view = render(<Card title="開啟課程" subtitle="資料庫系統" onPress={onPress} />);
   fireEvent.press(view.getByRole('button', { name: '開啟課程, 資料庫系統' }));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test('native long press invokes the long action without also submitting the short action', async () => {
+  const onPress = jest.fn();
+  const onLongPress = jest.fn();
+  const user = userEvent.setup();
+  const view = render(
+    <ActionPressable onPress={onPress} onLongPress={onLongPress} accessibilityLabel="課務操作">
+      <Text>課務操作</Text>
+    </ActionPressable>,
+  );
+  const control = view.getByRole('button', { name: '課務操作' });
+  await user.longPress(control);
+  expect(onLongPress).toHaveBeenCalledTimes(1);
+  expect(onPress).not.toHaveBeenCalled();
+  await user.press(control);
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(onLongPress).toHaveBeenCalledTimes(1);
+});
+
+test('a terminated native gesture never submits the action', () => {
+  const onPress = jest.fn();
+  const view = render(
+    <ActionPressable onPress={onPress} accessibilityLabel="儲存">
+      <Text>儲存</Text>
+    </ActionPressable>,
+  );
+  const control = view.getByRole('button', { name: '儲存' });
+  const touch = {
+    persist: jest.fn(),
+    currentTarget: 1,
+    nativeEvent: { pageX: 10, pageY: 10, locationX: 10, locationY: 10, timestamp: Date.now() },
+  };
+  fireEvent(control, 'responderGrant', touch);
+  fireEvent(control, 'responderTerminate', touch);
+  expect(onPress).not.toHaveBeenCalled();
 });

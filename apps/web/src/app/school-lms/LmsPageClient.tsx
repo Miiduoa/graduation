@@ -338,7 +338,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }:
           </>
         ) : null}
       </section>
-      {!integrationEnabled && <p className={styles.note}>繳交作業請前往校方玩課雲。</p>}
+      {!integrationEnabled && <p className={styles.note}>繳交作業請到玩課雲。</p>}
     </>
   );
 }

@@ -9,6 +9,8 @@ const scraper = vi.hoisted(() => ({
   tcFetchStudentHomeworkSubmissionList: vi.fn(),
   tcFetchMyHomeworkGroup: vi.fn(),
   tcFetchGroupHomeworkSubmissionList: vi.fn(),
+  tcFetchSelfScoreStrict: vi.fn(),
+  tcFetchAnnounceScoreSettingsStrict: vi.fn(),
   tcFetchActivitiesRaw: vi.fn(),
   tcFetchCourseAnnouncementsStrict: vi.fn(),
   tcFetchAnnouncementsStrict: vi.fn(),
@@ -21,6 +23,27 @@ const cookies = { session: 'synthetic-session' };
 beforeEach(() => vi.resetAllMocks());
 
 describe('real read-only source cancellation bridge', () => {
+  it('uses the strict own-course score and publication methods with the same binding and read budget', async () => {
+    const options = { signal: new AbortController().signal, timeoutMs: 1250 };
+    const score = { self_score: { total_score: 0, raw_score: null } };
+    const settings = { announce_score_settings: { announce_score_type: 'immediate_announce' } };
+    scraper.tcFetchSelfScoreStrict.mockResolvedValue(score);
+    scraper.tcFetchAnnounceScoreSettingsStrict.mockResolvedValue(settings);
+    await expect(tronClassLmsReadonlySource.fetchCourseSelfScore!(cookies, 101, options)).resolves.toEqual({ ok: true, value: score });
+    await expect(tronClassLmsReadonlySource.fetchCourseScoreSettings!(cookies, 101, options)).resolves.toEqual({ ok: true, value: settings });
+    expect(scraper.tcFetchSelfScoreStrict).toHaveBeenCalledExactlyOnceWith(cookies, 101, options);
+    expect(scraper.tcFetchAnnounceScoreSettingsStrict).toHaveBeenCalledExactlyOnceWith(cookies, 101, options);
+  });
+
+  it.each(['score', 'settings'] as const)('preserves session failure and distinguishes a failed %s read from an empty score', async kind => {
+    const mock = kind === 'score' ? scraper.tcFetchSelfScoreStrict : scraper.tcFetchAnnounceScoreSettingsStrict;
+    const read = kind === 'score' ? tronClassLmsReadonlySource.fetchCourseSelfScore! : tronClassLmsReadonlySource.fetchCourseScoreSettings!;
+    mock.mockRejectedValueOnce(new Error('TronClass session 已失效，請重新登入'));
+    await expect(read(cookies, 101)).rejects.toThrow('session 已失效');
+    mock.mockRejectedValueOnce(Object.assign(new Error('private school response'), { status: 502 }));
+    await expect(read(cookies, 101)).resolves.toEqual({ ok: false, status: 502 });
+  });
+
   it('passes cancellation separately from the course query into internal scraper paging', async () => {
     const options = { signal: new AbortController().signal, timeoutMs: 1234 };
     const courses = [{ id: 101, name: '合成課程' }];

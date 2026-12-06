@@ -181,7 +181,7 @@ function ServiceRow({
                     <span>{child.name}</span>
                     {condition && <small id={conditionId}>{condition}</small>}
                     <CampusIcon name="arrow" size={16} />
-                  <NavigationLinkFeedback label={child.name} />
+                    <NavigationLinkFeedback label={child.name} />
                   </Link>
                 </li>
               );

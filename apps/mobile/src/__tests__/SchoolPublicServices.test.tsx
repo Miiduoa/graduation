@@ -1,7 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert, Linking } from 'react-native';
-import type { ReactTestInstance } from 'react-test-renderer';
 import { HealthScreen } from '../screens/HealthScreen';
 import { UnavailableFeatureScreen } from '../screens/UnavailableFeatureScreen';
 
@@ -21,10 +20,16 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 function pressHandlerForLabel(view: ReturnType<typeof render>, label: string) {
-  let node: ReactTestInstance | null = view.getByRole('button', { name: label });
-  while (node && typeof node.props.onPress !== 'function') node = node.parent;
   // Capture the callback now; invoking it after rerender must not read the new button's props.
-  return node?.props.onPress as (() => void) | undefined;
+  let node: { parent?: unknown; props?: { onPress?: () => void } } | undefined = view.getByRole(
+    'button',
+    { name: label },
+  );
+  while (node) {
+    if (typeof node.props?.onPress === 'function') return node.props.onPress;
+    node = node.parent as typeof node;
+  }
+  return undefined;
 }
 
 test('PU aliases keep detailed health links and open the centre site', async () => {

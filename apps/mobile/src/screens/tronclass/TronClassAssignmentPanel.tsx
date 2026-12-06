@@ -112,6 +112,7 @@ export function TronClassAssignmentPanel({
   const draftToRestore = useRef(initialDraft);
   const frozen = useRef(new Map<string, { bytes: Uint8Array; sha256: string }>());
   const pendingDownload = useRef<AbortController | null>(null);
+  const pendingRecovery = useRef<AbortController | null>(null);
   const callbacks = useRef({ onDraftChange, onConnectionLost, onBusy, onSubmitted, isBindingCurrent });
   callbacks.current = { onDraftChange, onConnectionLost, onBusy, onSubmitted, isBindingCurrent };
   const current = () => mounted.current && client.isCurrent();
@@ -191,30 +192,85 @@ export function TronClassAssignmentPanel({
       } else failed(failure);
     }
   }
-  async function load() {
+  async function load(manualRecovery = false) {
     if (lock.current || !current()) return;
     lock.current = true;
+    const controller = new AbortController();
+    pendingRecovery.current = controller;
+    const recoveryCurrent = () => !controller.signal.aborted && current() &&
+      callbacks.current.isBindingCurrent();
     setWorking('正在讀取作業與前次操作…');
     setError('');
     setConfirmed(false);
     setJournalReady(false);
     try {
+      let newlyRecovered = false;
       try {
         // Older connections can still preview, but submission requires a verified student key.
-        operation.current = studentKey
+        const saved = studentKey
           ? await readNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id)
           : null;
-        if (!current()) return;
-        setJournalReady(true);
-        if (operation.current) setPhase('unknown');
+        if (!recoveryCurrent()) return;
+        // A recovered operation also remains in memory if device storage failed.
+        // Neither a missing local marker nor a server miss can clear that ID.
+        operation.current = saved ?? operation.current;
       } catch {
         if (current())
           setError('無法讀取前次送出紀錄。請重新讀取，確認之前沒有待查操作後才能送出。');
         return;
       }
+      if (!operation.current) {
+        try {
+          setWorking('正在找回先前的繳交操作…');
+          const found = await client.recoverOperation(homework.courseId, homework.id, revision, undefined, controller.signal);
+          if (!recoveryCurrent()) return;
+          let saved: string | null = null;
+          try {
+            // Another mounted workspace may have reserved an operation while
+            // this server lookup was in flight. Keep its scoped local marker.
+            saved = studentKey
+              ? await readNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id)
+              : null;
+          } catch (failure) {
+            if (!found) throw failure;
+          }
+          if (!recoveryCurrent()) return;
+          const recovered = saved ?? found;
+          if (recovered) {
+            operation.current = recovered;
+            newlyRecovered = true;
+            setPhase('unknown');
+            setNotice('已找回這份作業的原操作。請查詢原送出結果，不會重新上傳或繳交。');
+            if (studentKey && !saved) {
+              try {
+                await saveNativeTronClassPending(client.owner, studentKey, homework.courseId, homework.id, recovered);
+              } catch {
+                // Keep the verified operation in memory. A later conditional
+                // clear cannot erase a different operation stored meanwhile.
+                if (recoveryCurrent())
+                  setNotice('已找回原操作，但裝置未能保留查證編號。請先查詢原送出結果；重新開啟後可再次找回。');
+              }
+              if (!recoveryCurrent()) return;
+            }
+          } else if (manualRecovery) {
+            setNotice('未找到這份作業可查證的站內繳交操作。這不代表校方尚未收到作業，請一併核對繳交紀錄。');
+          }
+          setJournalReady(true);
+        } catch (failure) {
+          if (!recoveryCurrent()) return;
+          // Still load the assignment for reading and local drafting. A failed
+          // lookup never authorizes a new dispatch or an official-form handoff.
+          failed(failure);
+          if (tronClassConnectionLost(failure)) return;
+        }
+      } else {
+        setJournalReady(true);
+        setPhase('unknown');
+      }
+      setWorking('正在讀取校方作業與繳交紀錄…');
       try {
         const value = await client.prepare(homework.courseId, homework.id, revision);
-        if (!current()) return;
+        if (!recoveryCurrent()) return;
         setPreparation(value);
         setPrepareError('');
         const draft = draftToRestore.current;
@@ -233,11 +289,12 @@ export function TronClassAssignmentPanel({
           return;
         }
       }
-      if (operation.current && current()) {
+      if (operation.current && !newlyRecovered && recoveryCurrent()) {
         setWorking('正在查證前次送出結果…');
         await reconcile(operation.current);
       }
     } finally {
+      if (pendingRecovery.current === controller) pendingRecovery.current = null;
       lock.current = false;
       if (current()) setWorking('');
     }
@@ -249,6 +306,7 @@ export function TronClassAssignmentPanel({
     return () => {
       mounted.current = false;
       pendingDownload.current?.abort();
+      pendingRecovery.current?.abort();
       bytes.clear();
       callbacks.current.onBusy(false);
     };
@@ -847,6 +905,12 @@ export function TronClassAssignmentPanel({
                 variant="ghost"
                 disabled={!!busy}
                 onPress={() => void load()}
+              />
+              <AIButton
+                label="找回先前的繳交操作"
+                variant="ghost"
+                disabled={!!busy}
+                onPress={() => void load(true)}
               />
               <AIButton
                 label="丟棄本頁草稿"

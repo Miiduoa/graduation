@@ -15,7 +15,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** A short press response without dimming labels, changing layout or delaying the action. */
 export const ActionPressable = forwardRef<View, PressableProps>(function ActionPressable(
-  { children, disabled, onPressIn, onPressOut, style, ...props },
+  { children, disabled, onPress, onPressIn, onPressOut, style, accessible, accessibilityRole, ...props },
   ref,
 ) {
   const reducedMotion = useReducedMotion();
@@ -56,6 +56,9 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
       {...props}
       ref={ref}
       disabled={disabled}
+      accessible={accessible !== false}
+      accessibilityRole={accessibilityRole ?? (onPress ? 'button' : undefined)}
+      onPress={onPress}
       onPressIn={(event) => {
         if (disabled) return;
         setPressed(true);

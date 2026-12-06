@@ -51,8 +51,8 @@ describe('VideoMaterialScreen playback session', () => {
     status(90000);
     expect(view.getByText('進度 90%')).toBeTruthy();
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
-    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first', minutes: 2 });
-    expect(view.getByText('已記錄完成')).toBeTruthy();
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
+    expect(view.getByText('已達觀看門檻')).toBeTruthy();
     status(100000);
     expect(onMaterialRead).toHaveBeenCalledTimes(1);
     const staleStatus = view.getByTestId('mock-video').props.onPlaybackStatusUpdate;
@@ -60,7 +60,7 @@ describe('VideoMaterialScreen playback session', () => {
     // Same URL, different material: the old completion and native callbacks must not leak.
     view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
     expect(view.getByText('進度 0%')).toBeTruthy();
-    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(view.queryByText('已達觀看門檻')).toBeNull();
     await act(async () => {
       staleStatus({ isLoaded: true, positionMillis: 100000, durationMillis: 100000 });
     });
@@ -70,7 +70,7 @@ describe('VideoMaterialScreen playback session', () => {
     fireEvent(view.getByTestId('mock-video'), 'load', { durationMillis: 100000 });
     status(90000);
     await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(2));
-    expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second', minutes: 2 });
+    expect(onMaterialRead).toHaveBeenLastCalledWith({ materialId: 'second' });
   });
 
   it('does not report an abandoned incomplete session when a delayed native callback arrives', async () => {
@@ -86,7 +86,7 @@ describe('VideoMaterialScreen playback session', () => {
       staleStatus({ isLoaded: true, positionMillis: 100000, durationMillis: 100000 });
     });
     expect(view.getByText('進度 0%')).toBeTruthy();
-    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(view.queryByText('已達觀看門檻')).toBeNull();
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
@@ -98,6 +98,28 @@ describe('VideoMaterialScreen playback session', () => {
     expect(view.getByLabelText('用一般檢視器開啟')).toBeTruthy();
     expect(view.queryByText('private native error details')).toBeNull();
     expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('falls back on a fatal unloaded status without exposing native error details', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const video = view.getByTestId('mock-video');
+    fireEvent(video, 'playbackStatusUpdate', { isLoaded: false });
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: false,
+      error: 'private native error details',
+    });
+    expect(view.queryByTestId('mock-video')).toBeNull();
+    expect(view.getByText('影片無法播放')).toBeTruthy();
+    expect(view.getByLabelText('用一般檢視器開啟')).toBeTruthy();
+    expect(view.queryByText('private native error details')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.queryByText('影片無法播放')).toBeNull();
   });
 
   it('isolates native playback failures and delayed error callbacks by material session', () => {
@@ -144,6 +166,76 @@ describe('VideoMaterialScreen playback session', () => {
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 
+  it('uses the material estimate when loaded status arrives without an onLoad event', () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 100 } }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', value);
+    status({ isLoaded: true, positionMillis: 25000 });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 50000 });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    status({ isLoaded: true, positionMillis: 25000, durationMillis: 0 });
+    expect(view.getByText('進度 50%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('never reports completion from an estimate before native duration is confirmed', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: { ...params('first'), durationSeconds: 10 } }} />);
+    const status = (value: object) =>
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', { isLoaded: true, ...value });
+
+    await act(async () => {
+      status({ positionMillis: 10000 });
+    });
+    expect(view.getByText('進度 100%')).toBeTruthy();
+    expect(view.queryByText('已達觀看門檻')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    status({ positionMillis: 10000, durationMillis: 100000 });
+    expect(view.getByText('進度 10%')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    status({ positionMillis: 90000, durationMillis: 0 });
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
+    expect(view.getByText('已達觀看門檻')).toBeTruthy();
+  });
+
+  it('does not send unmeasured study minutes when seeking near the end', async () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const video = view.getByTestId('mock-video');
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 0, durationMillis: 6000000,
+    });
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 5400000, durationMillis: 6000000,
+    });
+    await waitFor(() => expect(onMaterialRead).toHaveBeenCalledTimes(1));
+    expect(onMaterialRead).toHaveBeenCalledWith({ materialId: 'first' });
+    expect(jest.mocked(onMaterialRead).mock.calls[0]?.[0]).not.toHaveProperty('minutes');
+    expect(view.getByText('進度 90%')).toBeTruthy();
+  });
+
+  it('shows the playback threshold without claiming persistence when the signal fails', async () => {
+    jest.mocked(onMaterialRead).mockImplementationOnce(() => {
+      throw new Error('signal unavailable');
+    });
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    await act(async () => {
+      fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+        isLoaded: true, positionMillis: 90000, durationMillis: 100000,
+      });
+    });
+    expect(onMaterialRead).toHaveBeenCalledTimes(1);
+    expect(view.getByText('已達觀看門檻')).toBeTruthy();
+    expect(view.queryByText('已記錄完成')).toBeNull();
+    fireEvent(view.getByTestId('mock-video'), 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 100000, durationMillis: 100000,
+    });
+    expect(onMaterialRead).toHaveBeenCalledTimes(1);
+  });
+
   it('dismisses the initial loading indicator on a loaded status without waiting for onLoad', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     const status = (value: object) =>
@@ -182,7 +274,7 @@ describe('VideoMaterialScreen playback session', () => {
       });
       expect(view.getByText('進度 25%')).toBeTruthy();
     }
-    expect(view.queryByText('已記錄完成')).toBeNull();
+    expect(view.queryByText('已達觀看門檻')).toBeNull();
     expect(onMaterialRead).not.toHaveBeenCalled();
   });
 });

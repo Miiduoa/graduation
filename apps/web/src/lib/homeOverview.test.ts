@@ -361,3 +361,24 @@ it.each([false, true])('discards sibling tasks when a submission permission is r
     .mockRejectedValueOnce(revoked);
   await expect(loadHomeData('alice', { forCalendar })).rejects.toBe(revoked);
 });
+
+it.each([false, true])('uses the same Taipei deadline contract and ordering (forCalendar: %s)', async (forCalendar) => {
+  vi.mocked(getDocs)
+    .mockResolvedValueOnce(memberships('course'))
+    .mockResolvedValueOnce({
+      metadata: confirmed,
+      docs: [
+        entry('clock', { dueAt: '2026-12-02T00:30:00' }),
+        entry('day', { dueAt: '2026-12-02' }),
+        entry('invalid', { dueAt: '2026-02-30' }),
+      ],
+    } as never);
+  vi.mocked(getDoc).mockResolvedValue({ metadata: confirmed, exists: () => false } as never);
+
+  const home = await loadHomeData('alice', { forCalendar });
+  expect(home.tasks.map(({ id, dueAt }) => [id, dueAt])).toEqual([
+    ['day', '2026-12-02'],
+    ['clock', '2026-12-01T16:30:00.000Z'],
+    ['invalid', null],
+  ]);
+});

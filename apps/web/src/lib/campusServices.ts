@@ -132,9 +132,9 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: academicLabel('/classroom'),
-    text: '閱讀教材、繳交作業、回答測驗，查看老師回饋；玩課雲與課程群組見次級入口',
+    text: '選擇學校課程或 nuni 課程，閱讀教材、處理作業與測驗',
     href: '/classroom',
-    access: 'platform',
+    access: 'public',
     keywords: 'nuni 課程 教材 作業 測驗 繳交 作答 老師 回饋 邀請 classroom 課程空間 課務',
     category: 'study',
   },

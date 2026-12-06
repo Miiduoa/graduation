@@ -173,6 +173,9 @@ async function defaultResponse(
   if (value.action === 'connect') return json(connection);
   if (value.action === 'disconnect') return json({ ...unconnected, revision: 'b'.repeat(32) });
   if (value.action === 'courses') return json(courseIndex(snapshot));
+  if (value.action === 'course-grades') return json({ source: 'tronclass', schoolId: 'pu',
+    courseId: value.courseId, revision: value.revision, fetchedAt: snapshot.fetchedAt,
+    totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
   if (value.action === 'sync') {
     // The server retains the full course index but scopes private coursework.
     const courseId = value.courseId;
@@ -2034,6 +2037,84 @@ describe('TronClass coursework continuity', () => {
     expect((screen.getByLabelText('搜尋') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '全部作業，1 份' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps course content and its refresh visible while secondary navigation stays collapsed and keyboard accessible', async () => {
+    render(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    const work = await screen.findByRole('list', { name: '作業清單' });
+    const switcher = screen.getByText('切換課程');
+    const details = switcher.closest('details')!;
+    const selector = screen.getByLabelText('課程');
+    const courseRefresh = screen.getByRole('button', { name: '重新讀取這門課' });
+    expect(details.open).toBe(false);
+    expect(details.contains(selector)).toBe(true);
+    expect(details.contains(screen.getByRole('button', { name: '重新讀取課程清單' }))).toBe(true);
+    expect(details.contains(courseRefresh)).toBe(false);
+    expect(screen.getByLabelText('搜尋').closest('details')).toBeNull();
+    expect(courseRefresh.textContent).toBe('重新整理');
+    const help = screen.getByText('作業狀態說明').closest('details')!;
+    expect(work.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(help.open).toBe(false);
+    expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '準備作業' })).toBeTruthy();
+
+    fireEvent.click(switcher);
+    expect(details.open).toBe(true);
+    selector.focus();
+    fireEvent.keyDown(selector, { key: 'Escape' });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(switcher);
+    expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12]);
+
+    fireEvent.click(switcher);
+    fireEvent.change(selector, { target: { value: '13' } });
+    await screen.findByRole('heading', { name: '資料庫', level: 2 });
+    expect(screen.getByText('切換課程').closest('details')?.open).toBe(false);
+    expect(document.activeElement?.id).toBe('tronclass-courses-heading');
+    await waitFor(() => expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12, 13]));
+  });
+
+  it('keeps every counted homework state in the compact selector and shares selection with desktop filters', async () => {
+    const items = [
+      homework,
+      { ...homework, id: 53, title: '昨天已截止', deadline: '2026-11-12T00:00:00.000Z' },
+      { ...homework, id: 54, title: '狀態尚待確認', submitted: null },
+      { ...homework, id: 55, title: '已經繳交', submitted: true },
+    ];
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
+      ? Promise.resolve(json({ ...snapshot, homework: items.filter((item) => item.courseId === body(init).courseId) }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    const list = await screen.findByRole('list', { name: '作業清單' });
+    const selector = screen.getByRole('combobox', { name: '作業狀態' }) as HTMLSelectElement;
+    expect(within(selector).getAllByRole('option').map((option) => [
+      (option as HTMLOptionElement).value, option.textContent,
+    ])).toEqual([
+      ['all', '全部作業 4'], ['pending', '待繳交 1'], ['overdue', '已過截止 1'],
+      ['unknown', '狀態待確認 1'], ['submitted', '已繳交 1'], ['teaching', '授課作業 0'],
+    ]);
+    selector.focus();
+    fireEvent.change(selector, { target: { value: 'overdue' } });
+    expect(document.activeElement).toBe(selector);
+    expect(screen.getByRole('button', { name: '已過截止，1 份' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(list).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['昨天已截止']);
+    expect(within(list).getByText('已過截止・未繳交')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '狀態待確認，1 份' }));
+    expect(selector.value).toBe('unknown');
+    expect(within(list).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['狀態尚待確認']);
+    fireEvent.change(selector, { target: { value: 'teaching' } });
+    expect(within(list).queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByText('目前沒有符合條件的資料。')).toBeTruthy();
+    fireEvent.change(selector, { target: { value: 'all' } });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12]);
+    fireEvent.change(selector, { target: { value: 'submitted' } });
+    fireEvent.change(screen.getByLabelText('課程'), { target: { value: '13' } });
+    await screen.findByRole('heading', { name: '資料庫', level: 2 });
+    await waitFor(() => expect(screen.getByRole('option', { name: '全部作業 0' })).toBeTruthy());
+    expect((screen.getByRole('combobox', { name: '作業狀態' }) as HTMLSelectElement).value).toBe('all');
   });
 
   it('separates past deadlines from actionable and unknown homework without declaring late submissions closed', async () => {

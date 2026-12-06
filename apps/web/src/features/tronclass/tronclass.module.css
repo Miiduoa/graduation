@@ -81,7 +81,27 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 8px 12px;
+}
+.courseHeading {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 0;
+}
+.courseHeading > div:first-child {
+  flex: 1 1 26em;
+  min-width: 0;
+}
+.courseSwitcher {
+  min-width: 0;
+  max-width: 100%;
+}
+.courseSwitcher[open] {
+  flex-basis: 100%;
+}
+.courseSwitcherControls {
+  padding-top: 8px;
 }
 .directoryHeading {
   flex-wrap: wrap;
@@ -344,6 +364,30 @@
   align-self: end;
   justify-self: start;
 }
+.contentTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.contentTools > label {
+  flex: 1 1 12em;
+}
+.contentTools > button {
+  flex: 0 0 auto;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .form .textField,
 .form label,
 .filters label {
@@ -413,6 +457,23 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 20px;
+}
+.mobileHomeworkFilter {
+  display: none;
+  min-width: 0;
+  width: 100%;
+}
+.mobileHomeworkFilter select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
 }
 .homeworkFilters button {
   display: inline-flex;
@@ -485,6 +546,25 @@
 }
 .contentRow {
   padding: 24px 0;
+}
+.activityHeading {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.activityHeading h3 {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.activityList .contentRow {
+  padding-block: 16px;
+}
+.activityList .sourceLink {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  font-size: 14px;
 }
 .bodyText {
   white-space: pre-wrap;
@@ -633,6 +713,51 @@
     width: 100%;
     justify-content: space-between;
   }
+  .workspace[data-course-page='true'] .workspaceLinks {
+    margin-bottom: 12px;
+  }
+  .courseHomework {
+    padding-top: 16px;
+  }
+  .courseHomework .courseHeading {
+    gap: 8px;
+  }
+  .courseHomework .tabs {
+    margin-top: 12px;
+  }
+  .courseHomework .contentTools,
+  .courseHomework .homeworkFilters {
+    margin-top: 12px;
+  }
+  .courseHomework .homeworkFilters > button {
+    display: none;
+  }
+  .courseHomework .mobileHomeworkFilter {
+    display: block;
+  }
+  .courseHomework .resultCount {
+    margin-top: 8px;
+  }
+  .courseHomework .homeworkRow {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-block: 12px;
+    align-items: center;
+  }
+  .courseHomework .itemContent {
+    flex: 1 1 11em;
+  }
+  .courseHomework .itemContent > .eyebrow {
+    display: none;
+  }
+  .courseHomework .rowActions {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    width: auto;
+    margin-inline-start: auto;
+  }
   .preview {
     padding: 16px;
   }
@@ -645,7 +770,9 @@
 }
 
 .connectionSettings > summary,
-.quickCoursePicker > summary {
+.quickCoursePicker > summary,
+.courseSwitcher > summary,
+.homeworkHelp > summary {
   min-height: 44px;
   padding: 10px 4px;
   box-sizing: border-box;
@@ -655,7 +782,9 @@
   cursor: pointer;
 }
 .connectionSettings > summary:focus-visible,
-.quickCoursePicker > summary:focus-visible {
+.quickCoursePicker > summary:focus-visible,
+.courseSwitcher > summary:focus-visible,
+.homeworkHelp > summary:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -667,4 +796,7 @@
   display: grid;
   gap: 8px;
   padding-block: 8px;
+}
+.homeworkHelp {
+  margin-top: 12px;
 }

@@ -63,7 +63,6 @@ type Drag = {
   startY: number;
   width: number;
   bearing: number;
-  zoom: number;
   claimed: boolean;
   captured: boolean;
 };
@@ -248,15 +247,18 @@ export function createCampusSpatialScene(
       }
     }
   }
+  function canInteract() {
+    return !disposed && active && width > 0 && height > 0;
+  }
   function emitCamera(next: CampusSpatialCamera) {
-    if (disposed || !active || !options.onCameraChange) return;
+    if (!canInteract() || !options.onCameraChange) return;
     const normalized = normalizeSpatialCamera(next);
     if (normalized.bearing === requestedCamera.bearing && normalized.zoom === requestedCamera.zoom) return;
     requestedCamera = normalized;
     options.onCameraChange(normalized);
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (disposed || !active || !options.onCameraChange || event.target !== container ||
+    if (!canInteract() || !options.onCameraChange || event.target !== container ||
       container.ownerDocument.activeElement !== container || event.altKey || event.ctrlKey || event.metaKey) return;
     let next: CampusSpatialCamera;
     switch (event.key) {
@@ -275,7 +277,7 @@ export function createCampusSpatialScene(
     emitCamera(next);
   }
   function onPointerDown(event: PointerEvent) {
-    if (disposed || !active || !options.onCameraChange) return;
+    if (!canInteract() || !options.onCameraChange) return;
     if (event.isPrimary === false || (drag && drag.pointerId !== event.pointerId)) {
       // A second finger may interrupt a claimed horizontal drag. Keep the
       // click guard until its synthesized click is handled, or a fresh primary
@@ -283,13 +285,15 @@ export function createCampusSpatialScene(
       cancelDrag();
       return;
     }
-    suppressDragClick = false;
     if (event.button !== 0 || !width) return;
+    // Only a deliberate primary press may clear a prior drag's click guard.
+    // A context-menu or auxiliary-button press must not re-enable stale clicks.
+    suppressDragClick = false;
     const target = event.target;
     if (target instanceof Element && target.closest('button, a, input, select, textarea, [contenteditable]')) return;
     drag = {
       pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, width,
-      bearing: requestedCamera.bearing, zoom: requestedCamera.zoom, claimed: false, captured: false,
+      bearing: requestedCamera.bearing, claimed: false, captured: false,
     };
   }
   function onPointerMove(event: PointerEvent) {
@@ -317,7 +321,10 @@ export function createCampusSpatialScene(
       }
     }
     event.preventDefault();
-    emitCamera({ bearing: drag.bearing + dx / drag.width * 180, zoom: drag.zoom });
+    // Rotation owns only bearing. The controlled view may receive a zoom
+    // change from another control while this pointer is still held; neither
+    // subsequent movement nor the final pointerup may restore the old zoom.
+    emitCamera({ bearing: drag.bearing + dx / drag.width * 180, zoom: requestedCamera.zoom });
   }
   function onPointerUp(event: PointerEvent) {
     if (drag?.pointerId !== event.pointerId) return;
@@ -367,7 +374,7 @@ export function createCampusSpatialScene(
     options.onError();
   }
   function requestFrame() {
-    if (!disposed && active && frame === null) frame = requestAnimationFrame(draw);
+    if (!disposed && active && width > 0 && height > 0 && frame === null) frame = requestAnimationFrame(draw);
   }
   function poseForView(): Pose {
     const point = view.selectedId ? pointsById.get(view.selectedId) : undefined;
@@ -431,7 +438,7 @@ export function createCampusSpatialScene(
   }
   function moveCamera(animate: boolean) {
     const to = poseForView();
-    if (animate && active) {
+    if (animate && active && width > 0 && height > 0) {
       transition = {
         from: { position: camera.position.clone(), target: lookAt.clone() },
         to,
@@ -447,7 +454,23 @@ export function createCampusSpatialScene(
     const bounds = container.getBoundingClientRect();
     const nextWidth = Math.floor(bounds.width);
     const nextHeight = Math.floor(bounds.height);
-    if (nextWidth <= 0 || nextHeight <= 0) return;
+    if (nextWidth <= 0 || nextHeight <= 0) {
+      // A collapsed map has no drawable surface. Stop pending flights/input
+      // and invalidate the old dimensions so reopening at the same size redraws.
+      width = 0;
+      height = 0;
+      syncMarkerFocus(false);
+      // Do not expose the old screen positions when the map reopens before
+      // its next WebGL frame has projected the current camera and labels.
+      for (const { button } of labels) {
+        button.hidden = true;
+        button.style.display = 'none';
+      }
+      cancelFrame();
+      cancelDrag();
+      finishTransition();
+      return;
+    }
     const changed = width !== nextWidth || height !== nextHeight;
     width = nextWidth;
     height = nextHeight;
@@ -463,6 +486,7 @@ export function createCampusSpatialScene(
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     if (changed) {
+      syncMarkerFocus(canInteract());
       cancelDrag();
       moveCamera(false);
     }
@@ -544,12 +568,21 @@ export function createCampusSpatialScene(
     // Batch layout reads; tightly clustered places must not cause a layout per label per frame.
     const measured = candidates.map((candidate) => ({
       ...candidate,
-      labelWidth: candidate.button.offsetWidth || Math.min(180, width - 16),
+      labelWidth: candidate.button.offsetWidth || Math.max(1, Math.min(180, width - 16)),
       labelHeight: candidate.button.offsetHeight || 44,
     }));
     const occupied: Rectangle[] = [];
     const maximum = width < 500 ? 4 : 7;
     for (const { button, screen, labelWidth, labelHeight } of measured) {
+      // Clamping a rectangle larger than the usable viewport cannot make it
+      // fit. Keep its real pin and list entry available, rather than displaying
+      // a clipped (possibly focused) label over the surrounding mobile UI.
+      if (labelWidth > width - 16 || labelHeight > height - 16) {
+        if (button === focusedButton) container.focus({ preventScroll: true });
+        button.hidden = true;
+        button.style.display = 'none';
+        continue;
+      }
       const left = Math.max(8, Math.min(width - labelWidth - 8,
         (screen.x + 1) * width / 2 - labelWidth / 2));
       const top = Math.max(8, Math.min(height - labelHeight - 8,
@@ -596,9 +629,14 @@ export function createCampusSpatialScene(
     const cameraChanged = targetChanged || controlsChanged;
     const appearanceChanged = view.dark !== normalized.dark || view.selectedId !== normalized.selectedId;
     const motionChanged = view.motion !== normalized.motion;
+    // A controlled bearing that differs from both the applied and requested
+    // bearing supersedes the old drag anchor (for example, a north-up reset).
+    // Ordinary acknowledgements and zoom-only changes must keep the drag alive.
+    const bearingOverridden = normalized.bearing !== view.bearing &&
+      normalized.bearing !== requestedCamera.bearing;
     requestedCamera = normalizeSpatialCamera(normalized);
     if (!cameraChanged && !appearanceChanged && !motionChanged) return;
-    if (targetChanged) cancelDrag();
+    if (targetChanged || bearingOverridden) cancelDrag();
     view = normalized;
     if (!view.motion) finishTransition();
     if (cameraChanged) moveCamera(targetChanged && view.motion);
@@ -623,7 +661,7 @@ export function createCampusSpatialScene(
   function setActive(next: boolean) {
     if (disposed || active === next) return;
     active = next;
-    syncMarkerFocus(active);
+    syncMarkerFocus(canInteract());
     if (!active) {
       cancelFrame();
       cancelDrag();
@@ -797,7 +835,7 @@ export function createCampusSpatialScene(
       });
       button.hidden = true;
       button.style.display = 'none';
-      const select = () => { if (!disposed && active) options.onSelect(point.id); };
+      const select = () => { if (canInteract() && !button.hidden) options.onSelect(point.id); };
       button.addEventListener('click', select);
       listeners.push(() => button.removeEventListener('click', select));
       labelLayer.append(button);

@@ -106,7 +106,7 @@ export async function nativeTronClassFirebaseRequest(
   const action = 'action' in input ? String(input.action) : 'upload';
   if (
     !upload &&
-    !['status', 'connect', 'disconnect', 'courses', 'sync', 'exams', 'exam-score', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(action)
+    !['status', 'connect', 'disconnect', 'courses', 'sync', 'course-grades', 'exams', 'exam-score', 'prepare', 'recover-operation', 'submit', 'reconcile', 'cancel-preparation'].includes(action)
   )
     throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
   const endpoint = upload
@@ -165,7 +165,7 @@ export async function nativeTronClassFirebaseRequest(
     {
       timeoutMs: ['connect', 'disconnect'].includes(action) ? 90000 : 60000,
       externalSignal: signal,
-      retry: !upload && ['status', 'courses', 'sync', 'exams', 'exam-score', 'prepare', 'reconcile'].includes(action),
+      retry: !upload && ['status', 'courses', 'sync', 'course-grades', 'exams', 'exam-score', 'prepare', 'recover-operation', 'reconcile'].includes(action),
     },
   );
 }

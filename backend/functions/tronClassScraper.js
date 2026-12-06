@@ -991,6 +991,35 @@ async function tcFetchMyExamSubmissions(cookies, examId, readOptions = {}) {
   return readHomeworkJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies, readOptions);
 }
 
+async function readCourseGradeJson(cookies, path, key, readOptions) {
+  let data;
+  try {
+    data = await tcFetchJson(`${TC_BASE}${path}`, cookies, {
+      method: 'GET', ...checkedReadOptions(readOptions, 8000), maxResponseBytes: 64 * 1024,
+    });
+  } catch (error) {
+    // Malformed JSON can contain private school data; never echo its parser error.
+    if (error instanceof SyntaxError) throw httpError(502);
+    throw error;
+  }
+  if (!isHomeworkResponseObject(data) || !isHomeworkResponseObject(data[key]) ||
+    'error' in data || 'errors' in data || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400)) throw httpError(502);
+  return data;
+}
+
+// Official score API module 703066, main-portal-cc072a5a.js (2026-12-06).
+// No user ID, guessed gradebook route, redirects, or fallback after a failed read.
+async function tcFetchSelfScoreStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/course/${courseId}/student-self-score`, 'self_score', readOptions);
+}
+
+async function tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions = {}) {
+  if (!Number.isSafeInteger(courseId) || courseId < 1) throw httpError(400);
+  return readCourseGradeJson(cookies, `/api/courses/${courseId}/announce-score-settings`, 'announce_score_settings', readOptions);
+}
+
 async function tcFetchExams(cookies, courseId) {
   try {
     const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies);
@@ -1684,6 +1713,8 @@ module.exports = {
   tcFetchExams,
   tcFetchCourseExamsStrict,
   tcFetchMyExamSubmissions,
+  tcFetchSelfScoreStrict,
+  tcFetchAnnounceScoreSettingsStrict,
   tcFetchScoreItems,
   tcFetchSelfScore,
   tcFetchHomeworkStatus,

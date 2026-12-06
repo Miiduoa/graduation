@@ -3,6 +3,8 @@ import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseExams, decodeTronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
+import { decodeTronClassCourseGrades } from '@campus/shared/src/tronClassCourseGrades';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import {
@@ -178,7 +180,10 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
     snapshot.materials.some(outsideCourseScope)
   )
     return invalid();
-  return snapshot;
+  const otherActivities = value.otherActivities === undefined ? undefined
+    : decodeTronClassOtherActivities(value.otherActivities, { courseIds: [...courses] });
+  if (otherActivities === null) return invalid();
+  return otherActivities === undefined ? snapshot : { ...snapshot, otherActivities };
 }
 
 function isReceipt(
@@ -413,6 +418,13 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (result.connected) return invalid();
       return result;
     },
+    async courseGrades(input: { courseId: number; revision: string }, signal?: AbortSignal) {
+      if (!record(input) || !only(input, ['courseId', 'revision']) ||
+        !id(input.courseId) || !revision(input.revision))
+        throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
+      return decodeTronClassCourseGrades(await request('course-grades', target, signal), target) ?? invalid();
+    },
     async exams({ courseId, revision: expectedRevision }: { courseId: number; revision: string }, signal?: AbortSignal) {
       if (!id(courseId) || !revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = decodeTronClassCourseExams(await request('exams', { courseId, revision: expectedRevision }, signal));
@@ -432,19 +444,19 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, courseContextVersion: 1 })) ?? invalid(), expectedRevision);
     },
-    async sync(expectedRevision: string, courseId?: number) {
+    async sync(expectedRevision: string, courseId?: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }),
+          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }, signal),
         ),
         expectedRevision,
       );
       if (
         courseId !== undefined &&
         (!value.courses.some((course) => course.id === courseId) ||
-          [...value.homework, ...value.announcements, ...value.materials].some(
+          [...value.homework, ...value.announcements, ...value.materials, ...(value.otherActivities ?? [])].some(
             (row) => row.courseId !== courseId,
           ))
       )
@@ -468,6 +480,30 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         }),
         expectedRevision,
       );
+    },
+    async recoverOperation(
+      courseId: number,
+      homeworkId: number,
+      expectedRevision: string,
+      hint?: string,
+      signal?: AbortSignal,
+    ): Promise<string | null> {
+      if (!id(courseId) || !id(homeworkId) || !revision(expectedRevision) ||
+        (hint !== undefined && !isTronClassOperationId(hint)))
+        throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      // Recovery reads the server journal for the current bound student. It
+      // never creates an operation or interprets a missing record as a receipt.
+      const value = await request('recover-operation', {
+        courseId, homeworkId, revision: expectedRevision, ...(hint === undefined ? {} : { hint }),
+      }, signal);
+      if (!record(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
+        value.courseId !== courseId || value.homeworkId !== homeworkId || value.revision !== expectedRevision)
+        return invalid();
+      const operationId = value.operationId;
+      if (operationId === null) return null;
+      if (typeof operationId !== 'string' || !isTronClassOperationId(operationId) ||
+        (hint !== undefined && operationId !== hint)) return invalid();
+      return operationId;
     },
     async submit(input: {
       courseId: number;

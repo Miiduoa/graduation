@@ -16,6 +16,8 @@ const NON_MATERIAL_TYPES = new Set([
   'live',
   'attendance',
   'survey',
+  'forum',
+  'discussion',
   'announcement',
   'notification',
 ]);
@@ -46,11 +48,11 @@ export function isMobileUploadDownloadable(upload: { allow_download?: unknown })
 }
 
 export function isMaterialActivityType(type: unknown): boolean {
-  return !NON_MATERIAL_TYPES.has(String(type || '').toLowerCase());
+  return !NON_MATERIAL_TYPES.has(String(type || '').trim().toLowerCase());
 }
 
 export function isAnnouncementActivityType(type: unknown): boolean {
-  const value = String(type || '').toLowerCase();
+  const value = String(type || '').trim().toLowerCase();
   return value === 'announcement' || value === 'notification';
 }
 

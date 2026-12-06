@@ -1,0 +1,13 @@
+{
+  "schema": "campus.platform-awareness-compatible-rollback/v1",
+  "baseImageRegistry": "registry.fly.io/nuni-api",
+  "digestBuildArg": "NUNI_API_PRODUCTION_DIGEST",
+  "forbiddenBaseDigests": [
+    "sha256:be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2"
+  ],
+  "staleRollbackDockerfile": "deploy/nuni-api/composed/Dockerfile.rollback",
+  "migrations": {
+    "deploy/nuni-api/agent-awareness/285_platform_agent_awareness.sql": "988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566"
+  },
+  "behavior": "緊急相容回滾：現況正式映像加上相同 285 SQL；資料庫不倒退。不使用 be815455 或 composed/Dockerfile.rollback。"
+}

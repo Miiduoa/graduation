@@ -40,6 +40,63 @@ describe('TronClass client response boundary', () => {
     courses: [{ id: 101, name: '程式設計', code: 'CS01', teachers: ['王老師'], semester: '115-1',
       status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content' }], errors: [], partial: false };
 
+  const courseGrades = { source: 'tronclass', schoolId: 'pu', courseId: 101,
+    revision: courseIndex.revision, fetchedAt: courseIndex.fetchedAt,
+    totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } };
+
+  it.each([
+    { courseId: 102 }, { revision: 'b'.repeat(32) }, { schoolId: 'other' }, { source: 'mock' },
+    { totalScore: { state: 'published', score: null } },
+    { totalScore: { state: 'published', score: Number.NaN } },
+    { totalScore: { state: 'published', score: Infinity } },
+    { rawScore: { state: 'unpublished', score: 89 } },
+    { rawScore: { state: 'unavailable', score: '0' } },
+    { self_score: { private: true } }, { fetchedAt: '2026-11-18' },
+  ])('rejects mismatched or unannounced grade values at the public response boundary: %j', change => {
+    expect(() => parseTronClassResult('course-grades', { ...courseGrades, ...change },
+      { courseId: 101, revision: courseIndex.revision })).toThrow(TronClassRequestError);
+  });
+
+  it('reads zero-valued published course grades through the authenticated, uncached BFF', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(courseGrades));
+    vi.stubGlobal('fetch', fetchMock);
+    const scope = { courseId: 101, revision: courseIndex.revision };
+    const result = await createTronClassClient({ kind: 'platform', context: 'context-a' }).courseGrades(scope);
+    expect(result).toEqual(courseGrades);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/tronclass');
+    expect(init).toMatchObject({ method: 'POST', cache: 'no-store', redirect: 'error', credentials: 'same-origin' });
+    expect(new Headers(init.headers).get('X-Campus-Session')).toBe('context-a');
+    expect(JSON.parse(init.body)).toEqual({ action: 'course-grades', ...scope });
+  });
+
+  it('does not request a grade before its course and binding scope are valid', async () => {
+    const fetchMock = vi.fn();
+    const getIdToken = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createTronClassClient({ kind: 'firebase', getIdToken });
+    await expect(client.courseGrades({ courseId: 0, revision: courseIndex.revision })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    await expect(client.courseGrades({ courseId: 101, revision: '' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(getIdToken).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the original grade scope when the caller changes its input while a token is pending', async () => {
+    let finishToken!: (value: string) => void;
+    const token = new Promise<string>(resolve => { finishToken = resolve; });
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(courseGrades));
+    vi.stubGlobal('fetch', fetchMock);
+    const scope = { courseId: 101, revision: courseIndex.revision };
+    const pending = createTronClassClient({ kind: 'firebase', getIdToken: () => token }).courseGrades(scope);
+    scope.courseId = 102;
+    scope.revision = 'b'.repeat(32);
+    finishToken('synthetic-token');
+    await expect(pending).resolves.toEqual(courseGrades);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      action: 'course-grades', courseId: 101, revision: courseIndex.revision,
+    });
+  });
+
   it('accepts only the requested course and binding for the exam schedule', async () => {
     const scope = { courseId: 101, revision: courseIndex.revision };
     const exam = { id: 41, title: '課堂測驗', startsAt: null, endsAt: null };
@@ -140,6 +197,40 @@ describe('TronClass client response boundary', () => {
     ...snapshot,
     courses: [...snapshot.courses, { ...snapshot.courses[0], id: 102, name: '另一門課' }],
   };
+
+  const otherActivity = { id: 701, courseId: 101, title: '課堂點名', type: 'attendance',
+    href: 'https://tronclass.pu.edu.tw/course/101/content' };
+
+  it('keeps missing activity coverage distinct from a decoded empty collection and copies valid rows', () => {
+    expect(parseTronClassResult('sync', snapshot, { courseId: 101 })).not.toHaveProperty('otherActivities');
+    expect(parseTronClassResult('sync', { ...snapshot, otherActivities: [] }, { courseId: 101 }))
+      .toHaveProperty('otherActivities', []);
+    const value = { ...snapshot, otherActivities: [otherActivity] };
+    const result = parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision }) as typeof value;
+    expect(result).toEqual(value);
+    expect(result.otherActivities[0]).not.toBe(otherActivity);
+  });
+
+  it.each([
+    null, [otherActivity, otherActivity], [{ ...otherActivity, href: 'https://untrusted.invalid' }],
+    [{ ...otherActivity, courseId: 999 }], [{ ...otherActivity, submitted: true }],
+    [{ ...otherActivity, type: 'peer_review' }], [{ ...otherActivity, title: '' }],
+  ])('rejects malformed or fabricated other activities in a successful sync %j', otherActivities => {
+    expect(() => parseTronClassResult('sync', { ...snapshot, otherActivities }, { courseId: 101 }))
+      .toThrowError('尚未收到可確認的回覆');
+  });
+
+  it('does not disclose another indexed course’s actions through a selected-course response', () => {
+    const value = { ...multiCourseSnapshot, otherActivities: [{ ...otherActivity, courseId: 102,
+      href: 'https://tronclass.pu.edu.tw/course/102/content' }] };
+    expect(() => parseTronClassResult('sync', value, { courseId: 101, revision: snapshot.revision })).toThrow();
+    expect(parseTronClassResult('sync', value, { revision: snapshot.revision })).toEqual(value);
+  });
+
+  it('does not accept action rows from a replaced binding even with a matching course', () => {
+    expect(() => parseTronClassResult('sync', { ...snapshot, otherActivities: [otherActivity], revision: 'b'.repeat(32) },
+      { courseId: 101, revision: snapshot.revision })).toThrowError('TronClass 連線已變更');
+  });
 
   it('keeps the full course index when the scoped coursework belongs only to the requested course', () => {
     expect(parseTronClassResult('sync', multiCourseSnapshot, {
