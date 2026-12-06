@@ -625,6 +625,49 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each([
+  { school: 'pu', variant: 'verified', matches: true },
+  { school: 'pu', variant: 'displaced', matches: false },
+  { school: 'pu', variant: 'renamed', matches: false },
+  { school: 'other-school', variant: 'verified', matches: false },
+])('finds published library facility floors without inventing room destinations ($school / $variant)', async ({ school, variant, matches }) => {
+  const library = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-library')!;
+  const destination: MapLocation = variant === 'displaced'
+    ? { ...library, lat: library.lat + 0.004 }
+    : variant === 'renamed' ? { ...library, name: '圖書館（待核對）' } : library;
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: false, status: 503, headers: { get: () => null }, body: null,
+  }));
+  const onSelect = vi.fn();
+  render(<CampusSpatialExplorer school={school} locations={[places[1], destination]} selected={places[1]} onSelect={onSelect} />);
+  const dialog = within(await open());
+  const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
+  const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
+  const directions = () => new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    .searchParams.get('destination');
+  for (const value of ['討論室', '數位學習中心', '蓋夏廳', '自習室 B2F', '自習室地下2樓',
+    '流通櫃檯1F', '借還書服務 1樓', '數位學習中心２Ｆ', '討論室3F', '討論室4F',
+    '討論室6F', '討論室8F', '蓋夏廳10F', '蓋夏圖書館 討論室 8 F']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(picker.value).toBe(places[1].id);
+    expect(directions()).toBe(`${places[1].lat},${places[1].lng}`);
+  }
+  for (const value of ['討論室5F', '討論室7F', '自習室1F', '數位學習中心3F',
+    '蓋夏廳9F', '討論室3F 4F', '8F', '蓋夏圖書館8F', '主顧樓 討論室8F']) {
+    fireEvent.change(search, { target: { value } });
+    expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
+  }
+  if (matches) {
+    fireEvent.change(search, { target: { value: '討論室8F' } });
+    fireEvent.click(dialog.getByRole('button', { name: '選擇：蓋夏圖書館' }));
+    expect(picker.value).toBe(library.id);
+    expect(directions()).toBe(`${library.lat},${library.lng}`);
+    expect(dialog.getByText(/依圖書館公開樓層總覽整理/).textContent).toContain('未查證室內座標、入口或通行路線');
+  }
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it.each(['pu', 'other-school'])('offers the official classroom reference only on an unmatched Providence search (%s)', async (school) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
     ok: false, status: 503, headers: { get: () => null }, body: null,
