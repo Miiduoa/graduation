@@ -58,9 +58,10 @@
   text-overflow: ellipsis;
   list-style: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease;
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
 }
 
 .compact > summary::-webkit-details-marker {
@@ -77,7 +78,7 @@
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: translateY(-75%) rotate(45deg);
-  transition: transform 160ms ease;
+  transition: transform var(--motion-normal) var(--ease-out);
 }
 
 .compact[open] > summary {
@@ -115,7 +116,10 @@
   scroll-padding-block: 12px;
   scrollbar-width: thin;
   box-shadow: var(--shadow-lg);
-  animation: reveal 180ms ease-out both;
+  /* Grows from the trigger's corner; a host that moves the panel sets the
+     matching origin there. */
+  transform-origin: top right;
+  animation: popoverReveal var(--motion-normal) var(--ease-out) both;
 }
 
 .popoverHead {
@@ -340,6 +344,17 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes popoverReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

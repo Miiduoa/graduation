@@ -15,6 +15,9 @@
   margin-inline: auto;
   padding: 20px var(--page-padding-inline) 0;
   border-bottom: 1px solid var(--border);
+  /* The rule keeps running to both edges of the window when the header itself
+     stops at the page width. The outset is ink only: it adds no scroll width. */
+  border-image: linear-gradient(var(--border), var(--border)) 1 / 0 0 1px / 0 100vw;
   color: var(--text);
   background: var(--bg);
 }
@@ -66,8 +69,6 @@
   justify-content: flex-start;
   gap: 32px;
   min-width: 0;
-  padding-top: 2px;
-  border-top: 1px solid var(--border);
 }
 
 .nav > a {
@@ -300,9 +301,19 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-lg);
+  /* A popover grows from the control that opened it, never from its own centre. */
+  transform-origin: top right;
   animation: panelEnter var(--motion-normal) var(--ease-out);
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+/* The campus picker opens under its own left edge. Anchored to the right it
+   ran off the window at tablet widths and over the sidebar on desktop. */
+.campus > details > div {
+  right: auto;
+  left: 0;
+  transform-origin: top left;
 }
 
 .accountPanel {
@@ -677,6 +688,7 @@
     left: max(12px, env(safe-area-inset-left, 0px));
     width: auto;
     max-height: calc(100dvh - var(--mobile-nav-offset, 72px) - var(--voice-header-bottom) - 18px);
+    transform-origin: bottom center;
     animation-name: panelEnterFromBottom;
   }
 }
@@ -886,6 +898,7 @@
 @media (prefers-contrast: more) {
   .header {
     --header-rule: var(--text);
+    border-image-source: linear-gradient(var(--border-strong), var(--border-strong));
   }
 
   .nav > a[aria-current='page'] {
@@ -913,6 +926,11 @@
     background: Canvas;
   }
 
+  /* A drawn border image cannot follow the system palette. */
+  .header {
+    border-image: none;
+  }
+
   .account > .login {
     border-color: ButtonText;
   }
@@ -921,18 +939,18 @@
 @keyframes panelEnter {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1);
   }
 }
 
 @keyframes panelEnterFromBottom {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;

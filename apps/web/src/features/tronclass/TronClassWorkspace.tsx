@@ -1068,7 +1068,7 @@ function ConnectedWorkspace({
                       {tronClassCourseStatusLabel(item.status) && <span className={styles.state}>{tronClassCourseStatusLabel(item.status)}</span>}
                     </span>
                     <span className={styles.courseMeta}>{tronClassCourseMeta(item) || `課程 ${item.id}`}</span>
-                    <span className={styles.courseCardAction}>查看作業、公告與教材 <span aria-hidden="true">→</span></span>
+                    <span className={styles.courseCardAction}>查看作業、公告與教材</span>
                   </button>
                 </li>)}
               </ul>

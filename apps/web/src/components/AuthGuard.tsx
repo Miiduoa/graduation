@@ -18,6 +18,7 @@ import { readLoginReturnParam, sanitizeInternalPath } from '@/lib/navigation';
 import { clearOwnedPuCampusSessions } from '@/lib/clearOwnedPuCampusSessions';
 import { ensureCampusStoryBinding } from '@/lib/campusStoryBinding';
 import { clearTronClassSnapshotContinuity } from '@/lib/tronClassSnapshotContinuity';
+import { PageLoadingCard } from './PageLoadingCard';
 
 interface AuthState {
   user: User | null;
@@ -211,7 +212,7 @@ export function AuthGuard({
   }
 
   if (requireAuth && !user) {
-    return fallback ?? <AuthLoadingScreen message="重新導向至登入頁面..." />;
+    return fallback ?? <AuthLoadingScreen message="重新導向至登入頁面…" />;
   }
 
   return <>{children}</>;
@@ -221,30 +222,10 @@ interface AuthLoadingScreenProps {
   message?: string;
 }
 
-function AuthLoadingScreen({ message = '驗證身份中...' }: AuthLoadingScreenProps) {
+function AuthLoadingScreen({ message = '驗證身份中…' }: AuthLoadingScreenProps) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '60vh',
-        gap: '16px',
-      }}
-    >
-      <div
-        style={{
-          width: '48px',
-          height: '48px',
-          border: '4px solid var(--border)',
-          borderTopColor: 'var(--brand)',
-          borderRadius: '50%',
-          animation: 'spin 1s linear infinite',
-        }}
-      />
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      <p style={{ color: 'var(--muted)', fontSize: '14px' }}>{message}</p>
+    <div style={{ display: 'grid', alignContent: 'center', minHeight: '60vh' }}>
+      <PageLoadingCard message={message} compact />
     </div>
   );
 }
@@ -274,20 +255,11 @@ export function ProtectedContent({ children, fallback }: ProtectedContentProps) 
   if (!user) {
     return (
       fallback ?? (
-        <div
-          style={{
-            padding: '40px 20px',
-            textAlign: 'center',
-            background: 'var(--panel)',
-            borderRadius: 'var(--radius-lg)',
-            border: '1px solid var(--border)',
-          }}
-        >
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>🔒</div>
+        <div style={{ padding: '24px 0', borderTop: '1px solid var(--border)' }}>
           <h3
             style={{
-              margin: '0 0 8px',
-              fontSize: '18px',
+              margin: '0 0 6px',
+              fontSize: 'var(--font-h3-size)',
               fontWeight: 700,
               color: 'var(--text)',
             }}
@@ -296,26 +268,15 @@ export function ProtectedContent({ children, fallback }: ProtectedContentProps) 
           </h3>
           <p
             style={{
-              margin: '0 0 20px',
-              fontSize: '14px',
+              margin: '0 0 16px',
+              fontSize: 'var(--font-body-sm-size)',
+              lineHeight: 1.6,
               color: 'var(--muted)',
             }}
           >
             請先登入以查看此內容
           </p>
-          <Link
-            href="/login"
-            className="btn primary"
-            style={{
-              display: 'inline-block',
-              padding: '12px 24px',
-              borderRadius: '12px',
-              background: 'var(--brand)',
-              color: '#fff',
-              fontWeight: 600,
-              textDecoration: 'none',
-            }}
-          >
+          <Link href="/login" className="btn primary">
             前往登入
           </Link>
         </div>
@@ -348,7 +309,7 @@ export function GuestOnly({ children, redirectTo = '/' }: GuestOnlyProps) {
   }
 
   if (user) {
-    return <AuthLoadingScreen message="已登入，重新導向中..." />;
+    return <AuthLoadingScreen message="已登入，重新導向中…" />;
   }
 
   return <>{children}</>;
@@ -387,26 +348,17 @@ export function RoleGuard({ children, allowedRoles, fallback }: RoleGuardProps) 
   }, [user]);
 
   if (loading || roleLoading) {
-    return <AuthLoadingScreen message="檢查權限中..." />;
+    return <AuthLoadingScreen message="檢查權限中…" />;
   }
 
   if (!user || !userRole || !allowedRoles.includes(userRole)) {
     return (
       fallback ?? (
-        <div
-          style={{
-            padding: '40px 20px',
-            textAlign: 'center',
-            background: 'var(--panel)',
-            borderRadius: 'var(--radius-lg)',
-            border: '1px solid var(--border)',
-          }}
-        >
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>⛔</div>
+        <div style={{ padding: '24px 0', borderTop: '1px solid var(--border)' }}>
           <h3
             style={{
-              margin: '0 0 8px',
-              fontSize: '18px',
+              margin: '0 0 6px',
+              fontSize: 'var(--font-h3-size)',
               fontWeight: 700,
               color: 'var(--text)',
             }}
@@ -415,27 +367,15 @@ export function RoleGuard({ children, allowedRoles, fallback }: RoleGuardProps) 
           </h3>
           <p
             style={{
-              margin: '0 0 20px',
-              fontSize: '14px',
+              margin: '0 0 16px',
+              fontSize: 'var(--font-body-sm-size)',
+              lineHeight: 1.6,
               color: 'var(--muted)',
             }}
           >
             您沒有權限存取此頁面
           </p>
-          <Link
-            href="/"
-            className="btn"
-            style={{
-              display: 'inline-block',
-              padding: '12px 24px',
-              borderRadius: '12px',
-              background: 'var(--panel2)',
-              color: 'var(--text)',
-              fontWeight: 600,
-              textDecoration: 'none',
-              border: '1px solid var(--border)',
-            }}
-          >
+          <Link href="/" className="btn">
             返回首頁
           </Link>
         </div>

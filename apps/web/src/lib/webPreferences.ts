@@ -284,7 +284,8 @@ export function applyWebAppearancePreferences(
   root.style.setProperty('--font-label-size', fontScale.label);
   root.style.setProperty('--font-label-sm-size', fontScale.labelSm);
   doc.querySelectorAll?.('meta[name="theme-color"]').forEach((meta) => {
-    meta.setAttribute('content', dark ? '#000000' : '#faf8f2');
+    // The same values as --bg, so the browser chrome continues the page.
+    meta.setAttribute('content', dark ? '#000000' : '#ffffff');
     meta.removeAttribute('media');
   });
 }

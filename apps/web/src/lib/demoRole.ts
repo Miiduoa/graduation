@@ -25,9 +25,6 @@ export interface DemoRoleDefinition {
   role: DemoRole;
   label: string;
   shortLabel: string;
-  icon: string;
-  tone: string;
-  toneSoft: string;
   description: string;
   /** 點下去時 demo 的進入點 */
   entryHref: string;
@@ -40,9 +37,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'student',
     label: '學生',
     shortLabel: '學生',
-    icon: '👩‍🎓',
-    tone: '#5856D6',
-    toneSoft: 'rgba(88,86,214,0.12)',
     description: '看課表、成績、公告、加入社團、用校園服務',
     entryHref: '/timetable',
     demoUserUid: 'stu-001',
@@ -51,9 +45,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'teacher',
     label: '教師',
     shortLabel: '教師',
-    icon: '🧑‍🏫',
-    tone: '#5856D6',
-    toneSoft: 'rgba(88,86,214,0.12)',
     description: '進入教師端：點名、成績冊、題庫、教材管理',
     entryHref: '/teacher/course/c1',
     demoUserUid: 'demo-teacher-1',
@@ -62,9 +53,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'ta',
     label: '助教 TA',
     shortLabel: 'TA',
-    icon: '🧑‍💻',
-    tone: '#AF52DE',
-    toneSoft: 'rgba(124,58,237,0.12)',
     description: '可批改作業、看成績冊，但無法編輯教材結構與發布成績',
     entryHref: '/teacher/course/c1',
     demoUserUid: 'demo-ta-1',
@@ -73,9 +61,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'club_officer',
     label: '社團幹部',
     shortLabel: '社團幹部',
-    icon: '🎯',
-    tone: '#34C759',
-    toneSoft: 'rgba(52,199,89,0.14)',
     description: '管理社團公告、活動發布、成員管理',
     entryHref: '/clubs',
     demoUserUid: 'demo-club-1',
@@ -84,9 +69,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'department_head',
     label: '系主任 / 行政',
     shortLabel: '系主任',
-    icon: '🏛️',
-    tone: '#FF9500',
-    toneSoft: 'rgba(255,149,0,0.14)',
     description: '系所公告審核、課程統計、教師名冊',
     entryHref: '/admin',
     demoUserUid: 'demo-dept-1',
@@ -95,9 +77,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'admin',
     label: '系統管理員',
     shortLabel: '管理員',
-    icon: '🛡️',
-    tone: '#FF3B30',
-    toneSoft: 'rgba(255,59,48,0.12)',
     description: '使用者管理、學校設定、系統日誌',
     entryHref: '/admin',
     demoUserUid: 'demo-admin-1',
@@ -106,9 +85,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'alumni',
     label: '校友',
     shortLabel: '校友',
-    icon: '🎓',
-    tone: '#8E8E93',
-    toneSoft: 'rgba(142,142,147,0.14)',
     description: '可瀏覽校園公告、地圖、活動，但無法加入社團或借書',
     entryHref: '/',
     demoUserUid: 'demo-alumni-1',
@@ -117,9 +93,6 @@ export const DEMO_ROLES: DemoRoleDefinition[] = [
     role: 'guest',
     label: '訪客',
     shortLabel: '訪客',
-    icon: '👀',
-    tone: '#5856D6',
-    toneSoft: 'rgba(88,86,214,0.12)',
     description: '未登入身份，僅看公開公告、地圖、餐廳、公車',
     entryHref: '/',
     demoUserUid: '',

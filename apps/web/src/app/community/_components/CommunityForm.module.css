@@ -114,22 +114,31 @@
   color: var(--danger);
 }
 
+/* Nothing here yet: said on the column's left edge, with the next step under it. */
 .empty {
   display: grid;
   justify-items: start;
-  gap: 12px;
-  padding: 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  gap: 4px;
+  padding: 24px 0 28px;
+  border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 .empty h3,
 .empty p {
   margin: 0;
 }
+.empty h3 {
+  font-size: var(--font-body-size);
+  font-weight: 650;
+  line-height: 1.5;
+}
 .empty p {
   color: var(--muted);
-  line-height: 1.6;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
+}
+.empty button {
+  margin-top: 12px;
 }
 
 @media (forced-colors: active) {

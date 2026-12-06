@@ -12,7 +12,7 @@ import { usePublicNavigationPort } from './usePublicNavigationPort';
 // 使用 dynamic import 並關閉 SSR（Leaflet 需要 browser API）
 const MapClient = dynamic(() => import('./MapClient'), {
   ssr: false,
-  loading: () => <PageLoadingCard message="地圖載入中..." />,
+  loading: () => <PageLoadingCard message="地圖載入中…" />,
 });
 
 export default function MapPage(props: {
@@ -122,7 +122,7 @@ export default function MapPage(props: {
           className="btn"
           style={{ fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}
         >
-          詢問地點 →
+          詢問地點
         </Link>
       </div>
     </SiteShell>

@@ -53,6 +53,7 @@ import {
   assignmentReferenceTiming,
   prioritizeCourseAssignments,
 } from './courseAssignmentDiscovery';
+import { RowChevron } from '@/components/RowChevron';
 
 export function NuniHeader() {
   return <AppHeader />;
@@ -385,7 +386,7 @@ function Workspace({ id }: { id: string }) {
                 : '未設定參考期限'}
             </span>
             <span className={workspaceStyles.nextArrow} aria-hidden>
-              →
+              <RowChevron />
             </span>
           </a>
         ) : !teacher ? (

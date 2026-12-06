@@ -6,6 +6,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
   ReactNode,
@@ -60,6 +61,24 @@ export function useToast() {
     throw new Error('useToast must be used within a ToastProvider');
   }
   return context;
+}
+
+type NoticeTone = 'success' | 'error' | 'info';
+
+/**
+ * Says how an action ended without stopping the page. Inside the app shell the
+ * message is a toast; where no provider is mounted it falls back to the browser
+ * dialog, so the outcome is never silently dropped.
+ */
+export function useNotice() {
+  const context = useContext(ToastContext);
+  return useCallback(
+    (message: string, tone: NoticeTone = 'info') => {
+      if (context) context[tone](message);
+      else window.alert(message);
+    },
+    [context],
+  );
 }
 
 interface ToastProviderProps {
@@ -129,10 +148,15 @@ export function ToastProvider({
     [showToast],
   );
 
+  // One stable value, so a consumer's callbacks are not rebuilt each time a
+  // toast enters or leaves the stack.
+  const value = useMemo(
+    () => ({ showToast, success, error, warning, info, dismiss, dismissAll }),
+    [showToast, success, error, warning, info, dismiss, dismissAll],
+  );
+
   return (
-    <ToastContext.Provider
-      value={{ showToast, success, error, warning, info, dismiss, dismissAll }}
-    >
+    <ToastContext.Provider value={value}>
       {children}
       {mounted &&
         createPortal(

@@ -117,7 +117,7 @@ export function CreatorHighlight({
           <span className={styles.featuredLabel}>精選貼文</span>
           <strong>{current.post.title || '未命名貼文'}</strong>
           <p>{current.post.content || '查看作者的作品'}</p>
-          <span className={styles.open}>閱讀作品 <span aria-hidden="true">↗</span></span>
+          <span className={styles.open}>閱讀作品</span>
         </Link>
       ) : (
         <p className={styles.note}>

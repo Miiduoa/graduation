@@ -7,7 +7,7 @@ export type { CardProps, CardHeaderProps } from './Card';
 export { Modal, ConfirmModal } from './Modal';
 export type { ModalProps, ConfirmModalProps } from './Modal';
 
-export { ToastProvider, useToast } from './Toast';
+export { ToastProvider, useNotice, useToast } from './Toast';
 export type { Toast, ToastType, ToastContextType } from './Toast';
 
 export { EmptyState, ErrorState, NoDataState, NoSearchResults } from './EmptyState';

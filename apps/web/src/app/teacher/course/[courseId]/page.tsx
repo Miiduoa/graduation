@@ -125,7 +125,7 @@ export default function TeacherCoursePage(props: {
                       className={local.resource}
                       href={`${studentPath}${q}#assignment-${encodeURIComponent(assignment.id)}`}
                     >
-                      查看作業內容 →
+                      查看作業內容
                     </Link>
                   </article>
                 ))

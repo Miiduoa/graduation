@@ -37,7 +37,7 @@ export function AssistantRoleTasks({ context, onContext, schoolId, compact = fal
         <nav className={styles.links} aria-label={`${workflow.label}工作入口`}>
           {services.map(service => {
             const href = assistantServiceHref(service.id, schoolId, 'platform');
-            return href ? <AssistantReplyLink key={service.id} href={href}>{service.label}<span aria-hidden="true"> →</span></AssistantReplyLink> : null;
+            return href ? <AssistantReplyLink key={service.id} href={href}>{service.label}</AssistantReplyLink> : null;
           })}
         </nav>
       )}

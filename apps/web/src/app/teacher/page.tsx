@@ -23,7 +23,7 @@ const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀�
 function ClassroomEntry() {
   return (
     <p className={styles.note}>
-      <Link href="/classroom">前往授課課程（課程與作業）→</Link>
+      <Link href="/classroom">前往授課課程（課程與作業）</Link>
     </p>
   );
 }

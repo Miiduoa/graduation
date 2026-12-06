@@ -21,6 +21,7 @@ import {
 import { sanitizeInternalPath } from '@/lib/navigation';
 import { courseTaskHref } from '@/lib/todayCourseWork';
 import styles from '@/app/home.module.css';
+import { RowChevron } from '@/components/RowChevron';
 
 function feedbackHref(item: HomeFeedback): string {
   return sanitizeInternalPath(
@@ -124,7 +125,7 @@ export function FeedbackList({
                 )}
               </span>
               <span aria-hidden className={styles.arrow}>
-                →
+                <RowChevron />
               </span>
             </Link>
           </li>

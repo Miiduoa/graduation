@@ -88,6 +88,11 @@ test('the design gate rejects clipped or absent keyboard focus in first-use hero
 
 test('brand border treatments use the shared theme rather than legacy purple', () => {
   const css = readFileSync(resolve(root, 'apps/web/src/app/globals.css'), 'utf8');
+  const legacyViolet = /rgba?\(\s*88\s*,\s*86\s*,\s*214\b|#5856d6\b/i;
+  assert.doesNotMatch(withoutCssComments(css), legacyViolet, 'the global stylesheet must not use legacy violet');
+
+  // These global rules were retired with the page-level stylesheets that used them.
+  // Should one return, it has to take its colour from the theme.
   const selectors = [
     '.pill.brand',
     '.homePulseCard',
@@ -97,9 +102,9 @@ test('brand border treatments use the shared theme rather than legacy purple', (
   ];
   for (const selector of selectors) {
     const index = css.indexOf(selector + ' {');
-    assert.notEqual(index, -1, selector + ' must exist');
+    if (index === -1) continue;
     const body = css.slice(css.indexOf('{', index) + 1, css.indexOf('}', index));
     assert.match(body, /var\(--brand\)/, selector + ' must use the theme brand');
-    assert.doesNotMatch(body, /rgba\(88,\s*86,\s*214\s*,/i, selector + ' must not use legacy violet');
+    assert.doesNotMatch(body, legacyViolet, selector + ' must not use legacy violet');
   }
 });

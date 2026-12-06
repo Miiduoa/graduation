@@ -45,6 +45,7 @@ import {
   type ServiceCategory,
   type CampusService,
 } from '@/lib/campusServices';
+import { RowChevron } from '@/components/RowChevron';
 
 function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scope: string) {
   const fromUrl = readCampusServiceFilters(params);
@@ -427,7 +428,9 @@ function ServiceDirectory() {
           <h3>{service.name}</h3>
           <small id={accessId} className={styles.access}>{status}</small>
         </div>
-        <span aria-hidden="true">→</span>
+        <span aria-hidden="true">
+          <RowChevron />
+        </span>
       </Link>
     );
   }
@@ -654,7 +657,9 @@ function ServiceDirectory() {
                           ))}
                         </span>
                       ))}
-                    <span aria-hidden="true">→</span>
+                    <span aria-hidden="true">
+                      <RowChevron />
+                    </span>
                   </Link>
                 ))}
               </div>

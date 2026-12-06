@@ -6,11 +6,11 @@ import { useEffect, type RefObject } from 'react';
  * Browsers that support the property size the field themselves; this does nothing there.
  */
 export function useContentSizedTextarea(
-  field: RefObject<HTMLTextAreaElement | null>,
+  fieldRef: RefObject<HTMLTextAreaElement | null>,
   value: string,
 ) {
   useEffect(() => {
-    const element = field.current;
+    const element = fieldRef.current;
     if (!element || typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return;
     if (CSS.supports('field-sizing', 'content')) return;
     element.style.height = 'auto';
@@ -18,5 +18,5 @@ export function useContentSizedTextarea(
       const borders = element.offsetHeight - element.clientHeight;
       element.style.height = `${element.scrollHeight + borders}px`;
     }
-  }, [field, value]);
+  }, [fieldRef, value]);
 }

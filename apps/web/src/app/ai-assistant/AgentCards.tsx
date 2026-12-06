@@ -272,7 +272,7 @@ function RouteCard({ payload }: { payload: RoutePayload }) {
         </ol>
       ) : null}
       <AssistantReplyLink href={url} className="cta">
-        在地圖開啟路線 →
+        在地圖開啟路線
       </AssistantReplyLink>
       <style jsx>{`
         .card.route {

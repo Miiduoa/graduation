@@ -17,6 +17,7 @@ import { loginHref, schoolLoginHref } from '@/lib/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { MySocialProfile } from './MySocialProfile';
 import styles from './profile.module.css';
+import { RowChevron } from '@/components/RowChevron';
 
 type Profile = Partial<
   Record<'displayName' | 'studentId' | 'department' | 'grade' | 'phone' | 'bio', string>
@@ -130,7 +131,9 @@ function PersonalServiceLink({ service, navigationSearch }: { service: PersonalS
   return (
     <Link href={campusServiceHref(service.href, navigationSearch)} className={styles.service}>
       <strong>{service.label}</strong>
-      <span aria-hidden="true">→</span>
+      <span aria-hidden="true">
+        <RowChevron />
+      </span>
     </Link>
   );
 }
@@ -185,7 +188,10 @@ export default function ProfilePage() {
       <Link href={href('/student-card')} className={styles.studentCard}>
         <strong>數位學生證</strong>
         <span className={styles.cardAction}>
-          {hasSchoolAccount ? '開啟' : '個人卡片需學校帳號'} <span aria-hidden="true">→</span>
+          {hasSchoolAccount ? '開啟' : '個人卡片需學校帳號'}
+          <span aria-hidden="true">
+            <RowChevron size={14} />
+          </span>
         </span>
       </Link>
       <div className={styles.layout}>
@@ -264,7 +270,7 @@ export default function ProfilePage() {
             <div className={styles.links}>
               {preferences.map((service) => <PersonalServiceLink key={service.href} service={service} navigationSearch={campusSearch} />)}
             </div>
-            <Link className={styles.settings} href={href('/settings')}>所有設定 →</Link>
+            <Link className={styles.settings} href={href('/settings')}>所有設定</Link>
           </section>
         </div>
       </div>

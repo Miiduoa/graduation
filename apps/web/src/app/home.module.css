@@ -247,7 +247,7 @@
 .heading h1 {
   margin: 0;
   color: var(--ink);
-  font: 650 var(--page-title-size) / 1.2 var(--font-heading);
+  font: 700 var(--page-title-size) / 1.2 var(--font-heading);
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }

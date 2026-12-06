@@ -269,7 +269,13 @@ function StoryComposeInner({ schoolId }: { schoolId: string }) {
                   title={name}
                   onClick={() => setBgColor(color)}
                 >
-                  <span style={{ backgroundColor: color }}>{bgColor === color ? '✓' : ''}</span>
+                  <span style={{ backgroundColor: color }}>
+                    {bgColor === color && (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                        <path d="m6 12.5 4 4 8-9" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
                 </button>
               ))}
             </fieldset>

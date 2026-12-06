@@ -19,6 +19,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
+import { useNotice } from '@/components/ui/Toast';
 import {
   COMMUNITY_FORM_PENDING_COPY,
   preventCommunityFormEnter,
@@ -31,6 +32,8 @@ import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { PostActionsRow, PostBookmarkShareActions } from '../../_components/PostActionBar';
+import { Glyph } from '../../_components/Glyph';
+import styles from '../../community.module.css';
 import {
   BOOKMARK_UNAVAILABLE_COPY,
   isCampusPostBookmarked,
@@ -76,9 +79,11 @@ export default function PostDetailPage() {
 
 function PostDetailInner({ schoolId }: { schoolId: string }) {
   const router = useRouter();
+  const fieldId = useId();
   const params = useParams<{ postId: string }>();
   const postId = params?.postId;
   const { user } = useAuth();
+  const notice = useNotice();
 
   const [post, setPost] = useState<CampusPostDoc | null>(null);
   const postReads = useRef({ started: 0, settled: 0, confirmed: 0 });
@@ -296,7 +301,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
       setReplyParentId(null);
       void refreshThreadAfterWrite();
     } catch {
-      alert('這次未能送出，請稍後再試。');
+      notice('這次未能送出，請稍後再試。', 'error');
     } finally {
       replyWritePending.current = false;
       setSendingReply(false);
@@ -323,7 +328,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
       });
       await loadPost('server');
     } catch {
-      alert('這次未能按讚，請稍後再試。');
+      notice('這次未能按讚，請稍後再試。', 'error');
     } finally {
       likeWritePending.current = false;
       setLikeBusy(false);
@@ -339,12 +344,12 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
         await deleteCampusPost(schoolId, postId);
       } catch {
         postDeletion.current = null;
-        alert('這次未能刪除，請稍後再試。');
+        notice('這次未能刪除，請稍後再試。', 'error');
         return;
       }
       postDeletion.current = 'confirmed';
       setPost(null);
-      alert('已刪除');
+      notice('已刪除', 'success');
       router.push(`/community?schoolId=${encodeURIComponent(schoolId)}`);
     })();
   };
@@ -375,7 +380,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
         await softDeleteCampusReply(schoolId, postId, r.id);
       } catch {
         replyDeletions.current.delete(r.id);
-        alert('這次未能刪除，請稍後再試。');
+        notice('這次未能刪除，請稍後再試。', 'error');
         return;
       }
       replyDeletions.current.set(r.id, 'confirmed');
@@ -397,22 +402,18 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      alert('已複製連結');
+      notice('已複製連結', 'success');
     } catch {
       alert(`連結：${url}`);
     }
   };
 
   if (loading) {
-    return (
-      <div className="card" style={{ padding: 24 }}>
-        載入中…
-      </div>
-    );
+    return <div className={styles.plainState}>載入中…</div>;
   }
   if (loadError || (!post && postRefreshError)) {
     return (
-      <div role="alert" className="card" style={{ padding: 24 }}>
+      <div role="alert" className={styles.plainState}>
         <p>{loadError || '無法讀取貼文，請確認連線與學校資格後重試。'}</p>
         <button
           type="button"
@@ -426,13 +427,11 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
   }
   if (!post) {
     return (
-      <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-        找不到貼文，可能已被刪除。
-        <div style={{ marginTop: 10 }}>
-          <Link href="/community" className="btn">
-            返回動態
-          </Link>
-        </div>
+      <div className={styles.emptyState}>
+        <p>找不到貼文，可能已被刪除。</p>
+        <Link href="/community" className="btn">
+          返回動態
+        </Link>
       </div>
     );
   }
@@ -454,48 +453,33 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
       : '成員';
 
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div className={styles.column}>
       {refreshError && (
-        <p role="status">
+        <p role="status" className={styles.articleNotice}>
           部分資料無法更新。{' '}
           <button
             type="button"
+            className={styles.textButton}
             onClick={() => void Promise.all([loadPost(), loadReplies()])}
           >
             重新讀取
           </button>
         </p>
       )}
-      <div className="card" style={{ padding: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              background: post.anonymous ? 'var(--panel2)' : 'var(--brand)',
-              color: post.anonymous ? 'var(--text)' : 'var(--on-brand)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              overflow: 'hidden',
-            }}
-          >
-            {post.anonymous ? (
-              '🎭'
-            ) : av ? (
+      <article className={styles.article}>
+        <div className={styles.articleByline}>
+          <div className={styles.postAvatar} data-anonymous={post.anonymous || undefined}>
+            {!post.anonymous && av ? (
               <img src={av} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             ) : (
               authorName.slice(0, 1)
             )}
           </div>
-          <div style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+          <div className={styles.articleAuthor}>
             {!post.anonymous && post.authorUid ? (
               <Link
                 href={`/community/member/${encodeURIComponent(post.authorUid)}?schoolId=${encodeURIComponent(schoolId)}`}
                 aria-label={`查看 ${authorName} 的個人頁`}
-                style={{ color: 'inherit', textDecoration: 'none' }}
               >
                 {authorName}
               </Link>
@@ -503,30 +487,34 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
               authorName
             )}
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className={styles.articleTools}>
             {isMine ? (
               <>
                 <button
                   type="button"
                   ref={editButtonRef}
                   onClick={() => setEditOpen(true)}
-                  style={btnGhost}
+                  className={styles.textButton}
+                  aria-label="編輯貼文"
                 >
-                  ✏️ 編輯
+                  編輯
                 </button>
                 <button
                   type="button"
                   onClick={onDeletePost}
-                  style={{ ...btnGhost, color: 'var(--danger, var(--danger))' }}
+                  className={styles.textButton}
+                  data-tone="danger"
+                  aria-label="刪除貼文"
                 >
-                  🗑 刪除
+                  刪除
                 </button>
               </>
             ) : (
               <button
                 type="button"
                 onClick={onReport}
-                style={{ ...btnGhost, color: 'var(--danger, var(--danger))' }}
+                className={styles.textButton}
+                data-tone="muted"
               >
                 檢舉
               </button>
@@ -534,64 +522,21 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
           </div>
         </div>
 
-        <h1 style={{ margin: '12px 0 4px', fontSize: 22, fontWeight: 700 }}>{post.title}</h1>
-        {post.content && (
-          <p
-            style={{
-              margin: '8px 0 0',
-              fontSize: 16,
-              lineHeight: 1.6,
-              color: 'var(--text)',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {post.content}
-          </p>
-        )}
+        {post.title && <h2 className={styles.articleTitle}>{post.title}</h2>}
+        {post.content && <p className={styles.articleBody}>{post.content}</p>}
 
         {media.length > 0 && (
-          <div
-            style={{
-              display: media.length === 1 ? 'block' : 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)',
-              gap: 4,
-              marginTop: 12,
-              borderRadius: 12,
-              overflow: 'hidden',
-            }}
-          >
+          <div className={styles.articleMedia} data-count={media.length}>
             {media.map((u) => (
-              <img
-                key={u}
-                src={u}
-                alt=""
-                style={{
-                  width: '100%',
-                  height: media.length === 1 ? 'auto' : undefined,
-                  aspectRatio: media.length === 1 ? undefined : '1 / 1',
-                  maxHeight: media.length === 1 ? 540 : undefined,
-                  objectFit: 'cover',
-                  display: 'block',
-                }}
-              />
+              <img key={u} src={u} alt="" />
             ))}
           </div>
         )}
 
         {(post.tags ?? []).length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+          <div className={styles.postTags}>
             {(post.tags ?? []).map((t) => (
-              <span
-                key={t}
-                style={{
-                  fontSize: 12,
-                  color: 'var(--brand)',
-                  background: 'var(--accent-soft)',
-                  padding: '3px 10px',
-                  borderRadius: 999,
-                  fontWeight: 700,
-                }}
-              >
+              <span key={t} className={styles.postTag}>
                 #{t}
               </span>
             ))}
@@ -599,23 +544,22 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
         )}
 
         <PostActionsRow>
-          <button type="button" onClick={onToggleLike} disabled={likeBusy} style={statChip}>
-            <span style={{ color: liked ? 'var(--danger, var(--danger))' : 'var(--muted)' }}>
-              {liked ? '❤️' : '🤍'}
-            </span>
-            <span
-              style={{
-                fontWeight: 700,
-                color: liked ? 'var(--danger, var(--danger))' : 'var(--muted)',
-              }}
-            >
-              {likes}
-            </span>
+          <button
+            type="button"
+            onClick={onToggleLike}
+            disabled={likeBusy}
+            aria-label={liked ? '取消按讚' : '按讚'}
+            aria-pressed={liked}
+            className={styles.postMetricButton}
+          >
+            <Glyph name="heart" filled={liked} />
+            {likes}
           </button>
-          <div style={statChip}>
-            <span>💬</span>
-            <span style={{ fontWeight: 700, color: 'var(--muted)' }}>{cc}</span>
-          </div>
+          <span className={styles.postMetricStatic}>
+            <Glyph name="comment" />
+            <span className={styles.srOnly}>留言數</span>
+            {cc}
+          </span>
           <PostBookmarkShareActions
             saved={saved}
             bookmarkDisabled={!bookmarkReady || bookmarkBusy}
@@ -626,29 +570,33 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
           />
         </PostActionsRow>
         {bookmarkUnavailable && (
-          <p role="status" style={{ margin: '8px 0 0', color: 'var(--muted)', fontSize: 13 }}>
+          <p role="status" className={styles.articleNotice}>
             {BOOKMARK_UNAVAILABLE_COPY}
           </p>
         )}
         {bookmarkError && (
-          <p role="alert" style={{ margin: '8px 0 0', color: 'var(--danger)', fontSize: 13 }}>
+          <p role="alert" className={styles.articleNotice}>
             {bookmarkError}{' '}
-            <button type="button" onClick={() => setBookmarkRevision((prev) => prev + 1)}>
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => setBookmarkRevision((prev) => prev + 1)}
+            >
               重試
             </button>
           </p>
         )}
-      </div>
+      </article>
 
       {/* Replies */}
-      <div style={{ marginTop: 18 }}>
-        <h2 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 700 }}>
+      <section aria-labelledby={`${fieldId}-thread`}>
+        <h2 id={`${fieldId}-thread`} className={styles.threadHeading}>
           討論串 · {threaded.length}
         </h2>
         {threaded.length === 0 ? (
-          <div style={{ color: 'var(--muted)', fontSize: 13 }}>尚無留言，當第一人吧。</div>
+          <p className={styles.threadEmpty}>尚無留言，當第一人吧。</p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <ul className={styles.thread}>
             {threaded.map((r) => {
               const isMyReply = !r.anonymous && r.authorUid === user?.uid;
               const deleted = r.deleted === true;
@@ -658,25 +606,20 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
                   ? (nameByUid[r.authorUid] ?? r.authorUid.slice(0, 8))
                   : '成員';
               return (
-                <div
+                <li
                   key={r.id}
-                  className="card"
-                  style={{
-                    padding: 12,
-                    marginLeft: Math.min(r.threadDepth, 6) * 16,
-                    opacity: deleted ? 0.6 : 1,
-                  }}
+                  className={styles.reply}
+                  data-deleted={deleted || undefined}
+                  style={{ '--depth': Math.min(r.threadDepth, 6) } as React.CSSProperties}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ flex: 1, fontSize: 12, color: 'var(--muted)', fontWeight: 700 }}>
-                      {who}
-                    </div>
+                  <div className={styles.replyHead}>
+                    <div className={styles.replyAuthor}>{who}</div>
                     {!deleted && (
-                      <>
+                      <div className={styles.replyTools}>
                         <button
                           type="button"
                           onClick={() => setReplyParentId(r.id)}
-                          style={btnGhost}
+                          className={styles.textButton}
                         >
                           回覆
                         </button>
@@ -684,74 +627,57 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
                           <button
                             type="button"
                             onClick={() => onDeleteReply(r)}
-                            style={{ ...btnGhost, color: 'var(--danger, var(--danger))' }}
+                            className={styles.textButton}
+                            data-tone="danger"
                           >
                             刪除
                           </button>
                         )}
-                      </>
+                      </div>
                     )}
                   </div>
-                  <div
-                    style={{
-                      fontSize: 14,
-                      color: 'var(--text)',
-                      marginTop: 6,
-                      lineHeight: 1.5,
-                      whiteSpace: 'pre-wrap',
-                    }}
-                  >
-                    {r.content}
-                  </div>
-                </div>
+                  <p className={styles.replyBody}>{r.content}</p>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
 
         {/* Compose reply */}
-        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
-          <div style={{ fontWeight: 700, marginBottom: 6 }}>寫留言</div>
+        <div className={styles.composer}>
+          <label className={styles.composerLabel} htmlFor={`${fieldId}-reply`}>
+            寫留言
+          </label>
           {replyParentId && (
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ flex: 1, fontSize: 12, color: 'var(--muted)' }}>正在回覆⋯</span>
-              <button type="button" onClick={() => setReplyParentId(null)} style={btnGhost}>
+            <div className={styles.composerContext}>
+              <span>正在回覆⋯</span>
+              <button
+                type="button"
+                onClick={() => setReplyParentId(null)}
+                className={styles.textButton}
+                data-tone="muted"
+              >
                 取消
               </button>
             </div>
           )}
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              marginBottom: 8,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={replyAnonymous}
-              onChange={(e) => setReplyAnonymous(e.target.checked)}
-            />
-            匿名留言
-          </label>
           <textarea
             ref={replyInputRef}
-            className="input"
+            id={`${fieldId}-reply`}
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
             rows={3}
             placeholder="輸入留言⋯"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              resize: 'vertical',
-              fontFamily: 'inherit',
-            }}
           />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+          <div className={styles.composerFooter}>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={replyAnonymous}
+                onChange={(e) => setReplyAnonymous(e.target.checked)}
+              />
+              匿名留言
+            </label>
             <button
               type="button"
               className="btn primary"
@@ -763,7 +689,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
       {editOpen && isMine && post.id === postId && (
         <EditPostModal
@@ -906,29 +832,3 @@ function EditPostModal(props: {
     </Modal>
   );
 }
-
-const btnGhost: React.CSSProperties = {
-  background: 'transparent',
-  border: 'none',
-  cursor: 'pointer',
-  fontSize: 12,
-  fontWeight: 700,
-  color: 'var(--brand)',
-  padding: '4px 6px',
-};
-
-const statChip: React.CSSProperties = {
-  display: 'inline-flex',
-  flexDirection: 'row',
-  flexWrap: 'nowrap',
-  alignItems: 'center',
-  flexShrink: 0,
-  gap: 6,
-  background: 'var(--surface)',
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  cursor: 'pointer',
-  fontSize: 13,
-  whiteSpace: 'nowrap',
-};

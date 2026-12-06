@@ -431,9 +431,7 @@ export function CampusPersonalization({
               <li key={item.id}>
                 <Link href={item.href} className={styles.recommendation}>
                   <strong>{item.title}</strong>
-                  <span className={styles.arrow} aria-hidden="true">
-                    →
-                  </span>
+                  <span className={styles.arrow} aria-hidden="true" />
                 </Link>
               </li>
             ))}

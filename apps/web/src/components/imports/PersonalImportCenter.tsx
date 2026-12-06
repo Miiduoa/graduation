@@ -2931,7 +2931,7 @@ function ImportWorkspace({
                     workspaces.some((item) => item.id === row.linkedCourseId) && (
                       <p>
                         <Link href={`/classroom/course/${encodeURIComponent(row.linkedCourseId)}`}>
-                          開啟連結的課程 →
+                          開啟連結的課程
                         </Link>
                       </p>
                     )}

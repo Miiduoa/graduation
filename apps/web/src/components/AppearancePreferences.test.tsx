@@ -61,7 +61,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
     const meta = document.createElement('meta');
     meta.name = 'theme-color';
     meta.media = `(prefers-color-scheme: ${mode})`;
-    meta.content = '#ffffff';
+    meta.content = '#123456';
     document.head.append(meta);
     return meta;
   });
@@ -77,7 +77,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       setPreferences({ theme: 'light' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#faf8f2')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
     act(() => {
       setPreferences({ theme: 'system' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
@@ -87,7 +87,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       systemDark = false;
       change?.();
     });
-    expect(metas.every((meta) => meta.content === '#faf8f2')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
   } finally {
     metas.forEach((meta) => meta.remove());
   }

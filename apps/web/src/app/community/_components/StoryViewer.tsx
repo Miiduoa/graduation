@@ -364,7 +364,7 @@ export function StoryViewer({
           )}
           <nav aria-label="限時動態播放控制" className={styles.controls}>
             <button type="button" disabled={!viewer.hasPrevious} onClick={viewer.previous}>
-              ‹ 上一則
+              上一則
             </button>
             <button
               type="button"
@@ -380,7 +380,7 @@ export function StoryViewer({
               {video ? (auto ? '停止連播' : '連續播放') : auto ? '暫停' : '自動播放'}
             </button>
             <button type="button" onClick={viewer.next}>
-              {viewer.hasNext ? '下一則 ›' : '看完了 ✓'}
+              {viewer.hasNext ? '下一則' : '看完了'}
             </button>
           </nav>
         </footer>

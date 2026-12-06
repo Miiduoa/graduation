@@ -18,12 +18,12 @@ import styles from '../community.module.css';
 import { useStoryShelf } from './useStoryShelf';
 import { CommunityLoadError, useCommunityLoad } from './useCommunityLoad';
 import { useAuth } from '@/components/AuthGuard';
+import { useNotice } from '@/components/ui/Toast';
 import {
   defaultSocialPoiId,
   verifiedSocialPoisForSchool,
   findSocialPoi,
   SOCIAL_POI_CATEGORY_LABEL,
-  type SocialPoiCategory,
 } from '@/lib/community/pois';
 import {
   heartbeatCheckIn,
@@ -36,15 +36,6 @@ import {
 } from '@/lib/community/firestore';
 
 type Peer = { uid: string; name?: string; avatarUrl?: string | null; department?: string | null };
-
-const POI_ICON: Record<SocialPoiCategory, string> = {
-  library: '📚',
-  cafeteria: '🍱',
-  sports: '🏋',
-  academic: '🏛',
-  social: '👥',
-  transit: '🚌',
-};
 
 export function RealtimeTab({ schoolId }: { schoolId: string }) {
   const { user, loading } = useAuth();
@@ -59,6 +50,7 @@ function ScopedRealtimeTab({ schoolId, user }: {
   schoolId: string;
   user: ReturnType<typeof useAuth>['user'];
 }) {
+  const notice = useNotice();
   const campusPois = verifiedSocialPoisForSchool(schoolId);
   const hasVerifiedPoiDirectory = campusPois.length > 0;
   const [selectedPoi, setSelectedPoi] = useState<string>(defaultSocialPoiId());
@@ -149,7 +141,7 @@ function ScopedRealtimeTab({ schoolId, user }: {
       }
       await refresh();
     } catch {
-      alert('這次未能更新打卡，請稍後再試。');
+      notice('這次未能更新打卡，請稍後再試。', 'error');
     } finally {
       checkInFlight.current = false;
       setCheckingIn(false);
@@ -160,22 +152,13 @@ function ScopedRealtimeTab({ schoolId, user }: {
     <div>
       {error && <CommunityLoadError message={error} retry={refresh} />}
       {!hasVerifiedPoiDirectory ? (
-        <p role="status" className="card" style={{ padding: 18, marginBottom: 18 }}>
+        <p role="status" className={styles.plainState}>
           這所學校尚未接入經核實的校園打卡地點。限時動態仍可使用，但不會套用靜宜大學的位置。
         </p>
       ) : (
         <>
-      <h3 style={{ margin: '4px 0 8px', fontSize: 13, color: 'var(--muted)', fontWeight: 700 }}>
-        我在哪
-      </h3>
-      <div
-        style={{
-          display: 'flex',
-          gap: 6,
-          overflowX: 'auto',
-          paddingBottom: 8,
-        }}
-      >
+      <h3 className={styles.groupHeading}>我在哪</h3>
+      <div className={styles.choices}>
         {campusPois.map((poi) => {
           const active = poi.id === selectedPoi;
           const checked = heartbeatSession?.poiId === poi.id;
@@ -184,114 +167,52 @@ function ScopedRealtimeTab({ schoolId, user }: {
               key={poi.id}
               type="button"
               disabled={checkingIn}
+              aria-pressed={active}
               onClick={() => setSelectedPoi(poi.id)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '7px 12px',
-                borderRadius: 999,
-                border: active ? '1px solid var(--brand)' : '1px solid var(--border)',
-                background: active ? 'var(--brand)' : 'var(--surface)',
-                color: active ? 'var(--on-brand)' : 'var(--text)',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-              }}
+              className={styles.choice}
             >
-              <span>{POI_ICON[poi.category]}</span>
               {poi.name}
               {checked && (
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 3,
-                    background: 'var(--success)',
-                    marginLeft: 4,
-                  }}
-                />
+                <>
+                  <span className={styles.choiceDot} aria-hidden="true" />
+                  <span className={styles.srOnly}>（已打卡）</span>
+                </>
               )}
             </button>
           );
         })}
       </div>
 
-      <div
-        className="card"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: 14,
-          marginTop: 8,
-          marginBottom: 18,
-        }}
-      >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>
-            {findSocialPoi(selectedPoi)?.name ?? selectedPoi}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+      <div className={styles.placeRow}>
+        <div className={styles.placeText}>
+          <strong>{findSocialPoi(selectedPoi)?.name ?? selectedPoi}</strong>
+          <span>
             {SOCIAL_POI_CATEGORY_LABEL[findSocialPoi(selectedPoi)?.category ?? 'social']}
             {findSocialPoi(selectedPoi)?.hint ? ` · ${findSocialPoi(selectedPoi)?.hint}` : ''}
-          </div>
+          </span>
         </div>
-        <button
-          type="button"
-          className="btn primary"
-          onClick={tapHeart}
-          disabled={checkingIn}
-          style={{
-            background: checkedInHere ? 'var(--success)' : 'var(--brand)',
-            fontSize: 13,
-          }}
-        >
+        <button type="button" className="btn" onClick={tapHeart} disabled={checkingIn}>
           {checkingIn ? '更新中…' : checkedInHere ? '取消打卡' : '我在這裡'}
         </button>
       </div>
 
-      {checkedInHere && <p role="status" style={{ color: 'var(--success)' }}>已在這個地點打卡。你可以隨時取消。</p>}
-      <h3 style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--muted)', fontWeight: 700 }}>
+      {checkedInHere && (
+        <p role="status" className={styles.successNote}>
+          已在這個地點打卡。你可以隨時取消。
+        </p>
+      )}
+      <h3 className={styles.groupHeading}>
         附近同學{!storiesLoading && peerResult?.poiId === selectedPoi ? ` · ${peers.length}` : ''}
       </h3>
-      {storiesLoading || peerResult?.poiId !== selectedPoi ? <p role="status">正在讀取附近同學…</p> : peers.length === 0 ? (
-        <div
-          className="card"
-          style={{ padding: 18, color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}
-        >
-          這個地點目前沒有其他同學打卡。
-        </div>
+      {storiesLoading || peerResult?.poiId !== selectedPoi ? (
+        <p role="status" className={styles.threadEmpty}>正在讀取附近同學…</p>
+      ) : peers.length === 0 ? (
+        <p className={styles.threadEmpty}>這個地點目前沒有其他同學打卡。</p>
       ) : (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+        <ul className={styles.people}>
           {peers.slice(0, 16).map((p) => (
-            <div
-              key={p.uid}
-              className="card"
-              style={{
-                width: 110,
-                padding: 10,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: '50%',
-                  background: p.avatarUrl ? '#fff' : 'var(--brand)',
-                  color: 'var(--on-brand)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  overflow: 'hidden',
-                }}
-              >
+            <li key={p.uid}>
+              <div className={styles.postAvatar} data-has-photo={p.avatarUrl ? 'true' : undefined}>
                 {p.avatarUrl ? (
                   <img
                     src={p.avatarUrl}
@@ -302,60 +223,39 @@ function ScopedRealtimeTab({ schoolId, user }: {
                   (p.name ?? '?').slice(0, 1)
                 )}
               </div>
-              <div
-                style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', textAlign: 'center' }}
-              >
-                {p.name}
+              <div className={styles.placeText}>
+                <strong>{p.name}</strong>
+                {p.department && <span>{p.department}</span>}
               </div>
-              {p.department && (
-                <div style={{ fontSize: 10, color: 'var(--muted)', textAlign: 'center' }}>
-                  {p.department}
-                </div>
-              )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
         </>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 18 }}>
-        <h3 style={{ margin: 0, fontSize: 13, color: 'var(--muted)', fontWeight: 700, flex: 1 }}>
-          限時動態
-        </h3>
+      <div className={styles.groupBar}>
+        <h3 className={styles.groupHeading}>限時動態</h3>
         <Link
           href={
             hasVerifiedPoiDirectory
               ? `/community/story/new?poiId=${encodeURIComponent(selectedPoi)}&schoolId=${encodeURIComponent(schoolId)}`
               : `/community/story/new?schoolId=${encodeURIComponent(schoolId)}`
           }
-          className="btn primary"
-          style={{ fontSize: 12, padding: '6px 12px' }}
+          className={styles.textButton}
         >
-          ＋ 發布限時動態
+          發布限時動態
         </Link>
       </div>
 
       {storiesLoading && shelf.groups.length === 0 ? (
-        <div className="card" style={{ padding: 18, textAlign: 'center', color: 'var(--muted)' }}>
-          載入中…
-        </div>
+        <p className={styles.threadEmpty}>載入中…</p>
       ) : shelf.groups.length === 0 ? (
-        <div
-          className="card"
-          style={{ padding: 18, color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}
-        >
+        <p className={styles.threadEmpty}>
           目前還沒有限時動態。分享一張照片、一段短片，或寫下校園裡的新鮮事。
-        </div>
+        </p>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))',
-            gap: 10,
-            marginTop: 10,
-          }}
-        >
+        <div className={styles.storyGrid}>
           {shelf.groups.map((g) => {
             const latest = g.stories[g.stories.length - 1] ?? g.stories[0];
             const isImage = latest?.kind === 'image' && latest.mediaUrl;
@@ -366,16 +266,8 @@ function ScopedRealtimeTab({ schoolId, user }: {
                 key={g.authorUid}
                 type="button"
                 onClick={() => shelf.open(g)}
-                style={{
-                  position: 'relative',
-                  aspectRatio: '9/14',
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                  border: '1px solid var(--border)',
-                  background: isImage ? '#000' : latest?.bgColor || '#0f172a',
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
+                className={styles.storyTile}
+                style={{ background: isImage ? '#000' : latest?.bgColor || '#0f172a' }}
                 aria-label={`查看 ${author} 的限時動態${isVideo ? '，最新一則是影片' : ''}`}
               >
                 {isImage ? (
@@ -387,7 +279,7 @@ function ScopedRealtimeTab({ schoolId, user }: {
                   />
                 ) : isVideo ? (
                   <span className={styles.storyVideoCover}>
-                    <span className={styles.storyVideoBadge}><span aria-hidden="true">▶</span> 影片</span>
+                    <span className={styles.storyVideoBadge}>影片</span>
                     {latest?.text && <span className={styles.storyVideoCaption}>{latest.text}</span>}
                   </span>
                 ) : (

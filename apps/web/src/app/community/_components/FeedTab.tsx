@@ -22,6 +22,7 @@ import { listFollowingIds, followUser, unfollowUser } from '@/lib/community/foll
 import Image from 'next/image';
 import { useAuth } from '@/components/AuthGuard';
 import { PostActionsRow, PostBookmarkShareActions } from './PostActionBar';
+import { Glyph } from './Glyph';
 import {
   BOOKMARK_UNAVAILABLE_COPY,
   listCampusPostBookmarkIds,
@@ -48,12 +49,12 @@ type FilterKey = (typeof FEED_FILTERS)[number];
 const EMPTY_SAVED_POSTS: CampusPostDoc[] = [];
 const EMPTY_FOLLOWING_IDS: ReadonlySet<string> = new Set();
 
-const FILTERS: { key: FilterKey; label: string; icon: string }[] = [
-  { key: 'all', label: '全部', icon: '✨' },
-  { key: 'following', label: '追蹤', icon: '👥' },
-  { key: 'subscribed', label: '我訂閱', icon: '🔔' },
-  { key: 'media', label: '圖文', icon: '🖼' },
-  { key: 'saved', label: '收藏', icon: '🔖' },
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'following', label: '追蹤' },
+  { key: 'subscribed', label: '我訂閱' },
+  { key: 'media', label: '圖文' },
+  { key: 'saved', label: '收藏' },
 ];
 
 function formatTs(t: unknown): string {
@@ -470,7 +471,11 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
           aria-label="發布限時動態"
           className={styles.storyAddLink}
         >
-          <div className={styles.storyAddRing}>＋</div>
+          <div className={styles.storyAddRing}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </div>
           <span className={styles.storyLabel}>新增</span>
         </Link>
         {shelf.groups.map((g) => {
@@ -543,12 +548,6 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
           >
             {refreshing ? '更新中…' : '重新整理'}
           </button>
-          <Link
-            href={`/community/post/new?schoolId=${encodeURIComponent(schoolId)}`}
-            className={styles.primaryLink}
-          >
-            ＋ 發文
-          </Link>
         </div>
       </div>
 
@@ -638,11 +637,11 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                 清除搜尋
               </button>
             ) : filter === 'saved' || filter === 'following' ? (
-              <button type="button" className="btn primary" onClick={() => setFilter('all')}>
+              <button type="button" className="btn" onClick={() => setFilter('all')}>
                 {filter === 'following' ? '探索其他作者' : '探索校園動態'}
               </button>
             ) : (
-              <Link href={`/community/post/new?schoolId=${encodeURIComponent(schoolId)}`} className="btn primary">
+              <Link href={`/community/post/new?schoolId=${encodeURIComponent(schoolId)}`} className="btn">
                 發第一篇貼文
               </Link>
             )}
@@ -667,7 +666,7 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                     data-anonymous={item.anonymous || undefined}
                   >
                     {item.anonymous ? (
-                      '🎭'
+                      authorLine(item).slice(0, 1)
                     ) : av ? (
                       <Image
                         src={av}
@@ -760,13 +759,16 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                     }}
                     className={styles.postMetricButton}
                   >
-                    {liked ? '❤️' : '🤍'} {likesOf(item)}
+                    <Glyph name="heart" filled={liked} />
+                    {likesOf(item)}
                   </button>
                   <Link
                     href={`/community/post/${item.id}?schoolId=${encodeURIComponent(schoolId)}`}
                     className={styles.postMetricLink}
+                    aria-label={`${typeof item.commentCount === 'number' ? item.commentCount : 0} 則留言`}
                   >
-                    💬 {typeof item.commentCount === 'number' ? item.commentCount : 0}
+                    <Glyph name="comment" />
+                    {typeof item.commentCount === 'number' ? item.commentCount : 0}
                   </Link>
                   <PostBookmarkShareActions
                     saved={savedIds.has(item.id)}

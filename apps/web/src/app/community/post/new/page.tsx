@@ -7,7 +7,17 @@
  * 圖片走 lib/community/media.ts 上傳到 Firebase Storage 後寫入 mediaUrls。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CommunityLoadError, useCommunityLoad } from '../../_components/useCommunityLoad';
@@ -15,9 +25,13 @@ import { CommunityAccess } from '../../_components/CommunityAccess';
 import { useBoardCreationAccess } from '../../_components/useBoardCreationAccess';
 import { BoardCreationStatus } from '../../_components/BoardCreationStatus';
 import { PostImagePreview } from '../../_components/PostImagePreview';
+import { Glyph } from '../../_components/Glyph';
+import styles from '../../community.module.css';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { Input, Select, Textarea } from '@/components/ui/Input';
+import { useNotice } from '@/components/ui/Toast';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import {
   createCampusPost,
@@ -34,6 +48,8 @@ const MAX_MEDIA = 4;
 const MAX_TITLE = 60;
 const MAX_BODY = 1500;
 const MAX_TAGS = 5;
+
+type ComposeErrors = { title?: string; content?: string; submit?: string };
 
 export default function PostComposePage() {
   const { schoolId, schoolName, ready } = useBrowsingSchoolPageContext();
@@ -69,7 +85,13 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
   const [tagsRaw, setTagsRaw] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  const [errors, setErrors] = useState<ComposeErrors>({});
+  const notice = useNotice();
+  const fieldId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const addMediaRef = useRef<HTMLButtonElement | null>(null);
+  const mediaFocusPending = useRef(false);
+  const contentInputRef = useRef<HTMLTextAreaElement | null>(null);
   const emptyRetryRef = useRef<HTMLButtonElement | null>(null);
   const emptyRetryFlight = useRef(false);
   const focusRestoredForm = useRef(false);
@@ -124,29 +146,41 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
   const onPickFiles = (list: FileList | null) => {
     if (!list) return;
     const incoming = Array.from(list).slice(0, MAX_MEDIA - files.length);
+    if (incoming.length === 0) return;
     setFiles((prev) => [...prev, ...incoming]);
+    setErrors((prev) => (prev.content ? { ...prev, content: undefined } : prev));
   };
 
   const removeFile = (idx: number) => {
+    // The removed thumbnail takes its button with it; hand focus to the picker.
+    mediaFocusPending.current = true;
     setFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  useLayoutEffect(() => {
+    if (!mediaFocusPending.current) return;
+    mediaFocusPending.current = false;
+    addMediaRef.current?.focus();
+  }, [files.length]);
+
   const submit = useCallback(async () => {
     if (!user?.uid) {
-      alert('請先登入');
+      notice('請先登入');
       return;
     }
     const bid = boardId.trim();
     if (!bid || !selectedBoard) {
-      alert('請先選擇要發布的看板。');
+      boardPickerRef.current?.focus();
       return;
     }
-    if (!title.trim()) {
-      alert('請填標題');
-      return;
-    }
+    const missing: ComposeErrors = {};
+    if (!title.trim()) missing.title = '請填寫標題。';
     if (!content.trim() && files.length === 0) {
-      alert('請輸入內文或加入至少一張圖');
+      missing.content = '請輸入內文，或加入至少一張圖片。';
+    }
+    if (missing.title || missing.content) {
+      setErrors(missing);
+      (missing.title ? titleInputRef.current : contentInputRef.current)?.focus();
       return;
     }
     const tags = tagsRaw
@@ -155,6 +189,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       .filter(Boolean)
       .slice(0, MAX_TAGS);
 
+    setErrors({});
     setSending(true);
     try {
       let mediaUrls: string[] = [];
@@ -184,26 +219,48 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         mediaUrls,
         ...(anonymous ? { aliasSnapshot: aliasSnap } : { authorUid: user.uid }),
       });
-      alert('已發佈');
+      notice('已發布', 'success');
       router.push(`/community/post/${postId}?schoolId=${encodeURIComponent(schoolId)}`);
     } catch {
-      alert('這次未能發佈，請稍後再試。');
+      setErrors({ submit: '這次未能發布，草稿仍保留在這裡，請稍後再試。' });
     } finally {
       setSending(false);
     }
-  }, [user, schoolId, boardId, selectedBoard, title, content, anonymous, tagsRaw, files, router]);
+  }, [
+    user,
+    schoolId,
+    boardId,
+    selectedBoard,
+    title,
+    content,
+    anonymous,
+    tagsRaw,
+    files,
+    router,
+    notice,
+  ]);
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    void submit();
+  };
+
+  // Enter adds a line in the body; Ctrl or ⌘ with Enter publishes.
+  const onContentKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    if (event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  };
 
   if (authLoading) {
-    return (
-      <div className="card" style={{ padding: 24 }}>
-        載入中…
-      </div>
-    );
+    return <div className={styles.plainState}>載入中…</div>;
   }
   if (!user) {
     return (
-      <div className="card" style={{ padding: 32, textAlign: 'center' }}>
-        <p style={{ color: 'var(--muted)' }}>請先登入後再發文</p>
+      <div className={styles.emptyState}>
+        <p>請先登入後再發文。</p>
         <Link href="/login" className="btn primary">
           前往登入
         </Link>
@@ -213,13 +270,13 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
 
   if (boardsLoaded && boards.length === 0) {
     return (
-      <section className="card" style={{ padding: 18, maxWidth: 720 }} aria-busy={boardsLoading}>
+      <section className={styles.status} aria-busy={boardsLoading}>
         <h2>目前沒有可發布的看板</h2>
         <BoardCreationStatus access={boardAccess} />
         <p>{boardAccess.status === 'allowed'
           ? '建立看板後，就能回到這裡發文。'
           : '看板由學校管理者建立，開放後就能發文。'}</p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <div className={styles.formActions}>
           {boardAccess.status === 'allowed' ? (
             <Link className="btn primary" href={boardsHref}>前往建立看板</Link>
           ) : (
@@ -239,221 +296,178 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
     );
   }
 
+  const boardReady = !boardsLoading && !boardsError;
+  const boardNote = selectedBoard
+    ? `${CAMPUS_BOARD_TYPE_LABEL[(selectedBoard.type ?? 'topic') as CampusBoardType]}板${
+        selectedBoard.defaultAnonymous ? ' · 預設匿名' : ''
+      }`
+    : undefined;
+
   return (
-    <div className="card" style={{ padding: 18, maxWidth: 720 }}>
-      <label htmlFor="post-board" style={{ display: 'block', marginBottom: 8, fontWeight: 700 }}>
-        發布看板
-      </label>
-      {boardsError ? (
-        <CommunityLoadError message={boardsError} retry={refreshBoards} />
-      ) : boardsLoading ? (
-        <p role="status">正在讀取看板…</p>
-      ) : (
-        <select
-          ref={boardPickerRef}
-          id="post-board"
-          className="input"
-          value={boardId}
-          disabled={!!routeBoardId}
-          onChange={(event) => setBoardId(event.target.value)}
-          style={{ width: '100%' }}
-        >
-          <option value="">選擇看板</option>
-          {boards.map((board) => (
-            <option key={board.id} value={board.id}>
-              {board.name}
-            </option>
-          ))}
-        </select>
-      )}
-      {!boardsLoading && !boardsError && routeBoardId && !selectedBoard && (
-        <p role="alert">
-          這個看板已不存在或無法使用。<Link href={boardsHref}>選擇其他看板</Link>
-        </p>
-      )}
-      {selectedBoard && (
-        <div
-          style={{
-            marginTop: 6,
-            display: 'inline-block',
-            padding: '4px 10px',
-            background: 'var(--accent-soft)',
-            borderRadius: 6,
-            color: 'var(--brand)',
-            fontSize: 11,
-            fontWeight: 700,
-          }}
-        >
-          {CAMPUS_BOARD_TYPE_LABEL[(selectedBoard.type ?? 'topic') as CampusBoardType]}板
-          {selectedBoard.defaultAnonymous ? ' · 預設匿名' : ''}
-        </div>
-      )}
-
-      <label
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 13,
-          fontWeight: 700,
-          marginTop: 16,
-          cursor: 'pointer',
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={anonymous}
-          onChange={(e) => setAnonymous(e.target.checked)}
-        />
-        匿名貼文
-      </label>
-      {fromCreatorProfile && (
-        <p style={{ marginTop: 5, marginBottom: 0, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-          {anonymous
-            ? '匿名貼文不會出現在個人作品中。'
-            : '這篇將以你的帳號署名發表，並顯示在你的個人作品中。'}
-        </p>
-      )}
-
-      <Label>標題</Label>
-      <input
-        ref={titleInputRef}
-        className="input"
-        value={title}
-        onChange={(e) => setTitle(e.target.value.slice(0, MAX_TITLE))}
-        placeholder="一句話描述你的貼文"
-        style={{ width: '100%' }}
-      />
-      <Counter current={title.length} max={MAX_TITLE} />
-
-      <Label>內文</Label>
-      <textarea
-        className="input"
-        value={content}
-        onChange={(e) => setContent(e.target.value.slice(0, MAX_BODY))}
-        rows={8}
-        placeholder="想分享什麼？"
-        style={{
-          width: '100%',
-          boxSizing: 'border-box',
-          resize: 'vertical',
-          fontFamily: 'inherit',
-        }}
-      />
-      <Counter current={content.length} max={MAX_BODY} />
-
-      <Label>圖片（最多 {MAX_MEDIA} 張）</Label>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => onPickFiles(e.target.files)}
-      />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {files.map((file, i) => (
-          <div
-            key={`${file.name}:${file.lastModified}:${i}`}
-            style={{
-              width: 84,
-              height: 84,
-              position: 'relative',
-              borderRadius: 8,
-              overflow: 'hidden',
-              background: 'var(--panel2)',
-            }}
-          >
-            <PostImagePreview file={file} />
-            <button
-              type="button"
-              onClick={() => removeFile(i)}
-              aria-label="移除圖片"
-              style={{
-                position: 'absolute',
-                top: 4,
-                right: 4,
-                width: 22,
-                height: 22,
-                borderRadius: 11,
-                border: 'none',
-                background: 'rgba(0,0,0,0.6)',
-                color: '#fff',
-                cursor: 'pointer',
-                fontSize: 12,
-              }}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {files.length < MAX_MEDIA && (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              width: 84,
-              height: 84,
-              border: '1px dashed var(--border)',
-              borderRadius: 8,
-              background: 'transparent',
-              color: 'var(--muted)',
-              cursor: 'pointer',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            <span style={{ fontSize: 22 }}>🖼</span>
-            <span>+ 圖片</span>
-          </button>
+    <form className={`${styles.column} ${styles.compose}`} noValidate onSubmit={onSubmit}>
+      <div className={styles.formField}>
+        {boardReady ? (
+          <Select
+            ref={boardPickerRef}
+            id="post-board"
+            label="發布看板"
+            value={boardId}
+            disabled={!!routeBoardId}
+            onChange={(event) => setBoardId(event.target.value)}
+            placeholder="選擇看板"
+            options={boards.map((board) => ({ value: board.id, label: board.name }))}
+            hint={boardNote}
+          />
+        ) : (
+          <>
+            <p className={styles.fieldLabel}>發布看板</p>
+            {boardsError ? (
+              <CommunityLoadError message={boardsError} retry={refreshBoards} />
+            ) : (
+              <p className={styles.fieldNote} role="status">
+                正在讀取看板…
+              </p>
+            )}
+          </>
+        )}
+        {boardReady && routeBoardId && !selectedBoard && (
+          <p className={styles.fieldError} role="alert">
+            這個看板已不存在或無法使用。<Link href={boardsHref}>選擇其他看板</Link>
+          </p>
         )}
       </div>
 
-      <Label>標籤（逗號分隔，最多 {MAX_TAGS} 個）</Label>
-      <input
-        className="input"
-        value={tagsRaw}
-        onChange={(e) => setTagsRaw(e.target.value)}
-        placeholder="例：分享, 學期心得, 程設"
-        style={{ width: '100%' }}
-      />
+      <div className={styles.formField}>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={anonymous}
+            onChange={(e) => setAnonymous(e.target.checked)}
+          />
+          匿名貼文
+        </label>
+        {fromCreatorProfile && (
+          <p className={styles.fieldNote}>
+            {anonymous
+              ? '匿名貼文不會出現在個人作品中。'
+              : '這篇將以你的帳號署名發表，並顯示在你的個人作品中。'}
+          </p>
+        )}
+      </div>
 
-      <div style={{ marginTop: 20, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <Link href="/community" className="btn">
-          取消
-        </Link>
+      <div className={styles.formField}>
+        <Input
+          ref={titleInputRef}
+          label="標題"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value.slice(0, MAX_TITLE));
+            if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+          }}
+          placeholder="一句話描述你的貼文"
+          autoComplete="off"
+          enterKeyHint="next"
+          error={errors.title}
+          hint={`${title.length} / ${MAX_TITLE}`}
+        />
+      </div>
+
+      <div className={styles.formField}>
+        <Textarea
+          ref={contentInputRef}
+          label="內文"
+          value={content}
+          onChange={(e) => {
+            setContent(e.target.value.slice(0, MAX_BODY));
+            if (errors.content) setErrors((prev) => ({ ...prev, content: undefined }));
+          }}
+          onKeyDown={onContentKeyDown}
+          rows={8}
+          placeholder="想分享什麼？"
+          error={errors.content}
+          hint={`${content.length} / ${MAX_BODY}`}
+        />
+      </div>
+
+      <div className={styles.formField} role="group" aria-labelledby={`${fieldId}-media`}>
+        <p className={styles.fieldLabel} id={`${fieldId}-media`}>
+          圖片<span className={styles.fieldAside}>最多 {MAX_MEDIA} 張</span>
+        </p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            onPickFiles(e.target.files);
+            // Let the same file be picked again after it is removed.
+            e.target.value = '';
+          }}
+        />
+        <ul className={styles.mediaPicker}>
+          {files.map((file, i) => (
+            <li key={`${file.name}:${file.lastModified}:${i}`} className={styles.mediaThumb}>
+              <PostImagePreview file={file} />
+              <button
+                type="button"
+                className={styles.mediaRemove}
+                onClick={() => removeFile(i)}
+                aria-label={`移除第 ${i + 1} 張圖片`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
+              </button>
+            </li>
+          ))}
+          {files.length < MAX_MEDIA && (
+            <li>
+              <button
+                ref={addMediaRef}
+                type="button"
+                className={styles.mediaAdd}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Glyph name="image" size={22} />
+                <span>加入圖片</span>
+              </button>
+            </li>
+          )}
+        </ul>
+      </div>
+
+      <div className={styles.formField}>
+        <Input
+          label="標籤"
+          value={tagsRaw}
+          onChange={(e) => setTagsRaw(e.target.value)}
+          placeholder="例：分享, 學期心得, 程設"
+          autoComplete="off"
+          hint={`以逗號分隔，最多 ${MAX_TAGS} 個。`}
+        />
+      </div>
+
+      {errors.submit && (
+        <p className={styles.formError} role="alert">
+          {errors.submit}
+        </p>
+      )}
+      <div className={styles.formActions}>
         <button
-          type="button"
+          type="submit"
           className="btn primary"
           disabled={sending || boardsLoading || !!boardsError || !selectedBoard}
-          onClick={submit}
         >
-          {sending ? '發佈中…' : '發布'}
+          {sending ? '發布中…' : '發布'}
         </button>
+        <Link href={communityHref} className="btn">
+          取消
+        </Link>
       </div>
-    </div>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <label
-      style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 14, marginBottom: 6 }}
-    >
-      {children}
-    </label>
-  );
-}
-
-function Counter({ current, max }: { current: number; max: number }) {
-  return (
-    <div style={{ textAlign: 'right', fontSize: 10, color: 'var(--muted)', marginTop: 4 }}>
-      {current} / {max}
-    </div>
+      {boardReady && !selectedBoard && !routeBoardId && (
+        <p className={styles.fieldNote}>選擇看板後才能發布。</p>
+      )}
+    </form>
   );
 }

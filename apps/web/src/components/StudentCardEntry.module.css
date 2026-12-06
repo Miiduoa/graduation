@@ -11,6 +11,10 @@
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .entry:hover {
@@ -22,9 +26,26 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
+.entry:active {
+  background: var(--panel);
+}
 .action {
   margin-left: auto;
-  font-size: 0.85rem;
+  font-size: var(--font-body-sm-size);
   color: var(--muted);
   font-weight: 400;
+}
+.chevron {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 3px;
+  border: solid var(--border-strong);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+@media (forced-colors: active) {
+  .entry {
+    border-color: CanvasText;
+  }
 }

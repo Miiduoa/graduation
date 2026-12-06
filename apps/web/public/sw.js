@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'campus-static-v4';
+const STATIC_CACHE = 'campus-static-v5';
 const PUBLIC_ASSETS = [
   '/offline.html',
   '/manifest.json',

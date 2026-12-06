@@ -16,6 +16,8 @@ import { useBoardCreationAccess } from './useBoardCreationAccess';
 import { BoardCreationStatus } from './BoardCreationStatus';
 import { CommunityLoadError, useCommunityLoad } from './useCommunityLoad';
 import { useAuth } from '@/components/AuthGuard';
+import { useNotice } from '@/components/ui/Toast';
+import styles from '../community.module.css';
 import {
   listBoards,
   listSubscribedBoardIds,
@@ -36,12 +38,6 @@ function focusRecoveryControl(area: HTMLElement) {
   target.scrollIntoView?.({ block: 'center', behavior: 'auto' });
 }
 
-const TYPE_ICON: Record<CampusBoardType, string> = {
-  department: '🏛',
-  course: '📘',
-  topic: '🏷',
-  anon: '🫥',
-};
 
 export function BoardsTab(props: { schoolId: string; schoolSearch: string }) {
   const { user, loading } = useAuth();
@@ -56,6 +52,7 @@ function BoardsContent(props: {
 }) {
   const { schoolId, access } = props;
   const { user } = useAuth();
+  const announce = useNotice();
   const [boards, setBoards] = useState<CampusBoard[]>([]);
   const [subscribed, setSubscribed] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
@@ -176,7 +173,7 @@ function BoardsContent(props: {
 
   const onToggleSub = async (b: CampusBoard) => {
     if (!user?.uid || !schoolId) {
-      alert('請先登入');
+      announce('請先登入');
       return;
     }
     const wasSub = subscribed.has(b.id);
@@ -190,7 +187,7 @@ function BoardsContent(props: {
       if (wasSub) await unsubscribeFromBoard(user.uid, schoolId, b.id);
       else await subscribeToBoard(user.uid, schoolId, b.id);
     } catch {
-      alert('這次未能訂閱，請稍後再試。');
+      announce('這次未能訂閱，請稍後再試。', 'error');
       setSubscribed((prev) => {
         const next = new Set(prev);
         if (wasSub) next.add(b.id);
@@ -202,27 +199,19 @@ function BoardsContent(props: {
 
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 8,
-          marginBottom: 14,
-          alignItems: 'center',
-        }}
-      >
+      <div className={styles.toolbar}>
         <input
           type="search"
           className="input"
           placeholder="搜尋看板"
+          aria-label="搜尋看板"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          style={{ flex: '1 1 160px', minWidth: 0, maxWidth: 420 }}
         />
         {access.status === 'allowed' && (
           <button
             type="button"
-            className="btn primary"
+            className="btn"
             disabled={creationBlocked}
             onClick={() => {
               if (!creationBlocked && access.isAuthorized()) {
@@ -233,9 +222,8 @@ function BoardsContent(props: {
                 setComposeEpoch(access.authorizationEpoch);
               }
             }}
-            style={{ fontSize: 13, padding: '8px 16px' }}
           >
-            ＋ 建立看板
+            建立看板
           </button>
         )}
       </div>
@@ -267,143 +255,61 @@ function BoardsContent(props: {
           <CommunityLoadError message={error} retry={recovery === 'unconfirmed' ? reviewBoards : closedPending ? () => reviewBoards(false) : refresh} />
         </div>
       ) : loading ? (
-        <div className="card" style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
-          載入中…
-        </div>
+        <div className={styles.plainState}>載入中…</div>
       ) : boards.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>🗂</div>
-          <div style={{ fontWeight: 700, color: 'var(--text)' }}>尚無任何看板</div>
-          <div style={{ marginTop: 6, fontSize: 12 }}>
+        <div className={styles.emptyState}>
+          <strong>尚無任何看板</strong>
+          <p>
             {access.status === 'allowed'
               ? '建立看板，開始一個校園話題。'
               : '看板由學校管理者建立，開放後就能在這裡參與討論。'}
-          </div>
-          {access.status !== 'allowed' && <p><Link className="btn" href={`/community?schoolId=${encodeURIComponent(schoolId)}`}>看校園動態</Link></p>}
+          </p>
+          {access.status !== 'allowed' && (
+            <Link className="btn" href={`/community?schoolId=${encodeURIComponent(schoolId)}`}>
+              看校園動態
+            </Link>
+          )}
         </div>
       ) : (
         (['department', 'course', 'topic', 'anon'] as CampusBoardType[]).map((t) => {
           const arr = grouped[t];
           if (!arr || arr.length === 0) return null;
           return (
-            <section key={t} style={{ marginBottom: 24 }}>
-              <h3
-                style={{
-                  margin: '4px 0 10px',
-                  fontSize: 12,
-                  letterSpacing: 0.6,
-                  color: 'var(--muted)',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <span>{TYPE_ICON[t]}</span>
-                {CAMPUS_BOARD_TYPE_LABEL[t]}
-              </h3>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%, 280px),1fr))',
-                  gap: 10,
-                }}
-              >
+            <section key={t} className={styles.boardGroup}>
+              <h3 className={styles.groupHeading}>{CAMPUS_BOARD_TYPE_LABEL[t]}</h3>
+              <ul className={styles.rows}>
                 {arr.map((b) => {
                   const isSub = subscribed.has(b.id);
                   return (
-                    <div
-                      key={b.id}
-                      className="card"
-                      style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}
-                    >
-                      <div
-                        style={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 8,
-                          background: 'var(--panel2)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 22,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {TYPE_ICON[(b.type ?? 'topic') as CampusBoardType]}
-                      </div>
+                    <li key={b.id} className={styles.row}>
                       <Link
                         href={`/community/board/${b.id}?schoolId=${encodeURIComponent(schoolId)}`}
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          color: 'var(--text)',
-                          textDecoration: 'none',
-                        }}
+                        className={styles.rowLink}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 14, fontWeight: 700 }}>{b.name}</span>
-                          {b.defaultAnonymous && (
-                            <span
-                              style={{
-                                fontSize: 10,
-                                color: 'var(--muted)',
-                                background: 'var(--panel2)',
-                                padding: '1px 6px',
-                                borderRadius: 999,
-                                border: '1px solid var(--border)',
-                              }}
-                            >
-                              匿名
-                            </span>
-                          )}
-                        </div>
+                        <span className={styles.rowTitle}>
+                          {b.name}
+                          {b.defaultAnonymous && <span className={styles.rowTag}>匿名</span>}
+                        </span>
                         {b.rules ? (
-                          <div
-                            style={{
-                              fontSize: 12,
-                              color: 'var(--muted)',
-                              marginTop: 4,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              display: '-webkit-box',
-                              WebkitLineClamp: 2,
-                              WebkitBoxOrient: 'vertical',
-                              lineHeight: 1.4,
-                            }}
-                          >
-                            {b.rules}
-                          </div>
+                          <span className={styles.rowExcerpt}>{b.rules}</span>
                         ) : (
-                          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                          <span className={styles.rowMeta}>
                             {CAMPUS_BOARD_TYPE_LABEL[(b.type ?? 'topic') as CampusBoardType]}板
-                          </div>
+                          </span>
                         )}
                       </Link>
                       <button
                         type="button"
                         onClick={() => onToggleSub(b)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '6px 10px',
-                          borderRadius: 999,
-                          border: '1px solid var(--brand)',
-                          background: isSub ? 'var(--brand)' : 'transparent',
-                          color: isSub ? 'var(--on-brand)' : 'var(--brand)',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
+                        aria-pressed={isSub}
+                        className={styles.textButton}
                       >
-                        {isSub ? '🔔 已訂閱' : '訂閱'}
+                        {isSub ? '已訂閱' : '訂閱'}
                       </button>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </section>
           );
         })
@@ -574,7 +480,7 @@ function CreateBoardModal(props: {
               aria-pressed={type === kind}
               onClick={() => { setType(kind); setAnon(kind === 'anon'); }}
             >
-              {TYPE_ICON[kind]} {CAMPUS_BOARD_TYPE_LABEL[kind]}
+              {CAMPUS_BOARD_TYPE_LABEL[kind]}
             </button>
           ))}
         </div>

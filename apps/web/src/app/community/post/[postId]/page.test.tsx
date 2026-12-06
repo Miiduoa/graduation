@@ -212,7 +212,7 @@ function ownPost(title: string | null = '原標題') {
 it('uses a named native edit dialog and restores focus after cancelling', async () => {
   ownPost();
   render(<PostDetailPage />);
-  const opener = await screen.findByRole('button', { name: '✏️ 編輯' });
+  const opener = await screen.findByRole('button', { name: '編輯貼文' });
   opener.focus();
   fireEvent.click(opener);
   expect(screen.getByRole('dialog', { name: '編輯貼文' }).tagName).toBe('DIALOG');
@@ -236,7 +236,7 @@ it.each(['cancel', 'close', 'escape', 'backdrop'])(
         }),
     );
     render(<PostDetailPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+    fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
     fireEvent.change(screen.getByLabelText('標題'), { target: { value: ' 新標題 ' } });
     fireEvent.change(screen.getByLabelText('內文'), { target: { value: ' 新內文 ' } });
     fireEvent.change(screen.getByLabelText('標籤（逗號分隔）'), {
@@ -265,7 +265,7 @@ it.each(['cancel', 'close', 'escape', 'backdrop'])(
     }
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: '✏️ 編輯' }));
+    fireEvent.click(screen.getByRole('button', { name: '編輯貼文' }));
     expect(screen.getByLabelText<HTMLInputElement>('標題').value).toBe('原標題');
     expect(screen.getByRole('button', { name: '儲存' }).matches(':disabled')).toBe(false);
     const original = await mocks.getPost.mock.results[0].value;
@@ -279,7 +279,7 @@ it.each(['cancel', 'close', 'escape', 'backdrop'])(
     expect(screen.getByText('另一分頁的內文')).toBeTruthy();
     expect(mocks.getPost).toHaveBeenCalledTimes(2);
     expect(mocks.getPost).toHaveBeenLastCalledWith('pu', 'p-1', 'server');
-    fireEvent.click(screen.getByRole('button', { name: '✏️ 編輯' }));
+    fireEvent.click(screen.getByRole('button', { name: '編輯貼文' }));
     expect(screen.getByLabelText<HTMLTextAreaElement>('內文').value).toBe('另一分頁的內文');
   },
 );
@@ -301,7 +301,7 @@ it.each(['post', 'replies', 'both'])(
     expect((input as HTMLTextAreaElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: '送出留言' }));
     expect(mocks.addReply).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: '✏️ 編輯' }).matches(':disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: '編輯貼文' }).matches(':disabled')).toBe(false);
     expect(mocks.getPost).toHaveBeenLastCalledWith('pu', 'p-1', 'default');
     expect(mocks.listReplies).toHaveBeenLastCalledWith('pu', 'p-1', 'default');
     expect(screen.getByRole('status').textContent).toContain('部分資料無法更新。');
@@ -372,7 +372,7 @@ it.each(['post', 'replies', 'both'])(
     expect(screen.getByText('正在回覆⋯')).toBeTruthy();
     expect(input.value).toBe('仍在回覆');
     expect(screen.getByText('（此留言已被作者刪除）')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '✏️ 編輯' }).matches(':disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: '編輯貼文' }).matches(':disabled')).toBe(false);
     expect(mocks.getPost).toHaveBeenLastCalledWith('pu', 'p-1', 'default');
     expect(mocks.listReplies).toHaveBeenLastCalledWith('pu', 'p-1', 'default');
     expect(screen.getByRole('status').textContent).toContain('部分資料無法更新。');
@@ -421,7 +421,7 @@ it.each([
   if (target) fireEvent.click(screen.getAllByRole('button', { name: '回覆' })[1]);
   fireEvent.change(input, { target: { value: '等候刪除時的草稿' } });
   const remove = deletion === 'post'
-    ? screen.getByRole('button', { name: /🗑 刪除/ })
+    ? screen.getByRole('button', { name: '刪除貼文' })
     : screen.getAllByRole('button', { name: /^刪除$/ })[rows.findIndex(({ id }) => id === deletion)];
   fireEvent.click(remove);
   fireEvent.click(remove);
@@ -510,7 +510,7 @@ it.each([
   mocks.toggleLike.mockResolvedValue(!liked);
   const confirmed = { ...original, likedBy: liked ? [] : ['alice'], likes: Number(!liked) };
   render(<PostDetailPage />);
-  const button = await screen.findByRole<HTMLButtonElement>('button', { name: liked ? /❤️/ : /🤍/ });
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: liked ? '取消按讚' : '按讚' });
 
   let resolve!: (value: unknown) => void;
   let reject!: (error: Error) => void;
@@ -523,7 +523,7 @@ it.each([
     fireEvent.click(button);
   });
   expect(button.disabled).toBe(true);
-  expect(button.textContent).toContain(liked ? '🤍' : '❤️');
+  expect(button.getAttribute('aria-pressed')).toBe(String(!liked));
   fireEvent.click(button);
   expect(mocks.toggleLike).toHaveBeenCalledOnce();
   expect(mocks.getPost).toHaveBeenLastCalledWith('pu', 'p-1', 'server');
@@ -536,8 +536,8 @@ it.each([
     else reject(new Error('offline'));
   });
   expect(button.disabled).toBe(false);
-  expect(button.textContent).toContain(liked ? '🤍' : '❤️');
-  expect(screen.getByRole('button', { name: '✏️ 編輯' }).matches(':disabled')).toBe(false);
+  expect(button.getAttribute('aria-pressed')).toBe(String(!liked));
+  expect(screen.getByRole('button', { name: '編輯貼文' }).matches(':disabled')).toBe(false);
   expect(alert).not.toHaveBeenCalled();
   if (outcome === 'success') {
     expect(screen.getByText('伺服器最新內文')).toBeTruthy();
@@ -661,7 +661,7 @@ it.each(['like', 'reply', 'delete'] as const)(
     render(<PostDetailPage />);
     const input = await screen.findByPlaceholderText<HTMLTextAreaElement>('輸入留言⋯');
     const button = screen.getByRole('button', {
-      name: { like: /🤍/, reply: '送出留言', delete: /^刪除$/ }[action],
+      name: { like: '按讚', reply: '送出留言', delete: /^刪除$/ }[action],
     });
     fireEvent.change(input, { target: { value: '保留的留言' } });
     await act(async () => {
@@ -686,7 +686,7 @@ it('removes post actions after deletion even while navigation has not changed th
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   ownPost();
   render(<PostDetailPage />);
-  const remove = await screen.findByRole('button', { name: /🗑 刪除/ });
+  const remove = await screen.findByRole('button', { name: '刪除貼文' });
   await act(async () => {
     fireEvent.click(remove);
     fireEvent.click(remove);
@@ -695,7 +695,7 @@ it('removes post actions after deletion even while navigation has not changed th
   expect(mocks.push).toHaveBeenCalledOnce();
   expect(alert).toHaveBeenCalledExactlyOnceWith('已刪除');
   expect(screen.getByText('找不到貼文，可能已被刪除。')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /🗑 刪除/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '刪除貼文' })).toBeNull();
 });
 
 it.each(['like', 'reply', 'both'])(
@@ -704,7 +704,7 @@ it.each(['like', 'reply', 'both'])(
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     ownPost();
     render(<PostDetailPage />);
-    const edit = await screen.findByRole('button', { name: '✏️ 編輯' });
+    const edit = await screen.findByRole('button', { name: '編輯貼文' });
     const original = await mocks.getPost.mock.results[0].value;
     const resolveReads: ((value: unknown) => void)[] = [];
     const deferRead = () => mocks.getPost.mockImplementationOnce(
@@ -712,7 +712,7 @@ it.each(['like', 'reply', 'both'])(
     );
     if (source !== 'reply') {
       deferRead();
-      fireEvent.click(screen.getByRole('button', { name: /🤍/ }));
+      fireEvent.click(screen.getByRole('button', { name: '按讚' }));
     }
     if (source !== 'like') {
       deferRead();
@@ -757,7 +757,7 @@ it.each(['like', 'reply', 'both'])(
   async (source) => {
     ownPost();
     render(<PostDetailPage />);
-    const edit = await screen.findByRole('button', { name: '✏️ 編輯' });
+    const edit = await screen.findByRole('button', { name: '編輯貼文' });
     const original = await mocks.getPost.mock.results[0].value;
     const resolveReads: ((value: unknown) => void)[] = [];
     const startRead = () => {
@@ -767,7 +767,7 @@ it.each(['like', 'reply', 'both'])(
     };
     if (source !== 'reply') {
       startRead();
-      fireEvent.click(screen.getByRole('button', { name: /🤍/ }));
+      fireEvent.click(screen.getByRole('button', { name: '按讚' }));
     }
     if (source !== 'like') {
       startRead();
@@ -804,7 +804,7 @@ it.each(['like', 'reply', 'both'])(
     expect(screen.getByLabelText<HTMLTextAreaElement>('內文').value).toBe(saved.content);
     expect(screen.getByLabelText<HTMLInputElement>('標籤（逗號分隔）').value).toBe('新標籤');
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
-    expect(screen.getByRole('button', { name: /❤️.*1/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '取消按讚' }).textContent).toBe('1');
   },
 );
 
@@ -816,7 +816,7 @@ it.each([
 ])('saves $name as an empty string', async ({ title, entered }) => {
   ownPost(title);
   render(<PostDetailPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+  fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
   const input = screen.getByLabelText<HTMLInputElement>('標題');
   expect(input.value).toBe(title ?? '');
   if (entered !== undefined) fireEvent.change(input, { target: { value: entered } });
@@ -834,7 +834,7 @@ it('lets the author save an untitled legacy post and retains the draft after a l
   ownPost('');
   mocks.updatePost.mockRejectedValueOnce(new Error('network'));
   render(<PostDetailPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+  fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
   fireEvent.change(screen.getByLabelText('內文'), { target: { value: '保留的修改內容' } });
   fireEvent.change(screen.getByLabelText('標籤（逗號分隔）'), { target: { value: '更新標籤' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
@@ -863,7 +863,7 @@ it('reopens a slow edit with saved values and applies a late success without mov
       }),
   );
   render(<PostDetailPage />);
-  const opener = await screen.findByRole('button', { name: '✏️ 編輯' });
+  const opener = await screen.findByRole('button', { name: '編輯貼文' });
   vi.useFakeTimers();
   opener.focus();
   fireEvent.click(opener);
@@ -912,7 +912,7 @@ it('does not let a previous account edit completion close a new editing session'
       }),
   );
   const view = render(<PostDetailPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+  fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
   mocks.auth.user = null;
   view.rerender(<PostDetailPage />);
@@ -920,7 +920,7 @@ it('does not let a previous account edit completion close a new editing session'
   expect(screen.queryByRole('dialog')).toBeNull();
   mocks.auth.user = { uid: 'alice' };
   view.rerender(<PostDetailPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+  fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
   fireEvent.change(screen.getByLabelText('標題'), { target: { value: '新一輪編輯' } });
   await act(async () => {
     resolve();
@@ -932,7 +932,7 @@ it('does not let a previous account edit completion close a new editing session'
 it('saves the complete edit only after activating the save button', async () => {
   ownPost();
   render(<PostDetailPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '✏️ 編輯' }));
+  fireEvent.click(await screen.findByRole('button', { name: '編輯貼文' }));
   const title = screen.getByLabelText('標題');
   const tags = screen.getByLabelText('標籤（逗號分隔）');
   const body = screen.getByLabelText('內文');
@@ -956,7 +956,7 @@ it('saves the complete edit only after activating the save button', async () => 
     content: '第一行\n第二行',
     tags: ['更新標籤'],
   });
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '✏️ 編輯' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '編輯貼文' }));
 });
 
 it.each(['body', 'other control'])('keeps reply Enter multiline and handles %s focus on completion', async (position) => {
@@ -973,7 +973,7 @@ it.each(['body', 'other control'])('keeps reply Enter multiline and handles %s f
   expect(fireEvent.keyDown(send, { key: 'Enter', isComposing: true })).toBe(false);
   expect(mocks.addReply).not.toHaveBeenCalled();
   fireEvent.click(send);
-  const other = screen.getByRole('button', { name: '✏️ 編輯' });
+  const other = screen.getByRole('button', { name: '編輯貼文' });
   if (position === 'other control') other.focus();
   else expect(document.activeElement).toBe(document.body);
   await act(async () => write.resolve());
@@ -987,7 +987,7 @@ it.each(['取消', '關閉視窗', 'escape', 'backdrop'])(
     ownPost();
     mocks.updatePost.mockRejectedValueOnce(new Error('offline'));
     render(<PostDetailPage />);
-    const opener = await screen.findByRole('button', { name: '✏️ 編輯' });
+    const opener = await screen.findByRole('button', { name: '編輯貼文' });
     fireEvent.click(opener);
     const dialog = screen.getByRole('dialog');
     fireEvent.change(screen.getByLabelText('標題'), { target: { value: '失敗草稿' } });
