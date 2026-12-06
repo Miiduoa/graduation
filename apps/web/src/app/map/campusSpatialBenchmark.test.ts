@@ -151,6 +151,47 @@ describe('campus spatial benchmark evidence gate', () => {
     expect(validateCampusSpatialBenchmarkRows(routes).issues.join(' ')).toContain('route evidence');
   });
 
+  it.each([
+    { groundTruthLevel: 'none', routeVerified: false },
+    { groundTruthLevel: 'building', routeVerified: null },
+    { groundTruthLevel: 'building', routeVerified: true },
+  ])('rejects unsupported walking-route failure: %o', (override) => {
+    const rows = ['route-1', 'route-2', 'route-3'].flatMap(fixture)
+      .map((row): CampusSpatialBenchmarkRow => ({
+        ...row, task: 'walking-route', routeVerified: true,
+      }));
+    Object.assign(rows[0], {
+      outcome: 'incorrect', destinationLevel: 'none',
+      buildingCorrect: null, ...override,
+    });
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('walking-route outcome requires ground truth');
+    expect(result.completeTrials).toBe(2);
+    expect(result.reviewableTasks).toEqual([]);
+  });
+
+  it('keeps verified walking-route failures but not unknown observations in paired trials', () => {
+    const rows = ['route-1', 'route-2', 'route-3'].flatMap(fixture)
+      .map((row): CampusSpatialBenchmarkRow => ({
+        ...row, task: 'walking-route', routeVerified: true,
+      }));
+    Object.assign(rows[0], {
+      outcome: 'incorrect', destinationLevel: 'none',
+      buildingCorrect: null, routeVerified: false,
+    });
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(true);
+    expect(result.completeTrials).toBe(3);
+    expect(result.reviewableTasks).toEqual(['walking-route']);
+
+    Object.assign(rows[0], { outcome: 'unverified', routeVerified: null });
+    const unknown = validateCampusSpatialBenchmarkRows(rows);
+    expect(unknown.valid).toBe(true);
+    expect(unknown.completeTrials).toBe(2);
+    expect(unknown.reviewableTasks).toEqual([]);
+  });
+
   it('rejects route verification without ground truth even for incorrect outcomes', () => {
     const rows = [
       ...fixture('synthetic-1'), ...fixture('synthetic-2'), ...fixture('synthetic-3'),
