@@ -647,14 +647,16 @@ it.each([
     .searchParams.get('destination');
   for (const value of ['討論室', '數位學習中心', '蓋夏廳', '自習室 B2F', '自習室地下2樓',
     '流通櫃檯1F', '借還書服務 1樓', '數位學習中心２Ｆ', '討論室3F', '討論室4F',
-    '討論室6F', '討論室8F', '蓋夏廳10F', '蓋夏圖書館 討論室 8 F']) {
+    '討論室6F', '討論室8F', '蓋夏廳10F', '蓋夏圖書館 討論室 8 F',
+    '期刊室', '期刊室B1F', '期刊室地下2樓', '自助借書機1F', '音樂欣賞室2樓']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(picker.value).toBe(places[1].id);
     expect(directions()).toBe(`${places[1].lat},${places[1].lng}`);
   }
   for (const value of ['討論室5F', '討論室7F', '自習室1F', '數位學習中心3F',
-    '蓋夏廳9F', '討論室3F 4F', '8F', '蓋夏圖書館8F', '主顧樓 討論室8F']) {
+    '蓋夏廳9F', '討論室3F 4F', '8F', '蓋夏圖書館8F', '主顧樓 討論室8F',
+    '期刊室1F', '自助借書機2F', '音樂欣賞室3F', '期刊室B3F']) {
     fireEvent.change(search, { target: { value } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
   }
