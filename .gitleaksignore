@@ -86,3 +86,5 @@ a818d9e02eb57cadd7fe0a0041a1fedba452e8a4:apps/mobile/ios/Podfile.lock:generic-ap
 5313e3dca4d731c7451181390bdbecb8842e33fa:scripts/merge-gate/policy.json:generic-api-key:18
 # Same public workflow object ID after the integration squash; the pin moved to line 19.
 905ea57f27b32e85f758a8129fcc771792707f6c:scripts/merge-gate/policy.json:generic-api-key:19
+# Made-up share token in a privacy test fixture of the pilot commit; the value is not a credential and has since been replaced.
+75b93c8f5001b0e426f3895bef1d5343217f9f26:packages/shared/tests/agentMind.test.cjs:generic-api-key:1644

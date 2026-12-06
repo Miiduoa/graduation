@@ -1641,7 +1641,7 @@ test('claimAgentSources ignores a reader it could not store and a broken clock',
 test('stored page visits are read back under the same privacy rules as new visits', () => {
   const at = T('2026-12-07T10:00:00');
   const raw = JSON.parse(M.serializeAgentMind(fresh(at)));
-  const token = 'Ab3dEf6hIj9kLm2nOp5q';
+  const token = 'AbAbAbAbAbAbAbAbAbAb';
   raw.activity = [
     { at: at - 5 * MINUTE, area: 'messages', label: '王小明', href: '/dms/u_12345' },
     { at: at - 4 * MINUTE, area: 'timetable', label: '王小明的課表', href: `/timetable/s/${token}` },
