@@ -44,7 +44,11 @@ const pathRules = {
     path === 'backend/functions/agent/handlers/getCampusAssistantSnapshot.js' ||
     path === '.github/workflows/mobile-agent-regression.yml',
   spatial: path => spatialFiles.has(path) || spatialFile.test(path) ||
-    path.startsWith('apps/web/src/app/map/') || path.startsWith('scripts/qa/campus-spatial/') ||
+    path.startsWith('apps/web/src/app/map/') ||
+    // Public Overpass and dated geometry endpoints are part of the browser contract.
+    path.startsWith('apps/web/src/app/api/public/campus-footprints/') ||
+    path.startsWith('apps/web/src/app/api/public/providence-') ||
+    path.startsWith('scripts/qa/campus-spatial/') ||
     path.startsWith('scripts/qa/browser/'),
 };
 
