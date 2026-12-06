@@ -26,7 +26,8 @@ interface QueuedEvent {
   uid?: string | null;
 }
 
-let inMemoryQueue: QueuedEvent[] = [];
+// Only the last known count is needed outside storage operations; do not retain payloads.
+let inMemoryQueueSize = 0;
 let flushing = false;
 let queueTail: Promise<void> = Promise.resolve();
 
@@ -56,7 +57,7 @@ function isQueuedEvent(value: unknown): value is QueuedEvent {
 async function loadQueue(): Promise<QueuedEvent[]> {
   // A storage read or parse failure is not an empty queue; never overwrite unread data.
   const raw = await AsyncStorage.getItem(QUEUE_KEY);
-  if (!raw) return [];
+  if (raw === null) return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -80,8 +81,8 @@ async function saveQueue(q: QueuedEvent[]): Promise<void> {
     serialized = JSON.stringify(q);
   }
   await AsyncStorage.setItem(QUEUE_KEY, serialized);
-  // Keep only the bounded, successfully persisted snapshot in memory.
-  inMemoryQueue = q;
+  // Publish the count only after persistence succeeds.
+  inMemoryQueueSize = q.length;
 }
 
 /**
@@ -125,13 +126,13 @@ export async function recordCompanionEvent(
  * 嘗試把佇列裡的 events flush 到 Firestore；網路失敗會保留在佇列。
  */
 export async function flushCompanionEvents(): Promise<{ flushed: number; remaining: number }> {
-  if (flushing) return { flushed: 0, remaining: inMemoryQueue.length };
+  if (flushing) return { flushed: 0, remaining: inMemoryQueueSize };
   flushing = true;
   let flushed = 0;
   try {
     const persisted = await withQueue(async () => {
       const snapshot = await loadQueue();
-      inMemoryQueue = snapshot;
+      inMemoryQueueSize = snapshot.length;
       return snapshot;
     });
     if (persisted.length === 0) return { flushed: 0, remaining: 0 };
@@ -174,27 +175,27 @@ export async function flushCompanionEvents(): Promise<{ flushed: number; remaini
       const latest = await loadQueue();
       const remaining = latest.filter((evt) => !evt.uid || !sentIds.get(evt.uid)?.has(evt.eventId));
       if (sentIds.size > 0) await saveQueue(remaining);
-      else inMemoryQueue = remaining;
+      else inMemoryQueueSize = remaining.length;
       return { flushed, remaining: remaining.length };
     });
   } catch {
     // Leave persisted events intact when storage or Firebase initialization fails.
-    return { flushed, remaining: inMemoryQueue.length };
+    return { flushed, remaining: inMemoryQueueSize };
   } finally {
     flushing = false;
   }
 }
 
 /**
- * 給 App 啟動時呼叫的 prime：把 AsyncStorage 載入到 in-memory。
+ * 給 App 啟動時呼叫的 prime：更新本地佇列的最後已知筆數。
  */
 export async function primeCompanionRecorder(): Promise<void> {
   try {
     await withQueue(async () => {
-      inMemoryQueue = await loadQueue();
+      inMemoryQueueSize = (await loadQueue()).length;
     });
   } catch {
-    // Keep the last known snapshot on storage failure.
+    // Keep the last known count on storage failure.
   }
 }
 
@@ -202,5 +203,5 @@ export async function primeCompanionRecorder(): Promise<void> {
  * 取得目前佇列長度（debug）
  */
 export function getCompanionQueueSize(): number {
-  return inMemoryQueue.length;
+  return inMemoryQueueSize;
 }

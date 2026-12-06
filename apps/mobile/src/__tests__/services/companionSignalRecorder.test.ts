@@ -216,3 +216,28 @@ it('only removes acknowledged events for the same owner and preserves anonymous 
   await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 1 });
   expect(queuedIds()).toEqual(['anonymous']);
 });
+
+it('does not overwrite an empty but present storage value or report it as an empty queue', async () => {
+  await record('kept');
+  stored = '';
+  setItem.mockClear();
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(1);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 0, remaining: 1 });
+  await record('not-saved');
+  expect(stored).toBe('');
+  expect(setItem).not.toHaveBeenCalled();
+  expect(writeEvent).not.toHaveBeenCalled();
+});
+
+it('updates the last known count on successful prime and preserves it on failed reads', async () => {
+  await record('first');
+  await record('second');
+  expect(getCompanionQueueSize()).toBe(2);
+  stored = null;
+  getItem.mockRejectedValueOnce(new Error('storage unavailable'));
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(2);
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(0);
+});
