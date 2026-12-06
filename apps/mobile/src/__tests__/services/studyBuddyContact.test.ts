@@ -149,10 +149,12 @@ describe('配對資料能否對應到 App 帳號', () => {
     }
   });
 
-  test('沒有名冊時補上的示範配對會標示為示範，不能聯絡', async () => {
+  test('示範模式補上的示範配對會標示為示範，不能聯絡', async () => {
     jest.mocked(getCachedClassmates).mockResolvedValue(null as never);
     jest.spyOn(Math, 'random').mockReturnValue(0.9);
-    const matches = await getStudyBuddyMatches('pu-alice', '小艾', '資管系');
+    const matches = await getStudyBuddyMatches('pu-alice', '小艾', '資管系', {
+      includeSamples: true,
+    });
     expect(matches.length).toBeGreaterThan(0);
     for (const match of matches) {
       expect(match.userId).toMatch(/^mock_\d+$/);

@@ -7,11 +7,15 @@
  *  - 評價支援列出 / 篩選課程 / 「+1 有幫助」交易式 toggle
  *  - 提供「建立讀書會」Modal（呼叫 studyBuddyEngine.createStudyGroup，已既有）
  *  - 評價情緒分佈 / 標籤統計用 aggregateReviews
- *  - 我的學習檔案區整合「最近一次更新」與「啟用配對」開關（pass-through）
  *
  * 維持：
  *  - getStudyBuddyMatches / getStudyGroups / buildMyStudyProfile 既有運算邏輯
  *  - earnXP('write_review') 持續觸發
+ *
+ * 目前的限制（畫面照實呈現，不假裝有後端）：
+ *  - 配對名單只來自課程名冊；示範配對只給示範帳號與示範模式，並在卡片上標示
+ *  - 學習檔案與讀書會只存在這台裝置，其他同學看不到，所以沒有「啟用配對」開關，
+ *    也沒有「申請加入」
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -60,6 +64,9 @@ import {
 import { useAuth } from '../../state/auth';
 import { useSchool } from '../../state/school';
 import { isFirebaseMockMode } from '../../firebase';
+import { isDemoUid } from '../../services/demoSession';
+import { isTronClassDataFetchEnabled } from '../../services/tronClassDataEnabled';
+import { ErrorState } from '../../ui/components';
 import { BuddyContactButton } from './BuddyContactButton';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -119,6 +126,12 @@ const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
       ]}
     >
       <TouchableOpacity onPress={press} activeOpacity={0.85}>
+        {/* 示範配對不是實際同學：在卡片最上方用文字標示，不只靠按鈕下方的說明。 */}
+        {match.isSample ? (
+          <View style={s.sampleTag}>
+            <Text style={s.sampleTagTxt}>示範資料</Text>
+          </View>
+        ) : null}
         <View style={s.matchHeader}>
           <View style={[s.scoreCircle, { borderColor: matchColor }]}>
             <View style={[s.scoreInner, { backgroundColor: `${matchColor}22` }]}>
@@ -198,7 +211,7 @@ const getStyleColors = (): Record<StudyGroup['style'], string> => ({
   practice: theme.colors.warning,
 });
 
-const StudyGroupCard: React.FC<{ group: StudyGroup; onJoin: (g: StudyGroup) => void }> = ({ group, onJoin }) => {
+const StudyGroupCard: React.FC<{ group: StudyGroup }> = ({ group }) => {
   const s = useThemeStyleSheet(createStyles);
   const styleColor = getStyleColors()[group.style];
   const pct = Math.min(100, (group.members.length / group.maxMembers) * 100);
@@ -225,11 +238,6 @@ const StudyGroupCard: React.FC<{ group: StudyGroup; onJoin: (g: StudyGroup) => v
           <Text style={s.scheduleTxt}>{group.meetingSchedule.map(formatTimeSlot).join('、')}</Text>
         </View>
       ) : null}
-
-      <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => onJoin(group)}>
-        <Ionicons name="people-outline" size={16} color={theme.colors.onAccent} />
-        <Text style={s.primaryBtnTxt}>申請加入</Text>
-      </TouchableOpacity>
     </View>
   );
 };
@@ -255,27 +263,30 @@ export function StudyBuddyPanel() {
   const [reviewFilter, setReviewFilter] = useState('');
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
-  const [isPublic, setIsPublic] = useState(true);
+  // 讀取失敗和沒有資料要分開呈現；配對與讀書會的來源不同，各自記錄。
+  const [matchesFailed, setMatchesFailed] = useState(false);
+  const [groupsFailed, setGroupsFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const uid = auth.user?.uid ?? 'guest';
-      const display = auth.user?.displayName ?? '同學';
-      const [p, m, g] = await Promise.all([
-        buildMyStudyProfile(uid, display, '未設定系所'),
-        getStudyBuddyMatches(uid, display, '未設定系所'),
-        getStudyGroups(),
-      ]);
-      setProfile(p);
-      setMatches(m);
-      setGroups(g);
-      setIsPublic(p.isPublic);
-    } catch (e) {
-      console.warn('[StudyBuddy] load failed:', e);
-    } finally {
-      setLoading(false);
+    const uid = auth.user?.uid ?? 'guest';
+    const display = auth.user?.displayName ?? '同學';
+    // 示範配對只給示範帳號與示範模式；正式帳號沒有名冊時照實顯示，不拿示範資料充數。
+    const includeSamples = isFirebaseMockMode() || isDemoUid(auth.user?.uid);
+    const [p, m, g] = await Promise.allSettled([
+      buildMyStudyProfile(uid, display, '未設定系所'),
+      getStudyBuddyMatches(uid, display, '未設定系所', { includeSamples }),
+      getStudyGroups(),
+    ]);
+    if (p.status === 'fulfilled') setProfile(p.value);
+    if (m.status === 'fulfilled') setMatches(m.value);
+    if (g.status === 'fulfilled') setGroups(g.value);
+    setMatchesFailed(m.status === 'rejected');
+    setGroupsFailed(g.status === 'rejected');
+    for (const result of [p, m, g]) {
+      if (result.status === 'rejected') console.warn('[StudyBuddy] load failed:', result.reason);
     }
+    setLoading(false);
   }, [auth.user?.uid, auth.user?.displayName]);
 
   const loadReviews = useCallback(async () => {
@@ -313,10 +324,6 @@ export function StudyBuddyPanel() {
     setActiveTab(tab);
   };
 
-  const onJoinGroup = (g: StudyGroup) => {
-    Alert.alert('已申請加入', `「${g.name}」社長會儘快審核你的申請`);
-  };
-
   const onCreateGroup = async (input: {
     name: string;
     courseName: string;
@@ -344,7 +351,8 @@ export function StudyBuddyPanel() {
         input.style,
       );
       setGroups((prev) => [newGroup, ...prev]);
-      Alert.alert('已建立', `${newGroup.name} 已上架`);
+      // 讀書會只存在這台裝置，沒有發布給其他同學，不能說「已上架」。
+      Alert.alert('已建立', `「${newGroup.name}」已儲存在這台裝置。`);
     } catch (e: any) {
       Alert.alert('建立失敗', e?.message ?? String(e));
     }
@@ -393,21 +401,6 @@ export function StudyBuddyPanel() {
                 </View>
               </View>
             ) : null}
-
-            <View style={s.profileSwitchRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.softLabel}>啟用配對</Text>
-                <Text style={s.profileSwitchHint}>關閉後將不出現在其他人的學伴推薦中</Text>
-              </View>
-              <Switch
-                value={isPublic}
-                onValueChange={(v) => {
-                  setIsPublic(v);
-                  // 即時寫回 profile 由 buildMyStudyProfile 負責（這裡只控制 UI 顯示）
-                  Alert.alert('將於下次更新生效', v ? '已啟用配對' : '已停用配對');
-                }}
-              />
-            </View>
           </View>
         ) : (
           <TouchableOpacity style={s.profileEmpty} onPress={load}>
@@ -432,23 +425,54 @@ export function StudyBuddyPanel() {
           <ActivityIndicator style={{ marginTop: 24 }} color={theme.colors.accent} />
         ) : activeTab === 'buddy' ? (
           <View style={s.tabBody}>
-            {matches.length === 0 ? (
-              <EmptyHint icon="person-outline" title="暫無配對結果" desc="請先在「我的」設定課表，並開啟配對。" />
-            ) : (
+            {matchesFailed ? (
+              <ErrorState
+                title="配對名單讀取失敗"
+                subtitle="暫時無法取得配對名單，還不知道有沒有可配對的同學。"
+                hint="請稍後再試一次。"
+                actionText="再試一次"
+                onAction={load}
+              />
+            ) : matches.length > 0 ? (
               matches.map((m, i) => <BuddyMatchCard key={i} match={m} />)
+            ) : isTronClassDataFetchEnabled() ? (
+              <EmptyHint
+                icon="person-outline"
+                title="目前沒有可配對的同學"
+                desc="配對名單來自玩課雲的課程名冊。連接玩課雲並讀取課程後，再下拉重新整理。"
+              />
+            ) : (
+              <EmptyHint
+                icon="lock-closed-outline"
+                title="夥伴配對尚未開放"
+                desc="配對名單來自玩課雲的課程名冊，此版本尚未開啟玩課雲課程連線。"
+              />
             )}
           </View>
         ) : activeTab === 'group' ? (
           <View style={s.tabBody}>
-            {groups.length === 0 ? (
-              <EmptyHint icon="people-outline" title="暫無讀書會" desc="點下方紫色按鈕建立第一場讀書會。" />
+            <Text style={s.tabNote}>讀書會目前只儲存在這台裝置，其他同學還看不到，也無法報名。</Text>
+            {groupsFailed ? (
+              <ErrorState
+                title="讀書會讀取失敗"
+                subtitle="暫時無法讀取這台裝置上的讀書會。"
+                hint="請再試一次。"
+                actionText="再試一次"
+                onAction={load}
+              />
             ) : (
-              groups.map((g, i) => <StudyGroupCard key={`${g.id}-${i}`} group={g} onJoin={onJoinGroup} />)
+              <>
+                {groups.length === 0 ? (
+                  <EmptyHint icon="people-outline" title="暫無讀書會" desc="點下方的「建立讀書會」建立第一場。" />
+                ) : (
+                  groups.map((g, i) => <StudyGroupCard key={`${g.id}-${i}`} group={g} />)
+                )}
+                <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => setShowGroupModal(true)}>
+                  <Ionicons name="add-circle-outline" size={18} color={theme.colors.onAccent} />
+                  <Text style={s.primaryBtnTxt}>建立讀書會</Text>
+                </TouchableOpacity>
+              </>
             )}
-            <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => setShowGroupModal(true)}>
-              <Ionicons name="add-circle-outline" size={18} color={theme.colors.onAccent} />
-              <Text style={s.primaryBtnTxt}>建立讀書會</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <View style={s.tabBody}>
@@ -992,8 +1016,6 @@ const createStyles = () => StyleSheet.create({
   },
   profileName: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
   profileMeta: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 },
-  profileSwitchRow: { flexDirection: 'row', alignItems: 'center', marginTop: theme.space.md },
-  profileSwitchHint: { fontSize: 11, color: theme.colors.textSecondary, marginTop: 2 },
   profileEmpty: {
     marginHorizontal: theme.space.lg,
     paddingVertical: theme.space.xl,
@@ -1016,12 +1038,24 @@ const createStyles = () => StyleSheet.create({
   tab: { flex: 1, paddingVertical: theme.space.md, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
   tabTxt: { fontSize: 14, fontWeight: '600', color: theme.colors.textSecondary },
   tabBody: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, gap: theme.space.md },
+  tabNote: { fontSize: 12, lineHeight: 18, color: theme.colors.textSecondary },
 
   matchCard: {
     padding: theme.space.md,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
   },
+  sampleTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.bg,
+    marginBottom: 10,
+  },
+  sampleTagTxt: { fontSize: 11, fontWeight: '700', color: theme.colors.textSecondary },
   matchHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   scoreCircle: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, padding: 3, alignItems: 'center', justifyContent: 'center' },
   scoreInner: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
