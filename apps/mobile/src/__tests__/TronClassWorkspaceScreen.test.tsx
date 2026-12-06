@@ -1293,6 +1293,35 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it('clears an unsent school password on route blur without initiating a connection or status refresh', async () => {
+  mockConnection = { ...disconnected };
+  const listeners: Record<string, () => void> = {};
+  let focused = true;
+  const navigation = {
+    isFocused: () => focused,
+    addListener: jest.fn((event: string, listener: () => void) => {
+      listeners[event] = listener;
+      return jest.fn();
+    }),
+  } as unknown as React.ContextType<typeof NavigationContext>;
+  const view = render(<NavigationContext.Provider value={navigation}>
+    <TronClassWorkspaceScreen />
+  </NavigationContext.Provider>);
+  fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+  expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).not.toBeDisabled();
+  focused = false;
+  act(() => listeners.blur());
+  focused = true;
+  act(() => listeners.focus());
+  expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+  expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).toBeDisabled();
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('courses')).toHaveLength(0);
+  expect(actions('sync')).toHaveLength(0);
+});
+
 it.each(['route-only', 'foreground-before-focus', 'focus-before-foreground'] as const)(
   'reconciles interrupted login only when both native route and app are visible: %s',
   async order => {
