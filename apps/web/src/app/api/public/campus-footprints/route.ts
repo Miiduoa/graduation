@@ -224,6 +224,16 @@ function lastGoodSnapshotPath(): string | null {
   return join(tmpdir(), 'nuni-campus-footprints-last-good.json');
 }
 
+// The persisted success response can carry a provider-requested pause.
+// Keep only a bounded absolute timestamp from that same snapshot; legacy or
+// malformed disk records must not create a new cooldown after a restart.
+function reviveRetryUntil(value: unknown, fetchedAt: number, now: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) &&
+    value > now && value >= fetchedAt + ERROR_COOLDOWN_MS &&
+    value <= fetchedAt + MAX_RETRY_AFTER_MS && value <= now + MAX_RETRY_AFTER_MS
+    ? value : 0;
+}
+
 function reviveLastGood(value: unknown, now: number): Snapshot | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
@@ -254,7 +264,7 @@ function reviveLastGood(value: unknown, now: number): Snapshot | null {
     osmBaseAt: parsed.osmBaseAt,
     validUntil: now,
     discardAfter,
-    retryUntil: 0,
+    retryUntil: reviveRetryUntil(record.retryUntil, Date.parse(parsed.fetchedAt), now),
   };
 }
 
@@ -278,6 +288,7 @@ function persistLastGood(snapshot: Snapshot): void {
       buildings: snapshot.buildings,
       fetchedAt: snapshot.fetchedAt,
       osmBaseAt: snapshot.osmBaseAt,
+      retryUntil: snapshot.retryUntil,
     }));
     renameSync(tmp, path);
   } catch { /* Best-effort local last-good; memory cache still holds. */ }
@@ -285,7 +296,7 @@ function persistLastGood(snapshot: Snapshot): void {
 
 let cache: Snapshot | null = loadLastGood();
 let pending: Promise<Snapshot> | null = null;
-let unavailableUntil = 0;
+let unavailableUntil = cache?.retryUntil ?? 0;
 
 // Rejected responses may still have an open body. A broken stream bridge can
 // throw synchronously from cancel(), or return a non-Promise. Cleanup must
