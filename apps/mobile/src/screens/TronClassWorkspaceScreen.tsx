@@ -501,7 +501,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     });
     const clock = setInterval(refreshClock, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
-    const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
+    const unsubscribeFocus = navigation?.addListener('focus', () => {
+      // A route can stay mounted while another nuni feature is open.
+      // Recheck expiry on return without waiting for the next clock tick.
+      if (appActive) refreshClock();
+      resumeInterruptedLogin();
+    });
     return () => {
       mounted.current = false;
       if (connectController.current) {
