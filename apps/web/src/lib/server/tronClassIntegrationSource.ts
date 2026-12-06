@@ -444,6 +444,7 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
       }
       const fetchExams = source.fetchExams;
       if (!fetchExams) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      await check();
       const response = await read(options => fetchExams(binding.cookies, course.id, options));
       if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
       if (!Array.isArray(response.value) || response.value.length > MAX_EXAMS) {
@@ -476,6 +477,8 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
       const worker = async () => {
         while (cursor < queue.length) {
           const exam = queue[cursor++];
+          // Revalidate before every private score request, including later worker batches.
+          await check();
           try {
             const result = await read(options => fetchScore!(binding.cookies, exam.item.id, options));
             const score = result.ok ? ownExamScore(result.value) : undefined;

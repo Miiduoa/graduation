@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassExamReader } from './tronClassIntegrationSource';
 import type { LmsReadonlySource } from './tronClassLmsSource';
 
@@ -86,6 +87,35 @@ describe('TronClass exam reader', () => {
       .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
     expect(source.fetchCourses).not.toHaveBeenCalled();
     expect(source.fetchExams).not.toHaveBeenCalled();
+  });
+
+  it('rejects a binding replaced during the upcoming course read before requesting exams', async () => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, opts) => {
+      if (opts.status === 'upcoming') {
+        bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+        return [];
+      }
+      return [course];
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 101, revision: binding.revision }))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchExams).not.toHaveBeenCalled();
+    expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+  });
+
+  it('does not start another score batch after the binding is replaced', async () => {
+    const exams = Array.from({ length: 4 }, (_, index) => ({ ...practice, id: 401 + index }));
+    const { reader, source, bindings } = setup(exams);
+    let reads = 0;
+    vi.mocked(source.fetchExamSubmissions!).mockImplementation(async () => {
+      if (++reads === 3) bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+      return { ok: true, value: submissions };
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 101, revision: binding.revision }))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchExamSubmissions).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(source.fetchExamSubmissions!).mock.calls.map(call => call[1])).not.toContain(404);
   });
 
   it('does not turn a failed exam feed into "no exams"', async () => {
