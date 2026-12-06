@@ -226,8 +226,11 @@ it.each([
   vi.stubGlobal('fetch', fetchMock);
   const props = { locations, selected: null, onSelect: vi.fn() };
   const view = render(<CampusSpatialExplorer school="pu" {...props} />);
-  const tour = within(await open());
+  // Unavailable geometry intentionally never mounts a 3D scene; open() waits for one.
+  fireEvent.click(screen.getByRole('button', { name: '空間導覽' }));
+  const tour = within(await screen.findByRole('dialog', { name: '校園空間導覽' }));
   expect(tour.getByText(new RegExp(message))).toBeTruthy();
+  expect(scene.create).not.toHaveBeenCalled();
   const region = tour.getByRole('region', { name: '校方校園安全與無障礙參考' });
   const guide = within(region).getByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
   const corridor = within(region).getByRole('link', { name: '校方校園安全走廊（PDF 第 5 頁）' });
@@ -240,6 +243,7 @@ it.each([
   expect(tour.getByRole('button', { name: '返回平面地圖' })).toBeTruthy();
   view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
   expect(screen.queryByRole('region', { name: '校方校園安全與無障礙參考' })).toBeNull();
+  expect(scene.create).not.toHaveBeenCalled();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(props.onSelect).not.toHaveBeenCalled();
 });
