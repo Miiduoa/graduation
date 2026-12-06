@@ -98,7 +98,7 @@ export function ClassroomCourseSearch({ query, courseCode, navigation }: Props) 
   };
 
   return (
-    <Screen title="課程空間" subtitle="依課表條件尋找作業與教材">
+    <Screen title="課程空間">
       <View style={{ padding: 16, gap: 12 }} testID="classroom-course-search">
         <TextInput
           value={activeQuery}

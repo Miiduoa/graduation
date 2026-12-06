@@ -11,7 +11,7 @@ const modules = {
   session: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-account',callback);return()=>window.removeEventListener('qa-account',callback)}; export function useNuniSession(){const account=useSyncExternalStore(subscribe,()=>window.__agentQA.account);return {loading:false,pendingLogout:false,error:null,session:{context:(account==='qa-agent'?'a':'b').repeat(43),platformAccountId:account}};} export const useOptionalNuniSession=useNuniSession;`,
   campus: `import {useSyncExternalStore} from 'react'; const subscribe=callback=>{window.addEventListener('qa-school',callback);return()=>window.removeEventListener('qa-school',callback)}; export const useCampusBrowseContext=()=>({status:'ready',schoolId:useSyncExternalStore(subscribe,()=>window.__agentQA.school)});`,
   navigation: `export const useSearchParams=()=>new URLSearchParams(location.search);`,
-  link: `import {createElement} from 'react'; export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title}){return createElement('main',null,createElement('h1',null,title),children)}`,
 };
 const result = await build({

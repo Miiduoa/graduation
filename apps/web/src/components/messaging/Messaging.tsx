@@ -20,6 +20,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
+import { notificationInboxView } from '@/lib/notificationInboxNavigation';
+import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -167,11 +169,7 @@ export function MessagingShell({
   return (
     <SiteShell
       title={title}
-      subtitle={
-        subtitle ?? (section === 'notifications'
-          ? '課程、活動與服務的新消息，都在這裡。'
-          : '接著上次的話題，與校園裡的人保持聯繫。')
-      }
+      subtitle={subtitle}
       schoolName={session ? findSchoolById(session.schoolId)?.name : undefined}
     >
       <div className={styles.stack}>
@@ -262,7 +260,6 @@ export function PrivateConversationList({ session }: { session: MessagingSession
     <div className={styles.stack}>
       <div className={styles.inboxHeading}>
         <div>
-          <p className={styles.overline}>校內私訊</p>
           <h2>我的對話</h2>
           <p className={styles.muted}>只有目前帳號所屬學校、且你是成員的對話會出現在這裡。</p>
         </div>
@@ -616,13 +613,10 @@ export function PrivateConversationView({
         <>
           <div className={styles.chatHeader}>
             <div>
-              <p className={styles.overline}>{state.data.exists === false ? '開始對話' : '對話內容'}</p>
               <h2>{state.data.conversation.peerName || '同學'}</h2>
-              <p className={styles.muted}>
-                {state.data.exists === false
-                  ? '傳送第一則訊息，向同學打聲招呼。'
-                  : '顯示最近 100 則訊息；搜尋僅查詢目前載入的內容。'}
-              </p>
+              {state.data.exists !== false && (
+                <p className={styles.muted}>顯示最近 100 則訊息，搜尋範圍限於已載入的內容。</p>
+              )}
             </div>
             {state.data.exists !== false && (isConversationUnread({
               uid: session.uid,
@@ -813,6 +807,13 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const { state, retry } = useFeed(`${session.uid}:${session.schoolId}`, subscribe);
   const isCurrent = useCurrent(session);
   const filterKey = `campus-one:notification-filters:${encodeURIComponent(session.uid)}:${encodeURIComponent(session.schoolId)}`;
+  const routeView = notificationInboxView(useSearchParams()?.get('view'));
+  const view = useSyncExternalStore(
+    subscribeServiceListQuery,
+    () => notificationInboxView(new URLSearchParams(window.location.search).get('view')),
+    () => routeView,
+  );
+  const filterScope = view ? `${filterKey}:${view}` : filterKey;
   const [filterState, setFilterState] = useState({
     scope: '',
     filters: DEFAULT_NOTIFICATION_FILTERS,
@@ -832,8 +833,10 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     () => '',
   );
   let filters = DEFAULT_NOTIFICATION_FILTERS;
-  if (filterState.scope === filterKey) {
+  if (filterState.scope === filterScope) {
     filters = filterState.filters;
+  } else if (view) {
+    filters = { ...DEFAULT_NOTIFICATION_FILTERS, onlyUnread: view === 'unread' };
   } else {
     try {
       filters = readNotificationListFilters(JSON.parse(savedFilters || 'null'));
@@ -842,7 +845,23 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     }
   }
   const setFilters = (value: NotificationListFilters) => {
-    setFilterState({ scope: filterKey, filters: value });
+    // A home shortcut opens a fresh list. After the first edit, return to the
+    // normal tab-scoped filters so refresh and Back preserve the user's choice.
+    let scope = filterScope;
+    if (view) {
+      const url = new URL(window.location.href);
+      if (url.pathname === '/messages' && url.searchParams.get('view') === view) {
+        url.searchParams.delete('view');
+        try {
+          // Let the Next.js router synchronize its search params with the new URL.
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          scope = filterKey;
+        } catch {
+          // History can be unavailable. Keep the edit in memory for this view.
+        }
+      }
+    }
+    setFilterState({ scope, filters: value });
     try {
       sessionStorage.setItem(filterKey, JSON.stringify(value));
     } catch {

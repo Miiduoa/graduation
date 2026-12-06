@@ -36,7 +36,7 @@ const result = await build({
       contents: name === 'guest-auth'
         ? 'export const useAuth=()=>({user:null,loading:false,error:null});'
         : name === 'plain-link'
-        ? 'import {createElement} from "react"; export default function Link({children,prefetch,replace,scroll,...props}){return createElement("a",props,children)}'
+        ? 'import {createElement} from "react"; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement("a",props,children)}'
         : 'export const isFirebaseConfigured=()=>true; export const getAuth=()=>({currentUser:null}); export const getDb=()=>null;',
       loader: 'js',
       resolveDir: root,

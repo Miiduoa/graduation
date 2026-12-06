@@ -52,7 +52,7 @@ function HealthDirectory({ schoolId, navigation }: Props & { schoolId: string })
   };
   const body = { ...theme.typography.body, color: theme.colors.muted };
   const health = profile?.services.health;
-  return <AIDetailScreen title="校園健康" subtitle="找到就醫、諮商與健康檢查的校方資訊。" onBack={() => navigation?.goBack?.()}>
+  return <AIDetailScreen title="校園健康" onBack={() => navigation?.goBack?.()}>
     {!profile || !health ? <AICard title="學校健康服務"><Text style={body}>尚未提供這所學校的健康服務入口，請從學校官網查詢。</Text></AICard> : profile.schoolId === 'pu' ? <>
       {error ? <AICard><Text accessibilityRole="alert" style={{ ...body, color: theme.colors.danger }}>{error}</Text></AICard> : null}
       {PU_SERVICES.map((service) => <AICard key={service.url} title={service.title}>

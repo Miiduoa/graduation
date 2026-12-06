@@ -124,15 +124,12 @@ function PersonalProfile({ user, navigationSearch }: { user: User; navigationSea
   );
 }
 
-type PersonalService = { href: string; label: string; description: string };
+type PersonalService = { href: string; label: string };
 
 function PersonalServiceLink({ service, navigationSearch }: { service: PersonalService; navigationSearch: string }) {
   return (
     <Link href={campusServiceHref(service.href, navigationSearch)} className={styles.service}>
-      <span>
-        <strong>{service.label}</strong>
-        <span className={styles.description}>{service.description}</span>
-      </span>
+      <strong>{service.label}</strong>
       <span aria-hidden="true">→</span>
     </Link>
   );
@@ -151,48 +148,45 @@ export default function ProfilePage() {
   const hasSchoolAccount = !loading && !error && !!user;
   const needsSignIn = !loading && !user && !nuni.loading && !nuni.session && !nuni.error && !nuni.pendingLogout;
   const services: PersonalService[] = [
-    { href: '/timetable', label: '我的課表', description: '查看上課時間與教室，整理自己的課表。' },
-    { href: '/events?saved=1', label: '收藏的活動', description: '回到想參加的活動，確認時間與報名方式。' },
+    { href: '/timetable', label: '我的課表' },
+    { href: '/events?saved=1', label: '收藏的活動' },
     ...(hasSchoolAccount ? [
-      { href: '/community/me', label: '我的社群頁', description: '整理公開貼文、媒體與私人收藏。' },
-      { href: '/grades?tab=semester', label: '成績紀錄', description: '查詢學期成績與原始紀錄。' },
-      { href: '/credit-planner', label: '學分規劃', description: '整理修課紀錄與接下來的計畫。' },
+      { href: '/community/me', label: '我的社群頁' },
+      { href: '/grades?tab=semester', label: '成績紀錄' },
+      { href: '/credit-planner', label: '學分規劃' },
     ] : hasCourseAccount ? [
-      { href: '/grades?tab=feedback', label: '課堂成績與回饋', description: '查看已加入課程的作業、測驗與老師評語。' },
-      { href: '/import?kind=grades', label: '匯入成績', description: '整理自己保存的成績紀錄。' },
+      { href: '/grades?tab=feedback', label: '課堂成績與回饋' },
+      { href: '/import?kind=grades', label: '匯入成績' },
     ] : [
-      { href: '/import?kind=grades', label: '匯入成績', description: '從文字、截圖或檔案整理自己的紀錄。' },
+      { href: '/import?kind=grades', label: '匯入成績' },
     ]),
-    { href: '/library', label: '圖書館', description: '查找館藏，前往學校借閱帳號。' },
+    { href: '/library', label: '圖書館' },
   ];
   const preferences: PersonalService[] = [
     ...(hasSchoolAccount || hasCourseAccount ? [
-      { href: '/settings?section=assistant', label: 'AI 助理權限', description: '選擇助理可以代你執行的動作。' },
+      { href: '/settings?section=assistant', label: 'AI 助理權限' },
     ] : []),
     ...(hasCourseAccount ? [
-      { href: '/settings?section=platform', label: '平台服務權限', description: '管理 Google 帳號的課務、社群與生活服務。' },
+      { href: '/settings?section=platform', label: '平台服務權限' },
     ] : []),
     ...(hasSchoolAccount ? [
-      { href: '/settings?section=notifications', label: '通知偏好', description: '選擇通知類型與勿擾時段。' },
+      { href: '/settings?section=notifications', label: '通知偏好' },
     ] : []),
-    { href: '/settings?section=appearance', label: '外觀與閱讀', description: '調整深色模式、字級與動態效果。' },
-    { href: '/settings?section=privacy', label: '隱私與資料', description: '查看個人資料的使用與存取範圍。' },
+    { href: '/settings?section=appearance', label: '外觀與閱讀' },
+    { href: '/settings?section=privacy', label: '隱私與資料' },
   ];
   return (
-    <SiteShell title="我的" subtitle="管理你的資料、帳號連線與使用偏好。">
+    <SiteShell title="我的">
       <nav className={styles.sectionNavigation} aria-label="個人中心分區">
         <a href="#profile-personal">個人資料</a>
         <a href="#profile-connections">帳號與連線</a>
         <a href="#profile-preferences">偏好與權限</a>
       </nav>
       <Link href={href('/student-card')} className={styles.studentCard}>
-        <span>
-          <strong>數位學生證</strong>
-          <span className={styles.description}>
-            {hasSchoolAccount ? '出示卡片、學號與證件資訊。' : '查看校方證件入口；個人卡片需學校帳號。'}
-          </span>
+        <strong>數位學生證</strong>
+        <span className={styles.cardAction}>
+          {hasSchoolAccount ? '開啟' : '個人卡片需學校帳號'} <span aria-hidden="true">→</span>
         </span>
-        <span className={styles.cardAction}>開啟 <span aria-hidden="true">→</span></span>
       </Link>
       <div className={styles.layout}>
         <div className={styles.accountStack}>

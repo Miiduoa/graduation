@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useContext, useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
 import { AssistantWorkspaceProvider } from './AssistantWorkspaceProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
@@ -933,4 +934,44 @@ it('keeps drafts in memory without writing localStorage or sessionStorage', asyn
   fireEvent.click(screen.getByRole('button', { name: '收合' }));
   await openWorkspace('接續任務');
   expect(storageWrite).not.toHaveBeenCalled();
+});
+
+it('surfaces a verified followthrough before the first chat and closes only current-tab source navigation', async () => {
+  state.context = 'a'.repeat(43);
+  const event = { title: '準備資料庫報告', date: '2099-12-05', allDay: false, startTime: '18:00', endTime: '18:30' };
+  const scope = { owner: 'platform:' + state.accountId, schoolId: 'pu' };
+  const key = todayAgentFollowupStorageKey(scope);
+  const checkedAt = new Date().toISOString();
+  localStorage.setItem(key, JSON.stringify({ version: 1, ...scope, entries: [{
+    issuedContext: state.context, conversationId: 'original-conversation', verifiedAt: checkedAt,
+    card: { tool: 'propose_personal_event', args: event, schoolId: 'pu', mutationId: 'tracked-calendar-001',
+      token: 'signed-tracking-token', destination: '個人行事曆' },
+  }] }));
+  const workspaceId = 'cw_12345678-1234-1234-1234-123456789abc';
+  const fetcher = vi.fn(async () => new Response(JSON.stringify({
+    version: 1, operation: 'coursework.followup', schoolId: 'pu', mutationId: 'tracked-calendar-001',
+    checkedAt, status: 'source_changed', calendar: 'matching', event,
+    task: { workspaceId, taskId: 'assignment-one', kind: 'assignment' },
+    source: { title: '資料庫報告', courseName: '資料庫', dueAt: '2099-12-06T15:59:00Z', state: 'open', submitted: false },
+  }), { headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    render(tree());
+    const attention = await screen.findByRole('button', { name: '1 件事需留意' });
+    expect(state.mounts).toBe(0);
+    fireEvent.click(attention);
+    await screen.findByRole('textbox', { name: '助理輸入' });
+    fireEvent.click(screen.getByText('持續留意'));
+    const source = screen.getByRole('link', { name: '查看作業：資料庫報告' });
+    expect(source.getAttribute('href')).toBe(`/classroom/course/${workspaceId}?schoolId=pu#assignment-assignment-one`);
+    fireEvent.click(source, { ctrlKey: true });
+    expect(state.workspace?.open).toBe(true);
+    fireEvent.click(source);
+    expect(state.workspace?.open).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+    localStorage.removeItem(key);
+    vi.unstubAllGlobals();
+  }
 });

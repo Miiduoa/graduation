@@ -15,13 +15,12 @@
   gap: 16px;
 }
 .header > div { flex: 1 1 280px; min-width: 0; }
-.eyebrow, .source, .description {
+.source, .description {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.eyebrow { margin: 0 0 6px; }
 .header h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.5; }
 .description { margin: 8px 0 0; max-width: 58ch; }
 .panel button, .panel a, .unmatched summary { min-height: 44px; }

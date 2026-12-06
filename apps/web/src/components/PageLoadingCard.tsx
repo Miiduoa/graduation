@@ -25,6 +25,24 @@ export function PageLoadingCard({
       <span className={styles.track} aria-hidden="true">
         <span />
       </span>
+      {!compact && (
+        <div className={styles.preview} aria-hidden="true">
+          <div className={styles.previewRow}>
+            <span className={`${styles.previewIcon} skeleton`} />
+            <div className={styles.previewCopy}>
+              <span className={`${styles.previewTitle} skeleton`} />
+              <span className={`${styles.previewDetail} skeleton`} />
+            </div>
+          </div>
+          <div className={styles.previewRow}>
+            <span className={`${styles.previewIcon} skeleton`} />
+            <div className={styles.previewCopy}>
+              <span className={`${styles.previewTitle} skeleton`} />
+              <span className={`${styles.previewDetail} skeleton`} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

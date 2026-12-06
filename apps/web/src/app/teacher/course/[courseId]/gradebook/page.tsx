@@ -37,7 +37,6 @@ export default function TeacherGradebookPage(props: {
   return (
     <SiteShell
       title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}
-      subtitle="查看課程已儲存的成績與發布狀態。"
     >
       <nav className={local.actions}>
         <Link className={styles.secondary} href={`${path}${q}`}>

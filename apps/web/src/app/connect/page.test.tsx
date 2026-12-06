@@ -54,8 +54,6 @@ it('把私人對話與服務通知分開，保留同一個已選校園', () => {
     expect(href.searchParams.get('schoolId')).toBe('nthu');
     expect(href.searchParams.get('campus')).toBe('nthu');
   }
-  expect(screen.getByText('接續已建立的對話')).toBeTruthy();
-  expect(screen.getByText('查看本人收到的服務通知')).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('共 6 項服務');
 });
 

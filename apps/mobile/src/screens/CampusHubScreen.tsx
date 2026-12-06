@@ -32,6 +32,7 @@ type ServiceItem = {
   params?: { tab: 'food' };
   keywords: string[];
   secondary?: boolean;
+  scopeNote?: string;
 };
 const frequentServices: ServiceItem[] = [
   {
@@ -78,6 +79,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         icon: 'receipt-outline',
         label: '我的訂單',
         screen: 'StudentOrders',
+        scopeNote: '校園餐廳訂單',
         description: '查看 App 校園餐廳的取餐號碼、進度與訂餐紀錄',
         keywords: ['取餐', '訂單狀態', '訂單紀錄', '訂單進度', '餐點訂單'],
       },
@@ -86,6 +88,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         label: '站內點餐',
         screen: 'NuniWorkspace',
         params: { tab: 'food' },
+        scopeNote: 'nuni 門市訂單',
         description: '查看 nuni 平台的門市與訂單紀錄',
         keywords: ['站內訂單', '站內取餐', '平台點餐', '平台訂單'],
       },
@@ -120,8 +123,9 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         icon: 'bag-handle-outline',
         label: '失物招領',
         screen: 'PlatformLostFound',
-        description: '找回遺失物品',
-        keywords: ['失物', '招領', '撿到', '遺失'],
+        description: '需登入 Google 帳號',
+        scopeNote: '需登入 Google 帳號',
+        keywords: ['失物', '招領', '撿到', '遺失', '找回遺失物品'],
       },
       {
         icon: 'people-outline',
@@ -213,6 +217,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
         icon: 'calendar-number-outline',
         label: '校園行事曆',
         screen: 'SmartCalendarScreen',
+        scopeNote: '校園活動與作業截止',
         description: '校園活動與作業截止；個人行程、課表另開',
         keywords: ['今天', '時間', '行程', '日曆'],
       },
@@ -298,7 +303,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
         </View>
         <View style={s.serviceCopy}>
           <Text style={nested ? s.childTitle : s.serviceTitle}>{item.label}</Text>
-          <Text style={s.serviceDetail}>{item.description}</Text>
+          {item.scopeNote ? <Text style={s.serviceDetail}>{item.scopeNote}</Text> : null}
         </View>
         <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
       </Pressable>
@@ -460,7 +465,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
               <React.Fragment key={action.destination}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={'依需求前往' + action.label}
+                  accessibilityLabel={action.accessNote ? `依需求前往${action.label}，${action.accessNote}` : '依需求前往' + action.label}
                   onPress={() => {
                     Keyboard.dismiss();
                     safeNavigate(navigation, action.route, undefined, {
@@ -472,7 +477,9 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                 >
                   <View style={s.serviceCopy}>
                     <Text style={s.serviceTitle}>{action.label}</Text>
-                    <Text style={s.serviceDetail}>{action.description}</Text>
+                    {action.accessNote ? (
+                      <Text style={s.serviceDetail}>{action.accessNote}</Text>
+                    ) : null}
                   </View>
                   <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} />
                 </Pressable>
@@ -480,7 +487,6 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
               </React.Fragment>
             ))}
           </View>
-          <Text style={[s.subtitle, s.note]}>這裡只會開啟功能，變更或提交仍需你確認。</Text>
         </View>
       ) : null}
       {matchCount === 0 && quickActions.length === 0 ? (
@@ -538,7 +544,6 @@ const createStyles = () =>
       letterSpacing: -0.6,
     },
     subtitle: { color: theme.colors.muted, fontSize: 14, lineHeight: 23 },
-    note: { paddingTop: 10 },
     searchBox: {
       minHeight: 44,
       flexDirection: 'row',
@@ -620,7 +625,7 @@ const createStyles = () =>
       fontVariant: ['tabular-nums'],
     },
     serviceRow: {
-      minHeight: 64,
+      minHeight: 52,
       paddingVertical: 12,
       flexDirection: 'row',
       alignItems: 'center',

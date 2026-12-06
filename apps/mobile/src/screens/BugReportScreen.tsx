@@ -168,7 +168,7 @@ export function BugReportScreen(props: any) {
         style={{ flex: 1 }}
         contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
       >
-        <AnimatedCard title="回報問題" subtitle="幫助我們改善 App">
+        <AnimatedCard title="回報問題">
           <View style={{ alignItems: 'center', paddingVertical: 12 }}>
             <Ionicons name="bug-outline" size={40} color={theme.colors.accent} />
             <Text
@@ -184,7 +184,7 @@ export function BugReportScreen(props: any) {
           </View>
         </AnimatedCard>
 
-        <Card title="問題類型" subtitle="選擇最符合的類別">
+        <Card title="問題類型">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {CATEGORY_OPTIONS.map((option) => (
               <Button

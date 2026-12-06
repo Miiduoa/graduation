@@ -245,13 +245,8 @@ export default function PushLogsPage() {
 
   return (
     <RequireAdmin>
-      <h2>推播發送紀錄與 DLQ（商用對齊）</h2>
-      <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.6 }}>
-        由 Edge <code>dispatch-notification-push</code> 寫入紀錄；未成功派發之通知仍留在 <code>notifications</code>（
-        <code>push_dispatched_at</code>
-        {` `}為 null）。環境變數 <code>PUSH_DISPATCH_MAX_ATTEMPTS</code> 決定自動重試上限，逾限後標記{' '}
-        <code>push_dispatch_abandoned_at</code>。
-      </p>
+      <h2>推播紀錄與失敗佇列</h2>
+      <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.6 }}>發送失敗時會自動重試，達到次數上限後停止。</p>
 
       <section
         style={{

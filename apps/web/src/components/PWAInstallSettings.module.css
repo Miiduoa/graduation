@@ -22,7 +22,7 @@
 }
 
 .heading h3 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: var(--font-body-size);
   font-weight: 600;
 }

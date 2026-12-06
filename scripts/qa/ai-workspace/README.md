@@ -3,6 +3,9 @@
 This fixture bundles the real Web workspace provider, header, home composer,
 StudentToday, TodayAgent/Panel, AssistantWorkspacePage/AppFrame, lazy TodayCampusEntry, Conversation, AssistantThread,
 ExploreExperiences, DirectoryVisitProvider, ServiceBreadcrumbs and their CSS.
+AgentMemorySettings, its strict awareness client and global snapshot hook are also
+actual product components. An account/campus scoped synthetic server ledger starts
+with background tracking paused and no stored memories.
 Journal, calendar receipt mirroring, tracking storage and Web Locks
 also remain actual product implementations.
 Only account/session providers, selected-campus hooks, Next navigation, home
@@ -29,6 +32,9 @@ python scripts/qa/ai-workspace/check.py
 The checker starts its own loopback server and uses an isolated Chromium context
 for each scenario. Install Playwright Chromium using the repository browser setup
 when it is unavailable. `PLAYWRIGHT_EXECUTABLE_PATH` may select an existing binary.
+The browser's Date is fixed to the same 2026-11-24 instant used by its source records;
+native timers keep running. This prevents a scheduled fixture event from aging
+into the past while preserving the product's status and freshness checks.
 
 Artifacts are written to `artifacts/ai-workspace/`. Source hashes are checked
 before and after execution; rebuild after any product or fixture change.
@@ -82,6 +88,16 @@ chat recheck control: reconcile and followup reads restore tracking without a
 second ask, plan or confirm. It also rejects a later Today status read and uses
 the actual Today retry control, checking unchanged records, imports and proofs.
 Every request, synthetic write, journal-removal snapshot and UI phase is captured.
+
+Two memory/settings scenarios run on desktop and phone. Before cloud consent,
+the real composer saves an explicit preference and reads it back through verified
+account receipts without a model request. The settings editor then encounters a
+concurrent revision conflict, preserves its draft, merges only changed fields and
+saves against the new revision. Create/edit retain the same memory ID; switching
+account or campus hides the original memory and returning restores only that
+scope. Clearing requires explicit confirmation, and refreshing source data requires
+a separate click. These checks verify the real consumer against the synthetic
+contract; they do not establish production cross-device persistence or worker uptime.
 
 This is component/runtime evidence with synthetic transport. It does not verify
 Next server routing, real Google/school login, Groq response quality, remote

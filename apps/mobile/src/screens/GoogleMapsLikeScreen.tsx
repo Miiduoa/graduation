@@ -415,8 +415,8 @@ function CampusMapContent({
   return (
     <AIDetailScreen
       scrollRef={scrollRef}
+      testID="campus-map-screen"
       title="校園地圖"
-      subtitle="找到校園地點，再安排怎麼過去。"
       onBack={() => navigation.goBack?.()}
     >
       {loading ? (

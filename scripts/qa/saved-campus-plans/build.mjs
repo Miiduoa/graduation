@@ -24,6 +24,7 @@ await build({
   alias: { 'react-native': path.dirname(mobileRequire.resolve('react-native-web/package.json')) },
   nodePaths: [path.join(root, 'apps/mobile/node_modules'), path.join(root, 'node_modules')],
   define: { __DEV__: 'false', 'process.env.NODE_ENV': '"production"' },
+  banner: { js: 'var global = globalThis;' },
   plugins: [{ name: 'unused-native-leaves', setup(builder) {
     builder.onResolve({ filter: /./ }, ({ path: name }) => Object.hasOwn(nativeLeaves, name)
       ? { path: name, namespace: 'native-leaf' } : undefined);

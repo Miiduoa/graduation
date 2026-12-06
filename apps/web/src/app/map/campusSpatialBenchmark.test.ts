@@ -340,6 +340,35 @@ describe('campus spatial benchmark evidence gate', () => {
     expect(reusedTime.reviewableTasks).toEqual([]);
   });
 
+  it.each(['evidenceUrl', 'testedAt'] as const)(
+    'excludes every trial sharing a replayed %s regardless of input order',
+    (field) => {
+      const first = fixture('replay-1');
+      const second = fixture('replay-2');
+      const independent = fixture('replay-3');
+      second[0][field] = first[0][field];
+      for (const rows of [
+        [...first, ...second, ...independent],
+        [...independent, ...second, ...first],
+        [...second, ...first, ...independent].reverse(),
+      ]) {
+        const result = validateCampusSpatialBenchmarkRows(rows);
+        expect(result.valid).toBe(false);
+        expect(result.issues.join(' ')).toContain(`reused ${field}`);
+        expect(result.completeTrials).toBe(1);
+        expect(result.reviewableTasks).toEqual([]);
+      }
+    },
+  );
+
+  it('still allows a shared cross-product video within a single paired trial', () => {
+    const rows = fixture('shared-video');
+    for (const row of rows) row.evidenceUrl = 'https://evidence.invalid/shared-video';
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(true);
+    expect(result.completeTrials).toBe(1);
+  });
+
   it('does not accept a correct result without a destination', () => {
     const rows = fixture('synthetic-none');
     rows[0] = { ...rows[0], destinationLevel: 'none' };
