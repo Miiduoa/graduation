@@ -329,15 +329,15 @@ it('hides course permissions synchronously during refresh, logout, and account s
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: true };
   const { rerender } = render(<ProfilePage />);
-  expect(screen.getByRole('link', { name: /前往平台管理/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /開啟平台管理/ })).toBeTruthy();
   state.nuni.loading = true;
   rerender(<ProfilePage />);
-  expect(screen.queryByRole('link', { name: /前往平台管理/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
   expect(screen.queryByText('Google 帳號已登入')).toBeNull();
   state.nuni.loading = false;
   state.nuni.session = { platformAccountId: 'pa_b', context: 'b', isPlatformOperator: false };
   rerender(<ProfilePage />);
-  expect(screen.queryByRole('link', { name: /前往平台管理/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
   state.nuni.pendingLogout = true;
   state.nuni.error = '登出尚未完成';
   rerender(<ProfilePage />);

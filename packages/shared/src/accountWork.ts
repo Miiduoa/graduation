@@ -1,0 +1,355 @@
+/**
+ * 帳號工作身分：網頁與 App 共用的「這個帳號還可以進入哪些工作」。
+ * ---------------------------------------------------------------
+ * 只接受伺服器回傳的證據（課程成員、門市指派、進駐申請、平台 session 的管理資格），
+ * 不接受自選身分、職稱、示範帳號前綴或學號。結果只決定「入口要不要出現、排在哪裡」，
+ * 每個目的地仍由原 API 授權；查詢失敗是「未知」，不是「沒有工作」。
+ *
+ * 一般修課與個人課務是每個 nuni 帳號的日常工作，不列在這裡；沒有兼任工作的帳號
+ * 不顯示空的工作選單。
+ */
+import { createNuniClasses, type NuniTransport } from './nuni';
+import {
+  merchantApplicationStateLabel,
+  merchantWorkspaceStateLabel,
+  parseMerchantOverview,
+  parseMerchantWorkspaces,
+  type MerchantApplicationState,
+  type NuniMerchantWorkspace,
+} from './nuniMerchant';
+import { merchantOverviewNextStep } from './merchantJourney';
+import type { AssistantWorkContext } from './assistantRoleWorkflows';
+
+/** 兩端一致的帳號用語。畫面上的名稱都從這裡取，不另寫一份。 */
+export const ACCOUNT_TERMS = {
+  /** 以 Google 登入的平台帳號；網頁與 App 共用。 */
+  platformAccount: 'nuni 帳號',
+  platformAccountHint: '用 Google 登入，網頁與 App 共用同一個帳號。',
+  platformAccountSignIn: '登入或建立帳號',
+  /** 另外連接學校系統，只影響校方資料，不會建立或切換 nuni 帳號。 */
+  schoolConnection: '學校連線',
+  schoolConnectionHint: '校方課表、成績與 TronClass 需另外連接學校，不影響 nuni 帳號。',
+  /** 依實際資格產生的兼任工作。 */
+  workSection: '我的工作',
+  /** 每個帳號都有的日常課務。 */
+  dailyWork: '課程與作業',
+  /** 查詢失敗是「未知」，必須保留重試。 */
+  workLookupFailed: '暫時查不到你的老師或店家身分',
+  workLookupFailedHint: '不影響一般功能，請稍後再試一次',
+  workLookupRetry: '再試一次',
+  /** 還沒有工作身分時，取得入口的說明。 */
+  workAccessGuide: '其他身分與工作入口',
+} as const;
+
+/** 平台管理入口在每個畫面都用同一個名稱。 */
+export const PLATFORM_ADMIN_LABEL = '平台管理';
+
+export type AccountWorkLookup<T> =
+  | { status: 'ok'; items: T }
+  | { status: 'error' }
+  | { status: 'pending' };
+
+export type TeachingCourseRole = 'owner-teacher' | 'co-teacher' | 'moderator';
+
+export type AccountTeachingCourse = {
+  courseId: string;
+  title: string;
+  role: TeachingCourseRole;
+};
+
+export type AccountMerchantLocation = {
+  tenantId: string;
+  locationId: string;
+  locationName: string;
+  merchantName: string;
+  campusName: string;
+  statusLabel: string;
+  open: boolean;
+};
+
+export type AccountMerchantApplication = {
+  brandName: string;
+  state: MerchantApplicationState;
+  stateLabel: string;
+};
+
+export type AccountMerchantNextStep = ReturnType<typeof merchantOverviewNextStep>;
+
+/** 伺服器證據；每一項各自成功或失敗。 */
+export type AccountWorkEvidence = {
+  teaching: AccountWorkLookup<AccountTeachingCourse[]>;
+  stores: AccountWorkLookup<AccountMerchantLocation[]>;
+  applications: AccountWorkLookup<AccountMerchantApplication[]>;
+  /** 只在門市與申請兩份清單都成功時提供。 */
+  merchantNextStep?: AccountMerchantNextStep;
+};
+
+export const TEACHING_ROLE_LABEL = {
+  'owner-teacher': '負責老師',
+  'co-teacher': '協同教師',
+  moderator: '教學協作',
+} as const satisfies Record<TeachingCourseRole, string>;
+
+export function merchantLocationOpen(
+  workspace: Pick<
+    NuniMerchantWorkspace,
+    'activated' | 'merchantStatus' | 'locationStatus' | 'publicAccess'
+  >,
+): boolean {
+  return (
+    workspace.activated &&
+    workspace.merchantStatus === 'active' &&
+    workspace.locationStatus === 'open' &&
+    workspace.publicAccess
+  );
+}
+
+function locationRef(workspace: NuniMerchantWorkspace): AccountMerchantLocation {
+  return {
+    tenantId: workspace.tenantId,
+    locationId: workspace.locationId,
+    locationName: workspace.locationName,
+    merchantName: workspace.merchantName,
+    campusName: workspace.campusName,
+    statusLabel: merchantWorkspaceStateLabel(workspace),
+    open: merchantLocationOpen(workspace),
+  };
+}
+
+async function settle<T>(load: () => Promise<T>): Promise<AccountWorkLookup<T>> {
+  try {
+    return { status: 'ok', items: await load() };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
+/**
+ * 讀取目前 nuni 帳號的授課課程、已授權門市與進駐申請。
+ * 呼叫端提供已綁定目前 session 的 transport；任何一項失敗只影響該項。
+ */
+export async function loadAccountWorkEvidence(
+  transport: NuniTransport,
+  accountId: string,
+  { readTeaching = true }: { readTeaching?: boolean } = {},
+): Promise<AccountWorkEvidence> {
+  const classes = createNuniClasses(transport, accountId);
+  const [teaching, applications, workspaces] = await Promise.all([
+    readTeaching
+      ? settle(async () =>
+          (await classes.list())
+            .filter((course) => course.state === 'active' && course.memberRole !== 'student')
+            .map(
+              (course): AccountTeachingCourse => ({
+                courseId: course.id,
+                title: course.title,
+                role: course.memberRole === 'owner-teacher' ? 'owner-teacher' : 'co-teacher',
+              }),
+            ),
+        )
+      : Promise.resolve<AccountWorkLookup<AccountTeachingCourse[]>>({ status: 'ok', items: [] }),
+    settle(
+      async () =>
+        parseMerchantOverview({
+          programs: [],
+          applications: ((await transport('merchant-applications')) as { applications?: unknown })
+            .applications,
+        }).applications,
+    ),
+    settle(async () => parseMerchantWorkspaces(await transport('merchant-workspaces'))),
+  ]);
+  return {
+    teaching,
+    stores:
+      workspaces.status === 'ok'
+        ? { status: 'ok', items: workspaces.items.map(locationRef) }
+        : workspaces,
+    applications:
+      applications.status === 'ok'
+        ? {
+            status: 'ok',
+            items: applications.items.map((item) => ({
+              brandName: item.brandName,
+              state: item.state,
+              stateLabel: merchantApplicationStateLabel(item.state),
+            })),
+          }
+        : applications,
+    ...(applications.status === 'ok' && workspaces.status === 'ok'
+      ? {
+          merchantNextStep: merchantOverviewNextStep({
+            applications: applications.items,
+            workspaces: workspaces.items,
+          }),
+        }
+      : {}),
+  };
+}
+
+export type AccountWorkRoleId = 'teaching' | 'merchant' | 'school' | 'platform';
+
+export type SchoolWorkLink = {
+  id: 'appeals' | 'announcements';
+  label: string;
+  detail: string;
+};
+
+/**
+ * 本校成員角色可進入的校方工作。輸入必須是伺服器確認的本校 membership 角色，
+ * 不是瀏覽選校、職稱或自填資料；目的頁仍會重新核對。
+ */
+export function schoolWorkLinks(schoolRole: string | null | undefined): SchoolWorkLink[] {
+  const links: SchoolWorkLink[] = [];
+  if (schoolRole === 'teacher' || schoolRole === 'admin' || schoolRole === 'editor') {
+    links.push({ id: 'appeals', label: '課務申訴審核', detail: '看學生送來的課程申訴' });
+  }
+  if (schoolRole === 'admin' || schoolRole === 'editor') {
+    links.push({ id: 'announcements', label: '校園公告管理', detail: '建立或編輯本校公告' });
+  }
+  return links;
+}
+
+export type AccountWorkRole = {
+  id: AccountWorkRoleId;
+  /** 簡短名稱：授課、店家、平台管理。 */
+  label: string;
+  /** 依實際資料產生的一句摘要。 */
+  summary: string;
+  /** 主要動作的文字；目的地由各端對應。 */
+  actionLabel: string;
+  /** 若有更急的下一步（例如補件），放在這裡。 */
+  nextStep?: string;
+  /** 對應助理的工作情境；只影響用語，不授權。 */
+  assistantContext: AssistantWorkContext;
+};
+
+export type AccountWorkOverview = {
+  /** 已確認的兼任工作，依固定順序：授課 → 店家 → 校方工作 → 平台管理。 */
+  roles: AccountWorkRole[];
+  /** 有任一查詢失敗；畫面要保留重試，不能顯示成「沒有工作」。 */
+  failed: boolean;
+  /** 仍有查詢未完成。 */
+  pending: boolean;
+};
+
+/**
+ * 把伺服器證據整理成有序的工作清單。純函式，網頁與 App 共用。
+ * `isPlatformOperator` 只能來自目前已驗證的平台 session。
+ */
+export function resolveAccountWork({
+  evidence,
+  isPlatformOperator,
+  schoolRole = null,
+}: {
+  evidence: AccountWorkEvidence | null;
+  isPlatformOperator: boolean;
+  /** 目前選定學校、已確認的本校成員角色；沒有學校連線時為 null。 */
+  schoolRole?: string | null;
+}): AccountWorkOverview {
+  const roles: AccountWorkRole[] = [];
+  const parts = evidence ? [evidence.teaching, evidence.stores, evidence.applications] : [];
+  const failed = parts.some((part) => part.status === 'error');
+  const pending = !evidence || parts.some((part) => part.status === 'pending');
+
+  const teaching = evidence?.teaching.status === 'ok' ? evidence.teaching.items : [];
+  if (teaching.length) {
+    roles.push({
+      id: 'teaching',
+      label: '授課',
+      summary: teaching.length === 1 ? teaching[0].title : `${teaching.length} 門授課課程`,
+      actionLabel: '開啟授課課程',
+      assistantContext: 'teacher',
+    });
+  }
+
+  const stores = evidence?.stores.status === 'ok' ? evidence.stores.items : [];
+  const applications = evidence?.applications.status === 'ok' ? evidence.applications.items : [];
+  if (stores.length || applications.length) {
+    const summary = [
+      stores.length ? `${stores.length} 間已授權門市` : '',
+      applications.length ? `${applications.length} 筆進駐申請` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    roles.push({
+      id: 'merchant',
+      label: '店家',
+      summary,
+      actionLabel: stores.length ? '開啟店家工作區' : '查看申請進度',
+      ...(evidence?.merchantNextStep ? { nextStep: evidence.merchantNextStep.title } : {}),
+      assistantContext: 'merchant',
+    });
+  }
+
+  const school = schoolWorkLinks(schoolRole);
+  if (school.length) {
+    roles.push({
+      id: 'school',
+      label: '校方工作',
+      summary: school.map((link) => link.label).join('、'),
+      actionLabel: `開啟${school[0].label}`,
+      assistantContext: 'staff',
+    });
+  }
+
+  if (isPlatformOperator) {
+    roles.push({
+      id: 'platform',
+      label: PLATFORM_ADMIN_LABEL,
+      summary: '審核學校、店家資格與檢舉',
+      actionLabel: `開啟${PLATFORM_ADMIN_LABEL}`,
+      assistantContext: 'operator',
+    });
+  }
+
+  return { roles, failed, pending };
+}
+
+/**
+ * 助理工作情境只提供帳號實際擁有的選項；學生與個人永遠可用。
+ * 這只篩選選單，不授予任何權限。
+ */
+export function availableAssistantWorkContexts(
+  overview: Pick<AccountWorkOverview, 'roles'>,
+): AssistantWorkContext[] {
+  return ['student', ...overview.roles.map((role) => role.assistantContext)];
+}
+
+/**
+ * 還沒有對應工作身分的人，如何取得入口。只說明途徑，不代替審核。
+ * `webPath` 表示要在網頁完成；其餘在 nuni 帳號內完成。
+ */
+export const ACCOUNT_WORK_ACCESS_GUIDE = [
+  {
+    id: 'teaching',
+    title: '教師課程',
+    detail: '用 nuni 帳號建立課程，或請負責老師把你加入課程。',
+  },
+  {
+    id: 'merchant',
+    title: '店家進駐與門市管理',
+    detail: '用 nuni 帳號提出進駐申請；核准後會出現在「我的工作」。',
+  },
+  {
+    id: 'school',
+    title: '校方人員登入',
+    detail: '使用學校核發的帳號，業務權限由所屬單位指派。',
+    webPath: '/auth/account?method=school',
+  },
+  {
+    id: 'platform',
+    title: '平台管理員登入',
+    detail: '使用已獲平台授權的管理帳號。',
+    webPath: '/admin/login',
+  },
+] as const;
+
+export type AccountWorkAccessGuideEntry = (typeof ACCOUNT_WORK_ACCESS_GUIDE)[number];
+
+/** 已經擁有的工作不再出現在「如何取得」說明裡。 */
+export function accountWorkAccessGuideFor(
+  overview: Pick<AccountWorkOverview, 'roles'>,
+): AccountWorkAccessGuideEntry[] {
+  const owned = new Set<string>(overview.roles.map((role) => role.id));
+  return ACCOUNT_WORK_ACCESS_GUIDE.filter((entry) => !owned.has(entry.id));
+}

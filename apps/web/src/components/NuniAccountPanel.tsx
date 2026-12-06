@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useNuniSession } from '@/features/nuni/Session';
+import { PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
 import { AccountIdentity } from './AccountIdentity';
 import { AccountMemberships } from './AccountMemberships';
 import styles from './NuniAccountPanel.module.css';
@@ -215,7 +216,7 @@ function ConfirmedAccountPanel({
           {!loading && session.isPlatformOperator && (
             <div className={styles.permission}>
               <p>此帳號另有平台管理權限。</p>
-              <Link href="/admin">前往平台管理 →</Link>
+              <Link href="/admin">開啟{PLATFORM_ADMIN_LABEL} →</Link>
             </div>
           )}
         </section>

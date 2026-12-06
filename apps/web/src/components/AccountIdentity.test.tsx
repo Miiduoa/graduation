@@ -257,7 +257,7 @@ it('shows concurrent teaching, merchant and platform responsibilities without ch
   expect(screen.getByRole('link', { name: /1 筆申請需要補件/ }).getAttribute('href')).toBe(
     '/merchant/workspace',
   );
-  expect(screen.getByRole('link', { name: /進入平台工作台/ }).getAttribute('href')).toBe('/admin');
+  expect(screen.getByRole('link', { name: /開啟平台管理/ }).getAttribute('href')).toBe('/admin');
   expect(screen.queryByRole('link', { name: '申請店家進駐' })).toBeNull();
 });
 
@@ -321,7 +321,7 @@ it('removes old work destinations immediately when the account changes, includin
     />,
   );
   expect(screen.queryByRole('link', { name: /設計專題/ })).toBeNull();
-  expect(screen.queryByRole('link', { name: /進入平台工作台/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟平台管理/ })).toBeNull();
   view.rerender(
     <AccountIdentity
       variant="home"

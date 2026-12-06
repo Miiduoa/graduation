@@ -24,15 +24,13 @@ let mockReduceMotion = false;
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../state/notifications', () => ({ useNotifications: () => ({ unreadCount: 3 }) }));
 jest.mock('../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduceMotion }));
+const mockRoleFlags = { isTeacher: false, isStaff: false, isDepartmentHead: false, isAdmin: false };
 jest.mock('../hooks/usePermissions', () => ({
   usePermissions: () => ({
     displayName: '學生',
     badgeColor: '#333333',
     can: () => true,
-    isTeacher: false,
-    isStaff: false,
-    isDepartmentHead: false,
-    isAdmin: false,
+    ...mockRoleFlags,
   }),
 }));
 jest.mock('../app/rootNavigation', () => ({
@@ -57,6 +55,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   headerDrawer.close();
   mockReduceMotion = false;
+  Object.assign(mockRoleFlags, {
+    isTeacher: false,
+    isStaff: false,
+    isDepartmentHead: false,
+    isAdmin: false,
+  });
   mockAuth = {
     user: { uid: 'student-one', email: 'student@example.test' },
     profile: {
@@ -305,4 +309,49 @@ test('an old sign-out confirmation cannot sign out a different account', async (
     await confirm?.onPress?.();
   });
   expect(mockSignOut).not.toHaveBeenCalled();
+});
+
+describe('我的工作 follows actual assignments, not a single primary role', () => {
+  type Profile = typeof mockAuth.profile & {
+    merchantAssignments?: { status: string }[];
+  };
+  const withProfile = (patch: Partial<Profile>) => {
+    mockAuth = { ...mockAuth, profile: { ...mockAuth.profile, ...patch } as Profile };
+  };
+
+  test('a plain student sees no work section', () => {
+    const view = openDrawer();
+    expect(view.queryByText('我的工作')).toBeNull();
+    expect(view.queryByText('店家工作台')).toBeNull();
+  });
+
+  test('a student with an active store assignment can reach the store workspace', () => {
+    withProfile({ merchantAssignments: [{ status: 'active' }] });
+    const view = openDrawer();
+    expect(view.getByText('我的工作')).toBeTruthy();
+    expect(view.getByText('店家工作台')).toBeTruthy();
+    expect(view.queryByText('設施與工單（工作首頁）')).toBeNull();
+  });
+
+  test('an inactive store assignment does not create a work entry', () => {
+    withProfile({ merchantAssignments: [{ status: 'revoked' }] });
+    const view = openDrawer();
+    expect(view.queryByText('店家工作台')).toBeNull();
+  });
+
+  test('a vendor is not shown facility staff work even though permissions group it as staff', () => {
+    withProfile({ role: 'vendor' });
+    mockRoleFlags.isStaff = true;
+    const view = openDrawer();
+    expect(view.getByText('店家工作台')).toBeTruthy();
+    expect(view.queryByText('設施與工單（工作首頁）')).toBeNull();
+  });
+
+  test('facility staff keep their own work entry', () => {
+    withProfile({ role: 'staff' });
+    mockRoleFlags.isStaff = true;
+    const view = openDrawer();
+    expect(view.getByText('設施與工單（工作首頁）')).toBeTruthy();
+    expect(view.queryByText('店家工作台')).toBeNull();
+  });
 });

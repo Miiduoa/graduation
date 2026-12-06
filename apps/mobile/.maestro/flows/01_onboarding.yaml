@@ -38,7 +38,7 @@ tags:
                 duration: 500
       - assertVisible:
           id: login-google-account
-- assertVisible: 'Google 帳號'
+- assertVisible: 'nuni 帳號'
 # The heading can sit on screen while the action is still under the test-login overlay.
 - retry:
     maxRetries: 8

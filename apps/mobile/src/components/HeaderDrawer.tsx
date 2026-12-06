@@ -32,6 +32,7 @@ import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
 import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
+import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   rootNavigateCampusCommunity,
@@ -101,6 +102,12 @@ export function HeaderDrawerHost() {
     isDepartmentHead,
     isAdmin,
   } = usePermissions();
+  // 店家在權限分組裡歸在 staff，但店家不是設施／工單職員；兼任店家的學生、助教或社團幹部
+  // 也要能從「我的工作」進入門市，不能只看單一主要角色。
+  const isVendor = auth.profile?.role === 'vendor';
+  const hasMerchantWork =
+    isVendor || Boolean(auth.profile?.merchantAssignments?.some((a) => a.status === 'active'));
+  const facilityStaff = isStaff && !isAdmin && !isVendor;
 
   const account = `${auth.user?.uid ?? 'guest'}:${auth.profile?.role ?? ''}:${auth.profile?.primarySchoolId ?? auth.profile?.schoolId ?? ''}`;
   const currentAccount = useRef(account);
@@ -531,9 +538,9 @@ export function HeaderDrawerHost() {
               ) : null}
             </DrawerSection>
 
-            {/* ─── 角色專屬：管理工具 ─── */}
-            {(isAdmin || isDepartmentHead || isTeacher || isStaff) && (
-              <DrawerSection title="工作模式">
+            {/* ─── 我的工作：依帳號實際資格，不依單一主要角色 ─── */}
+            {(isAdmin || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
+              <DrawerSection title={ACCOUNT_TERMS.workSection}>
                 {isTeacher && (
                   <DrawerRow
                     disabled={closing}
@@ -570,7 +577,7 @@ export function HeaderDrawerHost() {
                     onPress={() => requestClose(() => rootNavigate('學習'))}
                   />
                 )}
-                {isStaff && !isAdmin && (
+                {facilityStaff && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_facilities_wrench"
@@ -579,11 +586,11 @@ export function HeaderDrawerHost() {
                     onPress={() => requestClose(() => rootNavigate('學習'))}
                   />
                 )}
-                {auth.profile?.merchantAssignments?.some((a) => a.status === 'active') && (
+                {hasMerchantWork && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_store_merchant"
-                    label="商家接單"
+                    label="店家工作台"
 
                     onPress={() => go('MerchantHub')}
                   />

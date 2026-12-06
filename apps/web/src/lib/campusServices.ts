@@ -1,5 +1,6 @@
 import { ACADEMIC_LMS_SECTIONS, ACADEMIC_SECTIONS } from './academicSections';
 import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from './onlineOrdering';
+import { PLATFORM_ADMIN_LABEL } from '@campus/shared/src/accountWork';
 
 export const SERVICE_CATEGORIES = [
   { id: 'study', label: '學習與課務' },
@@ -365,7 +366,7 @@ export const CAMPUS_SERVICES = [
     category: 'account',
   },
   {
-    name: '管理員入口',
+    name: PLATFORM_ADMIN_LABEL,
     text: '平台管理員處理學校接入、公開看板與跨校檢舉',
     href: '/admin',
     access: 'operator',
