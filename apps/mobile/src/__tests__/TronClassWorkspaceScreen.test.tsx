@@ -2381,6 +2381,38 @@ it.each([
   expect(actions('submit')).toHaveLength(0);
 });
 
+it.each([
+  ['courses', false], ['courses', true], ['sync', false], ['sync', true],
+] as const)('checks expiry when a delayed %s network error arrives (expired: %s)', async (action, expired) => {
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
+  let rejectRead!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === action) return new Promise((_resolve, reject) => { rejectRead = reject; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  if (action === 'sync') await loadOverview(view);
+  await waitFor(() => expect(actions(action)).toHaveLength(1));
+  expect(typeof rejectRead).toBe('function');
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!) - (expired ? 0 : 1));
+  await act(async () => { rejectRead(new NuniError(0, 'NETWORK_ERROR')); });
+  if (expired) {
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    await view.findByText('目前無法連線，請確認網路後重試。');
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
+
 it('offers a status-only retry when automatic read-conflict recovery fails', async () => {
   let conflict = false;
   let failedStatus = false;

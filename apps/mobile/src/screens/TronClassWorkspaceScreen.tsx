@@ -350,6 +350,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (!matches()) return;
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      // Preserve authoritative binding/session failures above; ordinary failures
+      // must not keep an expired private workspace visible.
+      else if (!permitsCourseRead(value.revision)) return;
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
     } finally { if (matches()) setIndexLoading(false); }
@@ -390,6 +393,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (!matches()) return;
       if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
+      // Preserve authoritative binding/session failures above; ordinary failures
+      // must not keep an expired private workspace visible.
+      else if (!permitsCourseRead(expectedRevision)) return;
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally { if (matches()) setCourseLoading(false); }
