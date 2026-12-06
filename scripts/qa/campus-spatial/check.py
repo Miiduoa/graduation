@@ -805,11 +805,24 @@ async def desktop(page, requests, resources):
     await expect(selector_for(page)).to_have_value(LIBRARY["id"])
     await assert_navigation(page)
     await assert_layout(page)
-    last = dialog.get_by_role("link", name="查看地點資料來源 ↗", exact=True)
-    await last.focus()
+    source = dialog.get_by_role("link", name="查看地點資料來源 ↗", exact=True)
+    safety = dialog.get_by_role("region", name="校方校園安全與無障礙參考", exact=True)
+    guide = safety.get_by_role("link", name="校方無障礙設施位置資料（PDF）", exact=True)
+    last = safety.get_by_role("link", name="校方校園安全走廊（PDF 第 5 頁）", exact=True)
+    # Campus-wide links follow the selected-place actions. Verify the actual
+    # keyboard order in both directions before checking native modal wrapping.
+    await source.focus()
+    await expect(source).to_be_focused()
+    await page.keyboard.press("Tab")
+    await expect(guide).to_be_focused()
+    await page.keyboard.press("Tab")
     await expect(last).to_be_focused()
     await assert_native_tab_boundary(page, "Tab", close)
     await assert_native_tab_boundary(page, "Shift+Tab", last)
+    await page.keyboard.press("Shift+Tab")
+    await expect(guide).to_be_focused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(source).to_be_focused()
 
     await page.wait_for_timeout(650)
     marker = page.locator("[data-spatial-marker]:visible").first
@@ -1945,9 +1958,14 @@ async def search_refresh_focus(page, _requests, _resources, large_text=False):
         late_controls = owner == "clear" and not large_text
         if late_controls:
             await expect(picker, "clear: focus must recover before the renderer finishes").to_be_focused()
-            # This viewport exposes the canvas during the catalogue shrink.
-            # Its real renderer restores a toolbar above the recovered focus;
-            # checking only the earlier, shorter layout misses the regression.
+            await expect(picker, "clear: recovered focus must initially be visible").to_be_in_viewport(ratio=1)
+            # A mobile layout may keep the replacement canvas offscreen after
+            # focus recovery. Reveal it by scrolling, without changing focus
+            # or bypassing the production IntersectionObserver. The late
+            # toolbar must still restore the recovered picker's visibility.
+            scene = page.locator(SCENE)
+            if await scene.get_attribute("data-spatial-state") == "deferred":
+                await scene.scroll_into_view_if_needed()
             markers = page.locator("[data-spatial-marker]")
             await expect(markers).to_have_count(1, timeout=20_000)
             await expect(markers).to_have_attribute("data-spatial-marker", LIBRARY["id"])
