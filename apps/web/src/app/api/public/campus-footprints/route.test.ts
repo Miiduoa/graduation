@@ -2778,6 +2778,83 @@ describe('public Providence building geometry route', () => {
     }
   });
 
+  it('retains a successful provider Retry-After across a process restart without renewing it', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    const start = Date.parse('2026-12-03T08:00:00Z');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      const upstream = vi.fn()
+        .mockResolvedValueOnce(jsonResponse(osmPayload, {
+          status: 200, headers: { 'Retry-After': '3600' },
+        }))
+        .mockImplementation(async () => jsonResponse(osmPayload, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      const first = await (await import('./route')).GET();
+      expect(first.status).toBe(200);
+      const original = await first.json();
+      expect(original.stale).toBe(false);
+      expect(JSON.parse(readFileSync(path, 'utf8')).retryUntil).toBe(start + 3600_000);
+
+      vi.resetModules();
+      clock.mockReturnValue(start + 120_000);
+      const { GET } = await import('./route');
+      const restored = await GET();
+      expect(restored.status).toBe(200);
+      expect(restored.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(restored.headers.get('Retry-After')).toBe('3480');
+      expect(await restored.json()).toMatchObject({
+        stale: true, fetchedAt: original.fetchedAt, buildings: original.buildings,
+      });
+      expect(upstream).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(start + 3600_000);
+      const refreshed = await GET();
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.headers.get('Retry-After')).toBeNull();
+      expect((await refreshed.json()).stale).toBe(false);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    undefined, null, '3600000', -1,
+    Date.parse('2026-12-03T08:10:00Z'),
+    Date.parse('2026-12-04T08:00:01Z'),
+    Date.parse('2026-12-03T09:00:00Z') + 0.5,
+  ])('ignores a legacy, expired or malformed disk cooldown (%j)', async (retryUntil) => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    const start = Date.parse('2026-12-03T08:00:00Z');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      const upstream = vi.fn().mockImplementation(async () =>
+        jsonResponse(osmPayload, { status: 200 }));
+      vi.stubGlobal('fetch', upstream);
+      const first = await (await import('./route')).GET();
+      expect(first.status).toBe(200);
+      const persisted = JSON.parse(readFileSync(path, 'utf8'));
+      writeFileSync(path, JSON.stringify({ ...persisted, retryUntil }));
+
+      vi.resetModules();
+      clock.mockReturnValue(start + 15 * 60_000);
+      const { GET } = await import('./route');
+      const refreshed = await GET();
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.headers.get('Retry-After')).toBeNull();
+      expect((await refreshed.json()).stale).toBe(false);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('refuses to revive historical-reference metadata as a live last-good snapshot', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
     const path = join(directory, 'last-good.json');
