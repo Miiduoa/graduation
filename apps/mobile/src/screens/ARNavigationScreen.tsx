@@ -35,6 +35,7 @@ import {
 import { getFootRoute, type LatLng, type RouteStep } from '../services/routingService';
 import { useDataSource } from '../hooks/useDataSource';
 import { useGeolocation } from '../hooks/useGeolocation';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { loadUsableFootRoute } from '../features/usableFootRoute';
 
 type ARMode = 'preview' | 'navigating' | 'arrived';
@@ -222,19 +223,25 @@ function ProvidenceARNavigationScreen(props: any) {
   const lastRecalcAtRef = useRef<number | null>(null);
 
   const pulseAnim = useState(new Animated.Value(1))[0];
-  const arrowRotation = useState(new Animated.Value(0))[0];
+  const reducedMotion = useReducedMotion();
 
   const hasPermission = permission?.granted ?? false;
   const hasLiveLocation = typeof geo.latitude === 'number' && typeof geo.longitude === 'number';
 
   useEffect(() => {
-    Animated.loop(
+    if (reducedMotion) {
+      pulseAnim.setValue(1);
+      return;
+    }
+    const pulse = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1.2, duration: 1000, useNativeDriver: true }),
         Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
       ]),
-    ).start();
-  }, []);
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [pulseAnim, reducedMotion]);
 
   useEffect(() => {
     let active = true;
@@ -288,12 +295,6 @@ function ProvidenceARNavigationScreen(props: any) {
 
         const smoothedHeading = headingSmootherRef.current.addReading(heading);
         setCompassHeading(smoothedHeading);
-
-        Animated.spring(arrowRotation, {
-          toValue: smoothedHeading,
-          useNativeDriver: true,
-          ...theme.animation.spring,
-        }).start();
       });
 
       Accelerometer.setUpdateInterval(200);

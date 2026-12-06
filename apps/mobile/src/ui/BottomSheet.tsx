@@ -6,12 +6,13 @@ import {
   Modal,
   PanResponder,
   Pressable,
+  StyleSheet,
   Text,
   View,
-  TouchableWithoutFeedback,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from './navigationTheme';
 import { theme, softShadowStyle } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
@@ -23,12 +24,38 @@ function useSafeInsets() {
 }
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+/** How long the sheet takes to leave before the caller hears that it closed. */
+const CLOSE_MS = 300;
+
+/**
+ * Where a released drag settles: the index of a snap point, or 'close'.
+ * `rests` are the resting offsets of the snap points, smallest snap point first.
+ */
+export function settleAfterDrag(
+  rests: number[],
+  from: number,
+  dy: number,
+  vy: number,
+  sheetHeight: number,
+): number | 'close' {
+  const y = Math.max(0, rests[from] + dy);
+  const lowest = Math.max(...rests);
+  // A flick down closes it, and so does dragging away half of what was showing.
+  if (vy > 0.5 || y - lowest > (sheetHeight - lowest) / 2) return 'close';
+  if (vy < -0.5 && from < rests.length - 1) return from + 1;
+  let closest = 0;
+  for (let i = 1; i < rests.length; i++) {
+    if (Math.abs(y - rests[i]) < Math.abs(y - rests[closest])) closest = i;
+  }
+  return closest;
+}
 
 type BottomSheetProps = {
   visible: boolean;
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
+  /** Fractions of the screen height, smallest first. The sheet opens at the first. */
   snapPoints?: number[];
   enableDrag?: boolean;
   showHandle?: boolean;
@@ -51,21 +78,39 @@ export function BottomSheet({
 }: BottomSheetProps) {
   useThemeVersion();
   const insets = useSafeInsets();
+  const reducedMotion = useReducedMotion();
   const translateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const currentSnapIndex = useRef(0);
+  const sheetHeight = useRef(0);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const heights = snapPoints.map((point) => SCREEN_HEIGHT * (1 - point));
-  const maxHeight = SCREEN_HEIGHT * (1 - Math.max(...snapPoints));
+  // The sheet is pinned to the bottom edge and may grow to its largest snap point,
+  // so that point rests at 0 and a smaller one rests lower by the difference.
+  const largest = Math.max(...snapPoints);
+  const maxSheetHeight = SCREEN_HEIGHT * largest;
+  const offsets = snapPoints.map((point) => SCREEN_HEIGHT * (largest - point));
 
-  const animateToPosition = useCallback(
-    (toValue: number, duration = 300) => {
+  // The drag handlers are created once; they read the current props from here.
+  const latest = useRef({ enableDrag, offsets, maxSheetHeight, onClose, reducedMotion });
+  latest.current = { enableDrag, offsets, maxSheetHeight, onClose, reducedMotion };
+
+  const moveTo = useCallback(
+    (toValue: number) => {
+      const backdrop = toValue >= SCREEN_HEIGHT ? 0 : 1;
+      if (latest.current.reducedMotion) {
+        translateY.stopAnimation();
+        backdropOpacity.stopAnimation();
+        translateY.setValue(toValue);
+        backdropOpacity.setValue(backdrop);
+        return;
+      }
       Animated.parallel([
         // Critically damped, so the sheet never lifts off the bottom edge.
         Animated.spring(translateY, { toValue, ...theme.animation.spring, useNativeDriver: true }),
         Animated.timing(backdropOpacity, {
-          toValue: toValue >= SCREEN_HEIGHT ? 0 : 1,
-          duration: duration / 2,
+          toValue: backdrop,
+          duration: CLOSE_MS / 2,
           useNativeDriver: true,
         }),
       ]).start();
@@ -74,51 +119,60 @@ export function BottomSheet({
   );
 
   const close = useCallback(() => {
-    animateToPosition(SCREEN_HEIGHT);
-    setTimeout(onClose, 300);
-  }, [animateToPosition, onClose]);
+    if (closeTimer.current) return;
+    moveTo(SCREEN_HEIGHT);
+    if (latest.current.reducedMotion) {
+      latest.current.onClose();
+      return;
+    }
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      latest.current.onClose();
+    }, CLOSE_MS);
+  }, [moveTo]);
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => enableDrag,
-      onMoveShouldSetPanResponder: (_, gs) => enableDrag && Math.abs(gs.dy) > 5,
+      onStartShouldSetPanResponder: () => latest.current.enableDrag,
+      onMoveShouldSetPanResponder: (_, gs) => latest.current.enableDrag && Math.abs(gs.dy) > 5,
       onPanResponderMove: (_, gs) => {
-        const newY = heights[currentSnapIndex.current] + gs.dy;
-        if (newY >= maxHeight) translateY.setValue(newY);
+        // The sheet follows the finger, and stops rising at its largest snap point.
+        const from = latest.current.offsets[currentSnapIndex.current];
+        translateY.setValue(Math.max(0, from + gs.dy));
       },
       onPanResponderRelease: (_, gs) => {
-        const currentY = heights[currentSnapIndex.current] + gs.dy;
-        if (gs.vy > 0.5 || currentY > SCREEN_HEIGHT * 0.75) {
+        const { offsets: rests, maxSheetHeight: tallest } = latest.current;
+        const next = settleAfterDrag(
+          rests,
+          currentSnapIndex.current,
+          gs.dy,
+          gs.vy,
+          sheetHeight.current || tallest,
+        );
+        if (next === 'close') {
           close();
           return;
         }
-        if (gs.vy < -0.5 && currentSnapIndex.current < snapPoints.length - 1) {
-          currentSnapIndex.current++;
-          animateToPosition(heights[currentSnapIndex.current]);
-          return;
-        }
-        let closestIndex = 0;
-        let closestDistance = Math.abs(currentY - heights[0]);
-        for (let i = 1; i < heights.length; i++) {
-          const distance = Math.abs(currentY - heights[i]);
-          if (distance < closestDistance) {
-            closestDistance = distance;
-            closestIndex = i;
-          }
-        }
-        currentSnapIndex.current = closestIndex;
-        animateToPosition(heights[closestIndex]);
+        currentSnapIndex.current = next;
+        moveTo(rests[next]);
       },
+      // The system took the touch away: settle where the sheet was resting.
+      onPanResponderTerminate: () => moveTo(latest.current.offsets[currentSnapIndex.current]),
     }),
   ).current;
 
   useEffect(() => {
-    if (visible) {
-      currentSnapIndex.current = 0;
-      translateY.setValue(SCREEN_HEIGHT);
-      animateToPosition(heights[0]);
-    }
-  }, [visible]);
+    if (!visible) return;
+    currentSnapIndex.current = 0;
+    translateY.setValue(SCREEN_HEIGHT);
+    backdropOpacity.setValue(0);
+    moveTo(latest.current.offsets[0]);
+    return () => {
+      // Closed by the caller, or unmounted, while it was on its way out.
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    };
+  }, [visible, moveTo, translateY, backdropOpacity]);
 
   if (!visible) return null;
 
@@ -131,27 +185,36 @@ export function BottomSheet({
       statusBarTranslucent
     >
       <View style={{ flex: 1 }}>
-        <TouchableWithoutFeedback onPress={closeOnBackdrop ? close : undefined}>
-          <Animated.View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: theme.colors.overlay,
-              opacity: backdropOpacity,
-            }}
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.colors.overlay, opacity: backdropOpacity },
+          ]}
+        >
+          {/* A screen reader closes the sheet from the grabber or the close button. */}
+          <Pressable
+            testID="bottom-sheet-backdrop"
+            style={StyleSheet.absoluteFill}
+            onPress={closeOnBackdrop ? close : undefined}
+            accessible={false}
+            importantForAccessibility="no"
           />
-        </TouchableWithoutFeedback>
+        </Animated.View>
 
         <Animated.View
+          testID="bottom-sheet"
+          accessibilityViewIsModal
+          onLayout={(event) => {
+            sheetHeight.current = event.nativeEvent.layout.height;
+          }}
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
             bottom: 0,
-            maxHeight: SCREEN_HEIGHT - maxHeight,
+            // Several snap points need the full height, so each one shows a known part.
+            height: snapPoints.length > 1 ? maxSheetHeight : undefined,
+            maxHeight: maxSheetHeight,
             paddingBottom: insets.bottom,
             backgroundColor: theme.colors.surface,
             // iOS Page Sheet：上邊圓角約 24pt（HIG）
@@ -163,67 +226,84 @@ export function BottomSheet({
             ...softShadowStyle(theme.shadows.soft),
             transform: [{ translateY }],
           }}
-          {...panResponder.panHandlers}
         >
-          {showHandle && (
-            // iOS Grabber：36×5、radius 2.5、tertiaryLabel 50% opacity
-            <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 5,
-                  borderRadius: 2.5,
-                  backgroundColor: theme.colors.muted,
-                  opacity: 0.5,
-                }}
-              />
-            </View>
-          )}
-
-          {(title || showCloseButton) && (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: 22,
-                paddingBottom: 16,
-                borderBottomWidth: 1,
-                borderBottomColor: theme.colors.border,
-              }}
-            >
-              {title && (
-                <Text
-                  style={{
-                    fontSize: 18,
-                    fontWeight: '700',
-                    color: theme.colors.text,
-                    flex: 1,
-                    letterSpacing: 0,
-                  }}
-                >
-                  {title}
-                </Text>
-              )}
-              {showCloseButton && (
+          {/* Only the grabber and the title drag the sheet, so its content can scroll. */}
+          <View {...panResponder.panHandlers}>
+            {showHandle && (
+              <View style={{ alignItems: 'center' }}>
+                {/* The grabber is a button too, so a sheet without a close button can be
+                  closed without dragging. Beside one, a screen reader is offered that. */}
                 <Pressable
                   onPress={close}
-                  style={({ pressed }) => ({
-                    width: 32,
-                    height: 32,
-                    borderRadius: 16,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
-                    marginLeft: 12,
-                  })}
-                  hitSlop={8}
+                  accessible={!showCloseButton}
+                  importantForAccessibility={showCloseButton ? 'no' : 'auto'}
+                  accessibilityRole="button"
+                  accessibilityLabel="關閉"
+                  hitSlop={{ top: 10, bottom: 10 }}
+                  style={{ width: 64, alignItems: 'center', paddingTop: 8, paddingBottom: 12 }}
                 >
-                  <Ionicons name="close" size={20} color={theme.colors.muted} />
+                  {/* iOS Grabber：36×5、radius 2.5、tertiaryLabel 50% opacity */}
+                  <View
+                    style={{
+                      width: 36,
+                      height: 5,
+                      borderRadius: 2.5,
+                      backgroundColor: theme.colors.muted,
+                      opacity: 0.5,
+                    }}
+                  />
                 </Pressable>
-              )}
-            </View>
-          )}
+              </View>
+            )}
+
+            {(title || showCloseButton) && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 22,
+                  paddingBottom: 16,
+                  borderBottomWidth: 1,
+                  borderBottomColor: theme.colors.border,
+                }}
+              >
+                {title && (
+                  <Text
+                    accessibilityRole="header"
+                    style={{
+                      fontSize: 18,
+                      fontWeight: '700',
+                      color: theme.colors.text,
+                      flex: 1,
+                      letterSpacing: 0,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                )}
+                {showCloseButton && (
+                  <Pressable
+                    onPress={close}
+                    accessibilityRole="button"
+                    accessibilityLabel="關閉"
+                    style={({ pressed }) => ({
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
+                      marginLeft: 12,
+                    })}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="close" size={20} color={theme.colors.muted} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+          </View>
 
           <ScrollView
             style={{ flex: 1 }}
@@ -331,6 +411,8 @@ export function ActionSheet({
                 onClose();
               }}
               disabled={action.disabled}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: action.disabled === true }}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -365,6 +447,7 @@ export function ActionSheet({
 
         <Pressable
           onPress={onClose}
+          accessibilityRole="button"
           style={({ pressed }) => ({
             alignItems: 'center',
             paddingVertical: 15,
@@ -430,6 +513,8 @@ export function BottomPicker<T>({
           <Pressable
             key={index}
             onPress={() => handleSelect(option.value)}
+            accessibilityRole={multiple ? 'checkbox' : 'radio'}
+            accessibilityState={{ checked: isSelected(option.value) }}
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',

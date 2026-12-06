@@ -4,7 +4,7 @@
  * 讓使用者選擇、下載、管理本地 LLM 模型。
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,6 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
-  Animated,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -157,7 +156,6 @@ export default function AIModelManagerScreen({ navigation }: any) {
   const [runtimeAvailability, setRuntimeAvailability] = useState<LLMRuntimeAvailability>(() =>
     localLLM.getRuntimeAvailability(),
   );
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   // ── Init ──
   useEffect(() => {
@@ -166,14 +164,6 @@ export default function AIModelManagerScreen({ navigation }: any) {
     loadState();
     checkNetwork();
     checkDiskSpace();
-
-    // Pulse animation for recommended badge
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.05, duration: 1000, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      ]),
-    ).start();
 
     return unsub;
   }, []);
@@ -451,14 +441,7 @@ export default function AIModelManagerScreen({ navigation }: any) {
           const canDownload = runtimeAvailability.available && !engineBusy;
 
           return (
-            <Animated.View
-              key={model.id}
-              style={[
-                styles.modelCard,
-                isActive && styles.modelCardActive,
-                recommended && { transform: [{ scale: pulseAnim }] },
-              ]}
-            >
+            <View key={model.id} style={[styles.modelCard, isActive && styles.modelCardActive]}>
               {/* Badge */}
               {(recommended || model.badge) && (
                 <View
@@ -660,7 +643,7 @@ export default function AIModelManagerScreen({ navigation }: any) {
                   </Pressable>
                 )}
               </View>
-            </Animated.View>
+            </View>
           );
         })}
 

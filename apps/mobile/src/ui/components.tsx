@@ -1431,7 +1431,7 @@ export function QuickAction(props: {
             paddingHorizontal: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: '700', color: theme.colors.onDanger }}>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: theme.colors.onDanger }}>
             {badgeText}
           </Text>
         </View>

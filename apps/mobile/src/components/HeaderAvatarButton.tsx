@@ -69,10 +69,10 @@ export function HeaderAvatarButton({ size = 36 }: HeaderAvatarButtonProps) {
               position: 'absolute',
               top: -2,
               right: -2,
-              minWidth: 16,
-              height: 16,
+              minWidth: 18,
+              height: 18,
               paddingHorizontal: 4,
-              borderRadius: 8,
+              borderRadius: 9,
               backgroundColor: theme.colors.danger,
               alignItems: 'center',
               justifyContent: 'center',
@@ -80,7 +80,7 @@ export function HeaderAvatarButton({ size = 36 }: HeaderAvatarButtonProps) {
               borderColor: theme.colors.bg,
             }}
           >
-            <Text style={{ color: theme.colors.onDanger, fontSize: 9, fontWeight: '700' }}>
+            <Text style={{ color: theme.colors.onDanger, fontSize: 11, fontWeight: '700' }}>
               {notifs && notifs.unreadCount > 9 ? '9+' : notifs?.unreadCount}
             </Text>
           </View>

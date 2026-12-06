@@ -375,7 +375,7 @@ export class EnhancedErrorBoundary extends Component<
                 <Text
                   style={{
                     color: theme.colors.muted,
-                    fontSize: 10,
+                    fontSize: 11,
                     marginTop: 8,
                     fontFamily: 'monospace',
                   }}

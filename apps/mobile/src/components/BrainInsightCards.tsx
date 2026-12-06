@@ -329,7 +329,7 @@ const createStyles = () => StyleSheet.create({
     gap: 2,
   },
   cardCategory: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0,
   },
@@ -363,7 +363,7 @@ const createStyles = () => StyleSheet.create({
   },
   metaPillText: {
     color: theme.colors.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   actionButton: {

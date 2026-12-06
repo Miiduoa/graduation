@@ -1109,7 +1109,7 @@ const createStyles = () => StyleSheet.create({
   reviewCourse: { fontSize: 14, fontWeight: '700', color: theme.colors.text },
   reviewCourseCode: { fontSize: 11, color: theme.colors.textSecondary },
   sentBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  sentBadgeTxt: { fontSize: 10, fontWeight: '700' },
+  sentBadgeTxt: { fontSize: 11, fontWeight: '700' },
   reviewComment: { fontSize: 13, color: theme.colors.text, lineHeight: 19, marginTop: 4 },
 
   helpfulBtn: {

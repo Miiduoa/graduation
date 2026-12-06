@@ -363,7 +363,7 @@ function MaterialCard(props: {
         ) : (
           <Ionicons name="download-outline" size={16} color={theme.colors.accent} />
         )}
-        <Text style={{ color: theme.colors.muted, fontSize: 10 }}>
+        <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
           {isImageFile(upload?.name ?? '') ? '預覽' : '下載'}
         </Text>
       </View>
@@ -955,7 +955,7 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
                     </Text>
                   )}
                   {sub.graded_at && (
-                    <Text style={{ color: theme.colors.muted, fontSize: 10 }}>
+                    <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
                       評分時間：{formatFullDate(sub.graded_at)}
                     </Text>
                   )}
