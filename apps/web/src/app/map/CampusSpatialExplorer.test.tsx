@@ -8316,13 +8316,19 @@ it.each([
   const dialog = within(await open());
   for (const label of [
     '蓋夏圖書館 · 校方樓層參考',
-    '地下 2 樓：自習室。',
-    '1 樓：借還書服務；2 樓：數位學習中心。',
+    '地下 2 樓：自習室；地下 1、2 樓：期刊室。',
+    '1 樓：借還書服務、自助借書機。',
+    '2 樓：數位學習中心、音樂欣賞室。',
     '3、4、6、8 樓：討論室；10 樓：蓋夏廳。',
   ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
   const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽' });
+  const hours = dialog.queryByRole('link', { name: '查看各樓層開放時間' });
   expect(Boolean(guide)).toBe(visible);
+  expect(Boolean(hours)).toBe(visible);
   if (visible) {
+    expect(hours?.getAttribute('href')).toBe('https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw');
+    expect(hours?.getAttribute('target')).toBe('_blank');
+    expect(hours?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(guide?.getAttribute('href')).toBe('https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw');
     expect(guide?.getAttribute('target')).toBe('_blank');
     expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
