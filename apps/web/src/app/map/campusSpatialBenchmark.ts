@@ -234,6 +234,10 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
         const previousTrial = observedCaptures.get(key);
         if (previousTrial && previousTrial !== id) {
           issues.push(`${prefix}: reused ${field} across trials ${previousTrial} and ${id}`);
+          // Neither capture is independently verifiable. Taint both trials,
+          // not only the later row, so completeTrials is input-order invariant.
+          taintedTrials.add(previousTrial);
+          taintedTrials.add(id as string);
         } else {
           observedCaptures.set(key, id as string);
         }
