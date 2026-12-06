@@ -589,6 +589,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
       if (!matches()) return;
+      // A successful login reply may already have expired in transit. Do not
+      // record consent from it; reconcile the server state without replaying credentials.
+      if (!hasLiveExpiry(value)) {
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+        return;
+      }
       acceptConnection(value);
       setReconnecting(false);
       void loadCourseIndex(value);

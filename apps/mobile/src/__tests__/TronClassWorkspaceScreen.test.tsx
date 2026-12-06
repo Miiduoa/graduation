@@ -1126,6 +1126,44 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['elapsed', 'missing'] as const)(
+  'does not accept a successful login with %s expiry',
+  async expiry => {
+    mockConnection = { ...disconnected };
+    let finishConnect!: (value: unknown) => void;
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection, account: 'student-b', revision: nextRevision,
+          studentKey: 'f'.repeat(64), expiresAt: expiry === 'elapsed' ? '2026-11-18T10:00:01.000Z' : null };
+        return new Promise(resolve => { finishConnect = resolve; });
+      }
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await waitFor(() => expect(typeof finishConnect).toBe('function'));
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:01.000Z'));
+    await act(async () => { finishConnect(mockConnection); });
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByText(/帳號：student-b/)).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(actions('status')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    mockConnection = { ...mockConnection, expiresAt: connection.expiresAt };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('submit')).toHaveLength(0);
+  },
+);
+
 it.each(['status reply', 'consent tap'] as const)(
   'does not expose or accept a replacement binding that expires before %s',
   async stage => {
