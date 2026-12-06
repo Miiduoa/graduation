@@ -55,6 +55,32 @@ describe('Providence map runtime identity', () => {
       .some((p) => p.id === stop.id)).toBe(true);
   });
 
+  it('retains valid places when a cache contains missing or unrenderable rows', () => {
+    const valid = { ...library, description: '' };
+    const mixed = [null, undefined, [], { id: 'bad-name', name: 42 },
+      { id: '', name: 'Bad ID' }, { id: 'blank-name', name: ' ' }, valid];
+    const places = withProvidenceCampusPlaces('pu', mixed as unknown as CampusMapPlaceLike[]);
+    expect(places.find((p) => p.id === library.id)?.description).toContain('數位學習中心');
+    expect(places.every((p) => typeof p.name === 'string' && p.name.trim() && p.id.trim())).toBe(true);
+    expect(places.filter((p) => p.category !== '公車站').map((p) => p.id)).toEqual([library.id]);
+  });
+
+  it('does not treat an invalid nonempty cache as a confirmed empty server catalog', () => {
+    const invalid = [null, undefined] as unknown as CampusMapPlaceLike[];
+    expect(withProvidenceCampusPlaces('pu', invalid).map((p) => p.id).sort())
+      .toEqual(PROVIDENCE_BUS_STOPS.map((p) => p.id).sort());
+    expect(withProvidenceCampusPlaces('pu', []).some((p) => p.id === library.id)).toBe(true);
+    expect(withProvidenceCampusPlaces('other-school', invalid)).toEqual(invalid);
+  });
+
+  it('withholds published descriptions when an ID is ambiguous', () => {
+    const place = { ...library, description: '' };
+    const duplicate = { ...place, name: 'Conflicting marker' };
+    const results = withProvidenceCampusPlaces('pu', [place, duplicate]);
+    expect(results.filter((p) => p.id === library.id)).toHaveLength(2);
+    expect(results.filter((p) => p.id === library.id).every((p) => p.description === '')).toBe(true);
+  });
+
   it('retains legitimate numeric coordinates, blank labels and school isolation', () => {
     const location = { ...library, description: '', building: ' ', floor: '' };
     expect(providencePlaceSourceUrl('pu', location)).toBe(library.sourceUrl);
