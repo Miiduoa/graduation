@@ -470,8 +470,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (appActive && refreshAfterInterruptedLogin.current && navigation?.isFocused?.() !== false) void load();
     };
     const interruptLogin = () => {
-      // A hidden route must not retain an unsent school password either.
+      // A hidden route must not retain an unsent school password or unlink confirmation.
       setPassword('');
+      setDisconnectRevision(null);
       if (connectController.current) refreshAfterInterruptedLogin.current = true;
       cancelConnect(false);
     };
