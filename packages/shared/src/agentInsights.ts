@@ -21,6 +21,7 @@ import {
   AGENT_REMINDER_PLACEHOLDER,
   agentReminderInsightId,
   agentReminderRepeatLabel,
+  agentReminderSentence,
   dueAgentReminders,
   parseAgentReminderRequest,
   type AgentReminder,
@@ -945,8 +946,9 @@ const MISSED_TOLD = 3;
 
 /** One-hour-later sentence that sets the reminder again, or null when its text would not come back unchanged. */
 function missedAsk(reminder: AgentReminder, now: number): string | null {
-  const text = reminder.text === AGENT_REMINDER_PLACEHOLDER ? '' : reminder.text;
-  const ask = agentPlainText(`一小時後提醒我${text}`, 160);
+  // A task with a date or a repeat of its own ("12/20 期末報告") is quoted so that it reads back whole.
+  if (reminder.text !== AGENT_REMINDER_PLACEHOLDER) return agentReminderSentence('一小時後', reminder.text, now, { at: now + HOUR });
+  const ask = '一小時後提醒我';
   const parsed = parseAgentReminderRequest(ask, now);
   return parsed && parsed.at !== null && parsed.text === reminder.text ? ask : null;
 }

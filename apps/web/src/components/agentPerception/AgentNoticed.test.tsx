@@ -288,6 +288,80 @@ describe('AgentNoticed: the list of things worth attention', () => {
   });
 });
 
+describe('AgentNoticed: finding time goes to a conversation first, and to the device when there is none', () => {
+  const PLAN = '幫我安排時間完成「期末報告」';
+  const planned = () =>
+    perception({
+      active: [insight('ins_due', { title: '期末報告明天截止', ask: PLAN })],
+      ask: vi.fn(async () => reply({ text: '截止前的空檔（08:00–22:00）：', links: [], suggestions: [] })),
+    });
+  const tap = (name: string) =>
+    fireEvent.click(within(screen.getByRole('list', { name: '需要留意的事' })).getByRole('button', { name }));
+
+  it('hands the sentence to the conversation, which can also put the block on the calendar', async () => {
+    const onAsk = vi.fn();
+    const value = planned();
+    show(value, { onAsk });
+    tap(PLAN);
+    await settle();
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith(PLAN);
+    expect(value.ask).not.toHaveBeenCalled();
+    expect(screen.queryByText(/這句話我在這台裝置上還處理不了/)).toBeNull();
+  });
+
+  it('answers on the device for a guest, whose panel has no conversation', async () => {
+    const onAsk = vi.fn();
+    const value = planned();
+    show(value, { onAsk, withField: true });
+    tap(PLAN);
+    await settle();
+    expect(value.ask).toHaveBeenCalledExactlyOnceWith(PLAN);
+    expect(onAsk).not.toHaveBeenCalled();
+    expect(screen.getByText('截止前的空檔（08:00–22:00）：')).toBeTruthy();
+  });
+
+  it('answers on the device when the conversation does not take the sentence', async () => {
+    const onAsk = vi.fn(() => false);
+    const value = planned();
+    show(value, { onAsk });
+    tap(PLAN);
+    await settle();
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith(PLAN);
+    expect(value.ask).toHaveBeenCalledExactlyOnceWith(PLAN);
+    expect(screen.getByText('截止前的空檔（08:00–22:00）：')).toBeTruthy();
+    expect(screen.queryByText(/這句話我在這台裝置上還處理不了/)).toBeNull();
+  });
+
+  it('answers on the device when no conversation was given at all', async () => {
+    const value = planned();
+    show(value);
+    tap(PLAN);
+    await settle();
+    expect(value.ask).toHaveBeenCalledExactlyOnceWith(PLAN);
+  });
+
+  it('applies to the other ways of asking for time, and to nothing else', async () => {
+    const onAsk = vi.fn();
+    const value = perception({
+      active: [
+        insight('a', { title: '接下來 48 小時有 3 項要交', ask: '幫我排這幾項作業的先後順序' }),
+        insight('b', { title: '這週要推進「多益」嗎？', ask: '幫我在這週找時間：考過多益 800' }),
+        insight('c', { title: '線代作業 5 今天截止', ask: '最近要交什麼' }),
+      ],
+      ask: vi.fn(async () => reply({ text: '今天要交線代作業 5。', links: [], suggestions: [] })),
+    });
+    show(value, { onAsk });
+    tap('幫我排這幾項作業的先後順序');
+    tap('幫我在這週找時間：考過多益 800');
+    expect(onAsk.mock.calls.map(([question]) => question)).toEqual(['幫我排這幾項作業的先後順序', '幫我在這週找時間：考過多益 800']);
+    // A question about what is due is the device's own to answer, conversation or not.
+    tap('最近要交什麼');
+    await settle();
+    expect(value.ask).toHaveBeenCalledExactlyOnceWith('最近要交什麼');
+    expect(onAsk).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('AgentNoticed: suggestion chips are answered inline', () => {
   it('shows the answer with its links, basis and follow-ups, and a follow-up asks again', async () => {
     const ask = vi

@@ -1455,3 +1455,87 @@ test('agentOnlyAboutTelling and agentTellingTail read the words about the tellin
   for (const words of ['獎學金', '首都', '成就', '重要', '書要還', '很多', '摘要', ''])
     assert.deepEqual(R.agentTellingTail(words), { head: words, tail: '', moment: false }, words);
 });
+
+// ---------------------------------------------------------------------------
+// Tasks in quotes, and sentences built to read back as the same reminder.
+
+test('a task in quotes is taken as written, whatever it contains', () => {
+  checkRequests([
+    // A date, a repeat or a day inside the quotes is part of the task, not of when to remind.
+    ['明天九點提醒我「12/20 期末報告」', MON_0900, '2026-12-08 09:00', '12/20 期末報告'],
+    ['今天 17:00 提醒我「每天喝水」', MON_0900, '2026-12-07 17:00', '每天喝水'],
+    ['一小時後提醒我「明天交作業」', MON_0900, '2026-12-07 10:00', '明天交作業'],
+    ['明天提醒我『Lab 3/4』', MON_0900, '2026-12-08 09:00', 'Lab 3/4'],
+    ['「作業三」明天提醒我', MON_0900, '2026-12-08 09:00', '作業三'],
+    ['明天提醒我「作業三」喔', MON_0900, '2026-12-08 09:00', '作業三'],
+    // A question word inside the quotes does not make the sentence a question.
+    ['提醒我「幾點出門」', MON_0900, 'ask', '幾點出門'],
+    ['提醒我「什麼是 AI」', MON_0900, 'ask', '什麼是 AI'],
+    // Inside a longer task the quotes stay where they were written.
+    ['提醒我寫「什麼是 AI」的心得', MON_0900, 'ask', '寫「什麼是 AI」的心得'],
+    ['明天九點提醒我看『三體』第 2 集', MON_0900, '2026-12-08 09:00', '看『三體』第 2 集'],
+    ['明天提醒我「作業三」和「作業四」', MON_0900, '2026-12-08 09:00', '「作業三」和「作業四」'],
+    // A sentence that is one quote from end to end is read as if it were not quoted.
+    ['「提醒我明天交作業」', MON_0900, '2026-12-08 09:00', '交作業'],
+    // Quoting the words is not asking: the request itself has to be outside the quotes.
+    ['跟他說「提醒我」', MON_0900, 'null'],
+    ['明天提醒我「交作業」了嗎', MON_0900, 'null'],
+    ['你會提醒我「交作業」嗎', MON_0900, 'null'],
+    // The marks that stand in for a quote while the sentence is read cannot be typed in.
+    ['明天提醒我交作業', MON_0900, '2026-12-08 09:00', '交作業'],
+  ]);
+  // What is said outside the quotes still counts: the repeat is asked for, the task is "喝水".
+  const daily = R.parseAgentReminderRequest('每天提醒我「喝水」', MON_0900);
+  assert.equal(daily.text, '喝水');
+  assert.equal(daily.repeat, 'daily');
+  assert.equal(R.parseAgentReminderRequest('今天 17:00 提醒我「每天喝水」', MON_0900).repeat, null);
+});
+
+test('agentReminderSentence words a reminder so that it reads back as the same task', () => {
+  const now = MON_0900;
+  const rows = [
+    // [when, task, sentence, text it reads back as, Taipei time it reads back at]
+    ['今天 17:00', '作業三', '今天 17:00 提醒我作業三', '作業三', '2026-12-07 17:00'],
+    ['30 分鐘後', '交作業', '30 分鐘後提醒我交作業', '交作業', '2026-12-07 09:30'],
+    // Said plainly these would be a reminder on 12/20, a weekly one, a question and a task without its particle.
+    ['今天 17:00', '12/20 期末報告', '今天 17:00 提醒我「12/20 期末報告」', '12/20 期末報告', '2026-12-07 17:00'],
+    ['明天早上九點', '每週小考', '明天早上九點提醒我「每週小考」', '每週小考', '2026-12-08 09:00'],
+    ['30 分鐘後', '什麼是 AI 心得', '30 分鐘後提醒我「什麼是 AI 心得」', '什麼是 AI 心得', '2026-12-07 09:30'],
+    ['一小時後', '吃藥吧', '一小時後提醒我「吃藥吧」', '吃藥吧', '2026-12-07 10:00'],
+    // Quotes inside the task stay when they read back; otherwise they give way to the outer pair.
+    ['今晚八點', '看「三體」第 2 集', '今晚八點提醒我看「三體」第 2 集', '看「三體」第 2 集', '2026-12-07 20:00'],
+    ['明天 10:00', 'Lab 3/4 「加分」', '明天 10:00 提醒我「Lab 3/4 加分」', 'Lab 3/4 加分', '2026-12-08 10:00'],
+  ];
+  for (const [lead, task, sentence, text, time] of rows) {
+    assert.equal(R.agentReminderSentence(lead, task, now), sentence, `${lead} ${task}`);
+    const back = R.parseAgentReminderRequest(sentence, now);
+    assert.equal(back.text, text, sentence);
+    assert.equal(fmt(back.at), time, sentence);
+    assert.equal(back.repeat, null, sentence);
+    assert.equal(back.past, false, sentence);
+  }
+});
+
+test('agentReminderSentence gives nothing rather than a sentence that would set something else', () => {
+  const now = MON_0900;
+  // The moment a caller offers has to be the moment the sentence sets.
+  assert.equal(R.agentReminderSentence('明天 10:00', '作業三', now, { at: T('2026-12-08 10:00') }), '明天 10:00 提醒我作業三');
+  assert.equal(R.agentReminderSentence('明天 10:00', '作業三', now, { at: T('2026-12-08 10:30') }), null);
+  // "今天 08:00" said at nine is read as eight this evening, which is not the moment meant.
+  assert.equal(R.agentReminderSentence('今天 08:00', '作業三', now, { at: T('2026-12-07 08:00') }), null);
+  // A repeat is kept only when it was asked for, and asked for only when it is kept.
+  assert.equal(R.agentReminderSentence('每天早上八點', '吃藥', now, { repeat: 'daily' }), '每天早上八點提醒我吃藥');
+  assert.equal(R.agentReminderSentence('每週一早上八點', '倒垃圾', now, { repeat: 'weekly' }), '每週一早上八點提醒我倒垃圾');
+  assert.equal(R.agentReminderSentence('平日晚上九點', '背單字', now, { repeat: 'weekdays' }), '平日晚上九點提醒我背單字');
+  assert.equal(R.agentReminderSentence('每天早上八點', '吃藥', now), null);
+  assert.equal(R.agentReminderSentence('明天早上八點', '吃藥', now, { repeat: 'daily' }), null);
+  // Nothing to say, no time to say it at, or the stand-in text for a reminder with no task.
+  assert.equal(R.agentReminderSentence('明天 10:00', '', now), null);
+  assert.equal(R.agentReminderSentence('', '作業三', now), null);
+  assert.equal(R.agentReminderSentence('明天 10:00', R.AGENT_REMINDER_PLACEHOLDER, now), null);
+  // Words with no time in them set no time.
+  assert.equal(R.agentReminderSentence('有空的時候', '作業三', now), null);
+  // Text the request would not keep cannot come back.
+  assert.equal(R.agentReminderSentence('明天 10:00', '亂碼', now), null);
+  for (const bad of [null, undefined, 42, {}]) assert.equal(R.agentReminderSentence(bad, bad, now), null);
+});

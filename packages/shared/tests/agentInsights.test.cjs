@@ -12,6 +12,7 @@ const I = require('../src/agentInsights.ts');
 const P = require('../src/agentPerception.ts');
 const X = require('../src/timetable/classExceptions.ts');
 const R = require('../src/agentReminders.ts');
+const A = require('../src/agentAsk.ts');
 require.extensions['.ts'] = previous;
 
 // All instants are Asia/Taipei (UTC+8). 2026-12-07 is a Monday.
@@ -48,7 +49,15 @@ function world(now, signals, { classStatus = 'ready', classNote = '' } = {}) {
   }));
   return P.buildAgentWorld({ schoolId: 'pu', now, parts });
 }
-const notice = (ctx) => I.noticeAgentInsights(ctx);
+/**
+ * Every list the suite builds is checked for one thing on the way through: the action offered on an item
+ * is a sentence the device itself understands, so tapping it never depends on a conversation being available.
+ */
+const notice = (ctx) => {
+  const list = I.noticeAgentInsights(ctx);
+  for (const item of list) if (item.ask !== null) assert.ok(A.parseAgentAsk(item.ask, ctx.now), `${item.id} ask: ${item.ask}`);
+  return list;
+};
 const ofKind = (list, kind) => list.filter((item) => item.kind === kind);
 const byId = (list, id) => list.find((item) => item.id === id);
 
@@ -1264,7 +1273,7 @@ test('each missed reminder is told once as a one-off, with a sentence that sets 
   assert.equal(list.filter((item) => item.id.startsWith('missed:more:')).length, 0);
 });
 
-test('a missed reminder whose text would not come back from the sentence gets no ask', () => {
+test('a missed reminder whose text would be misread is asked for again in quotes', () => {
   const now = T('2026-12-07T12:00:00');
   const missed = [
     reminder('rem_00000000000000b1', '幾點出門', T('2026-12-06T21:00:00')),
@@ -1272,12 +1281,36 @@ test('a missed reminder whose text would not come back from the sentence gets no
     reminder('rem_00000000000000b3', R.AGENT_REMINDER_PLACEHOLDER, T('2026-12-06T19:00:00')),
   ];
   const list = notice({ world: world(now, []), now, missedReminders: missed });
-  assert.equal(byId(list, 'missed:rem_00000000000000b1').ask, null);
-  assert.equal(byId(list, 'missed:rem_00000000000000b2').ask, null);
+  // A question word, or a particle the request would drop, only stays part of the task inside quotes.
+  assert.equal(byId(list, 'missed:rem_00000000000000b1').ask, '一小時後提醒我「幾點出門」');
+  assert.equal(byId(list, 'missed:rem_00000000000000b2').ask, '一小時後提醒我「吃藥吧」');
+  for (const [id, text] of [['rem_00000000000000b1', '幾點出門'], ['rem_00000000000000b2', '吃藥吧']]) {
+    const back = R.parseAgentReminderRequest(byId(list, `missed:${id}`).ask, now);
+    assert.equal(back.text, text);
+    assert.equal(back.at, now + HOUR);
+  }
   // A reminder asked for with nothing to say is set again the same way.
   const bare = byId(list, 'missed:rem_00000000000000b3');
   assert.equal(bare.ask, '一小時後提醒我');
   assert.equal(R.parseAgentReminderRequest(bare.ask, now).text, R.AGENT_REMINDER_PLACEHOLDER);
+});
+
+test('a missed reminder gets no ask when no sentence would set the same one again', () => {
+  const now = T('2026-12-07T12:00:00');
+  const missed = [
+    // A date inside the task stays part of the task: the reminder is still for an hour from now.
+    reminder('rem_00000000000000b4', '12/20 期末報告', T('2026-12-06T21:00:00')),
+    // Text the request never keeps (a private-use character) cannot come back from any sentence.
+    reminder('rem_00000000000000b5', '\uE000亂碼', T('2026-12-06T20:00:00')),
+  ];
+  const list = notice({ world: world(now, []), now, missedReminders: missed });
+  const dated = byId(list, 'missed:rem_00000000000000b4').ask;
+  assert.ok(dated, 'an ask for the dated task');
+  assert.deepEqual(
+    (({ text, at }) => ({ text, at }))(R.parseAgentReminderRequest(dated, now)),
+    { text: '12/20 期末報告', at: now + HOUR },
+  );
+  assert.equal(byId(list, 'missed:rem_00000000000000b5').ask, null);
 });
 
 test('only the 3 newest missed reminders are told one by one; the rest are summed up', () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import type { AgentAskReply } from '@campus/shared/src/agentAsk';
+import { agentAskDefersToConversation, parseAgentAsk, type AgentAskReply } from '@campus/shared/src/agentAsk';
 import { agentDayStart, agentWhen } from '@campus/shared/src/agentPerception';
 import { upcomingAgentReminders, agentReminderRepeatLabel } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
@@ -151,10 +151,26 @@ export function AgentNoticed({
     return taken;
   };
 
+  /**
+   * Finding time for something is answered here from the timetable alone, while a conversation the
+   * user has allowed to act for them can also put it on the calendar. Where the panel has one, it is
+   * asked first; the device answers when there is none (a guest) or it does not take the sentence.
+   */
+  const conversationFirst = (question: string): boolean => {
+    if (withField || !onAsk) return false;
+    // Which kind of sentence this is does not depend on the time; the clock of the last look will do.
+    const intent = parseAgentAsk(question, now);
+    return intent !== null && agentAskDefersToConversation(intent);
+  };
+
   /** Resolves true when the sentence was taken: answered here, or handed on. */
   const ask = async (question: string): Promise<boolean> => {
     if (asking || pending.current) return false;
     if (!perception.canAnswer(question)) return handOn(question);
+    if (conversationFirst(question) && onAsk?.(question) !== false) {
+      setNote('');
+      return true;
+    }
     pending.current = true;
     setAsking(question);
     setNote('');

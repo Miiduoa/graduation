@@ -397,6 +397,11 @@ export function agentTellingTail(words: string): { head: string; tail: string; m
   return { head: text.slice(0, text.length - tail.length).trim(), tail, moment: MOMENT.test(tail) };
 }
 
+/** A task said in quotes, and the mark that stands for it while the rest of the sentence is read. */
+const QUOTED_TASK = /「([^「」]{1,80})」|『([^『』]{1,80})』/gu;
+const HELD_TASK = /\uE000([\uE100-\uE13F])\uE001/gu;
+const ONLY_HELD = /^\uE000([\uE100-\uE13F])\uE001$/u;
+
 /**
  * Understand "提醒我…" / "…叫我…". Returns null for a question, a standing
  * watch ("有消息提醒我"), or a sentence that is not asking to be reminded.
@@ -404,12 +409,31 @@ export function agentTellingTail(words: string): { head: string; tail: string; m
  * question; this is the only place that decides whether a reminder sentence is one.
  */
 export function parseAgentReminderRequest(input: string, now: number): AgentReminderRequest | null {
-  const text = agentPlainText(input, 160)
+  const plain = agentPlainText(input, 160)
     .normalize('NFKC')
+    // The marks that stand for a quoted task below are never part of what someone typed.
+    .replace(/[\uE000-\uF8FF]/gu, '')
     .replace(/[。.!！~～\s]+$/u, '')
     // "不要忘記提醒我…" / "別忘了叫我起床" ask for the reminder; only the plain "不要提醒我" refuses.
     .replace(/^(?:請)?(?:你)?(?:不要|別|不能|不可以)忘(?:記|了|掉)(?:了)?(?:要)?/u, '');
-  if (text.length < 4 || text.length > 100) return null;
+  if (plain.length < 4 || plain.length > 100) return null;
+  // A task in quotes is taken as written: "明天九點提醒我「12/20 期末報告」" is not a reminder on 12/20,
+  // and "提醒我寫「什麼是 AI」的心得" is not a question. Each quote is held aside under a mark.
+  const held: { inner: string; written: string }[] = [];
+  // A sentence that is one quote from end to end quotes the request itself; it is read as if unquoted.
+  const quoting = /^[「『]([^「」『』]+)[」』]$/u.exec(plain);
+  const text = (quoting ? quoting[1] : plain).replace(QUOTED_TASK, (written: string, corner?: string, white?: string) => {
+    const inner = (corner ?? white ?? '').trim();
+    if (!inner || held.length >= 64) return written;
+    held.push({ inner, written });
+    return `\uE000${String.fromCharCode(0xe100 + held.length - 1)}\uE001`;
+  });
+  // Alone, the quoted task is the reminder ("作業三"); inside a longer one its quotes stay ("寫「什麼是 AI」的心得").
+  const unheld = (value: string) => {
+    const only = ONLY_HELD.exec(value.trim());
+    if (only) return held[only[1].charCodeAt(0) - 0xe100]?.inner ?? '';
+    return value.replace(HELD_TASK, (_all: string, mark: string) => held[mark.charCodeAt(0) - 0xe100]?.written ?? '');
+  };
   // A question mark or a clause-final 嗎/呢 anywhere is a question: "可以提醒我嗎，明天九點" is rare
   // enough to ask about. 呢 inside a word ("毛呢外套") is not.
   if (/[?？]|[嗎呢](?=$|[，,。.!！、\s])/u.test(text)) return null;
@@ -515,13 +539,44 @@ export function parseAgentReminderRequest(input: string, now: number): AgentRemi
   }
   if (at !== null && repeat === 'weekdays') at = nextAgentReminderAt({ at, repeat }, at - 1);
   return {
-    text: agentPlainText(body || AGENT_REMINDER_PLACEHOLDER, 80),
+    text: agentPlainText(unheld(body), 80) || AGENT_REMINDER_PLACEHOLDER,
     at,
     exact: when?.exact ?? false,
     past,
     repeat,
     anchor,
   };
+}
+
+/**
+ * "<when>提醒我<task>", worded so that it reads back as this task at a time (exactly `expect.at`, when
+ * given). The task goes in quotes when something in it would otherwise be read as a time, a repeat or a
+ * question ("12/20 期末報告", "每週小考"). Null when the sentence still would not come back as the same task.
+ */
+export function agentReminderSentence(
+  when: string,
+  task: string,
+  now: number,
+  expect: { at?: number; repeat?: AgentReminderRepeat | null } = {},
+): string | null {
+  const lead = agentPlainText(when, 40);
+  // The request is read in NFKC, so that is the form its text comes back in.
+  const text = agentPlainText(task, 80).normalize('NFKC');
+  if (!lead || !text || text === AGENT_REMINDER_PLACEHOLDER) return null;
+  const inner = agentPlainText(text.replace(/[「」『』]/gu, ' '), 80);
+  const gap = /[0-9A-Za-z]$/u.test(lead) ? ' ' : '';
+  for (const [words, expected] of [
+    [text, text],
+    [`「${inner}」`, inner],
+  ]) {
+    const sentence = `${lead}${gap}提醒我${words}`;
+    const parsed = parseAgentReminderRequest(sentence, now);
+    if (!parsed || parsed.at === null || parsed.past || parsed.text !== expected) continue;
+    if (parsed.repeat !== (expect.repeat ?? null)) continue;
+    // A caller that offers a particular moment needs the sentence to land on it, not just near it.
+    if (expect.at === undefined || parsed.at === expect.at) return sentence;
+  }
+  return null;
 }
 
 /** Within the range a Date can hold, so every later date computation stays finite. */

@@ -20,11 +20,22 @@
 | 定時提醒 | `明天早上八點提醒我帶學生證`、`三十分鐘後提醒我去取餐`、`每週三提醒我倒垃圾`、`我有哪些提醒`、`取消提醒帶學生證` |
 | 記住或忘記 | `記住我不吃牛肉`、`叫我小安`、`你記得我什麼`、`忘記我不吃牛肉` |
 | 問現況 | `你注意到什麼`、`今天有什麼事`、`明天有什麼課`、`下一堂課是什麼`、`這週有什麼要交`、`我什麼時候有空`、`我現在該做什麼` |
+| 找時間、排順序 | `幫我安排時間完成「期末報告」`、`幫我找時間寫報告`、`明天幫我安排時間讀書`、`幫我排這幾項作業的先後順序` |
 | 暫時安靜 | `先不要提醒我兩小時`、`恢復提醒` |
 
 交代與查詢的句子由裝置直接處理並立即回覆，回覆下方標示依據（例如「依這台裝置讀到的課表、行事曆」）與可接著問的句子。其他句子照原本流程交給校園助理。
 
 提醒沒說時間時，助理會反問，並附上可以直接點的時間；`每天提醒我吃藥` 這類重複提醒，建議的時間會保留「每天／平日／每週」。只描述怎麼提醒的字（`特別`、`一定要`、`到時候`、`提前一天`、`也`）不會變成提醒的內容，也不會被當成要留意的關鍵字。以下三種句子裝置不會當成交代，照原本流程處理：習慣性的要求（`多提醒我`、`隨時提醒我`）、抱怨（`你都不提醒我`），以及裝置看不到的時機（`老師來了叫我`、`外送到了叫我`）。`叫我`、`提醒我` 只有在句子說明要等什麼消息時才算留意（`成績出來叫我`、`有停課公告提醒我`、`只要停課就提醒我`）。
+
+提醒的內容放在引號裡時（`明天九點提醒我「12/20 期末報告」`），引號內的日期、重複字樣與問句都算內容，不會被當成提醒時間或問題。助理自己附上的提醒句遇到這類內容會自動加上引號，點下去設定的就是畫面上寫的那一則；寫不出能照原樣設定的句子時就不附。
+
+**找時間。** 留意項目上的「幫我安排時間完成…」「幫我排這幾項作業的先後順序」「幫我在這週找時間：…」，以及自己輸入的同類句子，裝置可以直接回答：
+
+- 找時間：列出今天與明天 08:00–22:00 之間超過 30 分鐘的空檔（依讀到的課表與行事曆）。說的是待繳清單裡的項目時，先寫出它的截止時間，空檔只算到截止為止；已經開始的空檔寫「現在」。每一段之後的空檔附一則可直接點的提醒，時間就是那一段的開始。
+- 排順序：把還沒截止的待繳依截止時間排列，並寫明裝置只知道截止時間、不知道每一項要花多久。
+- 沒有課表時不列空檔，只說已知的截止時間與缺少的資料；課表或作業只讀到一部分時會註明。截止前已經沒有空檔時直接說明，不會列出截止之後的時間。
+
+這類句子校園助理能做得更多（確認後可以把時段寫進行事曆），所以有對話可用時先交給對話：已登入的使用者在面板點這類動作，句子會帶進對話輸入欄；對話在可以使用雲端回答時照原本流程處理，不能使用時由裝置回答。訪客沒有對話，直接由裝置在面板內回答。
 
 未登入的訪客沒有助理對話，面板裡只有公開服務搜尋，所以「nuni 注意到」另外提供一個「交代或詢問 nuni」輸入欄（上限 200 字）。裝置能處理的句子直接在面板內回覆，其他句子帶入服務搜尋；還沒選校園、搜尋無法接手時，句子會留在輸入欄並顯示說明，不會消失。已登入的使用者直接在對話輸入，不會出現第二個輸入欄。
 
@@ -90,13 +101,13 @@
 
 ## 驗證範圍
 
-引擎測試涵蓋來源轉換、變化比對、留意的產生與升級、去重、勿擾跨午夜、提醒的時間解析與重複規則、留意的比對與補讀、對話學習與敏感類別、問句辨識的正反例，以及狀態序列化的往返與損壞輸入。Web 測試涵蓋裝置儲存、多分頁一致性、來源讀取的節流與失敗處理、通知規則、Provider、面板、提示、設定頁、兩種對話的整合，以及伺服器端處境摘要的引用與拒絕。CI 的 Security Gates 已加入引擎測試步驟，workflow blob 雜湊同步更新。
+引擎測試涵蓋來源轉換、變化比對、留意的產生與升級、去重、勿擾跨午夜、提醒的時間解析與重複規則、留意的比對與補讀、對話學習與敏感類別、問句辨識的正反例、找時間與排順序的回覆，以及狀態序列化的往返與損壞輸入。留意項目附上的每一個動作句、回覆附上的每一則提醒句，都有測試確認裝置自己讀得回來。Web 測試涵蓋裝置儲存、多分頁一致性、來源讀取的節流與失敗處理、通知規則、Provider、面板、提示、設定頁、兩種對話的整合，以及伺服器端處境摘要的引用與拒絕。CI 的 Security Gates 已加入引擎測試步驟，workflow blob 雜湊同步更新。
 
 畫面另以本機開發伺服器和無頭瀏覽器實際操作過訪客情境（種入課表後確認頁首數量、提示、面板、問句回覆與設定頁，桌機與手機寬度）。這項檢查使用合成課表，不構成正式帳號資料或真實系統通知送達的證據。
 
 ```sh
 node --test packages/shared/tests/agentPerception.test.cjs packages/shared/tests/agentPerceptionAdapters.test.cjs packages/shared/tests/agentSources.test.cjs packages/shared/tests/agentActivity.test.cjs packages/shared/tests/agentLearning.test.cjs packages/shared/tests/agentWatch.test.cjs packages/shared/tests/agentReminders.test.cjs packages/shared/tests/agentInsights.test.cjs packages/shared/tests/agentInsightLog.test.cjs packages/shared/tests/agentMind.test.cjs packages/shared/tests/agentAsk.test.cjs
 pnpm --filter @campus/shared typecheck
-pnpm --filter web exec vitest run src/lib/agentPerception src/components/agentPerception src/app/settings/AgentPerceptionSettings.test.tsx src/features/nuni/Assistant.perception.test.tsx src/app/ai-assistant/LegacyAssistant.perception.test.tsx src/lib/nuni/assistantV2/deviceSituationContext.test.ts src/lib/nuni/assistantV2/handler.deviceSituation.test.ts
+pnpm --filter web exec vitest run src/lib/agentPerception src/components/agentPerception src/components/AppHeader.test.tsx src/components/AssistantWorkspaceProvider.test.tsx src/components/CampusProviders.test.tsx src/app/announcements src/app/settings/AgentPerceptionSettings.test.tsx src/features/nuni/Assistant.perception.test.tsx src/app/ai-assistant/LegacyAssistant.perception.test.tsx src/lib/nuni/assistantV2/deviceSituationContext.test.ts src/lib/nuni/assistantV2/handler.deviceSituation.test.ts src/lib/todaySnapshot.test.ts
 node --test scripts/merge-gate/*.test.mjs
 ```

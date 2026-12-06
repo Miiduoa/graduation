@@ -1280,3 +1280,332 @@ test('叫我 with an action after it, or about the speaker, is never learned as 
   assert.equal(A.parseAgentAsk('我叫小安', MON_0955)?.type, 'learned');
   assert.equal(A.parseAgentAsk('叫我小安', MON_0955)?.type, 'learned');
 });
+
+// ---------------------------------------------------------------------------
+// Finding time: the actions offered on what was noticed, answered on the device.
+
+const planTasks = () => [
+  work('w1', '作業三', '2026-12-07T23:59:00+08:00'),
+  work('w2', '期末報告', '2026-12-20T23:59:00+08:00'),
+  work('w3', '12/20 期末專題（含口頭報告）', '2026-12-08T12:00:00+08:00'),
+  work('w4', '習題一', '2026-12-05T23:59:00+08:00', { detail: '可補交' }),
+  work('w5', '閱讀心得', null),
+];
+
+/** A timetable read only in part, with coursework read in full. */
+function partTimetable(now, tasks = []) {
+  const tt = P.agentSignalsFromTimetable(RECORDS, { schoolId: 'pu', now });
+  const w = P.buildAgentWorld({ schoolId: 'pu', now, parts: [
+    { domain: 'class', status: 'partial', note: '', checkedAt: now, signals: tt.signals },
+    { domain: 'coursework', status: 'ready', checkedAt: now, signals: tasks },
+  ] });
+  return M.attendAgentMind(M.createAgentMind('pu', now), { world: w, now }).state;
+}
+
+test('parseAgentAsk reads "find time for…" and "what order" the way they are offered and typed', () => {
+  const plan = (title, quoted = true, day = null) => ({ type: 'plan', title, quoted, day });
+  const table = [
+    ['幫我安排時間完成「期末報告」', plan('期末報告')],
+    ['幫我安排時間完成『期末報告』', plan('期末報告')],
+    ['可以幫我安排時間完成「期末報告」嗎？', plan('期末報告')],
+    ['幫我安排「期末報告」的時間', plan('期末報告')],
+    ['幫我安排時間寫期末報告', plan('寫期末報告', false)],
+    ['幫我找時間寫報告', plan('寫報告', false)],
+    ['幫我留時間寫作業', plan('寫作業', false)],
+    ['幫我挑個時段運動吧', plan('運動', false)],
+    ['幫我安排一段時間複習微積分?', plan('複習微積分', false)],
+    ['幫我在這週找時間：考過多益 800', plan('考過多益 800', false)],
+    ['幫我找時間：學會幾何', plan('學會幾何', false)],
+    ['明天幫我安排時間讀書', plan('讀書', false, 'tomorrow')],
+    ['明天早上幫我安排時間寫報告', plan('寫報告', false, 'tomorrow')],
+    ['幫我今天找時間運動', plan('運動', false, 'today')],
+    // Whatever the quotes hold is the title, even words that would otherwise be an instruction or a question.
+    ['幫我安排時間完成「提醒我交作業」', plan('提醒我交作業')],
+    ['幫我安排時間完成「什麼是 AI」', plan('什麼是 AI')],
+    // Nothing named: the question is when there is time at all.
+    ['幫我安排時間', { type: 'free', day: 'today' }],
+    ['幫我排一下時間', { type: 'free', day: 'today' }],
+    ['明天幫我找時間', { type: 'free', day: 'tomorrow' }],
+    ['幫我安排時間完成', { type: 'free', day: 'today' }],
+    ['幫我安排時間完成「」', { type: 'free', day: 'today' }],
+    ['幫我排這幾項作業的先後順序', { type: 'order' }],
+    ['幫我排一下這幾項作業的順序好嗎', { type: 'order' }],
+    ['幫我排作業順序', { type: 'order' }],
+    ['作業的優先順序', { type: 'order' }],
+    ['作業要先做哪個', { type: 'order' }],
+    ['我該先做哪個作業', { type: 'order' }],
+    ['哪個作業先做', { type: 'order' }],
+  ];
+  for (const [input, expected] of table) assert.deepEqual(A.parseAgentAsk(input, MON_0955), expected, input);
+});
+
+test('sentences that only look like finding time are left to the conversation', () => {
+  for (const input of [
+    '幫我找時間最近的班次', '幫我安排時間表', '幫我查時間', '幫我安排時間做什麼好', '幫我找個時間跟教授約', '幫我規劃讀書計畫',
+    '幫我在這週找時間：', '安排時間寫作業', '我想安排時間寫作業', '幫我整理報告順序', '報告順序怎麼排', '幫我排課', '幫我排版',
+    '幫我安排時間管理的方法', '幫我找時間點', '幫我安排時間看哪部電影好',
+  ])
+    assert.equal(A.parseAgentAsk(input, MON_0955), null, input);
+  // "Which one first" with no work named stays the question about right now.
+  assert.equal(A.parseAgentAsk('我該先做哪個', MON_0955)?.type, 'now');
+  // A reminder asked for after "幫我找時間" is still a reminder.
+  assert.equal(A.parseAgentAsk('幫我找時間提醒我交作業', MON_0955)?.type, 'remind_add');
+});
+
+test('finding time for open work lists the free time before its deadline and offers a reminder at each start', () => {
+  const state = mind(MON_0955, { tasks: planTasks() });
+  const { reply, state: after } = ask(state, '幫我安排時間完成「作業三」', MON_0955);
+  assert.equal(after, state, 'asking changes nothing');
+  assert.equal(reply.text, [
+    '「作業三」（微積分）今天 23:59 截止，還有 14 小時。',
+    '截止前的空檔（08:00–22:00）：',
+    '・今天 12:00–15:10（3 小時 10 分）',
+    '・今天 17:00–22:00（5 小時）',
+    '選一段，我可以在開始時提醒你。',
+  ].join('\n'));
+  assert.deepEqual(reply.links, [{ label: '開啟作業三', href: '/courses/calc/w1' }]);
+  assert.deepEqual(reply.suggestions, ['今天 12:00 提醒我作業三', '今天 17:00 提醒我作業三', '最近要交什麼']);
+  assert.match(reply.basis, /課表/u);
+  assert.match(reply.basis, /作業/u);
+  // Tapping an offer sets that reminder, at the start of that window.
+  const set = ask(state, reply.suggestions[0], MON_0955);
+  assert.equal(set.state.reminders.length, 1);
+  assert.equal(set.state.reminders[0].text, '作業三');
+  assert.equal(set.state.reminders[0].at, at('2026-12-07T12:00:00+08:00'));
+});
+
+test('a deadline further off leaves today and tomorrow open; one tomorrow closes the list where it falls', () => {
+  const state = mind(MON_0955, { tasks: planTasks() });
+  assert.equal(ask(state, '幫我安排時間完成「期末報告」', MON_0955).reply.text, [
+    '「期末報告」（微積分）12/20（週日）23:59 截止，還有 14 天。',
+    '今天和明天的空檔（08:00–22:00）：',
+    '・今天 12:00–15:10（3 小時 10 分）',
+    '・今天 17:00–22:00（5 小時）',
+    '・明天 10:00–22:00（12 小時）',
+    '選一段，我可以在開始時提醒你。',
+  ].join('\n'));
+  const near = ask(state, '幫我安排時間完成「12/20 期末專題（含口頭報告）」', MON_0955).reply;
+  assert.equal(near.text, [
+    '「12/20 期末專題（含口頭報告）」（微積分）明天 12:00 截止，還有 1 天 2 小時。',
+    '截止前的空檔（08:00–22:00）：',
+    '・今天 12:00–15:10（3 小時 10 分）',
+    '・今天 17:00–22:00（5 小時）',
+    // Tomorrow is free from 10:00 to 22:00; only the two hours before the deadline are any use.
+    '・明天 10:00–12:00（2 小時）',
+    '選一段，我可以在開始時提醒你。',
+  ].join('\n'));
+  // The title holds a date. Said plainly the reminder would move to 12/20, so the offer quotes it.
+  assert.match(near.suggestions[0], /^今天 12:00 提醒我「12\/20 期末專題/u);
+  const back = A.parseAgentAsk(near.suggestions[0], MON_0955);
+  assert.equal(back.type, 'remind_add');
+  assert.equal(back.request.at, at('2026-12-07T12:00:00+08:00'));
+  assert.match(back.request.text, /^12\/20 期末專題/u);
+});
+
+test('overdue and undated work is described as it stands, with the free time ahead', () => {
+  const state = mind(MON_0955, { tasks: planTasks() });
+  assert.match(
+    ask(state, '幫我安排時間完成「習題一」', MON_0955).reply.text,
+    /^「習題一」（微積分）12\/5（週六）23:59 已截止，還在待繳（可補交）。\n今天和明天的空檔（08:00–22:00）：\n・今天 12:00/u,
+  );
+  assert.match(
+    ask(state, '幫我安排時間完成「閱讀心得」', MON_0955).reply.text,
+    /^「閱讀心得」（微積分）還沒有設定截止時間。\n今天和明天的空檔（08:00–22:00）：\n・今天 12:00/u,
+  );
+});
+
+test('a title is matched as it was offered: whole, cut short, or typed in other words', () => {
+  const long = '機率與統計第三次作業（含加分題與上機實作報告，請於系統上傳 PDF 並附原始碼壓縮檔）以及第四次小考訂正';
+  const huge = `第三次實驗：${'請詳閱實驗說明'.repeat(27)}`;
+  const tasks = [
+    ...planTasks(),
+    work('w6', long, '2026-12-09T23:59:00+08:00'),
+    work('w7', huge, '2026-12-10T23:59:00+08:00'),
+    work('w8', '讀書心得', '2026-12-11T23:59:00+08:00'),
+  ];
+  const state = mind(MON_0955, { tasks });
+  const opens = (text) => ask(state, text, MON_0955).reply.links[0]?.href;
+  // The free-time answer offers a title cut at 30 characters.
+  assert.match(P.agentPlainText(long, 30), /…$/u);
+  assert.equal(opens(`幫我安排時間完成「${P.agentPlainText(long, 30)}」`), '/courses/calc/w6');
+  // An action on a noticed item is cut at 160 characters, which can take the closing quote with it.
+  const action = P.agentPlainText(`幫我安排時間完成「${huge}」`, 160);
+  assert.doesNotMatch(action, /」/u);
+  assert.equal(opens(action), '/courses/calc/w7');
+  // Typed without quotes, words that name coursework match loosely: a title ending in them before one that only mentions them.
+  assert.equal(opens('幫我找時間寫報告'), '/courses/calc/w2');
+  assert.equal(opens('幫我安排時間寫期末報告'), '/courses/calc/w2');
+  assert.equal(opens('幫我安排時間交作業'), '/courses/calc/w1');
+  // Words that name no coursework are not a loose match: "讀書" is not the assignment "讀書心得".
+  assert.equal(opens('幫我安排時間讀書'), undefined);
+  assert.match(ask(state, '幫我安排時間讀書', MON_0955).reply.text, /^今天和明天可以排給「讀書」的空檔/u);
+  assert.equal(opens('幫我安排時間寫讀書心得'), '/courses/calc/w8');
+  // Two items with the same title: the one still ahead of its deadline is the one there is time to plan for.
+  const twins = mind(MON_0955, { tasks: [work('old', '作業三', '2026-12-01T23:59:00+08:00'), work('new', '作業三', '2026-12-09T23:59:00+08:00')] });
+  assert.equal(ask(twins, '幫我安排時間完成「作業三」', MON_0955).reply.links[0].href, '/courses/calc/new');
+});
+
+test('time for something that is not open work is offered without claiming anything about it', () => {
+  const state = mind(MON_0955, { tasks: planTasks() });
+  const goal = ask(state, '幫我在這週找時間：考過多益 800', MON_0955).reply;
+  assert.equal(goal.text, [
+    '今天和明天可以排給「考過多益 800」的空檔（08:00–22:00）：',
+    '・今天 12:00–15:10（3 小時 10 分）',
+    '・今天 17:00–22:00（5 小時）',
+    '・明天 10:00–22:00（12 小時）',
+    '選一段，我可以在開始時提醒你。',
+  ].join('\n'));
+  assert.deepEqual(goal.links, []);
+  assert.doesNotMatch(goal.basis, /作業/u);
+  assert.deepEqual(goal.suggestions, ['今天 12:00 提醒我考過多益 800', '今天 17:00 提醒我考過多益 800', '最近要交什麼']);
+  assert.equal(A.parseAgentAsk(goal.suggestions[0], MON_0955).request.text, '考過多益 800');
+  // A work title that is no longer in the list is treated the same way: nothing is said about its deadline.
+  const gone = ask(state, '幫我安排時間完成「已經交了的作業」', MON_0955).reply;
+  assert.match(gone.text, /^今天和明天可以排給「已經交了的作業」的空檔/u);
+  assert.doesNotMatch(gone.text, /截止/u);
+  // Naming a day keeps the answer to that day.
+  assert.equal(
+    ask(state, '明天幫我安排時間讀書', MON_0955).reply.text,
+    '明天可以排給「讀書」的空檔（08:00–22:00）：\n・明天 10:00–22:00（12 小時）\n選一段，我可以在開始時提醒你。',
+  );
+  const today = ask(state, '幫我今天找時間運動', MON_0955).reply;
+  assert.match(today.text, /^今天可以排給「運動」的空檔/u);
+  assert.doesNotMatch(today.text, /明天/u);
+});
+
+test('free time that has already begun is said as now, and gets no reminder', () => {
+  const noon = at('2026-12-07T12:30:00+08:00');
+  const reply = ask(mind(noon, { tasks: planTasks() }), '幫我安排時間完成「作業三」', noon).reply;
+  assert.match(
+    reply.text,
+    /\n・現在–15:10（2 小時 40 分）\n・今天 17:00–22:00（5 小時）\n現在就有空，可以直接開始；想晚一點做，選一段我到時提醒你。$/u,
+  );
+  assert.deepEqual(reply.suggestions, ['今天 17:00 提醒我作業三', '最近要交什麼']);
+  // Nothing later to choose from: only the invitation to start.
+  const evening = at('2026-12-07T17:30:00+08:00');
+  const last = ask(mind(evening, { tasks: planTasks() }), '幫我今天安排時間完成「作業三」', evening).reply;
+  assert.match(last.text, /\n・現在–22:00（4 小時 30 分）\n現在就有空，可以直接開始。$/u);
+  assert.deepEqual(last.suggestions, ['最近要交什麼']);
+});
+
+test('with no free time before the deadline the answer says so and offers no time after it', () => {
+  const late = at('2026-12-07T21:50:00+08:00');
+  const night = ask(mind(late, { tasks: planTasks() }), '幫我今天安排時間完成「作業三」', late).reply;
+  assert.equal(
+    night.text,
+    '「作業三」（微積分）今天 23:59 截止，還有 2 小時 9 分。\n截止前 08:00–22:00 之間沒有超過 30 分鐘的空檔，只剩零碎時間或 22:00 以後。',
+  );
+  assert.deepEqual(night.suggestions, ['我現在該做什麼', '最近要交什麼']);
+  const tight = at('2026-12-07T23:40:00+08:00');
+  assert.equal(
+    ask(mind(tight, { tasks: planTasks() }), '幫我安排時間完成「作業三」', tight).reply.text,
+    '「作業三」（微積分）今天 23:59 截止，還有 19 分鐘。\n離截止不到 30 分鐘，現在就得開始。',
+  );
+  // Asked for today once today has run out, tomorrow is looked at too.
+  const noWork = ask(mind(late, { tasks: planTasks() }), '幫我今天找時間：運動', late).reply;
+  assert.match(noWork.text, /^今天和明天可以排給「運動」的空檔（08:00–22:00）：\n・明天 10:00–22:00（12 小時）/u);
+  // Both days full from 08:00 to 22:00.
+  const full = [row('x', '實習', 1, '08:00', '22:00', 'A'), row('y', '實習', 2, '08:00', '22:00', 'A')];
+  assert.equal(
+    ask(mind(MON_0955, { records: full }), '幫我找時間：運動', MON_0955).reply.text,
+    '今天和明天 08:00–22:00 之間沒有超過 30 分鐘的空檔。',
+  );
+});
+
+test('finding time never claims more than the timetable that was read', () => {
+  const intent = A.parseAgentAsk('幫我安排時間完成「作業三」', MON_0955);
+  // No timetable: what is known about the work is still said, and no free time is invented.
+  const none = mind(MON_0955, { records: [], tasks: planTasks() });
+  const missing = A.answerAgentAsk(none, intent, MON_0955).reply;
+  assert.equal(
+    missing.text,
+    '「作業三」（微積分）今天 23:59 截止，還有 14 小時。\n我還看不到你這學期的課表。加入課表後，我就能直接回答上課時間、空堂和衝堂。',
+  );
+  assert.deepEqual(missing.links, [{ label: '加入課表', href: '/timetable' }, { label: '開啟作業三', href: '/courses/calc/w1' }]);
+  assert.deepEqual(missing.suggestions, []);
+  // Coursework not connected: the title cannot be looked up, and the free time is still the timetable's.
+  const noWork = mind(MON_0955, { coursework: null });
+  assert.match(A.answerAgentAsk(noWork, intent, MON_0955).reply.text, /^今天和明天可以排給「作業三」的空檔/u);
+  // A timetable read in part: the free time is only free as far as what was read.
+  const part = A.answerAgentAsk(partTimetable(MON_0955, planTasks()), intent, MON_0955).reply;
+  assert.match(part.text, /\n課表只讀到一部分，這些時段裡可能還有沒讀到的課。$/u);
+  assert.match(part.basis, /課表（部分）/u);
+  const late = at('2026-12-07T21:50:00+08:00');
+  assert.match(
+    A.answerAgentAsk(partTimetable(late, planTasks()), intent, late).reply.text,
+    /\n已讀到的課表裡，截止前 08:00–22:00 之間沒有超過 30 分鐘的空檔，只剩零碎時間或 22:00 以後。$/u,
+  );
+  // With noticing switched off there is no world to answer from, and the answer says why.
+  const off = M.updateAgentMindSettings(mind(MON_0955, { tasks: planTasks() }), { enabled: false }, MON_0955);
+  assert.match(A.answerAgentAsk(off, intent, MON_0955).reply.text, /持續留意目前是關閉的/u);
+});
+
+test('finding time and ordering work go to a conversation that can act first, whatever the device has read', () => {
+  const full = mind(MON_0955, { tasks: planTasks() });
+  for (const input of ['幫我安排時間完成「作業三」', '幫我在這週找時間：考過多益 800', '幫我安排時間寫報告', '幫我排這幾項作業的先後順序', '作業要先做哪個']) {
+    const intent = A.parseAgentAsk(input, MON_0955);
+    assert.equal(A.agentAskDefersToConversation(intent), true, input);
+    // Never "grounded": a conversation with a live planner is preferred even with everything read.
+    assert.equal(A.agentAskIsGrounded(full, intent, MON_0955), false, input);
+    // The device still has a full answer for when there is no such conversation.
+    assert.ok(A.answerAgentAsk(full, intent, MON_0955).reply.text.length > 20, input);
+  }
+  // Everything else keeps its own rule: questions about the day, the list and instructions stay on the device.
+  for (const input of ['我什麼時候有空', '最近要交什麼', '今天有什麼', '幫我安排時間', '明天早上九點提醒我交作業', '幫我留意獎學金的公告', '你記得我什麼']) {
+    const intent = A.parseAgentAsk(input, MON_0955);
+    assert.equal(A.agentAskDefersToConversation(intent), false, input);
+    assert.equal(A.agentAskIsGrounded(full, intent, MON_0955), true, input);
+  }
+});
+
+test('asking what to do first orders the open work by deadline and says that is all it goes by', () => {
+  const state = mind(MON_0955, { tasks: planTasks() });
+  const { reply, state: after } = ask(state, '幫我排這幾項作業的先後順序', MON_0955);
+  assert.equal(after, state);
+  assert.equal(reply.text, [
+    '照截止時間排，最早到期的先做：',
+    '1. 作業三（微積分）：今天 23:59 截止，還有 14 小時',
+    '2. 12/20 期末專題（含口頭報告）（微積分）：明天 12:00 截止，還有 1 天 2 小時',
+    '3. 期末報告（微積分）：12/20（週日）23:59 截止，還有 14 天',
+    '另外有 1 項已過截止還在待繳，可補交的可以先補。',
+    '今天接下來的空檔：12:00–15:10、17:00–22:00。',
+    '我只知道截止時間，不知道每一項要花多久；份量大的可以提早開始。',
+  ].join('\n'));
+  assert.deepEqual(reply.links, [{ label: '開啟作業三', href: '/courses/calc/w1' }]);
+  assert.deepEqual(reply.suggestions, ['幫我安排時間完成「作業三」', '我什麼時候有空']);
+  // The follow-up it offers is one it can answer.
+  assert.deepEqual(A.parseAgentAsk(reply.suggestions[0], MON_0955), { type: 'plan', title: '作業三', quoted: true, day: null });
+  // More than six: the rest are counted, not dropped without a word.
+  const many = Array.from({ length: 8 }, (_, i) => work(`m${i}`, `作業${i + 1}`, `2026-12-${String(8 + i).padStart(2, '0')}T23:59:00+08:00`));
+  const long = ask(mind(MON_0955, { tasks: many }), '作業要先做哪個', MON_0955).reply.text;
+  assert.match(long, /\n6\. 作業6（微積分）：[^\n]+\n…還有 2 項更晚截止\n/u);
+  assert.doesNotMatch(long, /\n7\. /u);
+});
+
+test('the order answer says what it could not read, and when there is nothing to order', () => {
+  const intent = A.parseAgentAsk('幫我排這幾項作業的先後順序', MON_0955);
+  // Coursework not connected.
+  const noWork = mind(MON_0955, { coursework: null });
+  assert.match(A.answerAgentAsk(noWork, intent, MON_0955).reply.text, /^我現在看不到你的作業資料。/u);
+  // No timetable: the order is still given, without free time.
+  const noClass = A.answerAgentAsk(mind(MON_0955, { records: [], tasks: planTasks() }), intent, MON_0955).reply;
+  assert.match(noClass.text, /^照截止時間排，最早到期的先做：\n1\. 作業三/u);
+  assert.doesNotMatch(noClass.text, /空檔/u);
+  assert.doesNotMatch(noClass.basis, /課表/u);
+  // Coursework read in part.
+  const part = A.answerAgentAsk(mind(MON_0955, { tasks: planTasks(), coursework: 'partial' }), intent, MON_0955).reply;
+  assert.match(part.text, /\n有些課程這次沒讀到，清單可能不完整。$/u);
+  // A timetable read in part marks the free time as such.
+  assert.match(A.answerAgentAsk(partTimetable(MON_0955, planTasks()), intent, MON_0955).reply.text, /空檔：12:00–15:10、17:00–22:00（課表只讀到一部分）。/u);
+  // Nothing ahead: nothing to order, but overdue work is still mentioned.
+  assert.equal(A.answerAgentAsk(mind(MON_0955), intent, MON_0955).reply.text, '目前沒有即將截止的項目，不用排順序。');
+  const onlyLate = mind(MON_0955, { tasks: [work('w4', '習題一', '2026-12-05T23:59:00+08:00')] });
+  assert.equal(
+    A.answerAgentAsk(onlyLate, intent, MON_0955).reply.text,
+    '目前沒有即將截止的項目，不用排順序。\n另外有 1 項已過截止還在待繳。',
+  );
+  assert.equal(
+    A.answerAgentAsk(mind(MON_0955, { coursework: 'partial' }), intent, MON_0955).reply.text,
+    '讀到的部分裡，目前沒有即將截止的項目，不用排順序。\n有些課程這次沒讀到，清單可能不完整。',
+  );
+});
