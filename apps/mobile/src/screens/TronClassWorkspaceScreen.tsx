@@ -320,12 +320,15 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setAccount(value.account || '');
     setReconnecting(!value.connected);
   }
+  function hasLiveExpiry(value: TronClassConnection): boolean {
+    const expiresAt = value.expiresAt;
+    return typeof expiresAt === 'string' && Number.isFinite(Date.parse(expiresAt)) &&
+      new Date(expiresAt).toISOString() === expiresAt && Date.parse(expiresAt) > Date.now();
+  }
   function permitsCourseRead(revision: string): boolean {
     const binding = latestConnection.current;
     if (!current() || !binding?.connected || binding.revision !== revision) return false;
-    const expiresAt = binding.expiresAt;
-    if (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt)) ||
-      new Date(expiresAt).toISOString() !== expiresAt || Date.parse(expiresAt) <= Date.now()) {
+    if (!hasLiveExpiry(binding)) {
       lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
       return false;
     }
@@ -456,6 +459,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     try {
       const value = await client.status();
       if (!current()) return;
+      // A delayed status result must not expose or authorize an expired binding,
+      // including a replacement account awaiting explicit consent.
+      if (value.connected && !hasLiveExpiry(value)) {
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+        return;
+      }
       if (value.connected && !bindingConsent.permits(owner, value.revision, value.account)) {
         setConnection(value);
         latestConnection.current = value;
@@ -924,6 +933,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           disabled={!!busy || assignmentBusy}
           onPress={() => {
             if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
+              // Consent may have been visible before expiry; do not accept a stale revision.
+              if (!connection.revision || !permitsCourseRead(connection.revision)) return;
               acceptConnection(connection);
               setError('');
               void loadCourseIndex(connection);

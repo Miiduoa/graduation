@@ -1126,6 +1126,56 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['status reply', 'consent tap'] as const)(
+  'does not expose or accept a replacement binding that expires before %s',
+  async stage => {
+    mockConnection = { ...disconnected };
+    let finishStatus!: (value: unknown) => void;
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection, account: 'student-b', revision: nextRevision,
+          studentKey: 'f'.repeat(64), expiresAt: '2026-11-18T10:00:01.000Z' };
+        return Promise.reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+      }
+      if (input.action === 'status' && mockConnection.connected && stage === 'status reply')
+        return new Promise(resolve => { finishStatus = resolve; });
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    if (stage === 'status reply') {
+      await waitFor(() => expect(typeof finishStatus).toBe('function'));
+      jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!));
+      await act(async () => { finishStatus(mockConnection); });
+    } else {
+      const consent = await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+      jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!));
+      fireEvent.press(consent);
+    }
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByText(/帳號：student-b/)).toBeNull();
+    expect(view.queryByRole('button', { name: '繼續讀取目前帳號的課程' })).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    // Once the server returns a valid replacement, confirmation is still required.
+    mockConnection = { ...mockConnection, expiresAt: connection.expiresAt };
+    mockBffRequest.mockImplementation(defaultRequest);
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(3);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(1);
+  },
+);
+
 it('keeps login credentials cleared when the automatic conflict status read fails and retries only status', async () => {
   mockConnection = { ...disconnected };
   let failRefresh = false;
