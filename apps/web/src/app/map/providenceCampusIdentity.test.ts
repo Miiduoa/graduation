@@ -3,6 +3,7 @@ import {
   PROVIDENCE_BUS_STOPS,
   PROVIDENCE_CAMPUS_PLACES,
   providencePlaceSourceUrl,
+  isProvidencePendingVerification,
   providencePublishedDepartmentSearchTerms,
   providencePublishedDepartmentFloorSearchTerms,
   withProvidenceCampusPlaces,
@@ -33,6 +34,25 @@ describe('Providence map runtime identity', () => {
     expect(providencePublishedDepartmentFloorSearchTerms('pu', location, '2')).toEqual([]);
     expect(withProvidenceCampusPlaces('pu', [location]).find((p) => p.id === library.id))
       .toEqual(location);
+  });
+
+  it.each([null, undefined, [], 0, 'pu-library'])('withholds provenance for a missing or non-record marker: %o', (value) => {
+    const marker = value as unknown as CampusMapPlaceLike;
+    expect(providencePlaceSourceUrl('pu', marker)).toBeNull();
+    expect(isProvidencePendingVerification('pu', marker)).toBe(false);
+    expect(providencePublishedDepartmentSearchTerms('pu', marker)).toEqual([]);
+    expect(providencePublishedDepartmentFloorSearchTerms('pu', marker, '2')).toEqual([]);
+  });
+
+  it('does not hide a bundled stop behind partially populated stop IDs', () => {
+    const stop = PROVIDENCE_BUS_STOPS.find((entry) => entry.transitStopIds?.length)!;
+    const ids = [...stop.transitStopIds!];
+    const valid = { ...stop, id: 'live-stop', transitStopIds: ids };
+    const sparse = [...ids];
+    sparse.length += 1;
+    expect(withProvidenceCampusPlaces('pu', [valid]).some((p) => p.id === stop.id)).toBe(false);
+    expect(withProvidenceCampusPlaces('pu', [{ ...valid, transitStopIds: sparse } as typeof valid])
+      .some((p) => p.id === stop.id)).toBe(true);
   });
 
   it('retains legitimate numeric coordinates, blank labels and school isolation', () => {
