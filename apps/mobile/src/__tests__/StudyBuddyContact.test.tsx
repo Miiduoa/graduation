@@ -5,20 +5,23 @@ import { rootNavigateNested } from '../app/rootNavigation';
 import { StudyBuddyPanel } from '../screens/community/StudyBuddyPanel';
 import { CampusSocialNavProvider } from '../screens/social/CampusSocialNavContext';
 import { prepareDmConversation } from '../services/dmConversations';
-import { getStudyBuddyMatches, type BuddyMatch } from '../services/studyBuddyEngine';
+import { getStudyBuddyRoster, type BuddyMatch } from '../services/studyBuddyEngine';
 
 let mockUser: { uid: string; displayName: string } | null = {
   uid: 'pu-alice',
   displayName: '小艾',
 };
 let mockSchoolId = 'pu';
+let mockFirebaseMockMode = false;
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
-jest.mock('../firebase', () => ({ isFirebaseMockMode: () => false }));
+jest.mock('../firebase', () => ({ isFirebaseMockMode: () => mockFirebaseMockMode }));
 jest.mock('../app/rootNavigation', () => ({ rootNavigateNested: jest.fn(() => true) }));
 jest.mock('../services/dmConversations', () => ({ prepareDmConversation: jest.fn() }));
 jest.mock('../services/studyBuddyEngine', () => ({
-  getStudyBuddyMatches: jest.fn(),
+  UNNAMED_CLASSMATE: '未提供姓名',
+  getStudyBuddyRoster: jest.fn(),
+  isRosterConnectionError: () => false,
   getStudyGroups: jest.fn(async () => []),
   buildMyStudyProfile: jest.fn(async () => ({
     userId: 'pu-alice',
@@ -53,8 +56,7 @@ const prepare = jest.mocked(prepareDmConversation);
 const navigate = jest.mocked(rootNavigateNested);
 const peer = { viewerUid: 'pu-alice', schoolId: 'pu', peerUid: 'pu-bob' };
 const conversationId = 'dm_pu_pu-alice_pu-bob';
-const NO_ACCOUNT =
-  '這位同學來自課程名冊，尚未對應到 App 帳號，無法從這裡傳訊息。可以到「訊息」的「尋找同校成員」用名字找找看。';
+const NO_ACCOUNT = '課程名冊沒有這位同學的 App 帳號，所以不能從這裡直接傳訊息。';
 const SAMPLE = '這是示範配對，不是實際同學，無法傳訊息。';
 const DENIED = '目前無法與這位同學開啟私訊，請確認登入帳號與所屬學校。';
 const FAILED = '暫時無法開啟對話，請檢查網路後再試一次。';
@@ -69,22 +71,23 @@ const stackNav = {
   }),
 };
 
+/** 帶有 App 帳號的學伴。目前沒有資料來源會給帳號，這裡驗證的是有帳號時的流程。 */
 function buddy(change: Partial<BuddyMatch> = {}): BuddyMatch {
   return {
     userId: 'roster-41',
     accountUid: 'pu-bob',
     isSample: false,
     displayName: '小柏',
-    department: '資管系',
-    matchScore: 82,
+    department: '',
+    matchScore: null,
     matchReasons: [],
-    reasons: ['共同修習 2 門課'],
+    reasons: [],
     sharedCourses: ['資料結構'],
     complementarySubjects: [],
     complementaryPairs: [],
     commonFreeSlots: [],
     commonTimeSlots: [],
-    compatibility: 'excellent',
+    compatibility: null,
     ...change,
   };
 }
@@ -109,7 +112,7 @@ function pendingUntilAborted(_input: unknown, signal: AbortSignal) {
 }
 
 async function openPanel(matches: BuddyMatch[]) {
-  jest.mocked(getStudyBuddyMatches).mockResolvedValue(matches);
+  jest.mocked(getStudyBuddyRoster).mockResolvedValue({ matches, partial: false });
   const view = render(
     <CampusSocialNavProvider navigation={stackNav as never}>
       <StudyBuddyPanel />
@@ -124,6 +127,7 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   mockUser = { uid: 'pu-alice', displayName: '小艾' };
   mockSchoolId = 'pu';
+  mockFirebaseMockMode = false;
   leaveScreen = undefined;
 });
 
@@ -296,15 +300,61 @@ describe('聯絡學伴：失敗', () => {
 });
 
 describe('聯絡學伴：不允許', () => {
-  test('名冊同學沒有對應的 App 帳號時停用並說明原因', async () => {
+  test('名冊同學沒有對應的 App 帳號時說明原因，不放按不下去的「聯絡學伴」', async () => {
     const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
-    const button = view.getByRole('button', { name: '聯絡學伴 小柏' });
-    expect(button).toBeDisabled();
     expect(view.getByText(NO_ACCOUNT)).toBeTruthy();
-    fireEvent.press(button);
+    expect(view.queryByRole('button', { name: /聯絡學伴/ })).toBeNull();
     expect(prepare).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  test('名冊同學可以用名冊上的姓名到同校成員搜尋找人，不帶名冊編號，也不開啟私訊', async () => {
+    const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
+    fireEvent.press(view.getByRole('button', { name: '用名字在同校成員裡尋找 小柏' }));
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('訊息', 'FriendSearch', { initialQuery: '小柏' });
+    expect(JSON.stringify(navigate.mock.calls)).not.toContain('48213');
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  test('每張名冊同學的卡片各自帶自己的名字去搜尋', async () => {
+    const view = await openPanel([
+      buddy({ userId: '48213', accountUid: null }),
+      buddy({ userId: '48214', accountUid: null, displayName: '小陳' }),
+    ]);
+    fireEvent.press(view.getByRole('button', { name: '用名字在同校成員裡尋找 小陳' }));
+    expect(navigate).toHaveBeenCalledWith('訊息', 'FriendSearch', { initialQuery: '小陳' });
+  });
+
+  test('名冊上沒有姓名的同學沒有可以搜尋的名字，只說明原因', async () => {
+    const view = await openPanel([
+      buddy({ userId: '48213', accountUid: null, displayName: '未提供姓名' }),
+    ]);
+    expect(view.getByText(NO_ACCOUNT)).toBeTruthy();
+    expect(view.queryByText('用名字尋找這位同學')).toBeNull();
+    expect(view.queryByRole('button', { name: /聯絡學伴/ })).toBeNull();
+  });
+
+  test('示範模式沒有連接學校通訊錄，名冊同學不提供搜尋', async () => {
+    mockFirebaseMockMode = true;
+    const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
+    expect(view.getByText(NO_ACCOUNT)).toBeTruthy();
+    expect(view.queryByText('用名字尋找這位同學')).toBeNull();
+  });
+
+  test('示範帳號同樣沒有連接學校通訊錄，名冊同學不提供搜尋', async () => {
+    mockUser = { uid: 'demo_student', displayName: '小艾' };
+    const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
+    expect(view.getByText(NO_ACCOUNT)).toBeTruthy();
+    expect(view.queryByText('用名字尋找這位同學')).toBeNull();
+  });
+
+  test('沒有登入時不能搜尋同校成員，名冊同學不提供搜尋', async () => {
+    mockUser = null;
+    const view = await openPanel([buddy({ userId: '48213', accountUid: null })]);
+    expect(view.queryByText('用名字尋找這位同學')).toBeNull();
+    expect(view.queryByRole('button', { name: /聯絡學伴/ })).toBeNull();
   });
 
   test('示範配對不是實際同學，不能聯絡', async () => {
@@ -317,6 +367,8 @@ describe('聯絡學伴：不允許', () => {
     fireEvent.press(button);
     expect(prepare).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
+    // 示範資料沒有可以找的人。
+    expect(view.queryByText('用名字尋找這位同學')).toBeNull();
   });
 
   test('未登入或尚未確認學校時不送出確認', async () => {

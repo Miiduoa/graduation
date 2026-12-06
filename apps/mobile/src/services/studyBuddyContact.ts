@@ -1,5 +1,5 @@
 import { prepareDmConversation, type DmPeer } from './dmConversations';
-import type { BuddyMatch } from './studyBuddyEngine';
+import { UNNAMED_CLASSMATE, type BuddyMatch } from './studyBuddyEngine';
 
 export type BuddyContactAccess =
   | { allowed: true; peer: DmPeer }
@@ -7,6 +7,12 @@ export type BuddyContactAccess =
 
 /** 對話畫面（訊息 › Chat）的路由參數。 */
 export type BuddyChatRoute = { peerId: string; conversationId?: string };
+
+/** 同校成員搜尋（訊息 › FriendSearch）的路由參數。 */
+export type BuddyMemberSearchRoute = { initialQuery: string };
+
+/** 搜尋框的字數上限（同 FriendSearchScreen 的輸入框）。 */
+const MEMBER_SEARCH_MAX_LENGTH = 128;
 
 /**
  * 「聯絡學伴」能不能開啟私訊，以及不能時要告訴使用者的原因。
@@ -23,9 +29,7 @@ export function buddyContactAccess(
   if (!match.accountUid) {
     return {
       allowed: false,
-      reason:
-        '這位同學來自課程名冊，尚未對應到 App 帳號，無法從這裡傳訊息。' +
-        '可以到「訊息」的「尋找同校成員」用名字找找看。',
+      reason: '課程名冊沒有這位同學的 App 帳號，所以不能從這裡直接傳訊息。',
     };
   }
   if (!viewer.uid) return { allowed: false, reason: '登入後才能傳訊息給學伴。' };
@@ -35,6 +39,20 @@ export function buddyContactAccess(
     allowed: true,
     peer: { viewerUid: viewer.uid, schoolId: viewer.schoolId, peerUid: match.accountUid },
   };
+}
+
+/**
+ * 名冊同學沒有 App 帳號可對應時，改讓使用者到同校成員搜尋用名字找人。
+ * 搜尋只列出允許被搜尋的同校成員，是不是同一個人由使用者自己確認，
+ * 這裡不拿名冊編號或姓名替他認定帳號。示範資料與沒有姓名的同學沒有可找的對象。
+ */
+export function buddyMemberSearchRoute(
+  match: Pick<BuddyMatch, 'accountUid' | 'isSample' | 'displayName'>,
+): BuddyMemberSearchRoute | null {
+  if (match.isSample || match.accountUid) return null;
+  const name = match.displayName.trim().slice(0, MEMBER_SEARCH_MAX_LENGTH);
+  if (!name || name === UNNAMED_CLASSMATE) return null;
+  return { initialQuery: name };
 }
 
 /**
