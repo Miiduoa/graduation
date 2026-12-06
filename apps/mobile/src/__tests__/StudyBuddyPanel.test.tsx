@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, RefreshControl, Switch } from 'react-native';
+import { Alert, Pressable, RefreshControl, Switch, Text, TouchableOpacity } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { rootNavigateNested } from '../app/rootNavigation';
 import { StudyBuddyPanel } from '../screens/community/StudyBuddyPanel';
@@ -347,6 +347,21 @@ describe('同修同學：名冊同學的卡片只列名冊上有的事', () => {
     expect(view.getByText('線性代數')).toBeTruthy();
     expect(view.queryByText('作業系統')).toBeNull();
     expect(view.getByText('另有 2 門')).toBeTruthy();
+  });
+
+  test('學伴資訊卡片不是沒有實際動作的點按區', async () => {
+    loadRoster.mockResolvedValue(roster([buddy()]));
+    const view = await openPanel();
+    await waitFor(() => expect(view.getByText('小柏')).toBeTruthy());
+    // 卡片只呈現資訊，能按的只有下方的按鈕：姓名不在任何可點按的元件裡。
+    for (const pressable of [TouchableOpacity, Pressable]) {
+      const enclosing = view
+        .UNSAFE_queryAllByType(pressable as never)
+        .filter((node) =>
+          node.findAllByType(Text).some((child) => child.props.children === '小柏'),
+        );
+      expect(enclosing).toHaveLength(0);
+    }
   });
 
   test('不放按不下去的「聯絡學伴」：說明原因，並可用名字到同校成員搜尋找人', async () => {
