@@ -202,3 +202,17 @@ it('does not replace mixed storage when recovery cannot be persisted', async () 
   await record('recovered');
   expect(queuedIds()).toEqual(['old', 'recovered']);
 });
+
+it('only removes acknowledged events for the same owner and preserves anonymous collisions', async () => {
+  await record('owner-a', 'student-a');
+  await record('owner-b', 'student-b');
+  await record('anonymous', null);
+  const events = JSON.parse(stored ?? '[]');
+  stored = JSON.stringify(events.map((event: object) => ({ ...event, eventId: 'shared-id' })));
+  writeEvent.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 2 });
+  expect(queuedIds()).toEqual(['owner-b', 'anonymous']);
+  expect(writeEvent).toHaveBeenCalledTimes(2);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 1 });
+  expect(queuedIds()).toEqual(['anonymous']);
+});

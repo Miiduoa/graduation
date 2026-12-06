@@ -138,7 +138,8 @@ export async function flushCompanionEvents(): Promise<{ flushed: number; remaini
 
     const app = getFirebaseApp();
     const db = getFirestore(app);
-    const sentIds = new Set<string>();
+    // Firestore document identity is scoped to the owner, not just the event ID.
+    const sentIds = new Map<string, Set<string>>();
     for (const evt of persisted) {
       const uid = evt.uid;
       if (!uid) {
@@ -157,7 +158,12 @@ export async function flushCompanionEvents(): Promise<{ flushed: number; remaini
           },
           { merge: true },
         );
-        sentIds.add(evt.eventId);
+        let ownerIds = sentIds.get(uid);
+        if (!ownerIds) {
+          ownerIds = new Set<string>();
+          sentIds.set(uid, ownerIds);
+        }
+        ownerIds.add(evt.eventId);
         flushed += 1;
       } catch {
         // Keep failed events for the next flush.
@@ -166,7 +172,7 @@ export async function flushCompanionEvents(): Promise<{ flushed: number; remaini
     return await withQueue(async () => {
       // Events recorded during network I/O must survive this flush.
       const latest = await loadQueue();
-      const remaining = latest.filter((evt) => !sentIds.has(evt.eventId));
+      const remaining = latest.filter((evt) => !evt.uid || !sentIds.get(evt.uid)?.has(evt.eventId));
       if (sentIds.size > 0) await saveQueue(remaining);
       else inMemoryQueue = remaining;
       return { flushed, remaining: remaining.length };
