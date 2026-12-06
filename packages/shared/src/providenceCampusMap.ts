@@ -68,12 +68,31 @@ const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
   ['8', ['校長室', '副校長室', '秘書室', '研發處', '人事室']],
 ]);
 
+// Library floor directory (checked 2026-12-06):
+// https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw
+// Facility aliases locate the building only; no room coordinates or access claims.
+const LIBRARY_FACILITY_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
+  ['b2', ['自習室', '期刊室']],
+  ['b1', ['期刊室']],
+  ['1', ['流通櫃檯', '借還書服務', '自助借書機']],
+  ['2', ['數位學習中心', '音樂欣賞室']],
+  ['3', ['討論室']],
+  ['4', ['討論室']],
+  ['6', ['討論室']],
+  ['8', ['討論室']],
+  ['10', ['蓋夏廳']],
+]);
+
 const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; description: string }>([
   ['pu-zhugu', {
     terms: [...HALL_UNIT_TERMS_BY_FLOOR.values()].flat(),
     // https://c067.pu.edu.tw/p/412-1121-4218.php (unit locations)
     // https://csim.pu.edu.tw/ and https://csie.pu.edu.tw/ (common department abbreviations)
     description: '校史資料室公布的單位位置：4樓 資訊管理學系（資管系）、人工智慧應用學系；5樓 資訊工程學系（資工系）；6樓 資訊學院、台灣文學系、管理碩士在職專班（EMBA）；7樓 會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處；8樓 校長室、副校長室、秘書室、研發處、人事室。僅供找校舍參考，不代表室內定位或通行資訊。',
+  }],
+  ['pu-library', {
+    terms: [...new Set([...LIBRARY_FACILITY_TERMS_BY_FLOOR.values()].flat())],
+    description: '圖書館公布的設施位置：B2 自習室、B2／B1 期刊室、1樓借還書服務及自助借書機、2樓數位學習中心及音樂欣賞室、3／4／6／8樓討論室、10樓蓋夏廳。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
   ['pu-renyuan', {
     // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
@@ -116,6 +135,7 @@ export function providencePublishedDepartmentSearchTerms(
 // https://b007.pu.edu.tw/
 const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<string, readonly string[]>>([
   ['pu-zhugu', HALL_UNIT_TERMS_BY_FLOOR],
+  ['pu-library', LIBRARY_FACILITY_TERMS_BY_FLOOR],
   ['pu-wenxing', new Map([
     ['2', ['綜合業務組', '教務處綜合業務組']],
     ['3', ['學生事務處', '學務處']],
@@ -125,7 +145,7 @@ const PUBLISHED_UNIT_TERMS_BY_BUILDING_FLOOR = new Map<string, ReadonlyMap<strin
   ])],
 ]);
 
-/** Published office aliases for an explicit floor; not a POI floor field. */
+/** Published unit or facility aliases for an explicit floor; not a POI floor field. */
 export function providencePublishedDepartmentFloorSearchTerms(
   schoolId: string,
   location: CampusMapPlaceLike,
