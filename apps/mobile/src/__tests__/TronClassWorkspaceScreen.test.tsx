@@ -1935,6 +1935,35 @@ it('does not share downloaded bytes after the school session expires while the n
   await view.findByText('TronClass 登入已到期，請重新連接。');
   expect([...fileBytes.keys()].some((uri) => uri.includes('nuni-tronclass-'))).toBe(false);
 });
+it.each([false, true])('rechecks binding when native material sharing returns (expired: %s)', async expired => {
+  mockSnapshot = { ...snapshot, materials: [material] };
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
+  let finishShare!: () => void;
+  mockShare.mockImplementationOnce(() => new Promise<void>(resolve => { finishShare = resolve; }));
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '教材' }));
+  fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
+  await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(
+    expired ? '2026-11-18T10:00:01.000Z' : '2026-11-18T10:00:00.000Z',
+  ));
+  await act(async () => { finishShare(); });
+  if (expired) {
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByRole('button', { name: '下載並分享：講義.pdf' })).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    await view.findByRole('button', { name: '下載並分享：講義.pdf' });
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(mockDownload).toHaveBeenCalledTimes(1);
+  expect(mockShare).toHaveBeenCalledTimes(1);
+  expect([...fileBytes.keys()].some(uri => uri.includes('nuni-tronclass-'))).toBe(false);
+});
 it('refuses an already expired binding before dispatching a material download', async () => {
   mockSnapshot = { ...snapshot, materials: [material] };
   mockConnection = { ...connection, expiresAt: '2026-11-18T09:59:59.000Z' };
