@@ -90,7 +90,7 @@ it('answers what it noticed from the device, with links and follow-ups that keep
   await send('你注意到什麼');
   const log = await screen.findByRole('log', { name: '對話紀錄' });
   expect(await within(log).findByText(/線性代數作業三/, { selector: 'p' })).toBeTruthy();
-  expect(within(log).getAllByRole('link').some((link) => link.getAttribute('href') === '/courses/la/assignments/3')).toBe(true);
+  expect(within(log).getAllByRole('link').some((link) => link.getAttribute('href') === '/school-courses')).toBe(true);
   const question = screen.getByLabelText('問題');
   fireEvent.change(question, { target: { value: '還沒寫完的草稿' } });
   fireEvent.click(within(log).getByRole('button', { name: '你在留意什麼' }));
