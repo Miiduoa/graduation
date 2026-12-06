@@ -1,0 +1,169 @@
+{
+  "createdAtUtc": "2026-12-06T03:11:42.124870+00:00",
+  "codeHead": "e3d0f0b0f71a0419eec35828d03e8d3dd271ce63",
+  "codeTree": "ab68cc5597823f60fedf803a35d5811708d6a60d",
+  "fileCountIncludingManifest": 33,
+  "note": "No self-hash. Includes final browser report, all 110 original PNG captures in ZIP, and selected originals.",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 6251,
+      "sha256": "57dbcdabf6de9ddede52c31d83fb106aaa9622c38829ecf3a4bab8d704ed19d4"
+    },
+    {
+      "path": "assemble-evidence.py",
+      "bytes": 25761,
+      "sha256": "bb7e6cb272dc098cd8917613b55f0cf5329073532067247d9f88ed53e631e7c3"
+    },
+    {
+      "path": "browser/1440-light-flow-course.png",
+      "bytes": 126129,
+      "sha256": "e920e9ce6239de87b4a588ef4538783e6d5e04495e9f3f4b52f285478a384662"
+    },
+    {
+      "path": "browser/320-light-text200-clarity-course.png",
+      "bytes": 143923,
+      "sha256": "4df97e600a8eba8bced3b3418c37031f3ae7cbfc217519ee2290f24221f13917"
+    },
+    {
+      "path": "browser/320-light-text200-clarity-school-activities.png",
+      "bytes": 129451,
+      "sha256": "1c212f25f1b22e288d51d3a30c0a4b5e1c52a7d9b13c0ac5070e5b6d467e1832"
+    },
+    {
+      "path": "browser/390-classroom-school-first-native-join.png",
+      "bytes": 65280,
+      "sha256": "e39e8f33d443d7ee2e5f39e3fdb22b13754db65d2c35cc3c8846704da2a5f5c7"
+    },
+    {
+      "path": "browser/390-dark-flow-course.png",
+      "bytes": 90548,
+      "sha256": "31c319ba924caf879769edc7eb6c5ef1e621cc83c001b748279324294e168e6b"
+    },
+    {
+      "path": "browser/390-light-flow-course.png",
+      "bytes": 87775,
+      "sha256": "dad2b6d10d3c45447e7664a916e84598e3c9bbe391b45ea6afa12679cb1ba328"
+    },
+    {
+      "path": "browser/390-public-coursework-entry.png",
+      "bytes": 49672,
+      "sha256": "a2e0000cfbe17855aa1f6431f2cd88967f69ce17f367b85b6281443fd27acb79"
+    },
+    {
+      "path": "browser/all-captures.zip",
+      "bytes": 12233378,
+      "sha256": "18d00a299317881d0439039dbdc5e7c1773c528ee787eb4a6819a4bb179a0f0e"
+    },
+    {
+      "path": "browser/captures-manifest.json",
+      "bytes": 18982,
+      "sha256": "be62d96e0c109ec27dc3a4b18299ad1ffb03123e932d8fddf39f69a69f1703c0"
+    },
+    {
+      "path": "browser/report.json",
+      "bytes": 73912,
+      "sha256": "c5264e54f1c8be183629bba195d3fcbd8669323052a7c29fdd2c34ce23420aa4"
+    },
+    {
+      "path": "coordinator-completion-observations.json",
+      "bytes": 1844,
+      "sha256": "621864bd0456e1c97b514b9dc0d2525244b519d0d0b5e5b9b19c258c859b8abd"
+    },
+    {
+      "path": "deployment-audit/README.md",
+      "bytes": 3019,
+      "sha256": "a05b219c9f3c155524f9a638fec1bb1ca2edc37d833bc22f5ee44350144754a4"
+    },
+    {
+      "path": "deployment-audit/github/main-99e-earlier.json",
+      "bytes": 5510,
+      "sha256": "66ff0f50dad861618bad24b6cf645bfeac83db588390306a37484b242bcf157a"
+    },
+    {
+      "path": "deployment-audit/github/main-c564-check-runs.json.gz",
+      "bytes": 4571,
+      "sha256": "e74ee70f3a9393cd4b502d102e103c202c36878e8f275dfb2b51995e8cd00620"
+    },
+    {
+      "path": "deployment-audit/github/main-c564-commit.json.gz",
+      "bytes": 6459,
+      "sha256": "1c6e634da3cc5c5da3b23ecd748301453a5d08e927b42ecbee380d88c6c0c8a3"
+    },
+    {
+      "path": "deployment-audit/github/main-c564-snapshot.json",
+      "bytes": 5514,
+      "sha256": "0fb48ade6b1859b7c6bc674eb4f473c2fa3a26ced070c31eb74730f75f5492cd"
+    },
+    {
+      "path": "deployment-audit/github/pr-1012-review-threads.json",
+      "bytes": 27,
+      "sha256": "3e8a08aebce453c022e75a478b159f99c0a339d175c62baff78fe85551e8213d"
+    },
+    {
+      "path": "deployment-audit/github/pr-1012-reviews.json",
+      "bytes": 8540,
+      "sha256": "1238b688b75e6bd6a9d4743c3575618fb40985bc300d08ceb2cd174fcc02a3ea"
+    },
+    {
+      "path": "deployment-audit/github/pr-1012-snapshot.json",
+      "bytes": 29025,
+      "sha256": "50255540b355e6f8a2e6a29c4252bbe7734bd66cbb8ccd5ff6348b73a4599f2a"
+    },
+    {
+      "path": "deployment-audit/github/pr-2b8cee3-check-runs.json.gz",
+      "bytes": 6076,
+      "sha256": "c1e5cd077429c287c81329ecf48d46007a0f245517dbd4a9cc5a0a968c0ae183"
+    },
+    {
+      "path": "deployment-audit/github/pr-2b8cee3-legacy-status.json",
+      "bytes": 5043,
+      "sha256": "7bd5ba1c8a3a9346dbd33b6c6484e3b9ea8a1558ed6fbe004bcc4a9e9b728fb2"
+    },
+    {
+      "path": "deployment-audit/github/ruleset-26004626.json",
+      "bytes": 1461,
+      "sha256": "16f83439c4cbf5496e4c0c0792a2e7576a95b1b47b09ac32fc1336786db27cd6"
+    },
+    {
+      "path": "deployment-audit/health-observations.json",
+      "bytes": 2958,
+      "sha256": "fdd114c012909f5360739dbdf65e96222c928054865f844018d5cc72e2663f55"
+    },
+    {
+      "path": "deployment-audit/health-status-exec-stdout.txt",
+      "bytes": 277,
+      "sha256": "e238731b139b56080354e23c7bc21a3c31ca971a951725ecf8f9f2feef1226a1"
+    },
+    {
+      "path": "deployment-audit/manifest.json",
+      "bytes": 12818,
+      "sha256": "8baec7d3641170009a536b979fd26294c746a919b33b0ddb566293470e84f1e5"
+    },
+    {
+      "path": "deployment-audit/summary.json",
+      "bytes": 3142,
+      "sha256": "8c80d3d1622d4a02cd3ed0b5b6d58e203037ef7e2cfa3f4f42ce62d19670bdb7"
+    },
+    {
+      "path": "historical-failures-and-partials.json",
+      "bytes": 6078,
+      "sha256": "c40090280ffd8fbb05addd922e5bb38616ab06e43639ac580d0753ab9dc51725"
+    },
+    {
+      "path": "local-verification-ledger.json",
+      "bytes": 386259,
+      "sha256": "bfb5cedae3a182db02523987c4cfa08ef8b11b50e889c3542df90bb69fcd23d1"
+    },
+    {
+      "path": "runs-manifest.json",
+      "bytes": 47977,
+      "sha256": "d30cb1a38ab137d76f0476a2149541feb3c1bef3bc669893d663e1f2686239c6"
+    },
+    {
+      "path": "runs.zip",
+      "bytes": 454852,
+      "sha256": "4c3e0637dea3b5e4f14c0f91a277132d99c332dfc1749d9123fbd7adfed01503"
+    }
+  ]
+}

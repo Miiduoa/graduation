@@ -1,0 +1,1101 @@
+{
+  "createdAtUtc": "2026-12-06T03:10:47.840683+00:00",
+  "archive": "runs.zip",
+  "archiveBytes": 454852,
+  "archiveSha256": "sha256:4c3e0637dea3b5e4f14c0f91a277132d99c332dfc1749d9123fbd7adfed01503",
+  "entries": [
+    {
+      "entry": "runs/browser/report.json",
+      "sourceRelativePath": "browser/report.json",
+      "bytes": 52769,
+      "sha256": "sha256:60d2d7e2cf8f602c620f74c6d618674e1e97244c075d6974fd8693c88446f98e",
+      "sourceMtimeUtc": "2026-12-06T02:40:51.201464+00:00"
+    },
+    {
+      "entry": "runs/browser/runtime.log",
+      "sourceRelativePath": "browser/runtime.log",
+      "bytes": 355,
+      "sha256": "sha256:cd5749bbfc00f45800264ced496a46b77c2edf9b09961adf7feb3aae1fe33d70",
+      "sourceMtimeUtc": "2026-12-06T02:39:21.164568+00:00"
+    },
+    {
+      "entry": "runs/browser-bundle-sensitive-final-scan.log",
+      "sourceRelativePath": "browser-bundle-sensitive-final-scan.log",
+      "bytes": 0,
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sourceMtimeUtc": "2026-12-06T02:49:34.065619+00:00"
+    },
+    {
+      "entry": "runs/browser-bundle-sensitive-release-scan.log",
+      "sourceRelativePath": "browser-bundle-sensitive-release-scan.log",
+      "bytes": 0,
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sourceMtimeUtc": "2026-12-06T03:03:51.281526+00:00"
+    },
+    {
+      "entry": "runs/browser-bundle-sensitive-scan.log",
+      "sourceRelativePath": "browser-bundle-sensitive-scan.log",
+      "bytes": 0,
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sourceMtimeUtc": "2026-12-06T02:39:20.368546+00:00"
+    },
+    {
+      "entry": "runs/browser-captures-manifest.json",
+      "sourceRelativePath": "browser-captures-manifest.json",
+      "bytes": 18986,
+      "sha256": "sha256:3f77c77069e3128a21e0d587cd9c31c13a55889a1d1c713d5db8da1f35c1afcd",
+      "sourceMtimeUtc": "2026-12-06T03:08:40.791101+00:00"
+    },
+    {
+      "entry": "runs/browser-entry-alias/report.json",
+      "sourceRelativePath": "browser-entry-alias/report.json",
+      "bytes": 4582,
+      "sha256": "sha256:3abc3171144232eb6536b1842797d5766335ea4a492cfc1f45c7fcd2de6de0bf",
+      "sourceMtimeUtc": "2026-12-06T02:54:05.120655+00:00"
+    },
+    {
+      "entry": "runs/browser-entry-alias/runtime.log",
+      "sourceRelativePath": "browser-entry-alias/runtime.log",
+      "bytes": 529,
+      "sha256": "sha256:b39359bf2ea184607bc8af6bec9b0389eaa3a7953e9900603aa514f8ef817188",
+      "sourceMtimeUtc": "2026-12-06T02:53:54.500842+00:00"
+    },
+    {
+      "entry": "runs/browser-entry-alias-run.log",
+      "sourceRelativePath": "browser-entry-alias-run.log",
+      "bytes": 1181,
+      "sha256": "sha256:bbc789f16d1a55eb611aa739854c4103d4cefea1020c90b1b1937e12dc54fd06",
+      "sourceMtimeUtc": "2026-12-06T02:54:05.133138+00:00"
+    },
+    {
+      "entry": "runs/browser-entry-scope-red/runtime.log",
+      "sourceRelativePath": "browser-entry-scope-red/runtime.log",
+      "bytes": 529,
+      "sha256": "sha256:8c389bbf9754e35b852e225c0bf0a87033636e99c86b0bd14f6e7ed5789b2e2d",
+      "sourceMtimeUtc": "2026-12-06T02:56:54.645864+00:00"
+    },
+    {
+      "entry": "runs/browser-entry-scope-red-run.log",
+      "sourceRelativePath": "browser-entry-scope-red-run.log",
+      "bytes": 1157,
+      "sha256": "sha256:3b6637bad568c8a33c0b49f59f49829ddefb1f295fe54fd729977ae4ee48cc9a",
+      "sourceMtimeUtc": "2026-12-06T02:56:55.193880+00:00"
+    },
+    {
+      "entry": "runs/browser-final/report.json",
+      "sourceRelativePath": "browser-final/report.json",
+      "bytes": 70590,
+      "sha256": "sha256:e69acf0d2a493f5e84e3c6ee8aa3f0e78c25ec77b456803ce0e74a3fefb822f3",
+      "sourceMtimeUtc": "2026-12-06T02:50:45.307583+00:00"
+    },
+    {
+      "entry": "runs/browser-final/runtime.log",
+      "sourceRelativePath": "browser-final/runtime.log",
+      "bytes": 355,
+      "sha256": "sha256:96ef724e89be0ab908baa99a18145285bcd261291ead43ce5d32e580eb86faf7",
+      "sourceMtimeUtc": "2026-12-06T02:49:33.613607+00:00"
+    },
+    {
+      "entry": "runs/browser-final-run.log",
+      "sourceRelativePath": "browser-final-run.log",
+      "bytes": 2448,
+      "sha256": "sha256:0624566ada673b4583bea07e8ffc69545b060d5503f8364d6fbbdb71f90c9306",
+      "sourceMtimeUtc": "2026-12-06T02:50:45.343584+00:00"
+    },
+    {
+      "entry": "runs/browser-release/report.json",
+      "sourceRelativePath": "browser-release/report.json",
+      "bytes": 73912,
+      "sha256": "sha256:c5264e54f1c8be183629bba195d3fcbd8669323052a7c29fdd2c34ce23420aa4",
+      "sourceMtimeUtc": "2026-12-06T03:04:58.121800+00:00"
+    },
+    {
+      "entry": "runs/browser-release/runtime.log",
+      "sourceRelativePath": "browser-release/runtime.log",
+      "bytes": 355,
+      "sha256": "sha256:a7043e2e55d06b4ec2615443e2a0a9caa0e217fb6ad8ef34a265a5178ff2d347",
+      "sourceMtimeUtc": "2026-12-06T03:03:50.737511+00:00"
+    },
+    {
+      "entry": "runs/browser-release-run.log",
+      "sourceRelativePath": "browser-release-run.log",
+      "bytes": 159,
+      "sha256": "sha256:fd97649b1a98d64a70243565f454a8f12aa4874e7faeefabb3d9006aeed789cb",
+      "sourceMtimeUtc": "2026-12-06T03:04:58.135398+00:00"
+    },
+    {
+      "entry": "runs/browser-run.log",
+      "sourceRelativePath": "browser-run.log",
+      "bytes": 2694,
+      "sha256": "sha256:cfeaddad4e9a20c8105c67e73d3977326b16762118dbf5aad88ffba8a7ec4002",
+      "sourceMtimeUtc": "2026-12-06T02:40:51.215074+00:00"
+    },
+    {
+      "entry": "runs/campus-visual/results.json",
+      "sourceRelativePath": "campus-visual/results.json",
+      "bytes": 5669,
+      "sha256": "sha256:d9cdf848baa761faebd923f698e7f9d0395bd846d67aef5b682f5885aa1628fc",
+      "sourceMtimeUtc": "2026-12-06T02:40:38.845074+00:00"
+    },
+    {
+      "entry": "runs/campus-visual/runtime.log",
+      "sourceRelativePath": "campus-visual/runtime.log",
+      "bytes": 355,
+      "sha256": "sha256:1ebae7fde40808851bb08f5f6ac2a9568d9e04d3f622bfbea46a0ac8b70f94cb",
+      "sourceMtimeUtc": "2026-12-06T02:39:37.149013+00:00"
+    },
+    {
+      "entry": "runs/campus-visual/source-metadata.json",
+      "sourceRelativePath": "campus-visual/source-metadata.json",
+      "bytes": 309,
+      "sha256": "sha256:0cdb05fabc8f679a83cd2c4ed87082c2f06237872da71f7580703835bff5a29f",
+      "sourceMtimeUtc": "2026-12-06T02:40:39.977512+00:00"
+    },
+    {
+      "entry": "runs/campus-visual-run.log",
+      "sourceRelativePath": "campus-visual-run.log",
+      "bytes": 5404,
+      "sha256": "sha256:b1741d447fe6a0827921e8371e1df826a02f64495a8ad752e461dc692052049d",
+      "sourceMtimeUtc": "2026-12-06T02:40:38.926732+00:00"
+    },
+    {
+      "entry": "runs/code-publication-manifest.json",
+      "sourceRelativePath": "code-publication-manifest.json",
+      "bytes": 42189,
+      "sha256": "sha256:70add7803b11db9fbc735222235a86b8027001c78802c176c4dfcb366d890262",
+      "sourceMtimeUtc": "2026-12-06T02:36:38.711807+00:00"
+    },
+    {
+      "entry": "runs/course-grades/README.md",
+      "sourceRelativePath": "course-grades/README.md",
+      "bytes": 1078,
+      "sha256": "sha256:c8b8ccdc3a9560f673143868d26c76fddc47276e51051e6c168771a4f14f0f36",
+      "sourceMtimeUtc": "2026-12-06T02:25:21.787622+00:00"
+    },
+    {
+      "entry": "runs/course-grades/backend-lint.json",
+      "sourceRelativePath": "course-grades/backend-lint.json",
+      "bytes": 358,
+      "sha256": "sha256:5f007650b4b7066c5abab687303b11766d1923dc62873159777a6cf46538d502",
+      "sourceMtimeUtc": "2026-12-06T02:24:45.067012+00:00"
+    },
+    {
+      "entry": "runs/course-grades/backend-lint.log",
+      "sourceRelativePath": "course-grades/backend-lint.log",
+      "bytes": 352,
+      "sha256": "sha256:434f52435e0280b4f6cddf1896b280329365c6fcc6b717d1c631f7d376a89d86",
+      "sourceMtimeUtc": "2026-12-06T02:24:44.756201+00:00"
+    },
+    {
+      "entry": "runs/course-grades/backend-results.json",
+      "sourceRelativePath": "course-grades/backend-results.json",
+      "bytes": 143667,
+      "sha256": "sha256:595990bb252446b9863fa70cc6f150001b3fde168263127719d357ae113274a8",
+      "sourceMtimeUtc": "2026-12-06T02:23:04.841423+00:00"
+    },
+    {
+      "entry": "runs/course-grades/backend.json",
+      "sourceRelativePath": "course-grades/backend.json",
+      "bytes": 533,
+      "sha256": "sha256:a3a4f8c6a7ccb7d0cafe3a3f848224a15f212b0952e517ebe10bda5a1779675a",
+      "sourceMtimeUtc": "2026-12-06T02:23:04.974419+00:00"
+    },
+    {
+      "entry": "runs/course-grades/backend.log",
+      "sourceRelativePath": "course-grades/backend.log",
+      "bytes": 657,
+      "sha256": "sha256:3ab9b6962489222aada6211730a58da6f8e94c456efba97afcd5a22f865a9635",
+      "sourceMtimeUtc": "2026-12-06T02:23:04.845424+00:00"
+    },
+    {
+      "entry": "runs/course-grades/result.json",
+      "sourceRelativePath": "course-grades/result.json",
+      "bytes": 2913,
+      "sha256": "sha256:c0fddf3adbe3be4d104eba85489f818688b62decb8473fb6f7b5a51d3ed35fbf",
+      "sourceMtimeUtc": "2026-12-06T02:25:21.787579+00:00"
+    },
+    {
+      "entry": "runs/course-grades/shared-lint.json",
+      "sourceRelativePath": "course-grades/shared-lint.json",
+      "bytes": 372,
+      "sha256": "sha256:3f10b999466b70d05ee2602b66e910ca590541393cb5c6ecc9a0927ef6668c4a",
+      "sourceMtimeUtc": "2026-12-06T02:24:46.167062+00:00"
+    },
+    {
+      "entry": "runs/course-grades/shared-lint.log",
+      "sourceRelativePath": "course-grades/shared-lint.log",
+      "bytes": 352,
+      "sha256": "sha256:9615b6f53f15dece086f9a7d0a674bdb60919c51c28598b637cd6ffdde402b3b",
+      "sourceMtimeUtc": "2026-12-06T02:24:45.540223+00:00"
+    },
+    {
+      "entry": "runs/course-grades/shared.json",
+      "sourceRelativePath": "course-grades/shared.json",
+      "bytes": 308,
+      "sha256": "sha256:db762fec3a9d20b7d58a74c90eed69fe8c73071b6da23f1596ca6770c6620a61",
+      "sourceMtimeUtc": "2026-12-06T02:23:07.593859+00:00"
+    },
+    {
+      "entry": "runs/course-grades/shared.log",
+      "sourceRelativePath": "course-grades/shared.log",
+      "bytes": 4515,
+      "sha256": "sha256:091a7522a830dbb7333b470b7bb95ad9d475e0fa61ff00f02fc7d9952a9f9e00",
+      "sourceMtimeUtc": "2026-12-06T02:23:07.581500+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-final-results.json",
+      "sourceRelativePath": "course-grades/web-final-results.json",
+      "bytes": 123121,
+      "sha256": "sha256:b8d287f58b936d33e8097c6e73d1c47d209b94a2a7fcea110c844d47267b2d2b",
+      "sourceMtimeUtc": "2026-12-06T02:24:41.788119+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-final.json",
+      "sourceRelativePath": "course-grades/web-final.json",
+      "bytes": 743,
+      "sha256": "sha256:750060ce94ba9e787af1866112531b9094a3f84921a9925fac9c44b461b3d19a",
+      "sourceMtimeUtc": "2026-12-06T02:24:41.828958+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-final.log",
+      "sourceRelativePath": "course-grades/web-final.log",
+      "bytes": 2294,
+      "sha256": "sha256:7b4b87eb995b66ce326993c0ce6dc2f9aca6af1f0fea8e43047039bba4d71fc7",
+      "sourceMtimeUtc": "2026-12-06T02:24:41.788119+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-lint.json",
+      "sourceRelativePath": "course-grades/web-lint.json",
+      "bytes": 636,
+      "sha256": "sha256:474a4ae003c1b5771b6e66772e393e2e0ea9693e14b83e5a8239d7b7c2d886a5",
+      "sourceMtimeUtc": "2026-12-06T02:24:44.376642+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-lint.log",
+      "sourceRelativePath": "course-grades/web-lint.log",
+      "bytes": 351,
+      "sha256": "sha256:327fc5a0b38ef9f19155abc16e343a08e5150aff57434380d26822260f61f79d",
+      "sourceMtimeUtc": "2026-12-06T02:24:42.192130+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web-results.json",
+      "sourceRelativePath": "course-grades/web-results.json",
+      "bytes": 122662,
+      "sha256": "sha256:c890b80722f9ac96c748a9ecc59747b04ca046d2d2aeb42b3009b4d9f161e5a0",
+      "sourceMtimeUtc": "2026-12-06T02:23:07.213489+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web.json",
+      "sourceRelativePath": "course-grades/web.json",
+      "bytes": 737,
+      "sha256": "sha256:13075d58d88748620cc7cfb3c4348ec2823c431cd5997937900d51a7eb377a25",
+      "sourceMtimeUtc": "2026-12-06T02:23:07.245891+00:00"
+    },
+    {
+      "entry": "runs/course-grades/web.log",
+      "sourceRelativePath": "course-grades/web.log",
+      "bytes": 2290,
+      "sha256": "sha256:ed5f093a5e28bf447f12687081c60565022d3cc2e5b92110f6068e34035fa4c7",
+      "sourceMtimeUtc": "2026-12-06T02:23:07.217489+00:00"
+    },
+    {
+      "entry": "runs/local-verification-ledger.json",
+      "sourceRelativePath": "local-verification-ledger.json",
+      "bytes": 46204,
+      "sha256": "sha256:b4ff93e46aadd6edb89952b52341f86807af68418d94e238176e00111895834e",
+      "sourceMtimeUtc": "2026-12-06T02:50:13.802592+00:00"
+    },
+    {
+      "entry": "runs/main-campus-footprints-tests.json",
+      "sourceRelativePath": "main-campus-footprints-tests.json",
+      "bytes": 495718,
+      "sha256": "sha256:a055a79b6a4d9ba209483ca0cda55e1b652a38811291cae298b3f3d4c4fb2a50",
+      "sourceMtimeUtc": "2026-12-06T02:36:21.751569+00:00"
+    },
+    {
+      "entry": "runs/main-campus-footprints-tests.log",
+      "sourceRelativePath": "main-campus-footprints-tests.log",
+      "bytes": 1005,
+      "sha256": "sha256:ef3a2ba1e93f228a9b937160c03621aa0278e55bfda246c17eeac0db2f8b72cc",
+      "sourceMtimeUtc": "2026-12-06T02:36:21.751569+00:00"
+    },
+    {
+      "entry": "runs/main-spatial-scene-tests.json",
+      "sourceRelativePath": "main-spatial-scene-tests.json",
+      "bytes": 32238,
+      "sha256": "sha256:fff2c77874e186fedcc47634a965f0677823579804e1e8c9ab7cd3e18116e0b4",
+      "sourceMtimeUtc": "2026-12-06T03:00:58.240641+00:00"
+    },
+    {
+      "entry": "runs/main-spatial-scene-tests.log",
+      "sourceRelativePath": "main-spatial-scene-tests.log",
+      "bytes": 1001,
+      "sha256": "sha256:c16b2c23893df8368987de0c39ac8e196f5b04c8fed2ab35abcb0b68567ecc33",
+      "sourceMtimeUtc": "2026-12-06T03:00:58.240641+00:00"
+    },
+    {
+      "entry": "runs/mobile-density-typecheck.log",
+      "sourceRelativePath": "mobile-density-typecheck.log",
+      "bytes": 288,
+      "sha256": "sha256:35be69eda18463e43452dec1f6dbd67c10ebf66558aa9a81a4a26a8be6e80485",
+      "sourceMtimeUtc": "2026-12-06T02:45:21.666604+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-final.json",
+      "sourceRelativePath": "mobile-integration-final.json",
+      "bytes": 112670,
+      "sha256": "sha256:b9e8e97b71fb4fd594bf630be3fd52e2514c158746a370fc6d19461b6fac36d5",
+      "sourceMtimeUtc": "2026-12-06T02:31:35.547632+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-final.log",
+      "sourceRelativePath": "mobile-integration-final.log",
+      "bytes": 1629,
+      "sha256": "sha256:0caa69111635372fd3fc139794c904f3e9cdac7c2560e1e95b135aaad31dac71",
+      "sourceMtimeUtc": "2026-12-06T02:31:35.547632+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-initial.json",
+      "sourceRelativePath": "mobile-integration-initial.json",
+      "bytes": 253641,
+      "sha256": "sha256:0d5774a0c3d66b3ae716a721a39ff8ac9c5a43a49d0aa12952b4fca385451a38",
+      "sourceMtimeUtc": "2026-12-06T02:24:06.475137+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-initial.log",
+      "sourceRelativePath": "mobile-integration-initial.log",
+      "bytes": 61834,
+      "sha256": "sha256:61cd272f0186325a7b78772c6f04afbc08abc441d72ea08f45a220467b275aa0",
+      "sourceMtimeUtc": "2026-12-06T02:24:06.527138+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-settings-fixture.json",
+      "sourceRelativePath": "mobile-integration-settings-fixture.json",
+      "bytes": 128876,
+      "sha256": "sha256:33e9c0e9545b303642276ea05ea11496211325b018e6c42b734fc5ce83b17106",
+      "sourceMtimeUtc": "2026-12-06T02:27:38.330908+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration-settings-fixture.log",
+      "sourceRelativePath": "mobile-integration-settings-fixture.log",
+      "bytes": 9276,
+      "sha256": "sha256:9dd57abe155d037667f7c91a6da51adcb317a11a781054207f5e4a51fa9c04f7",
+      "sourceMtimeUtc": "2026-12-06T02:27:38.330501+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration.json",
+      "sourceRelativePath": "mobile-integration.json",
+      "bytes": 128876,
+      "sha256": "sha256:33e9c0e9545b303642276ea05ea11496211325b018e6c42b734fc5ce83b17106",
+      "sourceMtimeUtc": "2026-12-06T02:26:12.314636+00:00"
+    },
+    {
+      "entry": "runs/mobile-integration.log",
+      "sourceRelativePath": "mobile-integration.log",
+      "bytes": 9276,
+      "sha256": "sha256:9dd57abe155d037667f7c91a6da51adcb317a11a781054207f5e4a51fa9c04f7",
+      "sourceMtimeUtc": "2026-12-06T02:26:12.334637+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-final-lint.log",
+      "sourceRelativePath": "mobile-native-final-lint.log",
+      "bytes": 349,
+      "sha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726",
+      "sourceMtimeUtc": "2026-12-06T02:24:59.632615+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-final-lint.log.gz",
+      "sourceRelativePath": "mobile-native-final-lint.log.gz",
+      "bytes": 169,
+      "sha256": "sha256:6288e73e5fccc96b4dde03bebbc204fbef735255b284c13f9453abd72eaf9e62",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.137555+00:00",
+      "gzipContentBytes": 349,
+      "gzipContentSha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726"
+    },
+    {
+      "entry": "runs/mobile-native-final-metadata.json",
+      "sourceRelativePath": "mobile-native-final-metadata.json",
+      "bytes": 4589,
+      "sha256": "sha256:d5c995aabb4cb66aa801949ddd77a504762c09b3c5d7261f6be6e113e4ddf707",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.132691+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-final-metadata.json.gz",
+      "sourceRelativePath": "mobile-native-final-metadata.json.gz",
+      "bytes": 1591,
+      "sha256": "sha256:034b8f96e21ce0df9c2f6b6f2bb5c2a626faa8d658d75c4a0d03805b54c41b7d",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.137831+00:00",
+      "gzipContentBytes": 4589,
+      "gzipContentSha256": "sha256:d5c995aabb4cb66aa801949ddd77a504762c09b3c5d7261f6be6e113e4ddf707"
+    },
+    {
+      "entry": "runs/mobile-native-final-tests.json",
+      "sourceRelativePath": "mobile-native-final-tests.json",
+      "bytes": 62745,
+      "sha256": "sha256:04c1b98686d2943c81b9d22813cfbc491dc8a3502c8b5dbe3f4a1fb3f2dc2154",
+      "sourceMtimeUtc": "2026-12-06T02:25:04.636754+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-final-tests.json.gz",
+      "sourceRelativePath": "mobile-native-final-tests.json.gz",
+      "bytes": 5299,
+      "sha256": "sha256:c2f1f8e6c940cd081b8dfd032816c9c1d172cd14fd258c8b4d64a518329815fe",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.137196+00:00",
+      "gzipContentBytes": 62745,
+      "gzipContentSha256": "sha256:04c1b98686d2943c81b9d22813cfbc491dc8a3502c8b5dbe3f4a1fb3f2dc2154"
+    },
+    {
+      "entry": "runs/mobile-native-final-tests.log",
+      "sourceRelativePath": "mobile-native-final-tests.log",
+      "bytes": 1167,
+      "sha256": "sha256:bf1d30da1ca00af3983398db88e5dcde58699c5d41b661099e90f56b3dc9cb57",
+      "sourceMtimeUtc": "2026-12-06T02:25:04.636754+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-final-tests.log.gz",
+      "sourceRelativePath": "mobile-native-final-tests.log.gz",
+      "bytes": 408,
+      "sha256": "sha256:5197b3662ece533f6751ce3c73edb4fec8681e789d7ef09b81aed15f2c4870db",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.137454+00:00",
+      "gzipContentBytes": 1167,
+      "gzipContentSha256": "sha256:bf1d30da1ca00af3983398db88e5dcde58699c5d41b661099e90f56b3dc9cb57"
+    },
+    {
+      "entry": "runs/mobile-native-first-tests.json",
+      "sourceRelativePath": "mobile-native-first-tests.json",
+      "bytes": 69108,
+      "sha256": "sha256:a9273bedf81365edfbab5c9188b8e2920a7331e7f8529fb6d0201ef395ebea06",
+      "sourceMtimeUtc": "2026-12-06T02:24:44.731945+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-first-tests.json.gz",
+      "sourceRelativePath": "mobile-native-first-tests.json.gz",
+      "bytes": 6050,
+      "sha256": "sha256:6e6b34210c85001758f1bcf643818024385bc61747ef13f9ab286d879abb9e9f",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.136089+00:00",
+      "gzipContentBytes": 69108,
+      "gzipContentSha256": "sha256:a9273bedf81365edfbab5c9188b8e2920a7331e7f8529fb6d0201ef395ebea06"
+    },
+    {
+      "entry": "runs/mobile-native-first-tests.log",
+      "sourceRelativePath": "mobile-native-first-tests.log",
+      "bytes": 4894,
+      "sha256": "sha256:a38600229b5a004bbcf823f40e241c6b76dba6b270a0c639da1f21b3954fb79b",
+      "sourceMtimeUtc": "2026-12-06T02:24:44.731865+00:00"
+    },
+    {
+      "entry": "runs/mobile-native-first-tests.log.gz",
+      "sourceRelativePath": "mobile-native-first-tests.log.gz",
+      "bytes": 1188,
+      "sha256": "sha256:ffa4ef4231207fdb8fa8d5d9e6bc293891cbf13718121a038c1a8ea5a7b81f28",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.136254+00:00",
+      "gzipContentBytes": 4894,
+      "gzipContentSha256": "sha256:a38600229b5a004bbcf823f40e241c6b76dba6b270a0c639da1f21b3954fb79b"
+    },
+    {
+      "entry": "runs/mobile-recovery-metadata.json",
+      "sourceRelativePath": "mobile-recovery-metadata.json",
+      "bytes": 2285,
+      "sha256": "sha256:4b14552185a4f973a0f5c620dbf3389be63ca8115ed76a62fda7a5dbed3862c9",
+      "sourceMtimeUtc": "2026-12-06T02:22:22.143858+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-metadata.json.gz",
+      "sourceRelativePath": "mobile-recovery-metadata.json.gz",
+      "bytes": 854,
+      "sha256": "sha256:bb3d95f081d4a0e14a6dc3e9e22e2d8066047532c6ac4baec6e5a0049e18ff25",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.134822+00:00",
+      "gzipContentBytes": 2285,
+      "gzipContentSha256": "sha256:4b14552185a4f973a0f5c620dbf3389be63ca8115ed76a62fda7a5dbed3862c9"
+    },
+    {
+      "entry": "runs/mobile-recovery-tests.json",
+      "sourceRelativePath": "mobile-recovery-tests.json",
+      "bytes": 52764,
+      "sha256": "sha256:438980ce230f6bac6a8a9a59d892cf6f0dc96263ddddb932a04d6b1f73a50507",
+      "sourceMtimeUtc": "2026-12-06T02:22:14.140014+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-tests.json.gz",
+      "sourceRelativePath": "mobile-recovery-tests.json.gz",
+      "bytes": 4491,
+      "sha256": "sha256:3a6bc405324c5d1009a4ab9b60076ab114888431c33e5bb62d1f27005fda7512",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.134080+00:00",
+      "gzipContentBytes": 52764,
+      "gzipContentSha256": "sha256:438980ce230f6bac6a8a9a59d892cf6f0dc96263ddddb932a04d6b1f73a50507"
+    },
+    {
+      "entry": "runs/mobile-recovery-tests.log",
+      "sourceRelativePath": "mobile-recovery-tests.log",
+      "bytes": 1061,
+      "sha256": "sha256:4b5ac580978a79186cae3f331c10bd0dd9fe1496e8bf66871ab45348e35f8d65",
+      "sourceMtimeUtc": "2026-12-06T02:22:14.140014+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-tests.log.gz",
+      "sourceRelativePath": "mobile-recovery-tests.log.gz",
+      "bytes": 389,
+      "sha256": "sha256:04c479347ac31b22ef65d8ef7cc7488e70b457026593bea61882ee85d8eeffc7",
+      "sourceMtimeUtc": "2026-12-06T02:25:29.134645+00:00",
+      "gzipContentBytes": 1061,
+      "gzipContentSha256": "sha256:4b5ac580978a79186cae3f331c10bd0dd9fe1496e8bf66871ab45348e35f8d65"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-metadata.json",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-metadata.json",
+      "bytes": 1862,
+      "sha256": "sha256:10a0fa95c58bbf5fb6addc359c10302658dc5b3958d75c15ff302d199a282f14",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.518056+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-metadata.json.gz",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-metadata.json.gz",
+      "bytes": 970,
+      "sha256": "sha256:7889be44222450c75c1ee6c96dcec3de0380866f9336631545fda740d5d01ada",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.520076+00:00",
+      "gzipContentBytes": 1862,
+      "gzipContentSha256": "sha256:10a0fa95c58bbf5fb6addc359c10302658dc5b3958d75c15ff302d199a282f14"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-tests.json",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-tests.json",
+      "bytes": 40623,
+      "sha256": "sha256:2205d3a21d7aa1d7d0abd2a2f3cbece1c8b08a198973fc642d3feb21fc25da85",
+      "sourceMtimeUtc": "2026-12-06T02:34:55.897179+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-tests.json.gz",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-tests.json.gz",
+      "bytes": 3244,
+      "sha256": "sha256:0bd77b8e57bd9ca7e8c05d0a2b5b0580c5baea8c3cb27fc16737d9d5ca67a785",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.519707+00:00",
+      "gzipContentBytes": 40623,
+      "gzipContentSha256": "sha256:2205d3a21d7aa1d7d0abd2a2f3cbece1c8b08a198973fc642d3feb21fc25da85"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-tests.log",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-tests.log",
+      "bytes": 10014,
+      "sha256": "sha256:663479a4b007872c9c4566312bb3de8df434889f259108c3b510a7f1698d98c6",
+      "sourceMtimeUtc": "2026-12-06T02:34:55.897179+00:00"
+    },
+    {
+      "entry": "runs/mobile-recovery-type-narrowing-tests.log.gz",
+      "sourceRelativePath": "mobile-recovery-type-narrowing-tests.log.gz",
+      "bytes": 2362,
+      "sha256": "sha256:6d050ba8c04c7a8783360adaf6fa844bf68d7191cdef236c0a4df8b60202d079",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.519987+00:00",
+      "gzipContentBytes": 10014,
+      "gzipContentSha256": "sha256:663479a4b007872c9c4566312bb3de8df434889f259108c3b510a7f1698d98c6"
+    },
+    {
+      "entry": "runs/mobile-typecheck-final.log",
+      "sourceRelativePath": "mobile-typecheck-final.log",
+      "bytes": 288,
+      "sha256": "sha256:35be69eda18463e43452dec1f6dbd67c10ebf66558aa9a81a4a26a8be6e80485",
+      "sourceMtimeUtc": "2026-12-06T02:35:00.421304+00:00"
+    },
+    {
+      "entry": "runs/mobile-typecheck.log",
+      "sourceRelativePath": "mobile-typecheck.log",
+      "bytes": 564,
+      "sha256": "sha256:82b959bb6baaf96d316b34bb587b7047f0bfb333df1b11951b2ec431886eb744",
+      "sourceMtimeUtc": "2026-12-06T02:32:56.309862+00:00"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-lint.log",
+      "sourceRelativePath": "mobile-workspace-layout-lint.log",
+      "bytes": 349,
+      "sha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726",
+      "sourceMtimeUtc": "2026-12-06T02:45:17.402486+00:00"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-lint.log.gz",
+      "sourceRelativePath": "mobile-workspace-layout-lint.log.gz",
+      "bytes": 169,
+      "sha256": "sha256:6288e73e5fccc96b4dde03bebbc204fbef735255b284c13f9453abd72eaf9e62",
+      "sourceMtimeUtc": "2026-12-06T02:46:06.003321+00:00",
+      "gzipContentBytes": 349,
+      "gzipContentSha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-metadata.json",
+      "sourceRelativePath": "mobile-workspace-layout-metadata.json",
+      "bytes": 3075,
+      "sha256": "sha256:0189426177986cf54212c4f7f46774fc0ccd23bbe98e54a71716475d4d2d3bcc",
+      "sourceMtimeUtc": "2026-12-06T02:46:06.000836+00:00"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-metadata.json.gz",
+      "sourceRelativePath": "mobile-workspace-layout-metadata.json.gz",
+      "bytes": 1358,
+      "sha256": "sha256:4f190371f76ab5d8c1d23925a2e9935528f36f940649f04443daf2fcc901f1e4",
+      "sourceMtimeUtc": "2026-12-06T02:46:06.003549+00:00",
+      "gzipContentBytes": 3075,
+      "gzipContentSha256": "sha256:0189426177986cf54212c4f7f46774fc0ccd23bbe98e54a71716475d4d2d3bcc"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-tests.json",
+      "sourceRelativePath": "mobile-workspace-layout-tests.json",
+      "bytes": 67045,
+      "sha256": "sha256:e7ac9ef4561056c26959d8b2961b9450e699a8589a66ca9b21507a4939aa0951",
+      "sourceMtimeUtc": "2026-12-06T02:45:53.883502+00:00"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-tests.json.gz",
+      "sourceRelativePath": "mobile-workspace-layout-tests.json.gz",
+      "bytes": 6679,
+      "sha256": "sha256:1a1cfd15a89628c4678953323a74deed8c7ff62b162dda11d1f401f776732be0",
+      "sourceMtimeUtc": "2026-12-06T02:46:06.002351+00:00",
+      "gzipContentBytes": 67045,
+      "gzipContentSha256": "sha256:e7ac9ef4561056c26959d8b2961b9450e699a8589a66ca9b21507a4939aa0951"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-tests.log",
+      "sourceRelativePath": "mobile-workspace-layout-tests.log",
+      "bytes": 19552,
+      "sha256": "sha256:a830169b72107e3c7aca9f7923cfcc911eb4dbfb6009af36584c0319363d7686",
+      "sourceMtimeUtc": "2026-12-06T02:45:53.883502+00:00"
+    },
+    {
+      "entry": "runs/mobile-workspace-layout-tests.log.gz",
+      "sourceRelativePath": "mobile-workspace-layout-tests.log.gz",
+      "bytes": 4962,
+      "sha256": "sha256:11074d8c79d559bdaf56280e64f00b2cbb8a55fb83cb607d079c595463df7320",
+      "sourceMtimeUtc": "2026-12-06T02:46:06.002900+00:00",
+      "gzipContentBytes": 19552,
+      "gzipContentSha256": "sha256:a830169b72107e3c7aca9f7923cfcc911eb4dbfb6009af36584c0319363d7686"
+    },
+    {
+      "entry": "runs/root-mobile-lint.log",
+      "sourceRelativePath": "root-mobile-lint.log",
+      "bytes": 349,
+      "sha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726",
+      "sourceMtimeUtc": "2026-12-06T02:33:27.094711+00:00"
+    },
+    {
+      "entry": "runs/root-web-lint-final.log",
+      "sourceRelativePath": "root-web-lint-final.log",
+      "bytes": 349,
+      "sha256": "sha256:811c52a5c38207dbfe42f5a771ddfd79210eac48e0e46fc0be9234f3896e3726",
+      "sourceMtimeUtc": "2026-12-06T02:33:27.106712+00:00"
+    },
+    {
+      "entry": "runs/root-web-lint.log",
+      "sourceRelativePath": "root-web-lint.log",
+      "bytes": 1771,
+      "sha256": "sha256:683e034d93890fb7f1529c1af498121be7a36d1f2c620343f4b87db3d5a92192",
+      "sourceMtimeUtc": "2026-12-06T02:31:16.559106+00:00"
+    },
+    {
+      "entry": "runs/shared-typecheck.log",
+      "sourceRelativePath": "shared-typecheck.log",
+      "bytes": 300,
+      "sha256": "sha256:7c6194c196c77e6a92e67625abc6ed25c4481bd49a0253910813bdee66253f24",
+      "sourceMtimeUtc": "2026-12-06T02:33:26.846704+00:00"
+    },
+    {
+      "entry": "runs/ux-browser-scenario-inventory.json",
+      "sourceRelativePath": "ux-browser-scenario-inventory.json",
+      "bytes": 3289,
+      "sha256": "sha256:f4e9b25fa70ec3d90804ce766471fcbe77e1ea3b22399d4521057c466f43d1ec",
+      "sourceMtimeUtc": "2026-12-06T02:59:13.070529+00:00"
+    },
+    {
+      "entry": "runs/ux-eslint-metadata.json",
+      "sourceRelativePath": "ux-eslint-metadata.json",
+      "bytes": 1315,
+      "sha256": "sha256:b98f8e77dc7c8ef9095ba7a5364b6b633a66769e5a2d122e6949a3f846c4aa25",
+      "sourceMtimeUtc": "2026-12-06T02:27:33.332274+00:00"
+    },
+    {
+      "entry": "runs/ux-eslint.log",
+      "sourceRelativePath": "ux-eslint.log",
+      "bytes": 7751,
+      "sha256": "sha256:0bd77ba3e3c1df93ec3025239b3afe20027dd66763fea58d37857f7356fb869a",
+      "sourceMtimeUtc": "2026-12-06T02:27:33.248890+00:00"
+    },
+    {
+      "entry": "runs/ux-final-contract-metadata.json",
+      "sourceRelativePath": "ux-final-contract-metadata.json",
+      "bytes": 3278,
+      "sha256": "sha256:320dcdf0d5ea7ec8a558ea5a32dfefc53734fc8926c8ac58f8a78b2d27b23304",
+      "sourceMtimeUtc": "2026-12-06T02:31:00.714667+00:00"
+    },
+    {
+      "entry": "runs/ux-final-contract-results.json",
+      "sourceRelativePath": "ux-final-contract-results.json",
+      "bytes": 190243,
+      "sha256": "sha256:b2e01b88cfefcef16296939c4309b6825f014202535b3c0aa792ecd499175f1b",
+      "sourceMtimeUtc": "2026-12-06T02:31:00.682666+00:00"
+    },
+    {
+      "entry": "runs/ux-final-contract.log",
+      "sourceRelativePath": "ux-final-contract.log",
+      "bytes": 10051,
+      "sha256": "sha256:ba57a26962ecced1151478235a0904d9b9a579a89411375f4db3824416ee4bee",
+      "sourceMtimeUtc": "2026-12-06T02:31:00.686666+00:00"
+    },
+    {
+      "entry": "runs/ux-final-eslint-metadata.json",
+      "sourceRelativePath": "ux-final-eslint-metadata.json",
+      "bytes": 326,
+      "sha256": "sha256:4f58a7b39f6b8d7083d6abbe91211db9319af65278d8ea74645ad96d59edfc9c",
+      "sourceMtimeUtc": "2026-12-06T02:30:44.660639+00:00"
+    },
+    {
+      "entry": "runs/ux-final-eslint.log",
+      "sourceRelativePath": "ux-final-eslint.log",
+      "bytes": 349,
+      "sha256": "sha256:ae31e268467f3dd005f1447167a9d191e954c4d5273feedefd9deaedd98b9aa9",
+      "sourceMtimeUtc": "2026-12-06T02:30:42.390160+00:00"
+    },
+    {
+      "entry": "runs/ux-final-tests-ledger.json",
+      "sourceRelativePath": "ux-final-tests-ledger.json",
+      "bytes": 11823,
+      "sha256": "sha256:c3bd912ad6c9c0940293595a15c154e7e37dfa05ce257088e36bae75c9d39683",
+      "sourceMtimeUtc": "2026-12-06T02:59:13.049521+00:00"
+    },
+    {
+      "entry": "runs/ux-focused-metadata.json",
+      "sourceRelativePath": "ux-focused-metadata.json",
+      "bytes": 8166,
+      "sha256": "sha256:0a8d601392752bab6cdfdf87cd19d349173853e63f3d600c9212df930da96052",
+      "sourceMtimeUtc": "2026-12-06T02:28:16.641417+00:00"
+    },
+    {
+      "entry": "runs/ux-focused-results.json",
+      "sourceRelativePath": "ux-focused-results.json",
+      "bytes": 388054,
+      "sha256": "sha256:63693b1a43dc2fd2b4b3e955fa83f63972b313f07c302661531cc67aac1dadcc",
+      "sourceMtimeUtc": "2026-12-06T02:28:16.582098+00:00"
+    },
+    {
+      "entry": "runs/ux-focused.log",
+      "sourceRelativePath": "ux-focused.log",
+      "bytes": 45701,
+      "sha256": "sha256:72fe8f288e001b7fbc65d99b022f3f8516cb998e87384c81b27f8ce00eebd4ea",
+      "sourceMtimeUtc": "2026-12-06T02:28:16.586098+00:00"
+    },
+    {
+      "entry": "runs/ux-layout-prototype/measurement.json",
+      "sourceRelativePath": "ux-layout-prototype/measurement.json",
+      "bytes": 474,
+      "sha256": "sha256:fdbf7f64382ca98c39759bc32e45d3813c3be287636543f0021995c63456bbba",
+      "sourceMtimeUtc": "2026-12-06T02:46:14.790064+00:00"
+    },
+    {
+      "entry": "runs/ux-layout-prototype/runtime.log",
+      "sourceRelativePath": "ux-layout-prototype/runtime.log",
+      "bytes": 529,
+      "sha256": "sha256:fd64bf21d4ade46301060b402063c6e8aece1816540648d368c5bc0a017cec7d",
+      "sourceMtimeUtc": "2026-12-06T02:46:12.696027+00:00"
+    },
+    {
+      "entry": "runs/ux-mobile-task-first-eslint-metadata.json",
+      "sourceRelativePath": "ux-mobile-task-first-eslint-metadata.json",
+      "bytes": 329,
+      "sha256": "sha256:602a33be91ba9943720c8d5c6d91f6e826bc93809dcb277a5f033735cf55e348",
+      "sourceMtimeUtc": "2026-12-06T02:45:43.052442+00:00"
+    },
+    {
+      "entry": "runs/ux-mobile-task-first-eslint.log",
+      "sourceRelativePath": "ux-mobile-task-first-eslint.log",
+      "bytes": 349,
+      "sha256": "sha256:ae31e268467f3dd005f1447167a9d191e954c4d5273feedefd9deaedd98b9aa9",
+      "sourceMtimeUtc": "2026-12-06T02:45:38.243067+00:00"
+    },
+    {
+      "entry": "runs/ux-mobile-task-first-metadata.json",
+      "sourceRelativePath": "ux-mobile-task-first-metadata.json",
+      "bytes": 2310,
+      "sha256": "sha256:f05f04dd82787b2781024f294556fa675cb9b154dd740fe3c9eea61e91962214",
+      "sourceMtimeUtc": "2026-12-06T02:46:04.396336+00:00"
+    },
+    {
+      "entry": "runs/ux-mobile-task-first-results.json",
+      "sourceRelativePath": "ux-mobile-task-first-results.json",
+      "bytes": 68722,
+      "sha256": "sha256:7d222d8890f65b09bbaaa9a72f2637585f6fccfad6626b3f45e91b8efc8ee3cd",
+      "sourceMtimeUtc": "2026-12-06T02:46:04.347795+00:00"
+    },
+    {
+      "entry": "runs/ux-mobile-task-first.log",
+      "sourceRelativePath": "ux-mobile-task-first.log",
+      "bytes": 3516,
+      "sha256": "sha256:c07c0c3bab8e3649b527bf0bda11051ec4d427d69957915a984d2cf52c4bb9b8",
+      "sourceMtimeUtc": "2026-12-06T02:46:04.347795+00:00"
+    },
+    {
+      "entry": "runs/ux-navigation-metadata.json",
+      "sourceRelativePath": "ux-navigation-metadata.json",
+      "bytes": 4039,
+      "sha256": "sha256:01d9f7cd681626b306a3560776db725fb2189aa0b99684debc32efd132a0ff3d",
+      "sourceMtimeUtc": "2026-12-06T02:23:50.692198+00:00"
+    },
+    {
+      "entry": "runs/ux-navigation-results.json",
+      "sourceRelativePath": "ux-navigation-results.json",
+      "bytes": 117044,
+      "sha256": "sha256:6b4ff2af689a68f87aa647b51a3337854e0b5c85f87f2a32c487379b38563925",
+      "sourceMtimeUtc": "2026-12-06T02:23:50.642696+00:00"
+    },
+    {
+      "entry": "runs/ux-navigation.log",
+      "sourceRelativePath": "ux-navigation.log",
+      "bytes": 32512,
+      "sha256": "sha256:3d7729f4cda76a1fd0dff803c87cb37de93ab1e97b43732ef7be517da8fd6a69",
+      "sourceMtimeUtc": "2026-12-06T02:23:50.642696+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-eslint-metadata.json",
+      "sourceRelativePath": "ux-school-context-eslint-metadata.json",
+      "bytes": 340,
+      "sha256": "sha256:0cc7487438342c48554f5decaf5fdcca967e17d642dbc3ad039d4ac2ee4e8484",
+      "sourceMtimeUtc": "2026-12-06T02:58:16.059662+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-eslint.log",
+      "sourceRelativePath": "ux-school-context-eslint.log",
+      "bytes": 349,
+      "sha256": "sha256:ae31e268467f3dd005f1447167a9d191e954c4d5273feedefd9deaedd98b9aa9",
+      "sourceMtimeUtc": "2026-12-06T02:58:11.576007+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-green-metadata.json",
+      "sourceRelativePath": "ux-school-context-green-metadata.json",
+      "bytes": 2057,
+      "sha256": "sha256:28a0f8d9774fa4369f1531e50283ac5799bfc6e38fda39057f6cb074b06e16db",
+      "sourceMtimeUtc": "2026-12-06T02:58:35.475133+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-green-results.json",
+      "sourceRelativePath": "ux-school-context-green-results.json",
+      "bytes": 72984,
+      "sha256": "sha256:9e28197ac09a1dd9091f652490ca995b5deb8f48bd7d8da3f305e399d4129df7",
+      "sourceMtimeUtc": "2026-12-06T02:58:35.416670+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-green.log",
+      "sourceRelativePath": "ux-school-context-green.log",
+      "bytes": 2726,
+      "sha256": "sha256:a8a129cc32aab38ce003b7850d1d092b2642febdb56f01e652f016b3b4661ed1",
+      "sourceMtimeUtc": "2026-12-06T02:58:35.424670+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-red-metadata.json",
+      "sourceRelativePath": "ux-school-context-red-metadata.json",
+      "bytes": 1305,
+      "sha256": "sha256:b593167ed9fe3e6b68a3d608dbfc5f2fb6670eb9ef4c7b5cfe4faca92dd5c331",
+      "sourceMtimeUtc": "2026-12-06T02:56:42.826326+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-red-results.json",
+      "sourceRelativePath": "ux-school-context-red-results.json",
+      "bytes": 20076,
+      "sha256": "sha256:ef696ce51a3ca45452fd17f5dcfe8194d9e7bac7b84f1cbf71bf58b1c20b3739",
+      "sourceMtimeUtc": "2026-12-06T02:56:42.773533+00:00"
+    },
+    {
+      "entry": "runs/ux-school-context-red.log",
+      "sourceRelativePath": "ux-school-context-red.log",
+      "bytes": 11735,
+      "sha256": "sha256:4901ad18330ca8b8b814a291da8d076a8ebe67980024cc0f7360f300881b13f7",
+      "sourceMtimeUtc": "2026-12-06T02:56:42.773533+00:00"
+    },
+    {
+      "entry": "runs/ux-search-typed-metadata.json",
+      "sourceRelativePath": "ux-search-typed-metadata.json",
+      "bytes": 1464,
+      "sha256": "sha256:a0a14377694de2dadfa6940c30669a91c6ebcdf89cf310b2a7e0f72a5224758b",
+      "sourceMtimeUtc": "2026-12-06T02:33:30.211478+00:00"
+    },
+    {
+      "entry": "runs/ux-search-typed-results.json",
+      "sourceRelativePath": "ux-search-typed-results.json",
+      "bytes": 55094,
+      "sha256": "sha256:ddfe898b5477f6e8020fb6f49da4e8f91fe20f4414ba28e24ac44ef6aca5be45",
+      "sourceMtimeUtc": "2026-12-06T02:33:30.118795+00:00"
+    },
+    {
+      "entry": "runs/ux-search-typed.log",
+      "sourceRelativePath": "ux-search-typed.log",
+      "bytes": 6646,
+      "sha256": "sha256:f90d90bec82b31c6eb450acdd095af4b465fef06b8b16575a1efb0e26f07b4eb",
+      "sourceMtimeUtc": "2026-12-06T02:33:30.118795+00:00"
+    },
+    {
+      "entry": "runs/web-build-final.log",
+      "sourceRelativePath": "web-build-final.log",
+      "bytes": 10443,
+      "sha256": "sha256:e20e407365017e361ec1be5da465c542ee5b17c69e2bc2bb4638f7120934cf2d",
+      "sourceMtimeUtc": "2026-12-06T02:48:52.156458+00:00"
+    },
+    {
+      "entry": "runs/web-build-release.log",
+      "sourceRelativePath": "web-build-release.log",
+      "bytes": 10443,
+      "sha256": "sha256:c61d1a4ca9de6edb4a5e5b05ff654297ab9401275255659bc6ee216ecdabefe4",
+      "sourceMtimeUtc": "2026-12-06T03:02:18.027540+00:00"
+    },
+    {
+      "entry": "runs/web-build.log",
+      "sourceRelativePath": "web-build.log",
+      "bytes": 10446,
+      "sha256": "sha256:c1a4f4401c0409ea0873489deb8f8b07255bf73ebf48a0f4e4d1b0b6d668e45a",
+      "sourceMtimeUtc": "2026-12-06T02:39:04.924116+00:00"
+    },
+    {
+      "entry": "runs/web-course-grades-independent-review.json",
+      "sourceRelativePath": "web-course-grades-independent-review.json",
+      "bytes": 1078,
+      "sha256": "sha256:c962e8a9ae136cce900f74fd571b715e82a7ed99d2ede262fb6cb4536f2a65a5",
+      "sourceMtimeUtc": "2026-12-06T02:31:34.466387+00:00"
+    },
+    {
+      "entry": "runs/web-course-grades-independent-review.json.gz",
+      "sourceRelativePath": "web-course-grades-independent-review.json.gz",
+      "bytes": 584,
+      "sha256": "sha256:0fa2965ae5a09ecc989afe22d69b0e00ffd67ff5f0cf8b31143bc9a5bfd807e3",
+      "sourceMtimeUtc": "2026-12-06T02:31:34.466929+00:00",
+      "gzipContentBytes": 1078,
+      "gzipContentSha256": "sha256:c962e8a9ae136cce900f74fd571b715e82a7ed99d2ede262fb6cb4536f2a65a5"
+    },
+    {
+      "entry": "runs/web-course-grades-mutable-input-green.log",
+      "sourceRelativePath": "web-course-grades-mutable-input-green.log",
+      "bytes": 336,
+      "sha256": "sha256:d9c065ec3fa09409194280102f452248e51a3587846bb7a703c1070ea5a3ad32",
+      "sourceMtimeUtc": "2026-12-06T02:31:34.127593+00:00"
+    },
+    {
+      "entry": "runs/web-course-grades-mutable-input-green.log.gz",
+      "sourceRelativePath": "web-course-grades-mutable-input-green.log.gz",
+      "bytes": 245,
+      "sha256": "sha256:755e7d3615b8c0dd1711ccd527adb7ea021df9024c1573fb373fdca028e06723",
+      "sourceMtimeUtc": "2026-12-06T02:31:34.466816+00:00",
+      "gzipContentBytes": 336,
+      "gzipContentSha256": "sha256:d9c065ec3fa09409194280102f452248e51a3587846bb7a703c1070ea5a3ad32"
+    },
+    {
+      "entry": "runs/web-course-grades-mutable-input-repro.log",
+      "sourceRelativePath": "web-course-grades-mutable-input-repro.log",
+      "bytes": 338,
+      "sha256": "sha256:64db1f8b52c1e3ebe5f3445ccea3bbcbac43ce2dcffcba047150a6857fafc35f",
+      "sourceMtimeUtc": "2026-12-06T02:28:04.401758+00:00"
+    },
+    {
+      "entry": "runs/web-course-grades-mutable-input-repro.log.gz",
+      "sourceRelativePath": "web-course-grades-mutable-input-repro.log.gz",
+      "bytes": 250,
+      "sha256": "sha256:11b659bb5730bbb1642faca6db725982871fada2f38bd22b16431e761580ffc5",
+      "sourceMtimeUtc": "2026-12-06T02:31:34.466694+00:00",
+      "gzipContentBytes": 338,
+      "gzipContentSha256": "sha256:64db1f8b52c1e3ebe5f3445ccea3bbcbac43ce2dcffcba047150a6857fafc35f"
+    },
+    {
+      "entry": "runs/web-current-base-typecheck.log",
+      "sourceRelativePath": "web-current-base-typecheck.log",
+      "bytes": 578,
+      "sha256": "sha256:3fcf4ea85bbd5c92de23ebf4c6bc71857e395d43cf3d42a2544c61bad7072f7d",
+      "sourceMtimeUtc": "2026-12-06T02:36:20.155524+00:00"
+    },
+    {
+      "entry": "runs/web-density-typecheck.log",
+      "sourceRelativePath": "web-density-typecheck.log",
+      "bytes": 578,
+      "sha256": "sha256:3fcf4ea85bbd5c92de23ebf4c6bc71857e395d43cf3d42a2544c61bad7072f7d",
+      "sourceMtimeUtc": "2026-12-06T02:46:54.165183+00:00"
+    },
+    {
+      "entry": "runs/web-final-main-typecheck.log",
+      "sourceRelativePath": "web-final-main-typecheck.log",
+      "bytes": 578,
+      "sha256": "sha256:3fcf4ea85bbd5c92de23ebf4c6bc71857e395d43cf3d42a2544c61bad7072f7d",
+      "sourceMtimeUtc": "2026-12-06T03:00:58.228640+00:00"
+    },
+    {
+      "entry": "runs/web-grades-client-final.json",
+      "sourceRelativePath": "web-grades-client-final.json",
+      "bytes": 81035,
+      "sha256": "sha256:a1fe255b974b96526aced02e0a188719065e645456e0992f7b3c4c75d8211937",
+      "sourceMtimeUtc": "2026-12-06T02:30:43.954203+00:00"
+    },
+    {
+      "entry": "runs/web-grades-client-final.log",
+      "sourceRelativePath": "web-grades-client-final.log",
+      "bytes": 1525,
+      "sha256": "sha256:eacfad2bbd6bf6803455b7e0decb7d861c093654827a2e1b049d3d0d04d9dcf4",
+      "sourceMtimeUtc": "2026-12-06T02:30:43.954203+00:00"
+    },
+    {
+      "entry": "runs/web-grades-client-initial.json",
+      "sourceRelativePath": "web-grades-client-initial.json",
+      "bytes": 77118,
+      "sha256": "sha256:9802eb946933cffc6d613220fb89e432fe75993415690bd6be01bfbf8f0d3d5d",
+      "sourceMtimeUtc": "2026-12-06T02:23:33.066208+00:00"
+    },
+    {
+      "entry": "runs/web-grades-client-initial.log",
+      "sourceRelativePath": "web-grades-client-initial.log",
+      "bytes": 1352,
+      "sha256": "sha256:bb9111e1ec8f0a750c0c8755b3ba0ec7e7c11c191593e37ea582f6d5c85cb4ee",
+      "sourceMtimeUtc": "2026-12-06T02:23:33.070208+00:00"
+    },
+    {
+      "entry": "runs/web-grades-scope-independent-review.json",
+      "sourceRelativePath": "web-grades-scope-independent-review.json",
+      "bytes": 1792,
+      "sha256": "sha256:ff43655dad7e7ea779673b91e473222f633f5bb0470e2172da323174696184ec",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.518895+00:00"
+    },
+    {
+      "entry": "runs/web-grades-scope-independent-review.json.gz",
+      "sourceRelativePath": "web-grades-scope-independent-review.json.gz",
+      "bytes": 925,
+      "sha256": "sha256:f00069c6d4092ce6dc6a24e7ea52291e8aff3095f9678b65b09ac878aeb9d66c",
+      "sourceMtimeUtc": "2026-12-06T02:35:24.520201+00:00",
+      "gzipContentBytes": 1792,
+      "gzipContentSha256": "sha256:ff43655dad7e7ea779673b91e473222f633f5bb0470e2172da323174696184ec"
+    },
+    {
+      "entry": "runs/web-grades-scoped-final.json",
+      "sourceRelativePath": "web-grades-scoped-final.json",
+      "bytes": 81651,
+      "sha256": "sha256:f5405ba0dc85236b6ee7fb2cfc0f8b2e55e5bf802b74ef8d2087eab37ae34c4d",
+      "sourceMtimeUtc": "2026-12-06T02:32:38.737380+00:00"
+    },
+    {
+      "entry": "runs/web-grades-scoped-final.log",
+      "sourceRelativePath": "web-grades-scoped-final.log",
+      "bytes": 1525,
+      "sha256": "sha256:fbb0461eb5b544e1f55144c13ca1d5d71f5f4f91d04dcffa65cc4b82a04da2d5",
+      "sourceMtimeUtc": "2026-12-06T02:32:38.737380+00:00"
+    },
+    {
+      "entry": "runs/web-school-context-typecheck.log",
+      "sourceRelativePath": "web-school-context-typecheck.log",
+      "bytes": 578,
+      "sha256": "sha256:3fcf4ea85bbd5c92de23ebf4c6bc71857e395d43cf3d42a2544c61bad7072f7d",
+      "sourceMtimeUtc": "2026-12-06T02:58:53.429171+00:00"
+    },
+    {
+      "entry": "runs/web-typecheck-final.log",
+      "sourceRelativePath": "web-typecheck-final.log",
+      "bytes": 578,
+      "sha256": "sha256:3fcf4ea85bbd5c92de23ebf4c6bc71857e395d43cf3d42a2544c61bad7072f7d",
+      "sourceMtimeUtc": "2026-12-06T02:33:30.534806+00:00"
+    },
+    {
+      "entry": "runs/web-typecheck-initial.log",
+      "sourceRelativePath": "web-typecheck-initial.log",
+      "bytes": 3464,
+      "sha256": "sha256:2dad68862889ef6d23306549ada1b7fee123e30b9bf0e2fedaad82732532d287",
+      "sourceMtimeUtc": "2026-12-06T02:32:34.861273+00:00"
+    }
+  ],
+  "rawBytesPreserved": true,
+  "imagesIncluded": false,
+  "note": "Historical metadata/previous ledger in raw ZIP are unmodified. Updated outer local-verification-ledger.json supersedes their roll-up claims."
+}
