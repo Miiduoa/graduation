@@ -1127,6 +1127,30 @@ it.each(['student-a', 'student-b'])(
 );
 
 it.each(['elapsed', 'missing'] as const)(
+  'does not expose an initial connected status with %s expiry',
+  async expiry => {
+    mockConnection = { ...connection,
+      expiresAt: expiry === 'elapsed' ? '2026-11-18T10:00:00.000Z' : null };
+    const view = render(<TronClassWorkspaceScreen />);
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(actions('status')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    mockConnection = { ...connection };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByText('已連接 同學 A');
+    await waitFor(() => expect(actions('courses')).toHaveLength(1));
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+  },
+);
+
+it.each(['elapsed', 'missing'] as const)(
   'does not accept a successful login with %s expiry',
   async expiry => {
     mockConnection = { ...disconnected };

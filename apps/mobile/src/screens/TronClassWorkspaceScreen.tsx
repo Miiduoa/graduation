@@ -320,10 +320,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setAccount(value.account || '');
     setReconnecting(!value.connected);
   }
-  function hasLiveExpiry(value: TronClassConnection): boolean {
+  function hasLiveExpiry(value: TronClassConnection, timestamp = Date.now()): boolean {
     const expiresAt = value.expiresAt;
-    return typeof expiresAt === 'string' && Number.isFinite(Date.parse(expiresAt)) &&
-      new Date(expiresAt).toISOString() === expiresAt && Date.parse(expiresAt) > Date.now();
+    if (typeof expiresAt !== 'string') return false;
+    const expiry = Date.parse(expiresAt);
+    return Number.isFinite(expiry) && new Date(expiry).toISOString() === expiresAt && expiry > timestamp;
   }
   function permitsCourseRead(revision: string): boolean {
     const binding = latestConnection.current;
@@ -513,9 +514,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       const binding = latestConnection.current;
       // Expiration is not an instruction to replay a login or a write. Retire
       // private views when idle, then let the user verify authoritative status.
-      if (!lock.current && binding?.connected &&
-        (!binding.expiresAt || !Number.isFinite(Date.parse(binding.expiresAt)) ||
-          Date.parse(binding.expiresAt) <= timestamp)) {
+      if (!lock.current && binding?.connected && !hasLiveExpiry(binding, timestamp)) {
         lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
       }
     };
@@ -747,10 +746,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       return (
         binding?.connected === true &&
         binding.revision === target.revision &&
-        typeof binding.expiresAt === 'string' &&
-        Number.isFinite(Date.parse(binding.expiresAt)) &&
-        new Date(binding.expiresAt).toISOString() === binding.expiresAt &&
-        Date.parse(binding.expiresAt) > Date.now()
+        hasLiveExpiry(binding)
       );
     };
     const expired = () => {
@@ -996,9 +992,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           isBindingCurrent={() => {
             const binding = latestConnection.current;
             return current() && binding?.connected === true && binding.revision === connection.revision &&
-              binding.studentKey === connection.studentKey &&
-              typeof binding.expiresAt === 'string' && Number.isFinite(Date.parse(binding.expiresAt)) &&
-              new Date(binding.expiresAt).toISOString() === binding.expiresAt && Date.parse(binding.expiresAt) > Date.now();
+              binding.studentKey === connection.studentKey && hasLiveExpiry(binding);
           }}
           onConnectionLost={(failure) => {
             if (latestConnection.current?.revision === connection.revision) lost(failure);
