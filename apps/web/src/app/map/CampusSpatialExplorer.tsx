@@ -1242,7 +1242,11 @@ function matchesPublishedUnitFloor(school: string, location: MapLocation, terms:
   const floors: string[] = [];
   const names: string[] = [];
   for (const term of terms) {
-    const floor = spatialSearchFloor(term);
+    // The library's published directory uses B1/B2 without an F suffix.
+    // Accept these exact tokens only with a published library facility alias;
+    // do not reinterpret classroom codes or bare basement tokens elsewhere.
+    const floor = spatialSearchFloor(term) ??
+      (school === 'pu' && location.id === 'pu-library' && /^b[12]$/.test(term) ? term : null);
     if (floor === null) names.push(term);
     else floors.push(floor);
   }
