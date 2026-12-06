@@ -1374,6 +1374,14 @@ it('keeps the day and its next action before the student card utility', async ()
   ).toBeTruthy();
 });
 
+it('keeps the guest home to the day and services without an unusable student card', async () => {
+  state.uid = null;
+  state.session = null;
+  render(<HomePage />);
+  await screen.findByRole('heading', { level: 1, name: '今天' });
+  expect(screen.queryByRole('link', { name: /數位學生證/ })).toBeNull();
+});
+
 it('removes the platform agent while its session is uncertain even when school auth remains', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
   state.sessionError = '登入狀態尚未核對';

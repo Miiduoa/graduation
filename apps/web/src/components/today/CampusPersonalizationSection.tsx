@@ -32,7 +32,9 @@ export function CampusPersonalizationSection(props: Props) {
     !platform?.pendingLogout &&
     !platform?.error &&
     (!auth.error || !!platform?.session) &&
-    currentOwner === props.scope.owner;
+    currentOwner === props.scope.owner &&
+    // 訪客還沒選校園時沒有可安排的內容；選好校園後才顯示首頁偏好。
+    !(props.scope.owner === 'guest' && props.scope.schoolId === 'personal');
   const { preferences, storageError, save } = useCampusPersonalization(
     available ? props.scope : null,
   );

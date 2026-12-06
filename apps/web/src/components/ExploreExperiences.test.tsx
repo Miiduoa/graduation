@@ -125,3 +125,24 @@ it('restores URL filters on a history return and maps staff and operator to actu
     ).searchParams.get('taskProfile'),
   ).toBe('platform');
 });
+
+it('starts with campus services like the app and hands searching over to related results', () => {
+  render(<ExploreExperiences />);
+  const services = screen.getByRole('navigation', { name: '常用校園服務' });
+  const firstExample = screen.getByRole('article', { name: '下一堂課的教室與時間' });
+  expect(
+    services.compareDocumentPosition(firstExample) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(within(services).getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
+    '/life?campus=pu',
+  );
+  expect(within(services).getByRole('link', { name: '找教室，校園地圖' }).getAttribute('href')).toBe(
+    '/map?campus=pu',
+  );
+  // Without a query the header's 「所有服務」 and this list are the directory entrances.
+  expect(screen.queryByRole('link', { name: '查看所有服務' })).toBeNull();
+
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '失物招領' } });
+  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('region', { name: '相關服務' })).toBeTruthy();
+});

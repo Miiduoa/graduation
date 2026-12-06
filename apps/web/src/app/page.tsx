@@ -330,9 +330,12 @@ export default function HomePage() {
           ))}
         </section>
       ) : null}
-      <div className={styles.personalTools}>
-        <StudentCardEntry />
-      </div>
+      {signedIn ? (
+        // 訪客沒有個人卡片可開；登入後才在首頁提供學生證捷徑。
+        <div className={styles.personalTools}>
+          <StudentCardEntry />
+        </div>
+      ) : null}
       <details className={styles.siteInformation}>
         <summary>關於 nuni</summary>
         <SiteFooter />
