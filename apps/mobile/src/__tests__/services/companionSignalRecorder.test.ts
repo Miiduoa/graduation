@@ -162,3 +162,43 @@ it('evicts an existing uid-less event before an older syncable event', async () 
   expect(queuedIds()).toEqual([owned, newest]);
   expect(getCompanionQueueSize()).toBe(2);
 });
+
+it('recovers usable rows on record without rewriting storage during prime', async () => {
+  await record('old');
+  await record('anonymous', null);
+  const valid = JSON.parse(stored ?? '[]');
+  const mixed = JSON.stringify([null, valid[0], 7, [], { ...valid[0], uid: 123 },
+    { ...valid[0], payload: [] }, { ...valid[0], eventId: '' }, valid[1]]);
+  stored = mixed;
+  setItem.mockClear();
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(2);
+  expect(stored).toBe(mixed);
+  expect(setItem).not.toHaveBeenCalled();
+  await record('new');
+  expect(queuedIds()).toEqual(['old', 'anonymous', 'new']);
+});
+
+it('flushes valid neighbours of malformed rows and retains failed or anonymous events', async () => {
+  await record('failed');
+  await record('anonymous', null);
+  await record('success');
+  const [failed, anonymous, success] = JSON.parse(stored ?? '[]');
+  stored = JSON.stringify([failed, null, { kind: 'assignment_submitted' }, anonymous,
+    { ...success, at: false }, success]);
+  writeEvent.mockRejectedValueOnce(new Error('offline'));
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 2 });
+  expect(writeEvent).toHaveBeenCalledTimes(2);
+  expect(queuedIds()).toEqual(['failed', 'anonymous']);
+});
+
+it('does not replace mixed storage when recovery cannot be persisted', async () => {
+  await record('old');
+  const mixed = JSON.stringify([null, ...JSON.parse(stored ?? '[]')]);
+  stored = mixed;
+  setItem.mockRejectedValueOnce(new Error('storage unavailable'));
+  await record('not-saved');
+  expect(stored).toBe(mixed);
+  await record('recovered');
+  expect(queuedIds()).toEqual(['old', 'recovered']);
+});

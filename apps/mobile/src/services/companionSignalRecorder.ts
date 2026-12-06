@@ -22,8 +22,8 @@ interface QueuedEvent {
   kind: CompanionEventKind;
   at: string;
   eventId: string;
-  payload?: Record<string, unknown>;
-  uid?: string;
+  payload?: Record<string, unknown> | null;
+  uid?: string | null;
 }
 
 let inMemoryQueue: QueuedEvent[] = [];
@@ -41,6 +41,18 @@ function genEventId(kind: CompanionEventKind): string {
   return `${Date.now().toString(36)}_${kind}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// Treat persisted JSON as untrusted. Keep structurally usable events, including
+// anonymous and future event kinds; do not infer ownership or validate domain payloads here.
+function isQueuedEvent(value: unknown): value is QueuedEvent {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const event = value as Record<string, unknown>;
+  return typeof event.kind === 'string' && event.kind.trim().length > 0
+    && typeof event.at === 'string' && event.at.trim().length > 0
+    && typeof event.eventId === 'string' && event.eventId.trim().length > 0
+    && (event.uid == null || typeof event.uid === 'string')
+    && (event.payload == null || (typeof event.payload === 'object' && !Array.isArray(event.payload)));
+}
+
 async function loadQueue(): Promise<QueuedEvent[]> {
   // A storage read or parse failure is not an empty queue; never overwrite unread data.
   const raw = await AsyncStorage.getItem(QUEUE_KEY);
@@ -54,7 +66,9 @@ async function loadQueue(): Promise<QueuedEvent[]> {
   if (!Array.isArray(parsed)) {
     throw new Error('companion queue is unreadable');
   }
-  return parsed as QueuedEvent[];
+  // Do not let one damaged row prevent recovery of its valid neighbours.
+  // A later successful save removes rejected rows; a read alone never rewrites storage.
+  return parsed.filter(isQueuedEvent);
 }
 
 async function saveQueue(q: QueuedEvent[]): Promise<void> {
