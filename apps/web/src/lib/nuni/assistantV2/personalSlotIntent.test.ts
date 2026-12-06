@@ -43,7 +43,7 @@ describe('an evening clock time alone is not a request to keep that time', () =>
     ['今晚8點的公車還有嗎', 'get_transit', { action: 'campus' }],
     ['今晚8點還有公車嗎', 'get_transit', { action: 'campus' }],
     ['明晚7點的活動在哪', 'get_campus_events', {}],
-    ['今晚九點學餐還有開嗎', undefined, {}],
+    ['今晚九點學餐還有開嗎', 'get_dining', {}],
   ] as const)('%s keeps its own readers and gets no study card', async (question, reader, args) => {
     expect(personalSlotSelect(question)).toBe(false);
     const names = selectTools(question, false);
