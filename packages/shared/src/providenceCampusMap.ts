@@ -195,13 +195,23 @@ export function withProvidenceCampusPlaces(
   locations: readonly CampusMapPlaceLike[],
 ): CampusMapPlaceLike[] {
   if (schoolId !== 'pu') return [...locations];
-  const base: readonly CampusMapPlaceLike[] = locations.length ? locations : PROVIDENCE_CAMPUS_PLACES;
+  // A nonempty but malformed cache is not a confirmed empty server response.
+  // Drop unrenderable records without replacing the remaining server catalog.
+  const base: readonly CampusMapPlaceLike[] = locations.length
+    ? locations.filter((place) => place != null && typeof place === 'object' &&
+        !Array.isArray(place) && typeof place.id === 'string' && place.id.trim() !== '' &&
+        typeof place.name === 'string' && place.name.trim() !== '')
+    : PROVIDENCE_CAMPUS_PLACES;
+  const idCounts = new Map<string, number>();
+  for (const place of base) {
+    idCounts.set(place.id, (idCounts.get(place.id) ?? 0) + 1);
+  }
   // Do not overwrite server descriptions or attach official unit facts to
   // ambiguous/reused POIs. Unit locations do not establish indoor routes.
   const merged = base.map((place) => {
     const published = PUBLISHED_BUILDING_UNITS.get(place.id);
     if (!published || !findBundledProvidencePlace(place) ||
-        base.filter((candidate) => candidate.id === place.id).length !== 1 ||
+        idCounts.get(place.id) !== 1 ||
         typeof place.description !== 'string' || place.description.trim()) return place;
     return { ...place, description: published.description };
   });
