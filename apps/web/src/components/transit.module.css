@@ -513,6 +513,8 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: -4px;
 }
+/* Inside the filled, selected segment the green ring would not show. */
+.segment[aria-selected='true']:focus-visible { outline-color: var(--on-brand); }
 .refreshIcon:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .routeBadge {
   display: inline-flex;

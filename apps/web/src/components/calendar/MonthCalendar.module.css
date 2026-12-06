@@ -155,6 +155,12 @@
   outline-offset: -3px;
 }
 
+/* The ring sits inside the day. On the chosen day it would be green on green, so it
+   takes the colour of that day's number. */
+.grid .date[aria-pressed='true']:focus-visible {
+  outline-color: var(--on-brand);
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
@@ -238,7 +244,8 @@
     border: 1px solid ButtonText;
   }
   .viewport:focus-visible,
-  .grid button:focus-visible {
+  .grid button:focus-visible,
+  .grid .date[aria-pressed='true']:focus-visible {
     outline-color: Highlight;
   }
 }
