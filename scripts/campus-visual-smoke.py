@@ -724,7 +724,7 @@ async def check_unsigned_login_entry(page):
         await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
         return link
 
-    portal = await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    portal = await official_course_link('前往 玩課雲 WOW Class（另開分頁）', 'https://tronclass.pu.edu.tw/')
     await expect(courses).to_contain_text('此入口不會將資料同步到 nuni。')
     # This fixture never enables in-app LMS access. A public official link must
     # not manufacture an authenticated workspace or a school credential form.
@@ -749,15 +749,15 @@ async def check_unsigned_login_entry(page):
     await choose_campus('nthu', 'End')
     await expect(picker).to_have_value('nthu')
     await keyboard_focus(picker)
-    await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
-    await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
+    await official_course_link('前往 清大 eLearn（另開分頁）', 'https://elearn.nthu.edu.tw/')
+    await official_course_link('前往 清大 eeclass（另開分頁）', 'https://eeclass.nthu.edu.tw/')
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
     await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
     await choose_campus('pu', 'ArrowUp')
     await expect(picker).to_have_value('pu')
     await keyboard_focus(picker)
-    await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
+    await official_course_link('前往 玩課雲 WOW Class（另開分頁）', 'https://tronclass.pu.edu.tw/')
     await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
     await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
     await check_primary_navigation(page, None)
