@@ -491,6 +491,9 @@ function ScopedQuickCampusEntry({
                   accessibilityRole="button"
                   accessibilityLabel={[
                     `前往${action.label}，${action.description}`,
+                    ...(action.accessNote && !action.description.includes(action.accessNote)
+                      ? [action.accessNote]
+                      : []),
                     ...(semantic?.previews ?? [])
                       .filter(preview => preview.destination === action.destination)
                       .flatMap(preview => [
