@@ -5,8 +5,15 @@ import { platformDestination } from '@/lib/accountDestination';
 import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { parseTronClassWorkspaceDestination, tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
+import { SelectedSchoolProvider, schoolPreferenceKey, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 
 const account = vi.hoisted(() => ({ signedIn: true, owner: 'synthetic' }));
+const browseNavigation = vi.hoisted(() => ({ params: null as URLSearchParams | null, replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => browseNavigation.params,
+  usePathname: () => '/tronclass',
+  useRouter: () => ({ replace: browseNavigation.replace }),
+}));
 vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => ({
   session: account.signedIn ? { platformAccountId: account.owner, context: 'synthetic-context' } : null,
 }) }));
@@ -59,7 +66,13 @@ function school() {
   return { calls, read, directory, index, exams, score, prepare };
 }
 
-beforeEach(() => { account.signedIn = true; account.owner = 'synthetic'; clearTronClassSnapshotContinuity(); });
+beforeEach(() => {
+  account.signedIn = true;
+  account.owner = 'synthetic';
+  browseNavigation.params = null;
+  browseNavigation.replace.mockClear();
+  clearTronClassSnapshotContinuity();
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -230,6 +243,61 @@ it('keeps the exact destination through the existing sign-in return validator', 
   render(await page());
   const url = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '登入 nuni' }).href);
   expect(platformDestination(url.searchParams.get('returnUrl'))).toBe(tronClassWorkspaceHref(12, 51));
+  expect(calls).toEqual([]);
+});
+
+function BrowseScopeProbe() {
+  const scope = useOptionalSelectedSchool();
+  return <output aria-label="測試瀏覽校園">{scope?.loading ? 'loading' : scope?.selectedSchoolId}</output>;
+}
+
+const fixedSchoolTargets: { query: Record<string, string>; target: string }[] = [
+  { query: {}, target: tronClassWorkspaceHref() },
+  { query: { campus: 'pu', q: 'private-search', returnUrl: '/classroom?campus=nthu' }, target: tronClassWorkspaceHref() },
+  { query: { campus: 'pu', schoolId: 'pu', school: 'PU', courseId: '12' }, target: tronClassWorkspaceHref(12) },
+  { query: { campus: 'pu', courseId: '12', homeworkId: '51' }, target: tronClassWorkspaceHref(12, 51) },
+  ...(['materials', 'exams', 'school'] as const).map((view) => ({
+    query: { campus: 'pu', courseId: '12', view }, target: tronClassWorkspaceHref(12, undefined, view),
+  })),
+  { query: { campus: 'pu', courseId: 'invalid' }, target: tronClassWorkspaceHref() },
+];
+
+it.each(fixedSchoolTargets)('keeps fixed Providence login and return context despite a saved NTHU preference: $target / $query', async ({ query, target }) => {
+  account.signedIn = false;
+  const { calls } = school();
+  localStorage.setItem(schoolPreferenceKey(null), JSON.stringify({ schoolId: 'nthu' }));
+  browseNavigation.params = new URLSearchParams(query);
+  window.history.replaceState(null, '', `/tronclass${browseNavigation.params.size ? `?${browseNavigation.params}` : ''}`);
+  render(
+    <SelectedSchoolProvider ownerKey={null} loading={false} catalogStatus="ready" schools={[
+      { id: 'pu', name: '靜宜大學', code: 'PU' },
+      { id: 'nthu', name: '國立清華大學', code: 'NTHU' },
+    ]}>
+      <BrowseScopeProbe />
+      {await page(query)}
+    </SelectedSchoolProvider>,
+  );
+  await waitFor(() => expect(screen.getByRole('status', { name: '測試瀏覽校園' }).textContent).toBe(query.campus ? 'pu' : 'nthu'));
+  const login = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '登入 nuni' }).href);
+  expect.soft(login.pathname).toBe('/classroom/login');
+  expect.soft(Object.fromEntries(login.searchParams)).toEqual({ returnUrl: target });
+  expect.soft(platformDestination(login.searchParams.get('returnUrl'))).toBe(target);
+  expect.soft(screen.getByRole('link', { name: '返回課程空間' }).getAttribute('href')).toBe('/classroom?campus=pu');
+  expect(calls).toEqual([]);
+});
+
+const foreignSchoolScopes: Record<string, string>[] = [
+  { campus: 'nthu' },
+  { campus: 'pu', schoolId: 'nthu', school: 'PU' },
+];
+it.each(foreignSchoolScopes)('keeps explicit foreign or contradictory school aliases outside the Providence workspace: %o', async (query) => {
+  account.signedIn = false;
+  const { calls } = school();
+  browseNavigation.params = new URLSearchParams(query);
+  render(await page(query));
+  expect(screen.getByRole('heading', { name: '請確認連結的校園' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '登入 nuni' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '返回課程空間' })).toBeNull();
   expect(calls).toEqual([]);
 });
 

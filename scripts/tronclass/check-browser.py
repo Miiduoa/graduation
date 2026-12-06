@@ -672,7 +672,7 @@ async def run_today_homework_scenario(browser, origin, report):
         await link.press('Enter')
         await expect(page).to_have_url(origin + target)
         workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
-        await expect(workspace_link).to_have_attribute('href', '/classroom?campus=pu')
+        await expect(workspace_link).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
         await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
@@ -820,11 +820,21 @@ async def run_public_classroom_scenario(browser, origin, report):
 
     async def route_public(route):
         parsed = urlparse(route.request.url)
-        if f'{parsed.scheme}://{parsed.netloc}' == origin and parsed.path.startswith('/api/nuni/class-workspaces'):
+        local = f'{parsed.scheme}://{parsed.netloc}' == origin
+        if local and parsed.path == '/api/schools':
+            await route.fulfill(json={'schools': [
+                dict(id='pu', name='靜宜大學', code='PU', status='open'),
+                dict(id='nthu', name='國立清華大學', code='NTHU', status='open')]})
+            return
+        if local and parsed.path.startswith('/api/nuni/class-workspaces'):
             private_requests.append(parsed.path)
         await fixture.handle(route)
 
     try:
+        await context.add_init_script(
+            'localStorage.setItem("campus-web-preferences", '
+            'JSON.stringify({appearance:{theme:"light",animations:false}}));'
+            'localStorage.setItem("campus.browse-school.v1:guest", JSON.stringify({schoolId:"nthu"}));')
         await context.route('**/*', route_public)
         page = await context.new_page()
         page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
@@ -834,31 +844,45 @@ async def run_public_classroom_scenario(browser, origin, report):
         await page.goto(origin + '/classroom?campus=pu', wait_until='networkidle')
         await expect(page.get_by_role('heading', name='課程與作業', level=1, exact=True)).to_be_visible()
         school = page.get_by_role('link', name='開啟玩課雲課程與作業', exact=True)
-        await expect(school).to_have_attribute('href', '/tronclass?campus=pu')
-        await expect(page.get_by_role('link', name='開啟課表', exact=True)).to_have_attribute('href', '/timetable?campus=pu')
+        await expect(school).to_have_attribute('href', '/tronclass?schoolId=pu&campus=pu&school=PU')
+        await expect(page.get_by_role('link', name='開啟課表', exact=True)).to_have_attribute(
+            'href', '/timetable?schoolId=pu&campus=pu&school=PU')
         await expect(page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)).to_have_count(0)
         await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
         await expect(page.get_by_label('邀請碼', exact=True)).to_have_count(0)
         login = page.get_by_role('link', name='登入 nuni 課程', exact=True)
         target = urlparse(await login.get_attribute('href'))
+        assert not target.scheme and not target.netloc and not target.fragment
         assert target.path == '/classroom/login'
-        assert parse_qs(target.query) == {'returnUrl': ['/classroom?campus=pu']}
+        login_query = parse_qs(target.query, keep_blank_values=True)
+        assert set(login_query) == {'returnUrl'} and len(login_query['returnUrl']) == 1
+        return_target = urlparse(login_query['returnUrl'][0])
+        assert not return_target.scheme and not return_target.netloc and not return_target.fragment
+        assert return_target.path == '/classroom'
+        assert parse_qs(return_target.query, keep_blank_values=True) == {
+            'schoolId': ['pu'], 'campus': ['pu'], 'school': ['PU']}
         assert await school.evaluate('''node => Boolean(node.compareDocumentPosition(
             document.getElementById('public-nuni-course-title')) & Node.DOCUMENT_POSITION_FOLLOWING)''')
         assert not fixture.actions and not private_requests and not fixture.unhandled
         await capture(page, name, report, 'light')
         await school.focus()
         await school.press('Enter')
-        await expect(page).to_have_url(origin + '/tronclass?campus=pu')
+        await expect(page).to_have_url(origin + '/tronclass?schoolId=pu&campus=pu&school=PU')
         await expect(page.get_by_role('heading', name='連接你的學校課程', exact=True)).to_be_visible()
         await expect(page.get_by_role('link', name='登入 nuni', exact=True)).to_have_attribute(
             'href', '/classroom/login?returnUrl=%2Ftronclass%3Fcampus%3Dpu')
+        back = page.get_by_role('link', name='返回課程空間', exact=True)
+        await expect(back).to_have_attribute('href', '/classroom?campus=pu')
+        await back.focus()
+        await back.press('Enter')
+        await expect(page).to_have_url(origin + '/classroom?campus=pu')
+        await expect(school).to_have_attribute('href', '/tronclass?schoolId=pu&campus=pu&school=PU')
         assert not fixture.actions and not private_requests and not fixture.unhandled
         report['scenarios'].append(dict(name=name, passed=True, actions=fixture.actions,
             privateRequests=private_requests, assertions=[
                 'public coursework and timetable precede optional platform sign-in',
                 'no invented invitation requirement or anonymous private coursework reads',
-                'school task and explicit login return retain the Providence campus'],
+                'school task, explicit login return and course overview return retain Providence despite saved NTHU preference'],
             externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external))))
     finally:
         await context.close()
@@ -908,10 +932,10 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await fixture.wait_for_read('classroom-school-status')
         await expect(page.get_by_role('heading', name='我的課程', level=1, exact=True)).to_be_visible()
         study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
-        await expect(study).to_have_attribute('href', '/classroom?campus=pu')
+        await expect(study).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
         await expect(study).to_have_attribute('aria-current', 'page')
         await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
-            'href', '/timetable?campus=pu')
+            'href', '/timetable?schoolId=pu&campus=pu&school=PU')
         await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_be_visible()
         native_summary = page.get_by_text('加入或建立 nuni 課程', exact=True)
         native_details = native_summary.locator('..')
@@ -976,7 +1000,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
         # The primary study destination returns to the course overview, preserving campus.
         await study.focus()
         await study.press('Enter')
-        await expect(page).to_have_url(origin + '/classroom?campus=pu')
+        await expect(page).to_have_url(origin + '/classroom?schoolId=pu&campus=pu&school=PU')
         await expect(school).to_be_visible()
         await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
         assert not extra_pages, 'The classroom school entry must stay in the same tab'
@@ -1001,6 +1025,9 @@ async def run_classroom_entry_scenario(browser, origin, report):
 
 async def run_browser(origin):
     report = dict(sourceHead=subprocess.check_output(['git','rev-parse','HEAD'], cwd=ROOT, text=True).strip(),
+        harnessSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        trackedWorkingTreeModified=bool(subprocess.check_output(
+            ['git','status','--porcelain','--untracked-files=no'], cwd=ROOT, text=True).strip()),
         sourceTree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'], cwd=ROOT, text=True).strip(),
         sourceParents=subprocess.check_output(['git','show','-s','--format=%P','HEAD'], cwd=ROOT, text=True).strip().split(),
         prHead=os.environ.get('TRONCLASS_PR_HEAD_SHA'),

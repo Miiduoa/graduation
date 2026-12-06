@@ -168,7 +168,8 @@ export function TronClassWorkspace({
       setAddress((current) => ({ ...current, target: next, intent: null }));
     },
   };
-  const returnUrl = address.target ? workspaceAddress(address.target) : '/tronclass';
+  // This workspace belongs to Providence, even when another campus is saved for public browsing.
+  const returnUrl = workspaceAddress(address.target);
   const [bindingConsent] = useState(createTronClassBindingConsent);
   const platform = useOptionalNuniSession();
   const firebase = useAuth();
@@ -254,7 +255,7 @@ export function TronClassWorkspace({
         data-course-page={address.target?.courseId && !address.target.homeworkId ? true : undefined}
       >
         <nav className={styles.workspaceLinks} aria-label="課程與帳號">
-          <Link className={styles.back} href="/classroom">
+          <Link className={styles.back} href={campusServiceHref('/classroom', 'campus=pu')}>
             返回課程空間
           </Link>
           {ready && platformSession && googleManagementEnabled && (
