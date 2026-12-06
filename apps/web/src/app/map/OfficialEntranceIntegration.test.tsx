@@ -135,3 +135,118 @@ it('does not carry a Providence building reference into a different school', asy
   view.rerender(<CampusSpatialExplorer {...options} school="qa-campus" sourceLocations={[hall]} />);
   expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
 });
+
+it('shows the matched classroom entrance reference next to its navigation even when another building is focused', async () => {
+  const other = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  render(<MapClient school="tw-pu" query="G217" focus={other.id} />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  const reference = within(await classroom.findByRole('region', { name: '校方出入口參考' }));
+  expect(reference.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  const google = classroom.getByRole('link', { name: '使用 Google 地圖前往格倫樓' });
+  const apple = classroom.getByRole('link', { name: '使用 Apple 地圖前往格倫樓' });
+  expectBefore(apple, reference.getByRole('heading'));
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  expect(new URL(apple.getAttribute('href')!).searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
+  const detail = within(screen.getByRole('region', { name: '地點詳情' }));
+  expect(detail.getByRole('heading', { name: '任垣樓' })).toBeTruthy();
+  expect(within(detail.getByRole('region', { name: '校方出入口參考' }))
+    .getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓中央']);
+  fireEvent.click(classroom.getByRole('button', { name: '定位格倫樓' }));
+  expect(within(screen.getByRole('region', { name: '地點詳情' }))
+    .queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  expect(classroom.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+});
+
+it('does not publish a classroom entrance reference before the source is ready or after switching campuses', async () => {
+  let finish!: (places: Awaited<ReturnType<typeof loadMapLocations>>) => void;
+  vi.mocked(loadMapLocations).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const view = render(<MapClient school="pu" query="G217" />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  expect(classroom.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  await act(async () => { finish([]); });
+  expect(await classroom.findByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  expect(screen.getAllByRole('region', { name: '校方出入口參考' })).toHaveLength(1);
+  view.rerender(<MapClient school="qa-campus" query="G217" />);
+  await waitFor(() => expect(loadMapLocations).toHaveBeenCalledWith('qa-campus'));
+  expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
+
+it('keeps the shared walking destination entrance reference with the route and updates it after swapping endpoints', async () => {
+  const origin = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  const route = `${origin.id},${hall.id}`;
+  const view = render(<MapClient school="tw-pu" route={route} focus={hall.id} />);
+  const walking = within(await screen.findByRole('region', { name: '步行導航' }));
+  const reference = within(walking.getByRole('region', { name: '校方出入口參考' }));
+  expect(reference.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  expect(within(screen.getByRole('region', { name: '地點詳情' }))
+    .queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  const google = walking.getByRole('link', { name: '開啟步行導航' });
+  const apple = walking.getByRole('link', { name: '使用 Apple 地圖規劃路線' });
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  expect(new URL(apple.getAttribute('href')!).searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
+  fireEvent.click(walking.getByRole('button', { name: '交換起點與終點' }));
+  expect(within(walking.getByRole('region', { name: '校方出入口參考' }))
+    .getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓中央']);
+  expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${origin.lat},${origin.lng}`);
+  expect(new URL(apple.getAttribute('href')!).searchParams.get('daddr')).toBe(`${origin.lat},${origin.lng}`);
+  expect(within(screen.getByRole('region', { name: '地點詳情' }))
+    .getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  view.rerender(<MapClient school="qa-campus" route={route} focus={hall.id} />);
+  await waitFor(() => expect(loadMapLocations).toHaveBeenCalledWith('qa-campus'));
+  expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
+
+it('does not duplicate the matched classroom reference for a shared route to the same building', async () => {
+  render(<MapClient school="pu" route={`pu-renyuan,${hall.id}`} query="G217" focus={hall.id} />);
+  const walking = within(await screen.findByRole('region', { name: '步行導航' }));
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  expect(classroom.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  expect(walking.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+  expect(screen.getAllByRole('region', { name: '校方出入口參考' })).toHaveLength(1);
+});
+
+it('keeps a confirmed classroom destination reference visible while choosing an origin and after completing the route', async () => {
+  const origin = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-renyuan')!;
+  render(<MapClient school="tw-pu" query="G217" />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  await classroom.findByRole('region', { name: '校方出入口參考' });
+  fireEvent.click(classroom.getByRole('button', { name: '選擇步行起點' }));
+  const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
+  const reference = within(pending.getByRole('region', { name: '校方出入口參考' }));
+  expect(reference.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  expect(screen.getAllByRole('region', { name: '校方出入口參考' })).toHaveLength(1);
+  expect(new URL(pending.getByRole('link', { name: '在 Google 地圖選擇起點' }).getAttribute('href')!)
+    .searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+  expect(new URL(pending.getByRole('link', { name: '在 Apple 地圖選擇起點' }).getAttribute('href')!)
+    .searchParams.get('daddr')).toBe(`${hall.lat},${hall.lng}`);
+  fireEvent.click(within(screen.getByRole('region', { name: '地點列表' })).getByRole('button', { name: '查看任垣樓' }));
+  const detail = within(screen.getByRole('region', { name: '地點詳情' }));
+  expect(within(detail.getByRole('region', { name: '校方出入口參考' }))
+    .getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓中央']);
+  expect(reference.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  fireEvent.click(detail.getByRole('button', { name: '設為起點' }));
+  expect(screen.queryByRole('region', { name: '已選擇步行終點' })).toBeNull();
+  const walking = within(screen.getByRole('region', { name: '步行導航' }));
+  expect(within(walking.getByRole('region', { name: '校方出入口參考' }))
+    .getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
+  const google = new URL(walking.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+  expect(google.searchParams.get('origin')).toBe(`${origin.lat},${origin.lng}`);
+  expect(google.searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
+});
+
+it('removes the pending destination reference on cancellation and does not transfer it to another school', async () => {
+  const view = render(<MapClient school="pu" query="G217" />);
+  const classroom = within(screen.getByRole('region', { name: '教室定位結果' }));
+  await classroom.findByRole('region', { name: '校方出入口參考' });
+  fireEvent.click(classroom.getByRole('button', { name: '選擇步行起點' }));
+  const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
+  expect(pending.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  fireEvent.click(pending.getByRole('button', { name: '取消終點' }));
+  expect(screen.queryByRole('region', { name: '已選擇步行終點' })).toBeNull();
+  const detail = within(screen.getByRole('region', { name: '地點詳情' }));
+  expect(detail.getByRole('region', { name: '校方出入口參考' })).toBeTruthy();
+  expect(screen.getAllByRole('region', { name: '校方出入口參考' })).toHaveLength(1);
+  view.rerender(<MapClient school="qa-campus" query="G217" />);
+  await waitFor(() => expect(loadMapLocations).toHaveBeenCalledWith('qa-campus'));
+  expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
+});
