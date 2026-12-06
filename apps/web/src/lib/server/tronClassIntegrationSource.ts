@@ -1,4 +1,5 @@
 import type { TronClassCourseExams, TronClassExamScore, TronClassExamSubmission } from '@campus/shared/src/tronClassCourseExams';
+import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
 import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
@@ -29,6 +30,7 @@ import { tronClassLmsReadonlySource } from './tronClassLmsSource';
 import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
 import { assertTronClassStudentEnrollment } from './tronClassCourseEnrollment';
 import { ownTronClassExamResult } from './tronClassExamScore';
+import { parseTronClassCourseGradePublication, parseTronClassOwnCourseScores, releasedCourseGrade } from './tronClassCourseGrades';
 import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { isTronClassMaterialDownloadAllowed, tronClassMaterialUploadKey } from './tronClassMaterialFile';
 
@@ -442,6 +444,73 @@ export function createTronClassCourseExamsReader(dependencies: TronClassReaderDe
     }, signal, undefined, revision);
 }
 
+/** A display role alone never grants access to the bound student's personal results. */
+async function isTronClassStudent(context: CourseReadContext, courseId: number, refreshRoles = false): Promise<boolean> {
+  const { binding, source, read, check } = context;
+  const fetchPage = source.fetchCoursePage;
+  if (!fetchPage || context.deniedStudentRoles.has(courseId)) return false;
+  if (refreshRoles) {
+    const deniedStudentRoles = new Set<number>();
+    let enrolled = false;
+    for (const status of ['ongoing', 'upcoming'] as const) {
+      await check();
+      const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
+        { userId: binding.userId, status }, options)), deniedStudentRoles);
+      if (courses.some(course => course.id === courseId)) enrolled = true;
+    }
+    if (!enrolled || deniedStudentRoles.has(courseId)) return false;
+  }
+  await check();
+  const page = await read(options => fetchPage(binding.cookies, courseId, options));
+  if (!page.ok) return false;
+  try { assertTronClassStudentEnrollment(page.value, courseId); return true; }
+  catch { return false; }
+}
+
+/** Only the selected course's own published scalar scores leave the server. */
+export function createTronClassCourseGradesReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, courseId: number, revision: string, signal?: AbortSignal): Promise<TronClassCourseGradesResult> =>
+    operation(ownerKey, async context => {
+      const { binding, source, courses, errors, read, check, now } = context;
+      if (!courses.some(course => course.id === courseId)) {
+        if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      }
+      const target = () => ({ source: 'tronclass' as const, schoolId: 'pu' as const,
+        courseId, revision: binding.revision, fetchedAt: new Date(now()).toISOString() });
+      const unavailable = (): TronClassCourseGradesResult => ({ ...target(),
+        totalScore: { state: 'unavailable', score: null }, rawScore: { state: 'unavailable', score: null } });
+      // A failed second feed leaves contradictory enrollment evidence unresolved.
+      if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      if (!await isTronClassStudent(context, courseId)) return unavailable();
+      const fetchSettings = source.fetchCourseScoreSettings;
+      const fetchScore = source.fetchCourseSelfScore;
+      if (!fetchSettings) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const settings = async () => {
+        await check();
+        const response = await read(options => fetchSettings(binding.cookies, courseId, options));
+        if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        return parseTronClassCourseGradePublication(response.value, courseId, binding.userId);
+      };
+      const before = await settings();
+      if (before.totalScore !== 'published' && before.rawScore !== 'published') return { ...target(),
+        totalScore: { state: before.totalScore, score: null }, rawScore: { state: before.rawScore, score: null } };
+      if (!fetchScore) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      await check();
+      const response = await read(options => fetchScore(binding.cookies, courseId, options));
+      if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const scores = parseTronClassOwnCourseScores(response.value, courseId, binding.userId);
+      const after = await settings();
+      // Recheck both raw course feeds and the fixed student HTML after the private
+      // read. A role change or a withdrawn release never returns the earlier score.
+      if (!await isTronClassStudent(context, courseId, true)) return unavailable();
+      return { ...target(),
+        totalScore: releasedCourseGrade(before.totalScore, after.totalScore, scores.totalScore),
+        rawScore: releasedCourseGrade(before.rawScore, after.rawScore, scores.rawScore) };
+    }, signal, undefined, revision);
+}
+
 export function createTronClassExamScoreReader(dependencies: TronClassReaderDependencies = {}) {
   const operation = createTronClassCourseOperation(dependencies);
   return (ownerKey: string, courseId: number, examId: number, revision: string, signal?: AbortSignal): Promise<TronClassExamScore> =>
@@ -464,27 +533,7 @@ export function createTronClassExamScoreReader(dependencies: TronClassReaderDepe
       };
       const unknown: TronClassExamSubmission = { state: 'unknown', submittedAt: null };
       const unavailable = { ...target, state: 'unavailable' as const, score: null, submission: unknown };
-      const fetchPage = source.fetchCoursePage;
       const fetchScore = source.fetchMyExamSubmissions;
-      const isStudent = async (refreshRoles = false) => {
-        if (!fetchPage || context.deniedStudentRoles.has(courseId)) return false;
-        if (refreshRoles) {
-          const deniedStudentRoles = new Set<number>();
-          let enrolled = false;
-          for (const status of ['ongoing', 'upcoming'] as const) {
-            await check();
-            const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
-              { userId: binding.userId, status }, options)), deniedStudentRoles);
-            if (courses.some(course => course.id === courseId)) enrolled = true;
-          }
-          if (!enrolled || deniedStudentRoles.has(courseId)) return false;
-        }
-        await check();
-        const page = await read(options => fetchPage(binding.cookies, courseId, options));
-        if (!page.ok) return false;
-        try { assertTronClassStudentEnrollment(page.value, courseId); return true; }
-        catch { return false; }
-      };
       if (context.deniedStudentRoles.has(courseId)) return unavailable;
       const exam = await selectedExam();
       if (!exam) return unavailable;
@@ -492,7 +541,7 @@ export function createTronClassExamScoreReader(dependencies: TronClassReaderDepe
       const unpublished = exam.is_announce_score_time_passed === false;
       if (!published && !hasSubmissionIds(exam))
         return { ...unavailable, state: unpublished ? 'unpublished' : 'unavailable' };
-      if (!await isStudent()) return unavailable;
+      if (!await isTronClassStudent(context, courseId)) return unavailable;
       let history: ReturnType<typeof ownTronClassExamResult> = null;
       // The grade-bearing endpoint is only read for released scores. Before release the
       // visible student's exam_submissions list can confirm delivery, without a timestamp.
@@ -505,7 +554,7 @@ export function createTronClassExamScoreReader(dependencies: TronClassReaderDepe
       const latest = await selectedExam();
       // Course role can change while the grade request is pending. The final
       // HTML check must not override newer contradictory course-list evidence.
-      if (!latest || !await isStudent(true)) return unavailable;
+      if (!latest || !await isTronClassStudent(context, courseId, true)) return unavailable;
       const stillPublished = latest.is_announce_score_time_passed === true;
       const submittedAt = stillPublished ? history?.submittedAt ?? null : null;
       const submission: TronClassExamSubmission = submittedAt || hasSubmissionIds(latest)

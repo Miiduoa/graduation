@@ -521,8 +521,8 @@ export function WorkspaceList({ schoolCoursework }: { schoolCoursework?: ReactNo
               <CourseMaterialSearch key={membershipKey} compact context={context} />
             </section>
           )}
-            {/* Keep both MutationForms mounted as school availability and the course list settle. */}
-            <details
+          {/* Keep both MutationForms mounted as school availability and the course list settle. */}
+          <details
             className={schoolOnly ? styles.nativeCourseEntry : undefined}
             open={!schoolOnly || nativeEntryExpanded}
             onToggle={(event) => {

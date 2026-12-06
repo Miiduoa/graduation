@@ -42,6 +42,15 @@ it('keeps public career browsable and food ordering-off plus Google account toge
   expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'Google 帳號']);
 });
 
+it('opens the coursework overview publicly while keeping personal nuni services account-bound', () => {
+  const coursework = CAMPUS_SERVICES.find((service) => service.href === '/classroom');
+  expect(coursework).toMatchObject({ access: 'public', name: '課程與作業' });
+  expect(serviceAccessConditions(coursework!)).toEqual([]);
+  const feedback = CAMPUS_SERVICES.find((service) => service.href === '/grades?tab=feedback');
+  expect(feedback?.access).toBe('platform');
+  expect(serviceAccessConditions(feedback!)).toEqual(['Google 帳號']);
+});
+
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
   const card = CAMPUS_SERVICES.find((service) => service.href === '/student-card');
   const assistant = CAMPUS_SERVICES.find((service) => service.href === '/ai-assistant');

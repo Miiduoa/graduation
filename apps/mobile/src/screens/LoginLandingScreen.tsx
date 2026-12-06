@@ -195,7 +195,7 @@ export default function LoginLandingScreen() {
       </Text>
       <Text style={s.body} testID={schoolEntry ? undefined : 'school-login-hint'}>
         {schoolEntry
-          ? '手動匯入免登入學校帳號。'
+          ? '手動匯入免登入學校；校方資料連線與平台帳號分開確認。'
           : schoolLoginState === 'error'
             ? '暫時無法確認學校登入方式，仍可手動匯入。'
             : checkingSchoolLogin
@@ -227,7 +227,7 @@ export default function LoginLandingScreen() {
       >
         <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
       </Pressable>
-      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽。</Text>
+      <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。</Text>
     </View>
   ) : null;
   return (
@@ -308,9 +308,17 @@ export default function LoginLandingScreen() {
           <Text accessibilityRole="header" style={s.heading}>
             {platformReady ? '我的校園' : '校園服務'}
           </Text>
-          {primaryTronClassAction || (!platformReady && !schoolFirst && (
-            <Text style={s.lead}>{hasSchool ? '公開服務免登入' : '免登入，可先選擇校園服務。'}</Text>
-          ))}
+          {primaryTronClassAction || (
+            <Text style={s.lead}>
+              {platformReady
+                ? '查看課表、處理作業或追蹤訂單。'
+                : schoolFirst
+                  ? '先驗證學校帳號，也可以使用 Google 帳號進入平台。'
+                  : hasSchool
+                    ? '校園公開資訊免登入。'
+                    : '免登入，可先選擇校園服務。'}
+            </Text>
+          )}
           {currentClassCue ? (
             <View style={s.classCue}>
               <Text accessibilityRole="header" style={s.cardHeading}>nuni 課堂提醒</Text>

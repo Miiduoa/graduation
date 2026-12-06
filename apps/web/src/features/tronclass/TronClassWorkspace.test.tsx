@@ -173,6 +173,9 @@ async function defaultResponse(
   if (value.action === 'connect') return json(connection);
   if (value.action === 'disconnect') return json({ ...unconnected, revision: 'b'.repeat(32) });
   if (value.action === 'courses') return json(courseIndex(snapshot));
+  if (value.action === 'course-grades') return json({ source: 'tronclass', schoolId: 'pu',
+    courseId: value.courseId, revision: value.revision, fetchedAt: snapshot.fetchedAt,
+    totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
   if (value.action === 'sync') {
     // The server retains the full course index but scopes private coursework.
     const courseId = value.courseId;
@@ -2034,6 +2037,42 @@ describe('TronClass coursework continuity', () => {
     expect((screen.getByLabelText('搜尋') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '全部作業，1 份' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps course content and its refresh visible while secondary navigation stays collapsed and keyboard accessible', async () => {
+    render(<TronClassWorkspace />);
+    fireEvent.click(await screen.findByRole('button', { name: '開啟 資訊管理 · 115-1 · IM101' }));
+    const work = await screen.findByRole('list', { name: '作業清單' });
+    const switcher = screen.getByText('切換課程');
+    const details = switcher.closest('details')!;
+    const selector = screen.getByLabelText('課程');
+    const courseRefresh = screen.getByRole('button', { name: '重新讀取這門課' });
+    expect(details.open).toBe(false);
+    expect(details.contains(selector)).toBe(true);
+    expect(details.contains(screen.getByRole('button', { name: '重新讀取課程清單' }))).toBe(true);
+    expect(details.contains(courseRefresh)).toBe(false);
+    expect(screen.getByLabelText('搜尋').closest('details')).toBeNull();
+    expect(courseRefresh.textContent).toBe('重新整理');
+    const help = screen.getByText('作業狀態說明').closest('details')!;
+    expect(work.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(help.open).toBe(false);
+    expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '準備作業' })).toBeTruthy();
+
+    fireEvent.click(switcher);
+    expect(details.open).toBe(true);
+    selector.focus();
+    fireEvent.keyDown(selector, { key: 'Escape' });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(switcher);
+    expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12]);
+
+    fireEvent.click(switcher);
+    fireEvent.change(selector, { target: { value: '13' } });
+    await screen.findByRole('heading', { name: '資料庫', level: 2 });
+    expect(screen.getByText('切換課程').closest('details')?.open).toBe(false);
+    expect(document.activeElement?.id).toBe('tronclass-courses-heading');
+    await waitFor(() => expect(calls('sync').map(([, init]) => body(init).courseId)).toEqual([12, 13]));
   });
 
   it('separates past deadlines from actionable and unknown homework without declaring late submissions closed', async () => {

@@ -579,7 +579,7 @@ test('the guest school-login entry always follows the selected university', () =
   expect(view.getByText('使用學校帳號登入')).toBeTruthy();
   expect(
     view.getByText(
-      '手動匯入免登入學校帳號。',
+      '手動匯入免登入學校；校方資料連線與平台帳號分開確認。',
     ),
   ).toBeTruthy();
   expect(view.queryByTestId('school-login-hint')).toBeNull();

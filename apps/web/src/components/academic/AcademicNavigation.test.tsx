@@ -191,6 +191,21 @@ it.each([false, true])('opens the bound workspace from academic navigation with 
   expect(destination('校方課程').pathname).toBe('/school-courses');
 });
 
+it('lets a course workspace keep its own content navigation without repeating the academic strip', () => {
+  navigation.pathname = '/tronclass';
+  render(
+    <SchoolLmsReadonlyProvider enabled integrationEnabled>
+      <SiteShell title="玩課雲課務" showAcademicNavigation={false}>
+        <button type="button">返回課程清單</button>
+      </SiteShell>
+    </SchoolLmsReadonlyProvider>,
+  );
+  expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '玩課雲課務', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?schoolId=pu&campus=pu&school=PU');
+});
+
 it('uses the selected school even if the incoming URL mentions Providence', () => {
   navigation.schoolId = 'nthu';
   renderShell(true, true);

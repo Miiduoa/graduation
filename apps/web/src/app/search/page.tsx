@@ -406,22 +406,25 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }) {
+  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }, id?: string) {
     const conditions = serviceAccessConditions(service, options).join(' · ');
-    return conditions ? <small className={styles.access}>{conditions}</small> : null;
+    return conditions ? <small id={id} className={styles.access}>{conditions}</small> : null;
   }
   function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
+    const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
+    const conditions = serviceConditions(service, accessId);
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
+        aria-describedby={conditions ? accessId : undefined}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
         <div>
           <h3>{service.name}</h3>
-          {serviceConditions(service)}
+          {conditions}
         </div>
         <span aria-hidden="true">→</span>
       </Link>

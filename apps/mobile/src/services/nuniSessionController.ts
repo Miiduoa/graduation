@@ -564,7 +564,7 @@ export class NuniSessionController {
     expectedContext: string,
     input?: Record<string, unknown>,
     _method?: 'PUT',
-    _query?: Record<string, string>,
+    query?: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<unknown> => {
     if (signal?.aborted) throw new NuniError(499, 'REQUEST_CANCELLED');
@@ -594,6 +594,7 @@ export class NuniSessionController {
           this.record.sessionHandle,
           input,
           controller.signal,
+          query,
         );
         if (!this.current(run) || this.state.session?.context !== expectedContext)
           throw new NuniError(409, 'SESSION_CHANGED');

@@ -1,8 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TronClassCourseActivities } from './TronClassCourseActivities';
+import type { TronClassClient } from '@/lib/tronClassIntegrationClient';
 
-const props = { courseId: 10, courseName: '程式設計', revision: 'a'.repeat(32) };
+const client: Pick<TronClassClient, 'courseGrades'> = {
+  courseGrades: vi.fn<TronClassClient['courseGrades']>(async ({ courseId, revision }) => ({
+    source: 'tronclass', schoolId: 'pu', courseId, revision,
+    fetchedAt: '2026-12-06T00:00:00.000Z',
+    totalScore: { state: 'published', score: 0 },
+    rawScore: { state: 'unpublished', score: null },
+  })),
+};
+const props = { courseId: 10, courseName: '程式設計', revision: 'a'.repeat(32),
+  client, onConnectionChanged: vi.fn() };
 const score = () => screen.getByRole('link', { name: '查看 程式設計 的課程成績（校方頁面，另開分頁）' });
 const activities = () => screen.getByRole('link', { name: '開啟 程式設計 的課程活動（校方頁面，另開分頁）' });
 

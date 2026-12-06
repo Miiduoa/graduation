@@ -21,6 +21,7 @@ import { readNuniPlanCourseworkStudy } from '../features/nuniPlanCourseworkStudy
 import { createNuniCourseworkStudyBatchChecks, prepareNuniCourseworkStudyBatch } from '../features/nuniCourseworkStudyBatch';
 import { NuniPlanStudyBatchPicker } from './NuniPlanStudyBatchPicker';
 import { teacherReviewRequest } from '../features/nuniWorkContextReply';
+import { createNativeAgentAwarenessClient, type NativeAgentAwarenessClient } from '../services/agentAwareness';
 import { classCourseworkQuestion, type CourseworkChoice, type CourseworkRequests } from '../features/nuniCourseworkFollowUp';
 import { SavedClassReplyCard, savedClassReplyTitle } from './SavedClassReplyCard';
 import { ClassGapReplyCard } from './ClassGapReplyCard';
@@ -176,6 +177,11 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
     resolved && platformRoute && accountId && context && verifyPlatform ? {
       accountId, isCurrent: () => active.current === scope && verifyPlatform(accountId, context),
     } : undefined, [resolved, platformRoute, accountId, context, verifyPlatform, scope]);
+  const awarenessBffRequest = platform?.bffRequest;
+  const awareness = useMemo(() => platformTimetable && context && awarenessBffRequest && schoolId
+    ? createNativeAgentAwarenessClient({ accountId: platformTimetable.accountId, schoolId, context,
+      bffRequest: awarenessBffRequest, isCurrent: platformTimetable.isCurrent }) : undefined,
+  [platformTimetable, context, awarenessBffRequest, schoolId]);
   const prompt = typeof route?.params?.prompt === 'string' ? route.params.prompt : '';
   const profile = platformTimetable ? getAssistantRoleProfile(route?.params?.taskProfile)?.id ?? 'student' : 'student';
   const entryId = typeof route?.params?.draftEntryId === 'string' ? route.params.draftEntryId.slice(0, 100) : '';
@@ -211,6 +217,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       uid={uid}
       platformTimetable={platformTimetable}
       platformContext={context}
+      awareness={awareness}
       courseworkRequests={platformTimetable && context && platform ? {
         request: (path, input) => platform.request(path, context, input),
         bffRequest: (path) => platform.bffRequest(path, context),
@@ -240,6 +247,7 @@ type ConversationProps = {
   platformTimetable?: PlatformTimetableAccess;
   platformContext?: string;
   courseworkRequests?: CourseworkRequests;
+  awareness?: NativeAgentAwarenessClient;
   schoolId: string;
   schoolName: string;
   initialPrompt: string;
@@ -272,6 +280,7 @@ function AssistantConversation({
   platformTimetable,
   platformContext,
   courseworkRequests,
+  awareness,
   schoolId,
   schoolName,
   initialPrompt,
@@ -606,7 +615,7 @@ function AssistantConversation({
       const reply = await askCampusAssistant({
         scope: { uid, schoolId },
         schoolName,
-        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests } : { senseSnapshot: snapshot }),
+        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests, awareness } : { senseSnapshot: snapshot }),
         messages: next,
         mode: 'device',
         isCurrent: planCurrent,
@@ -808,7 +817,7 @@ function AssistantConversation({
       const reply = await askCampusAssistant({
         scope: { uid, schoolId },
         schoolName,
-        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests,
+        ...(platformTimetable ? { platformTimetable, taskProfile, courseworkRequests, awareness,
           ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }) } : { senseSnapshot: currentSense }),
         messages: next,
         isCurrent: current,

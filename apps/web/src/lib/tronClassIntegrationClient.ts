@@ -2,6 +2,7 @@ import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseExams, decodeTronClassExamScore, type TronClassCourseExams, type TronClassExamScore } from '@campus/shared/src/tronClassCourseExams';
+import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
@@ -164,6 +165,13 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'course-grades') {
+    if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
+    if (isRecord(value) && isRevision(value.revision) && value.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '玩課雲連線已變更，請重新讀取。', 409, input.revision);
+    }
+    return decodeTronClassCourseGrades(value, { courseId: input.courseId, revision: input.revision }) ?? invalidResponse();
+  }
   if (action === 'recover-operation') {
     if (!isRecord(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
       !isId(value.courseId) || !isId(value.homeworkId) || !isRevision(value.revision) ||
@@ -495,6 +503,11 @@ export function createTronClassClient(identity: TronClassIdentity) {
       request<TronClassConnection>('disconnect', { expectedRevision }),
     examScore: (input: { courseId: number; examId: number; revision: string }, signal?: AbortSignal) =>
       request<TronClassExamScore>('exam-score', input, signal),
+    courseGrades: (input: { courseId: number; revision: string }, signal?: AbortSignal) => {
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
+      if (!isId(target.courseId) || !isRevision(target.revision)) return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請重新選擇課程後再查看成績。'));
+      return request<TronClassCourseGradesResult>('course-grades', target, signal);
+    },
     exams: ({ courseId, revision }: { courseId: number; revision: string }, signal?: AbortSignal) =>
       request<TronClassCourseExams>('exams', { courseId, revision }, signal),
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1 }, signal),

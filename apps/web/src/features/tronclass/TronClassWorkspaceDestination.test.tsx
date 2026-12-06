@@ -48,6 +48,9 @@ function school() {
       case 'courses': return Response.json(await directory());
       case 'exams': return exams();
       case 'exam-score': return score();
+      case 'course-grades': return Response.json({ source: 'tronclass', schoolId: 'pu',
+        courseId: input.courseId, revision: input.revision, fetchedAt: snapshot.fetchedAt,
+        totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
       case 'sync': return Response.json(await read());
       case 'prepare': return prepare();
       default: throw Error('Unexpected action ' + input.action);
@@ -402,7 +405,10 @@ it('opens other school activities within the verified course and rechecks once o
   render(await page({ courseId: '12', view: 'school' }));
   const activity = await screen.findByRole('link', { name: /開啟 資訊管理 的課程活動/ });
   expect(activity.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
-  expect(calls.map(row => row.action)).toEqual(['status', 'courses']);
+  expect(await screen.findByText('0 分')).toBeTruthy();
+  expect(screen.getByText('尚未公布')).toBeTruthy();
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'course-grades']);
+  expect(calls.at(-1)).toEqual({ action: 'course-grades', courseId: 12, revision });
   expect(screen.queryByRole('list', { name: '作業清單' })).toBeNull();
   expect(screen.queryByRole('searchbox', { name: '搜尋' })).toBeNull();
   fireEvent.click(activity);
@@ -413,6 +419,10 @@ it('opens other school activities within the verified course and rechecks once o
     { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
   ]));
   expect(screen.getByText('已返回課程。')).toBeTruthy();
+  await waitFor(() => expect(calls.filter(row => row.action === 'course-grades')).toEqual([
+    { action: 'course-grades', courseId: 12, revision },
+    { action: 'course-grades', courseId: 12, revision },
+  ]));
   expect(screen.queryByText(/已繳交|已交卷|已完成/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '作業' }));
   await screen.findByRole('button', { name: '準備作業' });

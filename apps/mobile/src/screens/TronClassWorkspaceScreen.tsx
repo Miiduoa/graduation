@@ -47,6 +47,7 @@ import {
 } from './tronclass/TronClassAssignmentPanel';
 import { TronClassSchoolAccount, TronClassSchoolForm } from './tronclass/TronClassSchoolForm';
 import { TronClassCourseExams } from './tronclass/TronClassCourseExams';
+import { TronClassCourseGrades } from './tronclass/TronClassCourseGrades';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -316,6 +317,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     readSequence: number; visit: number;
   } | null>(null);
   const schoolPageVisit = useRef(0);
+  const [courseGradeRefreshKey, setCourseGradeRefreshKey] = useState(0);
   const [indexError, setIndexError] = useState('');
   const [indexLoading, setIndexLoading] = useState(false);
   const [account, setAccount] = useState('');
@@ -325,7 +327,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const [awaitingBindingConsent, setAwaitingBindingConsent] = useState(false);
   const [statusKnown, setStatusKnown] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectRevision, setDisconnectRevision] = useState<string | null>(null);
   const [managingConnection, setManagingConnection] = useState(false);
   // Undefined until a read is requested. Null selects the cross-course homework overview.
   const [courseId, setCourseId] = useState<number | null>();
@@ -357,6 +359,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
   const mounted = useRef(false);
   const lock = useRef(false);
   const connectController = useRef<AbortController | null>(null);
+  const refreshAfterInterruptedLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
   const clearDrafts = () => {
     retainedDrafts.current = [];
@@ -438,6 +441,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else if (directoryOrder >= acceptedDirectorySequence.current) setIndexError(nativeTronClassError(failure));
@@ -485,12 +489,22 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (!matches()) return;
+      if (recoverReadConflict(failure)) return;
       if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally { if (matches()) setCourseLoading(false); }
   }
+  function recoverReadConflict(failure: unknown): boolean {
+    if (!(failure instanceof NuniError) || failure.code !== 'TRONCLASS_BINDING_CHANGED') return false;
+    // Invalidate pending private reads and require explicit consent for the observed binding.
+    // Refresh status only; never replay the rejected course request.
+    lost(failure);
+    void load(true);
+    return true;
+  }
   function lost(failure: unknown) {
+    setDisconnectRevision(null);
     if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')
       bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
     ++courseRequest.current;
@@ -514,9 +528,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     latestConnection.current = null;
     setConnection(null);
   }
-  async function load() {
+  async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
+    refreshAfterInterruptedLogin.current = false;
+    // A fresh status lookup invalidates any earlier unlink confirmation.
+    setDisconnectRevision(null);
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -550,7 +567,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     } catch (failure) {
       if (current()) {
         if (tronClassConnectionLost(failure)) lost(failure);
-        else setError(nativeTronClassError(failure));
+        else setError(afterConflict
+          ? `${nativeTronClassError(failure)} 請重新讀取連接狀態，不需再次輸入密碼。`
+          : nativeTronClassError(failure));
       }
     } finally {
       lock.current = false;
@@ -561,25 +580,45 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     mounted.current = true;
     purgeAbandonedNativeTronClassFiles();
     void load();
+    let appActive = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+    const resumeInterruptedLogin = () => {
+      // A cancelled login may already have committed. Reconcile status only when
+      // both the application and route are visible; load consumes the pending flag.
+      if (appActive && refreshAfterInterruptedLogin.current && navigation?.isFocused?.() !== false) void load();
+    };
+    const interruptLogin = () => {
+      if (connectController.current) refreshAfterInterruptedLogin.current = true;
+      cancelConnect(false);
+    };
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setNow(Date.now());
-      if (state !== 'active') {
+      appActive = state === 'active';
+      if (appActive) {
+        setNow(Date.now());
+        resumeInterruptedLogin();
+      } else {
         setPassword('');
-        cancelConnect(false);
+        interruptLogin();
       }
     });
     const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
-    const unsubscribeBlur = navigation?.addListener('blur', () => cancelConnect(false));
+    const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
+    const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
     return () => {
       mounted.current = false;
-      connectController.current?.abort();
-      connectController.current = null;
+      if (connectController.current) {
+        // A context refresh can remount this workspace for the same nuni owner.
+        // The cancelled request may already have committed on the server.
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? null, latestConnection.current?.account);
+        connectController.current.abort();
+        connectController.current = null;
+      }
       rememberedKey.current = null;
       draftIdentity.current = null;
       fileCache.dispose();
       clearInterval(clock);
       subscription.remove();
       unsubscribeBlur?.();
+      unsubscribeFocus?.();
     };
     // The enclosing route remounts this workspace synchronously on owner/context changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -595,6 +634,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     )
       return;
     const secret = password;
+    setDisconnectRevision(null);
     setPassword('');
     lock.current = true;
     const controller = new AbortController();
@@ -612,6 +652,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setSnapshot(null);
     setCourseId(undefined);
     setSchoolPage(null);
+    let refreshConflict = false;
     try {
       const value = await client.connect(account, secret, connection?.revision ?? null, controller.signal);
       if (!matches()) return;
@@ -620,7 +661,17 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       void loadCourseIndex(value);
     } catch (failure) {
       if (!matches()) return;
-      // A lost reply may have changed the binding. A status read must precede another attempt.
+      if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+        // Refresh authoritative status only after releasing the login lock.
+        // A replacement school account still requires explicit confirmation.
+        lost(failure);
+        refreshConflict = true;
+        return;
+      }
+      // An ambiguous login outcome may include a first binding on another device.
+      // Do not resume private reads until the observed school account is confirmed.
+      bindingConsent.changed(owner, latestConnection.current?.revision ?? null, account);
+      latestConnection.current = null;
       setConnection(null);
       rememberedKey.current = null;
       setStatusKnown(false);
@@ -630,7 +681,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (connectController.current === controller) {
         connectController.current = null;
         lock.current = false;
-        if (current()) setBusy('');
+        if (current()) {
+          setBusy('');
+          if (refreshConflict) void load(true);
+        }
       }
     }
   }
@@ -648,12 +702,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     rememberedKey.current = null;
     setStatusKnown(false);
     setReconnecting(true);
-    // The request may have committed before cancellation. Do not reuse its old
-    // revision or automatically retry the login; first fetch the current state.
+    // Cancellation cannot prove which school account won the server CAS.
+    bindingConsent.changed(owner, connection?.revision ?? null, account);
+    // Never replay credentials; first fetch authoritative connection status.
     if (refreshStatus) void load();
   }
   async function disconnect() {
-    if (lock.current || assignmentBusy || !current() || !statusKnown || !connection) return;
+    if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
+      disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
     ++courseRequest.current;
     ++indexRequest.current;
@@ -670,7 +726,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setSchoolPage(null);
     setPassword('');
     rememberedKey.current = null;
-    setDisconnecting(false);
+    setDisconnectRevision(null);
+    // Record revocation intent before the request: a context remount may occur
+    // before the server reply, and the old screen cannot update consent then.
+    bindingConsent.changed(owner, connection.revision, connection.account);
+    let refreshConflict = false;
     try {
       const value = await client.disconnect(connection.revision);
       if (current()) {
@@ -679,13 +739,25 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     } catch (failure) {
       if (current()) {
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+          // Refresh status only after releasing the write lock. Never replay unlink.
+          lost(failure);
+          refreshConflict = true;
+          return;
+        }
+        // Respect explicit revocation even if the same binding survives a lost reply.
+        bindingConsent.changed(owner, latestConnection.current?.revision ?? connection.revision, connection.account);
+        latestConnection.current = null;
         setConnection(null);
         setStatusKnown(false);
         setError(`${nativeTronClassError(failure)} 請讀取狀態，確認是否已解除。`);
       }
     } finally {
       lock.current = false;
-      if (current()) setBusy('');
+      if (current()) {
+        setBusy('');
+        if (refreshConflict) void load(true);
+      }
     }
   }
   async function selectCourse(target: number | null) {
@@ -759,6 +831,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     lock.current = true;
     setBusy(`正在下載 ${file.name}…`);
     setError('');
+    let refreshConflict = false;
     try {
       const downloaded = await client.download(target);
       if (!matches()) {
@@ -771,12 +844,19 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         expired();
         return;
       }
-      if (tronClassConnectionLost(failure)) lost(failure);
+      if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+        // Refresh only status after releasing the download lock; never replay the attachment.
+        lost(failure);
+        refreshConflict = true;
+      } else if (tronClassConnectionLost(failure)) lost(failure);
       else if (isCourseAccessFailure(failure)) revokeCourseAccess();
       else setError(nativeTronClassError(failure));
     } finally {
       lock.current = false;
-      if (current()) setBusy('');
+      if (current()) {
+        setBusy('');
+        if (refreshConflict) void load(true);
+      }
     }
   }
   const canReadCourses = !!connection?.connected && statusKnown && !awaitingBindingConsent && !reconnecting && !busy;
@@ -837,6 +917,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     if (!binding || !isBindingCurrent() || binding.revision !== page.revision ||
       courseRequest.current !== page.readSequence ||
       courseId !== page.returnScope || !currentCourses.some(course => course.id === page.courseId)) return;
+    setCourseGradeRefreshKey(value => value + 1);
     // A school page can contain any course action. Refresh the original nuni view;
     // closing the form alone is never evidence that a school action succeeded.
     void readCourseData(binding, page.returnScope, tab);
@@ -864,7 +945,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           accessibilityValue={{ text: `已連接 ${connection.userName || connection.account}` }}
           accessibilityState={{ expanded: managingConnection, disabled: !!busy || assignmentBusy }}
           disabled={!!busy || assignmentBusy}
-          onPress={() => { setManagingConnection(!managingConnection); setDisconnecting(false); }}
+          onPress={() => { setManagingConnection(!managingConnection); setDisconnectRevision(null); }}
           style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
             flexWrap: 'wrap', gap: 6, paddingHorizontal: 8 }}>
           <Text style={{ color: aiTokens.muted }}>已連接 {connection.userName || connection.account}</Text>
@@ -948,7 +1029,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                 setReconnecting(true);
                 setPassword('');
                 setSelected(null);
-                setDisconnecting(false);
+                setDisconnectRevision(null);
               }}
             />
           ) : null}
@@ -957,10 +1038,12 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
               label="解除 TronClass 連接"
               variant="ghost"
               disabled={!!busy || assignmentBusy}
-              onPress={() => setDisconnecting(true)}
+              onPress={() => {
+                if (current() && !lock.current) setDisconnectRevision(connection.revision);
+              }}
             />
           ) : null}
-          {disconnecting ? (
+          {statusKnown && disconnectRevision && disconnectRevision === connection?.revision ? (
             <View>
               <Text style={copy}>解除後會清除本頁課務與草稿；已發出的作業不會撤回。</Text>
               <AIButton
@@ -973,7 +1056,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                 label="取消解除"
                 variant="ghost"
                 disabled={!!busy}
-                onPress={() => setDisconnecting(false)}
+                onPress={() => setDisconnectRevision(null)}
               />
             </View>
           ) : null}
@@ -1130,11 +1213,24 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           </View> : null}
         </AICard>
       ) : null}
+      {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'school' ? (
+        <TronClassCourseGrades
+          key={`${connection.revision}:${selectedCourse.id}:${selectedCourse.courseRole ?? 'unknown'}`}
+          client={client} courseId={selectedCourse.id} courseRole={selectedCourse.courseRole}
+          revision={connection.revision} refreshKey={courseGradeRefreshKey}
+          isBindingCurrent={isBindingCurrent}
+          onConnectionChanged={(failure) => {
+            if (latestConnection.current?.revision !== connection.revision) return;
+            if (recoverReadConflict(failure)) return;
+            if (tronClassConnectionLost(failure)) lost(failure);
+            else if (isCourseAccessFailure(failure)) revokeCourseAccess();
+          }}
+          onOpenSchoolGrades={() => openSchoolCoursePage(tcBuildScoreUrl(selectedCourse.id), selectedCourse.name + ' · 課程成績', selectedCourse.id)}
+        />
+      ) : null}
       {canReadCourses && !selected && selectedCourse && tab === 'school' ? (
         <AICard title="校方課程活動">
           <Text style={copy}>以下功能在校方頁面操作，可能需要重新登入。</Text>
-          <AIButton label="查看校方課程成績" variant="ghost"
-            onPress={() => openSchoolCoursePage(tcBuildScoreUrl(selectedCourse.id), selectedCourse.name + ' · 課程成績', selectedCourse.id)} />
           <AIButton label="開啟校方課程活動" variant="ghost"
             onPress={() => openSchoolCoursePage(`https://tronclass.pu.edu.tw/course/${selectedCourse.id}/content`, selectedCourse.name + ' · 課程活動', selectedCourse.id)} />
         </AICard>

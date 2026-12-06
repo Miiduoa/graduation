@@ -147,6 +147,8 @@ class Fixture:
             ]
             tab = self.tabs.get(req.frame.page, {}).get('name')
             recorded = {k: body[k] for k in ('action', 'courseId', 'homeworkId', 'operationId') if k in body}
+            if action == 'course-grades':
+                recorded['revision'] = body.get('revision')
             if tab:
                 recorded.update(tab=tab, revision=body.get('revision'))
             self.actions.append(recorded)
@@ -177,6 +179,12 @@ class Fixture:
                 result = dict(revision=self.connection['revision'], courseId=course,
                     exams=[dict(id=81, title='資料庫期末測驗', kind='exam', availability='started', startsAt='2026-12-10T01:00:00.000Z',
                         endsAt='2026-12-10T03:00:00.000Z')] if course == 12 else [])
+            elif action == 'course-grades':
+                course = body['courseId']
+                assert body['revision'] == self.connection['revision'] and course in [row['id'] for row in self.courses]
+                result = dict(source='tronclass', schoolId='pu', courseId=course,
+                    revision=self.connection['revision'], fetchedAt=STAMP,
+                    totalScore=dict(state='published', score=0), rawScore=dict(state='unpublished', score=None))
             elif action == 'sync':
                 course = body.get('courseId')
                 if self.mode == 'blocked' and course is None and self.first_overview:
@@ -317,7 +325,12 @@ async def expect_recovered_draft(page, prefix, report):
 
 async def expect_kept_coursework(page, status, release_pending=None):
     await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。')).to_be_visible()
+    await expand_course_switcher(page)
     await expect(page.locator('#tronclass-course')).to_be_visible()
+    await page.locator('#tronclass-course').focus()
+    await page.locator('#tronclass-course').press('Escape')
+    await expect(page.get_by_text('切換課程', exact=True)).to_be_focused()
+    await expect(page.locator('#tronclass-course')).to_be_hidden()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
     if release_pending is not None:
         await expect(page.locator('#tronclass-homework-12-51')).to_be_disabled()
@@ -433,6 +446,12 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page).to_have_url(origin+'/tronclass?campus=pu&courseId=12&view=school')
     await expect(page.get_by_role('list', name='作業清單', exact=True)).to_have_count(0)
     sync_reads = sum(action['action'] == 'sync' for action in fixture.actions)
+    grades = page.get_by_role('region', name='本人成績', exact=True)
+    await expect(grades.get_by_text('課程總成績', exact=True).locator('..')).to_have_text('課程總成績0 分')
+    await expect(grades.get_by_text('原始成績', exact=True).locator('..')).to_have_text('原始成績尚未公布')
+    grade_reads = [row for row in fixture.actions if row['action'] == 'course-grades']
+    assert len(grade_reads) == 1 and grade_reads[0]['courseId'] == 12
+    assert grade_reads[0]['revision'] == REVISION
     score_link = page.get_by_role('link', name='查看 資料庫系統 的課程成績（校方頁面，另開分頁）', exact=True)
     await expect(score_link).to_have_attribute('href', 'https://tronclass.pu.edu.tw/course/12/score#/')
     await capture(page, prefix+'-school-activities', report, theme)
@@ -445,6 +464,8 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await page.bring_to_front()
     await page.evaluate("window.dispatchEvent(new Event('focus'))")
     await expect(page.get_by_text('已返回課程。', exact=True)).to_be_visible()
+    await expect(grades.get_by_text('課程總成績', exact=True).locator('..')).to_have_text('課程總成績0 分')
+    assert len([row for row in fixture.actions if row['action'] == 'course-grades']) == len(grade_reads) + 1
     await expect(page.get_by_role('button', name='成績與其他活動', exact=True)).to_have_attribute('aria-pressed', 'true')
     assert sum(action['action'] == 'sync' for action in fixture.actions) == sync_reads + 1
     assert not any(action['action'] in ('submit', 'upload') for action in fixture.actions)
@@ -454,6 +475,8 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(work.get_by_role('listitem')).to_have_count(1)
     await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
     await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_be_visible()
+    await page.get_by_text('作業狀態說明', exact=True).focus()
+    await page.get_by_text('作業狀態說明', exact=True).press('Enter')
     await expect(page.get_by_text('修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。', exact=True)).to_be_visible()
     await capture(page, prefix+'-past-deadline', report, theme)
     await page.locator('#tronclass-search').fill('不屬於下一門課的搜尋詞')
@@ -646,8 +669,10 @@ async def run_today_homework_scenario(browser, origin, report):
         await link.focus()
         await link.press('Enter')
         await expect(page).to_have_url(origin + target)
-        workspace_link = page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='玩課雲課務', exact=True)
+        workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+        await expect(workspace_link).to_have_attribute('href', '/classroom?campus=pu')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
+        await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
         prepared = {(row.get('courseId'), row.get('homeworkId')) for row in fixture.actions if row['action'] == 'prepare'}
@@ -684,11 +709,109 @@ async def run_today_homework_scenario(browser, origin, report):
     report.pop('activeScenario', None)
 
 
-async def select_course(page, course_id):
+async def expand_course_switcher(page):
     selector = page.locator('#tronclass-course')
     if not await selector.is_visible():
-        await page.get_by_text('快速切換課程', exact=True).click()
+        course_switcher = page.get_by_text('切換課程', exact=True)
+        summary = course_switcher if await course_switcher.count() else page.get_by_text('快速切換課程', exact=True)
+        await summary.focus()
+        await summary.press('Enter')
+    await expect(selector).to_be_visible()
+    return selector
+
+
+async def select_course(page, course_id):
+    selector = await expand_course_switcher(page)
     await selector.select_option(course_id)
+
+
+async def expect_course_tasks_first(page, prefix, report):
+    await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
+    study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+    await expect(study).to_have_attribute('aria-current', 'page')
+    assert urlparse(await study.get_attribute('href')).path == '/classroom'
+    switcher = page.get_by_text('切換課程', exact=True)
+    await expect(switcher.locator('..')).to_have_js_property('open', False)
+    await expect(page.locator('#tronclass-course')).to_be_hidden()
+    await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_hidden()
+    await expect(page.get_by_role('button', name='重新讀取這門課', exact=True)).to_be_visible()
+    await expect(page.get_by_role('searchbox', name='搜尋', exact=True)).to_be_visible()
+    help = page.get_by_text('作業狀態說明', exact=True).locator('..')
+    await expect(help).to_have_js_property('open', False)
+    assert await help.evaluate('''node => Boolean(document.querySelector('ul[aria-label="作業清單"]')
+        .compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)'''), \
+        'Optional status explanations must follow the actual assignments'
+    selector = await expand_course_switcher(page)
+    await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_visible()
+    await selector.focus()
+    await selector.press('Escape')
+    await expect(switcher).to_be_focused()
+    await expect(switcher.locator('..')).to_have_js_property('open', False)
+    await expect(selector).to_be_hidden()
+    await page.locator('#tronclass-courses-heading').focus()
+    await page.evaluate('window.scrollTo(0, 0)')
+    report.setdefault('courseLayouts', []).append(dict(name=prefix,
+        firstTask=await page.get_by_role('list', name='作業清單', exact=True).get_by_role('heading').first.bounding_box(),
+        navigation=await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box(),
+        viewport=page.viewport_size, secondaryNavigationCollapsed=True,
+        inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True))
+
+
+async def run_public_classroom_scenario(browser, origin, report):
+    name = '390-public-coursework-entry'
+    context = await browser.new_context(viewport=dict(width=390, height=844),
+        color_scheme='light', service_workers='block', reduced_motion='reduce',
+        locale='zh-TW', timezone_id='Asia/Taipei')
+    fixture = Fixture('guest', origin)
+    private_requests = []
+    report['activeScenario'] = dict(name=name, actions=fixture.actions,
+        privateRequests=private_requests, unhandled=fixture.unhandled)
+
+    async def route_public(route):
+        parsed = urlparse(route.request.url)
+        if f'{parsed.scheme}://{parsed.netloc}' == origin and parsed.path.startswith('/api/nuni/class-workspaces'):
+            private_requests.append(parsed.path)
+        await fixture.handle(route)
+
+    try:
+        await context.route('**/*', route_public)
+        page = await context.new_page()
+        page.on('pageerror', lambda error: report['pageErrors'].append(str(error)))
+        page.on('console', lambda message: report['consoleErrors'].append(message.text)
+            if message.type == 'error' else None)
+        await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
+        await page.goto(origin + '/classroom?campus=pu', wait_until='networkidle')
+        await expect(page.get_by_role('heading', name='課程與作業', level=1, exact=True)).to_be_visible()
+        school = page.get_by_role('link', name='開啟玩課雲課程與作業', exact=True)
+        await expect(school).to_have_attribute('href', '/tronclass?campus=pu')
+        await expect(page.get_by_role('link', name='開啟課表', exact=True)).to_have_attribute('href', '/timetable?campus=pu')
+        await expect(page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)).to_have_count(0)
+        await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
+        await expect(page.get_by_label('邀請碼', exact=True)).to_have_count(0)
+        login = page.get_by_role('link', name='登入 nuni 課程', exact=True)
+        target = urlparse(await login.get_attribute('href'))
+        assert target.path == '/classroom/login'
+        assert parse_qs(target.query) == {'returnUrl': ['/classroom?campus=pu']}
+        assert await school.evaluate('''node => Boolean(node.compareDocumentPosition(
+            document.getElementById('public-nuni-course-title')) & Node.DOCUMENT_POSITION_FOLLOWING)''')
+        assert not fixture.actions and not private_requests and not fixture.unhandled
+        await capture(page, name, report, 'light')
+        await school.focus()
+        await school.press('Enter')
+        await expect(page).to_have_url(origin + '/tronclass?campus=pu')
+        await expect(page.get_by_role('heading', name='連接你的學校課程', exact=True)).to_be_visible()
+        await expect(page.get_by_role('link', name='登入 nuni', exact=True)).to_have_attribute(
+            'href', '/classroom/login?returnUrl=%2Ftronclass%3Fcampus%3Dpu')
+        assert not fixture.actions and not private_requests and not fixture.unhandled
+        report['scenarios'].append(dict(name=name, passed=True, actions=fixture.actions,
+            privateRequests=private_requests, assertions=[
+                'public coursework and timetable precede optional platform sign-in',
+                'no invented invitation requirement or anonymous private coursework reads',
+                'school task and explicit login return retain the Providence campus'],
+            externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external))))
+    finally:
+        await context.close()
+    report.pop('activeScenario', None)
 
 
 async def run_classroom_entry_scenario(browser, origin, report):
@@ -733,6 +856,11 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await page.goto(origin + '/classroom?campus=pu', wait_until='domcontentloaded')
         await fixture.wait_for_read('classroom-school-status')
         await expect(page.get_by_role('heading', name='我的課程', level=1, exact=True)).to_be_visible()
+        study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+        await expect(study).to_have_attribute('href', '/classroom?campus=pu')
+        await expect(study).to_have_attribute('aria-current', 'page')
+        await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
+            'href', '/timetable?campus=pu')
         await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_be_visible()
         native_summary = page.get_by_text('加入或建立 nuni 課程', exact=True)
         native_details = native_summary.locator('..')
@@ -794,6 +922,12 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
         await expect(settings).to_have_js_property('open', False)
         await capture(page, name + '-school-course', report, theme)
+        # The primary study destination returns to the course overview, preserving campus.
+        await study.focus()
+        await study.press('Enter')
+        await expect(page).to_have_url(origin + '/classroom?campus=pu')
+        await expect(school).to_be_visible()
+        await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
         assert not extra_pages, 'The classroom school entry must stay in the same tab'
         assert all(row['action'] in ('status', 'courses', 'sync') for row in fixture.actions), fixture.actions
         assert native_requests and not fixture.unhandled, fixture.unhandled
@@ -805,6 +939,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
                 'native join/create defaults closed and works from the keyboard',
                 'native invitation draft survives explicit disclosure toggles',
                 'school course opens in the same tab with connection settings collapsed',
+                'primary study navigation returns to the course overview and leaves the timetable one click away',
                 'no actual school requests or native-course writes'],
             externalRequestAttemptsBlocked=sorted(set(fixture.blocked_external)), passed=True))
     finally:
@@ -890,6 +1025,8 @@ async def run_browser(origin):
                         await expect(page.locator('#tronclass-homework-13-52')).to_have_count(0)
                         reads = [item.get('courseId') for item in fixture.actions if item['action'] == 'sync']
                         assert reads == ([None, 12] if mode == 'blocked' else [12]), reads
+                        await expect_course_tasks_first(page, prefix, report)
+                        await capture(page, prefix+'-course', report, theme)
                         await page.get_by_role('button', name='公告', exact=True).click()
                         await expect(page.get_by_role('heading', name='專題進度說明')).to_be_visible()
                         await page.get_by_role('button', name='教材', exact=True).click()
@@ -986,8 +1123,20 @@ async def run_browser(origin):
                 await run_two_tab_scenario(browser, origin, report, width, theme)
             await run_today_homework_scenario(browser, origin, report)
             await run_classroom_entry_scenario(browser, origin, report)
+            await run_public_classroom_scenario(browser, origin, report)
             await browser.close()
-        assert len(report['scenarios']) == 22, 'Preserve 16 original, two clarity, two cross-tab, Today and classroom scenarios'
+        expected_scenarios = [
+            f'{width}-{theme}-{mode}'
+            for width, theme in [(1440, 'light'), (1440, 'dark'), (390, 'light'), (390, 'dark')]
+            for mode in ['guest', 'connect', 'blocked', 'flow']
+        ] + [
+            '320-light-text200-clarity', '390-dark-text200-clarity',
+            '1440-light-two-tabs-binding', '390-dark-two-tabs-binding',
+            '390-today-to-homework', '390-classroom-school-first',
+            '390-public-coursework-entry',
+        ]
+        assert [scenario['name'] for scenario in report['scenarios']] == expected_scenarios, \
+            'Preserve all 22 original scenarios in order, then verify the new public coursework entry'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report

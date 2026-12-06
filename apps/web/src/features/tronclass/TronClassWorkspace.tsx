@@ -248,7 +248,7 @@ export function TronClassWorkspace({
     );
 
   return (
-    <SiteShell title="玩課雲課務" schoolName="靜宜大學">
+    <SiteShell title="玩課雲課務" schoolName="靜宜大學" showAcademicNavigation={false}>
       <div className={styles.workspace}>
         <nav className={styles.workspaceLinks} aria-label="課程與帳號">
           <Link className={styles.back} href="/classroom">
@@ -1379,6 +1379,7 @@ function ConnectedWorkspace({
   const readCourseworkButton = usesSnapshot && (
     <button
       className="btn"
+      aria-label={course === 'all' ? undefined : '重新讀取這門課'}
       disabled={loading || submissionBusy}
       onClick={() => {
         if (course === 'all') {
@@ -1392,7 +1393,21 @@ function ConnectedWorkspace({
         void sync();
       }}
     >
-      {course === 'all' ? '讀取跨課程作業' : '重新讀取這門課'}
+      {course === 'all' ? '讀取跨課程作業' : '重新整理'}
+    </button>
+  );
+  const refreshCourseIndexButton = (
+    <button
+      className={styles.textButton}
+      aria-label="重新讀取課程清單"
+      disabled={indexLoading || submissionBusy}
+      onClick={() => {
+        setCourseQuery('');
+        setSemester('all');
+        void loadCourseIndex();
+      }}
+    >
+      {showingDirectory ? '重新整理' : '重新讀取課程清單'}
     </button>
   );
 
@@ -1450,7 +1465,7 @@ function ConnectedWorkspace({
 
   return (
     <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
-      <div className={`${styles.heading}${showingDirectory ? ` ${styles.directoryHeading}` : ''}`}>
+      <div className={`${styles.heading} ${showingDirectory ? styles.directoryHeading : styles.courseHeading}`}>
         <div>
           <h2 ref={courseHeading} id="tronclass-courses-heading" tabIndex={-1}>
             {course !== 'all'
@@ -1488,18 +1503,25 @@ function ConnectedWorkspace({
               返回課程清單
             </button>
           )}
-          <button
-            className={styles.textButton}
-            aria-label={showingDirectory ? '重新讀取課程清單' : undefined}
-            disabled={indexLoading || submissionBusy}
-            onClick={() => {
-              setCourseQuery('');
-              setSemester('all');
-              void loadCourseIndex();
-            }}
-          >
-            {showingDirectory ? '重新整理' : '重新讀取課程清單'}
-          </button>
+          {showingDirectory ? refreshCourseIndexButton : (
+            <details
+              key={course}
+              className={styles.courseSwitcher}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }}
+            >
+              <summary>切換課程</summary>
+              <div className={`${styles.filters} ${styles.courseSwitcherControls}`}>
+                {courseSelector}
+                {refreshCourseIndexButton}
+              </div>
+            </details>
+          )}
         </div>
       </div>
       {usesSnapshot && syncError && (
@@ -1645,13 +1667,11 @@ function ConnectedWorkspace({
               )}
             </div>
           )}
-          {!showingDirectory && (
-            <div className={styles.filters}>
-              {courseSelector}
-              {readCourseworkButton}
-              {usesSnapshot && snapshot && (
+          {!showingDirectory && usesSnapshot && (
+            <div className={`${styles.filters} ${styles.contentTools}`}>
+              {snapshot && (
                 <label htmlFor="tronclass-search">
-                  搜尋
+                  <span className={styles.srOnly}>搜尋</span>
                   <input
                     id="tronclass-search"
                     type="search"
@@ -1667,6 +1687,7 @@ function ConnectedWorkspace({
                   />
                 </label>
               )}
+              {readCourseworkButton}
             </div>
           )}
           {showingDirectory && (
@@ -1767,10 +1788,12 @@ function ConnectedWorkspace({
       )}
       {tab === 'school' && selectedCourse && (
         <TronClassCourseActivities
+          client={client}
           courseId={selectedCourse.id}
           courseName={selectedCourse.name}
           courseRole={selectedCourse.courseRole}
           revision={revision}
+          onConnectionChanged={onConnectionChanged}
           onReturn={() => {
             void sync();
           }}
@@ -1779,23 +1802,18 @@ function ConnectedWorkspace({
       {usesSnapshot && snapshot && (
         <>
           {tab === 'homework' && (
-            <>
-              <div className={styles.homeworkFilters} role="group" aria-label="作業繳交狀態">
-                {homeworkFilters.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    aria-pressed={homeworkFilter === value}
-                    aria-label={`${label}，${homeworkCounts[value]} 份`}
-                    onClick={() => setHomeworkFilter(value)}
-                  >
-                    {label} <span aria-hidden="true">{homeworkCounts[value]}</span>
-                  </button>
-                ))}
-              </div>
-              <p className={styles.sortHint}>
-                修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。
-              </p>
-            </>
+            <div className={styles.homeworkFilters} role="group" aria-label="作業繳交狀態">
+              {homeworkFilters.map(({ value, label }) => (
+                <button
+                  key={value}
+                  aria-pressed={homeworkFilter === value}
+                  aria-label={`${label}，${homeworkCounts[value]} 份`}
+                  onClick={() => setHomeworkFilter(value)}
+                >
+                  {label} <span aria-hidden="true">{homeworkCounts[value]}</span>
+                </button>
+              ))}
+            </div>
           )}
           {course === 'all' && tab !== 'homework' ? (
             <p className={styles.empty}>
@@ -1816,46 +1834,54 @@ function ConnectedWorkspace({
             </>
           )}
           {tab === 'homework' && (
-            <ul className={styles.list} aria-label="作業清單">
-              {homework.map((item) => (
-                <li className={styles.homeworkRow} key={`${item.courseId}:${item.id}`}>
-                  <div className={styles.itemContent}>
-                    <p className={styles.eyebrow}>{item.courseName}</p>
-                    <h3>{item.title}</h3>
-                    <p className={styles.muted}>
-                      {item.deadline
-                        ? `${tronClassTime(item.deadline)} 截止`
-                        : item.deadlineLabel || '未提供截止時間'}
-                    </p>
-                  </div>
-                  <div className={styles.rowActions}>
-                    <span
-                      className={
-                        homeworkState(item) === 'submitted' ? styles.submitted : styles.state
-                      }
-                    >
-                      {homeworkLabels[homeworkState(item)]}
-                    </span>
-                    {homeworkState(item) === 'teaching' ? (
-                      <SourceLink href={tronClassActivityHref(item.courseId, item.id)}>
-                        前往校方查看授課作業
-                      </SourceLink>
-                    ) : (
-                      <button
-                        id={`tronclass-homework-${item.courseId}-${item.id}`}
-                        className="btn"
-                        disabled={submissionBusy || loading}
-                        onClick={() => openHomework(item)}
+            <>
+              <ul className={styles.list} aria-label="作業清單">
+                {homework.map((item) => (
+                  <li className={styles.homeworkRow} key={`${item.courseId}:${item.id}`}>
+                    <div className={styles.itemContent}>
+                      <p className={styles.eyebrow}>{item.courseName}</p>
+                      <h3>{item.title}</h3>
+                      <p className={styles.muted}>
+                        {item.deadline
+                          ? `${tronClassTime(item.deadline)} 截止`
+                          : item.deadlineLabel || '未提供截止時間'}
+                      </p>
+                    </div>
+                    <div className={styles.rowActions}>
+                      <span
+                        className={
+                          homeworkState(item) === 'submitted' ? styles.submitted : styles.state
+                        }
                       >
-                        {courseworkRoles.get(item.courseId) !== 'student' || item.submitted
-                          ? '查看作業'
-                          : '準備作業'}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+                        {homeworkLabels[homeworkState(item)]}
+                      </span>
+                      {homeworkState(item) === 'teaching' ? (
+                        <SourceLink href={tronClassActivityHref(item.courseId, item.id)}>
+                          前往校方查看授課作業
+                        </SourceLink>
+                      ) : (
+                        <button
+                          id={`tronclass-homework-${item.courseId}-${item.id}`}
+                          className="btn"
+                          disabled={submissionBusy || loading}
+                          onClick={() => openHomework(item)}
+                        >
+                          {courseworkRoles.get(item.courseId) !== 'student' || item.submitted
+                            ? '查看作業'
+                            : '準備作業'}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <details className={styles.homeworkHelp}>
+                <summary>作業狀態說明</summary>
+                <p className={styles.sortHint}>
+                  修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。是否仍可補交，請開啟作業確認。
+                </p>
+              </details>
+            </>
           )}
           {course !== 'all' && tab === 'announcements' && (
             <ul className={styles.list}>

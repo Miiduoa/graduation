@@ -125,7 +125,7 @@ async def no_overflow(page):
 async def check_primary_navigation(page, active, campus='pu'):
     navigation = page.get_by_role('navigation', name='主要導覽')
     destinations = [
-        ('今天', '/'), ('探索', '/explore'), ('課務', '/timetable'),
+        ('今天', '/'), ('探索', '/explore'), ('課務', '/classroom'),
         ('交流', '/connect'), ('我的', '/profile'),
     ]
     await expect(navigation.get_by_role('link')).to_have_count(len(destinations))
@@ -1971,8 +1971,9 @@ async def main():
             await wait_for_campus_header(page, 'nthu', '國立清華大學')
             await expect(campus).to_contain_text('國立清華大學')
             await expect(page.get_by_role('combobox', name='瀏覽校園', exact=True)).not_to_be_visible()
-            timetable = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務')
-            href = await timetable.get_attribute('href')
+            coursework = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務')
+            href = await coursework.get_attribute('href')
+            assert urlparse(href).path == '/classroom'
             assert parse_qs(urlparse(href).query).get('campus') == ['nthu']
             results.append('campus selection closes the picker and preserves navigation scope')
 

@@ -4,7 +4,7 @@ import type { TronClassCourseSummary } from '@campus/shared/src/tronClassCourseI
 import { boundedBytes, boundedJson } from '../nuni/server';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createTronClassBindingService } from './tronClassBinding';
-import { createTronClassCourseExamsReader, createTronClassExamScoreReader, createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
+import { createTronClassCourseExamsReader, createTronClassExamScoreReader, createTronClassCourseGradesReader, createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import { preparationForHistoryClient } from './tronClassSubmissionHistory';
 import { getDefaultTronClassSubmissionService, TRONCLASS_MAX_FILE_BYTES } from './tronClassSubmission';
 import type { TronClassPublicSubmissionService } from './tronClassPublicSubmissionService';
@@ -20,6 +20,7 @@ export type TronClassRouteDependencies = {
   read?: ReturnType<typeof createTronClassIntegrationReader>;
   exams?: ReturnType<typeof createTronClassCourseExamsReader>;
   examScore?: ReturnType<typeof createTronClassExamScoreReader>;
+  courseGrades?: ReturnType<typeof createTronClassCourseGradesReader>;
   courses?: ReturnType<typeof createTronClassCourseIndexReader>;
   submissions?: () => Promise<Submissions>;
   rateLimit?: (ownerKey: string) => void;
@@ -215,6 +216,12 @@ export async function handleTronClassIntegration(
           if (!dependencies.rateLimit) examReadLimiter.check(actor.ownerKey);
           result = await (dependencies.examScore ?? createTronClassExamScoreReader({ bindings }))(
             actor.ownerKey, id(input.courseId), id(input.examId), revision(input.revision), request.signal);
+          break;
+        case 'course-grades':
+          only(input, ['action', 'courseId', 'revision']);
+          if (!dependencies.rateLimit) examReadLimiter.check(actor.ownerKey);
+          result = await (dependencies.courseGrades ?? createTronClassCourseGradesReader({ bindings }))(
+            actor.ownerKey, id(input.courseId), revision(input.revision), request.signal);
           break;
         case 'courses':
           only(input, ['action', 'revision', 'courseContextVersion']);

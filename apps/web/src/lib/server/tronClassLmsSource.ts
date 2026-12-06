@@ -76,6 +76,13 @@ export type LmsReadonlySource = {
   fetchMyExamSubmissions?: (
     cookies: Record<string, string>, examId: number, readOptions?: LmsReadOptions,
   ) => Promise<LmsReadResult<unknown>>;
+  /** The school session selects the student; publication is checked by the reader. */
+  fetchCourseSelfScore?: (
+    cookies: Record<string, string>, courseId: number, readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
+  fetchCourseScoreSettings?: (
+    cookies: Record<string, string>, courseId: number, readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
   fetchCourseExams?: (
     cookies: Record<string, string>,
     courseId: number,
@@ -132,6 +139,10 @@ export const tronClassLmsReadonlySource: LmsReadonlySource = {
     wrapRead(() => tronClassScraper.tcFetchStudentResubmitHomeworkRecord(cookies, activityId, studentId, readOptions)),
   fetchMyExamSubmissions: (cookies, examId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchMyExamSubmissions(cookies, examId, readOptions)),
+  fetchCourseSelfScore: (cookies, courseId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchSelfScoreStrict(cookies, courseId, readOptions)),
+  fetchCourseScoreSettings: (cookies, courseId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions)),
   fetchCourseExams: (cookies, courseId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchCourseExamsStrict(cookies, courseId, readOptions)),
   fetchActivities: (cookies, courseId, query, readOptions) =>

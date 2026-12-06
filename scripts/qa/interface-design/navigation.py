@@ -29,7 +29,7 @@ async def check_navigation_geometry(page, config, report):
         })};
     }''')
     assert [(item['name'], item['path']) for item in geometry['items']] == [
-        ('今天', '/'), ('探索', '/explore'), ('課務', '/timetable'),
+        ('今天', '/'), ('探索', '/explore'), ('課務', '/classroom'),
         ('交流', '/connect'), ('我的', '/profile'),
     ], geometry
     assert sum(item['current'] for item in geometry['items']) == 1, geometry
