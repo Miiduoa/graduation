@@ -91,6 +91,25 @@ describe('Providence map runtime identity', () => {
     expect(withProvidenceCampusPlaces('other-school', [location])).toEqual([location]);
   });
 
+  it.each([
+    { lat: NaN }, { lng: Infinity }, { lat: 91 }, { lng: -181 },
+    { lat: undefined }, { lng: '120.577034' }, { lat: null },
+  ])('restores the dated stop for an unrenderable same-ID cache row: %o', (override) => {
+    const stop = PROVIDENCE_BUS_STOPS[0]!;
+    const invalid = { ...stop, ...override } as unknown as CampusMapPlaceLike;
+    const places = withProvidenceCampusPlaces('pu', [invalid]);
+    expect(places.filter((p) => p.id === stop.id)).toEqual([stop]);
+    expect(withProvidenceCampusPlaces('other-school', [invalid])).toEqual([invalid]);
+    expect(places.some((p) => p.id === library.id)).toBe(false);
+  });
+
+  it('keeps a renderable same-ID server stop authoritative, even if moved', () => {
+    const stop = PROVIDENCE_BUS_STOPS[0]!;
+    const live = { ...stop, lat: stop.lat + 0.001, description: 'server update' };
+    expect(withProvidenceCampusPlaces('pu', [live]).filter((p) => p.id === stop.id))
+      .toEqual([live]);
+  });
+
   it('does not hide a bundled bus stop behind a malformed numeric-string coordinate', () => {
     const stop = PROVIDENCE_BUS_STOPS[0]!;
     const { transitStopIds: _ids, ...legacy } = stop;
