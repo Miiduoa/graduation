@@ -347,6 +347,22 @@ describe('我的工作 follows actual assignments, not a single primary role', (
     expect(view.queryByText('設施與工單（工作首頁）')).toBeNull();
   });
 
+  test('a student who edits announcements for this school can reach school management', () => {
+    mockAuth = { ...mockAuth, isEditor: true } as typeof mockAuth;
+    const view = openDrawer();
+    expect(view.getByText('我的工作')).toBeTruthy();
+    expect(view.getByText('校園管理')).toBeTruthy();
+    expect(view.queryByText('課程驗證管理')).toBeNull();
+  });
+
+  test('a primary admin role without this school membership is not offered school management', () => {
+    withProfile({ role: 'admin' });
+    mockRoleFlags.isAdmin = true;
+    const view = openDrawer();
+    expect(view.queryByText('校園管理')).toBeNull();
+    expect(view.getByText('課程驗證管理')).toBeTruthy();
+  });
+
   test('facility staff keep their own work entry', () => {
     withProfile({ role: 'staff' });
     mockRoleFlags.isStaff = true;

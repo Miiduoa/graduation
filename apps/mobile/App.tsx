@@ -9,14 +9,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions, NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AppActionIcon } from './src/ui/AppActionIcon';
+import { SchoolSessionExpiredNotice } from './src/components/SchoolSessionExpiredNotice';
 import {
-  ActivityIndicator,
   StyleSheet,
   View,
   Text,
   AppState,
   AppStateStatus,
-  Modal,
   Pressable,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +23,7 @@ import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 
 import { useThemeVersion } from './src/ui/useThemeStyleSheet';
-import { theme, softShadowStyle } from './src/ui/theme';
+import { theme } from './src/ui/theme';
 import { TAB_BAR_SCROLL_BOTTOM_PADDING } from './src/ui/navigationTheme';
 import { SchoolProvider, useSchool } from './src/state/school';
 import { FavoritesProvider } from './src/state/favorites';
@@ -199,150 +198,6 @@ function SyncStatusHandler() {
   );
 }
 
-function TokenExpiredModal() {
-  const auth = useAuth();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleSignOut = async () => {
-    setIsLoggingOut(true);
-    try {
-      await auth.signOut();
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  const handleDismiss = () => {
-    auth.clearTokenError();
-  };
-
-  if (!auth.tokenExpired) return null;
-
-  return (
-    <Modal
-      visible={auth.tokenExpired}
-      transparent
-      animationType="fade"
-      onRequestClose={handleDismiss}
-    >
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: 'rgba(0,0,0,0.6)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: 24,
-        }}
-      >
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: theme.radius.xl,
-            padding: 28,
-            width: '100%',
-            maxWidth: 340,
-            alignItems: 'center',
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            ...softShadowStyle(theme.shadows.soft),
-          }}
-        >
-          <View
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: 20,
-              backgroundColor: theme.colors.dangerSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 16,
-            }}
-          >
-            <AppActionIcon name="ic_session_expired_clock" size={32} />
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontSize: 18,
-              fontWeight: '700',
-              textAlign: 'center',
-              marginBottom: 8,
-            }}
-          >
-            登入狀態已過期
-          </Text>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 22,
-              marginBottom: 24,
-            }}
-          >
-            您的登入已過期或在其他裝置登入。為了保護您的帳號安全，請重新登入。
-          </Text>
-
-          <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-            <Pressable
-              onPress={handleDismiss}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: pressed ? theme.colors.surfaceInteractiveStrong : theme.colors.surface2,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                alignItems: 'center',
-                opacity: pressed ? 0.8 : 1,
-              })}
-            >
-              <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
-                離線繼續
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleSignOut}
-              disabled={isLoggingOut}
-              style={({ pressed }) => ({
-                flex: 1,
-                paddingVertical: 13,
-                borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.accent,
-                alignItems: 'center',
-                opacity: isLoggingOut || pressed ? 0.8 : 1,
-              })}
-            >
-              {isLoggingOut ? (
-                <ActivityIndicator size="small" color={theme.colors.onAccent} />
-              ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>
-                  重新登入
-                </Text>
-              )}
-            </Pressable>
-          </View>
-
-          <Text
-            style={{
-              color: theme.colors.muted,
-              fontSize: 11,
-              textAlign: 'center',
-              marginTop: 14,
-              lineHeight: 16,
-            }}
-          >
-            離線模式下仍可瀏覽已快取的資料
-          </Text>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function TokenErrorHandler() {
   const auth = useAuth();
   const toast = useToast();
@@ -357,7 +212,7 @@ function TokenErrorHandler() {
     }
   }, [auth.tokenError, toast]);
 
-  return <TokenExpiredModal />;
+  return null;
 }
 
 function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
@@ -431,6 +286,8 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
           <ScheduleProvider>
             {schoolSessionReady ? <SyncStatusHandler /> : null}
             {schoolSessionReady ? <TokenErrorHandler /> : null}
+            {/* 過期會讓學校 session 不再就緒，所以提示必須掛在守門之外。 */}
+            <SchoolSessionExpiredNotice auth={auth} />
             {children}
           </ScheduleProvider>
         </GuestCampusHandoffProvider>

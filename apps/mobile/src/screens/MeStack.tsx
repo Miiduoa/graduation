@@ -20,6 +20,7 @@ import CompanionCollectionScreen from './CompanionCollectionScreen';
 import ConstellationScreen from './ConstellationScreen';
 import DataFlowDebugScreen from './DataFlowDebugScreen';
 import { AdminDashboardScreen } from './AdminDashboardScreen';
+import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 import ShopDockScreen from './ShopDockScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SSOLoginScreen } from './SSOLoginScreen';
@@ -50,9 +51,9 @@ const Stack = createNativeStackNavigator<any, undefined>();
 // Route-guarded wrappers — 防止直接 deep-link 繞過權限
 function GuardedAdminDashboard(props: any) {
   return (
-    <RouteGuard requires="admin.dashboard">
+    <SchoolManagementGuard>
       <AdminDashboardScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 
@@ -340,7 +341,7 @@ export function MeStack() {
       <Stack.Screen
         name="AdminDashboard"
         component={GuardedAdminDashboard}
-        options={{ title: '管理員控制台' }}
+        options={{ title: '校園管理' }}
       />
       <Stack.Screen
         name="AdminCourseVerify"

@@ -33,6 +33,7 @@ import { useAuth } from '../state/auth';
 import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   rootNavigateCampusCommunity,
@@ -108,6 +109,8 @@ export function HeaderDrawerHost() {
   const hasMerchantWork =
     isVendor || Boolean(auth.profile?.merchantAssignments?.some((a) => a.status === 'active'));
   const facilityStaff = isStaff && !isAdmin && !isVendor;
+  // 校園管理看本校 membership（admin／editor），與管理頁及資料讀取同一條件。
+  const canManageSchool = canManageSchoolContent(auth);
 
   const account = `${auth.user?.uid ?? 'guest'}:${auth.profile?.role ?? ''}:${auth.profile?.primarySchoolId ?? auth.profile?.schoolId ?? ''}`;
   const currentAccount = useRef(account);
@@ -539,7 +542,7 @@ export function HeaderDrawerHost() {
             </DrawerSection>
 
             {/* ─── 我的工作：依帳號實際資格，不依單一主要角色 ─── */}
-            {(isAdmin || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
+            {(canManageSchool || isAdmin || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
               <DrawerSection title={ACCOUNT_TERMS.workSection}>
                 {isTeacher && (
                   <DrawerRow
@@ -550,23 +553,23 @@ export function HeaderDrawerHost() {
                     onPress={() => requestClose(() => rootNavigate('學習'))}
                   />
                 )}
+                {canManageSchool && (
+                  <DrawerRow
+                    disabled={closing}
+                    icon="ic_admin_shield"
+                    label="校園管理"
+
+                    onPress={() => go('AdminDashboard')}
+                  />
+                )}
                 {isAdmin && (
-                  <>
-                    <DrawerRow
-                      disabled={closing}
-                      icon="ic_admin_shield"
-                      label="管理員控制台"
+                  <DrawerRow
+                    disabled={closing}
+                    icon="ic_verify"
+                    label="課程驗證管理"
 
-                      onPress={() => go('AdminDashboard')}
-                    />
-                    <DrawerRow
-                      disabled={closing}
-                      icon="ic_verify"
-                      label="課程驗證管理"
-
-                      onPress={() => go('AdminCourseVerify')}
-                    />
-                  </>
+                    onPress={() => go('AdminCourseVerify')}
+                  />
                 )}
                 {isDepartmentHead && (
                   <DrawerRow

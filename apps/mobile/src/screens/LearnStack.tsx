@@ -1,4 +1,5 @@
 import { AdminDashboardScreen } from './AdminDashboardScreen';
+import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 /* eslint-disable */
 /**
  * LearnStack — 底部「課務」入口
@@ -115,9 +116,9 @@ function GuardedAttendance(props: any) {
 
 function GuardedAdminDashboard(props: any) {
   return (
-    <RouteGuard requires="admin.dashboard">
+    <SchoolManagementGuard>
       <AdminDashboardScreen {...props} />
-    </RouteGuard>
+    </SchoolManagementGuard>
   );
 }
 

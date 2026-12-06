@@ -35,6 +35,8 @@ type ReleaseTestAuth = {
   profile: { uid: string; role: string; roleGroup: string; schoolId: string };
   loading: boolean;
   profileLoading: boolean;
+  isAdmin?: boolean;
+  isEditor?: boolean;
 };
 let mockAuth: ReleaseTestAuth;
 const mockAuthContext = React.createContext<ReleaseTestAuth | null>(null);
@@ -1330,19 +1332,27 @@ test('assignment deep links open the live text submission page', async () => {
 });
 
 test.each([MeStack, LearnStack])(
-  'real admin management remains reachable behind its permission guard',
+  'school management follows the current school membership, not the primary role',
   async (Stack) => {
     const { view, navigation } = await mount(Stack);
     act(() => navigation.navigate('AdminDashboard'));
     expect(view.queryByText('AdminDashboardScreen')).toBeNull();
-    mockAuth.profile = { ...mockAuth.profile, role: 'admin', roleGroup: 'admin' };
-    view.rerender(
-      <mockAuthContext.Provider value={{ ...mockAuth }}>
-        <NavigationContainer ref={navigation}>
-          <Stack />
-        </NavigationContainer>
-      </mockAuthContext.Provider>,
-    );
+    expect(view.getByText('這個帳號沒有本校的管理工作')).toBeTruthy();
+    const rerender = (auth: ReleaseTestAuth) =>
+      view.rerender(
+        <mockAuthContext.Provider value={auth}>
+          <NavigationContainer ref={navigation}>
+            <Stack />
+          </NavigationContainer>
+        </mockAuthContext.Provider>,
+      );
+
+    // 主要角色寫成 admin，但不是本校管理員：不能進入。
+    rerender({ ...mockAuth, profile: { ...mockAuth.profile, role: 'admin', roleGroup: 'admin' } });
+    expect(view.queryByText('AdminDashboardScreen')).toBeNull();
+
+    // 主要角色是學生的本校公告編輯：可以進入。
+    rerender({ ...mockAuth, isEditor: true });
     expect(view.getByText('AdminDashboardScreen')).toBeTruthy();
   },
 );
