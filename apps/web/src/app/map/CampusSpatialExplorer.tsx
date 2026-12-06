@@ -2234,6 +2234,25 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     />;
   }
 
+  // Campus-wide official references remain useful even when geometry cannot be projected.
+  // They do not depend on a selected marker or authorize a navigation destination.
+  const campusSafetyReferences = school === 'pu' && (
+    <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
+      <p className={styles.note}>
+        <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
+          校方無障礙設施位置資料（PDF）
+        </a>
+        {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
+      </p>
+      <p className={styles.note}>
+        <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
+          校方校園安全走廊（PDF 第 5 頁）
+        </a>
+        {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
+      </p>
+    </section>
+  );
+
   return (
     <Modal
       isOpen
@@ -2246,12 +2265,15 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
         原圖面地點已變更或無法唯一確認，已關閉圖面編輯；未下載的編輯內容不會轉移到其他地點。請重新選擇建築。
       </p>}
       {model.unavailableReason ? (
-        <div className={styles.unavailable} role="status">
+        <>
+          <div className={styles.unavailable} role="status">
           <p>{model.unavailableReason === 'area-too-large'
             ? '這組地點的範圍超出單一校區，請縮小地圖篩選範圍後再開啟導覽。'
             : '目前沒有可用的地點座標。'}</p>
           <button ref={unavailableReturnRef} className="btn" type="button" onBlur={clearRecoveredSearchFocus} onClick={onClose}>返回平面地圖</button>
-        </div>
+          </div>
+          {campusSafetyReferences}
+        </>
       ) : (
         <div className={styles.layout}>
           <div className={styles.visual}>
@@ -2685,22 +2707,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   ? '先前選擇的地點已變更或不在目前地圖範圍，已停用導航。請重新選擇地點，核對標記位置後再開啟導航。'
                   : '請選擇地點，確認位置後再開啟導航。'}
               </p>}
-              {school === 'pu' && (
-                <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
-                      校方無障礙設施位置資料（PDF）
-                    </a>
-                    {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
-                  </p>
-                  <p className={styles.note}>
-                    <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
-                      校方校園安全走廊（PDF 第 5 頁）
-                    </a>
-                    {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
-                  </p>
-                </section>
-              )}
+              {campusSafetyReferences}
             </div>
         </div>
       )}
