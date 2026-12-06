@@ -1053,7 +1053,7 @@ export function ChatScreen(props: any) {
     if (!conversationIdParam && !peerId) return;
     if (sendLockRef.current || sending) return;
     const draftText = text.trim();
-    const messageContent = refPostId ? `${draftText}\n\n📎 引用貼文：${refPostId}` : draftText;
+    const messageContent = refPostId ? `${draftText}\n\n引用貼文：${refPostId}` : draftText;
     if (messageContent.length > DM_SEND_CONTENT_MAX) {
       Alert.alert('無法送出', `訊息不可超過 ${DM_SEND_CONTENT_MAX} 字`);
       return;

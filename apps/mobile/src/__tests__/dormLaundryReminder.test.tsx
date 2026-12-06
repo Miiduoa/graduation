@@ -290,7 +290,7 @@ test('a resident records repair follow-up, copies the handoff and reopens a memo
   expect(saved.repairs[0]).toMatchObject({ status: 'draft', followUpDate, followUpNote: '服務台請我補照片' });
   fireEvent.press(screen.getByText('包裹領取'));
   expect(screen.getByText(/官方包裹查詢未串接/)).toBeTruthy();
-  expect(screen.getByText('到校方確認包裹查詢方式 ↗')).toBeTruthy();
+  expect(screen.getByText('到校方確認包裹查詢方式')).toBeTruthy();
 });
 
 test('cloud parcels show arrival and identity, keep postal items separate, and preserve local notes', async () => {

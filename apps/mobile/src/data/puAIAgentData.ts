@@ -140,7 +140,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     id: 'recommend_meal',
     category: 'cafeteria',
     name: '推薦餐點',
-    icon: 'sparkles-outline',
+    icon: 'restaurant-outline',
     color: '#34C759',
     description: '根據偏好、預算、營養需求推薦今日餐點',
     parameters: [

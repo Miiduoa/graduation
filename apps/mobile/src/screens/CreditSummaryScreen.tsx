@@ -3,6 +3,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { AIDetailScreen, AISection, aiTokens } from '../ui/aiFirst';
 import { useAuth } from '../state/auth';
@@ -260,47 +261,58 @@ export default function CreditSummaryScreen(props: Props) {
         accessibilityState={{ disabled: !uid || auth.loading }}
         disabled={!uid || auth.loading}
         onPress={() => navigation?.navigate?.('CreditTranscriptReview')}
-        style={{ marginHorizontal: aiTokens.space.md, marginTop: aiTokens.space.md,
+        style={({ pressed }) => ({ marginHorizontal: aiTokens.space.md, marginTop: aiTokens.space.md,
           padding: aiTokens.space.lg, minHeight: 64, borderRadius: aiTokens.radius.lg,
-          backgroundColor: aiTokens.surface, borderWidth: 1, borderColor: aiTokens.border,
-          opacity: !uid || auth.loading ? 0.5 : 1 }}
+          flexDirection: 'row', alignItems: 'center', gap: 12,
+          backgroundColor: pressed ? aiTokens.panel : aiTokens.surface, borderWidth: 1, borderColor: aiTokens.border,
+          opacity: !uid || auth.loading ? 0.5 : 1 })}
       >
-        <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>從成績核對已修學分 →</Text>
-        <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 6, lineHeight: 19 }}>
-          逐筆核對重修與分類，預覽後帶入規劃，不必重新加總或手填。
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>從成績核對已修學分</Text>
+          <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 6, lineHeight: 19 }}>
+            逐筆核對重修與分類，預覽後帶入規劃，不必重新加總或手填。
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={aiTokens.muted} />
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="規劃未來每學期課程"
         onPress={() => navigation?.navigate?.('CreditPlanning')}
-        style={{
+        style={({ pressed }) => ({
           marginHorizontal: aiTokens.space.md,
           marginTop: aiTokens.space.lg,
           minHeight: 64,
-          justifyContent: 'center',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
           paddingHorizontal: aiTokens.space.lg,
           borderRadius: aiTokens.radius.lg,
-          backgroundColor: aiTokens.aiGradientStart,
+          backgroundColor: pressed ? aiTokens.panel : aiTokens.aiGradientStart,
           borderWidth: 1,
           borderColor: aiTokens.border,
-        }}
+        })}
       >
-        <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>規劃未來每學期課程 →</Text>
-        <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 5 }}>
-          安排候選課程、試算目標並與 Web 交換 JSON 備份
-        </Text>
+        <View style={{ flex: 1, paddingVertical: 12 }}>
+          <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>規劃未來每學期課程</Text>
+          <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 5 }}>
+            安排候選課程、試算目標並與 Web 交換 JSON 備份
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={aiTokens.muted} />
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="查看完整試算與各學期明細"
         onPress={() => navigation?.navigate?.('CreditAuditLegacy')}
-        style={{ margin: aiTokens.space.md, minHeight: 44, justifyContent: 'center' }}
+        style={({ pressed }) => ({
+          margin: aiTokens.space.md, minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1,
+        })}
       >
         <Text style={{ color: aiTokens.ai, fontWeight: '700', fontSize: 15 }}>
-          看完整試算與各學期明細 →
+          看完整試算與各學期明細
         </Text>
       </Pressable>
     </AIDetailScreen>

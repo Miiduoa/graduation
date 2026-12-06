@@ -514,13 +514,13 @@ test.each([
     if (hasSource) {
       const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
       try {
-        fireEvent.press(view.getByRole('link', { name: '校方原始公告 ↗' }));
+        fireEvent.press(view.getByRole('link', { name: '校方原始公告' }));
         expect(openURL).toHaveBeenCalledWith(opportunity.sourceUrl);
       } finally {
         openURL.mockRestore();
       }
     } else {
-      expect(view.queryByRole('link', { name: '校方原始公告 ↗' })).toBeNull();
+      expect(view.queryByRole('link', { name: '校方原始公告' })).toBeNull();
     }
     expect(service.execute).not.toHaveBeenCalled();
   },

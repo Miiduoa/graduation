@@ -133,7 +133,7 @@ export default function SurveyScreen(props: RouteProps) {
         }
       }
       setSubmitted(true);
-      Alert.alert('🎉 已提交', '感謝你的回饋，老師會看到。', [
+      Alert.alert('已提交', '感謝你的回饋，老師會看到。', [
         { text: '完成', onPress: () => navigation.goBack() },
       ]);
     } catch (e) {

@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { formatTaipeiDateTime, parseTaipeiInstant, TAIPEI_TIME_ZONE } from '@campus/shared/src/taipeiTime';
 import type { SavedClassOccurrence } from '../services/onDeviceSchoolContext';
 import type { SavedClassRead } from '../services/savedClassQuery';
@@ -53,17 +53,18 @@ export function SavedClassReplyCard({ classes, updatedAt, onOpen, disabled, focu
           </View>
         );
         return (
-          <TouchableOpacity
+          <Pressable
             key={JSON.stringify([item.term, item.courseId, item.date, item.startTime])}
             accessibilityRole="button"
             accessibilityLabel={`在課表中查看${item.name}，${date}，${time}，${room}${remainingLabel ? '，' + remainingLabel : ''}`}
             accessibilityState={{ disabled }}
             disabled={disabled}
             onPress={() => onOpen(item)}
-            style={{
+            style={({ pressed }) => ({
               minHeight: 48, gap: 6, padding: 14, borderRadius: 12,
-              borderWidth: 1, borderColor: aiTokens.border, backgroundColor: aiTokens.panel,
-            }}
+              borderWidth: 1, borderColor: aiTokens.border,
+              backgroundColor: pressed ? aiTokens.aiSoft : aiTokens.panel,
+            })}
           >
             {focus ? <Text style={primary}>{focus === 'room' ? room : time}</Text> : schedule}
             <Text style={focus ? { color: aiTokens.text, fontSize: 15, fontWeight: '600' } : primary}>{item.name}</Text>
@@ -71,9 +72,9 @@ export function SavedClassReplyCard({ classes, updatedAt, onOpen, disabled, focu
             {focus && schedule}
             {remainingLabel && <Text style={{ color: aiTokens.aiStrong, fontSize: 14 }}>{remainingLabel}</Text>}
             <Text style={{ color: disabled ? aiTokens.muted : aiTokens.aiStrong, fontSize: 14, fontWeight: '600', marginTop: 4 }}>
-              在課表中查看 ›
+              在課表中查看
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         );
       })}
       <Text style={{ color: aiTokens.muted, fontSize: 12 }}>

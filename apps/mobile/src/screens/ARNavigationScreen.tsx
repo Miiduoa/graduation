@@ -292,8 +292,7 @@ function ProvidenceARNavigationScreen(props: any) {
         Animated.spring(arrowRotation, {
           toValue: smoothedHeading,
           useNativeDriver: true,
-          tension: 40,
-          friction: 8,
+          ...theme.animation.spring,
         }).start();
       });
 

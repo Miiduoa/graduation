@@ -58,7 +58,7 @@ export function UnifiedCalendarScreen(props: CalendarScreenProps) {
                   >
                     <Text style={[styles.optionText, selected && styles.selectedText]}>
                       {scope.label}
-                      {selected ? ' · 目前頁面' : ' →'}
+                      {selected ? ' · 目前頁面' : ''}
                     </Text>
                   </Pressable>
                 );

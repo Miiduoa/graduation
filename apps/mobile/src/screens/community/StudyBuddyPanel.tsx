@@ -13,12 +13,11 @@
  *  - getStudyBuddyMatches / getStudyGroups / buildMyStudyProfile 既有運算邏輯
  *  - earnXP('write_review') 持續觸發
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   StyleSheet,
   RefreshControl,
   ActivityIndicator,
@@ -27,7 +26,6 @@ import {
   LayoutAnimation,
   UIManager,
   Platform,
-  Animated,
   Alert,
   Switch,
   Pressable,
@@ -96,28 +94,17 @@ function formatStudyStyle(style: StudyProfile['studyStyle']): string {
 
 const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
   const s = useThemeStyleSheet(createStyles);
-  const scale = useRef(new Animated.Value(1)).current;
   const matchColor = scoreColor(match.matchScore);
 
-  const press = () => {
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 0.96, duration: 100, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 100, useNativeDriver: true }),
-    ]).start();
-  };
-
+  // The card itself opens nothing, so it is not pressable; its one action is the button below.
   return (
-    <Animated.View
+    <View
       style={[
         s.matchCard,
-        {
-          transform: [{ scale }],
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-        },
+        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
       ]}
     >
-      <TouchableOpacity onPress={press} activeOpacity={0.85}>
+      <View>
         <View style={s.matchHeader}>
           <View style={[s.scoreCircle, { borderColor: matchColor }]}>
             <View style={[s.scoreInner, { backgroundColor: `${matchColor}22` }]}>
@@ -173,15 +160,15 @@ const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
           </View>
         ) : null}
 
-        <TouchableOpacity
-          style={[s.primaryBtn, { marginTop: theme.space.md }]}
-          onPress={() => Alert.alert('開始聊天', `已和 ${match.displayName} 建立對話入口（之後串接 chat stack）`)}
+        <Pressable accessibilityRole="button"
+          style={({ pressed }) => [s.primaryBtn, { marginTop: theme.space.md }, pressed && s.pressed]}
+          onPress={() => Alert.alert('還不能在這裡聊天', `目前還不能從這裡直接傳訊息給 ${match.displayName}。`)}
         >
           <Ionicons name="chatbubbles-outline" size={16} color={theme.colors.onAccent} />
           <Text style={s.primaryBtnTxt}>聯絡學伴</Text>
-        </TouchableOpacity>
-      </TouchableOpacity>
-    </Animated.View>
+        </Pressable>
+      </View>
+    </View>
   );
 };
 
@@ -231,10 +218,10 @@ const StudyGroupCard: React.FC<{ group: StudyGroup; onJoin: (g: StudyGroup) => v
         </View>
       ) : null}
 
-      <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => onJoin(group)}>
+      <Pressable accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, { marginTop: theme.space.md }, pressed && s.pressed]} onPress={() => onJoin(group)}>
         <Ionicons name="people-outline" size={16} color={theme.colors.onAccent} />
         <Text style={s.primaryBtnTxt}>申請加入</Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 };
@@ -415,20 +402,26 @@ export function StudyBuddyPanel() {
             </View>
           </View>
         ) : (
-          <TouchableOpacity style={s.profileEmpty} onPress={load}>
+          <Pressable accessibilityRole="button" style={({ pressed }) => [s.profileEmpty, pressed && s.pressed]} onPress={load}>
             <Ionicons name="person-add-outline" size={28} color={theme.colors.accent} />
             <Text style={s.profileEmptyTxt}>建立學伴檔案</Text>
-          </TouchableOpacity>
+          </Pressable>
         )}
 
         {/* Tab switcher */}
-        <View style={s.tabSwitcher}>
+        <View style={s.tabSwitcher} accessibilityRole="tablist">
           {(['buddy', 'group', 'review'] as TabType[]).map((t) => {
             const on = activeTab === t;
             return (
-              <TouchableOpacity key={t} style={[s.tab, on && { borderBottomColor: theme.colors.accent }]} onPress={() => handleTabChange(t)}>
+              <Pressable
+                key={t}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={({ pressed }) => [s.tab, on && { borderBottomColor: theme.colors.accent }, pressed && s.pressed]}
+                onPress={() => handleTabChange(t)}
+              >
                 <Text style={[s.tabTxt, on && { color: theme.colors.accent }]}>{t === 'buddy' ? '夥伴配對' : t === 'group' ? '讀書會' : '課程評價'}</Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
@@ -450,10 +443,10 @@ export function StudyBuddyPanel() {
             ) : (
               groups.map((g, i) => <StudyGroupCard key={`${g.id}-${i}`} group={g} onJoin={onJoinGroup} />)
             )}
-            <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => setShowGroupModal(true)}>
+            <Pressable accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, { marginTop: theme.space.md }, pressed && s.pressed]} onPress={() => setShowGroupModal(true)}>
               <Ionicons name="add-circle-outline" size={18} color={theme.colors.onAccent} />
               <Text style={s.primaryBtnTxt}>建立讀書會</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         ) : (
           <View style={s.tabBody}>
@@ -496,10 +489,10 @@ export function StudyBuddyPanel() {
               ))
             )}
 
-            <TouchableOpacity style={[s.primaryBtn, { marginTop: theme.space.md }]} onPress={() => setShowReviewModal(true)}>
+            <Pressable accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, { marginTop: theme.space.md }, pressed && s.pressed]} onPress={() => setShowReviewModal(true)}>
               <Ionicons name="create-outline" size={18} color={theme.colors.onAccent} />
               <Text style={s.primaryBtnTxt}>寫課程評價</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         )}
       </ScrollView>
@@ -799,13 +792,13 @@ const ReviewModal: React.FC<{
             <Switch value={anonymous} onValueChange={setAnonymous} />
           </View>
 
-          <TouchableOpacity style={[s.primaryBtn, busy && { opacity: 0.65 }]} disabled={busy} onPress={submit}>
+          <Pressable accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, busy && { opacity: 0.65 }, pressed && s.pressed]} disabled={busy} onPress={submit}>
             {busy ? (
               <ActivityIndicator color={theme.colors.onAccent} />
             ) : (
               <Text style={s.primaryBtnTxt}>送出評價</Text>
             )}
-          </TouchableOpacity>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
@@ -936,9 +929,9 @@ const CreateGroupModal: React.FC<{
             </View>
           </View>
 
-          <TouchableOpacity style={[s.primaryBtn, busy && { opacity: 0.65 }]} disabled={busy} onPress={submit}>
+          <Pressable accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, busy && { opacity: 0.65 }, pressed && s.pressed]} disabled={busy} onPress={submit}>
             {busy ? <ActivityIndicator color={theme.colors.onAccent} /> : <Text style={s.primaryBtnTxt}>建立讀書會</Text>}
-          </TouchableOpacity>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
@@ -976,6 +969,8 @@ const StarRow: React.FC<{ rating: number; onChange: (r: number) => void; size?: 
 
 const createStyles = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.bg },
+  // A pressed button dims a little; nothing moves.
+  pressed: { opacity: 0.72 },
   header: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.md, paddingBottom: theme.space.sm },
   headerTitle: { fontSize: 22, fontWeight: '700', color: theme.colors.text },
   headerSub: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 },

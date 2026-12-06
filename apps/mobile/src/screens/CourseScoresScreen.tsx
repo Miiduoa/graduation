@@ -238,7 +238,6 @@ export default function CourseScoresScreen(props: RouteProps) {
         </View>
       ) : null}
       <CourseChipHeader
-        emoji="📊"
         eyebrow="課內成績"
         title={groupName}
         meta={
@@ -386,8 +385,6 @@ export default function CourseScoresScreen(props: RouteProps) {
                 backgroundColor: theme.colors.surface,
                 borderRadius: theme.radius.lg,
                 padding: 14,
-                borderLeftWidth: 4,
-                borderLeftColor: tone,
                 borderWidth: 1,
                 borderColor: theme.colors.border,
               }}

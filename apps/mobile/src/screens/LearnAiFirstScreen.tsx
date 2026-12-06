@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { STUDENT_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { AIScreen } from '../ui/aiFirst';
@@ -58,13 +59,7 @@ function LearnRow(props: {
         <Text style={s.rowTitle}>{props.title}</Text>
         {props.metadata ? <Text style={s.rowMeta}>{props.metadata}</Text> : null}
       </View>
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={s.chevron}
-      >
-        ›
-      </Text>
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
 }
@@ -395,13 +390,7 @@ export default function LearnAiFirstScreen() {
                         <Text style={s.rowTitle}>{course.name}</Text>
                         {counts ? <Text style={s.rowMeta}>{counts}</Text> : null}
                       </View>
-                      <Text
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                        style={s.chevron}
-                      >
-                        ›
-                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                     </Pressable>
                     <View style={s.courseActions}>
                       <Pressable
@@ -572,7 +561,6 @@ const createStyles = () => {
       lineHeight: 19,
       marginTop: 2,
     },
-    chevron: { color: theme.colors.muted, fontSize: 22, lineHeight: 26 },
     empty: {
       color: theme.colors.textSecondary,
       fontSize: 14,

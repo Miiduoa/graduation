@@ -370,8 +370,7 @@ export function CockpitAccentCard(props: {
             color: theme.colors.onAccent,
             fontSize: theme.typography.overline.fontSize,
             fontWeight: '600',
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
+            letterSpacing: 0,
             opacity: 0.85,
           }}
         >

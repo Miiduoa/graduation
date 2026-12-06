@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import type { WebView } from 'react-native-webview';
@@ -965,9 +966,8 @@ function PlaceRow({
           </Text>
         ) : null}
       </View>
-      <Text accessible={false} importantForAccessibility="no" style={{ fontSize: 18, color: theme.colors.muted, marginLeft: 8 }}>
-        ›
-      </Text>
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} style={{ marginLeft: 8 }}
+        accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
 }

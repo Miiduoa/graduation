@@ -700,7 +700,7 @@ describe('official school TronClass action on the guest landing', () => {
   test('switching schools replaces or removes the action', () => {
     mockSchool = { id: 'fju', name: '輔仁大學', shortName: '輔大' };
     const view = render(<LoginLandingScreen />);
-    expect(view.getByText('開啟學校官方 輔大 TronClass →')).toBeTruthy();
+    expect(view.getByText('開啟學校官方 輔大 TronClass')).toBeTruthy();
     mockSchool = { id: 'nthu', name: '國立清華大學', shortName: '清大' };
     view.rerender(<LoginLandingScreen />);
     expect(view.queryByTestId('school-tronclass-open')).toBeNull();

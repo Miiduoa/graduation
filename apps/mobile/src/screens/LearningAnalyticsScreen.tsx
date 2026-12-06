@@ -568,7 +568,7 @@ export function LearningAnalyticsScreen(props: any) {
               color: theme.colors.text,
               fontSize: 28,
               fontWeight: '700',
-              letterSpacing: -0.6,
+              letterSpacing: 0,
             }}
           >
             學習分析

@@ -476,7 +476,7 @@ export function AttendanceScreen(props: any) {
             <Text style={{ color: theme.colors.accent, fontSize: 15, fontWeight: '700' }}>
               {isTeacher ? '前往教師課堂點名' : '查看正式課堂簽到'}
             </Text>
-            <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.accent} />
           </Pressable>
 
           {/* Stats Row */}

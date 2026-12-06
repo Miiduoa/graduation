@@ -624,7 +624,7 @@ export function CampusGameScreen() {
           opacity: pressed ? 0.92 : 1,
         })}
       >
-        <Ionicons name="sparkles" size={20} color={theme.colors.onAccent} />
+        <Ionicons name="ribbon-outline" size={20} color={theme.colors.onAccent} />
         <Text style={{ color: theme.colors.onAccent, fontWeight: '700' }}>
           {dailyBlocked ? '今日探索獎勵已領' : allVisited ? '領取探索 XP' : '踏遍四個節點以領取 XP'}
         </Text>

@@ -391,7 +391,7 @@ test.each([
   },
   {
     route: 'Dormitory',
-    openLabel: '成大住宿服務組 ↗',
+    openLabel: '成大住宿服務組',
     url: 'https://housing-osa.ncku.edu.tw/',
     marker: /床位、抽籤、繳費、退宿和正式報修/,
   },
@@ -441,9 +441,9 @@ test('guest Dormitory provides an editable personal workspace without claiming s
   expect(view.getByText(/訪客紀錄只存在此裝置/)).toBeTruthy();
   fireEvent.press(view.getByText('設備問題'));
   expect(view.getByText(DORM_REPAIR_COPY.intro)).toBeTruthy();
-  expect(view.getByText('＋ 記錄問題')).toBeTruthy();
+  expect(view.getByText('記錄問題')).toBeTruthy();
   expect(view.queryByText(DORM_REPAIR_DISALLOWED_COPY)).toBeNull();
-  fireEvent.press(view.getByText('＋ 記錄問題'));
+  fireEvent.press(view.getByText('記錄問題'));
   expect(view.getByText('新增問題')).toBeTruthy();
   expect(view.getByText(DORM_REPAIR_COPY.saveMemo)).toBeTruthy();
   expect(view.queryByText(DORM_REPAIR_DISALLOWED_COPY)).toBeNull();
@@ -492,7 +492,7 @@ test('residents can open the current school repair channel without saving and la
 
   act(() => setBrowsingSchoolId('ncku'));
   fireEvent.press(await view.findByText('設備問題'));
-  await view.findByText('＋ 記錄問題');
+  await view.findByText('記錄問題');
   expect(view.queryByText(DORM_REPAIR_COPY.referenceDisplay + '：CASE-168')).toBeNull();
   expect(view.queryByText(network.label)).toBeNull();
   await AsyncStorage.removeItem(key);

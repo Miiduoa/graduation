@@ -481,7 +481,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                       <Text style={s.serviceDetail}>{action.accessNote}</Text>
                     ) : null}
                   </View>
-                  <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} />
+                  <Ionicons name="chevron-forward" size={18} color={theme.colors.accent} />
                 </Pressable>
                 <View style={s.divider} />
               </React.Fragment>
@@ -541,7 +541,7 @@ const createStyles = () =>
       fontSize: 32,
       lineHeight: 40,
       fontWeight: '700',
-      letterSpacing: -0.6,
+      letterSpacing: 0,
     },
     subtitle: { color: theme.colors.muted, fontSize: 14, lineHeight: 23 },
     searchBox: {

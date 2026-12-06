@@ -513,8 +513,6 @@ const createStyles = () =>
       gap: 8,
       borderWidth: 1,
       borderColor: theme.colors.border,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.accent,
       borderRadius: 10,
       padding: 16,
       backgroundColor: theme.colors.surface,

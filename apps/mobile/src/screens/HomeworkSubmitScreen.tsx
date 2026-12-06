@@ -522,8 +522,6 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
             backgroundColor: theme.colors.surface,
             borderRadius: 12,
             padding: 16,
-            borderLeftWidth: 4,
-            borderLeftColor: overdue ? theme.colors.danger : theme.colors.accent,
           }}
         >
           <Text style={{ fontSize: 18, fontWeight: '700', color: theme.colors.text }}>{title}</Text>

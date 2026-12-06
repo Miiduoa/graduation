@@ -199,7 +199,7 @@ export function BottomSheet({
                     fontWeight: '700',
                     color: theme.colors.text,
                     flex: 1,
-                    letterSpacing: -0.2,
+                    letterSpacing: 0,
                   }}
                 >
                   {title}

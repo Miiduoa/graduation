@@ -2298,7 +2298,7 @@ export const ROLE_INTERACTIONS: RoleInteraction[] = [
       {
         id: 'new_arrival',
         label: '新書到館通知',
-        icon: 'sparkles-outline',
+        icon: 'book-outline',
         description: '教師研究領域新書通知',
       },
       {
@@ -2895,7 +2895,7 @@ export const NOTIFICATION_TYPES: NotificationConfig[] = [
   {
     type: 'new_arrival',
     label: '新書通知',
-    icon: 'sparkles-outline',
+    icon: 'book-outline',
     color: '#5AC8FA',
     defaultEnabled: false,
     description: '關注類別的新書到館',

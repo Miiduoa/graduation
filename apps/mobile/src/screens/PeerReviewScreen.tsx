@@ -515,7 +515,6 @@ export function PeerReviewScreen(props: any) {
         >
           <View style={{ flex: 1 }}>
             <CourseChipHeader
-              emoji="🤝"
               eyebrow="課程功能"
               title={title ? `同儕互評 · ${title}` : '同儕互評'}
               meta={

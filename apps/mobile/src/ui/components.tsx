@@ -1803,7 +1803,7 @@ export function StatCard(props: {
           fontSize: 22,
           fontWeight: '700',
           color: theme.colors.text,
-          letterSpacing: -0.3,
+          letterSpacing: 0,
           fontVariant: ['tabular-nums'],
         }}
       >

@@ -116,7 +116,6 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
       ) : null}
 
       <CourseChipHeader
-        emoji="💬"
         eyebrow={groupName}
         title={threadTitle}
         meta={posts.length > 0 ? `共 ${posts.length} 則留言` : '尚無留言'}
@@ -157,7 +156,7 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
             </Text>
             {p.likes_count > 0 && (
               <Text style={{ fontSize: 12, color: theme.colors.muted, marginTop: 8 }}>
-                👍 {p.likes_count}
+                {p.likes_count} 人按讚
               </Text>
             )}
           </View>

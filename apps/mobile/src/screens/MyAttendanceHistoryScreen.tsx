@@ -231,7 +231,7 @@ export default function MyAttendanceHistoryScreen() {
                           onPress={() => safeNavigate(navigation, 'AttendanceMultiMethod', { courseId: course.courseId })}
                         >
                           <Text style={styles.actionText}>前往課堂簽到</Text>
-                          <Ionicons name="arrow-forward" size={17} color={theme.colors.accent} />
+                          <Ionicons name="chevron-forward" size={17} color={theme.colors.accent} />
                         </Pressable>
                       </View>
                     )}

@@ -92,7 +92,7 @@ export function AgentSummaryBanner({ cockpitLabel = '' }: AgentSummaryBannerProp
         }}
       >
         <Ionicons
-          name={hasUrgent ? 'alert-circle-outline' : 'sparkles-outline'}
+          name={hasUrgent ? 'alert-circle-outline' : 'list-outline'}
           size={19}
           color={hasUrgent ? theme.colors.warning : theme.colors.accent}
         />

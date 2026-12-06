@@ -67,7 +67,7 @@ const EMPTY_SAVED_POSTS: CampusPostDoc[] = [];
 const EMPTY_FOLLOWING_IDS: ReadonlySet<string> = new Set();
 
 const FILTERS: { key: FilterKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'all', label: '全部', icon: 'sparkles-outline' },
+  { key: 'all', label: '全部', icon: 'albums-outline' },
   { key: 'following', label: '追蹤', icon: 'people-outline' },
   { key: 'subscribed', label: '我訂閱', icon: 'notifications-outline' },
   { key: 'media', label: '圖文', icon: 'image-outline' },

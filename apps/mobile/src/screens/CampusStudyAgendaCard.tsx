@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import { periodLabel, scheduledClassTimeLabel, type CampusStudyAgenda } from '../services/campusStudyAgenda';
 import { inspectCampusClockAvailability } from '../services/campusClockAvailability';
@@ -58,22 +59,26 @@ export function CampusStudyAgendaCard({ agenda, disabled, onOpenRoute, renderAss
           : agenda.assignmentsAvailable ? day.deadlines.length + ' 項截止' : '作業未知';
         return (
           <View key={day.date} style={{ borderWidth: 1, borderColor: aiTokens.border, borderRadius: 12, overflow: 'hidden' }}>
-            <TouchableOpacity
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel={day.label + '逐日安排'}
               accessibilityState={{ expanded, disabled }}
               aria-expanded={expanded}
               disabled={disabled}
               onPress={() => toggle(day.date)}
-              style={{ minHeight: 52, padding: 13, backgroundColor: aiTokens.panel, gap: 5 }}
+              style={({ pressed }) => ({
+                minHeight: 52, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 8,
+                backgroundColor: pressed ? aiTokens.aiSoft : aiTokens.panel,
+              })}
             >
-              <Text style={{ color: aiTokens.text, fontWeight: '700', fontSize: 14 }}>
-                {day.label} {expanded ? '−' : '+'}
-              </Text>
-              <Text style={{ color: hasConflicts ? aiTokens.warning : aiTokens.muted, fontSize: 12 }}>
-                {classLabel} · {dueLabel}{hasConflicts ? ' · 有課表重疊' : ''}
-              </Text>
-            </TouchableOpacity>
+              <View style={{ flex: 1, gap: 5 }}>
+                <Text style={{ color: aiTokens.text, fontWeight: '700', fontSize: 14 }}>{day.label}</Text>
+                <Text style={{ color: hasConflicts ? aiTokens.warning : aiTokens.muted, fontSize: 12 }}>
+                  {classLabel} · {dueLabel}{hasConflicts ? ' · 有課表重疊' : ''}
+                </Text>
+              </View>
+              <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={aiTokens.muted} />
+            </Pressable>
             {expanded ? (
               <View style={{ padding: 13, gap: 10 }}>
                 {hasConflicts ? (

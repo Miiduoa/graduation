@@ -26,6 +26,7 @@ import { todayClassRowKey, todayClassTimeLabels } from '../utils/scheduleDisplay
 import { safeNavigate } from '../utils/safeNavigate';
 import { rootNavigateNested } from '../app/rootNavigation';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ScrollToTopOnTabPress } from '../ui/ScrollToTopOnTabPress';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -332,6 +333,7 @@ export default function StudentTodayScreen() {
 
   return (
     <SafeAreaView style={s.page} edges={['top']} testID="student-today">
+      <ScrollToTopOnTabPress target={scrollRef} />
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
@@ -767,7 +769,7 @@ const createStyles = () =>
       fontSize: 32,
       lineHeight: 40,
       fontWeight: '700',
-      letterSpacing: -0.6,
+      letterSpacing: 0,
     },
     updated: {
       color: theme.colors.muted,
@@ -791,8 +793,6 @@ const createStyles = () =>
       borderRadius: 8,
       borderWidth: 1,
       borderColor: theme.colors.border,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.accent,
       backgroundColor: theme.colors.surface,
     },
     reminderTitle: {
@@ -842,7 +842,7 @@ const createStyles = () =>
       fontSize: 16,
       lineHeight: 23,
       fontWeight: '700',
-      letterSpacing: -0.2,
+      letterSpacing: 0,
     },
     list: {
       borderTopWidth: StyleSheet.hairlineWidth,

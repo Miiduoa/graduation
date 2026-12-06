@@ -173,8 +173,7 @@ export function AcademicInsightsScreen() {
       Animated.spring(riskAnim, {
         toValue: data.riskAssessment.riskScore,
         useNativeDriver: false,
-        tension: 40,
-        friction: 8,
+        ...theme.animation.spring,
       }).start();
     }
   }, [data?.riskAssessment]);
@@ -1050,8 +1049,6 @@ function RecommendationCard({ rec }: { rec: StudyRecommendation }) {
         marginBottom: theme.space.sm,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        borderLeftWidth: 4,
-        borderLeftColor: color,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>

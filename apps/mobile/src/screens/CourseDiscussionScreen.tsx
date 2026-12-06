@@ -252,7 +252,6 @@ export default function CourseDiscussionScreen(props: RouteProps) {
           </View>
         ) : null}
         <CourseChipHeader
-          emoji="💬"
           eyebrow="課程討論"
           title={groupName}
           meta={`討論串 ${threads.length} 則`}
@@ -421,14 +420,14 @@ export default function CourseDiscussionScreen(props: RouteProps) {
                 </Text>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-                <Text style={{ fontSize: 12, color: theme.colors.muted }}>💬 {t.post_count} 則</Text>
+                <Text style={{ fontSize: 12, color: theme.colors.muted }}>{t.post_count} 則回覆</Text>
                 {t.last_post_at && (
                   <Text style={{ fontSize: 12, color: theme.colors.muted }}>
                     最後回覆 {new Date(t.last_post_at).toLocaleString('zh-TW')}
                   </Text>
                 )}
                 {t.is_locked && (
-                  <Text style={{ fontSize: 12, color: theme.colors.danger }}>🔒 已鎖定</Text>
+                  <Text style={{ fontSize: 12, color: theme.colors.danger }}>已鎖定</Text>
                 )}
               </View>
             </Pressable>

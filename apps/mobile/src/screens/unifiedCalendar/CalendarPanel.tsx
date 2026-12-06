@@ -988,7 +988,7 @@ export function CalendarPanel(props: { navigation?: any; header?: React.ReactNod
                 }}
               >
                 <Text style={{ color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 }}>
-                  💡 提示：點擊「訂閱」會開啟系統日曆 App。{'\n'}
+                  點擊「訂閱」會開啟系統日曆 App。{'\n'}
                   如果無法自動開啟，可以複製連結後手動新增訂閱。
                 </Text>
               </View>

@@ -133,8 +133,8 @@ test('admin list and CSV use the controlled count while unknown legacy numbers s
   await waitFor(() => expect(getDocs).toHaveBeenCalled());
   fireEvent.press(view.getAllByText('活動')[0]);
   await view.findByText('新受理活動');
-  expect(view.getByText('👥 1 / 1 人')).toBeTruthy();
-  expect(view.getByText('👥 待確認 / 3 人')).toBeTruthy();
+  expect(view.getByText('報名 1 / 1 人')).toBeTruthy();
+  expect(view.getByText('報名 待確認 / 3 人')).toBeTruthy();
   fireEvent.press(view.getByText('匯出已載入且符合篩選的 CSV'));
   await waitFor(() => expect(mockWrite).toHaveBeenCalled());
   const csv = mockWrite.mock.calls[0][0];

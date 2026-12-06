@@ -110,7 +110,7 @@ html,body,#map{width:100%;height:100%;background:${theme.colors.surface2}}
 .leaflet-control-attribution a{color:${theme.colors.accent}}
 .user-dot{width:16px;height:16px;border-radius:50%;background:#4285f4;border:3px solid #fff;box-shadow:0 0 8px rgba(66,133,244,.6)}
 .origin-dot{width:14px;height:14px;border-radius:50%;background:${theme.colors.accent};border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
-.dest-pin{font-size:28px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.dest-pin{width:20px;height:20px;margin:0 2px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${theme.colors.danger};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
@@ -121,7 +121,7 @@ L.tileLayer('${tileUrl}',{maxZoom:19,attribution:'${tileAttr}'}).addTo(map);
 
 ${origin ? `L.marker([${origin.lat},${origin.lng}],{icon:L.divIcon({className:'',html:'<div class="origin-dot"></div>',iconSize:[20,20],iconAnchor:[10,10]})}).addTo(map);` : ''}
 
-${destination ? `L.marker([${destination.lat},${destination.lng}],{icon:L.divIcon({className:'',html:'<div class="dest-pin">📍</div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(map);` : ''}
+${destination ? `L.marker([${destination.lat},${destination.lng}],{icon:L.divIcon({className:'',html:'<div class="dest-pin"></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(map);` : ''}
 
 ${
   routeLatLngs

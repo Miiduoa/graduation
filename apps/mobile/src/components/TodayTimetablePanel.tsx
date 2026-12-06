@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   buildPersonalToday,
@@ -389,13 +390,13 @@ export function TodayTimetablePanel({
                     <Text style={s.buttonText}>
                       {historyVisible ? '收合已結束課程' : `查看已結束的 ${ended.length} 堂課`}
                     </Text>
-                    <Text
+                    <Ionicons
+                      name={historyVisible ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={theme.colors.muted}
                       accessibilityElementsHidden
                       importantForAccessibility="no"
-                      style={s.historyIndicator}
-                    >
-                      {historyVisible ? '−' : '+'}
-                    </Text>
+                    />
                   </Pressable>
                   {historyVisible ? ended.map(renderCourse) : null}
                 </View>
@@ -479,7 +480,6 @@ const createStyles = () =>
       justifyContent: 'space-between',
       gap: 12,
     },
-    historyIndicator: { color: theme.colors.muted, fontSize: 20 },
     warning: { color: theme.colors.danger, fontSize: 13, lineHeight: 21 },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 },
     terms: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

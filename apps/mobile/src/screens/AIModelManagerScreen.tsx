@@ -10,7 +10,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
   Alert,
   ActivityIndicator,
   Animated,
@@ -535,19 +535,25 @@ export default function AIModelManagerScreen({ navigation }: any) {
                   <Text style={{ color: theme.colors.danger, fontSize: 12, flex: 1 }} numberOfLines={3}>
                     {llmState.error ?? '發生錯誤，請稍後重試'}
                   </Text>
-                  <TouchableOpacity
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`重試${model.name}`}
+                    hitSlop={13}
                     onPress={() =>
                       isDownloaded ? handleActivate(model.id) : handleDownload(model.id)
                     }
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 4,
-                      backgroundColor: theme.colors.accent,
-                      borderRadius: 6,
-                    }}
+                    style={({ pressed }) => [
+                      {
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        backgroundColor: theme.colors.accent,
+                        borderRadius: 6,
+                      },
+                      pressed && styles.pressed,
+                    ]}
                   >
                     <Text style={{ color: theme.colors.onAccent, fontSize: 11, fontWeight: '600' }}>重試</Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 </View>
               )}
 
@@ -567,11 +573,14 @@ export default function AIModelManagerScreen({ navigation }: any) {
               {/* Action Buttons */}
               <View style={styles.actionRow}>
                 {!isDownloaded && !isDownloading && (
-                  <TouchableOpacity
-                    style={[
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !canDownload }}
+                    style={({ pressed }) => [
                       styles.actionBtn,
                       styles.downloadBtn,
                       !canDownload && styles.actionBtnDisabled,
+                      pressed && styles.pressed,
                     ]}
                     onPress={() => handleDownload(model.id)}
                     disabled={!canDownload}
@@ -586,16 +595,19 @@ export default function AIModelManagerScreen({ navigation }: any) {
                     >
                       {canDownload ? '下載模型' : engineBusy ? '請稍後再試' : '需開發版 App'}
                     </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
 
                 {isDownloaded && !isActive && (
                   <>
-                    <TouchableOpacity
-                      style={[
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !canActivate }}
+                      style={({ pressed }) => [
                         styles.actionBtn,
                         styles.activateBtn,
                         !canActivate && styles.actionBtnDisabled,
+                        pressed && styles.pressed,
                       ]}
                       onPress={() => handleActivate(model.id)}
                       disabled={!canActivate}
@@ -610,14 +622,22 @@ export default function AIModelManagerScreen({ navigation }: any) {
                       >
                         {canActivate ? '啟用' : engineBusy ? '請稍後再試' : '需重建 App'}
                       </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.deleteBtn, engineBusy && styles.actionBtnDisabled]}
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`刪除${model.name}`}
+                      accessibilityState={{ disabled: engineBusy }}
+                      style={({ pressed }) => [
+                        styles.actionBtn,
+                        styles.deleteBtn,
+                        engineBusy && styles.actionBtnDisabled,
+                        pressed && styles.pressed,
+                      ]}
                       onPress={() => handleDelete(model.id)}
                       disabled={engineBusy}
                     >
                       <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
-                    </TouchableOpacity>
+                    </Pressable>
                   </>
                 )}
 
@@ -629,13 +649,15 @@ export default function AIModelManagerScreen({ navigation }: any) {
                 )}
 
                 {isDownloading && (
-                  <TouchableOpacity
-                    style={[styles.actionBtn, styles.cancelBtn]}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`取消下載${model.name}`}
+                    style={({ pressed }) => [styles.actionBtn, styles.cancelBtn, pressed && styles.pressed]}
                     onPress={() => { void localLLM.cancelDownload(model.id); }}
                   >
                     <Ionicons name="close-circle-outline" size={18} color={theme.colors.danger} />
                     <Text style={[styles.actionBtnText, { color: theme.colors.danger }]}>取消</Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
               </View>
             </Animated.View>
@@ -894,9 +916,14 @@ const createStyles = () => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
+  },
+  pressed: {
+    opacity: 0.72,
   },
   downloadBtn: {
     backgroundColor: theme.colors.accent,

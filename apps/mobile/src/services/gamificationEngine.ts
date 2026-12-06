@@ -627,7 +627,7 @@ const ALL_ACHIEVEMENTS: Omit<Achievement, 'unlockedAt' | 'progress'>[] = [
     id: 'semester_start',
     title: '新學期新希望',
     description: '在開學第一週登入',
-    icon: 'sparkles',
+    icon: 'flag',
     category: 'special',
     xpReward: 50,
     rarity: 'common',

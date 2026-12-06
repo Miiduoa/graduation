@@ -638,7 +638,7 @@ export function LearnStack() {
       <Stack.Screen
         name="PomodoroSession"
         component={PomodoroSessionScreen}
-        options={{ title: '🍅 番茄專注' }}
+        options={{ title: '番茄專注' }}
       />
       <Stack.Screen
         name="CampusAssistant"
@@ -658,7 +658,7 @@ export function LearnStack() {
       <Stack.Screen
         name="StudentOrders"
         component={MyOrdersScreen}
-        options={{ title: '🛒 我的訂單', headerShown: false }}
+        options={{ title: '我的訂單', headerShown: false }}
       />
     </Stack.Navigator>
   );

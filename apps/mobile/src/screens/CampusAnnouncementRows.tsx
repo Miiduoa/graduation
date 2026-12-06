@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { formatSyncedAnnouncementDate } from '../services/syncedAnnouncementQuery';
 import type { CampusSenseSnapshot } from '../services/campusSenseSnapshot';
 import { aiTokens } from '../ui/aiFirst';
@@ -28,13 +28,14 @@ export function CampusAnnouncementRows({ items, disabled, onOpenAnnouncement }: 
           return <View key={index} accessible accessibilityLabel={label} style={style}>{row}</View>;
         }
         return (
-          <TouchableOpacity key={index} accessibilityRole="button"
+          <Pressable key={index} accessibilityRole="button"
             accessibilityLabel={`開啟公告，${label}`} accessibilityState={{ disabled }}
             disabled={disabled} onPress={() => onOpenAnnouncement(item)}
-            style={[style, { minHeight: 48, opacity: disabled ? 0.6 : 1 }]}>
+            style={({ pressed }) => [style, { minHeight: 48, opacity: disabled ? 0.6 : 1 },
+              pressed && { backgroundColor: aiTokens.aiSoft }]}>
             {row}
             <Text style={{ color: aiTokens.ai, fontWeight: '600', fontSize: 13 }}>查看公告內容</Text>
-          </TouchableOpacity>
+          </Pressable>
         );
       })}
     </View>

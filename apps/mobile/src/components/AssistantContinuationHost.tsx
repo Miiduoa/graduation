@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   dismissAssistantContinuation, getAssistantContinuation, subscribeAssistantContinuation,
@@ -94,7 +95,7 @@ export function AssistantContinuationHost({ navigationRef, hasTabBar = false }: 
       <Pressable accessibilityRole="button" accessibilityLabel="收起接續入口"
         onPress={() => dismissAssistantContinuation(ticket)}
         style={{ minWidth: 44, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={{ fontSize: 20, color: theme.colors.muted }}>×</Text>
+        <Ionicons name="close" size={20} color={theme.colors.muted} />
       </Pressable>
     </View>
   );

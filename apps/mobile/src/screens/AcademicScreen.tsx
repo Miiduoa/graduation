@@ -28,7 +28,7 @@ interface TabDef {
 
 const ALL_TABS: TabDef[] = [
   { key: 'grades', label: '成績', icon: 'school-outline' },
-  { key: 'insights', label: 'AI 分析', icon: 'sparkles-outline' },
+  { key: 'insights', label: 'AI 分析', icon: 'pulse-outline' },
   { key: 'gradebook', label: '成績簿', icon: 'clipboard-outline' },
   { key: 'analytics', label: '學習分析', icon: 'analytics-outline' },
 ];

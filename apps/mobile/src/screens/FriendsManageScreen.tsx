@@ -350,8 +350,7 @@ const createStyles = () => StyleSheet.create({
     color: theme.colors.muted,
     marginBottom: 8,
     marginTop: 4,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    letterSpacing: 0,
   },
   card: {
     padding: 14,

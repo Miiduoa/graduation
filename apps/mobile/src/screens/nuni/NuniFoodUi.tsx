@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createNuniFoodClient } from '@campus/shared/src/nuniFood';
 import { useNuniSession } from '../../state/nuniSession';
@@ -214,7 +215,7 @@ export function FoodQuantityStepper({
             opacity: disabled || parsed <= min ? 0.45 : 1,
           }}
         >
-          <Text style={{ color: theme.colors.text, fontSize: 22, fontWeight: '600' }}>−</Text>
+          <Ionicons name="remove" size={22} color={theme.colors.text} />
         </Pressable>
         <TextInput
           accessibilityLabel={label}
@@ -254,7 +255,7 @@ export function FoodQuantityStepper({
             opacity: disabled || parsed >= max ? 0.45 : 1,
           }}
         >
-          <Text style={{ color: theme.colors.text, fontSize: 22, fontWeight: '600' }}>＋</Text>
+          <Ionicons name="add" size={22} color={theme.colors.text} />
         </Pressable>
       </View>
     </View>

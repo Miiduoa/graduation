@@ -118,15 +118,16 @@ function Content({ schoolId }: { schoolId: string }) {
                 <Body>
                   {a.source} · {a.date || '未提供公告日期'}
                 </Body>
-                <AIButton label={`${a.title} ↗`} onPress={() => open(a.url)} />
+                <AIButton external label={a.title} onPress={() => open(a.url)} />
               </View>
             ))
           : feed && <Body>目前沒有可顯示的公告。</Body>}
-        {official && <AIButton label="前往校方職涯資源 ↗" onPress={() => open(official.url)} />}
+        {official && <AIButton external label="前往校方職涯資源" onPress={() => open(official.url)} />}
       </AICard>
       <AICard title="附近職缺補充">
         <AIButton
-          label="來源：台灣就業通開放資料 ↗"
+          external
+          label="來源：台灣就業通開放資料"
           onPress={() => open('https://data.gov.tw/dataset/44062')}
         />
         <Body>
@@ -143,11 +144,11 @@ function Content({ schoolId }: { schoolId: string }) {
         {feed?.jobs.map((j) => (
           <View key={j.url}>
             <Body>台灣就業通 · {j.company}</Body>
-            <AIButton label={`${j.title} ↗`} onPress={() => open(j.url)} />
+            <AIButton external label={j.title} onPress={() => open(j.url)} />
           </View>
         ))}
         {CAREER_LINKS.map((link) => (
-          <AIButton key={link.url} label={`${link.label} ↗`} onPress={() => open(link.url)} />
+          <AIButton key={link.url} external label={link.label} onPress={() => open(link.url)} />
         ))}
       </AICard>
       <AICard title="給學生、職涯承辦與平台營運">

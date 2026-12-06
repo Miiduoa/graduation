@@ -1,6 +1,7 @@
 import { pageTitleFont } from '../ui/styles';
 import React, { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { DormStaffHome } from './DormStaffHome';
 import ShopDockScreen from './ShopDockScreen';
 import StudentTodayScreen from './StudentTodayScreen';
@@ -34,7 +35,7 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
     <Pressable key={action.route} accessibilityRole="button" accessibilityLabel={action.label}
       onPress={() => open(action)} style={s.row}>
       <Text style={s.rowTitle}>{action.label}</Text>
-      <Text style={s.arrow} accessibilityElementsHidden importantForAccessibility="no">›</Text>
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
   return (
@@ -57,7 +58,8 @@ function RoleWorkflow({ role, navigation, children }: ServiceScreenProps & {
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: dailyOpen }}
           onPress={() => setDailyOpen((current) => !current)} style={s.disclosure}>
           <Text style={s.sectionTitle}>日常與帳號</Text>
-          <Text style={s.arrow}>{dailyOpen ? '−' : '＋'}</Text>
+          <Ionicons name={dailyOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.muted}
+            accessibilityElementsHidden importantForAccessibility="no" />
         </Pressable>
         {dailyOpen ? <View>{daily.map(row)}</View> : null}
       </View>
@@ -127,6 +129,5 @@ const createStyles = () => StyleSheet.create({
   sectionTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '600' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border },
   rowTitle: { flex: 1, color: theme.colors.text, fontSize: 16, fontWeight: '600' },
-  arrow: { color: theme.colors.muted, fontSize: 20 },
   disclosure: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });

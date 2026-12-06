@@ -359,7 +359,7 @@ export function HeaderDrawerHost() {
                     color: theme.colors.text,
                     fontSize: 26,
                     fontWeight: '700',
-                    letterSpacing: -0.3,
+                    letterSpacing: 0,
                   }}
                 >
                   {identity}

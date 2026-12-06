@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrollView, View, Text, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   validatePersonalImportRow,
   type PersonalImportRow,
@@ -127,7 +128,7 @@ export function TimetableReviewGrid({
                         onPress={() => onAdd(index + 1, period.index)}
                         style={{ minHeight: 54, padding: 8 }}
                       >
-                        <Text style={{ color: theme.colors.accentStrong }}>＋</Text>
+                        <Ionicons name="add" size={18} color={theme.colors.accentStrong} />
                       </Pressable>
                     )}
                   </View>
