@@ -70,7 +70,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (mode === "--test") console.log(JSON.stringify({passed:tests()}));
   else if (mode === "--audit" && trainPath && metadataPath) {
     const train=readFileSync(trainPath),metadata=readFileSync(metadataPath),sha=b=>createHash("sha256").update(b).digest("hex");
-    if(sha(train)!=="90d8d3eda84c1befd467013bf8e0176960260fc9ec8b6105498a05e54"||sha(metadata)!=="0fe3d00b3e0d80f886c4a49a12dfdb9979ada070539cf66adaca975ccd6bb9b9")throw Error("frozen source hash mismatch");
+    if(sha(train)!=="90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54"||sha(metadata)!=="0fe3d00b3e0d80f886c4a49a12dfdb9979ada070539cf66adaca975ccd6bb9b9")throw Error("frozen source hash mismatch");
     console.log(JSON.stringify(audit(train.toString("utf8").trimEnd().split("\n").map(JSON.parse),JSON.parse(metadata.toString("utf8")).train),null,2));
   }else throw Error("usage: --test or --audit TRAIN_JSONL METADATA_JSON");
 }
