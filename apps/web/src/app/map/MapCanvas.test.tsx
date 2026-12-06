@@ -247,3 +247,97 @@ it('draws route points as a dashed straight-line guide and marks a consented use
     expect(locationMarker?.getTooltip()?.getContent()).toBe('我的位置');
   });
 });
+
+it('fits both confirmed route markers on demand without changing the selected place', async () => {
+  const select = vi.fn();
+  const third = { ...gate, id: 'synthetic-third', lat: gate.lat + 0.001 };
+  const locations = [library, gate, third];
+  const view = render(
+    <MapCanvas locations={locations} selected={library} route={[gate, library]} onSelect={select} />,
+  );
+  const overview = screen.getByRole('button', { name: '查看起終點' });
+  await waitFor(() => expect((overview as HTMLButtonElement).disabled).toBe(false));
+  const map = vi.mocked(L.map).mock.results.at(-1)!.value as L.Map;
+  const fit = vi.spyOn(map, 'fitBounds');
+  // Leaflet mutates the options object in setView (adding pan/zoom options).
+  // Assert the requested bounds and all caller-owned options, not its internals.
+  try {
+    overview.focus();
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(fit).toHaveBeenLastCalledWith(
+      L.latLngBounds([[gate.lat, gate.lng], [library.lat, library.lng]]),
+      expect.objectContaining({ padding: [40, 40], maxZoom: 17, animate: false }),
+    );
+    expect(document.activeElement).toBe(overview);
+    expect(select).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MapCanvas locations={locations} selected={library} route={[third, library]} onSelect={select} />,
+    );
+    fit.mockClear();
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(fit).toHaveBeenLastCalledWith(
+      L.latLngBounds([[third.lat, third.lng], [library.lat, library.lng]]),
+      expect.objectContaining({ padding: [40, 40], maxZoom: 17, animate: false }),
+    );
+    expect(select).not.toHaveBeenCalled();
+
+    view.rerender(
+      <MapCanvas locations={locations} selected={library} route={null} onSelect={select} />,
+    );
+    expect(screen.queryByRole('button', { name: '查看起終點' })).toBeNull();
+  } finally {
+    fit.mockRestore();
+    view.unmount();
+  }
+});
+
+it('preserves a chosen route overview across equivalent place refreshes but focuses a changed destination', async () => {
+  const select = vi.fn();
+  const view = render(
+    <MapCanvas locations={[library, gate]} selected={library} route={[gate, library]} onSelect={select} />,
+  );
+  const overview = screen.getByRole('button', { name: '查看起終點' });
+  await waitFor(() => expect((overview as HTMLButtonElement).disabled).toBe(false));
+  const map = vi.mocked(L.map).mock.results.at(-1)!.value as L.Map;
+  const fit = vi.spyOn(map, 'fitBounds');
+  const setView = vi.spyOn(map, 'setView');
+  try {
+    fireEvent.click(overview);
+    expect(fit).toHaveBeenCalledTimes(1);
+    fit.mockClear();
+    setView.mockClear();
+
+    // The server can return fresh objects (including updated labels) at the same coordinates.
+    const refreshed = { ...library, description: 'updated description' };
+    const refreshedGate = { ...gate };
+    view.rerender(
+      <MapCanvas locations={[refreshed, refreshedGate]} selected={refreshed}
+        route={[refreshedGate, refreshed]} onSelect={select} />,
+    );
+    expect(setView).not.toHaveBeenCalled();
+    expect(fit).not.toHaveBeenCalled();
+
+    // Explicitly choosing the same destination must still center the map.
+    view.rerender(
+      <MapCanvas locations={[refreshed, refreshedGate]} selected={refreshed}
+        route={[refreshedGate, refreshed]} onSelect={select} focusRevision={1} />,
+    );
+    expect(setView).toHaveBeenCalledWith([refreshed.lat, refreshed.lng], 18);
+    setView.mockClear();
+
+    const moved = { ...refreshed, lat: refreshed.lat + 0.001 };
+    view.rerender(
+      <MapCanvas locations={[moved, refreshedGate]} selected={moved}
+        route={[refreshedGate, moved]} onSelect={select} focusRevision={1} />,
+    );
+    expect(setView).toHaveBeenCalledWith([moved.lat, moved.lng], 18);
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    fit.mockRestore();
+    setView.mockRestore();
+    view.unmount();
+  }
+});

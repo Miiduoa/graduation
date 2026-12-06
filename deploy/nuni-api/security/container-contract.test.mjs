@@ -63,6 +63,8 @@ const report = {
   'brace-expansion': versions('brace-expansion'),
   'fast-uri': versions('fast-uri'),
   '@grpc/grpc-js': versions('@grpc/grpc-js'),
+  '@opentelemetry/instrumentation-http': versions('@opentelemetry/instrumentation-http'),
+  minimatch: versions('minimatch'),
 };
 process.stdout.write(JSON.stringify(report));
 `;
@@ -86,4 +88,6 @@ process.stdout.write(JSON.stringify(report));
   assert.deepEqual(report['brace-expansion'], ['5.0.12']);
   assert.deepEqual(report['@grpc/grpc-js'], ['1.14.5']);
   assert.deepEqual(report['fast-uri'], ['3.1.9', '4.2.3']);
+  assert.deepEqual(report['@opentelemetry/instrumentation-http'], ['0.222.0']);
+  assert.deepEqual(report.minimatch, ['11.0.10']);
 });
