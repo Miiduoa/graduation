@@ -1,0 +1,75 @@
+{
+  "scope": "development only; name/no-call only; no parameters, inference, acceptance or training",
+  "v3": {
+    "archive_sha256": "916161f6663669a97689a193aaec47f734e5db7f32b09fdccd1a13a60e47a539",
+    "split_sha256": {
+      "train": "8beb90503b52c59461fa166daf0b896a0a3c5322401b8610028cda12044d5425",
+      "valid": "5a39cb17636096d216b42d1e40b07537fdd18e151acfd807af81cc4c27a218a3"
+    },
+    "train_ambiguous_label_sets": 11,
+    "train_distinct_sets": 11,
+    "train_membership_oracle_correct": 2295,
+    "train_resubstitution": {
+      "classified": 2895,
+      "correct": 1695,
+      "families": 30,
+      "family_macro_correct_fraction": 0.47407407407407404,
+      "first_tool_correct_all": 954,
+      "first_tool_correct_tool_rows": 954,
+      "rows": 4755,
+      "tied_sets_rows": 1860,
+      "tool_rows": 2535,
+      "unseen_sets_rows": 0
+    },
+    "train_rows_in_ambiguous_sets": 4755,
+    "verified_payloads": 26,
+    "whole_family_development": {
+      "classified": 780,
+      "correct": 420,
+      "families": 8,
+      "family_macro_correct_fraction": 0.4166666666666667,
+      "first_tool_correct_all": 310,
+      "first_tool_correct_tool_rows": 310,
+      "rows": 1440,
+      "tied_sets_rows": 0,
+      "tool_rows": 780,
+      "unseen_sets_rows": 660
+    }
+  },
+  "v5": {
+    "archive_sha256": "03ff5bce2d4e93e651e0541993dbd4cccae8521689e38a513f8a99e9afcf79d5",
+    "split_sha256": {
+      "train": "90d8d3eda84c1befd467013bf8e39cba8e0176960260fc9ec8b6105498a05e54",
+      "valid": "9f529674953c11704d86435ed703a28c948b4b567476d3f773ce1a56f9a5fe62"
+    },
+    "train_ambiguous_label_sets": 27,
+    "train_distinct_sets": 77,
+    "train_membership_oracle_correct": 160,
+    "train_resubstitution": {
+      "classified": 215,
+      "correct": 150,
+      "families": 20,
+      "family_macro_correct_fraction": 0.625,
+      "first_tool_correct_all": 43,
+      "first_tool_correct_tool_rows": 43,
+      "rows": 240,
+      "tied_sets_rows": 25,
+      "tool_rows": 156,
+      "unseen_sets_rows": 0
+    },
+    "train_rows_in_ambiguous_sets": 173,
+    "verified_payloads": 19,
+    "whole_family_development": {
+      "classified": 53,
+      "correct": 23,
+      "families": 8,
+      "family_macro_correct_fraction": 0.359375,
+      "first_tool_correct_all": 13,
+      "first_tool_correct_tool_rows": 13,
+      "rows": 64,
+      "tied_sets_rows": 4,
+      "tool_rows": 42,
+      "unseen_sets_rows": 7
+    }
+  }
+}
