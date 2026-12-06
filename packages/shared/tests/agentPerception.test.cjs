@@ -963,3 +963,119 @@ test('agentAt joins Chinese places without a space and others with one', () => {
   assert.equal(P.agentAt('3F 教室'), '在 3F 教室');
   assert.equal(P.agentAt(' 主顧 101 '), '在主顧 101');
 });
+
+// ---------------------------------------------------------------------------
+// A source that lists only a window ahead (coverage.until)
+// ---------------------------------------------------------------------------
+
+const endOfDay = (date) => at(`${date}T23:59:59.999+08:00`);
+function windowed(time, signals, until, status = 'ready') {
+  return world(time, [{ domain: 'coursework', status, checkedAt: time, signals, until }]);
+}
+
+test('coverage keeps how far a windowed read reaches: the earliest bound among the sources that were read', () => {
+  const sunday = endOfDay('2026-12-13');
+  assert.deepEqual(windowed(now, [], sunday).coverage.coursework, { status: 'ready', checkedAt: now, note: '', until: sunday });
+  assert.equal(windowed(now, [], sunday + 0.7).coverage.coursework.until, sunday);
+  // A read with no bound leaves the field out, as every stored world before this had it.
+  assert.equal('until' in world(now, [part('coursework', [], 'ready', now)]).coverage.coursework, false);
+  for (const until of [null, undefined, NaN, Infinity, -Infinity, 9e15, '2026-12-13', {}]) {
+    assert.equal('until' in windowed(now, [], until).coverage.coursework, false, String(until));
+  }
+  // Two sources of one domain: together they are complete only as far as the shorter window.
+  const two = world(now, [
+    { domain: 'coursework', status: 'ready', checkedAt: now, signals: [], until: sunday },
+    { domain: 'coursework', status: 'partial', checkedAt: now, signals: [], until: sunday - 2 * day },
+    { domain: 'coursework', status: 'ready', checkedAt: now, signals: [] },
+  ]);
+  assert.equal(two.coverage.coursework.until, sunday - 2 * day);
+  // A source that was not read says nothing about how far the others reach.
+  const unread = world(now, [
+    { domain: 'coursework', status: 'ready', checkedAt: now, signals: [], until: sunday },
+    { domain: 'coursework', status: 'unavailable', signals: [], until: now },
+    { domain: 'coursework', status: 'missing', signals: [], until: now },
+  ]);
+  assert.equal(unread.coverage.coursework.until, sunday);
+  assert.equal('until' in world(now, [{ domain: 'coursework', status: 'unavailable', signals: [], until: sunday }]).coverage.coursework, false);
+});
+
+test('diffAgentWorlds: an item that lay beyond the earlier window is not new when the window reaches it', () => {
+  const tuesday = now + day;
+  const old = sig({ key: 'report', title: '期末報告', dueAt: at('2026-12-14T12:00:00+08:00') });
+  const quiz = sig({ key: 'quiz', kind: 'quiz', title: '臨時小考', dueAt: at('2026-12-10T12:00:00+08:00') });
+  const edge = sig({ key: 'edge', title: '剛好在界線上', dueAt: endOfDay('2026-12-13') });
+  const before = windowed(now, [sig()], endOfDay('2026-12-13'));
+  const after = windowed(tuesday, [sig(), old, quiz, edge], endOfDay('2026-12-14'));
+  // 期末報告 was always there, one day past what Monday's read listed; the quiz and the item due at the
+  // last instant of the earlier window were inside it and missing, so they are new.
+  assert.deepEqual(P.diffAgentWorlds(before, after).map((c) => [c.type, c.signal.title]), [['added', '臨時小考'], ['added', '剛好在界線上']]);
+  // Without a bound on the earlier read the same item is news, as before.
+  const unbounded = world(now, [part('coursework', [sig()], 'ready', now)]);
+  assert.deepEqual(P.diffAgentWorlds(unbounded, after).map((c) => c.signal.title), ['臨時小考', '剛好在界線上', '期末報告']);
+  // An item with no deadline is never beyond a window.
+  const undated = sig({ key: 'free', title: '自由練習', dueAt: null });
+  assert.deepEqual(P.diffAgentWorlds(before, windowed(tuesday, [sig(), undated], endOfDay('2026-12-14'))).map((c) => c.signal.title), ['自由練習']);
+});
+
+test('diffAgentWorlds: an item past where the later read reaches is not reported as gone', () => {
+  const far = sig({ key: 'report', title: '期末報告', dueAt: at('2026-12-14T12:00:00+08:00') });
+  const near = sig({ key: 'near', title: '作業四', dueAt: at('2026-12-08T12:00:00+08:00') });
+  const before = windowed(now, [near, far], endOfDay('2026-12-14'));
+  // The later read stops on Wednesday: it cannot say whether next Monday's report is still there.
+  const shorter = windowed(now + hour, [], endOfDay('2026-12-09'));
+  assert.deepEqual(P.diffAgentWorlds(before, shorter).map((c) => [c.type, c.signal.title]), [['removed', '作業四']]);
+  const full = world(now + hour, [part('coursework', [], 'ready', now + hour)]);
+  assert.deepEqual(P.diffAgentWorlds(before, full).map((c) => c.signal.title), ['作業四', '期末報告']);
+  // A change to an item both reads hold is still a change.
+  const moved = { ...sig({ key: 'near', title: '作業四', dueAt: at('2026-12-09T12:00:00+08:00') }) };
+  const changes = P.diffAgentWorlds(before, windowed(now + hour, [moved, far], endOfDay('2026-12-14')));
+  assert.deepEqual(changes.map((c) => [c.type, c.fields]), [['updated', ['due']]]);
+});
+
+test('carryAgentWorld keeps the bound of a windowed source it carries', () => {
+  const sunday = endOfDay('2026-12-13');
+  const before = windowed(now, [sig()], sunday);
+  const later = world(now + hour, [part('class', [cls('2026-12-07')], 'ready', now + hour)]);
+  const carried = P.carryAgentWorld(before, later);
+  assert.deepEqual(carried.coverage.coursework, { status: 'ready', checkedAt: now, note: '', until: sunday });
+  assert.equal(P.readAgentNow(carried, now + hour).courseworkUntil, sunday);
+});
+
+test('readAgentNow reports the bound of a coursework read, and only of one that was read', () => {
+  const sunday = endOfDay('2026-12-13');
+  assert.equal(P.readAgentNow(windowed(now, [], sunday), now).courseworkUntil, sunday);
+  assert.equal(P.readAgentNow(windowed(now, [], sunday, 'partial'), now).courseworkUntil, sunday);
+  assert.equal(P.readAgentNow(world(now, [part('coursework', [], 'ready', now)]), now).courseworkUntil, null);
+  assert.equal(P.readAgentNow(windowed(now, [], sunday, 'unavailable'), now).courseworkUntil, null);
+  assert.equal(P.readAgentNow(world(now, []), now).courseworkUntil, null);
+  assert.equal(P.readAgentNow(windowed(now, [], sunday), NaN).courseworkUntil, null);
+});
+
+test('agentWorkReaches: a read with no bound reaches everything; a window only up to its last instant', () => {
+  const sunday = endOfDay('2026-12-13');
+  const reading = P.readAgentNow(windowed(now, [], sunday), now);
+  assert.equal(P.agentWorkReaches(reading, sunday), true);
+  assert.equal(P.agentWorkReaches(reading, sunday + 1), false);
+  assert.equal(P.agentWorkReaches(reading, now), true);
+  assert.equal(P.agentWorkReaches({ courseworkUntil: null }, Number.MAX_SAFE_INTEGER), true);
+});
+
+test('agentReachDay names the last whole day a window covers', () => {
+  assert.equal(P.agentReachDay(endOfDay('2026-12-07'), now), '今天');
+  assert.equal(P.agentReachDay(endOfDay('2026-12-08'), now), '明天');
+  assert.equal(P.agentReachDay(endOfDay('2026-12-09'), now), '後天');
+  assert.equal(P.agentReachDay(endOfDay('2026-12-13'), now), '週日');
+  assert.equal(P.agentReachDay(endOfDay('2026-12-14'), now), '12/14（週一）');
+  assert.equal(P.agentReachDay(endOfDay('2027-01-03'), now), '1/3（週日）');
+  // A window that ends during a day covers that day only in part: the day before is the last whole one.
+  assert.equal(P.agentReachDay(at('2026-12-14T09:55:00+08:00'), now), '週日');
+  assert.equal(P.agentReachDay(endOfDay('2026-12-13') - 1, now), '週六');
+  assert.equal(P.agentReachDay(at('2026-12-08T00:00:00+08:00'), now), '今天');
+  // Nothing whole is covered when it ends before today is over.
+  assert.equal(P.agentReachDay(now + hour, now), '');
+  assert.equal(P.agentReachDay(now - 3 * day, now), '');
+  for (const bad of [NaN, Infinity, 9e15]) {
+    assert.equal(P.agentReachDay(bad, now), '');
+    assert.equal(P.agentReachDay(now, bad), '');
+  }
+});

@@ -1539,3 +1539,25 @@ test('agentReminderSentence gives nothing rather than a sentence that would set 
   assert.equal(R.agentReminderSentence('明天 10:00', '亂碼', now), null);
   for (const bad of [null, undefined, 42, {}]) assert.equal(R.agentReminderSentence(bad, bad, now), null);
 });
+
+test('parseAgentReminderRemoval: a reminder named before the verb, and all of them said first', () => {
+  const all = ['把所有提醒刪掉', '把所有提醒都取消', '把全部提醒取消', '把所有的提醒都清掉', '把提醒都刪掉', '把提醒事項全部清除',
+    '所有提醒都取消', '提醒全部取消', '幫我把所有提醒刪掉', '把所有提醒都取消吧', '把提醒我的事情都取消', '把要提醒我的事都取消'];
+  for (const text of all) assert.deepEqual(R.parseAgentReminderRemoval(text), { all: true }, text);
+  assert.deepEqual(R.parseAgentReminderRemoval('把交作業的提醒刪掉'), { all: false, topic: '交作業' });
+  assert.deepEqual(R.parseAgentReminderRemoval('把倒垃圾的提醒取消'), { all: false, topic: '倒垃圾' });
+  assert.deepEqual(R.parseAgentReminderRemoval('麻煩你幫我把倒垃圾的提醒刪掉。'), { all: false, topic: '倒垃圾' });
+  assert.deepEqual(R.parseAgentReminderRemoval('把明天早上八點交作業的提醒取消'), { all: false, topic: '明天早上八點交作業' });
+  // Names no reminder, reports something done, asks, or is about someone else's doing.
+  for (const text of ['把提醒取消', '把提醒刪掉', '我把提醒都刪掉了', '提醒都取消了嗎', '老師把明天的提醒取消', '提醒取消', '把提醒我的事情都記下來']) {
+    assert.equal(R.parseAgentReminderRemoval(text), null, text);
+  }
+  // Found by what was named, however the sentence is ordered.
+  const items = [
+    { id: 'rem_0000000000000001', text: '交微積分作業', at: MON_0900 + HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
+    { id: 'rem_0000000000000002', text: '倒垃圾', at: MON_0900 + 2 * HOUR, repeat: null, createdAt: MON_0900, doneAt: null },
+  ];
+  assert.deepEqual(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把倒垃圾的提醒取消')).map((item) => item.text), ['倒垃圾']);
+  assert.deepEqual(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把明天早上八點交微積分作業的提醒取消')).map((item) => item.text), ['交微積分作業']);
+  assert.equal(R.agentRemindersMatching(items, R.parseAgentReminderRemoval('把所有提醒都取消')).length, 2);
+});

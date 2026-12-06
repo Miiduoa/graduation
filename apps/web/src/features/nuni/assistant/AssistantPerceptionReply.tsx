@@ -39,7 +39,14 @@ export function AssistantPerceptionReply({
         <p className={styles.saved}>
           <span>已記在這台裝置：{saved.map((memory) => memory.text).join('；')}</span>
           {onUndo && (
-            <button type="button" className={styles.undo} disabled={disabled} onClick={onUndo}>
+            <button
+              type="button"
+              className={styles.undo}
+              disabled={disabled}
+              // A conversation can hold several of these: each one names what it takes back.
+              aria-label={`不要記這個：${saved.map((memory) => memory.text).join('、')}`}
+              onClick={onUndo}
+            >
               不要記這個
             </button>
           )}

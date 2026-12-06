@@ -1981,3 +1981,59 @@ test('a reminder at a time storage cannot hold is refused rather than lost on re
   assert.ok(ok.reminder);
   assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(ok.state), SCHOOL).reminders, ok.state.reminders);
 });
+
+// ---------------------------------------------------------------------------
+// A coursework source that lists only a window ahead
+// ---------------------------------------------------------------------------
+
+/** A capture whose coursework was read only for items due up to `until`. */
+function windowedCapture(at, until, tasks = [], status = 'ready') {
+  const tt = P.agentSignalsFromTimetable(TIMETABLE, { schoolId: SCHOOL, now: at });
+  return P.buildAgentWorld({ schoolId: SCHOOL, now: at, parts: [
+    { domain: 'class', status: tt.status, note: tt.note, checkedAt: at, signals: tt.signals },
+    { domain: 'coursework', status, checkedAt: at, signals: P.agentSignalsFromTasks(tasks), until },
+  ] });
+}
+
+test('the bound of a windowed read survives storage; a stored world without one has none', () => {
+  const at = T('2026-12-07T09:55:00');
+  const sunday = T('2026-12-13T23:59:59.999');
+  const state = M.attendAgentMind(fresh(at), { world: windowedCapture(at, sunday), now: at }).state;
+  const back = M.parseAgentMind(M.serializeAgentMind(state), SCHOOL);
+  assert.deepEqual(back.world.coverage.coursework, { status: 'ready', checkedAt: at, note: '', until: sunday });
+  assert.equal('until' in back.world.coverage.class, false);
+  assert.deepEqual(back, state);
+  // Anything that is not a usable instant is read as "no bound", never as a bound of zero.
+  for (const until of [null, 'soon', -5, 0, NaN, 9e15, {}]) {
+    const stored = JSON.parse(M.serializeAgentMind(state));
+    stored.world.coverage.coursework.until = until;
+    const parsed = M.parseAgentMind(JSON.stringify(stored), SCHOOL);
+    assert.ok(parsed, String(until));
+    assert.equal('until' in parsed.world.coverage.coursework, false, String(until));
+  }
+});
+
+test('an item sliding into a windowed read is not announced as new work; one missing inside it is', () => {
+  const monday = T('2026-12-07T09:55:00');
+  const tuesday = monday + DAY;
+  const first = M.attendAgentMind(fresh(monday), { world: windowedCapture(monday, T('2026-12-13T23:59:59.999'), TASKS), now: monday }).state;
+  const report = task('2', '期末報告', '微積分', '2026-12-14T12:00:00');
+  const quiz = task('3', '臨時小考', '微積分', '2026-12-10T12:00:00');
+  const next = M.attendAgentMind(first, { world: windowedCapture(tuesday, T('2026-12-14T23:59:59.999'), [...TASKS, report, quiz]), now: tuesday });
+  const fresh2 = next.raised.filter((item) => item.kind === 'new_work').map((item) => item.title);
+  assert.deepEqual(fresh2, ['新作業：臨時小考']);
+  // The report is still part of the picture: it is listed, just not called new.
+  assert.ok(next.state.world.signals.some((signal) => signal.title === '期末報告'));
+});
+
+test('the brief speaks only for what a windowed read reaches', () => {
+  const at = T('2026-12-07T09:55:00');
+  const lines = (until) => M.composeAgentBrief(M.attendAgentMind(fresh(at), { world: windowedCapture(at, until), now: at }).state, at).lines;
+  assert.ok(lines(T('2026-12-13T23:59:59.999')).includes('三天內沒有要交的作業或測驗。'));
+  assert.ok(lines(at + 3 * DAY - 1).includes('三天內沒有要交的作業或測驗。'));
+  assert.ok(lines(at + 3 * DAY - 2).includes('讀到的範圍裡，三天內沒有要交的作業或測驗。'));
+  assert.ok(lines(T('2026-12-08T23:59:59.999')).includes('讀到的範圍裡，三天內沒有要交的作業或測驗。'));
+  // A read in part keeps its own wording.
+  const partial = M.composeAgentBrief(M.attendAgentMind(fresh(at), { world: windowedCapture(at, T('2026-12-08T23:59:59.999'), [], 'partial'), now: at }).state, at).lines;
+  assert.ok(partial.includes('已讀到的課程中，三天內沒有要交的作業或測驗。'));
+});

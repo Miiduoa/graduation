@@ -339,10 +339,44 @@ export type AgentWatchRemoval = { all: true } | { all: false; topic: string };
 /** A kind of item named on its own in a removal: "公告" / "活動" / "news". */
 const REMOVABLE_KIND = /^(?:消息|公告|通知|新聞|更新|活動|講座|作業|成績|訂單|announcements?|news|notifications?|events?)$/iu;
 
-/** 不用再留意獎學金了 / 取消留意實習 / 全部都不用留意了 */
+const WATCH_REMOVAL_LEAD = '(?:請|麻煩)?(?:你)?(?:幫我)?';
+const WATCH_REMOVAL_VERB = '(?:取消|刪掉|刪除|移除|清除|清掉|清空)(?:掉)?';
+const WATCH_NOUN = '留意(?:項目|清單|列表)?';
+const WATCH_EACH = '(?:都|全部|全都|通通|統統)';
+/** 取消獎學金的留意 / 取消所有留意 / 清空留意清單: 留意 as the thing kept, named after the verb. */
+const WATCH_NAMED_AFTER = new RegExp(`^${WATCH_REMOVAL_LEAD}${WATCH_REMOVAL_VERB}(.+?)(?:的)?${WATCH_NOUN}(?:吧)?[。.!！\\s]*$`, 'u');
+const WATCH_LIST_AFTER = new RegExp(
+  `^${WATCH_REMOVAL_LEAD}(?:(?:清空|清除|清掉)(?:掉)?${WATCH_NOUN}|(?:取消|刪掉|刪除|移除)(?:掉)?留意(?:清單|列表))(?:吧)?[。.!！\\s]*$`,
+  'u',
+);
+/** 把留意清單清空: the list itself, so everything on it. */
+const WATCH_LIST_BEFORE = new RegExp(`^${WATCH_REMOVAL_LEAD}把留意(?:清單|列表)${WATCH_EACH}?${WATCH_REMOVAL_VERB}(?:吧)?[。.!！\\s]*$`, 'u');
+/** 把獎學金的留意取消 / 把所有留意都刪除 / 所有留意都取消: named before the verb. */
+const WATCH_NAMED_BEFORE = new RegExp(`^${WATCH_REMOVAL_LEAD}把(.*?)(?:的)?${WATCH_NOUN}(${WATCH_EACH})?${WATCH_REMOVAL_VERB}(?:吧)?[。.!！\\s]*$`, 'u');
+const WATCH_ALL_BEFORE = new RegExp(
+  `^${WATCH_REMOVAL_LEAD}(?:(?:全部|所有|每一個|一切)(?:的)?${WATCH_NOUN}${WATCH_EACH}?|${WATCH_NOUN}${WATCH_EACH})${WATCH_REMOVAL_VERB}(?:吧)?[。.!！\\s]*$`,
+  'u',
+);
+const WATCH_EVERYTHING = /^(?:全部|所有|任何(?:東西|事)?|everything|all|這些|那些)(?:的?(?:東西|事情|項目))?(?:都|也)?$/iu;
+
+/** The watch named by a removal that uses 留意 as a noun; undefined when the sentence is not one. */
+function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined {
+  if (WATCH_ALL_BEFORE.test(text) || WATCH_LIST_AFTER.test(text) || WATCH_LIST_BEFORE.test(text)) return { all: true };
+  const before = WATCH_NAMED_BEFORE.exec(text);
+  const named = (before ?? WATCH_NAMED_AFTER.exec(text))?.[1];
+  if (named === undefined) return undefined;
+  const topic = named.trim().replace(/^(?:有關|關於)/u, '').replace(/的$/u, '').trim();
+  if (WATCH_EVERYTHING.test(topic) || (!topic && before?.[2])) return { all: true };
+  // "把留意取消" names nothing, and "老師把獎學金的留意取消" is not said to the assistant.
+  return topic && !/[把被讓]/u.test(topic) ? { all: false, topic } : null;
+}
+
+/** 不用再留意獎學金了 / 取消留意實習 / 全部都不用留意了 / 取消獎學金的留意 / 把所有留意都刪除 */
 export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null {
   const text = agentPlainText(input, 120);
   if (!text || text.length > 80) return null;
+  const nominal = nominalWatchRemoval(text);
+  if (nominal !== undefined) return nominal;
   const match =
     /^(?:請|麻煩)?(?:你)?(?:可以)?(?:不用|不必|別|不要|停止|取消|別再|不要再|不用再|不必再)(?:再)?(?:幫我)?(?:繼續)?(?:留意|注意|盯著|盯|關注|追蹤|監看)(?:了)?(.*?)(?:了|囉|啦)?[。.!！\s]*$/u.exec(
       text,
@@ -358,14 +392,13 @@ export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null 
   // "不用再留意公告了" names a kind of item, not "everything": keep the kind as the topic so
   // only the watches of that kind go, instead of clearing the whole list.
   if (!topic && REMOVABLE_KIND.test(named)) return { all: false, topic: named };
-  if (!topic || /^(?:全部|所有|任何(?:東西|事)?|everything|all|這些|那些)(?:的?(?:東西|事情|項目))?(?:都|也)?$/iu.test(topic))
-    return { all: true };
+  if (!topic || WATCH_EVERYTHING.test(topic)) return { all: true };
   return { all: false, topic };
 }
 
 /** Watches the removal refers to. An unclear topic removes nothing. */
 export function agentWatchesMatchingRemoval(watches: readonly AgentWatch[], removal: AgentWatchRemoval): AgentWatch[] {
-  if (removal.all) return [...watches];
+  if (removal.all === true) return [...watches];
   const topic = normalize(removal.topic);
   if (topic.length < 2) return [];
   // Spaced forms keep word edges, so "ai" is found in "ai news" but not in "email".

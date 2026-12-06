@@ -1390,3 +1390,17 @@ test('a missed reminder is raised once, stays open after it is no longer derived
   assert.equal(gone.log.find((item) => item.id === 'missed:rem_00000000000000e1').state, 'expired');
   assert.deepEqual(I.activeAgentInsights(gone.log, end), []);
 });
+
+test('morning_brief does not claim nothing is due today when a windowed read stops before the day ends', () => {
+  const now = T('2026-12-07T07:00:00');
+  const calc = cls('calc', '微積分', '2026-12-07T08:10:00', '2026-12-07T09:00:00');
+  const body = (until) => byId(notice({ world: P.buildAgentWorld({ schoolId: 'pu', now, parts: [
+    { domain: 'class', status: 'ready', checkedAt: now, signals: [calc] },
+    { domain: 'coursework', status: 'ready', note: '', checkedAt: now, signals: [], until },
+  ] }), now }), 'morning:2026-12-07').body;
+  assert.match(body(T('2026-12-13T23:59:59.999')), /今天沒有要交的項目/);
+  assert.match(body(T('2026-12-07T23:59:59.999')), /今天沒有要交的項目/);
+  assert.doesNotMatch(body(T('2026-12-07T23:59:59.998')), /沒有要交/);
+  assert.doesNotMatch(body(now + HOUR), /沒有要交/);
+  assert.match(body(undefined), /今天沒有要交的項目/);
+});

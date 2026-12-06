@@ -97,12 +97,23 @@ export type AgentSignalInput = {
 };
 
 export type AgentCoverageStatus = 'ready' | 'partial' | 'unavailable' | 'missing' | 'off';
-export type AgentDomainCoverage = { status: AgentCoverageStatus; checkedAt: number | null; note: string };
+export type AgentDomainCoverage = {
+  status: AgentCoverageStatus;
+  checkedAt: number | null;
+  note: string;
+  /**
+   * The source lists only what is due (or starts) up to this instant. What lies later was not read:
+   * it is unknown, not absent. Left out when the source is not bounded this way.
+   */
+  until?: number;
+};
 export type AgentWorldPart = {
   domain: AgentSignalDomain;
   status: AgentCoverageStatus;
   checkedAt?: number | null;
   note?: string;
+  /** See AgentDomainCoverage.until: how far ahead this source lists items, when it is a window. */
+  until?: number | null;
   signals: readonly AgentSignal[];
 };
 export type AgentWorld = {
@@ -367,7 +378,17 @@ function mergeCoverage(parts: readonly AgentWorldPart[]): AgentDomainCoverage {
     return at !== null && COVERAGE_RANK[part.status] >= COVERAGE_RANK.partial ? [at] : [];
   });
   const note = parts.map((part) => part.note ?? '').find((value) => value) ?? '';
-  return { status, checkedAt: checked.length ? Math.min(...checked) : null, note: agentPlainText(note, 80) };
+  // Together the sources are complete only as far as the shortest window among those that were read.
+  const bounds = parts.flatMap((part) => {
+    const until = finite(part.until);
+    return until !== null && COVERAGE_RANK[part.status] >= COVERAGE_RANK.partial ? [until] : [];
+  });
+  return {
+    status,
+    checkedAt: checked.length ? Math.min(...checked) : null,
+    note: agentPlainText(note, 80),
+    ...(bounds.length ? { until: Math.min(...bounds) } : {}),
+  };
 }
 
 /** Combine every collector's part into one world. Device evidence wins over the server's copy. */
@@ -451,6 +472,13 @@ function changedFields(before: AgentSignal, after: AgentSignal): AgentSignalFiel
   return fields;
 }
 
+/** The item lies later than a windowed read reached. An item with no time is never beyond a window. */
+function beyond(signal: AgentSignal, until: number | undefined): boolean {
+  if (until === undefined) return false;
+  const time = agentSignalTime(signal);
+  return time !== null && time > until;
+}
+
 /** Rolling feeds only ever grow at the top; an item leaving the list is not a deletion. */
 const FEED_DOMAINS: ReadonlySet<AgentSignalDomain> = new Set(['announcement', 'notification', 'feedback', 'social']);
 
@@ -461,6 +489,9 @@ const FEED_DOMAINS: ReadonlySet<AgentSignalDomain> = new Set(['announcement', 'n
  * complete earlier read (otherwise the item may simply not have been read
  * before); a removal needs both reads complete and an item that was still in
  * the future, so an elapsed class or a truncated page is never "cancelled".
+ * A source that lists only a window ahead (coverage.until) says nothing about
+ * what lies beyond it: an item first seen past the earlier read's window is not
+ * new, and an item past the later read's window is not gone.
  */
 export function diffAgentWorlds(previous: AgentWorld | null, next: AgentWorld): AgentWorldChange[] {
   if (!previous || previous.schoolId !== next.schoolId || previous.capturedAt > next.capturedAt) return [];
@@ -487,6 +518,8 @@ export function diffAgentWorlds(previous: AgentWorld | null, next: AgentWorld): 
     if (signal.series && seriesBefore.has(signal.series)) continue;
     const end = agentSignalEnd(signal);
     if (end !== null && end <= next.capturedAt && !FEED_DOMAINS.has(signal.domain)) continue;
+    // Past the window the earlier read covered: it may have been there all along.
+    if (beyond(signal, previous.coverage[signal.domain]?.until)) continue;
     changes.push({ type: 'added', signal });
   }
   for (const signal of previous.signals) {
@@ -497,6 +530,8 @@ export function diffAgentWorlds(previous: AgentWorld | null, next: AgentWorld): 
     const end = agentSignalEnd(signal);
     if (end === null || end <= next.capturedAt) continue;
     if (signal.state === 'done' || signal.state === 'cancelled') continue;
+    // Past the window this read covers: not listed is not the same as gone.
+    if (beyond(signal, next.coverage[signal.domain]?.until)) continue;
     changes.push({ type: 'removed', signal });
   }
   const rank = { updated: 0, added: 1, removed: 2 } as const;
@@ -876,6 +911,11 @@ export type AgentNow = {
   courseworkKnown: boolean;
   /** True only when coursework was read in full ('ready'): "nothing is due" may be claimed. */
   courseworkComplete: boolean;
+  /**
+   * The coursework source lists only what is due up to this instant (see AgentDomainCoverage.until);
+   * null when it is not a window. "Nothing is due" may be claimed only up to here.
+   */
+  courseworkUntil: number | null;
 };
 
 function busy(signal: AgentSignal): boolean {
@@ -937,6 +977,7 @@ export function readAgentNow(world: AgentWorld, now: number): AgentNow {
       scheduleComplete: false,
       courseworkKnown: false,
       courseworkComplete: false,
+      courseworkUntil: null,
     };
   }
   const dayStart = agentDayStart(now);
@@ -980,6 +1021,8 @@ export function readAgentNow(world: AgentWorld, now: number): AgentNow {
     scheduleComplete: scheduleCoverage === 'ready',
     courseworkKnown: courseworkCoverage === 'ready' || courseworkCoverage === 'partial',
     courseworkComplete: courseworkCoverage === 'ready',
+    courseworkUntil:
+      courseworkCoverage === 'ready' || courseworkCoverage === 'partial' ? (world.coverage.coursework?.until ?? null) : null,
   };
 }
 
@@ -1019,6 +1062,28 @@ export function agentWhen(at: number, now: number): string {
   const weekday = `週${WEEKDAY[date.getUTCDay()]}`;
   if (days > 2 && days < 7) return `${weekday} ${time}`;
   return `${date.getUTCMonth() + 1}/${date.getUTCDate()}（${weekday}）${time}`;
+}
+
+/**
+ * The last whole day a windowed read covers (see AgentDomainCoverage.until), as people say it:
+ * 今天 / 明天 / 週日 / 12/20（週日）. '' when the window ends before today is over, so that no day
+ * is covered in full.
+ */
+export function agentReachDay(until: number, now: number): string {
+  if (!validInstant(until) || !validInstant(now)) return '';
+  const day = agentDayStart(until);
+  // The last millisecond of a day closes it; any earlier instant leaves that day covered only in part.
+  const whole = until >= day + DAY - 1 ? day : day - DAY;
+  if (whole < agentDayStart(now)) return '';
+  return agentWhen(whole, now).replace(/\s?\d{2}:\d{2}$/u, '');
+}
+
+/**
+ * Whether the coursework read speaks for everything due up to `instant`. False when the source is a
+ * window that ends earlier: "nothing is due by then" was not read, so it must not be claimed.
+ */
+export function agentWorkReaches(reading: Pick<AgentNow, 'courseworkUntil'>, instant: number): boolean {
+  return reading.courseworkUntil === null || reading.courseworkUntil >= instant;
 }
 
 /** 5 分鐘 / 2 小時 / 1 小時 30 分 / 1 天 14 小時 / 5 天 */

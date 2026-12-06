@@ -11,6 +11,7 @@ import {
   agentSpan,
   agentTaipeiDay,
   agentWhen,
+  agentWorkReaches,
   readAgentNow,
   type AgentSignal,
   type AgentWorld,
@@ -434,8 +435,9 @@ function dayInsights(context: AgentInsightContext): AgentInsight[] {
             first && agentAt(first.place),
             due.length
               ? `今天截止：${due.slice(0, 2).map((signal) => signal.title).join('、')}${due.length > 2 ? ` 等 ${due.length} 項` : ''}`
-              : // "Nothing due" is only a fact when the coursework source was read in full; a partial read may miss some.
-                reading.courseworkComplete && '今天沒有要交的項目',
+              : // "Nothing due" is only a fact when the coursework source was read in full, through the end of
+                // today; a partial read, or a window that stops earlier, may miss some.
+                reading.courseworkComplete && agentWorkReaches(reading, dayStart + DAY - 1) && '今天沒有要交的項目',
             partialNote,
           ]),
           reason: '今天的課表與待繳整理',

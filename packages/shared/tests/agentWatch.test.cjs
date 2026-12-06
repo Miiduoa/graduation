@@ -1028,3 +1028,25 @@ test('emphasis before the telling verb is not part of the topic', () => {
   // What is left once the emphasis is gone still has to be a topic.
   for (const text of ['下課也告訴我', '好了也告訴我', '你也告訴我']) assert.equal(W.parseAgentWatchRequest(text), null, text);
 });
+
+test('parseAgentWatchRemoval: 留意 as the thing kept, named before or after the verb', () => {
+  const all = ['取消所有留意', '取消全部的留意', '把所有留意都刪除', '把所有留意取消', '把留意都取消', '所有留意都取消', '幫我清除所有的留意',
+    '把留意清單清空', '清空留意清單', '取消留意清單', '刪除留意清單', '清空留意', '清除留意項目', '把留意列表都刪掉', '把所有留意都刪除!', '取消留意。'];
+  for (const text of all) assert.deepEqual(W.parseAgentWatchRemoval(text), { all: true }, text);
+  assert.deepEqual(W.parseAgentWatchRemoval('取消獎學金的留意'), { all: false, topic: '獎學金' });
+  assert.deepEqual(W.parseAgentWatchRemoval('刪掉實習的留意'), { all: false, topic: '實習' });
+  assert.deepEqual(W.parseAgentWatchRemoval('把獎學金的留意刪掉'), { all: false, topic: '獎學金' });
+  assert.deepEqual(W.parseAgentWatchRemoval('把獎學金的留意取消吧'), { all: false, topic: '獎學金' });
+  assert.deepEqual(W.parseAgentWatchRemoval('把關於實習的留意取消'), { all: false, topic: '實習' });
+  // The phrasings that were already understood keep their reading.
+  assert.deepEqual(W.parseAgentWatchRemoval('取消留意實習'), { all: false, topic: '實習' });
+  assert.deepEqual(W.parseAgentWatchRemoval('不用再留意獎學金了'), { all: false, topic: '獎學金' });
+  // Names nothing, or is about someone else's doing.
+  for (const text of ['把留意取消', '把留意刪掉', '老師把獎學金的留意取消', '留意取消']) assert.equal(W.parseAgentWatchRemoval(text), null, text);
+  // Two topics in one sentence reach both watches.
+  const scholarship = W.createAgentWatch(W.parseAgentWatchRequest('幫我留意獎學金的公告'), now);
+  const intern = W.createAgentWatch(W.parseAgentWatchRequest('幫我留意實習消息'), now + 1);
+  const matched = W.agentWatchesMatchingRemoval([scholarship, intern], W.parseAgentWatchRemoval('把獎學金跟實習的留意都取消'));
+  assert.deepEqual(matched.map((item) => item.id).sort(), [scholarship.id, intern.id].sort());
+  assert.deepEqual(W.agentWatchesMatchingRemoval([scholarship, intern], W.parseAgentWatchRemoval('把獎學金的留意取消')).map((item) => item.id), [scholarship.id]);
+});

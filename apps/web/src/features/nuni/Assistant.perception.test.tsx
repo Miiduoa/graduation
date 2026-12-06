@@ -138,11 +138,12 @@ it('shows a receipt for what a cloud question taught the device, and takes it ba
   await screen.findByText('雲端回覆');
   expect(screen.getByText(/已記在這台裝置：.*早上讀書/)).toBeTruthy();
   expect(device.current().memories).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: '不要記這個' }));
+  // The button names what it takes back, since a conversation can hold several of them.
+  fireEvent.click(screen.getByRole('button', { name: /^不要記這個：.*早上讀書/ }));
   expect(device.forget).toHaveBeenCalledWith([device.learn.mock.results[0].value[0].id]);
   expect(device.current().memories).toEqual([]);
   expect(await screen.findByText('已取消，這件事不會被記住。')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '不要記這個' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /不要記這個/ })).toBeNull();
 });
 
 it('learns nothing from a question that never got an answer', async () => {

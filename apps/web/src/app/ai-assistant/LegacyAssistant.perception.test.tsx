@@ -88,7 +88,8 @@ it('shows a receipt for what a cloud question taught the device, and takes it ba
   await send('我比較喜歡早上讀書。幫我想一個社團迎新的點子');
   await screen.findByText('雲端回覆');
   expect(screen.getByText(/已記在這台裝置：.*早上讀書/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '不要記這個' }));
+  // The button names what it takes back, since a conversation can hold several of them.
+  fireEvent.click(screen.getByRole('button', { name: /^不要記這個：.*早上讀書/ }));
   expect(device.current().memories).toEqual([]);
   expect(await screen.findByText('已取消，這件事不會被記住。')).toBeTruthy();
 });

@@ -43,6 +43,7 @@ import {
   agentSignalHref,
   agentSpan,
   agentWhen,
+  agentWorkReaches,
   carryAgentWorld,
   diffAgentWorlds,
   readAgentNow,
@@ -604,6 +605,8 @@ export type AgentCoverageLine = {
   count: number;
   checkedAt: number | null;
   note: string;
+  /** See AgentDomainCoverage.until: present when the source lists only what falls up to this instant. */
+  until?: number;
 };
 
 export type AgentBrief = {
@@ -652,6 +655,7 @@ export function agentCoverageLines(world: AgentWorld | null): AgentCoverageLine[
         count: world.signals.filter((signal) => signal.domain === domain).length,
         checkedAt: coverage.checkedAt,
         note: coverage.note,
+        ...(coverage.until !== undefined ? { until: coverage.until } : {}),
       },
     ];
   });
@@ -724,7 +728,13 @@ export function composeAgentBrief(state: AgentMindState, now: number): AgentBrie
   const ready = world.signals.find((signal) => signal.domain === 'order' && signal.state === 'ready');
   // A source read only in part may hold more than was seen: every claim is about what was read.
   const partClasses = reading.scheduleKnown && !reading.scheduleComplete;
-  const seenWork = reading.courseworkComplete ? '' : '已讀到的課程中，';
+  // The same holds for a source that lists only a window ahead, when it stops short of the three days
+  // these lines speak for.
+  const seenWork = !reading.courseworkComplete
+    ? '已讀到的課程中，'
+    : agentWorkReaches(reading, now + 3 * DAY - 1)
+      ? ''
+      : '讀到的範圍裡，';
   const lines: string[] = [];
   let headline: string;
 
@@ -961,7 +971,13 @@ function parseWorld(value: unknown, schoolId: string): AgentWorld | null {
     const item = record(stored[domain]);
     const status = oneOf(item?.status, ['ready', 'partial', 'unavailable', 'missing', 'off'] as const);
     if (!item || !status) continue;
-    const entry: AgentDomainCoverage = { status, checkedAt: instant(item.checkedAt), note: agentPlainText(item.note, 80) };
+    const until = instant(item.until);
+    const entry: AgentDomainCoverage = {
+      status,
+      checkedAt: instant(item.checkedAt),
+      note: agentPlainText(item.note, 80),
+      ...(until !== null ? { until } : {}),
+    };
     coverage[domain] = entry;
   }
   const seen = new Set<string>();

@@ -732,12 +732,36 @@ export function dueAgentReminders(reminders: readonly AgentReminder[], now: numb
 
 export type AgentReminderRemoval = { all: true } | { all: false; topic: string };
 
-/** 取消提醒交作業 / 不用提醒我倒垃圾了 / 取消全部提醒 */
+const REMOVAL_LEAD = '(?:請|麻煩)?(?:你)?(?:幫我)?';
+const REMOVAL_VERB = '(?:取消|刪掉|刪除|移除|清除|清掉)(?:掉)?';
+const REMOVAL_EVERY = '(?:全部|所有|每一個|一切)';
+const REMOVAL_EACH = '(?:都|全部|全都|通通|統統)';
+const REMOVAL_ONLY_EVERY = new RegExp(`^${REMOVAL_EVERY}(?:的)?$`, 'u');
+/** 把交作業的提醒取消: the reminder named first. Group 1 is what names it, group 2 a trailing "都". */
+const REMINDER_FRONTED = new RegExp(`^${REMOVAL_LEAD}把(.*?)(?:的)?提醒(?:事項)?(${REMOVAL_EACH})?${REMOVAL_VERB}(?:吧)?$`, 'u');
+/**
+ * 所有提醒都取消 / 提醒全部取消: said without 把, only "all of them" is clear enough to act on.
+ * 把要提醒我的事都取消: everything the assistant was to remind of.
+ */
+const REMINDER_ALL_FRONTED = new RegExp(
+  `^${REMOVAL_LEAD}(?:${REMOVAL_EVERY}(?:的)?提醒(?:事項)?${REMOVAL_EACH}?|提醒(?:事項)?${REMOVAL_EACH}|把(?:你)?(?:要)?提醒我的(?:事情|事|東西|項目)?${REMOVAL_EACH}?)${REMOVAL_VERB}(?:吧)?$`,
+  'u',
+);
+
+/** 取消提醒交作業 / 不用提醒我倒垃圾了 / 取消全部提醒 / 把交作業的提醒取消 / 所有提醒都取消 */
 export function parseAgentReminderRemoval(input: string): AgentReminderRemoval | null {
   const text = agentPlainText(input, 120)
     .normalize('NFKC')
     .replace(/[。.!！~～\s]+$/u, '');
   if (!text || text.length > 60 || /[?？]$|嗎$/u.test(text)) return null;
+  if (REMINDER_ALL_FRONTED.test(text)) return { all: true };
+  const fronted = REMINDER_FRONTED.exec(text);
+  if (fronted) {
+    const named = fronted[1].trim();
+    if (REMOVAL_ONLY_EVERY.test(named) || (!named && fronted[2])) return { all: true };
+    // "把提醒取消" names no reminder, and "老師把明天的提醒取消" is not said to the assistant.
+    return named && !/[把被讓]/u.test(named) ? { all: false, topic: named } : null;
+  }
   const match =
     /^(?:請|麻煩)?(?:你)?(?:幫我)?(?:取消|刪掉|刪除|移除|清除|清掉)(?:掉)?(.*?)(?:的)?提醒(?:我)?(.*?)(?:了|吧)?$/u.exec(text) ??
     /^(?:請|麻煩)?(?:你)?(?:不用|不必|別|不要)(?:再)?提醒我(.*?)()(?:了|囉|啦)?$/u.exec(text);
@@ -747,13 +771,13 @@ export function parseAgentReminderRemoval(input: string): AgentReminderRemoval |
     .replace(/\s+/gu, ' ')
     .trim();
   if (!topic) return null;
-  if (/^(?:全部|所有|每一個|一切)(?:的)?$/u.test(topic)) return { all: true };
+  if (REMOVAL_ONLY_EVERY.test(topic)) return { all: true };
   return { all: false, topic };
 }
 
 export function agentRemindersMatching(reminders: readonly AgentReminder[], removal: AgentReminderRemoval): AgentReminder[] {
   const open = reminders.filter((item) => item.doneAt === null);
-  if (removal.all) return open;
+  if (removal.all === true) return open;
   const flat = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
   const needle = flat(removal.topic);
   if (!needle) return [];
