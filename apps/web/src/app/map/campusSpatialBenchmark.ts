@@ -202,6 +202,8 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
     if (row.task === 'accessibility') {
       if (row.accessibilityMode !== 'interface' && row.accessibilityMode !== 'physical-route') {
         issues.push(`${prefix}: accessibility requires an explicit interface or physical-route mode`);
+      } else if (row.accessibilityMode === 'interface' && row.routeVerified !== null) {
+        issues.push(`${prefix}: interface accessibility cannot claim physical route verification`);
       } else if (row.accessibilityMode === 'physical-route' && row.outcome !== 'unverified' &&
           (row.groundTruthLevel === 'none' ||
             row.routeVerified !== (row.outcome === 'correct'))) {
