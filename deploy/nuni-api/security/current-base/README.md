@@ -32,11 +32,12 @@ python3 deploy/nuni-api/security/current-base/prepare.py --source <內容 tree �
 box 沒有 docker daemon，所以用 crane 匯出檔案系統後核對：
 
 ```sh
+crane config registry.fly.io/nuni-api@<digest> > candidate-config.json
 crane export registry.fly.io/nuni-api@<digest> - | tar -x -C <rootfs>
-node deploy/nuni-api/security/current-base/image-contract.mjs <rootfs> [<現行正式映像 rootfs>]
+node deploy/nuni-api/security/current-base/image-contract.mjs <rootfs> --baseline <現行正式映像 rootfs> --config candidate-config.json
 ```
 
-會檢查：執行帳號 uid 1000、`dist/index.js` 與通知 worker 存在、migration 最新為 285 且 SHA-256 不變、通知防護有接上、未夾帶 vitest／vite／terser／typescript／tsup，以及各修補套件版本。給了對照組時，也會確認 migration 數量與 285 內容跟正式一致。
+會檢查：映像設定的 User（config.User）是 node 或 uid 1000、rootfs 的 `/etc/passwd` 裡 node 帳號 uid 1000、`dist/index.js` 與通知 worker 存在、migration 最新為 285 且 SHA-256 不變、通知防護有接上、未夾帶 vitest／vite／terser／typescript／tsup，以及各修補套件版本。給了對照組時，也會確認 migration 數量與 285 內容跟正式一致，並且 `dist/` 與對照組逐檔相同（路徑、類型、內容）。缺少 `--config` 時會失敗，避免只靠 passwd 就通過。
 
 ## 上線
 
