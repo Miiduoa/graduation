@@ -3,10 +3,10 @@
   "repository": "https://github.com/Miiduoa/nuni-prod.git",
   "baseCommit": "9de47b4b3492325e430562c37bcad552867162db",
   "productionTree": "b0a10ac814cd03fbfb45132566035acce8339f17",
-  "candidateTree": "add9614a93c65b4587ca5649a83803614c786f28",
-  "imageTag": "nuni-api-security:20261024-json",
-  "previousImageTag": "nuni-api-security:20261024",
-  "previousCandidateTree": "d006ec857bd1b5be5b0281c94077d61f9af51d05",
+  "candidateTree": "e21d11bf6e740fca2760fd295858b92cc9eaaa1e",
+  "imageTag": "nuni-api-security:20261206",
+  "previousImageTag": "nuni-api-security:20261024-json",
+  "previousCandidateTree": "add9614a93c65b4587ca5649a83803614c786f28",
   "platform": "linux/amd64",
   "runtimeNodeImage": "node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53",
   "rollbackImage": "registry.fly.io/nuni-api@sha256:be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2",
@@ -22,7 +22,13 @@
     "@grpc/grpc-js": "1.14.5",
     "brace-expansion": "5.0.12",
     "fast-uri@3": "3.1.9",
-    "fast-uri@4": "4.2.3"
+    "fast-uri@4": "4.2.3",
+    "@opentelemetry/instrumentation-http": "0.222.0",
+    "minimatch": "11.0.10",
+    "vitest": "4.1.12",
+    "vite": "8.1.7",
+    "terser": "5.51.4",
+    "source-map-js": "1.3.0"
   },
   "pnpmOverrides": {
     "@fastify/ajv-compiler>fast-uri": "3.1.9",
@@ -31,7 +37,11 @@
     "brace-expansion": "5.0.12",
     "@grpc/grpc-js": "1.14.5",
     "zod@>=4.0.0 <4.6.6": "4.6.7",
-    "fastify": "5.12.7"
+    "fastify": "5.12.7",
+    "minimatch": "11.0.10",
+    "vite": "8.1.7",
+    "terser": "5.51.4",
+    "source-map-js": "1.3.0"
   },
   "sourceBinding": {
     "certainty": "oci-revision-and-indexed-tree-proven",
@@ -41,14 +51,15 @@
       "Local materials-b0a10ac814cd-20261020/21 images share that revision label and the same vulnerable runtime package versions; their layer digests differ from be815455\u2026 and are binding aids only.",
       "Repo default source.json tree 6776b19a\u2026 is old v20; composed candidateTree dbb75af7\u2026 has drifted and must not be deployed as current production.",
       "Production bind patch 0000 reconstructs b0a10ac\u2026 from base 9de47b4 without using default candidate overlays.",
-      "Patch 0002 is applied after dependency pin tree d006ec\u2026 and only maps Fastify JSON body parser client errors to HTTP 400."
+      "Patch 0002 is applied after dependency pin tree d006ec\u2026 and only maps Fastify JSON body parser client errors to HTTP 400.",
+      "Patch 0003 is applied after 0002 and only changes dependency pins in package.json files and pnpm-lock.yaml; the 0002 tree add9614\u2026 stays the pinned base of the platform-public-agent host candidate."
     ]
   },
   "runtimeGrantInventory": {
     "policy": "Retain production runtime-grant-matrix.json bytes from tree b0a10ac\u2026 unchanged (authority/policies not modified). Overlay is no longer dependency-only: 0002 changes apps/api error handling only. Grant analysis provenance sourceHash remains productionTree b0a10ac\u2026; do not regenerate the matrix for this JSON parser fix.",
     "sourceHash": "b0a10ac814cd03fbfb45132566035acce8339f17",
     "matrixUnchangedFrom": "b0a10ac814cd03fbfb45132566035acce8339f17",
-    "overlayKind": "runtime-deps-plus-json-body-parser-400"
+    "overlayKind": "runtime-deps-plus-json-body-parser-400-plus-toolchain-deps"
   },
   "patches": [
     {
@@ -65,6 +76,11 @@
       "file": "0002-json-body-parser-400.patch",
       "sha256": "f6d423666dcf487d6b2a5f5aeb01ba969a0d3c5729e464cb8298837a250f7709",
       "purpose": "Map Fastify FST_ERR_CTP_INVALID_JSON_BODY / FST_ERR_CTP_EMPTY_JSON_BODY (statusCode 400 only) to HTTP 400 INVALID_JSON_BODY without leaking parser text or trusting arbitrary thrown statusCode. Preserve DomainError/AuthError 401/403. Adds focused inject tests."
+    },
+    {
+      "file": "0003-api-dependency-security-370.patch",
+      "sha256": "7e0cdc402d2b289bb50916036791b45a829679ec91bddd92fd00660e898ca43e",
+      "purpose": "Issue #370 follow-up: raise @opentelemetry/instrumentation-http to 0.222.0 (GHSA-3v2p-hm54-8qcq), minimatch to 11.0.10 via @fastify/otel (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4), and the vitest 4.1.12 / vite 8.1.7 / terser 5.51.4 / source-map-js 1.3.0 test and build toolchain pins. Only package.json files and pnpm-lock.yaml change; no application code, SQL, Dockerfile or runtime-grant matrix changes."
     }
   ],
   "forbiddenVulnerableVersions": [
@@ -73,6 +89,13 @@
     "brace-expansion@5.0.9",
     "fast-uri@3.1.5",
     "fast-uri@4.1.2",
-    "@grpc/grpc-js@1.14.4"
-  ]
+    "@grpc/grpc-js@1.14.4",
+    "@opentelemetry/instrumentation-http@0.221.0",
+    "minimatch@10.2.5",
+    "vitest@4.1.10",
+    "vite@8.1.5",
+    "terser@5.49.0",
+    "source-map-js@1.2.1"
+  ],
+  "depsOnlyCandidateTree": "d006ec857bd1b5be5b0281c94077d61f9af51d05"
 }

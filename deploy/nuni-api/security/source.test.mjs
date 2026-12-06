@@ -16,14 +16,15 @@ function sha256(path) {
 test('source.json binds production tree b0a10ac, rollback digest, and patch checksums', () => {
   assert.equal(manifest.productionTree, 'b0a10ac814cd03fbfb45132566035acce8339f17');
   assert.equal(manifest.baseCommit, '9de47b4b3492325e430562c37bcad552867162db');
-  assert.equal(manifest.candidateTree, 'add9614a93c65b4587ca5649a83803614c786f28');
-  assert.equal(manifest.previousCandidateTree, 'd006ec857bd1b5be5b0281c94077d61f9af51d05');
+  assert.equal(manifest.candidateTree, 'e21d11bf6e740fca2760fd295858b92cc9eaaa1e');
+  assert.equal(manifest.previousCandidateTree, 'add9614a93c65b4587ca5649a83803614c786f28');
+  assert.equal(manifest.depsOnlyCandidateTree, 'd006ec857bd1b5be5b0281c94077d61f9af51d05');
   assert.equal(
     manifest.rollbackImage,
     'registry.fly.io/nuni-api@sha256:be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2',
   );
-  assert.equal(manifest.imageTag, 'nuni-api-security:20261024-json');
-  assert.equal(manifest.previousImageTag, 'nuni-api-security:20261024');
+  assert.equal(manifest.imageTag, 'nuni-api-security:20261206');
+  assert.equal(manifest.previousImageTag, 'nuni-api-security:20261024-json');
   assert.equal(manifest.platform, 'linux/amd64');
   assert.equal(
     manifest.runtimeNodeImage,
@@ -36,7 +37,7 @@ test('source.json binds production tree b0a10ac, rollback digest, and patch chec
   assert.equal(manifest.runtimeGrantInventory.sourceHash, manifest.productionTree);
   assert.equal(manifest.runtimeGrantInventory.matrixUnchangedFrom, manifest.productionTree);
   assert.match(manifest.runtimeGrantInventory.policy, /no longer dependency-only/i);
-  assert.equal(manifest.patches.length, 3);
+  assert.equal(manifest.patches.length, 4);
   for (const patch of manifest.patches) {
     assert.equal(sha256(join(root, 'patches', patch.file)), patch.sha256, patch.file);
   }
@@ -78,6 +79,36 @@ test('0002 JSON body parser patch maps known Fastify codes to 400 without trusti
     patch,
     /\+.*statusCode >= 400[\s\S]*INVALID_JSON_BODY|\+.*typeof error\.statusCode === "number"[\s\S]*INVALID_JSON_BODY/,
   );
+});
+
+test('0003 patch raises the remaining issue #370 pins without touching application code', () => {
+  const patch = readFileSync(join(root, 'patches/0003-api-dependency-security-370.patch'), 'utf8');
+  const files = [...patch.matchAll(/^diff --git a\/(\S+) b\//gmu)].map((m) => m[1]).sort();
+  assert.deepEqual(files, [
+    'apps/api/package.json',
+    'apps/mobile/package.json',
+    'apps/web/package.json',
+    'package.json',
+    'packages/contracts/package.json',
+    'packages/source-test-utils/package.json',
+    'pnpm-lock.yaml',
+  ]);
+  const added = patch
+    .split('\n')
+    .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+    .join('\n');
+  assert.match(added, /"@opentelemetry\/instrumentation-http": "0\.222\.0"/);
+  assert.match(added, /"minimatch": "11\.0\.10"/);
+  assert.match(added, /"vitest": "4\.1\.12"/);
+  assert.match(added, /"vite": "8\.1\.7"/);
+  assert.match(added, /"terser": "5\.51\.4"/);
+  assert.match(added, /"source-map-js": "1\.3\.0"/);
+  assert.match(added, /minimatch@11\.0\.10/);
+  assert.equal(manifest.patchedVersions['@opentelemetry/instrumentation-http'], '0.222.0');
+  assert.equal(manifest.patchedVersions.minimatch, '11.0.10');
+  for (const bad of manifest.forbiddenVulnerableVersions) {
+    assert.doesNotMatch(added, new RegExp(bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), bad);
+  }
 });
 
 test('prepare.py materializes candidate tree when local archived source is available', (t) => {
