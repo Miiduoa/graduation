@@ -715,7 +715,11 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_be_enabled()
 
     async def official_course_link(label, destination):
-        link = courses.get_by_role('link', name=label, exact=True)
+        # The browser may insert a space before the visually hidden new-tab notice.
+        # Keep the entire accessible name anchored, including that notice.
+        assert label.endswith('（另開分頁）')
+        prefix = re.escape(label.removesuffix('（另開分頁）'))
+        link = courses.get_by_role('link', name=re.compile(rf'^{prefix} ?（另開分頁）$'))
         await expect(link).to_be_visible()
         await expect(link).to_have_attribute('href', destination)
         await expect(link).to_have_attribute('target', '_blank')
@@ -752,7 +756,7 @@ async def check_unsigned_login_entry(page):
     await official_course_link('前往 清大 eLearn（另開分頁）', 'https://elearn.nthu.edu.tw/')
     await official_course_link('前往 清大 eeclass（另開分頁）', 'https://eeclass.nthu.edu.tw/')
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
-    await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
+    await expect(page.locator('a[href="https://az.tronclass.com/login#/"]')).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
     await choose_campus('pu', 'ArrowUp')
     await expect(picker).to_have_value('pu')
