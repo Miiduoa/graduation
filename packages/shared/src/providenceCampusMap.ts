@@ -21,6 +21,12 @@ const DEGREES_TO_RADIANS = Math.PI / 180;
 function samePlaceCoordinates(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boolean {
   // Local tangent-plane distance is accurate at campus scale. Reject corrupt
   // coordinates; an invalid marker must not inherit a source or hide a bus stop.
+  // Runtime records may arrive from Firestore or old caches despite the TS type.
+  // Arithmetic coerces numeric strings; do not grant official provenance to them.
+  const validCoordinates = (place: CampusMapPlaceLike) =>
+    Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 &&
+    Number.isFinite(place.lng) && Math.abs(place.lng) <= 180;
+  if (!validCoordinates(a) || !validCoordinates(b)) return false;
   const northMeters = (a.lat - b.lat) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
   const eastMeters = (a.lng - b.lng) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS *
     Math.cos((a.lat + b.lat) / 2 * DEGREES_TO_RADIANS);
@@ -29,6 +35,9 @@ function samePlaceCoordinates(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boo
 }
 
 function sameOptionalPlaceField(a: string | undefined, b: string | undefined): boolean {
+  // An omitted or blank label is valid; an unexpected runtime type is not.
+  if ((a !== undefined && typeof a !== 'string') ||
+      (b !== undefined && typeof b !== 'string')) return false;
   const label = (value: string | undefined) => {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
