@@ -33,8 +33,11 @@
   以及一個「搜尋其他服務」欄位（`apps/web/src/app/page.tsx` 與 `components/today/`）。
 - 「探索」（`/explore`）與「校園生活」（`/life`）在主要導覽上都歸在同一個分頁
   （`apps/web/src/lib/primaryNavigation.ts`），但是兩個不同的頁面。
-- 課務同時有 nuni 課程（「課程與作業」）與校方學習平臺（「校方課程」、
-  「校方作業與教材」）兩套課程入口。
+- 課務同時有 nuni 課程（「課程與作業」）與校方學習平臺兩套課程入口。校方作業在課務導覽
+  只留一個入口：`TRONCLASS_INTEGRATION_ENABLED` 開啟時顯示「玩課雲」（`/tronclass` 工作區，
+  僅限靜宜或未選校園），並取代唯讀的「校方作業與教材」（`/school-lms`）；未開啟時維持原本
+  的唯讀入口。規則在 `apps/web/src/lib/academicSections.ts` 的 `academicLmsSections`。
+  `/school-lms` 頁面本身仍可由既有連結開啟。
 
 桌面側欄也保留「支援與回饋」(`/support`)；這是錯誤復原入口，不是第二個服務搜尋入口。
 

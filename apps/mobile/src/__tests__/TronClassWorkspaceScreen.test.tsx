@@ -146,6 +146,17 @@ jest.mock('../ui/aiFirst', () => {
   };
 });
 
+const courseExams = {
+  kind: 'course-exams', revision: connection.revision, courseId: 10,
+  fetchedAt: '2026-11-18T09:00:00.000Z', partial: false,
+  exams: [{
+    id: 501, courseId: 10, courseName: '程式設計', title: '期中測驗', kind: 'exam',
+    opensAt: '2026-11-17T01:00:00.000Z',
+    closesAt: '2026-11-25T01:00:00.000Z', window: 'open', attempted: true, attempts: 1,
+    score: '86', scoreStatus: 'available', href: 'https://tronclass.pu.edu.tw/course/10/content',
+  }],
+};
+let mockExams: unknown = courseExams;
 async function defaultRequest(_path: string, _context: string, input: Record<string, unknown>) {
   switch (input.action) {
     case 'status':
@@ -160,6 +171,8 @@ async function defaultRequest(_path: string, _context: string, input: Record<str
         errors: [], partial: false };
     case 'sync':
       return mockSnapshot;
+    case 'exams':
+      return mockExams;
     case 'prepare':
       return mockPreparation;
     case 'submit':
@@ -187,6 +200,7 @@ beforeEach(async () => {
   mockPreparation = { ...preparation };
   mockConnection = { ...connection };
   mockSnapshot = { ...snapshot };
+  mockExams = courseExams;
   mockId = 0;
   mockSubmissionDownloadEnabled = true;
   resetFileSystem();
@@ -1744,4 +1758,36 @@ it.each([
   await view.findByRole('button', { name: '新帳號的私人作業' });
   expect(actions('courses').at(-1)?.revision).toBe(replacementRevision);
   expect(actions('sync').at(-1)?.revision).toBe(replacementRevision);
+});
+
+it('reads course exams only when the exams tab is opened and never starts an attempt', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: '測驗' });
+  expect(actions('exams')).toHaveLength(0);
+  fireEvent.press(view.getByRole('button', { name: '測驗' }));
+  await view.findByText('期中測驗');
+  expect(actions('exams')).toEqual([{ action: 'exams', courseId: 10, revision: connection.revision }]);
+  expect(view.getByText(/86/)).toBeTruthy();
+  expect(view.getByRole('button', { name: '在 TronClass 查看：期中測驗' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '作業' }));
+  fireEvent.press(view.getByRole('button', { name: '測驗' }));
+  expect(actions('exams')).toHaveLength(1);
+});
+it('rejects an exam reply that does not match the strict contract', async () => {
+  mockExams = { ...courseExams, exams: [{ ...courseExams.exams[0], answers: ['A'] }] };
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await waitFor(() => expect(actions('exams')).toHaveLength(1));
+  await waitFor(() => expect(view.queryByLabelText('正在讀取這門課的測驗')).toBeNull());
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(view.getByRole('button', { name: '重新讀取測驗' })).not.toBeDisabled();
+});
+it('keeps the settled connection card compact but shows sign-in guidance when reconnecting', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByText('已連接 同學 A');
+  expect(view.queryByText(/校方密碼僅用於這次驗證/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新連接或切換校方帳號' }));
+  expect(view.getByText(/校方密碼僅用於這次驗證/)).toBeTruthy();
 });

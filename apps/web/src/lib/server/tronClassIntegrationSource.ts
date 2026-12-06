@@ -16,7 +16,9 @@ import {
   tronClassUploadHref,
 } from '@campus/shared/src/puLmsReadonly';
 import type {
+  TronClassCourseExams,
   TronClassCourseSummary,
+  TronClassExamItem,
   TronClassHomeworkItem,
   TronClassSnapshot,
   TronClassSyncError,
@@ -371,6 +373,126 @@ export function createTronClassCourseIndexReader(dependencies: TronClassReaderDe
       kind: 'course-index' as const, revision: binding.revision,
       fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
     }), signal, undefined, revision);
+}
+
+const MAX_EXAMS = 500;
+const MAX_EXAM_SCORE_READS = 12;
+
+function examWindow(row: Record<string, unknown>): TronClassExamItem['window'] {
+  // Use the source's own flags. A time comparison alone cannot tell an extended
+  // or individually reopened exam from a closed one.
+  if (row.is_closed === true) return 'closed';
+  if (row.is_started === false) return 'upcoming';
+  if (row.is_started === true && row.is_closed === false) return 'open';
+  return 'unknown';
+}
+
+function scorePublished(row: Record<string, unknown>): boolean {
+  // Read a score only when the source does not mark it as withheld.
+  return row.announce_score_status !== 'no_announce' && row.is_announce_score_time_passed !== false;
+}
+
+function parseExam(raw: unknown, course: TronClassCourseSummary): { item: TronClassExamItem; readScore: boolean } | null {
+  const row = record(raw);
+  const id = positiveId(row.id);
+  const title = text(row.title || row.name);
+  if (!id || !title || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) return null;
+  const submissions = Array.isArray(row.exam_submissions) ? row.exam_submissions : null;
+  const attempted = submissions ? submissions.length > 0 : null;
+  const published = scorePublished(row);
+  return {
+    item: {
+      id, courseId: course.id, courseName: course.name, title,
+      kind: row.is_practice_mode === true ? 'practice' : row.is_practice_mode === false ? 'exam' : 'unknown',
+      opensAt: time(row.start_time), closesAt: time(row.end_time),
+      window: examWindow(row), attempted,
+      attempts: submissions ? submissions.length : null,
+      score: null,
+      scoreStatus: attempted === true ? (published ? 'unread' : 'unpublished') : attempted === false ? 'none' : 'unread',
+      href: tronClassCourseHref(course.id),
+    },
+    readScore: attempted === true && published,
+  };
+}
+
+function ownExamScore(raw: unknown): string | null | undefined {
+  const row = record(raw);
+  if (!Array.isArray(row.submissions)) return undefined;
+  if (row.submissions.length === 0) return null;
+  for (const value of [row.exam_final_score, row.exam_score]) {
+    const score = typeof value === 'number' ? value
+      : typeof value === 'string' && /^\d{1,6}(?:\.\d{1,4})?$/.test(value) ? Number(value) : NaN;
+    if (Number.isFinite(score) && score >= 0 && score <= 100_000) return String(Math.round(score * 100) / 100);
+  }
+  return null;
+}
+
+/**
+ * Read-only exam list for one of the verified owner's own courses, with the
+ * student's own published scores. It never starts, saves or submits an attempt.
+ */
+export function createTronClassExamReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, input: { courseId: number; revision?: string }, signal?: AbortSignal): Promise<TronClassCourseExams> => {
+    if (positiveId(input.courseId) !== input.courseId) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+    return operation(ownerKey, async ({ binding, courses, check, read, source, now }) => {
+      const course = courses.find((item) => item.id === input.courseId);
+      if (!course) throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      const fetchExams = source.fetchExams;
+      if (!fetchExams) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const response = await read(options => fetchExams(binding.cookies, course.id, options));
+      if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      if (!Array.isArray(response.value) || response.value.length > MAX_EXAMS) {
+        throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+      }
+      const denied = new Set<number>();
+      for (const raw of response.value) {
+        const id = positiveId(record(raw).id);
+        if (id && !isTronClassSourceVisible(raw)) denied.add(id);
+      }
+      const seen = new Set<number>();
+      const parsed: NonNullable<ReturnType<typeof parseExam>>[] = [];
+      for (const raw of response.value) {
+        const id = positiveId(record(raw).id);
+        if (!id || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+        seen.add(id);
+        if (denied.has(id)) continue;
+        const exam = parseExam(raw, course);
+        if (!exam) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+        parsed.push(exam);
+      }
+      await check();
+      // Scores are a bounded extra. A failed or skipped score read leaves that
+      // exam as "unread"; it never hides the exam or invents a result.
+      const fetchScore = source.fetchExamSubmissions;
+      const wanted = parsed.filter((exam) => exam.readScore);
+      const queue = fetchScore ? wanted.slice(0, MAX_EXAM_SCORE_READS) : [];
+      let partial = wanted.length > queue.length;
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < queue.length) {
+          const exam = queue[cursor++];
+          try {
+            const result = await read(options => fetchScore!(binding.cookies, exam.item.id, options));
+            const score = result.ok ? ownExamScore(result.value) : undefined;
+            if (score === undefined) partial = true;
+            else if (score === null) exam.item.scoreStatus = 'unpublished';
+            else { exam.item.score = score; exam.item.scoreStatus = 'available'; }
+          } catch (error) {
+            rethrowSession(error);
+            partial = true;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+      return {
+        kind: 'course-exams' as const, revision: binding.revision, fetchedAt: new Date(now()).toISOString(),
+        courseId: course.id,
+        exams: parsed.map((exam) => exam.item).sort((left, right) => left.id - right.id),
+        partial,
+      };
+    }, signal, undefined, input.revision);
+  };
 }
 
 export type TronClassSnapshotReadOptions = {

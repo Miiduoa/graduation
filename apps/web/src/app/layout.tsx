@@ -1,6 +1,8 @@
 import { AssistantEnabledProvider } from '@/components/AssistantEnabledProvider';
 import { nuniEnabled } from '@/lib/nuni/server';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassIntegrationProvider } from '@/components/TronClassIntegrationProvider';
+import { isTronClassIntegrationEnabled } from '@/lib/tronClassIntegrationEnabled';
 import { isSchoolLmsReadonlyEnabled } from '@/lib/server/schoolLmsReadonly';
 import type { Metadata, Viewport } from 'next';
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
@@ -82,9 +84,11 @@ export default function RootLayout({
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider enabled={isSchoolLmsReadonlyEnabled()}>
-              <AssistantEnabledProvider enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}>
-                <CampusProviders>{children}</CampusProviders>
-              </AssistantEnabledProvider>
+              <TronClassIntegrationProvider enabled={isTronClassIntegrationEnabled()}>
+                <AssistantEnabledProvider enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}>
+                  <CampusProviders>{children}</CampusProviders>
+                </AssistantEnabledProvider>
+              </TronClassIntegrationProvider>
             </SchoolLmsReadonlyProvider>
           </ToastProvider>
         </AuthProvider>

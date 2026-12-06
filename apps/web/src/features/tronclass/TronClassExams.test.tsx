@@ -1,0 +1,80 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
+import type { TronClassCourseExams, TronClassExamItem } from '@/lib/tronClassIntegrationTypes';
+import { TronClassExams } from './TronClassExams';
+
+const revision = 'a'.repeat(32);
+const exam = (value: Partial<TronClassExamItem>): TronClassExamItem => ({
+  id: 401, courseId: 12, courseName: '資訊管理', title: '期中考', kind: 'exam',
+  opensAt: '2026-11-20T01:00:00.000Z', closesAt: '2026-11-20T03:00:00.000Z', window: 'closed',
+  attempted: true, attempts: 1, score: '87.5', scoreStatus: 'available',
+  href: 'https://tronclass.pu.edu.tw/course/12/content', ...value,
+});
+const list = (exams: TronClassExamItem[], partial = false): TronClassCourseExams =>
+  ({ kind: 'course-exams', revision, fetchedAt: '2026-12-06T00:00:00.000Z', courseId: 12, exams, partial });
+
+function setup(exams: TronClassClient['exams'], query = '') {
+  const onConnectionChanged = vi.fn();
+  render(<TronClassExams client={{ exams } as unknown as TronClassClient} revision={revision} courseId={12}
+    query={query} onConnectionChanged={onConnectionChanged} />);
+  return { onConnectionChanged };
+}
+
+describe('TronClass exams tab', () => {
+  it('puts an open, unanswered exam first and sends answering to TronClass', async () => {
+    const read = vi.fn().mockResolvedValue(list([
+      exam({}),
+      exam({ id: 402, title: '期末考', window: 'open', attempted: false, attempts: 0, score: null, scoreStatus: 'none' }),
+    ]));
+    setup(read);
+    const rows = within(await screen.findByRole('list', { name: '測驗清單' })).getAllByRole('listitem');
+    expect(within(rows[0]).getByRole('heading', { name: '期末考' })).toBeTruthy();
+    expect(within(rows[0]).getByText('開放中')).toBeTruthy();
+    expect(within(rows[0]).getByText('尚未作答')).toBeTruthy();
+    const answer = within(rows[0]).getByRole('link', { name: /到 TronClass 作答/ });
+    expect(answer.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
+    expect(answer.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(rows[1]).getByText('已作答 · TronClass 成績 87.5')).toBeTruthy();
+    expect(screen.getByText(/nuni 不會代為開始或送出測驗/)).toBeTruthy();
+    expect(read).toHaveBeenCalledExactlyOnceWith(12, expect.any(AbortSignal), revision);
+  });
+
+  it('never presents a withheld or unread score as a result', async () => {
+    setup(vi.fn().mockResolvedValue(list([
+      exam({ score: null, scoreStatus: 'unpublished' }),
+      exam({ id: 403, title: '小考', score: null, scoreStatus: 'unread' }),
+    ], true)));
+    expect(await screen.findByText('已作答 · 成績尚未公布')).toBeTruthy();
+    expect(screen.getByText('已作答 · 成績請到 TronClass 查看')).toBeTruthy();
+    expect(screen.getByText('部分成績這次沒有讀到，請重新讀取或到 TronClass 查看。')).toBeTruthy();
+    expect(screen.queryByText(/TronClass 成績 /)).toBeNull();
+  });
+
+  it('distinguishes an empty course from a search without matches', async () => {
+    setup(vi.fn().mockResolvedValue(list([exam({})])), '不存在');
+    expect(await screen.findByText('沒有符合搜尋條件的測驗。')).toBeTruthy();
+  });
+
+  it('shows a read failure without claiming there are no exams, and retries on request', async () => {
+    const read = vi.fn()
+      .mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '暫時無法讀取 TronClass。', 503))
+      .mockResolvedValue(list([]));
+    const { onConnectionChanged } = setup(read);
+    expect((await screen.findByRole('alert')).textContent).toBe('暫時無法讀取 TronClass。');
+    expect(screen.queryByText('這門課目前沒有測驗。')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect(await screen.findByText('這門課目前沒有測驗。')).toBeTruthy();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+  });
+
+  it('hands a replaced binding back to the workspace and removes the previous rows', async () => {
+    const reason = new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更。', 409);
+    const read = vi.fn().mockResolvedValueOnce(list([exam({})])).mockRejectedValueOnce(reason);
+    const { onConnectionChanged } = setup(read);
+    await screen.findByRole('heading', { name: '期中考' });
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    await waitFor(() => expect(onConnectionChanged).toHaveBeenCalledExactlyOnceWith(reason));
+    expect(screen.queryByRole('heading', { name: '期中考' })).toBeNull();
+  });
+});

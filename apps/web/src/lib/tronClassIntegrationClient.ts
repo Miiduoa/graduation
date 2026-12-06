@@ -1,6 +1,7 @@
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
 import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   decodeTronClassPreparationCancellation,
@@ -9,6 +10,7 @@ import {
 import { isTronClassAssignmentDetails } from './tronClassAssignmentDetails';
 import type {
   TronClassConnection,
+  TronClassCourseExams,
   TronClassPreparation,
   TronClassSnapshot,
   TronClassSubmissionResult,
@@ -170,6 +172,15 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
     return index;
   }
   if (!isRecord(value)) return invalidResponse();
+  if (action === 'exams') {
+    const exams = (typeof input.courseId === 'number' ? decodeTronClassCourseExams(value, input.courseId) : null)
+      ?? invalidResponse();
+    if (input.revision !== undefined && exams.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409,
+        typeof input.revision === 'string' ? input.revision : undefined);
+    }
+    return exams;
+  }
   if (['status', 'connect', 'disconnect'].includes(action)) {
     if (
       value.schoolId !== 'pu' ||
@@ -474,6 +485,9 @@ export function createTronClassClient(identity: TronClassIdentity) {
     courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+    /** Read-only exam list and the student's own published scores for one course. */
+    exams: (courseId: number, signal?: AbortSignal, revision?: string) =>
+      request<TronClassCourseExams>('exams', { courseId, revision }, signal),
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

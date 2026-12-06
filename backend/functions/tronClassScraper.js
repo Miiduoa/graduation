@@ -1278,6 +1278,29 @@ async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) 
   return items;
 }
 
+/**
+ * 課程測驗清單（2026-05-13 線上驗證的 `{ exams: [...] }` 形狀）。只讀取，不開始或送出作答。
+ * @param {TronClassReadOptions=} readOptions
+ */
+async function tcFetchExamsStrict(cookies, courseId, readOptions) {
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/exams`, cookies,
+    { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
+  const exams = data?.exams;
+  if (!Array.isArray(exams)) throw httpError(200);
+  return exams;
+}
+
+/**
+ * 目前登入學生本人在一份測驗的作答紀錄與分數。
+ * @param {TronClassReadOptions=} readOptions
+ */
+async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
+  const data = await tcFetchJson(`${TC_BASE}/api/exams/${examId}/submissions`, cookies,
+    { ...checkedReadOptions(readOptions ?? {}, 8_000), maxResponseBytes: 1024 * 1024 });
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(200);
+  return data;
+}
+
 // ---------------------------------------------------------------------------
 // 新增: 詳細資料端點 (評量/作業/考試/討論/教材/成績)
 // ---------------------------------------------------------------------------
@@ -1655,6 +1678,8 @@ module.exports = {
   tcFetchAnnouncements,
   tcFetchAnnouncementsStrict,
   tcFetchCourseAnnouncementsStrict,
+  tcFetchExamsStrict,
+  tcFetchExamSubmissionsStrict,
   // ── 新增端點 ──
   tcFetchActivityDetail,
   tcFetchHomeworkDetail,

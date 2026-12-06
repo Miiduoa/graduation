@@ -60,6 +60,72 @@
 .connectionPanel .actions {
   margin-top: 10px;
 }
+.connectionSettled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 20px;
+  padding-block: 10px;
+}
+.connectionSettled .heading {
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 12px;
+}
+.connectionSettled .heading > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.connectionSettled .eyebrow {
+  display: none;
+}
+.panel.connectionSettled h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.connectionSettled .muted {
+  margin: 0;
+  font-size: 13px;
+}
+.connectionSettled .actions {
+  margin-top: 0;
+  gap: 4px 8px;
+}
+.connectionSettled .actions :global(.btn) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  padding-inline: 8px;
+}
+.directoryHeading {
+  margin: 0 0 4px;
+}
+.courseDue {
+  align-self: flex-start;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+}
+.exams {
+  margin-top: 8px;
+}
+.examsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+.examsHeader .sortHint {
+  flex: 1 1 320px;
+}
 .agentSettings {
   min-width: 0;
   border-block: 1px solid var(--border);
