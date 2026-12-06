@@ -283,6 +283,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const mounted = useRef(false);
   const lock = useRef(false);
   const connectController = useRef<AbortController | null>(null);
+  const refreshAfterBackgroundLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
   const clearDrafts = () => {
     retainedDrafts.current = [];
@@ -414,6 +415,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
+    refreshAfterBackgroundLogin.current = false;
     // A fresh status lookup invalidates any earlier unlink confirmation.
     setDisconnectRevision(null);
     ++courseRequest.current;
@@ -462,9 +464,14 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     purgeAbandonedNativeTronClassFiles();
     void load();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setNow(Date.now());
-      if (state !== 'active') {
+      if (state === 'active') {
+        setNow(Date.now());
+        // The cancelled login may have committed on the server. Fetch status only;
+        // the existing consent gate still protects any observed school account.
+        if (refreshAfterBackgroundLogin.current && navigation?.isFocused?.() !== false) void load();
+      } else {
         setPassword('');
+        if (connectController.current) refreshAfterBackgroundLogin.current = true;
         cancelConnect(false);
       }
     });
