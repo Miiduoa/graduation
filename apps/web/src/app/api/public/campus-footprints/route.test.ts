@@ -123,8 +123,8 @@ describe('public Providence building geometry route', () => {
 
   it.each([
     { retryAfter: null, cooldown: 600 },
-    { retryAfter: '3600', cooldown: 3600 },
-  ])('rejects a followed HTTP 200 redirect before reading OSM geometry ($retryAfter)', async ({
+    { retryAfter: '3600', cooldown: 600 },
+  ])('rejects a followed HTTP 200 redirect and ignores its unverified retry policy ($retryAfter)', async ({
     retryAfter, cooldown,
   }) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
@@ -150,6 +150,76 @@ describe('public Providence building geometry route', () => {
       expect(read).not.toHaveBeenCalled();
       expect((await GET()).status).toBe(503);
       expect(upstream).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass-api.de/api/other',
+    'http://overpass-api.de/api/interpreter',
+    'https://example.invalid/api/interpreter',
+  ])('rejects an unexpected final URL and ignores its retry policy (%s)', async (url) => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const mismatched = jsonResponse(osmPayload, {
+        status: 200, headers: { 'Retry-After': '86400' },
+      });
+      Object.defineProperty(mismatched, 'url', { value: url });
+      expect(mismatched.redirected).toBe(false);
+      const cancel = vi.spyOn(mismatched.body!, 'cancel');
+      const read = vi.spyOn(mismatched.body!, 'getReader');
+      const upstream = vi.fn().mockResolvedValueOnce(mismatched)
+        .mockResolvedValueOnce(jsonResponse(osmPayload));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Cache-Control')).toBe('no-store');
+      expect(rejected.headers.get('Retry-After')).toBe('600');
+      expect(await rejected.json()).not.toHaveProperty('buildings');
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(read).not.toHaveBeenCalled();
+      expect((await GET()).status).toBe(503);
+      expect(upstream).toHaveBeenCalledOnce();
+
+      // Only the normal error cooldown applies; the unknown source cannot
+      // impose a full-day pause on the actual allowlisted interpreter.
+      clock.mockReturnValue(start + 600_001);
+      expect((await GET()).status).toBe(200);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('accepts a final URL matching the requested interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const matched = jsonResponse(osmPayload, { status: 200 });
+    Object.defineProperty(matched, 'url', { value: 'https://overpass-api.de/api/interpreter' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(matched));
+    const { GET } = await import('./route');
+    const accepted = await GET();
+    expect(accepted.status).toBe(200);
+    expect((await accepted.json()).buildings).toHaveLength(1);
+  });
+
+  it('honors long retry policy from the exact requested interpreter', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const matched = jsonResponse(osmPayload, {
+        status: 429, headers: { 'Retry-After': '86400' },
+      });
+      Object.defineProperty(matched, 'url', { value: 'https://overpass-api.de/api/interpreter' });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(matched));
+      const { GET } = await import('./route');
+      const rejected = await GET();
+      expect(rejected.status).toBe(503);
+      expect(rejected.headers.get('Retry-After')).toBe('86400');
     } finally {
       clock.mockRestore();
     }
@@ -1458,6 +1528,58 @@ describe('public Providence building geometry route', () => {
     },
   );
 
+  it('does not persist a timed-out non-streaming body after a newer refresh succeeds', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T00:00:00.000Z'));
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      let finishBody!: (value: string) => void;
+      const text = vi.fn(() => new Promise<string>((resolve) => { finishBody = resolve; }));
+      const upstream = vi.fn()
+        .mockResolvedValueOnce({
+          status: 200, headers: new Headers({ 'Content-Type': 'application/json' }),
+          body: null, text,
+        })
+        .mockImplementationOnce(async () => jsonResponse(osmPayload, { status: 200 }))
+        .mockImplementation(async () => new Response('at capacity', { status: 502 }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const pending = GET();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect((await pending).status).toBe(503);
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 1);
+      const recovered = await GET();
+      expect(recovered.status).toBe(200);
+      const original = await recovered.json();
+      expect(original.buildings[0].osmVersion).toBe(7);
+      const persisted = readFileSync(path, 'utf8');
+
+      // A timed-out adapter delivers an older revision after recovery. It must
+      // not replace the winning snapshot in memory OR the restart fallback.
+      finishBody(osmPayload.replace('"version":7', '"version":6'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readFileSync(path, 'utf8')).toBe(persisted);
+      expect(await (await GET()).json()).toEqual(original);
+      expect(upstream).toHaveBeenCalledTimes(2);
+
+      vi.resetModules();
+      const restored = await (await import('./route')).GET();
+      expect(restored.status).toBe(200);
+      expect(await restored.json()).toMatchObject({
+        stale: true, fetchedAt: original.fetchedAt, buildings: original.buildings,
+      });
+      expect(upstream).toHaveBeenCalledTimes(3);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it('ends an unresponsive streamed response body after the server deadline', async () => {
     vi.useFakeTimers();
     // Headers arrive, but reading the body never completes and the mock ignores abort.
@@ -2712,6 +2834,51 @@ describe('public Providence building geometry route', () => {
     expect(upstream).toHaveBeenCalledTimes(2);
     expect(new URL(String(upstream.mock.calls[0][0])).href).toBe(OVERPASS_INTERPRETERS[0]);
     expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
+  });
+
+  it('aborts the timed-out mirror before failover and ignores its late rate-limit headers', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T00:00:00Z');
+    vi.setSystemTime(start);
+    let release!: (response: Response) => void;
+    const late = new Promise<Response>((resolve) => { release = resolve; });
+    const cancel = vi.fn(async () => {});
+    const datedPayload = (time: number) => JSON.stringify({
+      ...JSON.parse(osmPayload),
+      osm3s: { timestamp_osm_base: new Date(time).toISOString().replace('.000Z', 'Z') },
+    });
+    const upstream = vi.fn()
+      .mockReturnValueOnce(late)
+      .mockResolvedValueOnce(jsonResponse(datedPayload(start - (48 * 60 - 1) * 60_000)))
+      .mockResolvedValueOnce(jsonResponse(datedPayload(start)));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect((await pending).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    // The independent timer, not a second native timer, owns cancellation.
+    expect((upstream.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
+    expect((upstream.mock.calls[1][1] as RequestInit).signal?.aborted).toBe(false);
+
+    release({
+      status: 429,
+      headers: new Headers({ 'Retry-After': '86400' }),
+      body: { cancel },
+    } as unknown as Response);
+    await Promise.resolve();
+    expect(cancel).toHaveBeenCalledOnce();
+
+    // The healthy mirror's replication timestamp expires after one minute.
+    // The first mirror may retry after its original ten-minute cooldown;
+    // the abandoned response must not extend that pause to a whole day.
+    vi.setSystemTime(start + 11 * 60_000);
+    const refreshed = await GET();
+    expect(refreshed.status).toBe(200);
+    expect(await refreshed.json()).toMatchObject({ stale: false });
+    expect(upstream).toHaveBeenCalledTimes(3);
+    expect(String(upstream.mock.calls[2][0])).toBe(OVERPASS_INTERPRETERS[0]);
   });
 
   it('does not lock other interpreters after a 406 from one endpoint', async () => {

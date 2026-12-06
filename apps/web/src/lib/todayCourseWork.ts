@@ -63,11 +63,11 @@ export function courseTaskHref(task: HomeTask): string {
   if (!safe) return fallback;
   try {
     const url = new URL(safe, 'https://campus.local');
-    const coursePath =
-      /^\/course\/[^/]+$/.test(url.pathname) || /^\/classroom\/course\/[^/]+$/.test(url.pathname);
+    const coursePath = /^(?:\/classroom)?\/course\/([^/]+)$/.exec(url.pathname);
+    const sameCourse = coursePath && decodeURIComponent(coursePath[1]) === task.courseId;
     const work = parseCourseWorkHash(url.hash);
-    // A valid-looking link can still point to a different assignment or quiz.
-    return coursePath && work?.kind === (task.kind ?? 'assignment') && work.id === task.id
+    // Work IDs are scoped to a course; a matching hash alone is not sufficient.
+    return sameCourse && work?.kind === (task.kind ?? 'assignment') && work.id === task.id
       ? safe
       : fallback;
   } catch {

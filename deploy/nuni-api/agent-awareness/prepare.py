@@ -14,16 +14,43 @@ MIGRATION = f'apps/api/src/migrations/{SQL_FILE}'
 PREVIOUS_MIGRATION = 'apps/api/src/migrations/284_tronclass_account_closure_outbox.sql'
 GUARD_SOURCE = HERE / 'notification-provider-guard.ts'
 HOST_SOURCE = HERE / 'production-host.ts'
+NUNI_API_HOST_SOURCE = HERE / 'nuni-api-host.ts'
+DELIVERY_STORE_SOURCE = HERE / 'delivery-store.ts'
+DELIVERY_POLICY_SOURCE = HERE / 'delivery-policy.ts'
+SOURCES_SOURCE = HERE / 'nuni-api-sources.ts'
+CALENDAR_SOURCE = HERE / 'nuni-api-calendar.ts'
 PATCH_SOURCE = HERE / 'notification-delivery-worker.patch'
+ENTRY_PATCH_SOURCE = HERE / 'notification-delivery-worker-entry.patch'
 GUARD_TARGET = 'apps/api/src/agent-awareness/notification-provider-guard.ts'
 HOST_TARGET = 'apps/api/src/agent-awareness/production-host.ts'
+NUNI_API_HOST_TARGET = 'apps/api/src/agent-awareness/nuni-api-host.ts'
+DELIVERY_STORE_TARGET = 'apps/api/src/agent-awareness/delivery-store.ts'
+DELIVERY_POLICY_TARGET = 'apps/api/src/agent-awareness/delivery-policy.ts'
+SOURCES_TARGET = 'apps/api/src/agent-awareness/nuni-api-sources.ts'
+CALENDAR_TARGET = 'apps/api/src/agent-awareness/nuni-api-calendar.ts'
 WORKER_TARGET = 'apps/api/src/notifications/notification-delivery-worker.ts'
+ENTRY_TARGET = 'apps/api/src/notification-delivery-worker.ts'
 REVIEW_ONLY_GRANT = '285_runtime_grants.review-only.sql'
+GRANTS_SCRIPT = 'apply-285-grants.mjs'
 MANIFEST = HERE / 'source.json'
 STALE_283_CANDIDATE_TREE = '2d7a325c5d4cd185d0ba32c6603a1e703684199b'
 SQL_SHA256 = '988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566'
 PREVIOUS_SQL_SHA256 = '915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7'
-OVERLAY_PATHS = {MIGRATION, GUARD_TARGET, HOST_TARGET, WORKER_TARGET}
+COPIED_SOURCES = {
+    GUARD_TARGET: GUARD_SOURCE,
+    HOST_TARGET: HOST_SOURCE,
+    NUNI_API_HOST_TARGET: NUNI_API_HOST_SOURCE,
+    DELIVERY_STORE_TARGET: DELIVERY_STORE_SOURCE,
+    DELIVERY_POLICY_TARGET: DELIVERY_POLICY_SOURCE,
+    SOURCES_TARGET: SOURCES_SOURCE,
+    CALENDAR_TARGET: CALENDAR_SOURCE,
+}
+WORKER_PATCHES = (
+    (PATCH_SOURCE, WORKER_TARGET),
+    (ENTRY_PATCH_SOURCE, ENTRY_TARGET),
+)
+OVERLAY_PATHS = {MIGRATION, *COPIED_SOURCES, WORKER_TARGET, ENTRY_TARGET}
+COPIED_OVERLAY_PATHS = {MIGRATION, *COPIED_SOURCES}
 
 
 def sha(value):
@@ -48,29 +75,35 @@ def metadata():
                 'source': str((HERE / SQL_FILE).relative_to(ROOT)),
                 'sha256': sha((HERE / SQL_FILE).read_bytes()),
             },
-            GUARD_TARGET: {
-                'source': str(GUARD_SOURCE.relative_to(ROOT)),
-                'sha256': sha(GUARD_SOURCE.read_bytes()),
-            },
-            HOST_TARGET: {
-                'source': str(HOST_SOURCE.relative_to(ROOT)),
-                'sha256': sha(HOST_SOURCE.read_bytes()),
+            **{
+                path: {
+                    'source': str(source.relative_to(ROOT)),
+                    'sha256': sha(source.read_bytes()),
+                }
+                for path, source in COPIED_SOURCES.items()
             },
             WORKER_TARGET: {
                 'source': str(PATCH_SOURCE.relative_to(ROOT)),
                 'sha256': sha(PATCH_SOURCE.read_bytes()),
                 'patch': 'notification-delivery-worker.patch',
             },
+            ENTRY_TARGET: {
+                'source': str(ENTRY_PATCH_SOURCE.relative_to(ROOT)),
+                'sha256': sha(ENTRY_PATCH_SOURCE.read_bytes()),
+                'patch': 'notification-delivery-worker-entry.patch',
+            },
         },
         'migration': '285_platform_agent_awareness',
         'preservesTronclassAccountClosureMigration': '284_tronclass_account_closure_outbox',
         'reviewOnlyGrantFile': f'deploy/nuni-api/agent-awareness/{REVIEW_ONLY_GRANT}',
+        'grantsScript': f'deploy/nuni-api/agent-awareness/{GRANTS_SCRIPT}',
         'rejectedInputTree': STALE_283_CANDIDATE_TREE,
         'candidateTreePolicy': (
             'Derived only after the authorized production API checkout already contains '
-            'byte-exact 284_tronclass_account_closure_outbox, source checksums, a 285 SQL overlay '
-            'and the notification delivery guard/patch are verified; the stale 283 candidate tree '
-            '2d7a325c is rejected. No runtime build receipt is implied.'
+            'byte-exact 284_tronclass_account_closure_outbox, source checksums, a 285 SQL overlay, '
+            'the notification delivery class patch, and the worker-entry wrap that calls '
+            'createAgentAwarenessGuardedProviders; the stale 283 candidate tree 2d7a325c is '
+            'rejected. No runtime build receipt is implied.'
         ),
     }
 
@@ -92,6 +125,8 @@ def verify_sources():
         raise ValueError('284 SQL checksum changed; 285 packaging refuses to proceed')
     if (HERE / REVIEW_ONLY_GRANT).exists() is False:
         raise ValueError('Review-only GRANT list is missing')
+    if (HERE / GRANTS_SCRIPT).exists() is False:
+        raise ValueError('One-off GRANT script is missing')
     pinned = json.loads(MANIFEST.read_text())
     expected = metadata()
     if pinned != expected:
@@ -134,27 +169,49 @@ def verify_checkout(checkout, manifest):
         entry = git(checkout, 'ls-tree', tree, '--', path)
         if not entry.startswith('100644 blob ') or (checkout / path).is_symlink():
             raise ValueError('Packaged awareness source must remain a regular non-executable file')
-    if sha((checkout / MIGRATION).read_bytes()) != manifest['sourceFiles'][MIGRATION]['sha256']:
-        raise ValueError('Packaged awareness migration mismatch')
-    if sha((checkout / GUARD_TARGET).read_bytes()) != manifest['sourceFiles'][GUARD_TARGET]['sha256']:
-        raise ValueError('Packaged notification guard mismatch')
-    if sha((checkout / HOST_TARGET).read_bytes()) != manifest['sourceFiles'][HOST_TARGET]['sha256']:
-        raise ValueError('Packaged notification host mismatch')
+    for path in COPIED_OVERLAY_PATHS:
+        if sha((checkout / path).read_bytes()) != manifest['sourceFiles'][path]['sha256']:
+            raise ValueError('Packaged awareness overlay mismatch: ' + path)
     if not (checkout / PREVIOUS_MIGRATION).exists():
         raise ValueError('Awareness overlay requires 284_tronclass_account_closure_outbox to remain')
     if (checkout / f'deploy/nuni-api/agent-awareness/{REVIEW_ONLY_GRANT}').exists():
         raise ValueError('Review-only GRANT list must not be packaged into the API checkout')
+    if (checkout / f'deploy/nuni-api/agent-awareness/{GRANTS_SCRIPT}').exists():
+        raise ValueError('One-off GRANT script must not be packaged into the API checkout')
+    assert_guard_wired(checkout)
     return tree
 
 
+def assert_guard_wired(checkout):
+    entry = (Path(checkout) / ENTRY_TARGET).read_text()
+    if 'createAgentAwarenessGuardedProviders' not in entry:
+        raise ValueError(
+            'Delivery worker entry must call createAgentAwarenessGuardedProviders; '
+            'the class patch alone does not install the guard'
+        )
+    if 'createNuniApiAgentAwarenessGuardHost' not in entry:
+        raise ValueError('Delivery worker entry must construct the nuni-api awareness host')
+    if 'guardedProviders' not in entry:
+        raise ValueError('Delivery worker entry must pass guardedProviders to NotificationDeliveryWorker')
+    if re.search(r'new NotificationDeliveryWorker\(\s*database,\s*providers\s*,', entry):
+        raise ValueError(
+            'Delivery worker entry still constructs NotificationDeliveryWorker with unwrapped providers'
+        )
+    worker = (Path(checkout) / WORKER_TARGET).read_text()
+    if 'AGENT_AWARENESS_RECHECK' not in worker:
+        raise ValueError('Delivery worker class is missing the awareness recheck deferral')
+
+
 def apply_worker_patch(checkout):
-    worker = checkout / WORKER_TARGET
-    if not worker.exists() or worker.is_symlink():
-        raise ValueError('Notification delivery worker is missing from the production checkout')
-    check = subprocess.run(['git', 'apply', '--check', str(PATCH_SOURCE)], cwd=checkout, capture_output=True, text=True)
-    if check.returncode != 0:
-        raise ValueError('notification-delivery-worker.patch does not apply: ' + (check.stderr or check.stdout))
-    subprocess.run(['git', 'apply', '--index', str(PATCH_SOURCE)], cwd=checkout, check=True)
+    for patch, target in WORKER_PATCHES:
+        path = checkout / target
+        if not path.exists() or path.is_symlink():
+            raise ValueError('Notification delivery overlay target is missing: ' + target)
+        check = subprocess.run(['git', 'apply', '--check', str(patch)], cwd=checkout, capture_output=True, text=True)
+        if check.returncode != 0:
+            raise ValueError(patch.name + ' does not apply: ' + (check.stderr or check.stdout))
+        subprocess.run(['git', 'apply', '--index', str(patch)], cwd=checkout, check=True)
+    assert_guard_wired(checkout)
 
 
 def apply_extension(checkout, manifest):
@@ -166,19 +223,18 @@ def apply_extension(checkout, manifest):
     destination = checkout / MIGRATION
     if destination.exists() or destination.is_symlink():
         raise ValueError('Awareness migration target already exists')
-    for path in (GUARD_TARGET, HOST_TARGET):
+    for path in COPIED_SOURCES:
         existing = checkout / path
         if existing.exists() or existing.is_symlink():
             raise ValueError('Awareness overlay target already exists: ' + path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes((HERE / SQL_FILE).read_bytes())
-    guard_destination = checkout / GUARD_TARGET
-    host_destination = checkout / HOST_TARGET
-    guard_destination.parent.mkdir(parents=True, exist_ok=True)
-    guard_destination.write_bytes(GUARD_SOURCE.read_bytes())
-    host_destination.write_bytes(HOST_SOURCE.read_bytes())
+    for path, source in COPIED_SOURCES.items():
+        target = checkout / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
     apply_worker_patch(checkout)
-    subprocess.run(['git', 'add', '--', MIGRATION, GUARD_TARGET, HOST_TARGET], cwd=checkout, check=True)
+    subprocess.run(['git', 'add', '--', *COPIED_OVERLAY_PATHS], cwd=checkout, check=True)
     expected = dict(manifest)
     expected['candidateTree'] = manifest.get('candidateTree') or git(checkout, 'write-tree')
     return verify_checkout(checkout, expected)
@@ -236,13 +292,15 @@ def _checkout_manifest(checkout, manifest):
     missing = [path for path in OVERLAY_PATHS if not (checkout / path).exists()]
     if missing:
         raise ValueError('Packaged awareness overlay is missing: ' + ', '.join(missing))
-    subprocess.run(['git', 'apply', '--reverse', '--index', str(PATCH_SOURCE)], cwd=checkout, check=True)
-    subprocess.run(['git', 'rm', '--cached', '--quiet', '--', MIGRATION, GUARD_TARGET, HOST_TARGET], cwd=checkout, check=True)
+    for patch, _target in reversed(WORKER_PATCHES):
+        subprocess.run(['git', 'apply', '--reverse', '--index', str(patch)], cwd=checkout, check=True)
+    subprocess.run(['git', 'rm', '--cached', '--quiet', '--', *COPIED_OVERLAY_PATHS], cwd=checkout, check=True)
     try:
         input_tree = git(checkout, 'write-tree')
     finally:
-        subprocess.run(['git', 'apply', '--index', str(PATCH_SOURCE)], cwd=checkout, check=True)
-        subprocess.run(['git', 'add', '--', MIGRATION, GUARD_TARGET, HOST_TARGET], cwd=checkout, check=True)
+        for patch, _target in WORKER_PATCHES:
+            subprocess.run(['git', 'apply', '--index', str(patch)], cwd=checkout, check=True)
+        subprocess.run(['git', 'add', '--', *COPIED_OVERLAY_PATHS], cwd=checkout, check=True)
     return {**manifest, 'inputTree': input_tree, 'candidateTree': git(checkout, 'write-tree')}
 
 

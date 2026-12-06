@@ -1,7 +1,7 @@
 /**
  * Video Material Screen — 本地播放教材影片
  *
- * 取代 webview 看影片的體驗。記錄播放進度 → 寫回 TronClass。
+ * 取代 webview 看影片的體驗。達到觀看門檻時送出 companion signal。
  * 用 expo-av Video（已隨 Expo SDK 包含）；若不可用 fallback webview。
  */
 import React, { useEffect, useState, useCallback } from 'react';
@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { playbackSessionKey, playbackSeconds, playbackProgressPercent } from '../utils/videoPlaybackState';
+import { playbackSessionKey, playbackSeconds, playbackProgressPercent, resolvePlaybackDuration } from '../utils/videoPlaybackState';
 import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
@@ -75,15 +75,17 @@ function VideoMaterialSession(props: RouteProps) {
   }, [navigation]);
 
   const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [nativeDuration, setNativeDuration] = useState(0);
+  // Metadata estimates are display-only; only player-confirmed timing can mark completion.
+  const duration = resolvePlaybackDuration(undefined, nativeDuration, expectedDuration);
   const [loaded, setLoaded] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [completedReported, setCompletedReported] = useState(false);
 
-  // 觀看進度 ≥ 90% 視為完成
+  // 觀看進度 ≥ 90% 視為達到門檻；companion signal 不提供持久化確認。
   useEffect(() => {
     if (completedReported || playbackFailed) return;
-    if (playbackProgressPercent(position, duration) >= 90) {
+    if (playbackProgressPercent(position, nativeDuration) >= 90) {
       setCompletedReported(true);
       // 紀錄 companion signal
       (async () => {
@@ -92,16 +94,15 @@ function VideoMaterialSession(props: RouteProps) {
           await Promise.resolve();
           // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
-          onMaterialRead({
-            materialId,
-            minutes: Math.round(duration / 60),
-          });
+          // Playback position can jump on seek; duration is not elapsed study time.
+          // Do not create a study_session_logged event from unmeasured minutes.
+          onMaterialRead({ materialId });
         } catch {
           /* swallow */
         }
       })();
     }
-  }, [position, duration, completedReported, materialId, playbackFailed]);
+  }, [position, nativeDuration, completedReported, materialId, playbackFailed]);
 
   if (!url) {
     return (
@@ -204,22 +205,21 @@ function VideoMaterialSession(props: RouteProps) {
           shouldPlay
           onError={() => setPlaybackFailed(true)}
           onLoad={(s: { durationMillis?: number }) => {
-            setDuration((current) => {
-              const nativeDuration = playbackSeconds(s.durationMillis);
-              if (nativeDuration !== undefined && nativeDuration > 0) return nativeDuration;
-              // A partial or late load event must not erase valid status timing.
-              return current > 0 ? current : playbackSeconds(expectedDuration * 1000) ?? 0;
-            });
+            setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             setLoaded(true);
           }}
-          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean }) => {
+          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean; error?: string }) => {
+            // Native playback can report a fatal error through an unloaded status as well as onError.
+            if (s.isLoaded === false && s.error) {
+              setPlaybackFailed(true);
+              return;
+            }
             if (s.isLoaded) {
               // A loaded native status is sufficient even if onLoad is delayed or omitted.
               setLoaded(true);
               const nextPosition = playbackSeconds(s.positionMillis);
-              const nextDuration = playbackSeconds(s.durationMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
-              if (nextDuration !== undefined && nextDuration > 0) setDuration(nextDuration);
+              setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             }
           }}
           style={{ flex: 1 }}
@@ -289,7 +289,7 @@ function VideoMaterialSession(props: RouteProps) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Ionicons name="checkmark-circle" size={14} color={theme.colors.success} />
               <Text style={{ color: theme.colors.success, fontSize: 12, fontWeight: '600' }}>
-                已記錄完成
+                已達觀看門檻
               </Text>
             </View>
           ) : null}

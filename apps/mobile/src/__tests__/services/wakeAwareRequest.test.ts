@@ -103,4 +103,25 @@ describe('shared wake request lifecycle in the mobile test runtime', () => {
     expect(run).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
   });
+
+  it.each(['code', 'status', 'cause', 'message'])(
+    'preserves the original rejection and releases timers when %s cannot be inspected',
+    async (field) => {
+      const original = new Error('transport failed');
+      Object.defineProperty(original, field, {
+        get() {
+          throw new Error('metadata access failed');
+        },
+      });
+      const caller = new AbortController();
+      const remove = jest.spyOn(caller.signal, 'removeEventListener');
+      const run = jest.fn(async () => {
+        throw original;
+      });
+      await expect(withWakeRetry(run, { externalSignal: caller.signal })).rejects.toBe(original);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    },
+  );
 });

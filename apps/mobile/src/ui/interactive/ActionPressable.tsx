@@ -1,52 +1,27 @@
-import React, { forwardRef, useEffect, useRef, useState, type ComponentProps } from 'react';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  Platform,
+  Pressable,
   StyleSheet,
   View,
-  type GestureResponderEvent,
   type PressableProps,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { theme } from '../theme';
 
-type ViewStyleRecord = Exclude<ViewStyle, undefined>;
-
-function withoutTransform(style: ViewStyleRecord | undefined): ViewStyleRecord | undefined {
-  if (!style) return style;
-  const { transform: _transform, ...rest } = style;
-  return rest;
-}
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** A short press response without dimming labels, changing layout or delaying the action. */
 export const ActionPressable = forwardRef<View, PressableProps>(function ActionPressable(
-  {
-    children,
-    disabled,
-    onPress,
-    onPressIn,
-    onPressOut,
-    style,
-    accessible,
-    accessibilityRole,
-    accessibilityState,
-    pointerEvents,
-    ...props
-  },
+  { children, disabled, onPress, onPressIn, onPressOut, style, accessible, accessibilityRole, ...props },
   ref,
 ) {
   const reducedMotion = useReducedMotion();
   const scale = useAnimatedValue(1);
   const animation = useRef<Animated.CompositeAnimation | null>(null);
   const [pressed, setPressed] = useState(false);
-  const disabledRef = useRef(!!disabled);
-  disabledRef.current = !!disabled;
-  const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
 
   useEffect(() => {
     if (disabled || reducedMotion) {
@@ -73,69 +48,36 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
     animation.current.start();
   };
 
-  const beginPress = (event?: GestureResponderEvent) => {
-    if (disabledRef.current) return;
-    setPressed(true);
-    move(0.985);
-    if (event) onPressIn?.(event);
-  };
-
-  const endPress = (event?: GestureResponderEvent) => {
-    setPressed(false);
-    move(1);
-    if (event) onPressOut?.(event);
-  };
-
-  const currentStyle = StyleSheet.flatten(typeof style === 'function' ? style({ pressed }) : style) as
-    | ViewStyleRecord
-    | undefined;
+  const currentStyle = StyleSheet.flatten(typeof style === 'function' ? style({ pressed }) : style);
   const existingTransform = currentStyle?.transform;
-  const restStyle =
-    typeof existingTransform === 'string' ? currentStyle : withoutTransform(currentStyle);
-  const motionStyle: StyleProp<ViewStyle> =
-    typeof existingTransform === 'string'
-      ? undefined
-      : {
-          transform: [...(existingTransform ?? []), { scale }],
-          alignSelf: restStyle?.alignSelf,
-          flex: restStyle?.flex,
-          flexGrow: restStyle?.flexGrow,
-          flexShrink: restStyle?.flexShrink,
-          width: restStyle?.width,
-          maxWidth: restStyle?.maxWidth,
-          minWidth: restStyle?.minWidth,
-        };
-
-  const pressHost = {
-    onPressIn: (event: GestureResponderEvent) => beginPress(event),
-    onPressOut: (event: GestureResponderEvent) => endPress(event),
-    // RNTL fireEvent.press reads onPress; react-native-web maps onClick to DOM clicks.
-    onPress: disabled ? undefined : onPress,
-    onClick: disabled ? undefined : onPress,
-  } as ComponentProps<typeof Animated.View>;
 
   return (
-    <Animated.View
+    <AnimatedPressable
       {...props}
       ref={ref}
+      disabled={disabled}
       accessible={accessible !== false}
       accessibilityRole={accessibilityRole ?? (onPress ? 'button' : undefined)}
-      accessibilityState={disabled ? { ...accessibilityState, disabled: true } : accessibilityState}
-      aria-disabled={disabled ? true : undefined}
-      pointerEvents={disabled ? 'none' : pointerEvents}
-      tabIndex={disabled ? -1 : props.tabIndex}
-      onStartShouldSetResponder={() => !disabledRef.current}
-      onResponderGrant={(event) => beginPress(event)}
-      onResponderRelease={(event) => {
-        endPress(event);
-        if (Platform.OS === 'web' || disabledRef.current) return;
-        onPressRef.current?.(event);
+      onPress={onPress}
+      onPressIn={(event) => {
+        if (disabled) return;
+        setPressed(true);
+        move(0.985);
+        onPressIn?.(event);
       }}
-      onResponderTerminate={() => endPress()}
-      {...pressHost}
-      style={[restStyle, motionStyle]}
+      onPressOut={(event) => {
+        setPressed(false);
+        move(1);
+        onPressOut?.(event);
+      }}
+      style={[
+        currentStyle,
+        typeof existingTransform === 'string'
+          ? undefined
+          : { transform: [...(existingTransform ?? []), { scale }] },
+      ]}
     >
       {typeof children === 'function' ? children({ pressed }) : children}
-    </Animated.View>
+    </AnimatedPressable>
   );
 });
