@@ -61,6 +61,8 @@ function allBundledProvidencePlaces(): readonly ProvidencePlace[] {
 }
 
 function findBundledProvidencePlace(location: CampusMapPlaceLike): ProvidencePlace | undefined {
+  // A cache migration may temporarily provide no marker, or a non-record value.
+  if (!location || typeof location !== 'object' || Array.isArray(location)) return undefined;
   return allBundledProvidencePlaces().find((entry) => samePlaceIdentity(entry, location));
 }
 
@@ -173,9 +175,10 @@ function samePlace(a: CampusMapPlaceLike, b: ProvidencePlace): boolean {
       a.name !== b.name || !samePlaceCoordinates(a, b)) return false;
   if (!Object.prototype.hasOwnProperty.call(a, 'transitStopIds')) return true;
   const ids = (a as CampusMapPlaceLike & { transitStopIds?: unknown }).transitStopIds;
-  if (!Array.isArray(ids) || ids.length === 0 ||
-      !ids.every((id: unknown) => typeof id === 'string' && id.trim() === id && id.length > 0)) {
-    return false;
+  if (!Array.isArray(ids) || ids.length === 0) return false;
+  // Array.every skips sparse slots. A partial cache must not hide a known stop.
+  for (const id of ids) {
+    if (typeof id !== 'string' || id.trim() !== id || id.length === 0) return false;
   }
   return Boolean(b.transitStopIds?.length &&
     b.transitStopIds.every((id) => ids.includes(id)));
