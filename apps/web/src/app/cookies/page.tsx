@@ -2,11 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { CookiePreferences } from '@/components/privacy/CookiePreferences';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: 'Cookie 政策與儲存設定 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: 'Cookie 政策與儲存設定',
   description: '網站使用的必要儲存、告知紀錄及你的控制方式。',
-};
+  path: '/cookies',
+});
+
 const sections: PolicySection[] = [
   {
     id: 'purpose',

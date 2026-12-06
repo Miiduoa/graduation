@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { SUPPORT_EMAIL } from '@/lib/legal';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 import styles from '../servicePages.module.css';
 
-export const metadata: Metadata = {
-  title: '刪除帳號 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '刪除帳號',
   description: '如何刪除你在 nuni 的帳號資料',
-};
+  path: '/account-deletion',
+});
 
 export default function AccountDeletionPage() {
   return (

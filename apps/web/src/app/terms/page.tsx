@@ -2,11 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '服務條款 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '服務條款',
   description: 'nuni 服務範圍、帳號使用、內容權利與交易條件。',
-};
+  path: '/terms',
+});
+
 const sections: PolicySection[] = [
   {
     id: 'service',

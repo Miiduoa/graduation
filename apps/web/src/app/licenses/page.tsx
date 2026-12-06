@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SUPPORT_EMAIL } from '@/lib/legal';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '素材與授權 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '素材與授權',
   description: '字型、地圖、文件閱讀元件與使用者內容的來源說明。',
-};
+  path: '/licenses',
+});
+
 const sections: PolicySection[] = [
   {
     id: 'fonts',
