@@ -18,15 +18,19 @@ const MAX_PLACE_IDENTITY_DISPLACEMENT_METERS = 50;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const DEGREES_TO_RADIANS = Math.PI / 180;
 
+function validPlaceCoordinates(place: CampusMapPlaceLike): boolean {
+  return Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 &&
+    Number.isFinite(place.lng) && Math.abs(place.lng) <= 180;
+}
+
+const bundledBusStopIds = new Set(PROVIDENCE_BUS_STOPS.map((stop) => stop.id));
+
 function samePlaceCoordinates(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boolean {
   // Local tangent-plane distance is accurate at campus scale. Reject corrupt
   // coordinates; an invalid marker must not inherit a source or hide a bus stop.
   // Runtime records may arrive from Firestore or old caches despite the TS type.
   // Arithmetic coerces numeric strings; do not grant official provenance to them.
-  const validCoordinates = (place: CampusMapPlaceLike) =>
-    Number.isFinite(place.lat) && Math.abs(place.lat) <= 90 &&
-    Number.isFinite(place.lng) && Math.abs(place.lng) <= 180;
-  if (!validCoordinates(a) || !validCoordinates(b)) return false;
+  if (!validPlaceCoordinates(a) || !validPlaceCoordinates(b)) return false;
   const northMeters = (a.lat - b.lat) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
   const eastMeters = (a.lng - b.lng) * DEGREES_TO_RADIANS * EARTH_RADIUS_METERS *
     Math.cos((a.lat + b.lat) / 2 * DEGREES_TO_RADIANS);
@@ -200,7 +204,11 @@ export function withProvidenceCampusPlaces(
   const base: readonly CampusMapPlaceLike[] = locations.length
     ? locations.filter((place) => place != null && typeof place === 'object' &&
         !Array.isArray(place) && typeof place.id === 'string' && place.id.trim() !== '' &&
-        typeof place.name === 'string' && place.name.trim() !== '')
+        typeof place.name === 'string' && place.name.trim() !== '' &&
+        // A malformed cached row with the exact bundled stop ID would hide
+        // the dated transit marker and could offer an invalid navigation target.
+        // Keep valid server rows authoritative, including moved stops.
+        (!bundledBusStopIds.has(place.id) || validPlaceCoordinates(place)))
     : PROVIDENCE_CAMPUS_PLACES;
   const idCounts = new Map<string, number>();
   for (const place of base) {
