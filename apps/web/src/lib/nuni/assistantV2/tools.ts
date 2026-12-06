@@ -485,6 +485,8 @@ export const toolNames = Object.keys(definitions);
 // Role overviews and the fixed library directory are deliberately not mixed with
 // the broader campus-info keyword tools for the same clause.
 const dedicatedRead = (name: string) => isRoleWorkspaceTool(name) || name === 'get_library_catalog';
+// Cafeteria wording for get_dining; 學餐 is the usual short form of 學生餐廳.
+const diningQuestion = (question: string) => /吃|中午|餐廳|學餐/.test(question);
 // One executable reader/proposal per explicitly requested domain takes precedence
 // over optional context and secondary tools when the eight-tool budget is full.
 function requestedToolDomains(question: string, simulation: boolean, schoolId = ''): [string, string][] {
@@ -532,7 +534,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
   add(campusLookup && /活動/.test(campusQuestion) && !/開啟|打開|前往|進入|報名/.test(campusQuestion), '公開活動', 'get_campus_events');
   add(foodOrderIntent(question) || (/點餐|菜單|便當/.test(question) && !genericOrderQuestion(question)), '點餐',
     /再點|跟上次一樣/.test(question) ? 'reorder_last_food_order' : 'get_food_menu');
-  add(/吃|中午|餐廳/.test(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
+  add(diningQuestion(question) && !foodOrderIntent(question), '餐廳', 'get_dining');
   add(/課|有空|下午|行程/.test(question) && !studyPlanSelect(question), '課表／行程', 'get_schedule');
   add(!studyPlanSelect(question) &&
     (/行程|事件|今晚|今夜|明晚/.test(question) || personalSlotSelect(question)),
@@ -629,7 +631,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
   if (/課|有空|下午|行程|規劃/.test(question))
     add('get_schedule', 'get_calendar', 'find_free_time');
   if (/教材/.test(question)) add('list_courses', 'get_materials');
-  if (/吃|中午|餐廳|規劃/.test(question)) add('get_dining');
+  if (diningQuestion(question) || /規劃/.test(question)) add('get_dining');
   if (foodOrderIntent(question))
     add(
       'get_food_locations',
@@ -684,7 +686,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
       'get_due_work',
       'find_free_time',
       'propose_study_plan',
-      ...(/吃|餐廳|中午/.test(question) ? ['get_dining'] : []),
+      ...(diningQuestion(question) ? ['get_dining'] : []),
       ...connected.map(read => read.tool),
     ].slice(0, 8);
   if (names.length <= 8) return names;
