@@ -532,6 +532,26 @@ describe('accessibility benchmark evidence', () => {
     expect(result.completeTrials).toBe(0);
   });
 
+  it.each(['correct', 'incorrect', 'unverified'] as const)(
+    'rejects physical route claims in an interface observation (%s)',
+    (outcome) => {
+      const rows = accessibilityFixture('access-interface-only', 'interface');
+      rows[0].outcome = outcome;
+      for (const routeVerified of [true, false]) {
+        rows[0].routeVerified = routeVerified;
+        const result = validateCampusSpatialBenchmarkRows(rows);
+        expect(result.valid).toBe(false);
+        expect(result.issues.join(' ')).toContain('interface accessibility cannot claim physical route verification');
+        expect(result.completeTrials).toBe(0);
+        expect(result.reviewableTasks).toEqual([]);
+      }
+      rows[0].routeVerified = null;
+      const interfaceOnly = validateCampusSpatialBenchmarkRows(rows);
+      expect(interfaceOnly.valid).toBe(true);
+      expect(interfaceOnly.completeTrials).toBe(outcome === 'unverified' ? 0 : 1);
+    },
+  );
+
   it.each([null, false])('rejects physical-route success with routeVerified=%s', (routeVerified) => {
     const rows = accessibilityFixture('access-1', 'physical-route');
     rows[0].routeVerified = routeVerified;
