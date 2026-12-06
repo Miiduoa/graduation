@@ -7,7 +7,7 @@ export const COURSE_WORK_MISSING_ASSIGNMENT =
 export const COURSE_WORK_MISSING_QUIZ =
   '找不到這份測驗。可能已被老師刪除，或你沒有查看權限。請從測驗列表選擇其他測驗。';
 export const COURSE_WORK_MISSING_MATERIAL =
-  '找不到這份教材。可能已被老師刪除、尚未載入較早頁面，或你沒有查看權限。請從教材櫃選擇其他教材。';
+  '找不到這份教材。可能已被老師刪除、尚未載入較早頁面，或你沒有查看權限。請從課程教材選擇其他教材。';
 export const COURSE_WORK_OPEN_ASSIGNMENT = '前往這份作業';
 export const COURSE_WORK_OPEN_QUIZ = '前往這份測驗';
 export const COURSE_WORK_OPEN_MATERIAL = '開啟這份教材';
@@ -29,7 +29,7 @@ export function parseCourseWorkHash(hash: string | null | undefined): CourseWork
   if (!match) return null;
   try {
     const id = decodeURIComponent(match[2]);
-    return ID.test(id) ? { kind: match[1] as CourseWorkKind, id } : null;
+    return textId(id) ? { kind: match[1] as CourseWorkKind, id } : null;
   } catch {
     return null;
   }
@@ -75,9 +75,7 @@ function safeCourseWorkHref(value: unknown): string | null {
   if (!safe) return null;
   try {
     const url = new URL(safe, 'https://campus.local');
-    const coursePath =
-      /^\/course\/[^/]+$/.test(url.pathname) || /^\/classroom\/course\/[^/]+$/.test(url.pathname);
-    return coursePath && /^#(assignment|quiz|material)-.+/.test(url.hash) ? safe : null;
+    return isCourseWorkPath(url.pathname) && parseCourseWorkHash(url.hash) ? safe : null;
   } catch {
     return null;
   }
@@ -105,8 +103,6 @@ export function courseWorkHrefFromData(
   type?: string | null,
 ): string | null {
   const row = data && typeof data === 'object' ? data : {};
-  const explicit = safeCourseWorkHref(row.href) || safeCourseWorkHref(row.url);
-  if (explicit) return explicit;
   const courseId = textId(row.workspaceId) || textId(row.courseId) || textId(row.groupId);
   const quizId = textId(row.quizId);
   const assignmentId = textId(row.assignmentId);
@@ -128,6 +124,23 @@ export function courseWorkHrefFromData(
       : kind === 'quiz'
         ? quizId || assignmentId
         : assignmentId || quizId;
+  // Strong kind hints still matter when a legacy notice has no structured work ID.
+  // Do not infer assignment from its default: older feedback may link to a quiz.
+  const knownKind = Boolean(workId || materialNotice || type === 'quiz' || isQuizFlag(row));
+  for (const value of [row.href, row.url]) {
+    const candidate = safeCourseWorkHref(value);
+    if (!candidate) continue;
+    const url = new URL(candidate, 'https://campus.local');
+    // Native nuni workspace IDs are canonical; school-course aliases remain supported.
+    if (
+      courseId && NUNI_COURSE.test(courseId) && url.pathname.startsWith('/classroom/course/') &&
+      url.pathname !== `/classroom/course/${courseId}`
+    ) continue;
+    const work = parseCourseWorkHash(url.hash);
+    if (work && (!knownKind || work.kind === kind) && (!workId || work.id === workId)) {
+      return candidate;
+    }
+  }
   if (!courseId || !workId) return null;
   const path = coursePathFromId(courseId);
   return path ? `${path}#${kind}-${encodeURIComponent(workId)}` : null;

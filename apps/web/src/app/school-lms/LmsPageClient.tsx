@@ -259,13 +259,13 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                     <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
                   ))}
                 </ul>
-              ) : <div className={styles.status} role="status"><h2>目前沒有作業資料</h2><p>若上方有讀取錯誤，請改到玩課雲核對，不要把這當成「沒有作業」。</p></div>
+              ) : <div className={styles.status} role="status"><h2>目前沒有作業資料</h2><p>請到玩課雲核對作業。</p></div>
             ) : null}
             {view === 'announcements' || view === 'materials' ? (
               !contentsReady && !courseId ? (
                 <div className={styles.status} role="status">
                   <h2>{view === 'announcements' ? '進入課程後才讀取公告' : '進入課程後才讀取教材'}</h2>
-                  <p>為減少對學校的請求，公告與教材不會在打開清單時一次抓完全部課程。請點一門課再查看。</p>
+                  <p>選擇要查看的課程。</p>
                   {snapshot?.courses.length ? (
                     <ul className={lmsStyles.list}>
                       {snapshot.courses.map((course) => (
@@ -292,7 +292,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                       </li>
                     ))}
                   </ul>
-                ) : <div className={styles.status} role="status"><h2>目前沒有公告資料</h2><p>若學校端未開放公告或這次讀取失敗，這裡不會用空白清單冒充。</p></div>
+                ) : <div className={styles.status} role="status"><h2>目前沒有公告資料</h2><p>請到玩課雲確認最新公告。</p></div>
               ) : materials.length ? (
                 <ul className={lmsStyles.list}>
                   {materials.map((item) => (
@@ -316,12 +316,12 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                     </li>
                   ))}
                 </ul>
-              ) : <div className={styles.status} role="status"><h2>目前沒有教材資料</h2><p>未開放下載的檔案不會提供下載連結。</p></div>
+              ) : <div className={styles.status} role="status"><h2>目前沒有教材資料</h2></div>
             ) : null}
           </>
         ) : null}
       </section>
-      <p className={styles.note}>這裡只讀取玩課雲的作業、公告與教材，不會上傳或繳交。已交的作業不會出現在待辦；逾期未交會列在「已逾期」，不會混進今天截止。</p>
+      <p className={styles.note}>繳交作業請到玩課雲。</p>
     </>
   );
 }
@@ -337,7 +337,7 @@ export default function SchoolLmsPage({ integrationEnabled = false }: { integrat
   });
   const returnUrl = schoolLmsHref(path, browse.schoolSearch, readSchoolLmsNavigation(params));
   return (
-    <SiteShell title="校方作業與教材" subtitle="依所選校園查看課程、作業與教材。">
+    <SiteShell title="校方作業與教材">
       {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>

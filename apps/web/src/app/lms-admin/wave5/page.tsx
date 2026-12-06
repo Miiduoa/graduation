@@ -165,9 +165,6 @@ export default function Wave5Page() {
   return (
     <RequireAdmin>
       <h2>課程活動</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        選擇課程後可管理行事曆、問卷、小組與徽章。
-      </p>
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {info ? <p style={{ color: 'var(--success)' }}>{info}</p> : null}
 

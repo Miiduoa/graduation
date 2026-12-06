@@ -160,7 +160,6 @@ export default function GradesPage() {
     <AcademicPage
       kind="grades"
       title="成績"
-      subtitle="查看各學期結果，保留學校提供的原始成績。"
       closedAlternative="成績請先到學校的 e 校園查看。"
       lead={<GradesTabs active="semester" />}
     >

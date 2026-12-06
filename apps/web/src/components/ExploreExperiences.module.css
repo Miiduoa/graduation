@@ -213,15 +213,10 @@
   text-decoration: none;
 }
 
-.serviceResults p,
 .serviceResults small {
   margin: 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
-}
-
-.serviceResults p {
-  width: 100%;
 }
 
 .entries,
@@ -279,13 +274,6 @@
 
 .tryLink > svg {
   color: var(--brand);
-}
-
-.description {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
 }
 
 .directLink {

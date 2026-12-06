@@ -223,6 +223,7 @@
   text-underline-offset: 3px;
 }
 .actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.navigationNote { margin: 0; color: var(--text); font-size: 1rem; line-height: 1.7; overflow-wrap: anywhere; }
 .actions > a, .actions > button, .steps > button, .viewTools > button {
   min-height: 44px;
   white-space: normal;

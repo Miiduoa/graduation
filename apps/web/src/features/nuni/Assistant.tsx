@@ -12,6 +12,11 @@ import { parseAssistantTaskPlan, type AssistantTaskPlan } from '@campus/shared/s
 import { isAssistantTaskRetryQuestion, parseAssistantTaskRetry } from '@campus/shared/src/assistantTaskRetry';
 import { parseCampusMapCommand, type CampusMapCommand } from '@/lib/nuni/assistantV2/campusMapRequest';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowthroughContext';
+import { assistantFollowthroughAnswer, isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
+import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { answerAgentAwarenessQuestion } from '@/lib/agentAwarenessConversation';
+import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
@@ -333,6 +338,7 @@ function V2Conversation({
   foodPickupEnabled?: boolean;
   initialTaskProfile?: AssistantRoleProfileId;
 }) {
+  const followthrough = useOptionalAssistantFollowthrough({ context, accountId, schoolId });
   const conversation = useRef(crypto.randomUUID());
   const [taskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
   const [consent, setConsent] = useState(false);
@@ -741,6 +747,7 @@ function V2Conversation({
    */
   async function askQuestion() {
     const current = question.trim();
+    if (parseAgentAwarenessIntent(current)) return ask();
     const clauses = taskProfile === 'student' && current && !busy.current ? tronClassCompoundClauses(current) : [];
     if (!clauses.length) return ask();
     const scope = controller.current;
@@ -764,6 +771,38 @@ function V2Conversation({
       ? `幫「${selection.target.title}」${selection.date ? '在 ' + selection.date + ' ' : ''}找 30 分鐘準備時間`
       : question.trim());
     if (!current || busy.current || ((selection || tronClassSelection) && taskProfile !== 'student')) return;
+    if (!selection && !tronClassSelection && parseAgentAwarenessIntent(current)) {
+      if (!active()) return;
+      busy.current = true;
+      const pendingAsk = new AbortController();
+      askRequest.current = pendingAsk;
+      const scopeSignal = controller.current!.signal;
+      const abort = () => pendingAsk.abort();
+      scopeSignal.addEventListener('abort', abort, { once: true });
+      setAsking(true);
+      setPendingAction('ask');
+      setPending(true);
+      setError('');
+      setQuestion('');
+      try {
+        const answer = await answerAgentAwarenessQuestion(current, { accountId, context, schoolId }, pendingAsk.signal);
+        if (pendingAsk.signal.aborted || scopeSignal.aborted || !answer) return;
+        setTurns(previous => [...previous, { question: current, taskProfile,
+          reply: { answer, steps: [], cards: [], dataRead: true } }]);
+        setRecoverableQuestion(previous => previous === current ? '' : previous);
+      } catch (error) {
+        if (!scopeSignal.aborted) {
+          setError(pendingAsk.signal.aborted ? '已停止這次查詢；若剛剛送出記憶變更，請先查看最新記憶確認結果。' : agentAwarenessErrorMessage(error));
+          setRecoverableQuestion(current);
+        }
+      } finally {
+        scopeSignal.removeEventListener('abort', abort);
+        if (askRequest.current === pendingAsk) askRequest.current = null;
+        busy.current = false;
+        if (!scopeSignal.aborted) { setAsking(false); setPending(false); }
+      }
+      return;
+    }
     const sourceKind = taskProfile === 'student' && !selection && !tronClassSelection && courseworkLocationQuestion(current);
     if (sourceKind) {
       // Only the immediately preceding local read in this conversation can resolve "this one".
@@ -919,7 +958,8 @@ function V2Conversation({
       return;
     }
     const personalRead = !publicCompound && !studySelection && !foodPickup && readRoute?.personal;
-    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing) return;
+    const followthroughRead = taskProfile === 'student' && !tronClass && !studySelection && isAssistantFollowthroughQuestion(current);
+    if ((!consent || !ready) && !tronClass && !publicCourseIntent && !personalRead && !studySelection && !foodPickup && !roleBriefing && !followthroughRead) return;
     busy.current = true;
     const pendingAsk = new AbortController();
     askRequest.current = pendingAsk;
@@ -938,6 +978,17 @@ function V2Conversation({
     if (!selection && !tronClassSelection) setQuestion('');
     let planWithMain = false;
     try {
+      if (followthroughRead) {
+        const result = followthrough ? await followthrough.refresh() : {
+          items: [], checkedAt: null, error: '目前尚未啟用這個帳號與校園的持續追蹤，請從首頁核對先前安排。',
+        };
+        if (pendingAsk.signal.aborted || scopeSignal.aborted) return;
+        setTurns(previous => [...previous, { question: current, taskProfile, reply: {
+          answer: assistantFollowthroughAnswer(result), steps: [], cards: [], dataRead: true,
+        } }]);
+        setRecoverableQuestion(previous => previous === current ? '' : previous);
+        return;
+      }
       if (tronClass) {
         try {
           const sourceRevision = tronClassObservedGrant.current?.revision;
@@ -1713,7 +1764,7 @@ function AssistantRoute({ cloudEnabled }: { cloudEnabled: boolean }) {
 }
 export function Assistant({ children, cloudEnabled = true }: { children?: ReactNode; cloudEnabled?: boolean }) {
   return (
-    <SiteShell title="助理" subtitle="查詢課務、門市與校園資訊，接續安排個人行程。">
+    <SiteShell title="助理">
       {children}
       <Suspense fallback={<PageLoadingCard message="載入中…" />}>
         <AssistantRoute cloudEnabled={cloudEnabled} />

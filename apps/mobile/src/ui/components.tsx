@@ -29,6 +29,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useTabBarContentBottomPadding } from './navigationTheme';
 import { pageTitleFont } from './styles';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { ActionPressable } from './interactive/ActionPressable';
 
 function useSafeInsetsOrDefault() {
   const value = React.useContext(SafeAreaInsetsContext);
@@ -242,7 +243,6 @@ export function Card(props: {
   iconColor?: string;
 }) {
   useVisualTheme();
-  const reducedMotion = useReducedMotion();
   const variant = props.variant ?? 'default';
 
   const variantStyles = {
@@ -353,14 +353,14 @@ export function Card(props: {
 
   if (props.onPress) {
     return (
-      <Pressable
+      <ActionPressable
         onPress={props.onPress}
-        style={({ pressed }) => ({
-          opacity: pressed ? 0.78 : 1,
-        })}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        style={{ minHeight: 44 }}
       >
         {content}
-      </Pressable>
+      </ActionPressable>
     );
   }
 
@@ -535,7 +535,7 @@ export function Button(props: {
   const s = sizeStyles[size];
 
   return (
-    <Pressable
+    <ActionPressable
       disabled={disabled}
       onPress={props.onPress}
       accessibilityRole="button"
@@ -589,7 +589,7 @@ export function Button(props: {
         {props.text}
       </Text>
       {props.loading && <ButtonActivity color={textColors[kind]} reducedMotion={reducedMotion} />}
-    </Pressable>
+    </ActionPressable>
   );
 }
 

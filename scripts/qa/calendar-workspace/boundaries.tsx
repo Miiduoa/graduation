@@ -225,6 +225,9 @@ export const useRouter = () => ({
     ledger.navigations.push(href);
   },
 });
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   children,

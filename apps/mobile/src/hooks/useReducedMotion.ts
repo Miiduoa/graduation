@@ -3,19 +3,33 @@ import { AccessibilityInfo } from 'react-native';
 import { useOptionalAccessibility } from '../state/accessibility';
 import { useOptionalPreferences } from '../state/preferences';
 
+export type SystemReduceMotionStatus = 'loading' | 'enabled' | 'disabled' | 'unavailable';
+
 // All app chrome shares one native observer. Newly mounted controls can use an
 // already-known preference without first skipping their entrance animation.
 let systemReduced = true;
+let systemKnown = false;
+let systemUnavailable = false;
 let generation = 0;
 let subscription: { remove: () => void } | undefined;
 const listeners = new Set<() => void>();
 const snapshot = () => systemReduced;
 const serverSnapshot = () => true;
+const statusSnapshot = (): SystemReduceMotionStatus =>
+  !systemKnown ? 'loading' : systemUnavailable ? 'unavailable' : systemReduced ? 'enabled' : 'disabled';
+const statusServerSnapshot = (): SystemReduceMotionStatus => 'loading';
 
-function publish(enabled: boolean) {
-  if (systemReduced === enabled) return;
-  systemReduced = enabled;
+function notify() {
   listeners.forEach((listener) => listener());
+}
+
+function publish(enabled: boolean, unavailable = false) {
+  const knownChanged = !systemKnown || systemUnavailable !== unavailable;
+  systemKnown = true;
+  systemUnavailable = unavailable;
+  const reducedChanged = systemReduced !== enabled;
+  if (!unavailable) systemReduced = enabled;
+  if (reducedChanged || knownChanged) notify();
 }
 
 function subscribe(listener: () => void) {
@@ -34,6 +48,7 @@ function subscribe(listener: () => void) {
       },
       () => {
         // Keep motion reduced when the system cannot report its preference.
+        if (current === generation && !changed) publish(true, true);
       },
     );
   }
@@ -45,6 +60,8 @@ function subscribe(listener: () => void) {
     subscription = undefined;
     // A system change while nobody is observing must be read again safely.
     systemReduced = true;
+    systemKnown = false;
+    systemUnavailable = false;
   };
 }
 
@@ -59,4 +76,9 @@ export function useReducedMotion(): boolean {
     accessibility?.settings.reduceMotion === true ||
     preferences?.preferences.reduceMotion === true
   );
+}
+
+/** Live system reduce-motion state for settings copy; shares the native observer. */
+export function useSystemReduceMotionStatus(): SystemReduceMotionStatus {
+  return useSyncExternalStore(subscribe, statusSnapshot, statusServerSnapshot);
 }

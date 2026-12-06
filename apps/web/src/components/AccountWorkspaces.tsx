@@ -86,7 +86,6 @@ export function AccountWorkspaces({
         <h2 id={headingId} ref={heading} tabIndex={-1}>
           我的工作
         </h2>
-        <p>從目前已加入的課程、門市與工作權限接著處理。</p>
       </div>
       {!loading && !failed && !hasWork && (
         <p role="status">工作身分已確認，請繼續查看下方今天的安排。</p>
@@ -101,7 +100,6 @@ export function AccountWorkspaces({
         {teaching.length > 0 && (
           <section className={styles.group} aria-label="教學工作">
             <h3>授課與協作</h3>
-            <p>開啟課程，接續教材、作業與繳交紀錄。</p>
             <ul>{teaching.slice(0, 2).map(teachingLink)}</ul>
             {teaching.length > 2 && (
               <details>
@@ -144,7 +142,6 @@ export function AccountWorkspaces({
         {isPlatformOperator && (
           <section className={styles.group} aria-label="平台工作">
             <h3>平台工作</h3>
-            <p>接續學校接入、店家審核、人員授權與案件處理。</p>
             <Link className={styles.action} href="/admin">
               進入平台工作台 →
             </Link>

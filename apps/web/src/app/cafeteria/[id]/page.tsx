@@ -103,7 +103,6 @@ function StorefrontContent({
   return (
     <SiteShell
       title={shop?.name || '餐廳資訊'}
-      subtitle="菜單與店家資訊"
       schoolName={context.schoolName}
       compactHeading
     >
@@ -453,7 +452,6 @@ function StorefrontCommunity({
       <header className={styles.updatesHeader}>
         <div>
           <h2>店家消息</h2>
-          <p>優惠、公告與最新動態</p>
         </div>
         {canReadSocial ? (
           <button

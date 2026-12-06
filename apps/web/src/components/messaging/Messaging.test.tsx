@@ -37,7 +37,7 @@ vi.mock('next/navigation', async (original) => ({
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account }));
 vi.mock('@/lib/firebase', () => ({ getAuth: () => ({ currentUser: account.user }) }));
 vi.mock('@/components/SiteShell', () => ({
-  SiteShell: ({ children, subtitle }: { children: React.ReactNode; subtitle?: string }) => <main><p>{subtitle}</p>{children}</main>,
+  SiteShell: ({ children, title }: { children: React.ReactNode; title: string }) => <main><h1>{title}</h1>{children}</main>,
 }));
 vi.mock('@/lib/privateMessages', async (original) => {
   const actual = await original<typeof import('@/lib/privateMessages')>();
@@ -171,7 +171,7 @@ it('uses the authenticated account and real directory content instead of demo ro
   localStorage.setItem('demoRole', 'admin');
   render(<DmsListPage />);
   await screen.findByText('真實目錄姓名');
-  expect(screen.getByText('接著上次的話題，與校園裡的人保持聯繫。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '訊息' })).toBeTruthy();
   expect(screen.getByText('真實最近訊息')).toBeTruthy();
   expect(watchPrivateConversations).toHaveBeenCalledWith(
     { uid: 'alice', schoolId: 'pu' },
@@ -188,7 +188,7 @@ it('logged-out visitors do not subscribe to private data', async () => {
   account.user = null;
   render(<MessagesPage />);
   await screen.findByText('登入後查看訊息');
-  expect(screen.getByText('課程、活動與服務的新消息，都在這裡。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '通知' })).toBeTruthy();
   expect(watchMessagingSession).not.toHaveBeenCalled();
   expect(watchAccountNotifications).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: '通知' }).getAttribute('aria-current')).toBe('page');
@@ -1054,6 +1054,69 @@ it('reconnects the school account to the same notified conversation and campus',
     expect(login.searchParams.get('campus')).toBe('ntu');
     expect(login.searchParams.get('returnUrl')).toBe('/dms/thread-7?schoolId=ntu&campus=ntu');
     expect(watchConversationContents).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it.each(['all', 'unread'] as const)(
+  'opens the %s shortcut without stale search filters and restores normal persistence after editing',
+  async (view) => {
+    const key = 'campus-one:notification-filters:alice:pu';
+    const saved = JSON.stringify({ q: '舊搜尋', category: 'campus', onlyUnread: false });
+    sessionStorage.setItem(key, saved);
+    window.history.replaceState(null, '', `/messages?campus=pu&view=${view}#feed`);
+    vi.mocked(watchAccountNotifications).mockImplementation((_session, receive) => {
+      const data = notifications();
+      data.notifications[1].read = true;
+      receive(data);
+      return vi.fn();
+    });
+    try {
+      const page = render(<MessagesPage />);
+      await screen.findByText('成績已公布');
+      expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(view === 'unread');
+      expect(!!screen.queryByText('請假待確認')).toBe(view === 'all');
+      expect(sessionStorage.getItem(key)).toBe(saved);
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: '成績' } });
+      expect(window.location.search + window.location.hash).toBe('?campus=pu#feed');
+      page.unmount();
+      render(<MessagesPage />);
+      await screen.findByText('成績已公布');
+      expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('成績');
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(view === 'unread');
+      expect(screen.queryByText('請假待確認')).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  },
+);
+
+it('opens only the verified campus inbox and preserves unread intent through school sign-in', async () => {
+  window.history.replaceState(null, '', '/messages?campus=ntu&view=unread&q=private');
+  try {
+    account.user = null;
+    const page = render(<MessagesPage />);
+    const login = new URL(
+      screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!,
+      window.location.origin,
+    );
+    expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&campus=ntu');
+    account.user = { uid: 'alice' };
+    page.rerender(<MessagesPage />);
+    await screen.findByText('目前帳號未連結這個校園');
+    expect(watchAccountNotifications).not.toHaveBeenCalled();
+    const own = screen.getByRole('link', { name: '查看靜宜大學的通知' }).getAttribute('href')!;
+    window.history.replaceState(null, '', own);
+    page.rerender(<MessagesPage />);
+    await screen.findByText('成績已公布');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(watchAccountNotifications).toHaveBeenCalledWith(
+      { uid: 'alice', schoolId: 'pu' },
+      expect.any(Function),
+      expect.any(Function),
+    );
   } finally {
     window.history.replaceState(null, '', '/');
   }

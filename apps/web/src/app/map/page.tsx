@@ -42,7 +42,6 @@ export default function MapPage(props: {
   return (
     <SiteShell
       title="校園地圖"
-      subtitle="查看校園地點與校方地圖，確認位置再出發。"
       schoolName={schoolName}
       compactHeading
     >

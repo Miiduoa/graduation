@@ -6,10 +6,10 @@ import { useThemeMode } from '../state/theme';
 import type { AppearanceMode } from '../state/appearancePreference';
 
 type Props = { navigation?: { goBack?: () => void } };
-const modes: Array<{ key: AppearanceMode; label: string; description: string }> = [
-  { key: 'system', label: '跟隨系統', description: '隨裝置的外觀自動切換。' },
-  { key: 'light', label: '淺色', description: '紙白底色與墨綠文字，適合日間閱讀。' },
-  { key: 'dark', label: '深色', description: '降低畫面亮度，適合光線較暗的環境。' },
+const modes: Array<{ key: AppearanceMode; label: string }> = [
+  { key: 'system', label: '跟隨系統' },
+  { key: 'light', label: '淺色' },
+  { key: 'dark', label: '深色' },
 ];
 
 export function ThemePreviewScreen({ navigation }: Props) {
@@ -17,7 +17,6 @@ export function ThemePreviewScreen({ navigation }: Props) {
   return (
     <AIDetailScreen
       title="外觀"
-      subtitle="選擇適合你的閱讀方式。"
       onBack={() => navigation?.goBack?.()}
     >
       <AICard title="介面主題">
@@ -33,7 +32,7 @@ export function ThemePreviewScreen({ navigation }: Props) {
                 aria-checked={selected}
                 onPress={() => setMode(option.key)}
                 style={({ pressed }) => ({
-                  minHeight: 72,
+                  minHeight: 52,
                   padding: theme.layout.cardPadding,
                   borderRadius: theme.radius.md,
                   borderWidth: 1,
@@ -56,7 +55,7 @@ export function ThemePreviewScreen({ navigation }: Props) {
                   size={24}
                   color={theme.colors.accent}
                 />
-                <View style={{ flex: 1, gap: theme.space.xs }}>
+                <View style={{ flex: 1 }}>
                   <Text
                     style={{
                       ...theme.typography.body,
@@ -65,9 +64,6 @@ export function ThemePreviewScreen({ navigation }: Props) {
                     }}
                   >
                     {option.label}
-                  </Text>
-                  <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-                    {option.description}
                   </Text>
                 </View>
                 <Ionicons

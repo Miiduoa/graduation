@@ -9,7 +9,7 @@ function sample(): CreditPlan {
     { id: 'two', name: '統計學', credits: 2.5, term: 2, category: 'elective', status: 'considering' },
   ] };
 }
-function open() { fireEvent.click(screen.getByText('換個修法，先看差多少')); }
+function open() { fireEvent.click(screen.getByText('比較修課方案')); }
 beforeEach(() => vi.restoreAllMocks());
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

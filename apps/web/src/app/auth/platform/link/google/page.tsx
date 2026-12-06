@@ -19,7 +19,7 @@ export default async function GoogleLinkPage({
   if (!googleAccountManagementEnabled()) notFound();
   const params = await searchParams;
   return (
-    <SiteShell title="管理登入方式" subtitle="查看已連結的登入方式，並管理 Google 帳號連結。">
+    <SiteShell title="管理登入方式">
       <GoogleLinkEntry result={typeof params.result === 'string' ? params.result : ''} />
     </SiteShell>
   );

@@ -26,7 +26,7 @@ export function ClubDirectory({
   );
   const textStyle = { color: theme.colors.text, lineHeight: 22 };
   return (
-    <Card title="社團" subtitle="生活 › 社團">
+    <Card title="社團">
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Button
           text="我的社團"
