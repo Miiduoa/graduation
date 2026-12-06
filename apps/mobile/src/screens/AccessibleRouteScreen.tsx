@@ -109,7 +109,6 @@ function FacilityDirectory({
   return (
     <AIDetailScreen
       title="無障礙設施"
-      subtitle="查找校園地點記載的電梯、坡道與相關設施。"
       onBack={() => navigation?.goBack?.()}
     >
       <AICard title="出發前先確認">

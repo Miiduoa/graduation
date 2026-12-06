@@ -120,7 +120,6 @@ function Bookmarks({ accountId }: { accountId: string }) {
     <section className={`${shared.panel} ${objects.folder}`} aria-labelledby="material-bookmarks-title">
       <div className={`${styles.heading} ${objects.heading}`}>
         <div>
-          <p className={shared.eyebrow}>教材</p>
           <h1 id="material-bookmarks-title">此裝置收藏</h1>
         </div>
         <button

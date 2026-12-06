@@ -1,6 +1,8 @@
 # 官方 284：TronClass 平台帳號關閉 outbox
 
-本目錄把已審查的候選 SQL 封成 nuni-api 官方 migration `284_tronclass_account_closure_outbox`。內容不含既有 `closed`／`deleted` 列的 backfill（SHA-256 `915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`）。284 尚未在正式庫登記，改 SQL 位元組不會與已套用 checksum 衝突。**本輪不連正式庫、不跑 migration、不部署、不開 worker、不建 `tronclass_closure_worker`、不補 GRANT。** 旗標維持關閉。
+本目錄把已審查的候選 SQL 封成 nuni-api 官方 migration `284_tronclass_account_closure_outbox`。內容不含既有 `closed`／`deleted` 列的 backfill（SHA-256 `915ada63acd28f1ddd78d81395d27dffed3ce193064a12b4718afc1a7af102d7`）。本目錄建立時，284 尚未在正式庫登記；當時的交付未連正式庫、未跑 migration、未部署、未開 worker、未建立 `tronclass_closure_worker` 或補 GRANT。
+
+**狀態更新（2026-12-05，唯讀 metadata）：** 已確認 `nuni-prod-2` production／`neondb` 的 `schema_migrations` 登記 284，`applied_at=2026-11-27T17:17:34.468075Z`，checksum 與上述相同。284 SQL 位元組現在必須保持已套用版本，不可依先前「尚未登記」的狀態修改。此核對不代表 closure worker 的 runtime flag 或現行部署映像已重新驗收；本次 awareness 新增表仍未安裝，詳見 [持續感知部署狀態](../agent-awareness/README.md)。
 
 graduation 因 `pnpm-workspace.yaml` 的 `apps/*` 不能放 nuni-api 套件。權威 SQL 在本檔 `284_tronclass_account_closure_outbox.sql`；`prepare.py` 只把它寫進授權生產 API checkout 的 `apps/api/src/migrations/284_tronclass_account_closure_outbox.sql`。映像 build 再抄到 `dist/migrations/`。禁止任何 `001_…` 檔名進入該目錄。
 

@@ -23,7 +23,6 @@ export function PWAInstallSettings() {
       <div className={styles.heading}>
         <div>
           <h3 id={`${id}-title`}>把 nuni 放在主畫面</h3>
-          <p>下次直接開啟課表、作業與校園服務。</p>
         </div>
         <Button
           type="button"

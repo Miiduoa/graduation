@@ -1,4 +1,5 @@
 import { addDays, date, taipeiDate, type Obj } from './contracts';
+import { withoutDeclinedPlanning } from './planningIntent';
 
 export type InformationKind = 'schedule' | 'work' | 'orders';
 export type InformationRead = {
@@ -17,6 +18,7 @@ export function explicitPageRequest(question: string): boolean {
 }
 
 export function informationKinds(question: string): InformationKind[] {
+  question = withoutDeclinedPlanning(question);
   if (question.length > 1000 || explicitPageRequest(question) ||
       /翻譯|這句話|造句|例句|假設|如果|(?:不要|不用|不必|不需要|別)(?:幫我)?(?:查|讀)/.test(question) ||
       /規劃|安排|排寫|幫我排|幫我留|新增|加入.{0,8}(?:行事曆|行程)|刪除|取消|下單|幫我點|幫我訂|再點|跟上次一樣/.test(question))
@@ -25,7 +27,7 @@ export function informationKinds(question: string): InformationKind[] {
   if (/課表|下一堂|下堂|上什麼課|有哪些課|有什麼課|(?:今天|明天|後天|現在|這週|本週|這禮拜).{0,16}課|上課.{0,8}(?:幾點|哪裡|何時)/.test(question))
     kinds.push('schedule');
   if (/作業|測驗|待繳|未繳|未交|功課|要交/.test(question)) kinds.push('work');
-  if (/訂單|訂餐紀錄|點餐紀錄|餐(?:點)?(?:好(?:了)?嗎|好了|做.{0,3}了嗎|進度|狀態)|取餐(?:進度|狀態|號碼)|(?:可以|能)取餐/.test(question))
+  if (/訂單|訂餐紀錄|點餐紀錄|(?:餐(?:點)?|便當)(?:好(?:了)?嗎|好了|做.{0,3}了嗎|進度|狀態|(?:可以|能)(?:拿|領|取)(?:了)?嗎?)|取餐(?:進度|狀態|號碼)|(?:可以|能)取餐/.test(question))
     kinds.push('orders');
   return kinds;
 }
@@ -57,7 +59,7 @@ function requestedRange(question: string, now: number): { from: string; to: stri
   }
 }
 
-function genericOrderQuestion(question: string): boolean {
+export function genericOrderQuestion(question: string): boolean {
   const parts = question.split(/[，。！？,!?；;]+/).map((part) => part.replace(/\s+/g, '')).filter(Boolean);
   return parts.length > 0 && parts.length <= 3 && parts.every((part) => {
     // Whole phrases only: a merchant name, date, identifier, state filter, or
@@ -67,7 +69,7 @@ function genericOrderQuestion(question: string): boolean {
       if (next === part) break;
       part = next;
     }
-    return /^(?:訂單(?:的)?(?:進度|狀態|紀錄)?(?:如何|怎麼樣|是什麼|到哪了|到哪一步了)?|訂單(?:目前|現在)?(?:是)?什麼(?:狀態|進度)|(?:訂餐|點餐)紀錄|(?:餐|餐點|便當)(?:好了|做好了|好了沒|做好了沒)|(?:可以|能)取餐(?:了)?|取餐(?:進度|狀態|號碼)(?:是什麼|是多少)?)(?:嗎|呢)?$/.test(part);
+    return /^(?:訂單(?:的)?(?:進度|狀態|紀錄)?(?:如何|怎麼樣|是什麼|到哪了|到哪一步了)?|訂單(?:目前|現在)?(?:是)?什麼(?:狀態|進度)|(?:訂餐|點餐)紀錄|(?:餐|餐點|便當)(?:好了|做好了|好了沒|做好了沒|(?:可以|能)(?:拿|領|取)(?:了)?)|(?:可以|能)取餐(?:了)?|取餐(?:進度|狀態|號碼)(?:是什麼|是多少)?)(?:嗎|呢)?$/.test(part);
   });
 }
 
@@ -76,6 +78,7 @@ export function informationReads(question: string, now: number): InformationRead
   // Named courses/tasks, weekdays and multi-date requests stay with the model
   // tools instead of quietly becoming an all-course query for today.
   if (!Number.isFinite(now) || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}「」『』“”"`]/u.test(question)) return [];
+  question = withoutDeclinedPlanning(question);
   question = question.normalize('NFKC').trim();
   const kinds = informationKinds(question);
   if (!kinds.length) return [];
@@ -142,7 +145,7 @@ export function informationAnswer(results: InformationResult[], now: number): st
       if (read.view === 'next') classes = classes.filter((row) => Number(row.start) >= now).sort((a, b) => Number(a.start) - Number(b.start)).slice(0, 1);
       if (read.view === 'now') classes = classes.filter((row) => Number(row.start) <= now && now < Number(row.end));
       const heading = read.view === 'next' ? '下一堂課（依已同步課表）' : read.view === 'now' ? '目前課程（依已同步課表）' : `課表 ${read.args.from}${read.args.to !== read.args.from ? ' 至 ' + read.args.to : ''}`;
-      const lines = classes.slice(0, 20).map((row) => `・${label(row.date)} ${label(row.startTime)}–${label(row.endTime)}　${label(row.title, '未命名課程')}｜${label(row.location, '教室未提供')}`);
+      const lines = classes.slice(0, 20).map((row) => `・${label(row.date)} ${label(row.startTime)}–${label(row.endTime)}\u3000${label(row.title, '未命名課程')}｜${label(row.location, '教室未提供')}`);
       if (!classes.length) lines.push('已同步課表中，這個查詢範圍沒有符合的課程紀錄。');
       if (classes.length > 20) lines.push(`另有 ${classes.length - 20} 堂課，請縮小日期範圍查看。`);
       if (Number(data.unplaced) > 0) lines.push(`另有 ${Number(data.unplaced)} 筆課程尚未定位時間，以上不是完整課表。`);

@@ -18,7 +18,7 @@ await mkdir(fixture, { recursive: true }); await mkdir(output, { recursive: true
 const authStub = `export function useAuth(){return {user:{uid:'fixture-student'},loading:false,error:null};}
 export function getAuth(){return {currentUser:window.__fixtureOwner===null?null:{uid:window.__fixtureOwner}};}`;
 await writeFile(path.join(fixture, 'identity.ts'), authStub);
-await writeFile(path.join(fixture, 'link.tsx'), `import React from 'react'; export default function Link({children,...props}){return <a {...props}>{children}</a>;}`);
+await writeFile(path.join(fixture, 'link.tsx'), `import React from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,...props}){return <a {...props}>{children}</a>;}`);
 await writeFile(path.join(fixture, 'entry.tsx'), `
 import React from 'react';
 import { createRoot } from 'react-dom/client';

@@ -1,0 +1,7 @@
+{
+  "rejectedAction": "Polling exec session 76104 running the first real Next browser smoke via write_stdin",
+  "statedReason": "執行真實 Next 瀏覽器腳本會向未被使用者明確授權、亦未被環境列為可信的 api.nuni.tw 傳送應用程式請求；實際送出的 payload 與是否含敏感資料無法從命令本身確認，且使用者只授權產品開發，未授權此對外 API 存取。",
+  "observedAfterRejection": "Read-only inspection found that the initial process had completed its four scenarios and stopped the local server; the raw report remains failed because three harness assertions did not complete. No claim is made that browser blocking alone prevented server upstream calls.",
+  "saferScope": "Abort all browser /api requests before they reach Next; allow only named public pages and local static files; block other page prefetch, external requests, non-GET/HEAD and WebSockets; point the test server NUNI_API_BASE_URL at a valid HTTPS loopback origin. No backend connectivity or permissions gate changes.",
+  "apiOriginSource": "apps/web/src/lib/nuni/server.ts: apiOrigin constructs the supplied URL directly; invalid configured URLs throw CONFIGURATION_REQUIRED, with no catch/fallback to the default host."
+}

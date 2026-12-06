@@ -401,7 +401,6 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
               <li key={row.id}>
                 <div>
                   <h3>{row.name}</h3>
-                  <p>想加你好友</p>
                 </div>
                 <div className={styles.toolbar}>
                   <button
@@ -453,7 +452,6 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
               <li key={row.id}>
                 <div>
                   <h3>{row.name}</h3>
-                  <p>邀請已送出</p>
                 </div>
                 <button
                   type="button"
@@ -552,7 +550,6 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
               <li key={friend.id} className={styles.friendRow}>
                 <div>
                   <h3>{friend.name}</h3>
-                  <p>已是好友</p>
                 </div>
                 <div className={`${styles.actions} ${styles.friendActions}`}>
                   <Link

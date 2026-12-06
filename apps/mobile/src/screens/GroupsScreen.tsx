@@ -539,7 +539,7 @@ function GroupsContent(props: any) {
                 </Card>
               ) : null}
 
-              <Card title="我加入的課程" subtitle="課程會顯示老師認證/未驗證標示。">
+              <Card title="我加入的課程">
                 <SectionTitle text={`數量：${myCourseGroups.length}`} />
                 <View style={{ marginTop: 10, gap: 10 }}>
                   {myCourseGroups.map((g) => {
@@ -575,7 +575,7 @@ function GroupsContent(props: any) {
                 </View>
               </Card>
 
-              <Card title="其他群組" subtitle="社團 / 其他用途群組。">
+              <Card title="其他群組">
                 <SectionTitle text={`數量：${myOtherGroups.length}`} />
                 <View style={{ marginTop: 10, gap: 10 }}>
                   {myOtherGroups.map((g) => (
@@ -615,7 +615,7 @@ function GroupsContent(props: any) {
                 <SectionTitle text={`數量：${publishedCourses.length}`} />
                 <View style={{ marginTop: 10, gap: 10 }}>
                   {publishedCourses.map((g) => (
-                    <Card key={g.id} title={g.name} subtitle="公開課程">
+                    <Card key={g.id} title={g.name}>
                       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                         <Pill
                           text={

@@ -16,7 +16,7 @@ function MemberCreatorPageContent() {
   const { schoolId, schoolName, ready } = useBrowsingSchoolPageContext();
   const mismatch = ready && requestedSchoolId && requestedSchoolId !== schoolId;
   return (
-    <SiteShell title="校園個人頁" subtitle="看看這位同學公開分享的內容。" schoolName={ready ? schoolName : undefined}>
+    <SiteShell title="校園個人頁" schoolName={ready ? schoolName : undefined}>
       {!ready ? <SchoolScopePlaceholder /> : mismatch ? (
         <p role="alert">這個個人頁屬於另一所校園，請先切換到連結中的學校。</p>
       ) : !memberUid || memberUid.includes('/') ? (

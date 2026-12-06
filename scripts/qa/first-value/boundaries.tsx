@@ -55,6 +55,9 @@ export function navigate(href: string) {
   history.pushState({}, '', url.pathname + url.search + url.hash);
   update({ pathname: url.pathname, search: url.search.slice(1) });
 }
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({ href = '/', onClick, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
   function follow(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
@@ -88,6 +91,14 @@ export function useSelectedSchool() {
 }
 export const useOptionalSelectedSchool = useSelectedSchool;
 export const isFirebaseConfigured = () => true;
+export function watchMessagingSession(
+  uid: string,
+  receive: (session: { uid: string; schoolId: string }) => void,
+) {
+  if (uid !== state.owner || state.scenario === 'guest') throw new Error('Invalid fixture account');
+  receive({ uid, schoolId: uid === 'alpha' ? 'ntu' : 'nchu' });
+  return () => {};
+}
 export function watchAccountNotifications(
   input: { uid: string; schoolId: string },
   receive: (value: { notifications: unknown[] }) => void,

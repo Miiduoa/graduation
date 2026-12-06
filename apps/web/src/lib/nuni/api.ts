@@ -1,5 +1,6 @@
 import { handleAssistant } from './assistant';
 import { handlePlatformAssistantPermissions } from './platformAssistantPermissions';
+import { handleAgentAwareness } from './agentAwarenessRoutes';
 import { CourseAccessError, courseMetadata, courseRecord, parseCourseCandidate, sameCourseScope } from '@campus/shared/src/courseAccess';
 import { parseCourseRequest, parseCourseRequests, parseCourseWorkspace, parseAssignmentReviewQueue, isCourseAccessPath } from '@campus/shared/src/courseAccessClient';
 import { NextRequest, NextResponse } from 'next/server';
@@ -179,6 +180,8 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       return await gateway(request, segments[1]);
     }
     if (path === 'assistant-permissions') return await handlePlatformAssistantPermissions(request);
+    if (segments[0] === 'agent-awareness' && segments.length <= 2)
+      return await handleAgentAwareness(request, segments[1]);
     if (segments[0] === 'assistant') return await handleAssistant(request, segments);
     if (segments[0] === 'lost-found') return await handleLostFound(request, segments);
     const method = request.method;
