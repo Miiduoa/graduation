@@ -195,6 +195,14 @@ export function validateCampusSpatialBenchmarkRows(rows: readonly unknown[]): Ca
     for (const level of unsupportedIndoorLevels) {
       issues.push(`${prefix}: ${level} correctness exceeds verified ground-truth evidence`);
     }
+    // A failed route is a measurable result only when there is known ground truth
+    // and the route was explicitly unsuccessful. Unknown route evidence must
+    // remain unverified rather than inflating a product's failure count.
+    if (row.task === 'walking-route' && row.outcome !== 'unverified' &&
+        (row.groundTruthLevel === 'none' ||
+          (row.outcome === 'incorrect' && row.routeVerified !== false))) {
+      issues.push(`${prefix}: walking-route outcome requires ground truth and an explicit failed-route result`);
+    }
     if (row.routeVerified === true && row.groundTruthLevel === 'none') {
       issues.push(`${prefix}: route verification exceeds verified ground-truth evidence`);
     }
