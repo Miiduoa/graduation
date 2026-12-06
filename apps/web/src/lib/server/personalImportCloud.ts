@@ -12,7 +12,9 @@ export const PERSONAL_IMPORT_CLOUD_GLOBAL_DAILY_LIMIT = 2_000;
 export const PERSONAL_IMPORT_CLOUD_ACCOUNT_MINUTE_LIMIT = 10;
 const RATE_WINDOW_MS = 60_000;
 export const PERSONAL_IMPORT_CLOUD_SERVER_TIMEOUT_MS = 20_000;
-export const PERSONAL_IMPORT_CLOUD_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
+// Google Gemma 4 on Workers AI. The previous model was retired by Cloudflare on 2026-11-20
+// (HTTP 410), and mainland-China models are not allowed for the competition build.
+export const PERSONAL_IMPORT_CLOUD_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
 type QuotaReference = { path: string };
 type QuotaStore = {

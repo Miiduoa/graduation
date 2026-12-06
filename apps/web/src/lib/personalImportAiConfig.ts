@@ -1,4 +1,13 @@
 export const IMPORT_AI_MODEL_ID = 'onnx-community/Qwen3-VL-2B-Instruct-ONNX';
+/**
+ * The bundled on-device model is Qwen3-VL (Alibaba). Competition builds may not ship
+ * AI developed in mainland China, so the device path stays off unless a deployment
+ * opts in with NEXT_PUBLIC_ON_DEVICE_IMPORT_AI=qwen3-vl. Cloud import uses Gemma 4.
+ */
+export const IMPORT_AI_ON_DEVICE_OPT_IN = 'qwen3-vl';
+export function isOnDeviceImportAiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ON_DEVICE_IMPORT_AI === IMPORT_AI_ON_DEVICE_OPT_IN;
+}
 // Pin the processor, tokenizer and weights to one reviewed snapshot.
 export const IMPORT_AI_MODEL_REVISION = '5dc9194ba42fa62c2f1440d98a71f7cd5280afe2';
 export const IMPORT_AI_DOWNLOAD_LABEL = '約 1.9 GB，建議使用 Wi-Fi';

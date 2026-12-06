@@ -193,7 +193,7 @@ describe('personal import cloud endpoint', () => {
     expect(await result.json()).toEqual({ code: status === 429 ? 'quota' : 'unavailable' });
   });
 
-  it('accepts content from Qwen chat completions and never returns reasoning', async () => {
+  it('accepts content from chat-completion envelopes and never returns reasoning', async () => {
     const { dependencies, fetcher } = setup();
     fetcher.mockResolvedValue(Response.json({ success: true, result: { choices: [{ message: { content: '{"complete":true,"rows":[]}', reasoning_content: 'internal reasoning' } }] } }));
     const result = await handlePersonalImportCloud(request(), dependencies);
