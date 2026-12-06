@@ -1238,10 +1238,19 @@ function spatialSearchTerms(value: string): string[] {
 // An explicit published unit + its correct floor can locate the building,
 // never an indoor destination. A floor alone or an unverified unit is not enough.
 function matchesPublishedUnitFloor(school: string, location: MapLocation, terms: readonly string[]): boolean {
-  if (terms.length !== 2 && terms.length !== 3) return false;
+  // The published library directory also uses compact labels such as 自習室B2.
+  // Expand only inside this exact building's sourced alias lookup; other
+  // schools and arbitrary classroom codes keep their existing interpretation.
+  const unitTerms = school === 'pu' && location.id === 'pu-library'
+    ? terms.flatMap((term) => {
+        const compact = /^(.*?[\u3400-\u9fff\uf900-\ufaff])(b[12])$/u.exec(term);
+        return compact ? [compact[1], compact[2]] : [term];
+      })
+    : terms;
+  if (unitTerms.length !== 2 && unitTerms.length !== 3) return false;
   const floors: string[] = [];
   const names: string[] = [];
-  for (const term of terms) {
+  for (const term of unitTerms) {
     // The library's published directory uses B1/B2 without an F suffix.
     // Accept these exact tokens only with a published library facility alias;
     // do not reinterpret classroom codes or bare basement tokens elsewhere.
