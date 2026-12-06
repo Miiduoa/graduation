@@ -737,6 +737,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
         return;
       }
       await fileCache.share(downloaded, matches);
+      // The native share sheet can outlive the binding while the download lock
+      // defers clock-based retirement. Recheck before revealing coursework again.
+      expired();
     } catch (failure) {
       if (!matches()) {
         expired();
