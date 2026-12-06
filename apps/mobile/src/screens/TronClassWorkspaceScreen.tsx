@@ -283,7 +283,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const mounted = useRef(false);
   const lock = useRef(false);
   const connectController = useRef<AbortController | null>(null);
-  const refreshAfterBackgroundLogin = useRef(false);
+  const refreshAfterInterruptedLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
   const clearDrafts = () => {
     retainedDrafts.current = [];
@@ -415,7 +415,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function load(afterConflict = false) {
     if (lock.current || assignmentBusy || !current()) return;
     lock.current = true;
-    refreshAfterBackgroundLogin.current = false;
+    refreshAfterInterruptedLogin.current = false;
     // A fresh status lookup invalidates any earlier unlink confirmation.
     setDisconnectRevision(null);
     ++courseRequest.current;
@@ -463,20 +463,29 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     mounted.current = true;
     purgeAbandonedNativeTronClassFiles();
     void load();
+    let appActive = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+    const resumeInterruptedLogin = () => {
+      // A cancelled login may already have committed. Reconcile status only when
+      // both the application and route are visible; load consumes the pending flag.
+      if (appActive && refreshAfterInterruptedLogin.current && navigation?.isFocused?.() !== false) void load();
+    };
+    const interruptLogin = () => {
+      if (connectController.current) refreshAfterInterruptedLogin.current = true;
+      cancelConnect(false);
+    };
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
+      appActive = state === 'active';
+      if (appActive) {
         setNow(Date.now());
-        // The cancelled login may have committed on the server. Fetch status only;
-        // the existing consent gate still protects any observed school account.
-        if (refreshAfterBackgroundLogin.current && navigation?.isFocused?.() !== false) void load();
+        resumeInterruptedLogin();
       } else {
         setPassword('');
-        if (connectController.current) refreshAfterBackgroundLogin.current = true;
-        cancelConnect(false);
+        interruptLogin();
       }
     });
     const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
-    const unsubscribeBlur = navigation?.addListener('blur', () => cancelConnect(false));
+    const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
+    const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
     return () => {
       mounted.current = false;
       if (connectController.current) {
@@ -492,6 +501,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       clearInterval(clock);
       subscription.remove();
       unsubscribeBlur?.();
+      unsubscribeFocus?.();
     };
     // The enclosing route remounts this workspace synchronously on owner/context changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
