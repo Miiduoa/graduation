@@ -49,7 +49,7 @@ describe('Providence map runtime identity', () => {
     const stop = PROVIDENCE_BUS_STOPS[0]!;
     const { transitStopIds: _ids, ...legacy } = stop;
     const valid = { ...legacy, id: 'legacy-stop' };
-    const invalid = { ...valid, lat: String(stop.lat) } as unknown as CampusMapPlaceLike;
+    const invalid = { ...valid, lng: String(stop.lng) } as unknown as CampusMapPlaceLike;
     expect(withProvidenceCampusPlaces('pu', [valid]).some((p) => p.id === stop.id)).toBe(false);
     expect(withProvidenceCampusPlaces('pu', [invalid]).some((p) => p.id === stop.id)).toBe(true);
   });
