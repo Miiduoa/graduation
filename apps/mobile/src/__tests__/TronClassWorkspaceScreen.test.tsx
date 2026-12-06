@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
@@ -353,7 +353,12 @@ it('opens the selected course score page inside the app, including courses picke
   const view = render(<TronClassWorkspaceScreen />);
   expect(view.queryByRole('button', { name: '查看校方課程成績' })).toBeNull();
   await chooseCourse(view);
+  const tabs = await view.findByTestId('tronclass-course-tabs');
+  expect(tabs.props.horizontal).toBe(true);
+  expect(within(tabs).getAllByRole('button')).toHaveLength(5);
+  expect(within(tabs).getByRole('button', { name: '作業' })).toHaveAccessibilityState({ selected: true });
   fireEvent.press(await view.findByRole('button', { name: '成績與其他活動' }));
+  expect(within(tabs).getByRole('button', { name: '成績與其他活動' })).toHaveAccessibilityState({ selected: true });
   await view.findByText('課程總成績：0');
   expect(view.getByText('原始成績：校方尚未公開')).toBeTruthy();
   expect(actions('course-grades')).toEqual([{ action: 'course-grades', courseId: 10, revision }]);
@@ -930,6 +935,10 @@ it('filters school submission states and orders unfinished work by deadline with
   const view = render(<TronClassWorkspaceScreen />);
   await loadOverview(view);
   await view.findByRole('button', { name: '全部作業，5 份' });
+  const filters = view.getByTestId('tronclass-homework-filters');
+  expect(filters.props.horizontal).toBe(true);
+  expect(within(filters).getAllByRole('button')).toHaveLength(6);
+  expect(within(filters).getByRole('button', { name: '授課作業，0 份' })).toBeTruthy();
   const visibleTitles = () => view.getAllByRole('button')
     .map((button) => button.props.accessibilityLabel as string)
     .filter((label) => items.some((item) => item.title === label));
@@ -1052,6 +1061,40 @@ it('keeps connection management collapsed while reading coursework and clears un
   expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
   expect(actions('connect')).toHaveLength(0);
   expect(actions('sync')).toHaveLength(1);
+  expect(actions('disconnect')).toHaveLength(0);
+});
+
+it.each(['course', 'overview'] as const)('dismisses optional connection settings when explicitly selecting a %s from the directory', async destination => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  const manage = () => view.getByRole('button', { name: '管理校方連線' });
+  fireEvent.press(manage());
+  fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+  expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: destination === 'course'
+    ? '程式設計 · 115-1 · CS101' : '顯示全部課程作業' }));
+  await view.findByRole('button', { name: homework.title });
+  expect(manage()).toHaveAccessibilityState({ expanded: false });
+  expect(view.queryByText('校方連線設定')).toBeNull();
+  expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+  fireEvent.press(manage());
+  expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+  expect(actions('sync')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+});
+
+it('keeps optional account settings while refreshing the same course', async () => {
+  const view = render(<TronClassWorkspaceScreen initialCourse={10} />);
+  await view.findByRole('button', { name: homework.title });
+  fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+  fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+  fireEvent.press(view.getByRole('button', { name: '重新讀取這門課' }));
+  await waitFor(() => expect(actions('sync')).toHaveLength(2));
+  await waitFor(() => expect(view.getByRole('button', { name: '重新讀取這門課' }))
+    .toHaveAccessibilityState({ disabled: false }));
+  expect(view.getByRole('button', { name: '管理校方連線' })).toHaveAccessibilityState({ expanded: true });
+  expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
   expect(actions('disconnect')).toHaveLength(0);
 });
 

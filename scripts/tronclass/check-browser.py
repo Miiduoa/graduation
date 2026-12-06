@@ -397,11 +397,11 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     work = page.get_by_role('list', name='作業清單', exact=True)
     titles = await work.get_by_role('heading').all_text_contents()
     assert titles.index('近期作業：資料庫設計') < titles.index('先前未交作業'), titles
-    await expect(page.get_by_role('button', name='已過截止，1 份', exact=True)).to_be_visible()
-    await expect(page.get_by_role('button', name='狀態待確認，1 份', exact=True)).to_be_visible()
-    await expect(page.get_by_role('button', name='已繳交，1 份', exact=True)).to_be_visible()
+    await expect_homework_filter(page, 'overdue', '已過截止', 1)
+    await expect_homework_filter(page, 'unknown', '狀態待確認', 1)
+    await expect_homework_filter(page, 'submitted', '已繳交', 1)
     await expect(page.get_by_text('修課學生', exact=True)).to_be_visible()
-    await expect(page.get_by_role('button', name='授課作業，0 份', exact=True)).to_be_visible()
+    await expect_homework_filter(page, 'teaching', '授課作業', 0)
     await capture(page, prefix+'-course', report, theme)
 
     await page.get_by_role('button', name='測驗', exact=True).click()
@@ -471,7 +471,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     assert not any(action['action'] in ('submit', 'upload') for action in fixture.actions)
     await page.get_by_role('button', name='作業', exact=True).click()
 
-    await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
+    await select_homework_filter(page, 'overdue', '已過截止', 1)
     await expect(work.get_by_role('listitem')).to_have_count(1)
     await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
     await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_be_visible()
@@ -483,7 +483,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await select_course(page, '13')
     await expect(page.locator('#tronclass-homework-13-52')).to_be_visible()
     await expect(page.locator('#tronclass-search')).to_have_value('')
-    await expect(page.get_by_role('button', name='全部作業，1 份', exact=True)).to_have_attribute('aria-pressed', 'true')
+    await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
     await expect(page.get_by_role('button', name='作業', exact=True)).to_have_attribute('aria-pressed', 'true')
     await expect(work.get_by_role('listitem')).to_have_count(1)
     await capture(page, prefix+'-switched-course', report, theme)
@@ -512,6 +512,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     if denied_action == 'sync':
         fixture.plan_read('courses', tag='late-directory')
         fixture.plan_read('sync', status=status)
+        await expand_course_switcher(page)
         await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
         await fixture.wait_for_read('late-directory')
         await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
@@ -520,6 +521,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     else:
         fixture.plan_read('courses', tag='denied-directory', status=status)
         fixture.plan_read('sync', tag='late-course')
+        await expand_course_switcher(page)
         await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
         await fixture.wait_for_read('denied-directory')
         await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
@@ -725,6 +727,29 @@ async def select_course(page, course_id):
     await selector.select_option(course_id)
 
 
+async def expect_homework_filter(page, value, label, count, selected=False):
+    selector = page.get_by_role('combobox', name='作業狀態', exact=True)
+    if await selector.is_visible():
+        await expect(selector.locator(f'option[value="{value}"]')).to_have_text(f'{label} {count}')
+        if selected:
+            await expect(selector).to_have_value(value)
+    else:
+        button = page.get_by_role('button', name=f'{label}，{count} 份', exact=True)
+        await expect(button).to_be_visible()
+        if selected:
+            await expect(button).to_have_attribute('aria-pressed', 'true')
+
+
+async def select_homework_filter(page, value, label, count):
+    await expect_homework_filter(page, value, label, count)
+    selector = page.get_by_role('combobox', name='作業狀態', exact=True)
+    if await selector.is_visible():
+        await selector.select_option(value)
+    else:
+        await page.get_by_role('button', name=f'{label}，{count} 份', exact=True).click()
+    await expect_homework_filter(page, value, label, count, selected=True)
+
+
 async def expect_course_tasks_first(page, prefix, report):
     await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
@@ -748,11 +773,37 @@ async def expect_course_tasks_first(page, prefix, report):
     await expect(switcher).to_be_focused()
     await expect(switcher.locator('..')).to_have_js_property('open', False)
     await expect(selector).to_be_hidden()
+    state_selector = page.get_by_role('combobox', name='作業狀態', exact=True)
+    if page.viewport_size['width'] == 390:
+        await expect(state_selector).to_be_visible()
+        assert await state_selector.locator('option').evaluate_all(
+            'options => options.map(option => option.value)') == [
+                'all', 'pending', 'overdue', 'unknown', 'submitted', 'teaching']
+        await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
+        await state_selector.focus()
+        await state_selector.press('ArrowDown')
+        await expect(state_selector).to_have_value('pending')
+        await state_selector.press('Home')
+        await expect(state_selector).to_have_value('all')
+        assert (await state_selector.bounding_box())['height'] >= 44
+        await expect(page.get_by_role('button', name='全部作業，1 份', exact=True)).to_be_hidden()
+    else:
+        await expect(state_selector).to_be_hidden()
+        await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
     await page.locator('#tronclass-courses-heading').focus()
     await page.evaluate('window.scrollTo(0, 0)')
+    first_task = await page.get_by_role('list', name='作業清單', exact=True).get_by_role('heading').first.bounding_box()
+    primary_action = await page.locator('#tronclass-homework-12-51').bounding_box()
+    navigation = await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box()
+    if page.viewport_size['width'] == 390:
+        assert first_task and primary_action and navigation
+        assert first_task['y'] >= 0 and first_task['y'] + first_task['height'] <= navigation['y'], \
+            ('The first assignment must be visible above mobile navigation without scrolling', first_task, navigation)
+        assert primary_action['y'] >= 0 and primary_action['y'] + primary_action['height'] <= navigation['y'], \
+            ('The first assignment action must be visible above mobile navigation without scrolling', primary_action, navigation)
+        assert primary_action['height'] >= 44
     report.setdefault('courseLayouts', []).append(dict(name=prefix,
-        firstTask=await page.get_by_role('list', name='作業清單', exact=True).get_by_role('heading').first.bounding_box(),
-        navigation=await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box(),
+        firstTask=first_task, primaryAction=primary_action, navigation=navigation,
         viewport=page.viewport_size, secondaryNavigationCollapsed=True,
         inlineSearchAndScopedRefresh=True, keyboardEscapeRestoresSwitcher=True))
 

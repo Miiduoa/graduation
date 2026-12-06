@@ -249,7 +249,10 @@ export function TronClassWorkspace({
 
   return (
     <SiteShell title="玩課雲課務" schoolName="靜宜大學" showAcademicNavigation={false}>
-      <div className={styles.workspace}>
+      <div
+        className={styles.workspace}
+        data-course-page={address.target?.courseId && !address.target.homeworkId ? true : undefined}
+      >
         <nav className={styles.workspaceLinks} aria-label="課程與帳號">
           <Link className={styles.back} href="/classroom">
             返回課程空間
@@ -1464,7 +1467,10 @@ function ConnectedWorkspace({
     );
 
   return (
-    <section className={styles.panel} aria-labelledby="tronclass-courses-heading">
+    <section
+      className={`${styles.panel}${course !== 'all' && tab === 'homework' ? ` ${styles.courseHomework}` : ''}`}
+      aria-labelledby="tronclass-courses-heading"
+    >
       <div className={`${styles.heading} ${showingDirectory ? styles.directoryHeading : styles.courseHeading}`}>
         <div>
           <h2 ref={courseHeading} id="tronclass-courses-heading" tabIndex={-1}>
@@ -1803,6 +1809,20 @@ function ConnectedWorkspace({
         <>
           {tab === 'homework' && (
             <div className={styles.homeworkFilters} role="group" aria-label="作業繳交狀態">
+              {course !== 'all' && (
+                <label className={styles.mobileHomeworkFilter} htmlFor="tronclass-homework-state">
+                  <span className={styles.srOnly}>作業狀態</span>
+                  <select
+                    id="tronclass-homework-state"
+                    value={homeworkFilter}
+                    onChange={(event) => setHomeworkFilter(event.target.value as HomeworkFilter)}
+                  >
+                    {homeworkFilters.map(({ value, label }) => (
+                      <option key={value} value={value}>{label} {homeworkCounts[value]}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {homeworkFilters.map(({ value, label }) => (
                 <button
                   key={value}

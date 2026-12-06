@@ -1,6 +1,6 @@
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
@@ -760,10 +760,16 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       }
     }
   }
-  async function selectCourse(target: number | null) {
+  async function selectCourse(target: number | null, origin?: 'directory') {
     if (!current() || lock.current || assignmentBusy || !statusKnown || awaitingBindingConsent || !connection?.connected || !connection.revision) return;
     const directory = courseIndex?.courses ?? snapshot?.courses;
     if (target !== null && !directory?.some((course) => course.id === target)) return;
+    // Only an explicit directory selection dismisses the optional settings.
+    // Refreshes and recovery must retain their existing account-confirmation flow.
+    if (origin === 'directory') {
+      setManagingConnection(false);
+      setDisconnectRevision(null);
+    }
     pendingEntry.current = undefined;
     if (target !== initialCourse) pendingHomework.current = undefined;
     await readCourseData(connection, target);
@@ -1162,7 +1168,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
             <AIButton
               label="顯示全部課程作業"
               variant="ghost"
-              onPress={() => void selectCourse(null)}
+              onPress={() => void selectCourse(null, 'directory')}
             />
             {visibleCourses.map((course) => (
               <AIRow
@@ -1170,7 +1176,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                 title={tronClassCourseLabel(course)}
                 subtitle={[tronClassCourseMeta(course), tronClassCourseRoleLabel(course.courseRole), tronClassCourseStatusLabel(course.status)]
                   .filter(Boolean).join(' · ')}
-                onPress={() => void selectCourse(course.id)}
+                onPress={() => void selectCourse(course.id, 'directory')}
               />
             ))}
             {courses.length > 0 && !visibleCourses.length ? <Text style={copy}>
@@ -1193,13 +1199,17 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
           {snapshot ? <Text style={{ ...copy, color: aiTokens.muted, fontSize: 12 }}>
             課務更新時間：{tronClassNativeTime(snapshot.fetchedAt)}
           </Text> : null}
-          <AIButton label="返回課程清單" variant="ghost" onPress={showCourseDirectory} />
-          {usesCourseSnapshot ? (
-            <AIButton label={courseId === null ? '重新讀取跨課程作業' : '重新讀取這門課'}
-              variant="ghost" disabled={courseLoading}
-              onPress={() => void selectCourse(courseId)} />
-          ) : null}
-          {courseId !== null ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <AIButton label="返回課程清單" variant="ghost" style={{ flex: 1 }} onPress={showCourseDirectory} />
+            {usesCourseSnapshot ? (
+              <AIButton label={courseId === null ? '重新讀取跨課程作業' : '重新讀取這門課'}
+                variant="ghost" style={{ flex: 1 }} disabled={courseLoading}
+                onPress={() => void selectCourse(courseId)} />
+            ) : null}
+          </View>
+          {courseId !== null ? <ScrollView horizontal testID="tronclass-course-tabs"
+            showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 12 }}
+            contentContainerStyle={{ flexDirection: 'row', gap: 8 }}>
             {(Object.keys(courseTabs) as CourseTab[]).map((value) => (
               <Pressable key={value} accessibilityRole="button"
                 accessibilityLabel={courseTabs[value]}
@@ -1210,7 +1220,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                 <Text style={{ color: aiTokens.text }}>{courseTabs[value]}</Text>
               </Pressable>
             ))}
-          </View> : null}
+          </ScrollView> : null}
         </AICard>
       ) : null}
       {canReadCourses && !selected && selectedCourse && connection.revision && tab === 'school' ? (
@@ -1274,17 +1284,13 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
               />
             </AICard>
           ) : null}
-          {tab === 'homework' ? <AICard
-            title={
-              courseId
-                ? `${courses.find((course) => course.id === courseId)?.name || '課程'}的作業`
-                : '跨課程作業'
-            }
-          >
+          {tab === 'homework' ? <AICard title="作業">
             <TextInput accessibilityLabel="搜尋作業" placeholder="搜尋作業或課程名稱"
               placeholderTextColor={aiTokens.muted} value={query} onChangeText={setQuery}
               autoCorrect={false} style={field} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            <ScrollView horizontal testID="tronclass-homework-filters"
+              showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 12 }}
+              contentContainerStyle={{ flexDirection: 'row', gap: 8 }}>
               {homeworkFilters.map(({ value, label }) => (
                 <Pressable key={value} accessibilityRole="button"
                   accessibilityLabel={`${label}，${homeworkCounts[value]} 份`}
@@ -1297,10 +1303,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                   <Text style={{ color: aiTokens.text, fontSize: 14 }}>{label} {homeworkCounts[value]}</Text>
                 </Pressable>
               ))}
-            </View>
-            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
-              修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
-            </Text>
+            </ScrollView>
             {homework.map((row) => (
               <AIRow
                 key={`${row.courseId}:${row.id}`}
@@ -1316,6 +1319,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
                   : '目前沒有符合條件的作業。'}
               </Text>
             ) : null}
+            <Text style={{ ...copy, fontSize: 12, color: aiTokens.muted }}>
+              修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。
+            </Text>
             {drafts.length > 0 ? <View>
               <Text style={copy}>本頁保留 {drafts.length} 份作業草稿；繳交結果請開啟作業查證。最多保留 {MAX_LOCAL_DRAFTS} 份。</Text>
               {drafts.map((draft) => {
