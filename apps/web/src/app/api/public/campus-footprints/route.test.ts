@@ -2836,6 +2836,30 @@ describe('public Providence building geometry route', () => {
     expect(new URL(String(upstream.mock.calls[1][0])).href).toBe(OVERPASS_INTERPRETERS[1]);
   });
 
+  it('reserves time for the fourth interpreter when the first three hang', async () => {
+    vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
+    vi.useFakeTimers();
+    const upstream = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockResolvedValueOnce(jsonResponse(osmPayload, { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const { GET } = await import('./route');
+    const pending = GET();
+    // Even with three stalled sources, the last fixed mirror must be tried
+    // before the existing global 12s deadline. No parallel requests.
+    await vi.advanceTimersByTimeAsync(12_000);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect((await response.json()).buildings).toHaveLength(1);
+    expect(upstream.mock.calls.map(([url]) => String(url))).toEqual([...OVERPASS_INTERPRETERS]);
+    for (const [, init] of upstream.mock.calls.slice(0, 3)) {
+      expect((init as RequestInit).signal?.aborted).toBe(true);
+    }
+    expect((upstream.mock.calls[3][1] as RequestInit).signal?.aborted).toBe(false);
+  });
+
   it('aborts the timed-out mirror before failover and ignores its late rate-limit headers', async () => {
     vi.stubEnv('NUNI_OVERPASS_MIRRORS', '1');
     vi.useFakeTimers();
