@@ -519,8 +519,13 @@
     animation-name: reveal;
   }
 
+  /* The whole sheet scrolls, so keep the title and close button pinned. */
   .menuHead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     padding: 10px 12px 10px 20px;
+    background: var(--surface);
   }
 
   .menuControls {
