@@ -2580,3 +2580,27 @@ it('hides the previously connected school account after an uncertain status refr
   expect(actions('connect')).toHaveLength(0);
   expect(actions('disconnect')).toHaveLength(0);
 });
+
+it.each(['course', 'assignment'] as const)(
+  'rejects an expired binding before opening a %s without replaying requests',
+  async target => {
+    const view = render(<TronClassWorkspaceScreen />);
+    const course = await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    if (target === 'assignment') {
+      await loadOverview(view);
+      await view.findByRole('button', { name: homework.title });
+    }
+    const requestsBefore = mockBffRequest.mock.calls.length;
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!));
+    fireEvent.press(target === 'course' ? course : view.getByRole('button', { name: homework.title }));
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+    expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+  },
+);

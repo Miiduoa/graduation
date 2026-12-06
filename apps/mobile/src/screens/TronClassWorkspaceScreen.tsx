@@ -812,7 +812,10 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const announcements = snapshot?.announcements.filter((row) => row.courseId === courseId) ?? [];
   const materials = snapshot?.materials.filter((row) => row.courseId === courseId) ?? [];
   const chooseAssignment = (row: TronClassHomework) => {
-    if (!ready || assignmentBusy || !current()) return;
+    if (!ready || assignmentBusy || !current() || !connection?.revision) return;
+    // A tap can occur after expiry but before the next clock tick. Never mount
+    // an assignment panel (or restore its private draft) with an expired binding.
+    if (!permitsCourseRead(connection.revision)) return;
     const draft = drafts.find((item) => item.courseId === row.courseId && item.homeworkId === row.id);
     if (!draft && drafts.length >= MAX_LOCAL_DRAFTS) {
       setError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或丟棄其中一份，再開啟其他作業。`);
