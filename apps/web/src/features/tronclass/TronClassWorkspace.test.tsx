@@ -2145,6 +2145,51 @@ describe('TronClass coursework continuity', () => {
     expect(screen.getByRole('button', { name: '讀取跨課程作業' })).toBeTruthy();
   });
 
+  it.each(['complete', 'partial', 'older', 'refresh'] as const)(
+    'revalidates remembered overview membership after a %s single-course directory', async (kind) => {
+      render(<TronClassWorkspace />);
+      await readOverview();
+      await screen.findByRole('heading', { name: homework.title });
+
+      const newer = { ...snapshot, fetchedAt: '2026-11-13T01:00:01.000Z',
+        courses: [snapshot.courses[1]], homework: [] };
+      const partial = kind === 'partial' || kind === 'refresh';
+      const scoped = {
+        ...newer,
+        fetchedAt: kind === 'older' ? '2026-11-13T00:59:00.000Z' : newer.fetchedAt,
+        partial,
+        errors: partial ? [{ courseId: null, area: 'courses', message: '部分課程尚未取得。' }] : [],
+      };
+      fetchMock.mockImplementation((url, init) => {
+        const action = body(init);
+        if (action.action === 'sync' && action.courseId === 13) return Promise.resolve(json(scoped));
+        if (action.action === 'courses') return Promise.resolve(json(courseIndex(newer)));
+        return defaultResponse(url, init);
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^開啟 資料庫/ }));
+      await screen.findByText('目前沒有符合條件的資料。');
+      expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+
+      if (kind === 'refresh') {
+        fireEvent.click(screen.getByRole('button', { name: '重新讀取課程清單' }));
+        await screen.findByText(/課程清單已變更，先前的課務已收起/);
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: '返回課程清單' }));
+      }
+      if (kind === 'complete' || kind === 'refresh') {
+        expect(screen.getByRole('heading', { name: '我的課程' })).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+        expect(screen.queryByRole('button', { name: '準備作業' })).toBeNull();
+      } else {
+        expect(screen.getByRole('heading', { name: '跨課程作業' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: homework.title })).toBeTruthy();
+      }
+      expect(calls('sync')).toHaveLength(2);
+      expect(calls('connect')).toHaveLength(0);
+      expect(calls('submit')).toHaveLength(0);
+    },
+  );
+
   it('preserves a returned text and file draft, hides it until a fresh read, and requires confirmation again', async () => {
     render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], '繼續編輯.pdf', { type: 'application/pdf' })]);

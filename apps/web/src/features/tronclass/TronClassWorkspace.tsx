@@ -732,6 +732,18 @@ function ConnectedWorkspace({
         acceptedDirectorySequence.current = directoryOrder;
         const errors = value.errors.filter((issue) => issue.area === 'courses' && issue.courseId === null)
           .map((issue) => ({ courseId: null, area: 'courses' as const, message: issue.message }));
+        // A single-course sync still returns the full course directory.
+        // Retire the remembered overview if a newer complete directory
+        // proves that access to any of its courses has been removed.
+        const rememberedOverview = overview.current;
+        if (scope !== 'all' && rememberedOverview && errors.length === 0 &&
+          Date.parse(value.fetchedAt) >= Date.parse(rememberedOverview.fetchedAt)) {
+          const availableCourses = new Set(value.courses.map((item) => item.id));
+          if (rememberedOverview.courses.some((item) => !availableCourses.has(item.id))) {
+            overview.current = null;
+            setDirectoryNotice('課程清單已變更，先前的跨課程作業已收起。');
+          }
+        }
         setCourseIndex({ kind: 'course-index', revision: value.revision, fetchedAt: value.fetchedAt,
           courses: value.courses, errors, partial: errors.length > 0 });
         setIndexError('');
@@ -771,7 +783,7 @@ function ConnectedWorkspace({
       if (value.revision !== revision) { currentConnectionChanged.current(); return; }
       if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
-        const retained = [snapshot, readTronClassSnapshot(snapshotScope, connection)]
+        const retained = [snapshot, overview.current, readTronClassSnapshot(snapshotScope, connection)]
           .filter((item): item is TronClassSnapshot => item !== null);
         // An older directory cannot revoke membership confirmed by a newer
         // coursework read. Partial coverage cannot establish removal either.
