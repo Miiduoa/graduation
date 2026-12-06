@@ -60,6 +60,7 @@ import {
 import { useAuth } from '../../state/auth';
 import { useSchool } from '../../state/school';
 import { isFirebaseMockMode } from '../../firebase';
+import { BuddyContactButton } from './BuddyContactButton';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -172,15 +173,9 @@ const BuddyMatchCard: React.FC<{ match: BuddyMatch }> = ({ match }) => {
             ))}
           </View>
         ) : null}
-
-        <TouchableOpacity
-          style={[s.primaryBtn, { marginTop: theme.space.md }]}
-          onPress={() => Alert.alert('開始聊天', `已和 ${match.displayName} 建立對話入口（之後串接 chat stack）`)}
-        >
-          <Ionicons name="chatbubbles-outline" size={16} color={theme.colors.onAccent} />
-          <Text style={s.primaryBtnTxt}>聯絡學伴</Text>
-        </TouchableOpacity>
       </TouchableOpacity>
+      {/* 放在卡片的點按區之外，螢幕閱讀器才能單獨聚焦這顆按鈕。 */}
+      <BuddyContactButton match={match} />
     </Animated.View>
   );
 };
