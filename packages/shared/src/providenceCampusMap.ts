@@ -72,9 +72,10 @@ const HALL_UNIT_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
 // https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw
 // Facility aliases locate the building only; no room coordinates or access claims.
 const LIBRARY_FACILITY_TERMS_BY_FLOOR = new Map<string, readonly string[]>([
-  ['b2', ['自習室']],
-  ['1', ['流通櫃檯', '借還書服務']],
-  ['2', ['數位學習中心']],
+  ['b2', ['自習室', '期刊室']],
+  ['b1', ['期刊室']],
+  ['1', ['流通櫃檯', '借還書服務', '自助借書機']],
+  ['2', ['數位學習中心', '音樂欣賞室']],
   ['3', ['討論室']],
   ['4', ['討論室']],
   ['6', ['討論室']],
@@ -91,7 +92,7 @@ const PUBLISHED_BUILDING_UNITS = new Map<string, { terms: readonly string[]; des
   }],
   ['pu-library', {
     terms: [...new Set([...LIBRARY_FACILITY_TERMS_BY_FLOOR.values()].flat())],
-    description: '圖書館公布的設施位置：B2 自習室、1樓借還書服務、2樓數位學習中心、3／4／6／8樓討論室、10樓蓋夏廳。僅供找校舍參考，不代表室內定位或通行資訊。',
+    description: '圖書館公布的設施位置：B2 自習室、B2／B1 期刊室、1樓借還書服務及自助借書機、2樓數位學習中心及音樂欣賞室、3／4／6／8樓討論室、10樓蓋夏廳。僅供找校舍參考，不代表室內定位或通行資訊。',
   }],
   ['pu-renyuan', {
     // https://c067.pu.edu.tw/p/412-1121-4218.php (building-level unit locations)
