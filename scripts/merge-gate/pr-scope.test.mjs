@@ -17,15 +17,15 @@ test('retains previous path selection and tests classifier and workflow edits', 
     ['scripts/maestro/start-emulators.sh', ['maestro']], ['scripts/maestro/nested/check.mjs', ['maestro']],
     ['scripts/test-env/seed.cjs', ['maestro']], ['scripts/test-env/env.sh', ['maestro']],
     ['firebase.test.json', ['maestro']], ['scripts/maestro-not-applicable.md', []],
-    ['packages/shared/src/assistantExecution.ts', ['mobile']], ['packages/shared/src/imports/a/b.ts', ['mobile']],
+    ['packages/shared/src/assistantExecution.ts', ['maestro', 'mobile']], ['packages/shared/src/imports/a/b.ts', ['maestro', 'mobile']],
     ['backend/functions/agent/assignmentPaging.test.js', ['mobile']], ['backend/functions/agent/assignmentSummary/sub.js', []],
     ['backend/functions/agent/handlers/getCampusAssistantSnapshot.js', ['mobile']],
     ['apps/web/src/app/map/nested/a', ['spatial']], ['apps/web/src/app/globals.css', ['spatial']],
     ['apps/web/src/components/ui/Modal.tsx', ['spatial']], ['apps/web/src/components/ui/Button/group.tsx', []],
     ['apps/web/src/components/ui/modalSession.test.ts', ['spatial']], ['apps/web/src/lib/personalImportImagePreview.ts', ['spatial']],
-    ['packages/shared/src/campusGeo.test.ts', ['spatial']], ['packages/shared/src/providenceCampus.ts', ['spatial']],
-    ['packages/shared/src/campusMapRecords.ts', ['spatial']], ['packages/shared/src/campusClassroomLookup.ts', ['spatial']],
-    ['packages/shared/src/campusMapLookup.ts', ['spatial']], ['scripts/qa/browser/nested/check.sh', ['spatial']],
+    ['packages/shared/src/campusGeo.test.ts', ['maestro', 'spatial']], ['packages/shared/src/providenceCampus.ts', ['maestro', 'spatial']],
+    ['packages/shared/src/campusMapRecords.ts', ['maestro', 'spatial']], ['packages/shared/src/campusClassroomLookup.ts', ['maestro', 'spatial']],
+    ['packages/shared/src/campusMapLookup.ts', ['maestro', 'spatial']], ['scripts/qa/browser/nested/check.sh', ['spatial']],
     ['scripts/qa/campus-spatial/test.py', ['spatial']], ['pnpm-lock.yaml', suites],
     ['pnpm-workspace.yaml', suites], ['apps/web/tsconfig.json', ['spatial']],
     ['package.json', suites], ['apps/web/package.json', ['spatial']],
@@ -35,6 +35,21 @@ test('retains previous path selection and tests classifier and workflow edits', 
     ['scripts/merge-gate/pr-scope.mjs', suites], ['scripts/merge-gate/pr-scope.test.mjs', suites],
   ]) assert.deepEqual(forPath(path), expected, path);
   assert.throws(() => requiresSuite('missing', diff()));
+});
+
+test('shared bundle and actual Firebase emulator policy changes cannot skip Maestro', () => {
+  for (const path of [
+    'packages/shared/src/newContract.ts',
+    'packages/shared/src/nested/feature.ts',
+    'backend/firestore/firestore.rules',
+    'backend/firestore/firestore.indexes.json',
+  ]) {
+    assert.equal(requiresSuite('maestro', diff(path)), true, path);
+  }
+  for (const path of ['packages/shared/README.md', 'backend/firestore/README.md',
+    'packages/shared/src-not-applicable.ts', 'backend/firestore/firestore.rules.bak']) {
+    assert.equal(requiresSuite('maestro', diff(path)), false, path);
+  }
 });
 
 test('dependency-only changes require relevant native and browser verification', () => {
