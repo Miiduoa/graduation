@@ -172,6 +172,21 @@
   border-bottom: 2px solid transparent;
 }
 
+.filters button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.categoryCount {
+  min-width: 1.5em;
+  color: var(--muted);
+  font-size: var(--font-label-sm-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: center;
+}
+
 .filters button[aria-pressed='true'] {
   color: var(--brand);
   background: transparent;
@@ -250,6 +265,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 20px;
   align-content: start;
+}
+
+/* 服務清單與「探索」「交流」目錄相同，一列一項。 */
+.services {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .smartGrid {
@@ -370,24 +391,29 @@
 }
 
 .service {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto 1.125rem;
   align-items: center;
-  gap: 16px;
+  column-gap: 14px;
   min-width: 0;
-  padding: 14px 6px;
+  min-height: 64px;
+  padding: 12px 10px;
   border-bottom: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
-.service > div {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text);
+}
+
+.serviceBody {
   min-width: 0;
 }
 
@@ -395,18 +421,28 @@
   margin: 0;
   font-size: var(--font-body-size);
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
-.service > span {
+.service > .access {
+  justify-self: end;
+  max-width: 12rem;
+  font-size: var(--font-label-sm-size);
+  line-height: 1.6;
+  text-align: end;
+}
+
+.service > svg {
   flex-shrink: 0;
   color: var(--muted);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .secondaryService {
-  padding-block: 12px;
+  grid-template-columns: minmax(0, 1fr) auto 1.125rem;
+  min-height: 52px;
+  padding-block: 10px;
   padding-inline-start: 18px;
   background: var(--panel);
 }
@@ -462,7 +498,7 @@
     background: var(--accent-soft);
   }
 
-  .service:hover > span {
+  .service:hover > svg {
     transform: translateX(3px);
   }
 
@@ -531,7 +567,7 @@
   transition: none;
 }
 
-:global([data-reduced-motion='true']) .service:hover > span {
+:global([data-reduced-motion='true']) .service:hover > svg {
   transform: none;
 }
 
@@ -541,7 +577,7 @@
     transition: none;
   }
 
-  .service:hover > span {
+  .service:hover > svg {
     transform: none;
   }
 }
