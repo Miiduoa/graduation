@@ -1293,18 +1293,26 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
-it('cancels login when the native route loses focus even if the screen stays mounted', async () => {
+it.each(['route-only', 'foreground-before-focus', 'focus-before-foreground'] as const)(
+  'reconciles interrupted login only when both native route and app are visible: %s',
+  async order => {
   mockConnection = { ...disconnected };
   let finish!: (value: unknown) => void;
   const pending = new Promise(resolve => { finish = resolve; });
   mockBffRequest.mockImplementation((path, context, input) => input.action === 'connect'
     ? pending : defaultRequest(path, context, input));
-  let blur!: () => void;
+  let focused = true;
+  const listeners: Record<string, () => void> = {};
   const removeBlur = jest.fn();
-  const navigation = { addListener: jest.fn((_event: string, listener: () => void) => {
-    blur = listener;
-    return removeBlur;
-  }) } as unknown as React.ContextType<typeof NavigationContext>;
+  const removeFocus = jest.fn();
+  const appState = jest.spyOn(AppState, 'addEventListener');
+  const navigation = {
+    isFocused: () => focused,
+    addListener: jest.fn((event: string, listener: () => void) => {
+      listeners[event] = listener;
+      return event === 'blur' ? removeBlur : removeFocus;
+    }),
+  } as unknown as React.ContextType<typeof NavigationContext>;
   const view = render(<NavigationContext.Provider value={navigation}>
     <TronClassWorkspaceScreen />
   </NavigationContext.Provider>);
@@ -1313,16 +1321,42 @@ it('cancels login when the native route loses focus even if the screen stays mou
   fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
   await waitFor(() => expect(actions('connect')).toHaveLength(1));
   const signal = mockBffRequest.mock.calls.find(call => call[2].action === 'connect')![5] as AbortSignal;
-  act(() => blur());
+  const change = appState.mock.calls.find(([event]) => event === 'change')![1];
+  focused = false;
+  act(() => listeners.blur());
   expect(signal.aborted).toBe(true);
   expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
   expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+  expect(actions('status')).toHaveLength(1);
+  mockConnection = { ...connection, account: 'student-b', revision: nextRevision, studentKey: 'f'.repeat(64) };
+  if (order !== 'route-only') act(() => change('background'));
+  if (order === 'foreground-before-focus') {
+    act(() => change('active'));
+    expect(actions('status')).toHaveLength(1);
+  }
+  focused = true;
+  act(() => listeners.focus());
+  if (order === 'focus-before-foreground') {
+    expect(actions('status')).toHaveLength(1);
+    act(() => change('active'));
+  }
+  await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+  act(() => listeners.focus());
+  act(() => change('active'));
   await act(async () => finish(connection));
+  expect(actions('status')).toHaveLength(2);
+  expect(actions('connect')).toHaveLength(1);
+  expect(actions('courses')).toHaveLength(0);
   expect(actions('sync')).toHaveLength(0);
-  expect(view.queryByText('已連接 同學 A')).toBeNull();
+  expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision }]);
   view.unmount();
   expect(removeBlur).toHaveBeenCalledTimes(1);
-});
+  expect(removeFocus).toHaveBeenCalledTimes(1);
+  },
+);
 it('requires confirmed rules even if an older prepare response says canSubmit', async () => {
   mockPreparation = { ...preparation, canSubmit: true, rules: undefined };
   const view = render(<TronClassWorkspaceScreen />);
