@@ -15,6 +15,7 @@ import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { isRetryableSchoolReadCode, loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
+import { publishAgentTodayReading } from '@/lib/agentPerception/readings';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useSchoolRole } from '@/lib/useSchoolRole';
 
@@ -332,6 +333,12 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     });
     return mergeTodaySnapshots(inputs, now?.getTime() ?? clockMs);
   }, [activeSources, sourceRows, now, clockMs]);
+
+  // The assistant notices the same coursework this page already loaded, without reading it again.
+  useEffect(() => {
+    if (!ownerKey || sessionLoading || blocked) return;
+    publishAgentTodayReading({ ownerKey, snapshot });
+  }, [ownerKey, sessionLoading, blocked, snapshot]);
 
   const focusTasks = useMemo(() => selectFocusTasks(snapshot.tasks, 3), [snapshot.tasks]);
   const loading = Object.values(sourceRows).some((row) => row?.loading);

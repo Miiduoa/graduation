@@ -28,6 +28,9 @@ import { AssistantFollowthrough } from '@/features/nuni/assistant/AssistantFollo
 import { AssistantFollowthroughContext } from './AssistantFollowthroughContext';
 import { AgentAwarenessContext } from './AgentAwarenessContext';
 import { AwarenessBriefing } from './AwarenessBriefing';
+import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
+import { AgentNoticed } from './agentPerception/AgentNoticed';
+import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
@@ -195,6 +198,9 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
     : null);
   const awarenessAttention = awareness.stale || !awareness.snapshot ? 0 : currentAgentAttention(awareness.snapshot).length;
+  // What this device noticed by itself; absent where the attention layer is not mounted.
+  const perception = useOptionalAgentPerception();
+  const noticedCount = perception?.badgeCount ?? 0;
   const attentionCount = followthrough.paused || !followthrough.checkedAt
     ? 0 : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
   const [incoming, setIncoming] = useState<{
@@ -550,6 +556,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
             )}
             <div hidden={paused} inert={paused}>
               <AssistantLinkNavigation.Provider value={() => minimize(false)}>
+                <AgentNoticed visible={state.open && !paused} onAsk={(prompt) => { requestEntry({ prompt }); }} />
                 <AwarenessBriefing awareness={awareness} />
               </AssistantLinkNavigation.Provider>
               {followthrough.scopeKey && <AssistantLinkNavigation.Provider value={() => minimize(false)}><AssistantFollowthrough
@@ -586,7 +593,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           </div>
         </section>
       ), portalHost)}
-      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) && !state.open && !pagePresentation && (
+      <AgentNudge suppressed={state.open || pagePresentation || paused} onOpen={() => openWorkspace()} />
+      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0 || noticedCount > 0) && !state.open && !pagePresentation && (
         <button
           type="button"
           className={styles.wsResume}
@@ -597,7 +605,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           onClick={() => openWorkspace()}
         >
           <CampusIcon name="social" size={20} />
-          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
+          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意`
+            : noticedCount > 0 ? `nuni 注意到 ${noticedCount} 件事` : '接續任務'}</span>
         </button>
       )}
       </AssistantWorkspacePageHostContext.Provider>
