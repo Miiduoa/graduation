@@ -641,6 +641,11 @@ async def classroom_destination_first(page, _requests, _resources):
     details = page.get_by_role("region", name="地點詳情", exact=True)
     route_card = page.get_by_role("region", name="步行導航", exact=True)
     await expect(pending).to_contain_text("已設定「主顧樓」為終點")
+    pending_reference = pending.get_by_role("region", name="校方出入口參考", exact=True)
+    await expect(pending_reference).to_be_visible()
+    assert await pending_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
+    await expect(pending_reference).to_contain_text("開放狀態未核實")
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
     await expect(route_card).to_have_count(0)
     await expect(details.get_by_role("button", name="設為起點", exact=True)).to_be_disabled()
     google = await assert_walking_link(
@@ -659,6 +664,8 @@ async def classroom_destination_first(page, _requests, _resources):
     await expect(pending).to_contain_text("已設定「主顧樓」為終點")
     await page.screenshot(path=str(OUT / "map-classroom-destination-first.png"), full_page=True)
     await page.get_by_role("button", name="查看蓋夏圖書館", exact=True).click()
+    await expect(pending_reference).to_be_visible()
+    await expect(details.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
     await details.get_by_role("button", name="設為起點", exact=True).click()
     await expect(pending).to_have_count(0)
     heading = route_card.get_by_role("heading", name="蓋夏圖書館 → 主顧樓", exact=True)
@@ -670,14 +677,36 @@ async def classroom_destination_first(page, _requests, _resources):
     assert [float(v) for v in route_params["destination"][0].split(",")] == [ZHUGU["lat"], ZHUGU["lng"]], route_href
     await expect(route_card).to_contain_text("直線距離")
     await expect(route_card).to_contain_text("不代表已核實的建築入口")
+    confirmed_reference = route_card.get_by_role("region", name="校方出入口參考", exact=True)
+    await expect(confirmed_reference).to_be_visible()
+    assert await confirmed_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
+    confirmed_apple_link = route_card.get_by_role("link", name="使用 Apple 地圖規劃路線", exact=True)
+    confirmed_apple = await confirmed_apple_link.get_attribute("href")
+    confirmed_params = parse_qs(urlparse(confirmed_apple).query)
+    assert confirmed_params.get("dirflg") == ["w"], confirmed_apple
+    assert [float(v) for v in confirmed_params["saddr"][0].split(",")] == [LIBRARY["lat"], LIBRARY["lng"]], confirmed_apple
+    assert [float(v) for v in confirmed_params["daddr"][0].split(",")] == [ZHUGU["lat"], ZHUGU["lng"]], confirmed_apple
     await page.screenshot(path=str(OUT / "map-classroom-confirmed-route.png"), full_page=True)
+    swap = route_card.get_by_role("button", name="交換起點與終點", exact=True)
+    await swap.click()
+    await expect(route_card.get_by_role("heading", name="主顧樓 → 蓋夏圖書館", exact=True)).to_be_visible()
+    await expect(confirmed_reference).to_have_count(0)
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
+    swapped_apple = parse_qs(urlparse(await confirmed_apple_link.get_attribute("href")).query)
+    assert [float(v) for v in swapped_apple["daddr"][0].split(",")] == [LIBRARY["lat"], LIBRARY["lng"]], swapped_apple
+    await swap.click()
+    await expect(confirmed_reference).to_be_visible()
+    assert await confirmed_reference.get_by_role("listitem").all_text_contents() == ["1 樓西側"]
     await route_card.get_by_role("button", name="清除路線", exact=True).click()
     await expect(route_card).to_have_count(0)
     await expect(search).to_be_focused()
     assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     return {"query": "PH303", "destination": ZHUGU["id"], "origin": LIBRARY["id"],
             "pendingGoogleHref": google, "pendingAppleHref": apple, "confirmedGoogleHref": route_href,
-            "sameEndpointBlocked": True, "focusRestored": True, "externalServiceOpened": False}
+            "sameEndpointBlocked": True, "focusRestored": True, "externalServiceOpened": False,
+            "destinationEntranceReference": ["1 樓西側"], "referenceUnique": True,
+            "referenceRemovedForUnsourcedDestination": True, "confirmedAppleHref": confirmed_apple}
 
 
 async def classroom_ambiguous(page, _requests, _resources):
@@ -1592,7 +1621,12 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     The PDF row is a published position reference, never door geometry or an
     assertion that an entrance is open. Do not visit the external PDF/maps.
     """
-    await open_map_fixture(page, "pu", "格倫樓")
+    # A plain map focus and a timetable request have different reference owners.
+    # Keep the original detail/3D assertions on the plain map path.
+    await page.goto(urljoin(page.url, "map.html") + "?" + urlencode(
+        {"schoolId": "pu", "focus": "pu-gelun"}), wait_until="networkidle")
+    await expect(page.get_by_role("region", name="教室定位結果", exact=True)).to_have_count(0)
+    await expect(page.locator(".leaflet-container")).to_be_visible()
     if large_text:
         await page.evaluate("""() => {
           document.documentElement.dataset.theme = 'dark';
@@ -1610,8 +1644,12 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         assert note_id and await apple.get_attribute("aria-describedby") == note_id
         note_element = container.locator(f'[id="{note_id}"]')
         await expect(note_element).to_be_visible()
-        await expect(note_element).to_contain_text("並非已核實的校舍入口")
-        await expect(note_element).to_contain_text("請依現場指標確認")
+        if mode == "classroom":
+            await expect(note_element).to_contain_text("並非已核實的入口或室內教室")
+            await expect(note_element).to_contain_text("路線由第三方地圖規劃")
+        else:
+            await expect(note_element).to_contain_text("並非已核實的校舍入口")
+            await expect(note_element).to_contain_text("請依現場指標確認")
         note = await container.evaluate("""(root, id) => {
           const note = document.getElementById(id);
           const matches = [...document.querySelectorAll('[id]')].filter(el => el.id === id);
@@ -1756,13 +1794,34 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
     await expect(detail.get_by_role("region", name="校方出入口參考", exact=True)).to_be_visible()
     assert await assert_walking_link(detail.get_by_role("link", name="從目前位置導航", exact=True), hall) == navigation
 
+    classroom = await open_map_fixture(page, "pu", "G217")
+    if large_text:
+        await page.evaluate("""() => {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.style.fontSize = '32px';
+        }""")
+    await expect(classroom).to_contain_text("可對應「格倫樓」的位置")
+    await expect(detail.get_by_role("heading", name="格倫樓", exact=True)).to_be_visible()
+    await expect(detail.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
+    await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(1)
+    classroom_navigation = await check_navigation_order(
+        classroom, "使用 Google 地圖前往格倫樓", "使用 Apple 地圖前往格倫樓", "classroom")
+    _classroom_card, classroom_layout = await check_reference(classroom, 3, "classroom")
+    assert await assert_walking_link(classroom.get_by_role(
+        "link", name="使用 Google 地圖前往格倫樓", exact=True), hall) == navigation
+    await expect(classroom.get_by_role("link", name="使用 Apple 地圖前往格倫樓", exact=True)).to_have_attribute("href", apple_href)
+    # The 3D layout helper requires an open dialog; here we are back on the flat map.
+    assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+
     await open_map_fixture(page, "qa-campus", "測試教學101")
     await expect(page.get_by_role("region", name="校方出入口參考", exact=True)).to_have_count(0)
     return {"publishedColumn": "避難層出入口", "source": source_url,
             "positions": ["1 樓南側", "3 樓東側"], "sourceUpdateDate": None,
             "navigationDestinationUnchanged": True, "foreignCampusReferenceAbsent": True,
             "flatNavigation": flat_navigation, "spatialNavigation": spatial_navigation,
-            "flatLayout": flat_layout, "spatialLayout": spatial_layout, "webgl": graphics}
+            "flatLayout": flat_layout, "spatialLayout": spatial_layout,
+            "classroomNavigation": classroom_navigation, "classroomLayout": classroom_layout,
+            "classroomReferenceUnique": True, "webgl": graphics}
 
 
 async def mobile(page, _requests, _resources):
