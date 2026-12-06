@@ -706,6 +706,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   }
   function showCourseDirectory() {
     if (!current() || lock.current || assignmentBusy) return;
+    // Returning to the directory can reveal cached private course names.
+    if (!connection?.revision || !permitsCourseRead(connection.revision)) return;
     // A late course response must not reopen private content after returning.
     ++courseRequest.current;
     setCourseId(undefined);
@@ -1014,7 +1016,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             setSelected((value) => value?.courseId === selected.courseId && value.id === selected.id
               ? { ...value, submitted: true } : value);
           }}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            if (connection.revision && permitsCourseRead(connection.revision)) setSelected(null);
+          }}
         />
       ) : null}
       {indexError && !selected ? <AICard title="課程清單尚未讀取完成">

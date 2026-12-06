@@ -2604,3 +2604,33 @@ it.each(['course', 'assignment'] as const)(
     expect(actions('disconnect')).toHaveLength(0);
   },
 );
+
+it.each([
+  ['course', false], ['course', true], ['assignment', false], ['assignment', true],
+] as const)('rechecks expiry before returning from private coursework (%s, expired: %s)', async (target, expired) => {
+  const view = render(<TronClassWorkspaceScreen />);
+  if (target === 'assignment') await openAssignment(view);
+  else {
+    await chooseCourse(view);
+    await view.findByRole('button', { name: homework.title });
+  }
+  const back = view.getByRole('button', { name: target === 'assignment' ? '返回作業清單' : '返回課程清單' });
+  expect(back).not.toBeDisabled();
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!) - (expired ? 0 : 1));
+  fireEvent.press(back);
+  if (expired) {
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+    expect(view.getByRole('button', { name: target === 'assignment' ? homework.title : '程式設計 · 115-1 · CS101' })).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
