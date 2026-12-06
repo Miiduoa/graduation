@@ -1,7 +1,7 @@
 #!/bin/bash
 # 啟動截圖用的 Next.js（3000）與 Expo Web（8081）服務。
 set -e
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 echo "═══════════════════════════════════════════════════════════════"
