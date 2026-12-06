@@ -50,14 +50,31 @@ function sameOptionalPlaceField(a: string | undefined, b: string | undefined): b
   return label(a) === label(b);
 }
 
-function samePlaceIdentity(a: CampusMapPlaceLike, b: CampusMapPlaceLike): boolean {
+// A dated stop source identifies a specific set of directional stop records.
+// Legacy markers with no explicit IDs retain the existing location-based match;
+// when IDs are present, a changed or malformed set must not inherit that source.
+function matchesPublishedTransitIdentity(published: ProvidencePlace, marker: CampusMapPlaceLike): boolean {
+  if (published.category !== '公車站' ||
+      !Object.prototype.hasOwnProperty.call(marker, 'transitStopIds')) return true;
+  const ids = (marker as CampusMapPlaceLike & { transitStopIds?: unknown }).transitStopIds;
+  const expected = published.transitStopIds;
+  if (!expected?.length || !Array.isArray(ids) || ids.length !== expected.length) return false;
+  const unmatched = new Set(expected);
+  // Iteration visits sparse slots; deleting also rejects repeated IDs.
+  for (const id of ids) {
+    if (typeof id !== 'string' || !unmatched.delete(id)) return false;
+  }
+  return unmatched.size === 0;
+}
+
+function samePlaceIdentity(a: ProvidencePlace, b: CampusMapPlaceLike): boolean {
   // Only provenance is withheld when a marker's identity, category or location
   // differs; the marker itself stays visible. Blank building/floor labels are
   // the same as omitted fields.
   return a.id === b.id && a.name === b.name && a.category === b.category &&
     sameOptionalPlaceField(a.building, b.building) &&
     sameOptionalPlaceField(a.floor, b.floor) &&
-    samePlaceCoordinates(a, b);
+    samePlaceCoordinates(a, b) && matchesPublishedTransitIdentity(a, b);
 }
 
 function allBundledProvidencePlaces(): readonly ProvidencePlace[] {
