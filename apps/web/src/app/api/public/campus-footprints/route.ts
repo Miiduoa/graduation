@@ -347,6 +347,9 @@ async function readBoundedResponse(response: Response, signal: AbortSignal): Pro
   if (!response.body) {
     // Covers non-streaming fetch mocks; production Node fetch supplies a stream.
     const raw = await response.text();
+    // Non-streaming adapters can ignore AbortSignal while resolving text().
+    // An expired attempt must never supply geometry to the snapshot cache.
+    if (signal.aborted) throw new Error('OSM response aborted');
     const byteLength = new TextEncoder().encode(raw).byteLength;
     if (byteLength > MAX_RESPONSE_BYTES) throw new Error('OSM response too large');
     if (verifyIdentityLength && byteLength !== declared) {
@@ -451,20 +454,19 @@ async function readOsmFrom(
     cancelUnreadBody(response);
     throw new Error('OSM response aborted');
   }
-  // Keep a provider-requested pause even if the body never settles and the
-  // independent deadline wins the race. Late headers after abort cannot
-  // change this request's cooldown or the live cache.
+  // Establish response identity before accepting any provider headers. A
+  // followed redirect or mismatched final URL cannot set the fixed origin's
+  // retry policy, even if it provides valid-looking Retry-After metadata.
+  // Synthetic Responses may omit URL metadata but still report redirects.
+  if (response.redirected === true || (response.url && response.url !== endpoint)) {
+    cancelUnreadBody(response);
+    throw new OverpassRateLimitError(ERROR_COOLDOWN_MS);
+  }
+  // Keep a verified provider-requested pause even if the body never settles
+  // and the independent deadline wins the race.
   const providerRetryAfter = response.headers.get('retry-after');
   if (providerRetryAfter !== null) {
     rememberCooldown(overpassRetryAfterMs(providerRetryAfter, Date.now(), response.headers.get('date')));
-  }
-  // Fail closed if a fetch adapter follows a redirect despite redirect: 'error'.
-  // Never promote JSON from a different response origin into an OSM snapshot.
-  if (response.redirected === true) {
-    cancelUnreadBody(response);
-    throw new OverpassRateLimitError(overpassRetryAfterMs(
-      providerRetryAfter, Date.now(), response.headers.get('date'),
-    ));
   }
   // Overpass returns one complete JSON document on HTTP 200. Fetch's ok flag
   // also accepts 206 Partial Content and other 2xx codes: a truncated or
@@ -636,11 +638,16 @@ async function readOsm(
       interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS,
       remaining,
     );
-    const attempt = interpreters.length > 1
-      ? AbortSignal.any([signal, AbortSignal.timeout(attemptMs)])
+    // Use the same timer for the independent race and its abort signal.
+    // Separate native timeout and race timers can settle out of order,
+    // leaving a timed-out mirror able to read late headers or set cooldowns.
+    const attemptController = interpreters.length > 1 ? new AbortController() : null;
+    const attempt = attemptController
+      ? AbortSignal.any([signal, attemptController.signal])
       : signal;
     let attemptTimeout: ReturnType<typeof setTimeout> | undefined;
     const recordCooldown = (ms: number) => {
+      if (attempt.aborted) return;
       setEndpointCooldown(endpoint, ms);
       rememberCooldown(ms);
     };
@@ -652,16 +659,19 @@ async function readOsm(
         ? await Promise.race([
           work,
           new Promise<never>((_, reject) => {
-            attemptTimeout = setTimeout(
-              () => reject(new Error('OSM attempt deadline exceeded')),
-              attemptMs,
-            );
+            attemptTimeout = setTimeout(() => {
+              try { attemptController?.abort(); }
+              finally { reject(new Error('OSM attempt deadline exceeded')); }
+            }, attemptMs);
           }),
         ])
         : await work;
-      persistLastGood(snapshot);
       return snapshot;
     } catch (error) {
+      // Work that settles after the shared deadline cannot change cooldowns
+      // belonging to a newer request. A per-mirror timeout still cools only
+      // that mirror while the shared signal remains active.
+      if (signal.aborted) throw error;
       lastError = error;
       const recordedUntil = endpointRetryUntil.get(endpoint) ?? 0;
       if (recordedUntil <= Date.now()) {
@@ -734,10 +744,17 @@ export async function GET() {
     });
   } else {
     try {
-      if (!pending) pending = readOsmWithDeadline().finally(() => { pending = null; });
-      cache = await pending;
-      persistLastGood(cache);
-      unavailableUntil = cache.retryUntil;
+      if (!pending) {
+        // Only the winning, deadline-bounded request may publish or persist a
+        // snapshot. All concurrent callers share this single disk write.
+        pending = readOsmWithDeadline().then((snapshot) => {
+          cache = snapshot;
+          persistLastGood(snapshot);
+          unavailableUntil = snapshot.retryUntil;
+          return snapshot;
+        }).finally(() => { pending = null; });
+      }
+      await pending;
     } catch (error) {
       if (error instanceof OverpassRateLimitError) {
         unavailableUntil = Date.now() + error.cooldownMs;
