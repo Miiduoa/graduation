@@ -363,7 +363,7 @@ function ScopedQuickCampusEntry({
       )}
       {submittedSearch === phrase && !!phrase && !canAsk && (
         <Text accessibilityLiveRegion="polite" style={{ ...typography.bodySmall, color: mutedColor }}>
-          {suggestions.length ? `找到 ${suggestions.length} 個服務，請選擇要開啟的項目。` : '沒有相符的服務，試試課表、公車或圖書館。'}
+          {suggestions.length ? `找到 ${suggestions.length} 個服務` : '沒有相符的服務，試試課表、公車或圖書館。'}
         </Text>
       )}
       {!!phrase && canAsk && !workspace && (
@@ -470,7 +470,7 @@ function ScopedQuickCampusEntry({
           {semantic?.source === 'model' ? (
             <View style={{ gap: 5, paddingVertical: 12 }}>
               <Text style={{ ...typography.bodySmall, color: textColor, fontWeight: '700' }}>
-                {semantic.status === 'clarify' ? '需要再確認' : 'AI 理解的需求'}
+                {semantic.status === 'clarify' ? '需要再確認' : '雲端搜尋結果'}
               </Text>
               <Text style={{ ...typography.bodySmall, color: textColor }}>{semantic.summary}</Text>
               {semantic.clarifyingQuestion ? (
@@ -480,24 +480,16 @@ function ScopedQuickCampusEntry({
           ) : null}
           {(shown?.status === 'error' || semantic?.status === 'unavailable') && (
             <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-              AI 暫時無法使用，以下是基本關鍵字捷徑，不是 AI 理解結果。
-            </Text>
-          )}
-          {!signedIn && (
-            <Text style={{ ...typography.bodySmall, color: mutedColor }}>
-              目前使用基本捷徑；登入後可使用 AI 分析複合需求。
+              雲端搜尋暫時無法使用，已改用關鍵字搜尋。
             </Text>
           )}
           {suggestions.length ? (
             <>
-              <Text style={{ ...typography.caption, color: mutedColor }}>
-                {semanticActions ? 'AI 建議下一步' : '基本快速入口'}
-              </Text>
               {suggestions.map((action) => (
                 <Pressable
                   key={action.destination}
                   accessibilityRole="button"
-                  accessibilityLabel={'前往' + action.label}
+                  accessibilityLabel={`前往${action.label}，${action.description}`}
                   onPress={() => open(action)}
                   style={({ pressed }) => ({
                     flexDirection: 'row', alignItems: 'center', paddingVertical: 13,
@@ -510,9 +502,11 @@ function ScopedQuickCampusEntry({
                     <Text style={{ ...typography.body, fontWeight: '600', color: textColor }}>
                       {action.label}
                     </Text>
-                    <Text style={{ ...typography.caption, color: mutedColor }}>
-                      {action.description}
-                    </Text>
+                    {action.accessNote ? (
+                      <Text style={{ ...typography.caption, color: mutedColor }}>
+                        {action.accessNote}
+                      </Text>
+                    ) : null}
                     {semantic?.previews?.filter((preview) => preview.destination === action.destination).map((preview) => (
                       <View key={preview.destination} style={{
                         marginTop: 7, paddingTop: 8,

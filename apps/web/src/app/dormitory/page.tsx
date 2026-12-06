@@ -433,7 +433,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
     parcelFilter === 'all' || (parcelFilter === 'waiting' ? !item.collected : item.collected));
 
   return (
-    <SiteShell title="宿舍" subtitle="住宿安排與生活紀錄，依目前選擇的學校顯示。" schoolName={schoolName}>
+    <SiteShell title="宿舍" schoolName={schoolName}>
       <div className={styles.stack}>
         {view === 'overview' && <DormWorkflow schoolId={schoolId} uid={cloudUid} building={data.building} room={data.room} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />}
         <section className={styles.hero}>

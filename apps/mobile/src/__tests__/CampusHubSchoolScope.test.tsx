@@ -118,7 +118,7 @@ test('frequent services open their actual routes without duplicate map entries',
   );
 });
 
-test('常用捷徑隨字級改用含說明的列表，保留朗讀名稱與導覽', () => {
+test('常用捷徑隨字級改用單欄，兩種版面都保留朗讀名稱與導覽', () => {
   const previous = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
   const resize = (width: number, fontScale: number) => {
     const window = { ...previous.window, width, fontScale };
@@ -133,7 +133,7 @@ test('常用捷徑隨字級改用含說明的列表，保留朗讀名稱與導�
     expect(view.queryByText('找大樓與教室')).toBeNull();
 
     resize(320, 2);
-    expect(view.getByText('找大樓與教室')).toBeTruthy();
+    expect(view.queryByText('找大樓與教室')).toBeNull();
     fireEvent.press(view.getByRole('button', { name }));
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'MapV2', undefined, expect.any(Object));
   } finally {
@@ -159,7 +159,8 @@ test('lost-found uses the Google platform entry while its screen retains the exp
   const navigation = { navigate: jest.fn() };
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
-  fireEvent.press(view.getByText('失物招領'));
+  expect(view.getByText('需登入 Google 帳號')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '失物招領，需登入 Google 帳號' }));
   expect(safeNavigate).toHaveBeenCalledWith(
     navigation,
     'PlatformLostFound',
@@ -352,9 +353,9 @@ test('失物搜尋與自然語句捷徑使用同一平台入口，不重複顯�
   const view = render(<CampusHubScreen navigation={navigation} />);
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '失物招領');
   expect(view.getAllByText('失物招領')).toHaveLength(1);
-  expect(view.queryByLabelText('依需求前往失物招領')).toBeNull();
+  expect(view.queryByLabelText('依需求前往失物招領，需登入 Google 帳號')).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園服務'), '我找不到我的東西');
-  fireEvent.press(view.getByLabelText('依需求前往失物招領'));
+  fireEvent.press(view.getByLabelText('依需求前往失物招領，需登入 Google 帳號'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'PlatformLostFound', undefined, expect.any(Object));
 });
 

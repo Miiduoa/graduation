@@ -217,11 +217,10 @@ function CourseContent({
   return (
     <AIDetailScreen
       title={data?.name ?? '課程總覽'}
-      subtitle={target?.source === 'tronclass' ? '校方 TronClass 課程' : 'nuni 課程'}
+      subtitle={target ? target.source === 'tronclass' ? '校方 TronClass 課程' : 'nuni 課程' : undefined}
       onBack={() => navigation?.goBack?.()}
       scrollRef={scrollRef}
     >
-      <Text style={body}>來源：{target?.source === 'tronclass' ? '校方正式（TronClass）' : 'nuni 課程'} · 本次讀取：{checkedAt ? new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '尚未確認'}。進度按已確認的繳交紀錄計數；部分讀取失敗或紀錄待確認時，完整進度為未知。待評與未取得不當成零分。</Text>
       {!target || !uid ? (
         <AICard title={!uid ? '登入後查看課程' : '請先選擇課程'}>
           <View style={gap}>
@@ -286,12 +285,12 @@ function CourseContent({
           <AICard title="課程資訊">
             <View style={gap}>
               {data.details.length ? <Text style={body}>{data.details.join(' · ')}</Text> : null}
-              <Text style={body}>
-                {data.description ||
-                  (target.source === 'tronclass'
-                    ? '課程說明請見校方課程頁面。'
-                    : '尚未提供課程說明。')}
-              </Text>
+              {data.description ? <Text style={body}>{data.description}</Text> : null}
+              {checkedAt ? (
+                <Text style={body}>
+                  本次讀取：{new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+                </Text>
+              ) : null}
               <AIButton label="更新課程資料" variant="ghost" onPress={() => void load()} />
             </View>
           </AICard>
@@ -312,7 +311,7 @@ function CourseContent({
             </AICard>
           ) : (
             <>
-              <AICard title="課程入口">
+              <AICard>
                 <View style={gap}>
                   {data.canTeach ? (
                     <>
@@ -320,24 +319,23 @@ function CourseContent({
                       <Text style={body}>在網頁查看學生繳交、評分與發布回饋；可能需要重新登入學校帳號。</Text>
                     </>
                   ) : null}
-                  <AIButton
-                    label="課程群組與公告"
-                    variant="ghost"
-                    onPress={() => go('GroupDetail')}
-                  />
-                  <AIButton label="測驗通知" variant="ghost" onPress={() => go('QuizCenter')} />
-                  <AIButton
-                    label="課程顧問"
-                    variant="ghost"
-                    onPress={() => go('AICourseAdvisor')}
-                  />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <AIButton
+                      label="課程群組與公告"
+                      variant="ghost"
+                      onPress={() => go('GroupDetail')}
+                    />
+                    <AIButton label="測驗通知" variant="ghost" onPress={() => go('QuizCenter')} />
+                    <AIButton
+                      label="課程顧問"
+                      variant="ghost"
+                      onPress={() => go('AICourseAdvisor')}
+                    />
+                  </View>
                 </View>
               </AICard>
               <AICard title="教材檔案">
                 <View style={gap}>
-                  <Text style={body}>
-                    列出教師已發布的教材連結。目前沒有課程檔案上傳路徑，無法在 App 內傳檔。
-                  </Text>
                   {data.materials.status !== 'ready' ? (
                     <>
                       <Text accessibilityRole="alert" style={body}>
@@ -383,7 +381,6 @@ function CourseContent({
                     <Text style={body}>尚未發布作業。</Text>
                   ) : (
                     <>
-                      <Text style={body}>可開啟作業詳情；可否繳交與提交狀態以課程設定及實際紀錄為準。</Text>
                       {showStudentFilters ? (
                         <>
                           <Text style={{ ...theme.typography.bodySmall, color: theme.colors.text }}>

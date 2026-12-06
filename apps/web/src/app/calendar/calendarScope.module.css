@@ -18,8 +18,7 @@
 
 .destination {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
   min-height: 44px;
   height: 100%;
   padding: 12px 4px;
@@ -51,9 +50,4 @@ a.destination:focus-visible {
 .label {
   font-size: 1rem;
   font-weight: 650;
-}
-
-.description {
-  color: var(--muted);
-  font-size: 0.875rem;
 }

@@ -663,7 +663,7 @@ function SearchWorkspace({
         >
           {item.title}
         </Text>
-        {item.subtitle ? (
+        {item.type !== 'service' && item.subtitle ? (
           <Text
             numberOfLines={2}
             style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}
@@ -942,7 +942,7 @@ function SearchWorkspace({
                       <Pressable
                         key={action.destination}
                         accessibilityRole="button"
-                        accessibilityLabel={'前往' + action.label}
+                        accessibilityLabel={action.accessNote ? `前往${action.label}，${action.accessNote}` : '前往' + action.label}
                         onPress={() => {
                           if (activeScope.current !== scopeKey) return;
                           remember();
@@ -964,9 +964,11 @@ function SearchWorkspace({
                           <Text style={{ ...theme.typography.body, fontWeight: '700', color: theme.colors.text }}>
                             {action.label}
                           </Text>
-                          <Text style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                            {action.description}
-                          </Text>
+                          {action.accessNote ? (
+                            <Text style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+                              {action.accessNote}
+                            </Text>
+                          ) : null}
                           {semantic?.previews?.filter((preview) => preview.destination === action.destination).map((preview) => (
                             <View key={preview.destination} style={{
                               marginTop: 7, paddingTop: 8,

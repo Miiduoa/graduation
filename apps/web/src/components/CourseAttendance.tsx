@@ -765,7 +765,7 @@ export function CourseAttendance({
     return text ? `?${text}` : '';
   })();
   return (
-    <SiteShell title="點名" subtitle="查看課堂簽到與已保存的出席紀錄。">
+    <SiteShell title="點名">
       <nav className={styles.navigation} aria-label="課程導覽">
         <Link href={`${path}${schoolSearch}`}>
           <span aria-hidden="true">←</span>

@@ -73,7 +73,7 @@ describe('deadline comparison', () => {
   });
   it('is connected to the existing scenario controls without changing the original plan', () => {
     const plan = sample(), original = JSON.stringify(plan); render(<CreditPlanScenarios plan={plan} />);
-    fireEvent.click(screen.getByText('換個修法，先看差多少'));
+    fireEvent.click(screen.getByText('比較修課方案'));
     fireEvent.click(screen.getByRole('button', { name: '以全部課程開始比較' })); deadline('2');
     fireEvent.change(screen.getByLabelText('統計學（原第 2 學期）的比較安排'), { target: { value: '3' } });
     expect(screen.getByRole('status').textContent).toContain('仍差 10');
@@ -81,7 +81,7 @@ describe('deadline comparison', () => {
   });
   it('hides obsolete deadline results when the original plan changes', () => {
     const plan = sample(); const view = render(<CreditPlanScenarios plan={plan} />);
-    fireEvent.click(screen.getByText('換個修法，先看差多少'));
+    fireEvent.click(screen.getByText('比較修課方案'));
     fireEvent.click(screen.getByRole('button', { name: '以全部課程開始比較' })); deadline('2');
     view.rerender(<CreditPlanScenarios plan={{ ...plan, recognized: '114' }} />);
     expect(screen.queryByRole('region', { name: '目標學期比較' })).toBeNull();

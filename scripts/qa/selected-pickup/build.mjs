@@ -14,7 +14,7 @@ const modules = {
     export async function browserRequest(path,context,input,method,query){if(input!==undefined||method&&method!=='GET')throw Error('Fixture forbids customer writes');const r=await fetch('/qa/platform/'+path+(query?'?'+new URLSearchParams(query):''),{cache:'no-store',headers:{'X-Campus-Session':context}});if(!r.ok)throw Error('Fixture customer read failed');return r.json();}`,
   campus: `export const useCampusBrowseContext=()=>({status:'ready',schoolId:window.__pickupQA.schoolId});`,
   enabled: `export const useAssistantEnabled=()=>true;`,
-  link: `import {createElement} from 'react'; export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
+  link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
   image: `import {createElement} from 'react'; export default function Image({unoptimized,priority,...props}){return createElement('img',props)}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title,subtitle}){return createElement('main',{className:'fixture-main'},createElement('h1',null,title),createElement('p',null,subtitle),children)}`,
   signin: `import {createElement} from 'react';export const NuniSignIn=()=>createElement('p',null,'合成帳號');`,

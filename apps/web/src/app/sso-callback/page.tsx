@@ -148,7 +148,7 @@ function SSOCallbackContent() {
 
 export default function SSOCallbackPage() {
   return (
-    <SiteShell title="學校帳號登入" subtitle="確認你的身分後，繼續使用校園服務。">
+    <SiteShell title="學校帳號登入">
       <Suspense fallback={<p role="status">正在載入登入資訊…</p>}>
         <SSOCallbackContent />
       </Suspense>

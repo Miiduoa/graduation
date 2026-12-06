@@ -38,57 +38,47 @@ export type AdminLocation = {
 
 export const sectionMeta: Record<
   AdminSection,
-  { label: string; purpose: string; heading: string }
+  { label: string; heading: string }
 > = {
   overview: {
     label: '工作總覽',
     heading: '工作總覽',
-    purpose: '先看待辦，再進入案件處理。學校、店家與社群的工作都從這裡開始。',
   },
   'school-review': {
     label: '學校接入',
     heading: '學校接入申請',
-    purpose: '審核申請、指定校方管理員，再確認服務與開通學校。',
   },
   schools: {
     label: '學校管理',
     heading: '學校管理',
-    purpose: '查找學校、確認開通狀態與服務設定。',
   },
   people: {
     label: '人員授權',
     heading: '校方人員與授權',
-    purpose: '先選學校，查看既有授權，再新增校方管理員或職員。',
   },
   announcements: {
     label: '校園公告',
     heading: '校園公告',
-    purpose: '使用有公告編輯權限的校方帳號，進入該校工作區發布公告。',
   },
   merchants: {
     label: '店家管理',
     heading: '店家申請與營運',
-    purpose: '處理合作意向與進駐申請，並查看已登錄門市的服務與公開狀態。',
   },
   affiliation: {
     label: '課班掛靠',
     heading: '課班掛靠申請',
-    purpose: '核對課班、目標學校與申請原因，決定是否建立所屬關係。',
   },
   boards: {
     label: '公開看板',
     heading: '公開看板',
-    purpose: '查看看板與發文方式，或建立新的交流空間。',
   },
   reports: {
     label: '社群檢舉',
     heading: '社群檢舉',
-    purpose: '先查看檢舉內容與原因，再決定處理方式。',
   },
   audit: {
     label: '操作紀錄',
     heading: '操作紀錄',
-    purpose: '依操作者、學校或動作查找紀錄。',
   },
 };
 

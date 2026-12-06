@@ -138,10 +138,7 @@ export function CampusSensePanel({ userId, schoolId, revision, onAsk }: Props) {
             {loading && !snapshot ? (
               <p className={styles.senseMuted}>正在確認…</p>
             ) : schedule?.status === 'available' ? (
-              <>
-                <strong className={styles.senseMetric}>{schedule.count} <small>堂</small></strong>
-                <p className={styles.senseMuted}>依已連結的課表資料顯示。</p>
-              </>
+              <strong className={styles.senseMetric}>{schedule.count} <small>堂</small></strong>
             ) : (
               <>
                 <strong className={styles.sensePending}>尚未連結</strong>

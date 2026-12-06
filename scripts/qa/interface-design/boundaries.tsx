@@ -80,6 +80,9 @@ window.addEventListener('popstate', () => {
     search: location.search.slice(1),
   });
 });
+// This fixture navigates synchronously; it does not validate Next pending transitions.
+export const useLinkStatus = () => ({ pending: false });
+
 export default function Link({
   href = '/',
   onClick,
@@ -184,6 +187,7 @@ export const getFunctionsInstance = unavailableFirebase;
 export const getCloudFunctionUrl = unavailableFirebase;
 export const fetchAssistantWritePermissions = unavailableFirebase;
 export const watchAccountNotifications = () => () => {};
+export const watchMessagingSession = unavailableFirebase;
 export const notificationDestination = () => null;
 export const usePersonalTodayRecords = () => {
   throw new Error('The fixture supplies StudentToday records directly');

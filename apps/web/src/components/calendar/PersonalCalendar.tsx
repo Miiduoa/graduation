@@ -1224,7 +1224,6 @@ function PersonalCalendarWorkspace({
           <div>
             <p className={workspaceStyles.eyebrow}>{context.schoolName}</p>
             <h2>行程與安排</h2>
-            <p className={workspaceStyles.subtitle}>選一天，查看行程或加入新的安排。</p>
           </div>
           <div className={styles.actions}>
             <button

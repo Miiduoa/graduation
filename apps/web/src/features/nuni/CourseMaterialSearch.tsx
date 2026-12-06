@@ -201,15 +201,7 @@ function Search({
 
   return (
     <section className={compact ? styles.homeSearch : shared.panel} aria-labelledby={inputId}>
-      {compact ? null : (
-        <>
-          <p className={shared.eyebrow}>跨課搜尋</p>
-          <h2>找教材</h2>
-          <p className={shared.muted}>
-            一次搜你修的課和教的課。打錯字或只打關鍵字也可以；結果會標課名與週次，點一下落到那份教材。
-          </p>
-        </>
-      )}
+      {!compact && <h2>跨課搜尋教材</h2>}
       <label className={styles.cabinetSearch} htmlFor={inputId}>
         {compact ? '找所有課的教材' : '搜尋教材'}
         <input

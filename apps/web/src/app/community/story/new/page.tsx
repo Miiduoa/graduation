@@ -66,7 +66,7 @@ export default function StoryComposePage() {
   return (
     <SiteShell
       title="發布限時動態"
-      subtitle="與同校同學分享這一刻，動態會保留 24 小時。"
+      subtitle="同校可見，保留 24 小時。"
       schoolName={ready ? schoolName : undefined}
     >
       {ready ? (
