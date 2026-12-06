@@ -477,16 +477,29 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       if (connectController.current) refreshAfterInterruptedLogin.current = true;
       cancelConnect(false);
     };
+    const refreshClock = () => {
+      if (!current()) return;
+      const timestamp = Date.now();
+      setNow(timestamp);
+      const binding = latestConnection.current;
+      // Expiration is not an instruction to replay a login or a write. Retire
+      // private views when idle, then let the user verify authoritative status.
+      if (!lock.current && binding?.connected &&
+        (!binding.expiresAt || !Number.isFinite(Date.parse(binding.expiresAt)) ||
+          Date.parse(binding.expiresAt) <= timestamp)) {
+        lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      }
+    };
     const subscription = AppState.addEventListener('change', (state) => {
       appActive = state === 'active';
       if (appActive) {
-        setNow(Date.now());
+        refreshClock();
         resumeInterruptedLogin();
       } else {
         interruptLogin();
       }
     });
-    const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
+    const clock = setInterval(refreshClock, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
     const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
     return () => {
