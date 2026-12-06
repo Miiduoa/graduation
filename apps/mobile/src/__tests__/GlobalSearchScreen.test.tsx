@@ -336,3 +336,36 @@ test('AI understands a multi-step campus request without navigating or writing o
   fireEvent.press(view.getByLabelText('前往圖書館'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'Library');
 });
+
+test('explicit AI search returns from a content filter to actionable cross-service results', async () => {
+  jest.mocked(interpretMobileCampusRequest).mockResolvedValue({
+    status: 'understood', source: 'model',
+    summary: '先查圖書館再安排用餐。',
+    destinations: ['/library', '/cafeteria'], clarifyingQuestion: null,
+  });
+  const view = render(<GlobalSearchScreen navigation={navigation} />);
+  await search(view, '找讀書和用餐的地方');
+  fireEvent.press(view.getByLabelText('搜尋分類：公告'));
+  expect(view.getByLabelText('搜尋分類：公告').props.accessibilityState.selected).toBe(true);
+
+  // Submitting a filtered keyword search is not a request for AI interpretation.
+  await act(async () => fireEvent(view.getByLabelText('搜尋校園內容'), 'submitEditing'));
+  expect(interpretMobileCampusRequest).not.toHaveBeenCalled();
+  expect(view.getByLabelText('搜尋分類：公告').props.accessibilityState.selected).toBe(true);
+
+  await act(async () => fireEvent.press(view.getByLabelText('用 AI 理解校園搜尋')));
+  expect(view.getByLabelText('搜尋分類：全部').props.accessibilityState.selected).toBe(true);
+  expect(view.getByDisplayValue('找讀書和用餐的地方')).toBeTruthy();
+  expect(interpretMobileCampusRequest).toHaveBeenCalledTimes(1);
+  expect(view.getByText('先查圖書館再安排用餐。')).toBeTruthy();
+  expect(view.getByText('AI 建議直接開啟')).toBeTruthy();
+  expect(safeNavigate).not.toHaveBeenCalled();
+
+  fireEvent.press(view.getByLabelText('搜尋分類：公告'));
+  expect(view.queryByText('先查圖書館再安排用餐。')).toBeNull();
+  expect(view.queryByLabelText('前往圖書館')).toBeNull();
+  fireEvent.press(view.getByLabelText('搜尋分類：全部'));
+  expect(interpretMobileCampusRequest).toHaveBeenCalledTimes(1);
+  fireEvent.press(view.getByLabelText('前往圖書館'));
+  expect(safeNavigate).toHaveBeenCalledWith(navigation, 'Library');
+});
