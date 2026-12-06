@@ -627,16 +627,24 @@ async function readOsm(
 ): Promise<Snapshot> {
   const interpreters = overpassInterpretersForFetch();
   let lastError: unknown = new Error('OSM service unavailable');
-  for (const endpoint of interpreters) {
+  for (let index = 0; index < interpreters.length; index += 1) {
+    const endpoint = interpreters[index];
     if (signal.aborted) break;
     const now = Date.now();
     // A cooling interpreter must be skipped without consuming the 12s budget.
     if ((endpointRetryUntil.get(endpoint) ?? 0) > now) continue;
     const remaining = OVERPASS_REQUEST_DEADLINE_MS - (now - startedAt);
     if (remaining <= 0) break;
+    // Four mirrors at four seconds each cannot fit a twelve-second deadline.
+    // Reserve a fair share for every remaining ready origin, while keeping
+    // the existing per-origin cap. Fast failures leave their unused time for
+    // later mirrors; cooling origins do not consume a share.
+    const readyCount = interpreters.slice(index).filter(
+      (candidate) => (endpointRetryUntil.get(candidate) ?? 0) <= now,
+    ).length;
     const attemptMs = Math.min(
       interpreters.length > 1 ? OVERPASS_ATTEMPT_DEADLINE_MS : OVERPASS_REQUEST_DEADLINE_MS,
-      remaining,
+      Math.max(1, Math.floor(remaining / readyCount)),
     );
     // Use the same timer for the independent race and its abort signal.
     // Separate native timeout and race timers can settle out of order,
