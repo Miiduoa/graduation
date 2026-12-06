@@ -298,9 +298,10 @@ export function GuestOnly({ children, redirectTo = '/' }: GuestOnlyProps) {
   useEffect(() => {
     if (!loading && user) {
       const searchParams = new URLSearchParams(window.location.search);
-      window.location.replace(
-        sanitizeInternalPath(readLoginReturnParam(searchParams), redirectTo),
-      );
+      const target = sanitizeInternalPath(readLoginReturnParam(searchParams), redirectTo);
+      // Only a path on this site may be a destination: never another host or a protocol-relative address.
+      const onThisSite = target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\');
+      window.location.replace(onThisSite ? target : '/');
     }
   }, [user, loading, redirectTo]);
 
