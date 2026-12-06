@@ -137,3 +137,107 @@ it('keeps the in-memory snapshot within the persisted queue budget', async () =>
   expect(queuedIds()).toEqual([]);
   expect(getCompanionQueueSize()).toBe(0);
 });
+
+it('does not evict an existing event when an incoming event cannot fit alone', async () => {
+  await record('kept');
+  await record('x'.repeat(65_000));
+  expect(queuedIds()).toEqual(['kept']);
+  expect(getCompanionQueueSize()).toBe(1);
+});
+
+it('does not let an incoming uid-less event evict a syncable event', async () => {
+  const owned = 'a'.repeat(35_000);
+  await record(owned);
+  await record('b'.repeat(35_000), null);
+  expect(queuedIds()).toEqual([owned]);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 0 });
+});
+
+it('evicts an existing uid-less event before an older syncable event', async () => {
+  const owned = 'a'.repeat(20_000);
+  const newest = 'c'.repeat(20_000);
+  await record(owned);
+  await record('b'.repeat(30_000), null);
+  await record(newest);
+  expect(queuedIds()).toEqual([owned, newest]);
+  expect(getCompanionQueueSize()).toBe(2);
+});
+
+it('recovers usable rows on record without rewriting storage during prime', async () => {
+  await record('old');
+  await record('anonymous', null);
+  const valid = JSON.parse(stored ?? '[]');
+  const mixed = JSON.stringify([null, valid[0], 7, [], { ...valid[0], uid: 123 },
+    { ...valid[0], payload: [] }, { ...valid[0], eventId: '' }, valid[1]]);
+  stored = mixed;
+  setItem.mockClear();
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(2);
+  expect(stored).toBe(mixed);
+  expect(setItem).not.toHaveBeenCalled();
+  await record('new');
+  expect(queuedIds()).toEqual(['old', 'anonymous', 'new']);
+});
+
+it('flushes valid neighbours of malformed rows and retains failed or anonymous events', async () => {
+  await record('failed');
+  await record('anonymous', null);
+  await record('success');
+  const [failed, anonymous, success] = JSON.parse(stored ?? '[]');
+  stored = JSON.stringify([failed, null, { kind: 'assignment_submitted' }, anonymous,
+    { ...success, at: false }, success]);
+  writeEvent.mockRejectedValueOnce(new Error('offline'));
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 2 });
+  expect(writeEvent).toHaveBeenCalledTimes(2);
+  expect(queuedIds()).toEqual(['failed', 'anonymous']);
+});
+
+it('does not replace mixed storage when recovery cannot be persisted', async () => {
+  await record('old');
+  const mixed = JSON.stringify([null, ...JSON.parse(stored ?? '[]')]);
+  stored = mixed;
+  setItem.mockRejectedValueOnce(new Error('storage unavailable'));
+  await record('not-saved');
+  expect(stored).toBe(mixed);
+  await record('recovered');
+  expect(queuedIds()).toEqual(['old', 'recovered']);
+});
+
+it('only removes acknowledged events for the same owner and preserves anonymous collisions', async () => {
+  await record('owner-a', 'student-a');
+  await record('owner-b', 'student-b');
+  await record('anonymous', null);
+  const events = JSON.parse(stored ?? '[]');
+  stored = JSON.stringify(events.map((event: object) => ({ ...event, eventId: 'shared-id' })));
+  writeEvent.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 2 });
+  expect(queuedIds()).toEqual(['owner-b', 'anonymous']);
+  expect(writeEvent).toHaveBeenCalledTimes(2);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 1, remaining: 1 });
+  expect(queuedIds()).toEqual(['anonymous']);
+});
+
+it('does not overwrite an empty but present storage value or report it as an empty queue', async () => {
+  await record('kept');
+  stored = '';
+  setItem.mockClear();
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(1);
+  await expect(flushCompanionEvents()).resolves.toEqual({ flushed: 0, remaining: 1 });
+  await record('not-saved');
+  expect(stored).toBe('');
+  expect(setItem).not.toHaveBeenCalled();
+  expect(writeEvent).not.toHaveBeenCalled();
+});
+
+it('updates the last known count on successful prime and preserves it on failed reads', async () => {
+  await record('first');
+  await record('second');
+  expect(getCompanionQueueSize()).toBe(2);
+  stored = null;
+  getItem.mockRejectedValueOnce(new Error('storage unavailable'));
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(2);
+  await primeCompanionRecorder();
+  expect(getCompanionQueueSize()).toBe(0);
+});
