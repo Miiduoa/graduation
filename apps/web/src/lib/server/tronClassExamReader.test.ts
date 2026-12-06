@@ -57,6 +57,29 @@ describe('TronClass exam reader', () => {
     expect(source.fetchExams).not.toHaveBeenCalled();
   });
 
+  it('does not declare a missing upcoming course revoked when its directory read fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) => {
+      if (opts.status === 'upcoming') throw new Error('temporary directory failure');
+      return [course];
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 102, revision: binding.revision }))
+      .rejects.toMatchObject({ status: 503, code: 'TRONCLASS_SOURCE_UNAVAILABLE' });
+    expect(source.fetchExams).not.toHaveBeenCalled();
+    expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+  });
+
+  it('still reads a positively verified ongoing course when the upcoming directory fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) => {
+      if (opts.status === 'upcoming') throw new Error('temporary directory failure');
+      return [course];
+    });
+    const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+    expect(result.exams.map(exam => exam.id)).toEqual([401, 402]);
+    expect(source.fetchExams).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects a replaced binding before any school read', async () => {
     const { reader, source } = setup();
     await expect(reader('platform:pa_fixture', { courseId: 101, revision: 'revision_9876543210' }))

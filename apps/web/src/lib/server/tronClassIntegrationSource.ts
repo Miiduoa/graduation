@@ -435,9 +435,13 @@ export function createTronClassExamReader(dependencies: TronClassReaderDependenc
   const operation = createTronClassCourseOperation(dependencies);
   return (ownerKey: string, input: { courseId: number; revision?: string }, signal?: AbortSignal): Promise<TronClassCourseExams> => {
     if (positiveId(input.courseId) !== input.courseId) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-    return operation(ownerKey, async ({ binding, courses, check, read, source, now }) => {
+    return operation(ownerKey, async ({ binding, courses, errors, check, read, source, now }) => {
       const course = courses.find((item) => item.id === input.courseId);
-      if (!course) throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      if (!course) {
+        // An incomplete directory cannot prove that membership was revoked.
+        if (errors.length > 0) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      }
       const fetchExams = source.fetchExams;
       if (!fetchExams) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
       const response = await read(options => fetchExams(binding.cookies, course.id, options));
