@@ -119,7 +119,7 @@ export function AccountWorkspaces({
                 : ''}
             </p>
             <Link className={styles.action} href="/merchant/workspace">
-              {data?.merchantNextStep?.title ?? '確認門市與申請'} →
+              {data?.merchantNextStep?.title ?? '確認門市與申請'}
             </Link>
             <p>
               {data?.merchantNextStep?.description ??
@@ -143,7 +143,7 @@ export function AccountWorkspaces({
           <section className={styles.group} aria-label="平台工作">
             <h3>平台工作</h3>
             <Link className={styles.action} href="/admin">
-              進入平台工作台 →
+              進入平台工作台
             </Link>
           </section>
         )}

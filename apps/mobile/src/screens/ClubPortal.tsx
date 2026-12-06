@@ -519,7 +519,7 @@ export function ClubPortal({
           ) : null}
           {club.instagram ? (
             <Button
-              text="IG ↗ 外部連結"
+              text="IG（外部連結）"
               onPress={() => {
                 void Linking.openURL(club.instagram);
               }}
@@ -527,7 +527,7 @@ export function ClubPortal({
           ) : null}
           {club.line ? (
             <Button
-              text="LINE ↗ 外部連結"
+              text="LINE（外部連結）"
               onPress={() => {
                 void Linking.openURL(club.line);
               }}

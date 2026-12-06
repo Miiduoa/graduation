@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { confirmedTimestamp } from '../services/campusStudyAgenda';
 import { AIButton, aiTokens } from '../ui/aiFirst';
@@ -37,7 +37,7 @@ export function AssignmentReplyActions({ read, snapshot, context, disabled, onAs
             const deadline = Number.isFinite(due)
               ? '截止 ' + formatTaipeiDateTime(due, { seconds: false }) : '未提供截止時間';
             return (
-              <TouchableOpacity
+              <Pressable
                 key={index}
                 accessibilityRole="button"
                 accessibilityLabel={`選擇${position}，${course}，${title}`}
@@ -45,16 +45,16 @@ export function AssignmentReplyActions({ read, snapshot, context, disabled, onAs
                 accessibilityState={{ disabled }}
                 disabled={disabled}
                 onPress={() => onAsk(ordinal)}
-                style={{
+                style={({ pressed }) => ({
                   minHeight: 44, justifyContent: 'center', gap: 3, paddingVertical: 8, paddingHorizontal: 12,
                   borderWidth: 1, borderRadius: aiTokens.radius.sm, borderColor: aiTokens.border,
-                  backgroundColor: aiTokens.surface, opacity: disabled ? 0.5 : 1,
-                }}
+                  backgroundColor: pressed ? aiTokens.panel : aiTokens.surface, opacity: disabled ? 0.5 : 1,
+                })}
               >
                 <Text style={{ color: aiTokens.textSecondary, fontSize: 13 }}>{position} · {course}</Text>
                 <Text style={{ color: aiTokens.text, fontSize: 15, fontWeight: '600' }}>{title}</Text>
                 <Text style={{ color: aiTokens.muted, fontSize: 13 }}>{deadline}</Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>

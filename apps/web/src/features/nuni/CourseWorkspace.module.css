@@ -9,8 +9,10 @@
   text-decoration: none;
 }
 
-.backLink:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .backLink:hover {
+    color: var(--text);
+  }
 }
 
 .courseHeading {
@@ -44,7 +46,7 @@
 
 .role {
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   padding: 4px 8px;
 }
 
@@ -133,8 +135,10 @@
   text-decoration: none;
 }
 
-.nextTask:hover {
-  background: var(--panel);
+@media (hover: hover) and (pointer: fine) {
+  .nextTask:hover {
+    background: var(--panel);
+  }
 }
 
 .nextTask strong {
@@ -205,7 +209,7 @@
   min-height: 46px;
   padding: 10px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -226,7 +230,7 @@
   display: grid;
   margin-bottom: 24px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
 }
@@ -245,8 +249,10 @@
   border-top: 1px solid var(--border);
 }
 
-.activityIndex > a:hover {
-  background: var(--panel);
+@media (hover: hover) and (pointer: fine) {
+  .activityIndex > a:hover {
+    background: var(--panel);
+  }
 }
 
 .activityTitle,
@@ -294,13 +300,13 @@
 .textButton:focus-visible,
 .search input:focus-visible,
 .overview:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
 .activityIndex a:focus-visible,
 .nextTask:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
 }
 

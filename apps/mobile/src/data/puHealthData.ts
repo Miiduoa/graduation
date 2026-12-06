@@ -1362,7 +1362,7 @@ export const HEALTH_ROLE_INTERACTIONS: HealthRoleInteraction[] = [
       {
         id: 'mood_nudge',
         label: '情緒關懷推播',
-        icon: 'sparkles-outline',
+        icon: 'heart-outline',
         description: '偵測 Mood Tracker 低落趨勢，溫柔提醒資源',
       },
       {

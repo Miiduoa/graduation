@@ -148,13 +148,13 @@ function PrivateAttachmentRow({ path, ordinal = 1 }: Props) {
         </span>
         {attachment.kind === 'external' ? (
           <a
-            className={`btn ${styles.action} ${styles.external}`}
+            className={`btn ${styles.action}`}
             href={attachment.href}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`開啟 ${name}（在新分頁開啟）`}
           >
-            <CampusIcon name="arrow" size={18} />
+            <CampusIcon name="external" size={18} />
             <span>開啟</span>
           </a>
         ) : (

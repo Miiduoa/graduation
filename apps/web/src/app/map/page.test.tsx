@@ -37,7 +37,7 @@ it('waits for Next route search parameters and passes the requested route and fo
     route: 'gate,library',
     focus: 'library',
   });
-  const askLink = screen.getByRole('link', { name: '詢問地點 →' });
+  const askLink = screen.getByRole('link', { name: '詢問地點' });
   const url = new URL(askLink.getAttribute('href') || '', 'https://campus.example');
   expect(url.pathname).toBe('/search');
   expect(url.searchParams.get('q')).toContain('地點');

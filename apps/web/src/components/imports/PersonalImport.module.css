@@ -13,7 +13,7 @@
 }
 .intro h2 {
   font: 600 clamp(1.3rem, 2vw, 1.75rem) / 1.45 var(--font-heading);
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
   line-height: 1.45;
   margin: 8px 0 12px;
 }
@@ -110,7 +110,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
 }
@@ -122,7 +122,7 @@
 .field select:focus,
 .field textarea:focus,
 .kinds button:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .upload {
@@ -134,7 +134,7 @@
   padding: 32px 16px;
   margin-top: 20px;
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .upload span {
   font-size: 14px;
@@ -345,7 +345,7 @@
   overflow-wrap: anywhere;
 }
 .recordEditor :is(input, select, textarea, button, summary):focus-visible {
-  outline: 2px solid var(--focus-ring, var(--brand));
+  outline: 3px solid var(--focus-ring, var(--brand));
   outline-offset: 3px;
 }
 .recordEditActions {
@@ -360,7 +360,7 @@
 }
 .recordEditError {
   border: 1px solid var(--danger);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   color: var(--danger);
   background: var(--danger-soft);
@@ -376,7 +376,7 @@
   gap: 16px;
   margin-top: 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-soft);
   padding: 18px;
 }
@@ -397,7 +397,7 @@
 .schoolPageCandidates button {
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   padding: 14px;
@@ -405,11 +405,13 @@
   cursor: pointer;
   font: inherit;
 }
-.schoolPageCandidates button:hover {
-  border-color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .schoolPageCandidates button:hover {
+    border-color: var(--brand);
+  }
 }
 .schoolPageCandidates button:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .schoolPageCandidates button:disabled {
@@ -480,7 +482,7 @@
   min-height: 44px;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
   text-align: left;
@@ -491,9 +493,11 @@
     border-color 140ms ease,
     background-color 140ms ease;
 }
-.sourceChoice:hover:enabled {
-  border-color: var(--brand);
-  background: var(--surface);
+@media (hover: hover) and (pointer: fine) {
+  .sourceChoice:hover:enabled {
+    border-color: var(--brand);
+    background: var(--surface);
+  }
 }
 .sourceChoice strong {
   font-size: 16px;
@@ -502,7 +506,7 @@
 .row:focus-visible,
 .sourcePane a:focus-visible,
 .root summary:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .field input[aria-invalid='true'],
@@ -543,7 +547,7 @@
   margin-top: 16px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--brand);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   line-height: 1.7;
 }
@@ -571,7 +575,7 @@
   padding: 16px;
   margin: 16px 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
 }
 .reading p {
@@ -615,12 +619,12 @@
   padding: 4px;
   margin: 20px 0 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
 }
 .reviewFilters button {
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   padding: 8px 16px;
@@ -650,7 +654,7 @@
   max-height: 75vh;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 16px;
   background: var(--bg);
 }
@@ -706,9 +710,9 @@
 .rowBadges span {
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 .rowBadges span[data-warning='true'] {
@@ -792,7 +796,7 @@
   }
   .steps li {
     gap: 5px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .reviewSummary > div {
     gap: 5px;
@@ -815,7 +819,7 @@
 .captureGuide {
   margin: 16px 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   padding: 0 16px;
 }
@@ -841,7 +845,7 @@
 }
 .captureGuide textarea {
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, monospace;
 }
 
@@ -924,7 +928,7 @@
   min-height: 48px;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg-soft);
   font: inherit;
   text-align: start;

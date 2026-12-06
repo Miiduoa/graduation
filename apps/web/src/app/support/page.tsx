@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { SiteShell } from '@/components/SiteShell';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 import styles from '../servicePages.module.css';
 
-export const metadata: Metadata = {
-  title: '支援 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '支援',
   description: 'nuni 能提供的協助範圍',
-};
+  path: '/support',
+});
 
 export default function SupportPage() {
   return (

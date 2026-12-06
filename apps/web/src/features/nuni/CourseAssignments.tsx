@@ -10,6 +10,7 @@ import {
   parseCourseWorkHash,
 } from '@/lib/courseWorkLanding';
 import { useLocationHash } from '@/lib/useLocationHash';
+import { RowChevron } from '@/components/RowChevron';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { AssignmentCard } from './AssignmentCard';
 import { assignmentStatus, matchesAssignmentFilter, type AssignmentFilter } from './courseTasks';
@@ -215,7 +216,7 @@ export function CourseAssignments({ assignments, workspace, reload, onConfirmed,
                   </small>
                 </span>
                 <span aria-hidden className={workspaceStyles.activityArrow}>
-                  ↗
+                  <RowChevron />
                 </span>
               </a>
             ))}

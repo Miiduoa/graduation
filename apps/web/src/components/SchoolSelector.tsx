@@ -46,7 +46,7 @@ function SchoolResultList({
               {current ? (
                 <span className={styles.current}>目前選擇</span>
               ) : (
-                <CampusIcon name="arrow" size={16} />
+                <CampusIcon name="chevron" size={16} />
               )}
             </button>
           </li>

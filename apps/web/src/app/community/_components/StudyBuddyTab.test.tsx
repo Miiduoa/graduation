@@ -159,7 +159,7 @@ it('owns one pending review, allows immediate dismissal and locks fields, and pr
 it('keeps review fields, rating and privacy choice after failure and allows a deliberate retry', async () => {
   mocks.submitReview.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('review-1');
   render(<StudyBuddyTab schoolId="pu" />);
-  const opener = await screen.findByRole('button', { name: '＋ 寫評價' });
+  const opener = await screen.findByRole('button', { name: '寫評價' });
   opener.focus();
   fireEvent.click(opener);
   completeReview();
@@ -248,14 +248,14 @@ it('does not let an old review completion close a new account or school form', a
   );
   const view = render(<StudyBuddyTab schoolId="pu" />);
   await screen.findByText('尚無評價');
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   completeReview();
   fireEvent.click(screen.getByRole('button', { name: '送出評價' }));
   mocks.auth.user = { uid: 'bob', displayName: 'Bob' };
   view.rerender(<StudyBuddyTab schoolId="nthu" />);
   await screen.findByText('尚無評價');
   expect(screen.queryByRole('dialog')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   fill('課程名稱', '新帳號的草稿');
   const reads = mocks.listReviews.mock.calls.length;
   await act(async () => {
@@ -277,7 +277,7 @@ it('discards a queued review on close and refreshes after its late success', asy
   render(<StudyBuddyTab schoolId="pu" />);
   await screen.findByText('尚無評價');
   vi.useFakeTimers();
-  const opener = screen.getByRole('button', { name: '＋ 寫評價' });
+  const opener = screen.getByRole('button', { name: '寫評價' });
   opener.focus();
   fireEvent.click(opener);
   completeReview();
@@ -300,7 +300,7 @@ it('discards a queued review on close and refreshes after its late success', asy
     fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
   });
   fireEvent.click(screen.getByRole('tab', { name: '課程評價' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   const resumed = screen.getByRole('dialog', { name: '寫課程評價' });
   expect(screen.getByLabelText<HTMLInputElement>('課程名稱').value).toBe('');
   expect(screen.getByLabelText('課程名稱').matches(':disabled')).toBe(false);
@@ -310,7 +310,7 @@ it('discards a queued review on close and refreshes after its late success', asy
   fireEvent(resumed, new Event('cancel', { bubbles: true, cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 建立讀書會' }));
+  fireEvent.click(screen.getByRole('button', { name: '發起讀書會' }));
   fill('讀書會名稱', '另一份表單');
   const focused = screen.getByLabelText('讀書會名稱');
   focused.focus();
@@ -324,7 +324,7 @@ it('discards a queued review on close and refreshes after its late success', asy
   expect(document.activeElement).toBe(focused);
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   fireEvent.click(screen.getByRole('tab', { name: '課程評價' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('');
 });
 
@@ -332,7 +332,7 @@ it('unmounts the pending review form when leaving its tab', async () => {
   mocks.submitReview.mockImplementation(() => new Promise(() => {}));
   render(<StudyBuddyTab schoolId="pu" />);
   await screen.findByText('尚無評價');
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   completeReview();
   fireEvent.click(screen.getByRole('button', { name: '送出評價' }));
   await act(async () => {
@@ -342,7 +342,7 @@ it('unmounts the pending review form when leaving its tab', async () => {
   expect(document.body.style.overflow).toBe('');
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: '課程評價' })));
   expect(screen.queryByRole('dialog')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '＋ 寫評價' }));
+  fireEvent.click(screen.getByRole('button', { name: '寫評價' }));
   expect(screen.getByLabelText<HTMLInputElement>('課程名稱').value).toBe('');
   expect(mocks.submitReview).toHaveBeenCalledOnce();
 });
@@ -363,7 +363,7 @@ it('focuses the persistent review button when the first review is submitted', as
   await waitFor(() => {
     expect(screen.queryByRole('button', { name: '寫第一則評價' })).toBeNull();
     expect(screen.getByText('第一則評價')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '＋ 寫評價' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '寫評價' }));
   });
 });
 
@@ -398,7 +398,7 @@ it.each([
   const isReview = kind === 'review';
   const read = isReview ? mocks.listReviews : mocks.getDocs;
   const write = isReview ? mocks.submitReview : mocks.addDoc;
-  const openerName = isReview ? '＋ 寫評價' : '＋ 建立讀書會';
+  const openerName = isReview ? '寫評價' : '發起讀書會';
   const field = isReview ? '課程名稱' : '讀書會名稱';
   const tab = isReview ? '課程評價' : '讀書會';
   const otherTab = isReview ? '讀書會' : '課程評價';
@@ -680,7 +680,7 @@ it('discards a queued group draft and leaves a new form open after late failure'
   fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
   await screen.findByText('暫無讀書會');
   vi.useFakeTimers();
-  fireEvent.click(screen.getByRole('button', { name: '＋ 建立讀書會' }));
+  fireEvent.click(screen.getByRole('button', { name: '發起讀書會' }));
   fill('讀書會名稱', '等待確認的讀書會');
   fill('課程名稱', '資料庫');
   fireEvent.click(screen.getByRole('button', { name: '建立讀書會' }));
@@ -691,7 +691,7 @@ it('discards a queued group draft and leaves a new form open after late failure'
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '課程評價' }));
   fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
-  fireEvent.click(screen.getByRole('button', { name: '＋ 建立讀書會' }));
+  fireEvent.click(screen.getByRole('button', { name: '發起讀書會' }));
   expect(screen.getByLabelText<HTMLInputElement>('讀書會名稱').value).toBe('');
   expect(screen.getByLabelText('讀書會名稱').matches(':disabled')).toBe(false);
   fill('讀書會名稱', '新草稿');
@@ -749,7 +749,7 @@ it.each(
     fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
     await screen.findByText('暫無讀書會');
   }
-  const opener = screen.getByRole('button', { name: isReview ? '＋ 寫評價' : '＋ 建立讀書會' });
+  const opener = screen.getByRole('button', { name: isReview ? '寫評價' : '發起讀書會' });
   opener.focus();
   fireEvent.click(opener);
   if (isReview) completeReview();
@@ -939,7 +939,7 @@ it.each(
   render(<StudyBuddyTab schoolId="pu" />);
   await screen.findByText('尚無評價');
   if (!isReview) fireEvent.click(screen.getByRole('tab', { name: '讀書會' }));
-  const opener = screen.getByRole('button', { name: isReview ? '＋ 寫評價' : '＋ 建立讀書會' });
+  const opener = screen.getByRole('button', { name: isReview ? '寫評價' : '發起讀書會' });
   const field = isReview ? '課程名稱' : '讀書會名稱';
   fireEvent.click(opener);
   if (isReview) completeReview();
@@ -985,7 +985,7 @@ it.each(readFailureCases)('$kind at $boundary with $code shows only permitted ro
   const row = isReview ? '原課程' : '原讀書會';
   const success = isReview ? [existingReview] : groupSnapshot(row, ['bob']);
   const empty = isReview ? [] : { docs: [] };
-  const action = isReview ? '＋ 寫評價' : '＋ 建立讀書會';
+  const action = isReview ? '寫評價' : '發起讀書會';
   const failure = Object.assign(new Error(message ?? code), { code });
   const refreshed = isReview
     ? [{ ...existingReview, courseName: '新課程' }]
@@ -1095,7 +1095,7 @@ it.each(draftReadCases)('$kind keeps form state through loading and $outcome (op
   await waitFor(() => expect(read).toHaveBeenCalledOnce());
   expect(screen.getByText('載入中…')).toBeTruthy();
   if (open) {
-    fireEvent.click(screen.getByRole('button', { name: isReview ? '＋ 寫評價' : '＋ 建立讀書會' }));
+    fireEvent.click(screen.getByRole('button', { name: isReview ? '寫評價' : '發起讀書會' }));
     for (const [label, value] of fields) fill(label, value);
   }
   const dialog = open ? screen.getByRole('dialog') : null;

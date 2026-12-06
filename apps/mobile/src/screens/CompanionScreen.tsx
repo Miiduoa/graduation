@@ -209,7 +209,7 @@ export default function CompanionScreen({ navigation }: { navigation?: Navigatio
               onPress={() => open(destination)}
               style={{ alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 14, backgroundColor: theme.colors.accentSoft, borderRadius: 8 }}
             >
-              <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>前往相關服務 ›</Text>
+              <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>前往相關服務</Text>
             </Pressable>
           ) : null}
         </View>

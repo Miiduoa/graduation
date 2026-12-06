@@ -118,7 +118,7 @@ export function CreatorHighlight({
           <Text style={styles.pinned}>精選貼文</Text>
           <Text style={styles.featureTitle} numberOfLines={2}>{highlighted.post.title || '未命名貼文'}</Text>
           <Text style={styles.note} numberOfLines={2}>{highlighted.post.content || '查看作者的作品'}</Text>
-          <Text style={styles.go}>閱讀作品 ↗</Text>
+          <Text style={styles.go}>閱讀作品</Text>
         </Pressable>
       ) : (
         <Text style={styles.note}>

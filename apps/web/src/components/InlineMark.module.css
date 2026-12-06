@@ -1,0 +1,38 @@
+/* Marks drawn in the icon set's stroke and sized by the text beside them, so they
+   scale with the label and with the reader's text size. */
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  vertical-align: -0.06em;
+}
+
+.trailing {
+  margin-inline-start: 0.1em;
+}
+
+/* The chevron is narrower than it is tall. Its box follows that shape, so it stands
+   as tall as the lowercase of the label and sits close to it. */
+.back {
+  width: 0.73em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+}
+
+/* A button already spaces its children; the drawing brings its own margin. */
+:global(.btn) > .trailing {
+  margin-inline-start: -3px;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

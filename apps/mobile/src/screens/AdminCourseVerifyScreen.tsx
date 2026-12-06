@@ -707,8 +707,6 @@ export function AdminCourseVerifyScreen() {
                             padding: 10,
                             borderRadius: theme.radius.sm,
                             backgroundColor: `${getStatusColor(g.verification.status)}10`,
-                            borderLeftWidth: 3,
-                            borderLeftColor: getStatusColor(g.verification.status),
                           }}
                         >
                           <Text style={{ color: theme.colors.muted, fontSize: 11 }}>

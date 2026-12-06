@@ -4,6 +4,7 @@
  * 邏輯:取課程資訊 + 顯示 8 個 chip:教材/作業/測驗/討論/公告/成績/AI 助教/直播
  */
 import React from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../ui/theme';
 import { useThemeStyleSheet } from '../../ui/useThemeStyleSheet';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
@@ -62,9 +63,7 @@ export default function CourseHubV2Screen() {
                   }
                 >
                   <Text style={styles.shortcutTitle}>{shortcut.label}</Text>
-                  <Text style={styles.shortcutArrow} accessibilityElementsHidden>
-                    →
-                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                 </Pressable>
               ))}
             </View>
@@ -102,5 +101,4 @@ const createStyles = () => StyleSheet.create({
   },
   shortcutPressed: { opacity: 0.72 },
   shortcutTitle: { flexShrink: 1, color: theme.colors.text, fontSize: 16, fontWeight: '700' },
-  shortcutArrow: { color: theme.colors.muted, fontSize: 17 },
 });

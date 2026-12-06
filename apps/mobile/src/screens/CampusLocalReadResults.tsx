@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import { LOCAL_READ_LIMIT, type LocalCampusReadResult } from '../services/localCampusToolProtocol';
 
@@ -28,7 +29,7 @@ export function CampusLocalReadResults({ results, disabled, onOpenRoute }: {
         const routeLabel = Object.prototype.hasOwnProperty.call(ROUTES, item.route) ? ROUTES[item.route] : null;
         return (
           <View key={item.id} style={{ borderWidth: 1, borderColor: aiTokens.border, borderRadius: 12, overflow: 'hidden' }}>
-            <TouchableOpacity
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel={item.label + '查詢結果'}
               accessibilityState={{ expanded: open, disabled }}
@@ -38,13 +39,19 @@ export function CampusLocalReadResults({ results, disabled, onOpenRoute }: {
                 if (next.has(item.id)) next.delete(item.id); else next.add(item.id);
                 return next;
               })}
-              style={{ padding: 13, gap: 6, minHeight: 56, backgroundColor: aiTokens.panel }}
+              style={({ pressed }) => ({
+                padding: 13, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8,
+                backgroundColor: pressed ? aiTokens.aiSoft : aiTokens.panel,
+              })}
             >
-              <Text style={{ color: aiTokens.text, fontWeight: '700', fontSize: 14 }}>{item.label} {open ? '−' : '+'}</Text>
-              <Text style={{ color: item.status === 'available' ? aiTokens.muted : aiTokens.warning, fontSize: 12 }}>
-                {item.status === 'available' ? '已核對可用資料' : '資料不足，需確認來源'} · {SOURCE[item.source]}
-              </Text>
-            </TouchableOpacity>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={{ color: aiTokens.text, fontWeight: '700', fontSize: 14 }}>{item.label}</Text>
+                <Text style={{ color: item.status === 'available' ? aiTokens.muted : aiTokens.warning, fontSize: 12 }}>
+                  {item.status === 'available' ? '已核對可用資料' : '資料不足，需確認來源'} · {SOURCE[item.source]}
+                </Text>
+              </View>
+              <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={aiTokens.muted} />
+            </Pressable>
             {open ? (
               <View style={{ padding: 13, gap: 12 }}>
                 <Text selectable style={{ color: aiTokens.text, fontSize: 13, lineHeight: 23 }}>{item.content}</Text>

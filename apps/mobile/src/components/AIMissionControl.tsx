@@ -126,7 +126,6 @@ export function AIMissionControl(props: AIMissionControlProps) {
               onPress={() => handlePress(mission)}
               style={({ pressed }) => [
                 styles.missionCard,
-                { borderLeftColor: sev.color },
                 pressed && styles.missionCardPressed,
               ]}
             >
@@ -162,7 +161,6 @@ export function AIMissionControl(props: AIMissionControlProps) {
               <View style={styles.actionRow}>
                 <View style={[styles.primaryBtn, { backgroundColor: sev.color }]}>
                   <Text style={styles.primaryBtnText}>{mission.primaryActionLabel}</Text>
-                  <Ionicons name="arrow-forward" size={14} color={theme.colors.onAccent} />
                 </View>
                 {mission.secondaryActionLabel && (
                   <Text style={styles.secondaryText}>{mission.secondaryActionLabel}</Text>
@@ -241,7 +239,6 @@ const createStyles = () => StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    borderLeftWidth: 4,
     gap: 6,
   },
   missionCardPressed: {
@@ -262,7 +259,7 @@ const createStyles = () => StyleSheet.create({
     borderRadius: 999,
   },
   severityText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0,
   },
@@ -302,7 +299,6 @@ const createStyles = () => StyleSheet.create({
     color: theme.colors.muted,
     fontSize: 11,
     lineHeight: 15,
-    fontStyle: 'italic',
   },
   actionRow: {
     marginTop: 8,

@@ -177,7 +177,7 @@ export default function LoginLandingScreen() {
           : [s.secondaryAction, pressed && s.rowPressed]}
         onPress={() => void openTronClass()}
       >
-        <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label} →</Text>
+        <Text style={portalFirst ? s.primaryButtonText : s.secondaryActionText}>開啟學校官方 {tronClassEntry.label}</Text>
       </Pressable>
       <Text style={s.note}>在校方網站登入，不會同步到 nuni 或綁定 Google 帳號。</Text>
       {tronClassOpenFailed && (
@@ -225,7 +225,7 @@ export default function LoginLandingScreen() {
         style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
         onPress={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
       >
-        <Text style={s.secondaryActionText}>匯入課表、成績或活動 →</Text>
+        <Text style={s.secondaryActionText}>匯入課表、成績或活動</Text>
       </Pressable>
       <Text style={s.note}>支援 HTML、截圖、PDF、CSV，匯入前可預覽，不必提供校務密碼。</Text>
     </View>
@@ -358,7 +358,7 @@ export default function LoginLandingScreen() {
                     accessibilityElementsHidden
                   />
                   <Text style={s.guestRowTitle}>{title}</Text>
-                  <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                 </Pressable>
               ))}
             </View>
@@ -503,7 +503,7 @@ export default function LoginLandingScreen() {
               <View style={s.rowCopy}>
                 <Text style={s.rowTitle}>個人行事曆</Text>
               </View>
-              <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
+              <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
             </Pressable>
           </View>
         ) : null}
@@ -521,7 +521,7 @@ export default function LoginLandingScreen() {
             style={({ pressed }) => [s.secondaryAction, pressed && s.rowPressed]}
             onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
           >
-            <Text style={s.secondaryActionText}>失物招領 →</Text>
+            <Text style={s.secondaryActionText}>失物招領</Text>
           </Pressable>
           <Text style={s.note}>需登入 Google 帳號</Text>
         </View>
@@ -552,13 +552,7 @@ export default function LoginLandingScreen() {
                     <Text style={s.rowTitle}>{title}</Text>
                     {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
                   </View>
-                  <Text
-                    style={s.rowArrow}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                  >
-                    →
-                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                 </Pressable>
               ))}
             </View>
@@ -580,7 +574,7 @@ export default function LoginLandingScreen() {
                   <View style={s.rowCopy}>
                     <Text style={s.rowTitle}>個人行事曆</Text>
                   </View>
-                  <Text style={s.rowArrow} accessibilityElementsHidden>→</Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                 </Pressable>
               </View>
             ) : null}
@@ -595,7 +589,7 @@ export default function LoginLandingScreen() {
             style={({ pressed }) => [s.quietLinkButton, pressed && s.rowPressed]}
             onPress={() => safeNavigate(navigation, 'OralExamDemo')}
           >
-            <Text style={s.quietLinkText}>口試示範工作區 →</Text>
+            <Text style={s.quietLinkText}>口試示範工作區</Text>
           </Pressable>
           <Text style={s.note}>使用本機示範資料，不會寫入正式資料庫。</Text>
         </View>
@@ -690,7 +684,7 @@ const createStyles = () =>
       fontSize: 32,
       fontWeight: '700',
       lineHeight: 42,
-      letterSpacing: -0.7,
+      letterSpacing: 0,
     },
     lead: {
       color: theme.colors.muted,
@@ -735,7 +729,7 @@ const createStyles = () =>
       fontSize: 19,
       lineHeight: 27,
       fontWeight: '700',
-      letterSpacing: -0.2,
+      letterSpacing: 0,
     },
     body: {
       color: theme.colors.textSecondary,
@@ -818,7 +812,7 @@ const createStyles = () =>
       fontSize: 17,
       lineHeight: 24,
       fontWeight: '700',
-      letterSpacing: -0.2,
+      letterSpacing: 0,
     },
     dividedList: {
       borderTopWidth: StyleSheet.hairlineWidth,
@@ -858,10 +852,6 @@ const createStyles = () =>
       fontSize: 13,
       lineHeight: 20,
       marginTop: 2,
-    },
-    rowArrow: {
-      color: theme.colors.accent,
-      fontSize: 18,
     },
     secondaryAction: {
       minHeight: 46,

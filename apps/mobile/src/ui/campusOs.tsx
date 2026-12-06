@@ -49,7 +49,7 @@ function getAmbientCuePalette(signalType: AmbientCueSignalType) {
         fg: theme.colors.roleAdmin,
         bg: theme.colors.roleAdminSoft,
         border: theme.colors.border,
-        icon: 'sparkles-outline' as IconName,
+        icon: 'pulse-outline' as IconName,
       };
     case 'course_completion':
     default:
@@ -96,8 +96,7 @@ export function ContextStrip(props: {
               fontSize: theme.typography.overline.fontSize,
               lineHeight: theme.typography.overline.lineHeight,
               fontWeight: theme.typography.overline.fontWeight ?? '600',
-              letterSpacing: theme.typography.overline.letterSpacing ?? 0.6,
-              textTransform: 'uppercase',
+              letterSpacing: 0,
             }}
           >
             {props.eyebrow}
@@ -186,8 +185,6 @@ export function HeroActionCard(props: {
         backgroundColor: theme.colors.surface,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        borderLeftWidth: 3,
-        borderLeftColor: fg,
         gap: 10,
       }}
     >
@@ -207,8 +204,7 @@ export function HeroActionCard(props: {
               fontSize: theme.typography.overline.fontSize,
               lineHeight: theme.typography.overline.lineHeight,
               fontWeight: '600',
-              letterSpacing: 0.6,
-              textTransform: 'uppercase',
+              letterSpacing: 0,
             }}
             numberOfLines={1}
           >
@@ -255,7 +251,7 @@ export function HeroActionCard(props: {
           }}
         >
           <Text style={{ color: fg, fontSize: 14, fontWeight: '600' }}>{props.actionLabel}</Text>
-          <Ionicons name="arrow-forward" size={14} color={fg} />
+          <Ionicons name="chevron-forward" size={14} color={fg} />
         </View>
       ) : null}
     </View>
@@ -501,7 +497,7 @@ export function ActionableInboxRow(props: {
         <Text style={{ color: palette.fg, fontSize: 13, fontWeight: '600' }}>
           {props.actionLabel}
         </Text>
-        <Ionicons name="arrow-forward" size={13} color={palette.fg} />
+        <Ionicons name="chevron-forward" size={13} color={palette.fg} />
       </View>
     </Pressable>
   );
@@ -603,7 +599,7 @@ export function AmbientCueCard(props: {
           <Text style={{ color: palette.fg, fontSize: 13, fontWeight: '600' }}>
             {props.actionLabel}
           </Text>
-          <Ionicons name="arrow-forward" size={13} color={palette.fg} />
+          <Ionicons name="chevron-forward" size={13} color={palette.fg} />
         </View>
       </View>
     </Pressable>
@@ -637,8 +633,6 @@ export function RoleCtaCard(props: {
         backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        borderLeftWidth: 3,
-        borderLeftColor: fg,
         gap: 10,
       })}
     >
@@ -649,8 +643,7 @@ export function RoleCtaCard(props: {
             color: fg,
             fontSize: theme.typography.overline.fontSize,
             fontWeight: '600',
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
+            letterSpacing: 0,
           }}
         >
           {props.roleLabel}
@@ -681,7 +674,7 @@ export function RoleCtaCard(props: {
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 2 }}>
         <Text style={{ color: fg, fontSize: 13, fontWeight: '600' }}>{props.actionLabel}</Text>
-        <Ionicons name="arrow-forward" size={14} color={fg} />
+        <Ionicons name="chevron-forward" size={14} color={fg} />
       </View>
     </Pressable>
   );

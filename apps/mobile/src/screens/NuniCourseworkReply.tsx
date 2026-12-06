@@ -163,7 +163,7 @@ export function NuniCourseworkReply({ read, busy, latest, onAsk, onSelect, onOpe
             <Text style={{ color: aiTokens.text, fontSize: 17, fontWeight: '700' }}>{title}</Text>
             {receipt && <Text style={{ color: aiTokens.text, fontSize: 15 }}>繳交於 {receipt}（台灣時間）</Text>}
             <Text style={secondary}>{due}</Text>
-            <Text style={{ color: aiTokens.aiStrong, fontSize: 14 }}>{chooseReminder ? '選擇這份 ›' : choosing ? '核對這份 ›' : '查看作業 ›'}</Text>
+            <Text style={{ color: aiTokens.aiStrong, fontSize: 14 }}>{chooseReminder ? '選擇這份' : choosing ? '核對這份' : '查看作業'}</Text>
           </Pressable>
         );
       })}

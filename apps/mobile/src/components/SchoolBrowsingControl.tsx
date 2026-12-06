@@ -23,6 +23,7 @@ import {
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useSchool } from '../state/school';
 import { fetchSchoolDirectory } from '../services/schoolDirectory';
+import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 
@@ -149,7 +150,11 @@ export function SchoolBrowsingControl({
                 }}
                 style={({ pressed }) => [s.clearSearch, pressed && s.pressed]}
               >
-                <Text style={s.buttonText}>{compactSearch ? '×' : '清除'}</Text>
+                {compactSearch ? (
+                  <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
+                ) : (
+                  <Text style={s.buttonText}>清除</Text>
+                )}
               </Pressable>
             ) : null}
           </View>
@@ -234,13 +239,7 @@ export function SchoolBrowsingControl({
                     {entry.id === school.id ? (
                       <Text style={s.selectedLabel}>目前選擇</Text>
                     ) : (
-                      <Text
-                        style={s.rowArrow}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no"
-                      >
-                        →
-                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                     )}
                   </Pressable>
                 );
@@ -449,7 +448,6 @@ const createStyles = () =>
     schoolCode: { color: theme.colors.muted, marginTop: 3, fontSize: 12 },
     selectedSchool: { borderLeftWidth: 2, borderLeftColor: theme.colors.accent, backgroundColor: theme.colors.surface2 },
     selectedLabel: { color: theme.colors.accent, fontSize: 12, fontWeight: '600', flexShrink: 1 },
-    rowArrow: { color: theme.colors.muted, fontSize: 21 },
     modalFooter: {
       paddingHorizontal: 18,
       paddingTop: 12,

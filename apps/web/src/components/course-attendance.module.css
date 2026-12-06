@@ -111,7 +111,7 @@
 }
 .label {
   font-size: 12px;
-  letter-spacing: 1px;
+  letter-spacing: 0;
   color: var(--muted);
 }
 .sessionHeading h3 {
@@ -323,7 +323,7 @@
 }
 .filters button:focus-visible,
 .rosterSearch input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .activeTag,
@@ -332,7 +332,7 @@
   align-items: center;
   margin-top: 10px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   line-height: 1.5;
   font-weight: 700;

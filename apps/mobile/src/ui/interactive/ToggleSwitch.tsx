@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Animated, Pressable } from 'react-native';
 import { useAnimatedValue } from '../../hooks/useAnimatedValue';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { softShadowStyle, theme } from '../theme';
 import { useThemeVersion } from '../useThemeStyleSheet';
 
@@ -10,8 +11,11 @@ export function ToggleSwitch(props: {
   onToggle?: (value: boolean) => void;
   disabled?: boolean;
   size?: 'default' | 'small';
+  /** Names the setting for screen readers; the role and state say on or off. */
+  accessibilityLabel?: string;
 }) {
   useThemeVersion();
+  const reducedMotion = useReducedMotion();
   const handlePress = () => {
     if (props.disabled) return;
     const newValue = !props.value;
@@ -23,23 +27,32 @@ export function ToggleSwitch(props: {
   const width = isSmall ? 44 : 52;
   const height = isSmall ? 26 : 31;
   const thumbSize = isSmall ? 20 : 25;
-  const translateX = useAnimatedValue(props.value ? width - thumbSize - 4 : 3);
+  // The thumb keeps the same 3pt inset from either end of the track.
+  const target = props.value ? width - thumbSize - 3 : 3;
+  const translateX = useAnimatedValue(target);
 
   useEffect(() => {
-    Animated.spring(translateX, {
-      toValue: props.value ? width - thumbSize - 4 : 3,
+    if (reducedMotion) {
+      translateX.setValue(target);
+      return;
+    }
+    // Critically damped: the thumb arrives and stops, it does not bounce.
+    const animation = Animated.spring(translateX, {
+      toValue: target,
       useNativeDriver: true,
-      friction: 8,
-      tension: 65,
-    }).start();
-  }, [props.value, thumbSize, translateX, width]);
+      isInteraction: false,
+      ...theme.animation.spring,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reducedMotion, target, translateX]);
 
   return (
     <Pressable
       onPress={handlePress}
       accessibilityRole="switch"
       accessibilityState={{ checked: props.value, disabled: props.disabled }}
-      accessibilityLabel={props.value ? '開啟' : '關閉'}
+      accessibilityLabel={props.accessibilityLabel ?? (props.value ? '開啟' : '關閉')}
       style={({ pressed }) => ({
         width,
         height,

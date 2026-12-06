@@ -12,6 +12,7 @@ import React, {
   type RefObject,
 } from 'react';
 import { AppState, Image, Linking, Share, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { materialCapabilities, materialFailureMessage, readMaterialWithDeadline } from '@campus/shared/src/materialAccess';
 import { photoPdfAvailable } from './nativePhotoPdf';
 import { NativePhotoPdfEditor } from './NativePhotoPdfEditor';
@@ -1107,12 +1108,7 @@ function CourseList({
                             {course.state === 'archived' ? ' · 已封存' : ''}
                           </Text>
                         </View>
-                        <Text
-                          importantForAccessibility="no"
-                          style={{ color: theme.colors.muted, fontSize: 22 }}
-                        >
-                          ›
-                        </Text>
+                        <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                       </Pressable>
                     ))}
                   </View>

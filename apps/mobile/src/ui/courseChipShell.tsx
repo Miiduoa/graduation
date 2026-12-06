@@ -48,9 +48,8 @@ export function CourseChipLoading(props: {
   );
 }
 
-/** 標題優先；`emoji` 保留給既有呼叫端，不再顯示。 */
+/** 標題優先，其次是課程與類別。 */
 export function CourseChipHeader(props: {
-  emoji: string;
   eyebrow: string;
   title: string;
   meta?: string;

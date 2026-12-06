@@ -12,7 +12,7 @@
  */
 
 import { isReadAccessDeniedError } from '@campus/shared/src/signedInSocialReads';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -22,10 +22,13 @@ import {
   useCommunityCompletionFocus,
   useCommunityFormSession,
 } from './useCommunityFormSession';
+import { Glyph } from './Glyph';
+import styles from '../community.module.css';
 import formStyles from './CommunityForm.module.css';
 import modalStyles from '@/components/ui/Modal.module.css';
 import { CommunityLoadError, useCommunityLoad } from './useCommunityLoad';
 import { useAuth } from '@/components/AuthGuard';
+import { useNotice } from '@/components/ui/Toast';
 import {
   submitCourseReview,
   listCourseReviews,
@@ -84,15 +87,7 @@ export function StudyBuddyTab(props: { schoolId: string }) {
 
   return (
     <div>
-      <div
-        role="tablist"
-        style={{
-          display: 'flex',
-          gap: 4,
-          borderBottom: '1px solid var(--border)',
-          marginBottom: 16,
-        }}
-      >
+      <div role="tablist" className={styles.subTabs}>
         {(['review', 'group'] as SubTab[]).map((k) => {
           const on = subTab === k;
           return (
@@ -102,16 +97,7 @@ export function StudyBuddyTab(props: { schoolId: string }) {
               aria-selected={on}
               type="button"
               onClick={() => setSubTab(k)}
-              style={{
-                padding: '10px 16px',
-                background: 'transparent',
-                border: 'none',
-                borderBottom: on ? '3px solid var(--brand)' : '3px solid transparent',
-                color: on ? 'var(--brand)' : 'var(--muted)',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
+              className={styles.subTab}
             >
               {k === 'review' ? '課程評價' : '讀書會'}
             </button>
@@ -134,9 +120,7 @@ export function StudyBuddyTab(props: { schoolId: string }) {
         />
       )}
 
-      <p style={{ marginTop: 24, color: 'var(--muted)', fontSize: 13 }}>
-        找找修過同一門課的同學心得，或建立讀書會一起準備。
-      </p>
+      <p className={styles.footNote}>找找修過同一門課的同學心得，或建立讀書會一起準備。</p>
     </div>
   );
 }
@@ -148,6 +132,7 @@ export function CourseReviewSection(props: {
   myUid: string | null;
 }) {
   const { schoolId, myUid } = props;
+  const notice = useNotice();
   const [reviews, setReviews] = useState<CourseReviewDoc[]>([]);
   const [filter, setFilter] = useState('');
   const helpfulPending = useRef(new Set<string>());
@@ -194,15 +179,7 @@ export function CourseReviewSection(props: {
 
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 8,
-          marginBottom: 14,
-          alignItems: 'center',
-        }}
-      >
+      <div className={styles.toolbar}>
         <input
           ref={filterRef}
           type="search"
@@ -211,16 +188,14 @@ export function CourseReviewSection(props: {
           placeholder="篩選課程名稱／代碼"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          style={{ flex: '1 1 160px', minWidth: 0, maxWidth: 420 }}
         />
         <button
           ref={writeReviewRef}
           type="button"
-          className="btn primary"
+          className="btn"
           onClick={() => setFormOpen(true)}
-          style={{ fontSize: 13, padding: '8px 16px' }}
         >
-          ＋ 寫評價
+          寫評價
         </button>
       </div>
 
@@ -228,9 +203,7 @@ export function CourseReviewSection(props: {
       {!denied && agg.totalCount > 0 && <ReviewSummary agg={agg} />}
 
       {denied ? null : !loaded && loading ? (
-        <div className="card" style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
-          載入中…
-        </div>
+        <div className={styles.plainState}>載入中…</div>
       ) : !loaded && error ? null : filtered.length === 0 ? (
         <div className={formStyles.empty}>
           <h3>{filter.trim() ? '找不到符合的課程評價' : '尚無評價'}</h3>
@@ -254,7 +227,6 @@ export function CourseReviewSection(props: {
             <Button
               type="button"
               ref={firstReviewRef}
-              variant="primary"
               onClick={() => setFormOpen(true)}
             >
               寫第一則評價
@@ -262,7 +234,7 @@ export function CourseReviewSection(props: {
           )}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className={styles.reviewList}>
           {filtered.slice(0, 30).map((r) => (
             <ReviewCard
               key={r.id}
@@ -271,7 +243,7 @@ export function CourseReviewSection(props: {
               helpfulBusy={helpfulBusy.has(r.id)}
               onHelpful={async () => {
                 if (!myUid) {
-                  alert('請先登入');
+                  notice('請先登入');
                   return;
                 }
                 if (helpfulPending.current.has(r.id)) return;
@@ -291,7 +263,7 @@ export function CourseReviewSection(props: {
                   }));
                   void refresh();
                 } catch {
-                  alert('這次未能操作，請稍後再試。');
+                  notice('這次未能操作，請稍後再試。', 'error');
                 } finally {
                   helpfulPending.current.delete(r.id);
                   setHelpfulBusy(new Set(helpfulPending.current));
@@ -325,76 +297,46 @@ function ReviewSummary({ agg }: { agg: CourseReviewAggregate }) {
   );
   const pct = (n: number) => Math.round((n / sentTotal) * 100);
   return (
-    <div className="card" style={{ padding: 16, marginBottom: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-        <span style={{ fontSize: 36, fontWeight: 700, color: 'var(--brand)' }}>
-          {agg.avgRating.toFixed(1)}
-        </span>
-        <span style={{ color: 'var(--muted)', fontSize: 12 }}>/ 5 · {agg.totalCount} 則</span>
+    <div className={styles.summary}>
+      <div className={styles.summaryTop}>
+        <p className={styles.summaryScore}>
+          <strong>{agg.avgRating.toFixed(1)}</strong>
+          <span>/ 5 · {agg.totalCount} 則</span>
+        </p>
+        <dl className={styles.summaryStats}>
+          <div>
+            <dt>難度</dt>
+            <dd>{agg.avgDifficulty.toFixed(1)}</dd>
+          </div>
+          <div>
+            <dt>工作量</dt>
+            <dd>{agg.avgWorkload.toFixed(1)}</dd>
+          </div>
+          <div>
+            <dt>實用</dt>
+            <dd>{agg.avgUsefulness.toFixed(1)}</dd>
+          </div>
+        </dl>
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <StatPill label="難度" value={agg.avgDifficulty.toFixed(1)} />
-        <StatPill label="工作量" value={agg.avgWorkload.toFixed(1)} />
-        <StatPill label="實用" value={agg.avgUsefulness.toFixed(1)} />
+      <div className={styles.sentimentBar} aria-hidden="true">
+        <span data-tone="positive" style={{ flex: agg.sentiment.positive || 0 }} />
+        <span data-tone="neutral" style={{ flex: agg.sentiment.neutral || 0 }} />
+        <span data-tone="negative" style={{ flex: agg.sentiment.negative || 0 }} />
       </div>
-      <div
-        style={{
-          display: 'flex',
-          marginTop: 12,
-          height: 8,
-          borderRadius: 4,
-          overflow: 'hidden',
-          background: 'var(--panel2)',
-        }}
-      >
-        <div style={{ flex: agg.sentiment.positive || 0, background: 'var(--success)' }} />
-        <div style={{ flex: agg.sentiment.neutral || 0, background: 'var(--muted)' }} />
-        <div style={{ flex: agg.sentiment.negative || 0, background: 'var(--warning)' }} />
-      </div>
-      <div style={{ display: 'flex', gap: 12, fontSize: 11, fontWeight: 700, marginTop: 6 }}>
-        <span style={{ color: 'var(--success)' }}>正面 {pct(agg.sentiment.positive)}%</span>
-        <span style={{ color: 'var(--muted)' }}>中立 {pct(agg.sentiment.neutral)}%</span>
-        <span style={{ color: 'var(--warning)' }}>負面 {pct(agg.sentiment.negative)}%</span>
-      </div>
+      <p className={styles.sentimentLegend}>
+        <span data-tone="positive">正面 {pct(agg.sentiment.positive)}%</span>
+        <span data-tone="neutral">中立 {pct(agg.sentiment.neutral)}%</span>
+        <span data-tone="negative">負面 {pct(agg.sentiment.negative)}%</span>
+      </p>
       {agg.topTags.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+        <div className={styles.postTags}>
           {agg.topTags.map((t) => (
-            <span
-              key={t.tag}
-              style={{
-                fontSize: 11,
-                color: 'var(--brand)',
-                background: 'var(--accent-soft)',
-                padding: '2px 8px',
-                borderRadius: 999,
-                fontWeight: 700,
-              }}
-            >
+            <span key={t.tag} className={styles.postTag}>
               {t.tag} · {t.count}
             </span>
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function StatPill({ label, value }: { label: string; value: string }) {
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        background: 'var(--panel2)',
-        padding: '6px 10px',
-        borderRadius: 6,
-        border: '1px solid var(--border)',
-      }}
-    >
-      <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700 }}>{label}</span>
-      <span style={{ fontSize: 13, color: 'var(--text)', fontWeight: 700 }}>{value}</span>
     </div>
   );
 }
@@ -415,32 +357,16 @@ function ReviewCard({
     Array.isArray(review.helpfulBy) &&
     review.helpfulBy.includes(myUid)
   );
-  const sentColor =
-    review.sentiment === 'positive'
-      ? 'var(--success)'
-      : review.sentiment === 'negative'
-        ? 'var(--warning)'
-        : 'var(--muted)';
+  const stars = Math.round(review.rating);
 
   return (
-    <div className="card" style={{ padding: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
-            {review.courseName}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--muted)' }}>{review.courseCode}</div>
+    <article className={styles.review}>
+      <div className={styles.reviewHead}>
+        <div className={styles.reviewCourse}>
+          <span>{review.courseName}</span>
+          <span className={styles.reviewCode}>{review.courseCode}</span>
         </div>
-        <span
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            color: sentColor,
-            background: `color-mix(in srgb, ${sentColor} 13.33%, transparent)`,
-            padding: '2px 8px',
-            borderRadius: 999,
-          }}
-        >
+        <span className={styles.reviewSentiment} data-tone={review.sentiment}>
           {review.sentiment === 'positive'
             ? '正面'
             : review.sentiment === 'negative'
@@ -448,35 +374,22 @@ function ReviewCard({
               : '中立'}
         </span>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <span key={n} style={{ color: 'var(--warning)', fontSize: 13 }}>
-            {n <= Math.round(review.rating) ? '★' : '☆'}
-          </span>
-        ))}
-        <span style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 4 }}>
+      <div className={styles.reviewRating}>
+        <span className={styles.reviewStars} role="img" aria-label={`評分 ${stars} / 5`}>
+          {'★'.repeat(stars)}
+          {'☆'.repeat(5 - stars)}
+        </span>
+        <span>
           {review.anonymous
             ? (review.aliasSnapshot ?? '匿名同學')
             : (review.authorUid?.slice(0, 8) ?? '成員')}
         </span>
       </div>
-      <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text)', lineHeight: 1.5 }}>
-        {review.comment}
-      </p>
+      <p className={styles.reviewBody}>{review.comment}</p>
       {review.tags?.length ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        <div className={styles.postTags}>
           {review.tags.map((t) => (
-            <span
-              key={t}
-              style={{
-                fontSize: 11,
-                color: 'var(--brand)',
-                background: 'var(--accent-soft)',
-                padding: '2px 8px',
-                borderRadius: 999,
-                fontWeight: 700,
-              }}
-            >
+            <span key={t} className={styles.postTag}>
               {t}
             </span>
           ))}
@@ -485,22 +398,15 @@ function ReviewCard({
       <button
         type="button"
         disabled={helpfulBusy}
+        aria-pressed={helpedByMe}
         onClick={() => void onHelpful()}
-        style={{
-          marginTop: 10,
-          padding: '6px 12px',
-          borderRadius: 999,
-          border: helpedByMe ? '1px solid var(--brand)' : '1px solid var(--border)',
-          background: helpedByMe ? 'var(--brand)' : 'var(--surface)',
-          color: helpedByMe ? 'var(--on-brand)' : 'var(--muted)',
-          cursor: 'pointer',
-          fontSize: 11,
-          fontWeight: 700,
-        }}
+        className={styles.postMetricButton}
+        data-tone="brand"
       >
-        👍 有幫助 · {review.helpful ?? 0}
+        <Glyph name="thumb" filled={helpedByMe} />
+        有幫助 · {review.helpful ?? 0}
       </button>
-    </div>
+    </article>
   );
 }
 
@@ -735,6 +641,7 @@ export function StudyGroupSection(props: {
   myName: string | null;
 }) {
   const { schoolId, myUid, myName } = props;
+  const notice = useNotice();
   const [groups, setGroups] = useState<WebStudyGroup[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const joinPending = useRef(new Set<string>());
@@ -770,15 +677,15 @@ export function StudyGroupSection(props: {
   const onJoin = async (g: WebStudyGroup) => {
     if (joinPending.current.has(g.id)) return;
     if (!myUid) {
-      alert('請先登入');
+      notice('請先登入');
       return;
     }
     if (g.members.includes(myUid)) {
-      alert('你已是成員');
+      notice('你已是成員');
       return;
     }
     if (g.members.length >= g.maxMembers) {
-      alert('讀書會已滿員');
+      notice('讀書會已滿員');
       return;
     }
     joinPending.current.add(g.id);
@@ -796,7 +703,7 @@ export function StudyGroupSection(props: {
       ));
       void refresh();
     } catch {
-      alert('這次未能加入，請稍後再試。');
+      notice('這次未能加入，請稍後再試。', 'error');
     } finally {
       joinPending.current.delete(g.id);
       setJoinBusy(new Set(joinPending.current));
@@ -805,119 +712,56 @@ export function StudyGroupSection(props: {
 
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 8,
-          marginBottom: 14,
-        }}
-      >
-        <div style={{ flex: 1, fontSize: 13, color: 'var(--muted)' }}>
-          找同學一起準備課程，約好每週讀書的時間與地點。
-        </div>
+      <div className={styles.toolbar}>
+        <p className={styles.toolbarNote}>找同學一起準備課程，約好每週讀書的時間與地點。</p>
         <button
           ref={createGroupRef}
           type="button"
-          className="btn primary"
+          className="btn"
           onClick={() => setFormOpen(true)}
-          style={{ fontSize: 13, padding: '8px 16px' }}
         >
-          ＋ 建立讀書會
+          發起讀書會
         </button>
       </div>
 
       {error && <CommunityLoadError message={error} retry={refresh} />}
       {denied ? null : !loaded && loading ? (
-        <div className="card" style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
-          載入中…
-        </div>
+        <div className={styles.plainState}>載入中…</div>
       ) : !loaded && error ? null : groups.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>👥</div>
-          <div style={{ fontWeight: 700, color: 'var(--text)' }}>暫無讀書會</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>建立第一場讀書會，等同學報名</div>
+        <div className={styles.emptyState}>
+          <strong>暫無讀書會</strong>
+          <p>建立第一場讀書會，等同學報名。</p>
         </div>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,300px),1fr))',
-            gap: 10,
-          }}
-        >
+        <ul className={`${styles.rows} ${styles.groupRows}`}>
           {groups.map((g) => {
             const isMember = !!(myUid && g.members.includes(myUid));
             const isFull = g.members.length >= g.maxMembers;
             return (
-              <div key={g.id} className="card" style={{ padding: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>
-                      {g.name}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                      {g.courseName} · {g.courseCode}
-                    </div>
+              <li key={g.id} className={styles.row}>
+                <div className={styles.rowText}>
+                  <div className={styles.rowTitle}>{g.name}</div>
+                  <div className={styles.rowMeta}>
+                    {g.courseName} · {g.courseCode} · {STYLE_LABEL[g.style]}
                   </div>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: 'var(--brand)',
-                      background: 'var(--accent-soft)',
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                    }}
-                  >
-                    {STYLE_LABEL[g.style]}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: 6,
-                    borderRadius: 3,
-                    overflow: 'hidden',
-                    background: 'var(--panel2)',
-                    marginTop: 10,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${(g.members.length / g.maxMembers) * 100}%`,
-                      height: '100%',
-                      background: 'var(--brand)',
-                    }}
-                  />
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
-                  {g.members.length} / {g.maxMembers} 成員 · {DAY_LABELS[g.dayOfWeek]}{' '}
-                  {String(g.startHour).padStart(2, '0')}:00–
-                  {String(g.endHour).padStart(2, '0')}:00 · 📍 {g.location}
+                  <div className={styles.rowMeta}>
+                    {DAY_LABELS[g.dayOfWeek]} {String(g.startHour).padStart(2, '0')}:00–
+                    {String(g.endHour).padStart(2, '0')}:00 · {g.location} · {g.members.length} /{' '}
+                    {g.maxMembers} 人
+                  </div>
                 </div>
                 <button
                   type="button"
-                  className="btn primary"
+                  className="btn"
                   disabled={joinBusy.has(g.id) || isMember || isFull}
                   onClick={() => onJoin(g)}
-                  style={{
-                    marginTop: 10,
-                    width: '100%',
-                    fontSize: 13,
-                    background: isMember
-                      ? 'var(--success)'
-                      : isFull
-                        ? 'var(--muted)'
-                        : 'var(--brand)',
-                  }}
                 >
-                  {isMember ? '✓ 已加入' : isFull ? '已滿員' : '申請加入'}
+                  {isMember ? '已加入' : isFull ? '已滿員' : '申請加入'}
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       {formOpen && (

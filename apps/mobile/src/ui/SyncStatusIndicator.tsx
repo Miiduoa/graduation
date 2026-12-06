@@ -12,6 +12,7 @@ import {
   type FailedAction,
 } from '../services/offline';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 type SyncStatusIndicatorProps = {
   onPress?: () => void;
@@ -29,6 +30,7 @@ export function SyncStatusIndicator({ onPress, compact = false }: SyncStatusIndi
   );
 
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const checkQueue = async () => {
@@ -71,7 +73,7 @@ export function SyncStatusIndicator({ onPress, compact = false }: SyncStatusIndi
   }, []);
 
   useEffect(() => {
-    if (isSyncing) {
+    if (isSyncing && !reducedMotion) {
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -91,7 +93,7 @@ export function SyncStatusIndicator({ onPress, compact = false }: SyncStatusIndi
     } else {
       pulseAnim.setValue(1);
     }
-  }, [isSyncing, pulseAnim]);
+  }, [isSyncing, pulseAnim, reducedMotion]);
 
   const totalPending = pendingCount + failedCount;
 

@@ -7,7 +7,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid #48574f;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: #17211c;
   color: #f8faf8;
   color-scheme: dark;
@@ -39,7 +39,7 @@
   min-height: 44px;
   padding: 6px 16px;
   border: 1px solid #738477;
-  border-radius: 24px;
+  border-radius: var(--radius-pill);
   background: #223129;
   color: inherit;
   font: inherit;

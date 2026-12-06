@@ -2,7 +2,7 @@
   width: 100%;
   padding: 20px;
   border: 1px solid #b8c9bd;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: #f8faf7;
   color: #26382e;
 }
@@ -20,7 +20,7 @@
 .pick {
   padding: 8px 12px;
   border: 1px solid #98ad9f;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: white;
   color: inherit;
 }

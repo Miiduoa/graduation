@@ -1415,7 +1415,7 @@ const createStyles = () =>
     noteText: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 19 },
     centerNote: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18, textAlign: 'center' },
     rightNote: { color: theme.colors.textSecondary, fontSize: 12, textAlign: 'right' },
-    altText: { color: theme.colors.textSecondary, fontSize: 11, marginTop: 4, fontStyle: 'italic' },
+    altText: { color: theme.colors.textSecondary, fontSize: 11, marginTop: 4 },
     strongValue: { color: theme.colors.text, fontWeight: '700', fontSize: 18 },
     bigValue: { color: theme.colors.text, fontWeight: '700', fontSize: 26, lineHeight: 32 },
     unit: { fontSize: 13, fontWeight: '400', color: theme.colors.textSecondary },

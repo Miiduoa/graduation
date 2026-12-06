@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import type { CampusSenseSnapshot, CampusSenseProgress } from '../services/campusSenseSnapshot';
 import { querySyncedAnnouncements } from '../services/syncedAnnouncementQuery';
@@ -37,14 +37,15 @@ function AnnouncementDisclosure({ items, available, disabled, onOpenAnnouncement
   return (
     <View style={{ gap: 8 }}>
       {hasItems ? (
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="本次同步的公告"
+        <Pressable accessibilityRole="button" accessibilityLabel="本次同步的公告"
           accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={() => setExpanded(!expanded)}
-          style={{ minHeight: 48, padding: 12, justifyContent: 'center', borderRadius: 12,
-            borderColor: aiTokens.border, borderWidth: 1, opacity: disabled ? 0.6 : 1 }}>
+          style={({ pressed }) => ({ minHeight: 48, padding: 12, justifyContent: 'center', borderRadius: 12,
+            borderColor: aiTokens.border, borderWidth: 1, opacity: disabled ? 0.6 : 1,
+            backgroundColor: pressed ? aiTokens.panel : 'transparent' })}>
           <Text style={{ color: aiTokens.text, fontSize: 15, fontWeight: '600' }}>
             {expanded ? '收合公告摘要' : `查看本次同步的 ${items.length} 則公告`}
           </Text>
-        </TouchableOpacity>
+        </Pressable>
       ) : (
         <Text style={{ color: available ? aiTokens.muted : aiTokens.warning, fontSize: 13 }}>
           {available ? '這次同步沒有可顯示的公告。' : '本次未取得公告來源，無法確認有幾則公告。'}

@@ -278,7 +278,7 @@ const createStyles = () =>
       fontSize: 26,
       lineHeight: 34,
       fontWeight: '700',
-      letterSpacing: -0.4,
+      letterSpacing: 0,
     },
     details: {
       color: theme.colors.textSecondary,

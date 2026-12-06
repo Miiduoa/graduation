@@ -504,7 +504,7 @@ function DiningContent({
                       style={styles.storefrontButton}
                     >
                       <Text style={{ color: aiTokens.ai, fontWeight: '600' }}>店家資訊</Text>
-                      <Ionicons name="arrow-forward" size={17} color={aiTokens.ai} />
+                      <Ionicons name="chevron-forward" size={17} color={aiTokens.ai} />
                     </Pressable>
                   ) : null}
                   {menus.length > 1 ? (

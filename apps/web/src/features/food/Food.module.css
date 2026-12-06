@@ -33,7 +33,7 @@
   margin: 0;
   font-size: var(--font-h2-size);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 .serviceNav {
   display: flex;
@@ -54,9 +54,11 @@
   text-underline-offset: 4px;
   transition: color var(--motion-fast) ease;
 }
-.serviceLink:hover {
-  color: var(--brand);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .serviceLink:hover {
+    color: var(--brand);
+    text-decoration: underline;
+  }
 }
 .serviceLink:focus-visible {
   outline: 3px solid var(--focus-ring);
@@ -102,7 +104,7 @@
   margin: 0 0 12px;
   font-size: var(--font-h2-size);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 .panel h3,
 .panel h4 {
@@ -163,9 +165,8 @@
   margin: 0 0 8px;
   font-size: var(--font-label-size);
   font-weight: 650;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   color: var(--muted);
-  text-transform: uppercase;
 }
 .orderGroupTitle span {
   margin-left: 8px;
@@ -266,8 +267,10 @@
   padding: 20px;
   transition: border-color var(--motion-fast) ease;
 }
-.locationCard:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .locationCard:hover {
+    border-color: var(--border-strong);
+  }
 }
 .locationCard h3,
 .locationCard p {
@@ -296,7 +299,7 @@
   margin: 4px 0 4px;
   font-size: clamp(22px, 3vw, 30px);
   font-weight: 650;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 .menuHeader p {
@@ -306,8 +309,7 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 .menuLayout {
   display: grid;
@@ -348,9 +350,11 @@
     color var(--motion-fast) ease,
     border-color var(--motion-fast) ease;
 }
-.sectionNav a:hover {
-  color: var(--text);
-  border-bottom-color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .sectionNav a:hover {
+    color: var(--text);
+    border-bottom-color: var(--brand);
+  }
 }
 
 /* Menu ledger: hairline-separated rows instead of stacked cards */
@@ -366,7 +370,7 @@
   border-bottom: 2px solid var(--border);
   font-size: var(--font-h3-size);
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
 }
 .menuItem {
   min-width: 0;

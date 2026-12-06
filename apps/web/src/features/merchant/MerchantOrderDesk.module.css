@@ -43,10 +43,12 @@
     color var(--motion-fast) ease;
 }
 
-.filters a:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .filters a:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
 }
 
 .filters a[aria-current='page'] {

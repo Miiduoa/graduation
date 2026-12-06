@@ -523,7 +523,7 @@ function ScopedQuickCampusEntry({
                       </View>
                     ))}
                   </View>
-                  <Ionicons name="arrow-forward" color={colors.accent} size={18} />
+                  <Ionicons name="chevron-forward" color={colors.accent} size={18} />
                 </Pressable>
               ))}
             </>

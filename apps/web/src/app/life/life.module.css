@@ -164,7 +164,7 @@
   color: var(--text);
   font-size: var(--font-h3-size);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 .accessNote,
 .sectionDetail {
@@ -244,7 +244,7 @@
   font-size: var(--font-h3-size);
   line-height: 1.45;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 .serviceBody p {

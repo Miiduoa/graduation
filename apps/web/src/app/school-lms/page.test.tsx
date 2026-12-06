@@ -102,7 +102,7 @@ it('lists today homework and reaches the description in one click', async () => 
   const today = screen.getByRole('heading', { name: '今天截止' }).closest('section');
   expect(today).toBeTruthy();
   expect(within(today as HTMLElement).getByRole('link', { name: '查看說明' }).getAttribute('href')).toBe('/school-lms/homework/10001/20001?campus=pu');
-  expect(within(today as HTMLElement).getByRole('link', { name: '玩課雲同一筆 ↗' }).getAttribute('href')).toBe(
+  expect(within(today as HTMLElement).getByRole('link', { name: '玩課雲同一筆（另開分頁）' }).getAttribute('href')).toBe(
     'https://tronclass.pu.edu.tw/course/10001/content#/activity/20001',
   );
 });
@@ -332,8 +332,8 @@ it('opens the selected school’s public LMS even while account state is pending
   context.uid = null;
   context.loading = true;
   render(<SchoolLmsPage />);
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
-  expect(screen.getByRole('link', { name: '清大 eeclass ↗' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eeclass（另開分頁）' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
   expect(loadTronClassLms).not.toHaveBeenCalled();
 });
 

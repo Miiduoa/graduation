@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackMark } from '@/components/BackMark';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { attendanceSubmissionIssue } from '@campus/shared/src/attendanceReliability';
@@ -768,7 +769,7 @@ export function CourseAttendance({
     <SiteShell title="點名">
       <nav className={styles.navigation} aria-label="課程導覽">
         <Link href={`${path}${schoolSearch}`}>
-          <span aria-hidden="true">←</span>
+          <BackMark />{' '}
           {audience === 'teacher' ? '回課程工作台' : '回課程內容'}
         </Link>
       </nav>

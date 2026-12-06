@@ -57,9 +57,6 @@ function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; scho
   const searchParams = useSearchParams();
   const activeTab = activeTabFor(searchParams?.get('tab'));
   const newPostHref = `/community/post/new?schoolId=${encodeURIComponent(schoolId)}`;
-  const boardsParams = new URLSearchParams(schoolSearch.startsWith('?') ? schoolSearch.slice(1) : schoolSearch);
-  boardsParams.set('tab', 'boards');
-  const boardsHref = `/community?${boardsParams.toString()}`;
 
   function switchTab(tab: TabKey) {
     const next = new URLSearchParams(searchParams?.toString() ?? '');
@@ -68,32 +65,31 @@ function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; scho
   }
 
   return (
-    <div className={styles.content}>
-      <nav className={styles.introActions} aria-label="校園交流操作">
-        <Link href={newPostHref} className={styles.primaryLink}>
-          發表貼文
-        </Link>
-        <Link href={boardsHref} className={styles.secondaryLink}>
-          逛逛看板
-        </Link>
-        <Link href={`/community/me?schoolId=${encodeURIComponent(schoolId)}`} className={styles.secondaryLink}>
-          我的頁面
-        </Link>
-      </nav>
-
+    <div className={styles.hub}>
       <section className={styles.communitySection} aria-label="校內社群內容">
-        <nav className={styles.tabs} aria-label="校園交流分類">
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              aria-pressed={activeTab === tab.key}
-              onClick={() => switchTab(tab.key)}
-            >
-              <strong>{tab.label}</strong>
-            </button>
-          ))}
-        </nav>
+        {/* One row on wide screens: where you are on the left, what you can do on the right. */}
+        <div className={styles.sectionBar}>
+          <nav className={styles.tabs} aria-label="校園交流分類">
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={activeTab === tab.key}
+                onClick={() => switchTab(tab.key)}
+              >
+                <strong>{tab.label}</strong>
+              </button>
+            ))}
+          </nav>
+          <nav className={styles.introActions} aria-label="校園交流操作">
+            <Link href={`/community/me?schoolId=${encodeURIComponent(schoolId)}`} className={styles.quietLink}>
+              我的頁面
+            </Link>
+            <Link href={newPostHref} className="btn primary">
+              發表貼文
+            </Link>
+          </nav>
+        </div>
         <div className={styles.tabContent}>
           {activeTab === 'feed' && <FeedTab schoolId={schoolId} schoolSearch={schoolSearch} />}
           {activeTab === 'boards' && <BoardsTab schoolId={schoolId} schoolSearch={schoolSearch} />}
@@ -102,7 +98,8 @@ function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; scho
         </div>
       </section>
 
-      <nav className={styles.quickLinks} aria-label="延伸交流服務">
+      <nav className={styles.quickLinks} aria-labelledby="community-more-title">
+        <h2 id="community-more-title" className={styles.quickLinksTitle}>其他交流</h2>
         <Link href="/dms">
           <strong>私人訊息</strong>
         </Link>

@@ -91,7 +91,7 @@ export function BusStopDetailScreen(_props: Record<string, unknown>) {
     if (!stop) return;
     try {
       await Share.share({
-        message: `📍 ${stop.name} · 經過 ${routesAtStop.length} 條路線：${routesAtStop.map((r) => r.code).join('、')}`,
+        message: `${stop.name} · 經過 ${routesAtStop.length} 條路線：${routesAtStop.map((r) => r.code).join('、')}`,
       });
     } catch {}
   }, [stop, routesAtStop]);
@@ -247,7 +247,7 @@ export function BusStopDetailScreen(_props: Record<string, unknown>) {
                     text={`參考班距 ${rt.peakFrequencyMin}-${rt.offPeakFrequencyMin} 分鐘`}
                   />
                   {rt.studentFree && <MiniTag text="學生免費" color={theme.colors.success} />}
-                  {rt.hasAccessibleBus && <MiniTag text="♿ 低底盤" color={theme.colors.success} />}
+                  {rt.hasAccessibleBus && <MiniTag text="低底盤" color={theme.colors.success} />}
                 </View>
               </View>
             );

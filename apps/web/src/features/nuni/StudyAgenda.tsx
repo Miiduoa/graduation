@@ -114,7 +114,7 @@ function TaskRow({ task, now, context }: { task: NuniStudyTask; now: number; con
       </div>
       <span className={styles.taskAction} aria-hidden="true">
         {action}
-        <CampusIcon name="arrow" size={16} />
+        <CampusIcon name="chevron" size={16} />
       </span>
     </li>
   );

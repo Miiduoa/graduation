@@ -1,15 +1,15 @@
 .panel { display: grid; justify-items: start; gap: 10px; width: min(100%, 520px); min-width: 0; color: var(--text); }
-.editor, .comparison { display: grid; gap: 10px; box-sizing: border-box; width: 100%; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.editor, .comparison { display: grid; gap: 10px; box-sizing: border-box; width: 100%; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .panel p, .comparison p { margin: 0; overflow-wrap: anywhere; }
 .editor label, .original { font-size: 14px; font-weight: 650; line-height: 1.6; }
 .hint, .notice { font-size: 13px; color: var(--muted); line-height: 1.6; }
-.notice { padding: 10px 12px; border-radius: 12px; background: var(--panel); }
+.notice { padding: 10px 12px; border-radius: var(--radius); background: var(--panel); }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 .field { display: grid; gap: 6px; min-width: 0; }
-.editor input, .editor select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; font-size: 16px; }
+.editor input, .editor select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); color: var(--text); font: inherit; font-size: 16px; }
 .editor select { text-overflow: ellipsis; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.primary, .secondary { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 8px 16px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.primary, .secondary { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 8px 16px; border-radius: var(--radius); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
 .primary { border: 0; background: var(--brand); color: var(--on-brand); }
 .secondary { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); }
 .panel :is(button, input, select):disabled { cursor: default; opacity: .5; }

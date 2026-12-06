@@ -116,7 +116,6 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
       ) : null}
 
       <CourseChipHeader
-        emoji="💬"
         eyebrow={groupName}
         title={threadTitle}
         meta={posts.length > 0 ? `共 ${posts.length} 則留言` : '尚無留言'}
@@ -130,7 +129,6 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
           title="此討論尚無回覆"
           subtitle="成為第一位回覆的同學，或請教師在 TronClass 開啟討論。"
           hint="可下拉重新整理以同步最新內容。"
-          showCalmHero
         />
       ) : (
         posts.map((p) => (
@@ -158,7 +156,7 @@ export default function DiscussionThreadDetailScreen(props: RouteProps) {
             </Text>
             {p.likes_count > 0 && (
               <Text style={{ fontSize: 12, color: theme.colors.muted, marginTop: 8 }}>
-                👍 {p.likes_count}
+                {p.likes_count} 人按讚
               </Text>
             )}
           </View>

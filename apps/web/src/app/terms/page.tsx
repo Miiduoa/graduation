@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { SiteShell } from '@/components/SiteShell';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 import styles from '../servicePages.module.css';
 
-export const metadata: Metadata = {
-  title: '使用條款 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '使用條款',
   description: 'nuni 使用條款',
-};
+  path: '/terms',
+});
 
 const sections = [
   {

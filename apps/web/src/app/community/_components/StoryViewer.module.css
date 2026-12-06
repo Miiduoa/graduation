@@ -8,7 +8,7 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: #101514;
   color: #fff;
   color-scheme: dark;
@@ -185,7 +185,7 @@
   gap: 8px;
 }
 .controls button {
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 5px 2px;
   font-size: 0.875rem;
   font-weight: 650;
@@ -220,7 +220,7 @@
   margin-bottom: 6px;
   padding: 6px 14px;
   border: 1px solid rgb(255 255 255 / 35%);
-  border-radius: 22px;
+  border-radius: var(--radius-pill);
   background: #202a26;
   color: #fff;
   font: inherit;

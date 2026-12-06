@@ -415,9 +415,7 @@ function CampusPersonalizationContent(props: ContentProps) {
                   style={s.textButton}
                   onPress={() => void open(item.href)}
                 >
-                  <Text style={s.link}>
-                    {destination?.kind === 'web' ? '在網頁開啟' : '開啟'} →
-                  </Text>
+                  <Text style={s.link}>{destination?.kind === 'web' ? '在網頁開啟' : '開啟'}</Text>
                 </Pressable>
               </View>
             );

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { httpsCallable } from 'firebase/functions';
 import {
@@ -10,7 +11,11 @@ import { getAuthInstance, getFunctionsInstance } from '../firebase';
 import { safeNavigate } from '../utils/safeNavigate';
 import { resolveDeprecatedRouteRedirect } from '../app/deprecatedRouteRedirect';
 import { DORM_REPAIR_COPY, dormRepairAssistantStatusLabel } from '@campus/shared/src/dormitory';
-import { describePickupNumber, describeTerminalOrderReceipt, formatShortOrderCode } from '@campus/shared/src/ordering/pickupNumber';
+import {
+  describePickupNumber,
+  describeTerminalOrderReceipt,
+  formatShortOrderCode,
+} from '@campus/shared/src/ordering/pickupNumber';
 import {
   ORDER_NOT_SENT_TEXT,
   placedItems,
@@ -18,16 +23,32 @@ import {
   type PlacedOrder,
 } from '../services/orderLookup';
 import { loadAssistantWritePermissionsState } from '../services/assistantPermissions';
+import { theme } from '../ui/theme';
+import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** Every card reads its colours from the theme, so light and dark follow the app. */
+function useStyles() {
+  return useThemeStyleSheet(createStyles);
+}
 
 function PlacedOrderLines({ order }: { order: PlacedOrder }) {
+  const styles = useStyles();
   const terminalText = describeTerminalOrderReceipt(order.status);
   const pickup = terminalText ? null : describePickupNumber(order);
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.resultOkText}>{formatShortOrderCode(order.orderId)}</Text>
-      <Text style={[styles.resultOkText, { fontWeight: '700' }]}>{terminalText ?? pickup?.text}</Text>
-      {pickup?.state === 'pending' && pickup.detail ? <Text style={styles.resultOkText}>{pickup.detail}</Text> : null}
-      {pickup?.state === 'pending' ? <Text style={styles.resultOkText}>狀態：{pickup.label}</Text> : null}
+      <Text style={[styles.resultOkText, { fontWeight: '700' }]}>
+        {terminalText ?? pickup?.text}
+      </Text>
+      {pickup?.state === 'pending' && pickup.detail ? (
+        <Text style={styles.resultOkText}>{pickup.detail}</Text>
+      ) : null}
+      {pickup?.state === 'pending' ? (
+        <Text style={styles.resultOkText}>狀態：{pickup.label}</Text>
+      ) : null}
     </View>
   );
 }
@@ -52,6 +73,7 @@ export interface AgentCard {
 }
 
 export function AgentCardList({ cards }: { cards: AgentCard[] }) {
+  const styles = useStyles();
   if (!cards || cards.length === 0) return null;
   return (
     <View style={styles.listWrapper}>
@@ -98,38 +120,36 @@ function AgentCardItem({ card }: { card: AgentCard }) {
 }
 
 // ───────────────────────────────────────────────
-// New card types for AI campus navigation + ordering
+// Campus navigation and ordering
 // ───────────────────────────────────────────────
 
 function RouteCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const nav = useNavigation<any>();
   const from = payload.from || {};
   const to = payload.to || {};
   const steps = Array.isArray(payload.steps) ? payload.steps : [];
   return (
-    <TouchableOpacity
-      style={styles.routeCard}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`在地圖開啟路線：${from.name || '起點'}到${to.name || '終點'}`}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
       onPress={() =>
         nav.navigate('GoogleMapsLike', { fromPoiId: from.id, toPoiId: to.id, autoStart: true })
       }
-      activeOpacity={0.85}
     >
-      <View style={styles.routeHeader}>
-        <Text style={styles.routeIcon}>🗺️</Text>
-        <Text style={styles.routeTitle}>校園路線</Text>
-        <View style={styles.routeMetaBadge}>
-          <Text style={styles.routeMetaText}>
-            {payload.walkMinutes || 0} 分 · {payload.distanceMeters || 0} m
-          </Text>
-        </View>
-      </View>
+      <CardHeader
+        icon="map-outline"
+        title="校園路線"
+        meta={`${payload.walkMinutes || 0} 分 · ${payload.distanceMeters || 0} m`}
+      />
       <View style={styles.routeEndpoints}>
         <View style={styles.routeEpRow}>
-          <View style={[styles.routeDot, { backgroundColor: '#22c55e' }]} />
+          <View style={[styles.routeDot, styles.routeDotStart]} />
           <Text style={styles.routeEpText}>{from.name || '起點'}</Text>
         </View>
         <View style={styles.routeEpRow}>
-          <View style={[styles.routeDot, { backgroundColor: '#ef4444' }]} />
+          <View style={[styles.routeDot, styles.routeDotEnd]} />
           <Text style={styles.routeEpText}>
             {to.name || '終點'}
             {to.floor ? `（${to.floor}）` : ''}
@@ -138,89 +158,124 @@ function RouteCard({ payload }: { payload: any }) {
       </View>
       {steps.slice(0, 3).map((s: any, i: number) => (
         <Text key={i} style={styles.routeStep}>
-          • {s.instruction}
+          {i + 1}. {s.instruction}
         </Text>
       ))}
-      <Text style={styles.routeCta}>在地圖開啟路線 ›</Text>
-    </TouchableOpacity>
+      <View style={styles.linkRow}>
+        <Text style={styles.linkText}>在地圖開啟路線</Text>
+        <Ionicons name="chevron-forward" size={16} color={theme.colors.accent} />
+      </View>
+    </Pressable>
   );
 }
 
 function PoiListCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const pois: any[] = payload.pois || [];
   const nav = useNavigation<any>();
   return (
     <View style={styles.card}>
-      <CardHeader icon="📍" title={`找到 ${pois.length} 個地點`} />
-      {pois.slice(0, 4).map((p) => (
-        <TouchableOpacity
-          key={p.id}
-          style={styles.poiRow}
-          onPress={() => nav.navigate('GoogleMapsLike', { focusPoiId: p.id })}
-        >
-          <Text style={styles.poiName}>
-            {p.name}
-            {p.code ? `（${p.code}）` : ''}
-          </Text>
-          <Text style={styles.poiMeta}>
-            {p.floor || ''} {p.openTime && p.closeTime ? `· ${p.openTime}–${p.closeTime}` : ''}
-            {p.openNow === true ? ' · 營業中' : p.openNow === false ? ' · 未營業' : ''}
-          </Text>
-        </TouchableOpacity>
-      ))}
+      <CardHeader icon="location-outline" title={`找到 ${pois.length} 個地點`} />
+      <View style={styles.rows}>
+        {pois.slice(0, 4).map((p, i) => (
+          <Pressable
+            key={p.id}
+            accessibilityRole="button"
+            accessibilityLabel={`在地圖查看${p.name}`}
+            style={({ pressed }) => [
+              styles.ruledRow,
+              i === 0 && styles.ruledRowFirst,
+              styles.tapRow,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => nav.navigate('GoogleMapsLike', { focusPoiId: p.id })}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>
+                {p.name}
+                {p.code ? `（${p.code}）` : ''}
+              </Text>
+              <Text style={styles.rowMeta}>
+                {p.floor || ''} {p.openTime && p.closeTime ? `· ${p.openTime}–${p.closeTime}` : ''}
+                {p.openNow === true ? ' · 營業中' : p.openNow === false ? ' · 未營業' : ''}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
 
 function CafeteriaListCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const cafs: any[] = payload.cafeterias || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="🍱" title={`校園餐廳（${cafs.length}）`} />
-      {cafs.map((c) => (
-        <View key={c.id} style={styles.poiRow}>
-          <Text style={styles.poiName}>{c.name}</Text>
-          <Text style={styles.poiMeta}>
-            {c.openTime && c.closeTime ? `${c.openTime}–${c.closeTime}` : ''}
-            {c.seats ? ` · ${c.seats} 座` : ''}
-            {c.openNow === true ? ' · 營業中' : c.openNow === false ? ' · 未營業' : ''}
-          </Text>
-        </View>
-      ))}
+      <CardHeader icon="restaurant-outline" title={`校園餐廳（${cafs.length}）`} />
+      <View style={styles.rows}>
+        {cafs.map((c, i) => (
+          <View key={c.id} style={[styles.ruledRow, i === 0 && styles.ruledRowFirst]}>
+            <Text style={styles.rowTitle}>{c.name}</Text>
+            <Text style={styles.rowMeta}>
+              {c.openTime && c.closeTime ? `${c.openTime}–${c.closeTime}` : ''}
+              {c.seats ? ` · ${c.seats} 座` : ''}
+              {c.openNow === true ? ' · 營業中' : c.openNow === false ? ' · 未營業' : ''}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
 
 function MenuCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📜" title={`${payload.cafeteriaName || '餐廳'} 菜單（${items.length}）`} />
-      {items.slice(0, 6).map((it) => (
-        <View key={it.menuItemId || it.id} style={styles.menuRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.menuName}>{it.name}</Text>
-            {it.description ? <Text style={styles.menuDesc}>{it.description}</Text> : null}
+      <CardHeader
+        icon="reader-outline"
+        title={`${payload.cafeteriaName || '餐廳'} 菜單（${items.length}）`}
+      />
+      <View style={styles.rows}>
+        {items.slice(0, 6).map((it, i) => (
+          <View
+            key={it.menuItemId || it.id}
+            style={[styles.menuRow, i === 0 && styles.ruledRowFirst]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{it.name}</Text>
+              {it.description ? <Text style={styles.rowMeta}>{it.description}</Text> : null}
+            </View>
+            <Text style={styles.price}>${it.price}</Text>
           </View>
-          <Text style={styles.menuPrice}>${it.price}</Text>
-        </View>
-      ))}
+        ))}
+      </View>
     </View>
   );
 }
 
+const PAYMENT_OPTIONS = [
+  { id: 'campus_card', label: '校園卡' },
+  { id: 'tappay', label: 'TapPay\n尚未開放' },
+  { id: 'linepay', label: 'LINE Pay\n尚未開放' },
+];
+
 function OrderDraftCard({ payload }: { payload: any }) {
-  const [paymentMethod, setPaymentMethod] = useState<string>(payload.paymentMethod || 'campus_card');
+  const styles = useStyles();
+  const [paymentMethod, setPaymentMethod] = useState<string>(
+    payload.paymentMethod || 'campus_card',
+  );
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<
-    {
-      ok: boolean;
-      order?: PlacedOrder;
-      message?: string;
-      checking?: boolean;
-      permissionDenied?: boolean;
-    } | null
-  >(null);
+  const [result, setResult] = useState<{
+    ok: boolean;
+    order?: PlacedOrder;
+    message?: string;
+    checking?: boolean;
+    permissionDenied?: boolean;
+  } | null>(null);
   const nav = useNavigation<any>();
   // 同一張草稿「再試一次」沿用同一個送出編號，伺服器不會建出第二筆
   const requestIdRef = useRef<string | null>(null);
@@ -283,7 +338,13 @@ function OrderDraftCard({ payload }: { payload: any }) {
       if (data.success && data.orderId) {
         setResult({
           ok: true,
-          order: { orderId: data.orderId, queueNumber: data.queueNumber, createdAt: data.createdAt, status: data.status, items: placedItems(data.items) },
+          order: {
+            orderId: data.orderId,
+            queueNumber: data.queueNumber,
+            createdAt: data.createdAt,
+            status: data.status,
+            items: placedItems(data.items),
+          },
         });
       } else {
         setResult({ ok: false, message: ORDER_NOT_SENT_TEXT });
@@ -313,53 +374,67 @@ function OrderDraftCard({ payload }: { payload: any }) {
     }
   };
 
+  const paymentLocked = submitting || Boolean(result?.ok);
   return (
-    <View style={styles.draftCard}>
-      <CardHeader icon="📝" title={`${payload.cafeteriaName || ''} 訂單草稿`} />
+    <View style={styles.card}>
+      <CardHeader icon="receipt-outline" title={`${payload.cafeteriaName || ''} 訂單草稿`} />
       {items.map((it: any, i: number) => (
-        <View key={i} style={styles.menuRow}>
-          <Text style={styles.menuName}>
+        <View key={i} style={[styles.menuRow, i === 0 && styles.ruledRowFirst]}>
+          <Text style={[styles.rowTitle, { flex: 1 }]}>
             {it.name} × {it.quantity}
           </Text>
-          <Text style={styles.menuPrice}>${it.price * it.quantity}</Text>
+          <Text style={styles.price}>${it.price * it.quantity}</Text>
         </View>
       ))}
-      <View style={styles.totalRow}>
-        <Text style={styles.totalLabel}>小計</Text>
-        <Text style={styles.totalValue}>${payload.subtotal || 0}</Text>
+      <View style={styles.totals}>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>小計</Text>
+          <Text style={styles.totalValue}>${payload.subtotal || 0}</Text>
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>稅 (5%)</Text>
+          <Text style={styles.totalValue}>${payload.tax || 0}</Text>
+        </View>
+        <View style={[styles.totalRow, { marginTop: 4 }]}>
+          <Text style={styles.totalLabelBold}>總計</Text>
+          <Text style={styles.totalValueBold}>${payload.total || 0}</Text>
+        </View>
       </View>
-      <View style={styles.totalRow}>
-        <Text style={styles.totalLabel}>稅 (5%)</Text>
-        <Text style={styles.totalValue}>${payload.tax || 0}</Text>
-      </View>
-      <View style={[styles.totalRow, { marginTop: 4 }]}>
-        <Text style={styles.totalLabelBold}>總計</Text>
-        <Text style={styles.totalValueBold}>${payload.total || 0}</Text>
-      </View>
-      <Text style={styles.paymentLabel}>付款方式</Text>
-      <View style={styles.paymentRow}>
-        {[
-          { id: 'campus_card', label: '校園卡' },
-          { id: 'tappay', label: 'TapPay\n(sandbox待審)' },
-          { id: 'linepay', label: 'LinePay\n(sandbox待審)' },
-        ].map((opt) => (
-          <TouchableOpacity
-            key={opt.id}
-            style={[styles.payChip, paymentMethod === opt.id && styles.payChipSel]}
-            onPress={() => setPaymentMethod(opt.id)}
-            disabled={submitting || Boolean(result?.ok)}
-          >
-            <Text style={[styles.payChipText, paymentMethod === opt.id && styles.payChipTextSel]}>
-              {opt.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      <Text style={styles.fieldLabel}>付款方式</Text>
+      <View style={styles.paymentRow} accessibilityRole="radiogroup">
+        {PAYMENT_OPTIONS.map((opt) => {
+          const selected = paymentMethod === opt.id;
+          return (
+            <Pressable
+              key={opt.id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected, disabled: paymentLocked }}
+              accessibilityLabel={opt.label.replace('\n', ' ')}
+              style={({ pressed }) => [
+                styles.payChip,
+                selected && styles.payChipSel,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setPaymentMethod(opt.id)}
+              disabled={paymentLocked}
+            >
+              <Text style={[styles.payChipText, selected && styles.payChipTextSel]}>
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       {result ? (
-        <View style={[styles.resultBox, result.ok ? styles.resultOk : styles.resultErr]}>
+        <View
+          accessibilityRole={result.ok ? undefined : 'alert'}
+          style={[styles.resultBox, result.ok ? styles.resultOk : styles.resultErr]}
+        >
           {result.ok && result.order ? (
             <>
-              <Text style={[styles.resultOkText, { fontWeight: '700' }]}>{describeTerminalOrderReceipt(result.order.status) ? '訂單紀錄' : '下單成功'}</Text>
+              <Text style={[styles.resultOkText, { fontWeight: '700' }]}>
+                {describeTerminalOrderReceipt(result.order.status) ? '訂單紀錄' : '下單成功'}
+              </Text>
               <PlacedOrderLines order={result.order} />
             </>
           ) : (
@@ -368,94 +443,79 @@ function OrderDraftCard({ payload }: { payload: any }) {
         </View>
       ) : null}
       {result?.ok ? (
-        <TouchableOpacity style={styles.actionButton} onPress={() => safeNavigate(nav, 'StudentOrders')}>
-          <Text style={styles.actionButtonText}>我的訂單</Text>
-        </TouchableOpacity>
+        <CardButton label="我的訂單" onPress={() => safeNavigate(nav, 'StudentOrders')} />
       ) : result?.permissionDenied ? (
-        <TouchableOpacity
-          style={styles.actionButton}
-          onPress={() => safeNavigate(nav, 'AssistantPermissions')}
-        >
-          <Text style={styles.actionButtonText}>前往設定</Text>
-        </TouchableOpacity>
+        <CardButton label="前往設定" onPress={() => safeNavigate(nav, 'AssistantPermissions')} />
       ) : result && !result.ok && result.checking ? (
-        <TouchableOpacity style={styles.actionButton} onPress={() => safeNavigate(nav, 'StudentOrders')}>
-          <Text style={styles.actionButtonText}>我的訂單</Text>
-        </TouchableOpacity>
+        <CardButton label="我的訂單" onPress={() => safeNavigate(nav, 'StudentOrders')} />
       ) : result ? (
-        <TouchableOpacity
-          style={[styles.confirmBtn, submitting && styles.confirmBtnDisabled]}
-          onPress={handleConfirm}
-          disabled={submitting}
-        >
-          {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.confirmBtnText}>再試一次</Text>}
-        </TouchableOpacity>
+        <CardButton label="再試一次" primary busy={submitting} onPress={handleConfirm} />
       ) : (
-        <TouchableOpacity
-          style={[styles.confirmBtn, submitting && styles.confirmBtnDisabled]}
-          onPress={handleConfirm}
-          disabled={submitting}
-        >
-          {submitting ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.confirmBtnText}>✅ 確認下單</Text>
-          )}
-        </TouchableOpacity>
+        <CardButton label="確認下單" primary busy={submitting} onPress={handleConfirm} />
       )}
     </View>
   );
 }
 
 function NavigateCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const nav = useNavigation<any>();
   const redirect = resolveDeprecatedRouteRedirect(payload.screen);
-  const screenLabel = redirect?.screen === 'Dormitory' ? '宿舍服務' : String(payload.screen || '')
-    .replace('Screen', '')
-    .replace(/([A-Z])/g, ' $1')
-    .trim();
+  const screenLabel =
+    redirect?.screen === 'Dormitory'
+      ? '宿舍服務'
+      : String(payload.screen || '')
+          .replace('Screen', '')
+          .replace(/([A-Z])/g, ' $1')
+          .trim();
   return (
-    <TouchableOpacity
-      style={styles.navigateCard}
+    <Pressable
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.card, styles.navigateCard, pressed && styles.pressed]}
       onPress={() => {
         if (redirect) {
-          safeNavigate(nav, redirect.screen, redirect.screen === 'Dormitory' ? undefined : payload.params || {});
+          safeNavigate(
+            nav,
+            redirect.screen,
+            redirect.screen === 'Dormitory' ? undefined : payload.params || {},
+          );
           return;
         }
         nav.navigate(payload.screen, payload.params || {});
       }}
-      activeOpacity={0.7}
     >
-      <Text style={styles.navigateIcon}>📍</Text>
-      <View style={styles.navigateTextWrapper}>
-        <Text style={styles.navigateTitle}>前往{screenLabel}</Text>
-        {payload.reason ? <Text style={styles.navigateReason}>{payload.reason}</Text> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowTitle}>前往{screenLabel}</Text>
+        {payload.reason ? <Text style={styles.rowMeta}>{payload.reason}</Text> : null}
       </View>
-      <Text style={styles.navigateChevron}>›</Text>
-    </TouchableOpacity>
+      <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+    </Pressable>
   );
 }
 
 function AssignmentListCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📋" title={`待繳作業（${payload.count ?? items.length} 筆）`} />
+      <CardHeader
+        icon="clipboard-outline"
+        title={`待繳作業（${payload.count ?? items.length} 筆）`}
+      />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>目前沒有待繳作業，繼續加油！</Text>
       ) : (
-        items.slice(0, 6).map((it, i) => (
-          <View key={i} style={styles.listRow}>
-            <Text style={styles.dot}>•</Text>
-            <View style={styles.listRowContent}>
-              <Text style={styles.listRowTitle}>{it.title || '未知作業'}</Text>
-              <Text style={styles.listRowMeta}>
+        <View style={styles.rows}>
+          {items.slice(0, 6).map((it, i) => (
+            <View key={i} style={[styles.ruledRow, i === 0 && styles.ruledRowFirst]}>
+              <Text style={styles.rowTitle}>{it.title || '未知作業'}</Text>
+              <Text style={styles.rowMeta}>
                 截止：{it.dueAt ? it.dueAt.slice(0, 10) : '未知'}
                 {it.courseName ? ` ${it.courseName}` : ''}
               </Text>
             </View>
-          </View>
-        ))
+          ))}
+        </View>
       )}
     </View>
   );
@@ -479,162 +539,187 @@ const PERIOD_TIME: Record<number, string> = {
 };
 
 function ScheduleTodayCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const courses: any[] = payload.courses || [];
   const today = (new Date().getDay() + 6) % 7;
   const wd = WEEKDAY_ZH[payload.weekday ?? today] ?? '今天';
 
   return (
     <View style={styles.card}>
-      <CardHeader icon="📅" title={`${wd}課表`} />
+      <CardHeader icon="calendar-outline" title={`${wd}課表`} />
       {courses.length === 0 ? (
         <Text style={styles.emptyText}>今天沒有排課，好好休息！</Text>
       ) : (
-        courses.map((c, i) => {
-          const startStr = PERIOD_TIME[c.periodStart] ?? `第 ${c.periodStart} 節`;
-          const endStr = PERIOD_TIME[c.periodEnd] ?? `第 ${c.periodEnd} 節`;
-          return (
-            <View key={i} style={styles.scheduleRow}>
-              <View style={styles.scheduleTime}>
-                <Text style={styles.scheduleTimeText}>{startStr}</Text>
-                <Text style={styles.scheduleTimeSep}>｜</Text>
-                <Text style={styles.scheduleTimeText}>{endStr}</Text>
+        <View style={styles.rows}>
+          {courses.map((c, i) => {
+            // PERIOD_TIME holds when a period starts, so the second line names the
+            // periods instead of passing the last one's start off as the end.
+            const startTime = PERIOD_TIME[c.periodStart];
+            const periods =
+              c.periodStart == null
+                ? '節次未填'
+                : c.periodEnd != null && c.periodEnd !== c.periodStart
+                  ? `第 ${c.periodStart}–${c.periodEnd} 節`
+                  : `第 ${c.periodStart} 節`;
+            return (
+              <View key={i} style={[styles.scheduleRow, i === 0 && styles.ruledRowFirst]}>
+                <View style={styles.scheduleTime}>
+                  <Text style={styles.scheduleTimeText}>{startTime ?? periods}</Text>
+                  {startTime ? <Text style={styles.scheduleTimeEnd}>{periods}</Text> : null}
+                </View>
+                <View style={styles.scheduleCourse}>
+                  <Text style={styles.rowTitle}>{c.courseName || '課程'}</Text>
+                  {c.room ? <Text style={styles.rowMeta}>{c.room}</Text> : null}
+                </View>
               </View>
-              <View style={styles.scheduleCourse}>
-                <Text style={styles.scheduleCourseName}>{c.courseName || '課程'}</Text>
-                {c.room ? <Text style={styles.scheduleCourseRoom}>📍 {c.room}</Text> : null}
-              </View>
-            </View>
-          );
-        })
+            );
+          })}
+        </View>
       )}
     </View>
   );
 }
 
 function GradesListCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📊" title={`成績（${payload.count ?? items.length} 筆）`} />
+      <CardHeader icon="school-outline" title={`成績（${payload.count ?? items.length} 筆）`} />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>目前查無成績資料。</Text>
       ) : (
-        items.slice(0, 8).map((it, i) => {
-          const score = it.score ?? it.grade ?? '未登錄';
-          const name = it.courseName || it.name || '課程';
-          const isPassing = typeof score === 'number' ? score >= 60 : null;
-          return (
-            <View key={i} style={styles.gradeRow}>
-              <Text style={styles.gradeCourseName} numberOfLines={1}>
-                {name}
-              </Text>
-              <Text
-                style={[
-                  styles.gradeScore,
-                  isPassing === false && styles.gradeScoreFail,
-                  isPassing === true && styles.gradeScorePass,
-                ]}
-              >
-                {score}
-              </Text>
-            </View>
-          );
-        })
+        <View style={styles.rows}>
+          {items.slice(0, 8).map((it, i) => {
+            const score = it.score ?? it.grade ?? '未登錄';
+            const name = it.courseName || it.name || '課程';
+            const isPassing = typeof score === 'number' ? score >= 60 : null;
+            return (
+              <View key={i} style={[styles.menuRow, i === 0 && styles.ruledRowFirst]}>
+                <Text style={[styles.rowTitle, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Text style={[styles.score, isPassing === false && styles.scoreFail]}>{score}</Text>
+              </View>
+            );
+          })}
+        </View>
       )}
     </View>
   );
 }
 
 function AnnouncementsCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="📢" title={`最新公告（${payload.count ?? items.length} 則）`} />
+      <CardHeader
+        icon="megaphone-outline"
+        title={`最新公告（${payload.count ?? items.length} 則）`}
+      />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>目前沒有最新公告。</Text>
       ) : (
-        items.slice(0, 5).map((it, i) => (
-          <View key={i} style={styles.listRow}>
-            <Text style={styles.dot}>•</Text>
-            <View style={styles.listRowContent}>
-              <Text style={styles.listRowTitle}>{it.title || '公告'}</Text>
+        <View style={styles.rows}>
+          {items.slice(0, 5).map((it, i) => (
+            <View key={i} style={[styles.ruledRow, i === 0 && styles.ruledRowFirst]}>
+              <Text style={styles.rowTitle}>{it.title || '公告'}</Text>
               {it.publishedAt ? (
-                <Text style={styles.listRowMeta}>{String(it.publishedAt).slice(0, 10)}</Text>
+                <Text style={styles.rowMeta}>{String(it.publishedAt).slice(0, 10)}</Text>
               ) : null}
             </View>
-          </View>
-        ))
+          ))}
+        </View>
       )}
     </View>
   );
 }
 
 function RepairSubmittedCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const nav = useNavigation<any>();
   return (
-    <View style={[styles.card, styles.successCard]}>
-      <CardHeader icon="✅" title={DORM_REPAIR_COPY.assistantCardTitle} color="#1B5E20" />
+    <View style={styles.card}>
+      <CardHeader
+        icon="checkmark-circle-outline"
+        tone="success"
+        title={DORM_REPAIR_COPY.assistantCardTitle}
+      />
       <InfoRow label="地點" value={payload.location || payload.dormitory || '—'} />
       <InfoRow label="類別" value={payload.category || '—'} />
       <Text style={styles.emptyText}>{DORM_REPAIR_COPY.assistantSavedMemo}</Text>
-      <TouchableOpacity style={styles.actionButton} onPress={() => safeNavigate(nav, 'Dormitory')}>
-        <Text style={styles.actionButtonText}>開啟宿舍服務</Text>
-      </TouchableOpacity>
+      <CardButton label="開啟宿舍服務" onPress={() => safeNavigate(nav, 'Dormitory')} />
     </View>
   );
 }
 
 function RepairListCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const items: any[] = payload.items || [];
   return (
     <View style={styles.card}>
-      <CardHeader icon="🔧" title={`${DORM_REPAIR_COPY.assistantListTitle}（${payload.count ?? items.length} 筆）`} />
+      <CardHeader
+        icon="construct-outline"
+        title={`${DORM_REPAIR_COPY.assistantListTitle}（${payload.count ?? items.length} 筆）`}
+      />
       {items.length === 0 ? (
         <Text style={styles.emptyText}>{DORM_REPAIR_COPY.assistantListEmpty}</Text>
       ) : (
-        items.slice(0, 5).map((it, i) => (
-          <View key={i} style={styles.listRow}>
-            <Text style={styles.dot}>•</Text>
-            <View style={styles.listRowContent}>
-              <Text style={styles.listRowTitle}>{it.category || '報修'}</Text>
-              <Text style={styles.listRowMeta}>
+        <View style={styles.rows}>
+          {items.slice(0, 5).map((it, i) => (
+            <View key={i} style={[styles.ruledRow, i === 0 && styles.ruledRowFirst]}>
+              <Text style={styles.rowTitle}>{it.category || '報修'}</Text>
+              <Text style={styles.rowMeta}>
                 {dormRepairAssistantStatusLabel(it.status)}
                 {it.dormitory ? ` ${it.dormitory}` : ''}
                 {it.room ? ` ${it.room}` : ''}
               </Text>
             </View>
-          </View>
-        ))
+          ))}
+        </View>
       )}
     </View>
   );
 }
 
 function OrderSubmittedCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   const nav = useNavigation<any>();
   return (
-    <View style={[styles.card, styles.successCard]}>
-      <CardHeader icon="✅" title={describeTerminalOrderReceipt(payload.status) ? '訂單紀錄' : '下單成功'} color="#1B5E20" />
+    <View style={styles.card}>
+      <CardHeader
+        icon="checkmark-circle-outline"
+        tone="success"
+        title={describeTerminalOrderReceipt(payload.status) ? '訂單紀錄' : '下單成功'}
+      />
       <InfoRow label="餐廳" value={payload.cafeteria || payload.restaurantId || '—'} />
       <InfoRow label="金額" value={payload.total ? `NT$${payload.total}` : '—'} />
       {payload.orderId ? (
         <PlacedOrderLines
-          order={{ orderId: String(payload.orderId), queueNumber: payload.queueNumber, createdAt: payload.createdAt, status: payload.status, items: placedItems(payload.items) }}
+          order={{
+            orderId: String(payload.orderId),
+            queueNumber: payload.queueNumber,
+            createdAt: payload.createdAt,
+            status: payload.status,
+            items: placedItems(payload.items),
+          }}
         />
       ) : null}
-      <TouchableOpacity style={styles.actionButton} onPress={() => safeNavigate(nav, 'StudentOrders')}>
-        <Text style={styles.actionButtonText}>查看我的訂單</Text>
-      </TouchableOpacity>
+      <CardButton label="查看我的訂單" onPress={() => safeNavigate(nav, 'StudentOrders')} />
     </View>
   );
 }
 
 function ToolFailedCard({ payload }: { payload: any }) {
+  const styles = useStyles();
   return (
-    <View style={[styles.card, styles.errorCard]}>
-      <CardHeader icon="⚠️" title="操作失敗" color="#B71C1C" />
-      <Text style={styles.errorMessage}>{payload.errorMessage || '發生未知錯誤，請稍後再試。'}</Text>
-      {payload.suggestion ? <Text style={styles.errorSuggestion}>{payload.suggestion}</Text> : null}
+    <View style={styles.card} accessibilityRole="alert">
+      <CardHeader icon="alert-circle-outline" tone="danger" title="操作失敗" />
+      <Text style={styles.errorMessage}>
+        {payload.errorMessage || '發生未知錯誤，請稍後再試。'}
+      </Text>
+      {payload.suggestion ? <Text style={styles.rowMeta}>{payload.suggestion}</Text> : null}
     </View>
   );
 }
@@ -642,21 +727,67 @@ function ToolFailedCard({ payload }: { payload: any }) {
 function CardHeader({
   icon,
   title,
-  color,
+  meta,
+  tone,
 }: {
-  icon: string;
+  icon: IconName;
   title: string;
-  color?: string;
+  meta?: string;
+  tone?: 'success' | 'danger';
 }) {
+  const styles = useStyles();
+  const color =
+    tone === 'success'
+      ? theme.colors.success
+      : tone === 'danger'
+        ? theme.colors.danger
+        : theme.colors.muted;
   return (
     <View style={styles.cardHeader}>
-      <Text style={styles.cardHeaderIcon}>{icon}</Text>
-      <Text style={[styles.cardHeaderTitle, color ? { color } : null]}>{title}</Text>
+      <Ionicons name={icon} size={17} color={color} />
+      <Text style={styles.cardHeaderTitle}>{title}</Text>
+      {meta ? <Text style={styles.cardHeaderMeta}>{meta}</Text> : null}
     </View>
   );
 }
 
+/** One filled button per card at most: the step that commits. Everything else is outlined. */
+function CardButton({
+  label,
+  onPress,
+  primary = false,
+  busy = false,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  busy?: boolean;
+}) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy, busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        primary && styles.buttonPrimary,
+        busy && styles.buttonBusy,
+        pressed && styles.pressed,
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator color={primary ? theme.colors.onAccent : theme.colors.accent} />
+      ) : (
+        <Text style={[styles.buttonText, primary && styles.buttonPrimaryText]}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
+
 function InfoRow({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}：</Text>
@@ -665,184 +796,193 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  listWrapper: { gap: 8, marginTop: 4 },
+const createStyles = () =>
+  StyleSheet.create({
+    listWrapper: { gap: 8, marginTop: 4 },
 
-  card: {
-    backgroundColor: '#F8F9FF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E0E4F4',
-  },
-  successCard: { backgroundColor: '#F0FBF4', borderColor: '#A5D6A7' },
-  errorCard: { backgroundColor: '#FFF5F5', borderColor: '#FFCDD2' },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radius.lg,
+      padding: 14,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+    },
+    pressed: { opacity: 0.85 },
 
-  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  cardHeaderIcon: { fontSize: 16, marginRight: 6 },
-  cardHeaderTitle: { fontSize: 14, fontWeight: '700', color: '#000000', flex: 1 },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+    cardHeaderTitle: {
+      flex: 1,
+      fontSize: 15,
+      lineHeight: 21,
+      fontWeight: '700',
+      color: theme.colors.text,
+    },
+    cardHeaderMeta: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: theme.colors.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
 
-  navigateCard: {
-    backgroundColor: '#E8F0FE',
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#C6DAFC',
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  navigateIcon: { fontSize: 18, marginRight: 10 },
-  navigateTextWrapper: { flex: 1 },
-  navigateTitle: { fontSize: 14, fontWeight: '700', color: '#0D47A1' },
-  navigateReason: { marginTop: 2, fontSize: 12, color: '#34518B' },
-  navigateChevron: { fontSize: 22, color: '#5B7DBE', marginLeft: 8 },
+    navigateCard: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 },
 
-  listRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
-  dot: { width: 14, color: '#4E5F8A', lineHeight: 18 },
-  listRowContent: { flex: 1 },
-  listRowTitle: { fontSize: 13, color: '#1E2A4A', fontWeight: '600' },
-  listRowMeta: { marginTop: 2, fontSize: 12, color: '#607099' },
-  emptyText: { color: '#6B789A', fontSize: 13 },
+    // Rows are separated by a hairline, like lines on a planner page.
+    ruledRow: {
+      paddingVertical: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.separator,
+    },
+    ruledRowFirst: { borderTopWidth: 0 },
+    // The last row brings its own padding, so the list gives some of it back to the card.
+    rows: { marginBottom: -8 },
+    tapRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+    menuRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.separator,
+    },
+    rowTitle: { fontSize: 14, lineHeight: 20, color: theme.colors.text, fontWeight: '600' },
+    rowMeta: { marginTop: 2, fontSize: 13, lineHeight: 19, color: theme.colors.textSecondary },
+    emptyText: { color: theme.colors.textSecondary, fontSize: 14, lineHeight: 21 },
+    price: {
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '600',
+      color: theme.colors.text,
+      fontVariant: ['tabular-nums'],
+    },
 
-  scheduleRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    borderRadius: 10,
-    backgroundColor: '#F2F2F7',
-    marginBottom: 8,
-    overflow: 'hidden',
-  },
-  scheduleTime: {
-    minWidth: 92,
-    backgroundColor: '#E5E5EA',
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  scheduleTimeText: { fontSize: 12, color: '#31436F', fontWeight: '700' },
-  scheduleTimeSep: { marginHorizontal: 4, color: '#8A97BC', fontSize: 12 },
-  scheduleCourse: { flex: 1, paddingVertical: 9, paddingHorizontal: 10, justifyContent: 'center' },
-  scheduleCourseName: { fontSize: 13, color: '#1E2A4A', fontWeight: '700' },
-  scheduleCourseRoom: { marginTop: 2, fontSize: 12, color: '#5B6789' },
+    // Time rail: the time stands in its own column, a rule divides it from the class.
+    scheduleRow: {
+      flexDirection: 'row',
+      alignItems: 'stretch',
+      paddingVertical: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.separator,
+    },
+    scheduleTime: { width: 76, justifyContent: 'center' },
+    scheduleTimeText: {
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.colors.text,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    scheduleTimeEnd: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: theme.colors.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
+    scheduleCourse: {
+      flex: 1,
+      paddingLeft: 12,
+      borderLeftWidth: 2,
+      borderLeftColor: theme.colors.border,
+      justifyContent: 'center',
+    },
 
-  gradeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 7,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#D8DEEE',
-  },
-  gradeCourseName: { flex: 1, marginRight: 8, fontSize: 13, color: '#1E2A4A' },
-  gradeScore: { fontSize: 13, fontWeight: '700', color: '#37456B' },
-  gradeScorePass: { color: '#2E7D32' },
-  gradeScoreFail: { color: '#C62828' },
+    score: {
+      fontSize: 15,
+      lineHeight: 21,
+      fontWeight: '700',
+      color: theme.colors.text,
+      fontVariant: ['tabular-nums'],
+    },
+    scoreFail: { color: theme.colors.danger },
 
-  infoRow: { flexDirection: 'row', marginBottom: 6 },
-  infoLabel: { width: 62, color: '#5A678D', fontSize: 13 },
-  infoValue: { flex: 1, color: '#1E2A4A', fontSize: 13, fontWeight: '600' },
-  actionButton: {
-    marginTop: 10,
-    backgroundColor: '#2E6BFF',
-    borderRadius: 8,
-    paddingVertical: 9,
-    alignItems: 'center',
-  },
-  actionButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+    infoRow: { flexDirection: 'row', marginBottom: 6 },
+    infoLabel: { width: 62, color: theme.colors.textSecondary, fontSize: 14, lineHeight: 20 },
+    infoValue: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '600',
+    },
 
-  errorMessage: { fontSize: 13, color: '#8E1B1B', lineHeight: 20 },
-  errorSuggestion: { marginTop: 8, fontSize: 12, color: '#9C3B3B' },
+    button: {
+      marginTop: 12,
+      minHeight: 44,
+      borderRadius: theme.radius.md,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+      paddingHorizontal: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    buttonPrimary: {
+      minHeight: 48,
+      borderColor: theme.colors.accent,
+      backgroundColor: theme.colors.accent,
+    },
+    buttonBusy: { opacity: 0.7 },
+    buttonText: { color: theme.colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+    buttonPrimaryText: { color: theme.colors.onAccent, fontSize: 15, fontWeight: '700' },
 
-  // ── Route card ──
-  routeCard: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  routeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  routeIcon: { fontSize: 18, marginRight: 8 },
-  routeTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1E3A8A' },
-  routeMetaBadge: { backgroundColor: '#CCFBF1', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  routeMetaText: { fontSize: 11, color: '#0F766E', fontWeight: '600' },
-  routeEndpoints: { paddingVertical: 8 },
-  routeEpRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  routeDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
-  routeEpText: { fontSize: 13, color: '#0F172A' },
-  routeStep: { fontSize: 12, color: '#475569', marginVertical: 1 },
-  routeCta: { marginTop: 10, color: '#2563EB', fontWeight: '700', fontSize: 13, textAlign: 'center' },
+    errorMessage: { fontSize: 14, color: theme.colors.text, lineHeight: 21 },
 
-  // ── POI / Cafeteria list row ──
-  poiRow: {
-    backgroundColor: '#FFF',
-    borderRadius: 10,
-    padding: 10,
-    marginVertical: 3,
-    borderWidth: 1,
-    borderColor: '#E0E4F4',
-  },
-  poiName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
-  poiMeta: { fontSize: 12, color: '#64748B', marginTop: 2 },
+    routeEndpoints: { paddingVertical: 6, gap: 6 },
+    routeEpRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    routeDot: { width: 8, height: 8, borderRadius: 4 },
+    routeDotStart: { backgroundColor: theme.colors.accent },
+    routeDotEnd: { backgroundColor: theme.colors.danger },
+    routeEpText: { flex: 1, fontSize: 14, lineHeight: 20, color: theme.colors.text },
+    routeStep: { fontSize: 13, lineHeight: 19, color: theme.colors.textSecondary, marginTop: 2 },
+    linkRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 10, minHeight: 24 },
+    linkText: { color: theme.colors.accent, fontWeight: '600', fontSize: 14, lineHeight: 20 },
 
-  // ── Menu / Draft ──
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E2E8F0',
-  },
-  menuName: { fontSize: 14, color: '#0F172A', fontWeight: '500' },
-  menuDesc: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  menuPrice: { fontSize: 14, fontWeight: '700', color: '#C2410C' },
-
-  draftCard: {
-    backgroundColor: '#FAF5FF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#D8B4FE',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  totalLabel: { fontSize: 13, color: '#4A044E' },
-  totalValue: { fontSize: 13, color: '#4A044E' },
-  totalLabelBold: { fontSize: 15, fontWeight: '700', color: '#6B21A8' },
-  totalValueBold: { fontSize: 15, fontWeight: '700', color: '#6B21A8' },
-  paymentLabel: { marginTop: 10, fontSize: 12, color: '#6B21A8', fontWeight: '600' },
-  paymentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  payChip: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#D8B4FE',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  payChipSel: { backgroundColor: '#6B21A8', borderColor: '#6B21A8' },
-  payChipText: { color: '#581C87', fontSize: 11, textAlign: 'center' },
-  payChipTextSel: { color: '#FFF' },
-  confirmBtn: {
-    marginTop: 12,
-    backgroundColor: '#16A34A',
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  confirmBtnDisabled: { backgroundColor: '#94A3B8' },
-  confirmBtnText: { color: '#FFF', fontSize: 14, fontWeight: '700' },
-  resultBox: { marginTop: 12, padding: 10, borderRadius: 10 },
-  resultOk: { backgroundColor: '#D1FAE5' },
-  resultErr: { backgroundColor: '#FEE2E2' },
-  resultOkText: { color: '#065F46', fontSize: 13 },
-  resultErrText: { color: '#991B1B', fontSize: 13 },
-});
-
+    totals: {
+      marginTop: 4,
+      paddingTop: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.separator,
+    },
+    totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
+    totalLabel: { fontSize: 14, lineHeight: 20, color: theme.colors.textSecondary },
+    totalValue: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.colors.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
+    totalLabelBold: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: theme.colors.text },
+    totalValueBold: {
+      fontSize: 16,
+      lineHeight: 22,
+      fontWeight: '700',
+      color: theme.colors.text,
+      fontVariant: ['tabular-nums'],
+    },
+    fieldLabel: {
+      marginTop: 12,
+      fontSize: 13,
+      lineHeight: 19,
+      color: theme.colors.textSecondary,
+      fontWeight: '600',
+    },
+    paymentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+    payChip: {
+      minHeight: 44,
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    payChipSel: { backgroundColor: theme.colors.accentSoft, borderColor: theme.colors.accent },
+    payChipText: { color: theme.colors.text, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+    payChipTextSel: { color: theme.colors.accent, fontWeight: '700' },
+    resultBox: { marginTop: 12, padding: 12, borderRadius: theme.radius.md },
+    resultOk: { backgroundColor: theme.colors.successSoft },
+    resultErr: { backgroundColor: theme.colors.dangerSoft },
+    resultOkText: { color: theme.colors.text, fontSize: 14, lineHeight: 20 },
+    resultErrText: { color: theme.colors.text, fontSize: 14, lineHeight: 20 },
+  });

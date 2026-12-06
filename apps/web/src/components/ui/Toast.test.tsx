@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider, useToast } from './Toast';
+import { ToastProvider, useNotice, useToast } from './Toast';
 
 function ToastControls() {
   const toast = useToast();
@@ -259,5 +259,41 @@ describe('ToastProvider', () => {
     setVisible(true);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+function NoticeControls() {
+  const notice = useNotice();
+  return (
+    <>
+      <button onClick={() => notice('已複製連結', 'success')}>複製</button>
+      <button onClick={() => notice('這次未能送出，請稍後再試。', 'error')}>送出</button>
+    </>
+  );
+}
+
+describe('useNotice', () => {
+  it('reports the outcome as a toast inside the app shell, without a blocking dialog', () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    render(
+      <ToastProvider>
+        <NoticeControls />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '複製' }));
+    fireEvent.click(screen.getByRole('button', { name: '送出' }));
+
+    expect(screen.getByRole('status').textContent).toContain('已複製連結');
+    expect(screen.getByRole('alert').textContent).toContain('這次未能送出');
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('still tells the person when no toast region is mounted', () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    render(<NoticeControls />);
+    fireEvent.click(screen.getByRole('button', { name: '送出' }));
+
+    expect(alert).toHaveBeenCalledExactlyOnceWith('這次未能送出，請稍後再試。');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -20,9 +20,8 @@ export function StudentCardEntry() {
         />
       </svg>
       <span>數位學生證</span>
-      <span className={styles.action}>
-        開啟卡片 <span aria-hidden="true">↗</span>
-      </span>
+      <span className={styles.action}>開啟卡片</span>
+      <span className={styles.chevron} aria-hidden="true" />
     </Link>
   );
 }

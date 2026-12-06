@@ -16,6 +16,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   readDormitoryWorkspaceStorage,
   writeDormitoryWorkspaceStorage,
@@ -665,7 +666,7 @@ function DormitoryBody({
               <Body>床位、抽籤、繳費、退宿和正式報修，請以校方公告或指定平台為準。</Body>
               {official ? (
                 <>
-                  <View style={{ marginTop: 14 }}><AIButton variant="ghost" label={official.label + ' ↗'} onPress={() => void openOfficial()} /></View>
+                  <View style={{ marginTop: 14 }}><AIButton variant="ghost" external label={official.label} onPress={() => void openOfficial()} /></View>
                   <View style={{ marginTop: 10 }}><Body muted>來源：{official.sourceLabel}</Body></View>
                 </>
               ) : <Body muted>這所學校目前沒有已核實的住宿專屬網站。請從學校官網查詢。</Body>}
@@ -680,7 +681,7 @@ function DormitoryBody({
               <Body muted>房型、費用與規則是公開參考資訊，不是即時床位、個人住宿申請或繳費紀錄。</Body>
               {official ? (
                 <View style={{ marginTop: 14 }}>
-                  <AIButton variant="ghost" label={official.label + ' ↗'} onPress={() => void openOfficial()} />
+                  <AIButton variant="ghost" external label={official.label} onPress={() => void openOfficial()} />
                 </View>
               ) : <Body muted>這所學校的住宿專屬網站尚未核實，請從學校官網查詢。</Body>}
             </AICard>
@@ -711,7 +712,7 @@ function DormitoryBody({
                 ))}
                 <AICard title="資料來源與使用提醒">
                   <Body muted>以上費用不含另計冷氣電費；資料核對日 {guide.checkedAt}。床位是否開放及實際金額，請以當學期校方公告為準。</Body>
-                  <View style={{ marginTop: 12 }}><AIButton variant="ghost" label="查看校方房型與收費表 ↗" onPress={() => void openPublicLink(guide.feeSource)} /></View>
+                  <View style={{ marginTop: 12 }}><AIButton variant="ghost" external label="查看校方房型與收費表" onPress={() => void openPublicLink(guide.feeSource)} /></View>
                 </AICard>
               </>
             ) : (
@@ -745,7 +746,7 @@ function DormitoryBody({
             <AICard title="設備問題">
               <Body muted>{DORM_REPAIR_COPY.intro}</Body>
               {!editor && !data.repairs.length && renderRepairHandoff('other', data.building)}
-              <View style={{ marginTop: 14 }}><AIButton label="＋ 記錄問題" onPress={() => editRepair()} /></View>
+              <View style={{ marginTop: 14 }}><AIButton label="記錄問題" onPress={() => editRepair()} /></View>
               {!editor && <View style={{ marginTop: 16, gap: 10 }}>
                 <Body muted>常見狀況，點一下就能先填好：</Body>
                 <View style={flexRow}>
@@ -905,9 +906,9 @@ function DormitoryBody({
             <AICard title="我自己記的">
               <Body muted>自行記錄待領包裹與掛號郵件。這裡沒有連接宿舍收發室、物流狀態或自動通知；請勿儲存取件驗證碼。</Body>
               <Body muted>官方包裹查詢未串接。請先到校方住宿網站確認查件方式或聯絡收發室，再記下待領事項。</Body>
-              {official ? <AIButton variant="ghost" label="到校方確認包裹查詢方式 ↗" onPress={() => void openOfficial()} />
+              {official ? <AIButton variant="ghost" external label="到校方確認包裹查詢方式" onPress={() => void openOfficial()} />
                 : <Body muted>目前沒有這所學校的住宿入口，請從學校官網尋找住宿單位。</Body>}
-              <View style={{ marginTop: 15 }}><AIButton label="＋ 記錄包裹" onPress={() => editParcel()} /></View>
+              <View style={{ marginTop: 15 }}><AIButton label="記錄包裹" onPress={() => editParcel()} /></View>
               {!parcelEditorOpen && (
                 <View style={{ ...flexRow, marginTop: 14 }}>
                   {['網購包裹', '掛號郵件', '其他物品'].map((title) => (
@@ -1001,7 +1002,7 @@ function DormitoryBody({
           <>
             <AICard title="重要日期">
               <Body muted>自行記錄入住、繳費、退宿等日期，不代表校方已處理，也不會自動推播提醒。</Body>
-              <View style={{ marginTop: 14 }}><AIButton label="＋ 新增日期" onPress={() => editDate()} /></View>
+              <View style={{ marginTop: 14 }}><AIButton label="新增日期" onPress={() => editDate()} /></View>
               {dateEditorOpen && (
                 <View style={{ marginTop: 18, borderTopWidth: 1, borderTopColor: aiTokens.border, paddingTop: 4 }}>
                   <Field label="事項名稱" value={dateDraft.title} maxLength={90} placeholder="例如：住宿繳費截止" onChangeText={(text) => setDateDraft({ ...dateDraft, title: text })} />
@@ -1100,7 +1101,7 @@ function DormitoryBody({
                     accessibilityState={{ checked: !!data.checkmarks[item.id], disabled: conflict }}
                     onPress={() => { if (!conflict) void save({ ...data, checkmarks: { ...data.checkmarks, [item.id]: !data.checkmarks[item.id] } }); }}
                     style={{ flexDirection: 'row', gap: 12, minHeight: 60, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: aiTokens.border }}>
-                    <Text style={{ fontSize: 22, color: aiTokens.text }}>{data.checkmarks[item.id] ? '☑' : '☐'}</Text>
+                    <Ionicons name={data.checkmarks[item.id] ? 'checkbox' : 'square-outline'} size={24} color={data.checkmarks[item.id] ? aiTokens.ai : aiTokens.muted} />
                     <View style={{ flex: 1, gap: 5 }}>
                       <Text style={{ fontSize: 15, color: aiTokens.text, fontWeight: '600' }}>{item.title}</Text>
                       <Text style={{ fontSize: 13, color: aiTokens.muted, lineHeight: 19 }}>{item.detail}</Text>

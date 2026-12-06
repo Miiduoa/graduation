@@ -348,7 +348,7 @@ function CourseCard(props: {
 
       {props.conflict ? (
         <Text style={{ color: theme.colors.danger, fontSize: 13, lineHeight: 19, marginTop: 4 }}>
-          ⚠️ 與已選課衝堂：{props.conflict}
+          與已選課衝堂：{props.conflict}
         </Text>
       ) : null}
 
@@ -851,7 +851,7 @@ function ProvidenceCourseCatalogScreen(props: CatalogScreenProps & {
         即時查詢校方公開的「{currentSemLabel}」開課資料，包含選課代號、時間地點、選課人數與教師。
       </Text>
       <Text style={{ color: theme.colors.muted, fontSize: 13, marginTop: 4 }}>
-        試試上方搜尋框，或選一個快捷篩選 →
+        試試上方的搜尋框，或選一個快捷篩選。
       </Text>
       <View style={{ marginTop: 8 }}>
         {[

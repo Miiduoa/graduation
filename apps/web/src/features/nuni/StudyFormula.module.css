@@ -24,7 +24,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-.root :is(summary, [tabindex]):focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.root :is(summary, [tabindex]):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .source {
   max-width: 100%;
   margin: 8px 0;

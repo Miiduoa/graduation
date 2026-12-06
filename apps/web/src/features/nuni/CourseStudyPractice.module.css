@@ -25,7 +25,7 @@
   max-width: 100%;
   padding: 10px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -36,7 +36,7 @@
 }
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
-.root :is(button, textarea, h4):focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+.root :is(button, textarea, h4):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 4px; }
 .card, .summary { min-width: 0; padding-top: 20px; border-top: 1px solid var(--border); }
 .card { animation: reveal .16s ease-out; }
 .root h4 { margin: 0; font-size: 20px; line-height: 1.6; }
@@ -51,7 +51,7 @@
   min-height: 140px;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -81,7 +81,7 @@
   height: 100%;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--bg);
   color: var(--text);
   font: inherit;

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { formatCredits, restoreCreditPlan, type CreditPlan } from '@campus/shared/src/creditPlanner';
@@ -94,8 +95,10 @@ export function CreditPlanScenarioCard({ plan, scenarioWriter, scenarioBlocked }
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 17, backgroundColor: c.surface, overflow: 'hidden' }}>
     <Pressable accessibilityRole="button" accessibilityLabel="比較修課方案"
       accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)}
-      style={{ paddingHorizontal: 18, paddingVertical: 14, minHeight: 52, justifyContent: 'center' }}>
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>比較修課方案 {expanded ? '−' : '＋'}</Text>
+      style={{ paddingHorizontal: 18, paddingVertical: 14, minHeight: 52,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', flexShrink: 1 }}>比較修課方案</Text>
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
     </Pressable>
     {expanded ? <View style={{ paddingHorizontal: 16, paddingBottom: 18, gap: 14 }}>
       <Text style={{ color: c.muted, fontSize: 12, lineHeight: 19 }}>只比較已儲存的課程，不含表單未儲存的輸入。已選課狀態由你手動設定，仍假設未來通過且可採計。</Text>

@@ -52,7 +52,7 @@
   border-radius: 50%;
   background: var(--panel);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -81,7 +81,7 @@
 .status {
   flex-shrink: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .step[data-status='completed'] .status {
@@ -110,7 +110,7 @@
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 3px;
 }
@@ -122,7 +122,7 @@
   min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--text);
   font: inherit;
@@ -139,7 +139,7 @@
 }
 
 .retry:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 

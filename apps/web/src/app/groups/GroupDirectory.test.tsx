@@ -73,7 +73,7 @@ it('requires a real account even with an old administrator demo role', () => {
 
 it('uses real group IDs for course navigation, actual counts only, and no fake unread messages', async () => {
   render(<GroupsPage />);
-  await screen.findByText('本人課程群組 ↗');
+  await screen.findByText('本人課程群組');
   expect(loadMyGroups).toHaveBeenCalledWith('alice', 'pu');
   expect(screen.getByRole('link', { name: '查看課程' }).getAttribute('href')).toBe(
     '/course/firestore-course?schoolId=pu',
@@ -82,7 +82,7 @@ it('uses real group IDs for course navigation, actual counts only, and no fake u
   expect(screen.queryByText('0 位成員')).toBeNull();
   expect(screen.queryByText(/未讀|最後訊息|王大明/)).toBeNull();
   fireEvent.change(screen.getByLabelText('類型'), { target: { value: 'club' } });
-  expect(screen.queryByText('本人課程群組 ↗')).toBeNull();
+  expect(screen.queryByText('本人課程群組')).toBeNull();
   expect(screen.getByText('本人社團')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('搜尋群組'), { target: { value: '不存在' } });
   expect(screen.getByText('沒有符合條件的結果')).toBeTruthy();
@@ -91,7 +91,7 @@ it('uses real group IDs for course navigation, actual counts only, and no fake u
 it('社團分段保留真實會籍，找社團在載入成功前沒有入社操作', async () => {
   render(<ClubsPage />);
   await screen.findByText('本人社團');
-  expect(screen.queryByText('本人課程群組 ↗')).toBeNull();
+  expect(screen.queryByText('本人課程群組')).toBeNull();
   expect(screen.queryByText(/社團公開列表尚未開放/)).toBeNull();
   expect(screen.getByRole('link', { name: '查看社團' }).getAttribute('href')).toBe(
     '/clubs/firestore-club?schoolId=pu&tab=mine',

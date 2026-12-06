@@ -120,7 +120,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
               safeNavigate(navigation, 'CampusHome', terms.length ? { query: query.trim(), schoolId: school.id } : undefined);
             }} style={s.directory}>
               <Text style={s.serviceLink}>{terms.length ? `在完整服務目錄搜尋「${query.trim()}」` : '查看全部校園服務'}</Text>
-              <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
+              <Ionicons name="chevron-forward" size={18} color={theme.colors.accent} />
             </Pressable>
           ) : terms.length === 0 && (
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAllServices }}
@@ -175,7 +175,7 @@ function ExploreContent({ navigation, audience, initialContext, nativeHeaderShow
                   accessibilityHint={experience.description}
                   onPress={() => start(experience)} style={({ pressed }) => [s.startAction, pressed && s.pressed]}>
                   <Text style={s.experienceTitle}>{experience.title}</Text>
-                  <Ionicons accessible={false} name="arrow-forward-outline" size={17} color={theme.colors.accent} />
+                  <Ionicons accessible={false} name="chevron-forward" size={17} color={theme.colors.accent} />
                 </Pressable>
                 {service && destination ? (
                   <Pressable accessibilityRole={destination.kind === 'web' ? 'link' : 'button'}

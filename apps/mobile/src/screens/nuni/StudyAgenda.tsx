@@ -336,8 +336,7 @@ export function StudyAgenda({
                         ? '看回饋'
                         : status === 'submitted'
                           ? '看紀錄'
-                          : '查看'}{' '}
-                      ›
+                          : '查看'}
                     </Text>
                   </View>
                   <Text

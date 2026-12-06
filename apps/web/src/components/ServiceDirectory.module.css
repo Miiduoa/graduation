@@ -240,7 +240,7 @@
 }
 .resultsTitle {
   scroll-margin-block: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
 }
 .resultsTitle:focus {
@@ -331,7 +331,7 @@
   column-gap: 14px;
   min-height: 64px;
   padding: 12px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 .service > .icon {
@@ -476,7 +476,7 @@
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: var(--surface2);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .emptyResults h3 {
   margin: 12px 0 8px;
@@ -504,12 +504,13 @@
   font-weight: 600;
   cursor: pointer;
 }
-.recoveryAction > svg {
-  flex-shrink: 0;
-}
 @media (hover: hover) and (pointer: fine) {
   .searchSubmit:hover {
     background: var(--accent-soft);
+  }
+  .recoveryAction:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .service:hover,
   .clearSearch:hover {
@@ -537,6 +538,9 @@
 .related a:active,
 .related summary:active {
   color: var(--brand);
+}
+.recoveryAction:active {
+  opacity: 0.7;
 }
 @container service-directory (max-width: 56em) {
   .group {

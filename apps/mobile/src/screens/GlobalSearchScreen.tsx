@@ -985,7 +985,7 @@ function SearchWorkspace({
                             </View>
                           ))}
                         </View>
-                        <Ionicons name="arrow-forward" size={18} color={theme.colors.accent} />
+                        <Ionicons name="chevron-forward" size={18} color={theme.colors.accent} />
                       </Pressable>
                     ))}
                     <Text style={{ ...theme.typography.caption, color: theme.colors.textSecondary, paddingTop: 6 }}>

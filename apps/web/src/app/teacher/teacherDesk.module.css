@@ -34,8 +34,10 @@ li.row {
   transition: background-color var(--motion-fast) ease;
 }
 
-li.row:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  li.row:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .row > div:first-child {

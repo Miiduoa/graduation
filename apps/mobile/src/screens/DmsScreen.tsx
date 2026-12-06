@@ -5,7 +5,7 @@
  * 功能：即時對話列表 / 在線狀態 / 未讀計數 / 搜尋
  *       最後訊息預覽 / 滑動操作 / 新對話建立
  */
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   FlatList,
   Text,
@@ -23,6 +23,7 @@ import {
   LoadingState,
 } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
+import { ScrollToTopOnTabPress } from '../ui/ScrollToTopOnTabPress';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
@@ -99,6 +100,7 @@ export function DmsScreen(props: any) {
   const auth = useAuth();
   const { school } = useSchool();
   const db = getDb();
+  const listRef = useRef<FlatList>(null);
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -335,6 +337,7 @@ export function DmsScreen(props: any) {
 
   return (
     <Screen>
+      <ScrollToTopOnTabPress target={listRef} />
       <View style={{ flex: 1 }}>
         {/* 搜尋列 */}
         <View style={s.searchBar}>
@@ -418,6 +421,7 @@ export function DmsScreen(props: any) {
           <LoadingState title="對話" subtitle="正在同步本校訊息…" rows={4} />
         ) : (
           <FlatList
+            ref={listRef}
             data={filteredRows}
             keyExtractor={(c) => c.id}
             renderItem={renderItem}

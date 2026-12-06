@@ -113,7 +113,7 @@ function VideoMaterialSession(props: RouteProps) {
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >
-        <CourseChipHeader emoji="" eyebrow="影片教材" title="尚無有效播放網址" meta={courseName} />
+        <CourseChipHeader eyebrow="影片教材" title="尚無有效播放網址" meta={courseName} />
         <CourseChipEmpty
           title="無法解析影片連結"
           body="若從通知或外部連結進入，請回到課程教材清單重新開啟。教師端請確認教材是否已發布。"
@@ -133,7 +133,7 @@ function VideoMaterialSession(props: RouteProps) {
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >
-        <CourseChipHeader emoji="" eyebrow="LMS" title="連線已關閉" meta={courseName} />
+        <CourseChipHeader eyebrow="LMS" title="連線已關閉" meta={courseName} />
         <CourseChipEmpty
           title={TRONCLASS_DATA_DISABLED_MESSAGE}
           body="已停用對 TronClass 站台的連線；無法由此播放託管於玩課雲的影片。請使用本機／demo 教材，或於建置設定重新啟用 EXPO_PUBLIC_TRONCLASS_DATA_ENABLED。"

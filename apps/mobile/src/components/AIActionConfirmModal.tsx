@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   riskTagText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   stepList: {
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   stepRisk: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   note: {

@@ -42,7 +42,7 @@
 
 .filters button:focus-visible,
 .search input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -198,9 +198,14 @@
   text-decoration: none;
 }
 
-.item h2 a:hover,
 .item h2 a:focus-visible {
   text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .item h2 a:hover {
+    text-decoration: underline;
+  }
 }
 
 .summary {
@@ -458,9 +463,14 @@
   text-decoration: none;
 }
 
-.savedItem h3 a:hover,
 .savedItem h3 a:focus-visible {
   text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .savedItem h3 a:hover {
+    text-decoration: underline;
+  }
 }
 
 .savedEmpty {

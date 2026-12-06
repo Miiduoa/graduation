@@ -1,6 +1,7 @@
 /** Unmounted until the new data access is approved. */
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, Text, TextInput, View, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { aiTokens } from '../../ui/aiFirst';
 import { resolveSchoolPublicServices } from '../../../../../packages/shared/src/schoolPublicServices';
 type Children = { children: React.ReactNode };
@@ -67,12 +68,15 @@ function External({ label, url }: { label: string; url: string }) {
     <View>
       <Pressable
         accessibilityRole="link"
+        accessibilityLabel={label}
+        accessibilityHint="在瀏覽器開啟"
         onPress={() => {
           void Linking.openURL(url).catch(() => setError(true));
         }}
-        style={styles.button}
+        style={({ pressed }) => [styles.button, styles.external, pressed && styles.pressed]}
       >
-        <Text style={styles.body}>{label}</Text>
+        <Text style={[styles.body, { flexShrink: 1 }]}>{label}</Text>
+        <Ionicons name="open-outline" size={17} color={aiTokens.muted} />
       </Pressable>
       {error && <AlertText>無法開啟連結，請稍後重試。</AlertText>}
     </View>
@@ -148,6 +152,8 @@ const styles = StyleSheet.create({
     borderColor: aiTokens.border,
     borderRadius: 8,
   },
+  external: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pressed: { backgroundColor: aiTokens.panel },
 });
 import {
   APPLICATION_LABELS,
@@ -426,7 +432,7 @@ function Workspace({
           <Heading>工讀權益</Heading>
           <Body>{selected.rightsTitle}</Body>
           <Body>{selected.rightsText}</Body>
-          <External label="閱讀校方權益公告 ↗" url={selected.rightsUrl} />
+          <External label="閱讀校方權益公告" url={selected.rightsUrl} />
           <Body>這份說明隨申請保留。勾選僅確認已閱讀，不代替勞動契約，也不影響你的權益。</Body>
           <Toggle label="我看過了" checked={confirmed} onChange={setConfirmed} />
           <Field label="聯絡方式" value={contact} onChange={setContact} />
@@ -538,7 +544,7 @@ function Workspace({
           {snapshot && !displayedOpportunities.length && (
             <Box>
               <Body>目前沒有已上架的工讀、實習或校徵機會。</Body>
-              {official && <External label="前往職產處官網 ↗" url={official.url} />}
+              {official && <External label="前往職產處官網" url={official.url} />}
             </Box>
           )}
           {snapshot && !!displayedOpportunities.length && !filteredOpportunities.length && (
@@ -577,7 +583,7 @@ function Workspace({
                 {conflicts.known && !conflicts.names.length && (
                   <Muted>與目前課表沒有衝堂，排班仍請與單位確認。</Muted>
                 )}
-                {o.sourceUrl && <External label="校方原始公告 ↗" url={o.sourceUrl} />}
+                {o.sourceUrl && <External label="校方原始公告" url={o.sourceUrl} />}
                 {audience === 'staff' ? (
                   <Button label={`編輯${o.title}`} onPress={() => edit(o)} />
                 ) : o.type !== 'workstudy' ? (
@@ -698,7 +704,7 @@ function Workspace({
                 })}
               </Body>
               <Body>{a.rights.text}</Body>
-              <External label="申請時的權益公告 ↗" url={a.rights.url} />
+              <External label="申請時的權益公告" url={a.rights.url} />
               {audience === 'student' && ['submitted', 'read'].includes(a.state) && (
                 <Box>
                   <Button

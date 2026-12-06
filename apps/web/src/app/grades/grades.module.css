@@ -46,7 +46,7 @@
   margin: 0 0 8px;
   color: var(--muted);
   font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .paperHeading h3 {
@@ -188,7 +188,7 @@
 }
 
 .course a:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 2px;
 }

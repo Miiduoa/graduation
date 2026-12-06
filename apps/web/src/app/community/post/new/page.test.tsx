@@ -338,3 +338,62 @@ it('still lets the creator explicitly choose anonymity without attributing the p
   })));
   expect(mocks.publish.mock.calls[0][0]).not.toHaveProperty('authorUid');
 });
+
+it('names the missing field beside it instead of stopping the page with a dialog', async () => {
+  mocks.search = new URLSearchParams('schoolId=ncku&boardId=science');
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', type: 'topic' }]);
+  render(<PostComposePage />);
+  await screen.findByRole('combobox', { name: '發布看板' });
+  const title = screen.getByRole('textbox', { name: '標題' });
+  const body = screen.getByRole('textbox', { name: '內文' });
+
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+  expect(screen.getByText('請填寫標題。')).toBeTruthy();
+  expect(screen.getByText('請輸入內文，或加入至少一張圖片。')).toBeTruthy();
+  expect(title.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(title);
+
+  fireEvent.change(title, { target: { value: '期末讀書會' } });
+  expect(screen.queryByText('請填寫標題。')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+  expect(document.activeElement).toBe(body);
+  expect(mocks.publish).not.toHaveBeenCalled();
+  expect(window.alert).not.toHaveBeenCalled();
+});
+
+it('keeps the draft and says so on the page when publishing fails', async () => {
+  mocks.search = new URLSearchParams('schoolId=ncku&boardId=science');
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', type: 'topic' }]);
+  mocks.publish.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce('second-try');
+  render(<PostComposePage />);
+  await screen.findByRole('combobox', { name: '發布看板' });
+  fireEvent.change(screen.getByRole('textbox', { name: '標題' }), { target: { value: '期末讀書會' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '內文' }), { target: { value: '週三晚上圖書館。' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+
+  expect((await screen.findByRole('alert')).textContent).toContain('這次未能發布');
+  expect((screen.getByRole('textbox', { name: '標題' }) as HTMLInputElement).value).toBe('期末讀書會');
+  expect(window.alert).not.toHaveBeenCalled();
+  expect(mocks.push).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/community/post/second-try?schoolId=ncku'));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('publishes from the body with Ctrl+Enter and cancels back to the same school', async () => {
+  mocks.search = new URLSearchParams('schoolId=ncku&boardId=science');
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', type: 'topic' }]);
+  mocks.publish.mockResolvedValue('keyboard-post');
+  render(<PostComposePage />);
+  await screen.findByRole('combobox', { name: '發布看板' });
+  expect(screen.getByRole('link', { name: '取消' }).getAttribute('href')).toBe('/community?schoolId=ncku');
+  fireEvent.change(screen.getByRole('textbox', { name: '標題' }), { target: { value: '鍵盤發文' } });
+  const body = screen.getByRole('textbox', { name: '內文' });
+  fireEvent.change(body, { target: { value: '不必離開鍵盤。' } });
+
+  fireEvent.keyDown(body, { key: 'Enter' });
+  expect(mocks.publish).not.toHaveBeenCalled();
+  fireEvent.keyDown(body, { key: 'Enter', ctrlKey: true });
+  await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce());
+});

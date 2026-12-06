@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { BackMark } from '@/components/BackMark';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -236,7 +237,7 @@ export default function AnnouncementDetailPage(props: {
               : '/announcements'
           }
         >
-          ← 返回公告列表
+          <BackMark /> 返回公告列表
         </Link>
         {!visible ? (
           <section className={styles.status}>

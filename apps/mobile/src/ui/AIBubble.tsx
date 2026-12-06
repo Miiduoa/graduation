@@ -6,6 +6,7 @@ import { View, Text, Pressable, Animated, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 export type AIBubbleContext =
   | 'grades' // 成績頁面 → 「想知道怎麼提高這科成績嗎？」
@@ -71,9 +72,9 @@ export function AIBubble({
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  const slideAnim = useRef(new Animated.Value(16)).current;
+  const reducedMotion = useReducedMotion();
+  const slideAnim = useRef(new Animated.Value(8)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.94)).current;
 
   const info = CONTEXT_MESSAGES[context];
   const message = customMessage ?? info.message;
@@ -82,25 +83,32 @@ export function AIBubble({
   useEffect(() => {
     const timer = setTimeout(() => {
       setVisible(true);
+      if (reducedMotion) {
+        slideAnim.setValue(0);
+        opacityAnim.setValue(1);
+        return;
+      }
+      // A short rise and fade: the hint arrives, it does not perform.
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: 0,
-          duration: 380,
+          duration: theme.animation.normal,
           useNativeDriver: true,
           easing: Easing.out(Easing.cubic),
         }),
-        Animated.timing(opacityAnim, { toValue: 1, duration: 350, useNativeDriver: true }),
-        Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true, friction: 8 }),
+        Animated.timing(opacityAnim, { toValue: 1, duration: theme.animation.normal, useNativeDriver: true }),
       ]).start();
     }, delay);
     return () => clearTimeout(timer);
-  }, [delay]);
+  }, [delay, reducedMotion]);
 
   const handleDismiss = () => {
-    Animated.parallel([
-      Animated.timing(slideAnim, { toValue: 16, duration: 250, useNativeDriver: true }),
-      Animated.timing(opacityAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
-    ]).start(() => {
+    if (reducedMotion) {
+      setDismissed(true);
+      onDismiss?.();
+      return;
+    }
+    Animated.timing(opacityAnim, { toValue: 0, duration: theme.animation.fast, useNativeDriver: true }).start(() => {
       setDismissed(true);
       onDismiss?.();
     });
@@ -113,7 +121,7 @@ export function AIBubble({
       style={[
         {
           opacity: opacityAnim,
-          transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
+          transform: [{ translateY: slideAnim }],
         },
         style,
       ]}
@@ -124,15 +132,10 @@ export function AIBubble({
           alignItems: 'center',
           gap: 12,
           padding: 14,
-          borderRadius: theme.radius.xl,
-          backgroundColor: theme.colors.accentSoft,
+          borderRadius: theme.radius.lg,
+          backgroundColor: theme.colors.surface,
           borderWidth: 1,
-          borderColor: `${theme.colors.accent}20`,
-          shadowColor: theme.colors.accent,
-          shadowOpacity: 0.08,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 2 },
-          elevation: 2,
+          borderColor: theme.colors.border,
         }}
       >
         {/* AI 圖示 */}

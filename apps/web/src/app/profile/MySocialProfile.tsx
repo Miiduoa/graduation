@@ -144,7 +144,7 @@ function TimelineContent({ uid, schoolId, schoolName, name, navigationSearch }: 
                       <time className={styles.date}>{publishedDate(post.createdAt)}</time>
                       <strong>{post.title || '未命名貼文'}</strong>
                       <p>{post.content || '照片分享'}</p>
-                      <span className={styles.engagement}>{likes} 讚 · {replies} 回覆 <span aria-hidden="true">↗</span></span>
+                      <span className={styles.engagement}>{likes} 讚 · {replies} 回覆</span>
                     </div>
                   </Link>
                 );

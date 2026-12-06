@@ -289,15 +289,15 @@ function PreferenceEditor({
         </p>
       ) : null}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary}>
+        <button type="submit" className={`${styles.primary} pressable`}>
           套用首頁安排
         </button>
         {preferences.configured ? (
-          <button type="button" className={styles.secondary} onClick={onCancel}>
+          <button type="button" className={`${styles.secondary} pressable`} onClick={onCancel}>
             取消
           </button>
         ) : (
-          <button type="button" className={styles.secondary} onClick={onSkip}>
+          <button type="button" className={`${styles.secondary} pressable`} onClick={onSkip}>
             先略過
           </button>
         )}
@@ -431,9 +431,7 @@ export function CampusPersonalization({
               <li key={item.id}>
                 <Link href={item.href} className={styles.recommendation}>
                   <strong>{item.title}</strong>
-                  <span className={styles.arrow} aria-hidden="true">
-                    →
-                  </span>
+                  <span className={styles.arrow} aria-hidden="true" />
                 </Link>
               </li>
             ))}

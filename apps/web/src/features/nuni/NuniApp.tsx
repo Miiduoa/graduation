@@ -1,5 +1,6 @@
 'use client';
 import { assignmentLifecycle } from './assignmentLifecycle';
+import { BackMark } from '@/components/BackMark';
 import {
   startAssignmentLive,
   assignmentSyncLabel,
@@ -53,6 +54,7 @@ import {
   assignmentReferenceTiming,
   prioritizeCourseAssignments,
 } from './courseAssignmentDiscovery';
+import { RowChevron } from '@/components/RowChevron';
 
 export function NuniHeader() {
   return <AppHeader />;
@@ -287,7 +289,7 @@ function Workspace({ id }: { id: string }) {
   return (
     <>
       <Link href={courseListHref} className={workspaceStyles.backLink}>
-        <span aria-hidden>←</span> 我的課程
+        <BackMark /> 我的課程
       </Link>
       <div className={`${styles.heading} ${workspaceStyles.courseHeading}`}>
         <div>
@@ -339,7 +341,7 @@ function Workspace({ id }: { id: string }) {
             className={workspaceStyles.textButton}
             onClick={() => setTab('assignments')}
           >
-            查看全部作業 <span aria-hidden>↗</span>
+            查看全部作業
           </button>
         </div>
         <dl className={workspaceStyles.metrics} data-role={teacher ? 'teacher' : 'student'}>
@@ -385,7 +387,7 @@ function Workspace({ id }: { id: string }) {
                 : '未設定參考期限'}
             </span>
             <span className={workspaceStyles.nextArrow} aria-hidden>
-              →
+              <RowChevron />
             </span>
           </a>
         ) : !teacher ? (

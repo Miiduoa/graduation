@@ -469,7 +469,7 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
         {summary.perTerm.map((term) => <Chip key={term.term} selected={form.term === term.term} disabled={busy}
           label={`第 ${term.term} 學期 · ${formatCredits(term.credits)}`}
           onPress={() => setForm((old) => ({ ...old, term: term.term }))} />)}
-        {plan.terms < 8 ? <Chip label="＋ 增加學期" selected={false} disabled={busy}
+        {plan.terms < 8 ? <Chip label="增加學期" selected={false} disabled={busy}
           onPress={() => void save({ ...plan, terms: plan.terms + 1 }, '已延長規劃學期。')} /> : null}
       </ScrollView>
       <View onLayout={(event) => { editorY.current = event.nativeEvent.layout.y; }}>

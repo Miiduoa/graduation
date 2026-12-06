@@ -968,7 +968,7 @@ const createStyles = () => StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
-  anonChipTxt: { fontSize: 10, color: theme.colors.textSecondary, fontWeight: '700' },
+  anonChipTxt: { fontSize: 11, color: theme.colors.textSecondary, fontWeight: '700' },
   rulePreview: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4, lineHeight: 16 },
   subtle: { fontSize: 11, color: theme.colors.muted, marginTop: 4 },
 

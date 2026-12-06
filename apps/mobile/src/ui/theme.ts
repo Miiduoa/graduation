@@ -23,9 +23,6 @@ export type ThemeColors = {
   /** 用於獎勵與重點標示 */
   gold: string;
   goldSoft: string;
-  gradientStart: string;
-  gradientMid: string;
-  gradientEnd: string;
   success: string;
   successSoft: string;
   danger: string;
@@ -40,7 +37,6 @@ export type ThemeColors = {
   disabledBg: string;
   disabledText: string;
   cardShadow: string;
-  shimmer: string;
   /** 狀態、進度與提醒 */
   /** 成就／獎勵 */
   achievement: string;
@@ -120,7 +116,6 @@ export type ThemeShadows = {
   md: ThemeShadow;
   lg: ThemeShadow;
   xl: ThemeShadow;
-  glow: ThemeShadow;
   /** Legacy soft (kept for compatibility, now uses single-direction elevation) */
   soft: SoftShadow;
   /** Legacy inset (kept for compatibility, now minimal) */
@@ -205,15 +200,6 @@ export type ThemeAnimation = {
   spring: { friction: number; tension: number };
 };
 
-/** 全 App 共用的柔和漸層（抽屜頭、個人頁、AI 球） */
-export type ThemeGradients = {
-  drawerHeader: readonly [string, string];
-  profileHero: readonly [string, string, string];
-  avatar: readonly [string, string];
-  aiOrbNormal: readonly [string, string, string];
-  aiOrbUrgent: readonly [string, string, string];
-};
-
 export type SchoolBrand = {
   primary: string;
   secondary?: string;
@@ -229,18 +215,18 @@ export type Theme = {
   layout: ThemeLayout;
   typography: ThemeTypography;
   animation: ThemeAnimation;
-  gradients: ThemeGradients;
   schoolId?: string;
   brand?: SchoolBrand;
 };
 
+/** The same steps as the web tokens: controls 8, cards 12, sheets 16. */
 const sharedRadius: ThemeRadius = {
   full: 9999,
-  xl: 12,
-  lg: 8,
-  md: 6,
-  sm: 4,
-  xs: 3,
+  xl: 16,
+  lg: 12,
+  md: 8,
+  sm: 6,
+  xs: 4,
 };
 
 const sharedSpace: ThemeSpace = {
@@ -281,35 +267,39 @@ export function tabBarExtraScrollPadding(insetsBottom: number): number {
   return Math.max(0, insetsBottom - 8);
 }
 
+/**
+ * Headings keep the typeface's own spacing: Han glyphs fill a square, and
+ * negative tracking makes their strokes collide.
+ */
 const sharedTypography: ThemeTypography = {
   hero: {
     fontSize: 26,
     lineHeight: 33,
-    letterSpacing: -0.4,
+    letterSpacing: 0,
     fontWeight: '700',
   },
   display: {
     fontSize: 23,
     lineHeight: 30,
-    letterSpacing: -0.3,
+    letterSpacing: 0,
     fontWeight: '700',
   },
   h1: {
     fontSize: 20,
     lineHeight: 26,
-    letterSpacing: -0.2,
+    letterSpacing: 0,
     fontWeight: '700',
   },
   h2: {
     fontSize: 17,
     lineHeight: 23,
-    letterSpacing: -0.15,
+    letterSpacing: 0,
     fontWeight: '600',
   },
   h3: {
     fontSize: 15,
     lineHeight: 21,
-    letterSpacing: -0.1,
+    letterSpacing: 0,
     fontWeight: '600',
   },
   body: {
@@ -350,11 +340,16 @@ const sharedTypography: ThemeTypography = {
   },
 };
 
+/**
+ * fast answers a press, normal changes a state, slow brings in a sheet.
+ * The spring is critically damped (friction 13 at tension 80), so a sheet or a
+ * switch settles in about 300ms without overshooting.
+ */
 const sharedAnimation: ThemeAnimation = {
   fast: 120,
-  normal: 220,
-  slow: 400,
-  spring: { friction: 7, tension: 80 },
+  normal: 200,
+  slow: 280,
+  spring: { friction: 13, tension: 80 },
 };
 
 // Product controls share one palette; school identity remains available as brand metadata.
@@ -399,8 +394,6 @@ export function createDarkTheme(
   brand?: SchoolBrand,
 ): Theme {
   const gold = brand?.secondary ?? DEFAULT_GOLD_DARK;
-  const orbLilac = lighten(accent, 0.36);
-  const orbPeri = lighten(accent, 0.1);
   return {
     mode: 'dark',
     colors: {
@@ -424,9 +417,6 @@ export function createDarkTheme(
       accentStrong: lighten(accent, 0.24),
       gold,
       goldSoft: rgba(gold, 0.18),
-      gradientStart: '#161917',
-      gradientMid: '#0D0F0E',
-      gradientEnd: '#000000',
       // Status labels
       success: '#93C7A1',
       successSoft: 'rgba(147,199,161,0.16)',
@@ -442,7 +432,6 @@ export function createDarkTheme(
       disabledBg: 'rgba(255,255,255,0.06)',
       disabledText: 'rgba(255,255,255,0.3)',
       cardShadow: 'rgba(0,0,0,0.4)',
-      shimmer: 'rgba(255,255,255,0.05)',
       achievement: gold,
       achievementSoft: rgba(gold, 0.18),
       streak: '#E2C17D',
@@ -488,7 +477,6 @@ export function createDarkTheme(
       md: { color: '#000000', opacity: 0.12, radius: 4, offsetY: 1, elevation: 1 },
       lg: { color: '#000000', opacity: 0.16, radius: 8, offsetY: 2, elevation: 2 },
       xl: { color: '#000000', opacity: 0.2, radius: 12, offsetY: 3, elevation: 3 },
-      glow: { color: accent, opacity: 0.04, radius: 6, offsetY: 0, elevation: 0 },
       soft: {
         shadowColor: '#000000',
         shadowOpacity: 0.08,
@@ -509,13 +497,6 @@ export function createDarkTheme(
     layout: sharedLayout,
     typography: sharedTypography,
     animation: sharedAnimation,
-    gradients: {
-      drawerHeader: ['#111312', '#000000'] as const,
-      profileHero: ['#161917', '#0D0F0E', '#000000'] as const,
-      avatar: [lighten(accent, 0.18), accent] as const,
-      aiOrbNormal: [orbLilac, lighten(accent, 0.1), orbPeri] as const,
-      aiOrbUrgent: ['#FF6961', '#F2A79B', '#D70015'] as const,
-    },
     schoolId,
     brand,
   };
@@ -527,12 +508,6 @@ export function createLightTheme(
   brand?: SchoolBrand,
 ): Theme {
   const gold = brand?.secondary ?? DEFAULT_GOLD;
-  /**
-   * AI 球等小面積：必須與 chromeTabBar 白／淺灰底有足夠對比；
-   * 第三段固定在 accent（辨識度）；前兩段略收斂淺色，避免「发白」淡出。
-   */
-  const orbTint = lighten(accent, 0.14);
-  const orbMid = lighten(accent, 0.02);
   return {
     mode: 'light',
     colors: {
@@ -556,10 +531,6 @@ export function createLightTheme(
       accentStrong: lighten(accent, 0.2),
       gold,
       goldSoft: rgba(gold, 0.12),
-      /** Neutral surfaces keep the campus accent on actions and identification. */
-      gradientStart: '#F3F5F4',
-      gradientMid: '#F7F8F8',
-      gradientEnd: '#FFFFFF',
       // Status labels
       success: '#235C3E',
       successSoft: '#E7F1EB',
@@ -575,7 +546,6 @@ export function createLightTheme(
       disabledBg: 'rgba(130,136,132,0.12)',
       disabledText: 'rgba(92,103,97,0.52)',
       cardShadow: 'rgba(23,30,27,0.04)',
-      shimmer: 'rgba(255,255,255,0.9)',
       achievement: gold,
       achievementSoft: rgba(gold, 0.12),
       streak: '#9A4322',
@@ -621,7 +591,6 @@ export function createLightTheme(
       md: { color: '#171E1B', opacity: 0.03, radius: 4, offsetY: 1, elevation: 1 },
       lg: { color: '#171E1B', opacity: 0.04, radius: 8, offsetY: 2, elevation: 2 },
       xl: { color: '#171E1B', opacity: 0.06, radius: 12, offsetY: 3, elevation: 3 },
-      glow: { color: accent, opacity: 0.04, radius: 6, offsetY: 0, elevation: 0 },
       soft: {
         shadowColor: '#171E1B',
         shadowOpacity: 0.025,
@@ -642,13 +611,6 @@ export function createLightTheme(
     layout: sharedLayout,
     typography: sharedTypography,
     animation: sharedAnimation,
-    gradients: {
-      drawerHeader: ['#F3F5F4', '#FFFFFF'] as const,
-      profileHero: ['#F3F5F4', '#F7F8F8', '#FFFFFF'] as const,
-      avatar: [lighten(accent, 0.12), accent] as const,
-      aiOrbNormal: [orbTint, orbMid, accent] as const,
-      aiOrbUrgent: ['#FFD2D0', '#FF6961', '#9E2F26'] as const,
-    },
     schoolId,
     brand,
   };
@@ -754,9 +716,7 @@ export function applyTheme(mode: ThemeMode, schoolId?: string, fallbackAccent?: 
     _currentTheme.mode === next.mode &&
     _currentTheme.schoolId === next.schoolId &&
     _currentTheme.colors.accent === next.colors.accent;
-  /** 漸層／品牌球體 token 單獨改版時也要套用，否則 HMR 後仍握著舊 Theme 參考 */
-  const sameGradients = JSON.stringify(_currentTheme.gradients) === JSON.stringify(next.gradients);
-  if (sameCore && sameGradients) {
+  if (sameCore) {
     return;
   }
 

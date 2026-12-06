@@ -1,37 +1,53 @@
 .section {
   min-width: 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
   color: var(--text);
 }
 
+/* Title, a ruled leader, then the one action: the heading every section of
+   the day uses. */
 .heading {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px 20px;
+  gap: 0 14px;
 }
 
 .heading > div {
   min-width: 0;
 }
 
+.heading::before {
+  content: '';
+  order: 1;
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  margin-top: 22px;
+  background: var(--border);
+}
+
 .heading h2 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   margin: 0;
-  font-size: var(--font-body-size);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--font-h3-size);
+  font-weight: 700;
+  line-height: var(--font-h3-line-height);
 }
 
 .intro,
 .storage,
 .hint,
 .dateHint {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
-  line-height: 1.7;
+  line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.heading .intro {
+  margin-top: 0;
 }
 
 .storage {
@@ -62,7 +78,7 @@
 
 .field > span,
 .choices legend {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .field select,
@@ -70,14 +86,27 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: var(--font-body-size);
+  /* Below 16px, iOS zooms the page when the field takes focus. */
+  font-size: max(16px, var(--font-body-size));
+  transition: border-color var(--motion-fast) ease;
+}
+
+.field select {
+  appearance: none;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237b857f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .choices {
@@ -167,33 +196,50 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
+  padding: 8px 16px;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: var(--font-body-sm-size);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    transform var(--motion-press) var(--ease-out);
 }
 
 .primary {
-  border-color: var(--brand);
+  border-color: transparent;
   background: var(--brand);
   color: var(--on-brand);
 }
 
+/* Both carry `.pressable`, which adds the squeeze. */
+.primary:active {
+  background: color-mix(in srgb, var(--brand) 86%, #000000);
+}
+
+.secondary:active {
+  background: var(--panel2);
+}
+
+/* The heading's action reads as a quiet link, like 「看完整課表」. */
 .edit {
+  order: 2;
   flex-shrink: 0;
-  margin-top: -8px;
-  padding-inline: 4px;
-  border-color: transparent;
+  padding: 0;
+  border: 0;
   background: transparent;
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--muted);
+  font-weight: 400;
+  transition: color var(--motion-fast) ease;
 }
 
 .error {
@@ -204,7 +250,7 @@
 }
 
 .phase {
-  margin-top: 18px;
+  margin-top: 8px;
 }
 
 .phaseHeading {
@@ -232,15 +278,23 @@
   margin: 5px 0 0;
 }
 
+/* Rows keep their text on the column edge; the fill reaches 12px past it. */
 .recommendations {
-  margin: 14px 0 0;
+  margin: 8px -12px 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border);
 }
 
-.recommendations > li + li {
-  border-top: 1px solid var(--border);
+.recommendations > li {
+  position: relative;
+}
+
+.recommendations > li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto;
+  height: 1px;
+  background: var(--border);
 }
 
 .recommendation {
@@ -248,23 +302,35 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 48px;
-  padding: 8px 4px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--motion-fast) ease;
+}
+
+.recommendation:active {
+  background: var(--panel);
 }
 
 .recommendation strong {
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-body-size);
-  font-weight: 500;
+  font-weight: 600;
 }
 
+/* A drawn chevron in place of an arrow glyph. */
 .arrow {
-  flex-shrink: 0;
-  color: var(--brand);
-  font-size: 1.25rem;
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 3px;
+  border: solid var(--border-strong);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
 }
 
 .section :is(a, button, input, select, summary):focus-visible,
@@ -273,19 +339,55 @@
   outline-offset: 3px;
 }
 
-@media (hover: hover) {
+.section .recommendation:focus-visible {
+  outline-offset: -3px;
+}
+
+.field :is(select, input):focus-visible {
+  border-color: var(--brand);
+}
+
+@media (hover: hover) and (pointer: fine) {
   .primary:hover {
     background: var(--brand2);
   }
 
   .secondary:hover {
+    background: var(--panel);
+  }
+
+  .edit:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .field :is(select, input):hover {
     border-color: var(--brand);
   }
 
-  .recommendation:hover strong {
-    color: var(--brand);
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  .recommendation:hover {
+    background: var(--bg-soft);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .heading::before,
+  .recommendations > li + li::before {
+    background: var(--border-strong);
+  }
+}
+
+@media (forced-colors: active) {
+  .heading::before,
+  .recommendations > li + li::before {
+    background: CanvasText;
+  }
+
+  .field select {
+    appearance: auto;
+    padding-right: 14px;
+    background-image: none;
   }
 }
 
@@ -303,5 +405,10 @@
 
   .heading {
     flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .heading::before {
+    content: none;
   }
 }

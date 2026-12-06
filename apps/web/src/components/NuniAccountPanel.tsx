@@ -215,7 +215,7 @@ function ConfirmedAccountPanel({
           {!loading && session.isPlatformOperator && (
             <div className={styles.permission}>
               <p>此帳號另有平台管理權限。</p>
-              <Link href="/admin">前往平台管理 →</Link>
+              <Link href="/admin">前往平台管理</Link>
             </div>
           )}
         </section>

@@ -13,7 +13,7 @@ import {
   View,
   ScrollView,
   Text,
-  TouchableOpacity,
+  Pressable,
   Animated,
   StyleSheet,
   RefreshControl,
@@ -25,6 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
@@ -81,19 +82,23 @@ function RotatingQRDisplay({ sessionId, secret }: { sessionId: string; secret: s
   const s = useThemeStyleSheet(createStyles);
   const [qrValue, setQrValue] = useState(() => generateRotatingQR(sessionId, secret));
   const fadeAnim = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
   const [countdown, setCountdown] = useState(3);
 
   useEffect(() => {
     const interval = setInterval(() => {
       const newQR = generateRotatingQR(sessionId, secret);
-      Animated.sequence([
-        Animated.timing(fadeAnim, { toValue: 0.4, duration: 150, useNativeDriver: true }),
-        Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-      ]).start();
+      // The countdown beside the code already says when it changes.
+      if (!reducedMotion) {
+        Animated.sequence([
+          Animated.timing(fadeAnim, { toValue: 0.4, duration: 150, useNativeDriver: true }),
+          Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+        ]).start();
+      }
       setQrValue(newQR);
     }, 3000);
     return () => clearInterval(interval);
-  }, [sessionId, secret, fadeAnim]);
+  }, [sessionId, secret, fadeAnim, reducedMotion]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -182,15 +187,15 @@ function StudentRecordItem({
         </View>
       </View>
       {isTeacher && record.status === 'absent' && onStatusChange && (
-        <TouchableOpacity
-          style={s.recordAction}
+        <Pressable
+          style={({ pressed }) => [s.recordAction, pressed && s.pressed]}
           accessibilityRole="button"
           accessibilityLabel={`將${record.studentName}標記為請假`}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={() => onStatusChange(record.studentId, 'excused')}
         >
           <Ionicons name={'checkmark' as any} size={16} color={theme.colors.success} />
-        </TouchableOpacity>
+        </Pressable>
       )}
     </View>
   );
@@ -422,9 +427,9 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
             {loading && !invalidSessionLink ? '載入點名資料...' : missingMessage}
           </Text>
           {!loading && !invalidSessionLink ? (
-            <TouchableOpacity onPress={loadSession} style={s.fallbackAction} accessibilityRole="button"><Text style={s.fallbackActionText}>重試</Text></TouchableOpacity>
+            <Pressable onPress={loadSession} style={({ pressed }) => [s.fallbackAction, pressed && s.pressed]} accessibilityRole="button"><Text style={s.fallbackActionText}>重試</Text></Pressable>
           ) : null}
-          <TouchableOpacity onPress={() => navigation.goBack()} style={s.fallbackAction} accessibilityRole="button"><Text style={s.fallbackActionText}>返回</Text></TouchableOpacity>
+          <Pressable onPress={() => navigation.goBack()} style={({ pressed }) => [s.fallbackAction, pressed && s.pressed]} accessibilityRole="button"><Text style={s.fallbackActionText}>返回</Text></Pressable>
         </View>
       </View>
     );
@@ -437,9 +442,9 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
     <View style={[s.container, { paddingTop: insets.top }]}>
       {/* ── Header ── */}
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.headerBack} accessibilityRole="button" accessibilityLabel="返回" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <Pressable onPress={() => navigation.goBack()} style={({ pressed }) => [s.headerBack, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel="返回" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name={'chevron-back' as any} size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </Pressable>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header">
             {session.courseName}
@@ -452,9 +457,9 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
           </View>
         </View>
         {isTeacher && session.status === 'active' && (
-          <TouchableOpacity onPress={handleEndSession} style={s.endBtn}>
+          <Pressable accessibilityRole="button" onPress={handleEndSession} style={({ pressed }) => [s.endBtn, pressed && s.pressed]}>
             <Text style={s.endBtnText}>結束點名</Text>
-          </TouchableOpacity>
+          </Pressable>
         )}
       </View>
 
@@ -525,9 +530,11 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
               <Text style={s.sectionTitle} accessibilityRole="header">學生列表 ({session.records.length})</Text>
               <View style={s.filterTabs}>
                 {(['all', 'present', 'late', 'absent'] as const).map((f) => (
-                  <TouchableOpacity
+                  <Pressable
                     key={f}
-                    style={[s.filterTab, studentFilter === f && s.filterTabActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: studentFilter === f }}
+                    style={({ pressed }) => [s.filterTab, studentFilter === f && s.filterTabActive, pressed && s.pressed]}
                     onPress={() => setStudentFilter(f)}
                   >
                     <Text style={[s.filterTabText, studentFilter === f && s.filterTabTextActive]}>
@@ -539,7 +546,7 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
                             ? '遲到'
                             : '缺席'}
                     </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -647,14 +654,14 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
                       maxLength={6}
                       autoFocus
                     />
-                    <TouchableOpacity
-                      style={[s.checkInBtn, numberInput.length !== 6 && s.checkInBtnDisabled]}
+                    <Pressable accessibilityRole="button"
+                      style={({ pressed }) => [s.checkInBtn, numberInput.length !== 6 && s.checkInBtnDisabled, pressed && s.pressed]}
                       onPress={handleNumberSubmit}
                       disabled={submitting || numberInput.length !== 6}
                     >
                       <Ionicons name={'checkmark-circle' as any} size={20} color={theme.colors.onAccent} />
                       <Text style={s.checkInBtnText}>確認簽到</Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   </View>
                 ) : (
                   /* QR mode */
@@ -667,10 +674,10 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
                       />
                       <Text style={s.scanHint}>掃描教師端的 QR 碼</Text>
                     </View>
-                    <TouchableOpacity style={s.checkInBtn} onPress={openScanner} disabled={submitting}>
+                    <Pressable accessibilityRole="button" style={({ pressed }) => [s.checkInBtn, pressed && s.pressed]} onPress={openScanner} disabled={submitting}>
                       <Ionicons name={'camera-outline' as any} size={20} color={theme.colors.onAccent} />
                       <Text style={s.checkInBtnText}>開啟掃描器</Text>
-                    </TouchableOpacity>
+                    </Pressable>
                     <Text style={s.orText}>— 或 —</Text>
                     {/* Fallback: manual number input */}
                     <Text style={s.fallbackLabel}>手動輸入密碼</Text>
@@ -700,16 +707,13 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
                       maxLength={6}
                     />
                     {numberInput.length === 6 && (
-                      <TouchableOpacity
-                        style={[
-                          s.checkInBtn,
-                          { marginTop: 12 },
-                        ]}
+                      <Pressable accessibilityRole="button"
+                        style={({ pressed }) => [s.checkInBtn, { marginTop: 12 }, pressed && s.pressed]}
                         onPress={handleNumberSubmit}
                         disabled={submitting}
                       >
                         <Text style={s.checkInBtnText}>密碼簽到</Text>
-                      </TouchableOpacity>
+                      </Pressable>
                     )}
                   </View>
                 )}
@@ -726,13 +730,13 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={handleQRScanned}
           />}
-          <TouchableOpacity
+          <Pressable
             accessibilityRole="button"
             onPress={() => setScanning(false)}
-            style={{ padding: 24, paddingBottom: insets.bottom + 24 }}
+            style={({ pressed }) => [{ padding: 24, paddingBottom: insets.bottom + 24 }, pressed && s.pressed]}
           >
             <Text style={{ color: '#fff', textAlign: 'center' }}>取消掃描</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </Modal>
     </View>
@@ -745,6 +749,8 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
 
 const createStyles = () => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.bg },
+  // A pressed button dims a little; nothing moves.
+  pressed: { opacity: 0.72 },
 
   // Loading
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },

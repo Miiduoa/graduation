@@ -348,7 +348,7 @@ export function QuickCampusEntry({
           href={searchHref}
           onClick={navigateQuick}
         >
-          所有服務 <CampusIcon name="arrow" size={16} />
+          所有服務 <CampusIcon name="chevron" size={16} />
         </Link>
       </div>
       <form
@@ -543,7 +543,7 @@ export function QuickCampusEntry({
                             </span>
                           ))}
                       </span>
-                      <CampusIcon name="arrow" size={18} />
+                      <CampusIcon name="chevron" size={18} />
                     </Link>
                   );
                 })}

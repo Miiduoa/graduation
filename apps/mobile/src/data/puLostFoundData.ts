@@ -885,7 +885,7 @@ export const LF_ROLE_INTERACTIONS: LFRoleInteraction[] = [
       {
         id: 'ai_match_push',
         label: 'AI 配對推播',
-        icon: 'sparkles-outline',
+        icon: 'git-compare-outline',
         description: '偵測到匹配物品自動通知',
       },
       {
@@ -1201,7 +1201,7 @@ export const LF_NOTIFICATION_TYPES: LFNotificationConfig[] = [
   {
     type: 'ai_match_found',
     label: 'AI 配對通知',
-    icon: 'sparkles-outline',
+    icon: 'git-compare-outline',
     color: '#FF9500',
     defaultEnabled: true,
   },
@@ -1321,7 +1321,7 @@ export function getSmartLFSuggestions(): LFSuggestion[] {
 
   // 固定建議
   suggestions.push({
-    icon: 'sparkles-outline',
+    icon: 'git-compare-outline',
     text: '開啟 AI 配對，系統會自動幫你比對拾獲物',
     color: '#FF9500',
     action: 'ai_match',

@@ -82,7 +82,7 @@ test('timeline opens a calendar confirmation; government jobs retain their sourc
     expect.stringContaining('calendar.google.com/calendar/render?'),
   );
   expect(view.getByText('台灣就業通 · 來源公司欄位')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByRole('button', { name: '開放資料職稱 ↗' })));
+  await act(async () => fireEvent.press(view.getByRole('link', { name: '開放資料職稱' })));
   expect(Linking.openURL).toHaveBeenLastCalledWith(
     'https://job.taiwanjobs.gov.tw/Internet/jobwanted/JobDetail.aspx?HIRE_ID=1',
   );
@@ -111,9 +111,9 @@ test('switching school drops PU information and does not fetch Shalu for other c
 test('external jobs only link out with approved labels', async () => {
   const view = render(<CareerScreen />);
   await view.findByText('目前沒有可確認日期的近期截止日或活動。');
-  await act(async () => fireEvent.press(view.getByRole('button', { name: '到 104 找更多 ↗' })));
+  await act(async () => fireEvent.press(view.getByRole('link', { name: '到 104 找更多' })));
   expect(Linking.openURL).toHaveBeenLastCalledWith('https://www.104.com.tw/jobs/main/');
-  expect(view.getByRole('button', { name: '到 Cake 找更多 ↗' })).toBeTruthy();
+  expect(view.getByRole('link', { name: '到 Cake 找更多' })).toBeTruthy();
   expect(view.queryByText('一鍵應徵')).toBeNull();
 });
 
@@ -212,7 +212,7 @@ test.each(['network', 'settings'])(
     expect(view.queryByText(/部分校方公告/)).toBeNull();
     expect(view.queryByText(/目前沒有/)).toBeNull();
     expect(view.queryByText('正在讀取公開職涯資訊…')).toBeNull();
-    expect(view.getByRole('button', { name: '前往校方職涯資源 ↗' })).toBeTruthy();
+    expect(view.getByRole('link', { name: '前往校方職涯資源' })).toBeTruthy();
     respond({ ...emptyCareerFeed(), announcementsUnavailable: false, jobsUnavailable: false });
     await act(async () => fireEvent.press(view.getByRole('button', { name: '重新整理' })));
     expect(await view.findByText('目前沒有可確認日期的近期截止日或活動。')).toBeTruthy();

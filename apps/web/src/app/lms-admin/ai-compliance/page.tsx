@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { useNotice } from '@/components/ui/Toast';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 
 type Policy = {
@@ -30,6 +31,7 @@ type QuotaRow = {
 };
 
 export default function AiCompliancePage() {
+  const notice = useNotice();
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [draft, setDraft] = useState<Policy | null>(null);
   const [quota, setQuota] = useState<QuotaRow[]>([]);
@@ -82,7 +84,7 @@ export default function AiCompliancePage() {
       .eq('id', 'default');
     setBusy(false);
     if (sErr) {
-      window.alert(`儲存失敗：${sErr.message}`);
+      notice(`儲存失敗：${sErr.message}`, 'error');
       return;
     }
     setInfo('已儲存');
@@ -96,10 +98,10 @@ export default function AiCompliancePage() {
     const { data, error: rErr } = await supabase.rpc('admin_purge_expired_ai');
     setBusy(false);
     if (rErr) {
-      window.alert(`RPC 失敗：${rErr.message}`);
+      notice(`RPC 失敗：${rErr.message}`, 'error');
       return;
     }
-    window.alert(JSON.stringify(data ?? {}));
+    notice(`已清空逾期內容：${JSON.stringify(data ?? {})}`, 'success');
   }
 
   return (

@@ -216,7 +216,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       }
       setSubmitted(true);
       Alert.alert(
-        '✅ 互評已送出',
+        '互評已送出',
         `總分 ${evaluation.totalScore} / 100\n對方會看到匿名版本。`,
         [{ text: '完成', onPress: () => navigation.goBack() }],
       );
@@ -249,7 +249,6 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           </View>
         ) : null}
         <CourseChipHeader
-          emoji="💯"
           eyebrow="同儕互評"
           title={passedAssignmentTitle}
           meta={courseId ? `課程 ID ${courseId}` : undefined}
@@ -259,7 +258,6 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           title="尚未有互評任務"
           subtitle="老師在 TronClass 發布並分配互評後，你評分的對象會出現在這裡。"
           hint="可先從課程卡重新進入，或請教師確認互評時程。"
-          showCalmHero
           actionText="返回上一頁"
           onAction={() => navigation.goBack()}
         />
@@ -291,7 +289,6 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           </View>
         ) : null}
         <CourseChipHeader
-          emoji="💯"
           eyebrow="同儕互評"
           title={assignmentTitle}
           meta={`對象 · ${anonymousAuthor}`}
@@ -359,7 +356,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           <Text
             style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text, marginBottom: 8 }}
           >
-            📄 對方的作業
+            對方的作業
           </Text>
           <Text style={{ fontSize: 13, color: theme.colors.textSecondary, lineHeight: 20 }}>
             {submissionContent}
@@ -395,7 +392,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
 
         {/* Rubric 評分 */}
         <Text style={{ marginTop: 20, fontSize: 16, fontWeight: '700', color: theme.colors.text }}>
-          🎯 依 Rubric 打分
+          依 Rubric 打分
         </Text>
         {rubric.criteria.map((c) => (
           <View
@@ -506,7 +503,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
 
         {/* 整體回饋 */}
         <Text style={{ marginTop: 16, fontSize: 14, fontWeight: '600', color: theme.colors.text }}>
-          💬 整體回饋（會匿名給對方）
+          整體回饋（會匿名給對方）
         </Text>
         <TextInput
           value={overallFeedback}

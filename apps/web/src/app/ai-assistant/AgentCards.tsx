@@ -1,6 +1,7 @@
 'use client';
 
 import { AssistantReplyAnchor, AssistantReplyLink } from '@/components/AssistantReplyLink';
+import { RowChevron } from '@/components/RowChevron';
 import { useEffect, useRef, useState } from 'react';
 import {
   ASSISTANT_PERMISSIONS_SETTINGS_HREF,
@@ -11,6 +12,7 @@ import type { AgentCard } from '@/lib/campusAssistantClient';
 import { confirmCreateOrder, watchOrderQueueNumber } from '@/lib/campusAssistantClient';
 import { fetchAssistantWritePermissions, getAuth } from '@/lib/firebase';
 import { describePickupNumber, describeTerminalOrderReceipt, type PickupNumberView } from '@campus/shared/src/ordering/pickupNumber';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const ORDER_NOT_SENT_TEXT = '訂單沒送出去，請再試一次。';
 
@@ -107,7 +109,7 @@ function DirectionsCard({ payload }: { payload: DirectionsPayload }) {
       </h3>
       <p>由 Google 地圖提供可通行的路線與步行時間。</p>
       <AssistantReplyAnchor href={payload.navigationUrl} target="_blank" rel="noopener noreferrer" className="cta">
-        開啟 Google 步行導航 ↗
+        開啟 Google 步行導航<ExternalMark />
       </AssistantReplyAnchor>
       <style jsx>{`
         .directions {
@@ -272,7 +274,7 @@ function RouteCard({ payload }: { payload: RoutePayload }) {
         </ol>
       ) : null}
       <AssistantReplyLink href={url} className="cta">
-        在地圖開啟路線 →
+        在地圖開啟路線
       </AssistantReplyLink>
       <style jsx>{`
         .card.route {
@@ -993,14 +995,16 @@ function NavigateCard({ payload }: { payload: NavigatePayload }) {
     if (!from || !to) return null;
     const url = `/map?route=${from},${to}`;
     return (
-      <AssistantReplyLink href={url} className="nav">
+      <AssistantReplyLink href={url} className="assistantNavigateLink">
         <span>{payload.reason || '在地圖開啟'}</span>
-        <span className="chev">›</span>
+        <span className="chev"><RowChevron /></span>
+        {/* The link is a component, so its class has to be addressed globally. */}
         <style jsx>{`
-          .nav {
+          :global(.assistantNavigateLink) {
             display: flex;
             align-items: center;
             gap: 8px;
+            min-height: 44px;
             padding: 10px 12px;
             background: var(--surface);
             border: 1px solid var(--border);
@@ -1009,8 +1013,10 @@ function NavigateCard({ payload }: { payload: NavigatePayload }) {
             text-decoration: none;
             font-size: 14px;
           }
-          .nav:hover {
-            background: var(--accent-soft);
+          @media (hover: hover) and (pointer: fine) {
+            :global(.assistantNavigateLink:hover) {
+              background: var(--accent-soft);
+            }
           }
           .chev {
             margin-left: auto;

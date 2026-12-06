@@ -105,7 +105,7 @@ function Schedule({ now }: { now: Date }) {
           今天的課表
         </h2>
         <Link href={timetableHref}>
-          完整課表 <span aria-hidden="true">↗</span>
+          完整課表
         </Link>
       </div>
       <p className={styles.note}>{context.schoolName} · 個人整理的週課表</p>

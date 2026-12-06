@@ -104,8 +104,10 @@
   cursor: pointer;
 }
 
-.catalogAction:hover:not(:disabled) {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .catalogAction:hover:not(:disabled) {
+    background: var(--bg-soft);
+  }
 }
 
 .primaryAction {
@@ -114,8 +116,10 @@
   background: var(--brand);
 }
 
-.primaryAction:hover:not(:disabled) {
-  background: var(--brand2, var(--brand));
+@media (hover: hover) and (pointer: fine) {
+  .primaryAction:hover:not(:disabled) {
+    background: var(--brand2, var(--brand));
+  }
 }
 
 .catalogAction:disabled {

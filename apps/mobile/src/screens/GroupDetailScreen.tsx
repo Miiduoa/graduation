@@ -1166,7 +1166,7 @@ export function GroupDetailScreen(props: any) {
                                   fontWeight: '700',
                                 }}
                               >
-                                📌 置頂
+                                置頂
                               </Text>
                             </View>
                           )}
@@ -1187,7 +1187,7 @@ export function GroupDetailScreen(props: any) {
                           />
                           {p.topic && <Pill text={p.topic} kind="default" size="sm" />}
                           {(p as any).archivedToKnowledge && (
-                            <Pill text="📚 知識庫" kind="accent" size="sm" />
+                            <Pill text="知識庫" kind="accent" size="sm" />
                           )}
                         </View>
                         <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 15 }}>
@@ -1200,12 +1200,22 @@ export function GroupDetailScreen(props: any) {
                       {canManageCourse && (
                         <Pressable
                           onPress={() => onTogglePin(p.id, p.pinned || false)}
+                          accessibilityRole="button"
+                          accessibilityLabel={p.pinned ? '取消置頂' : '置頂這則貼文'}
+                          hitSlop={6}
                           style={({ pressed }) => ({
-                            padding: 8,
+                            minWidth: 44,
+                            minHeight: 44,
+                            alignItems: 'center',
+                            justifyContent: 'center',
                             opacity: pressed ? 0.7 : 1,
                           })}
                         >
-                          <Text style={{ fontSize: 18 }}>{p.pinned ? '📌' : '📍'}</Text>
+                          <Ionicons
+                            name={p.pinned ? 'bookmark' : 'bookmark-outline'}
+                            size={20}
+                            color={p.pinned ? theme.colors.accent : theme.colors.muted}
+                          />
                         </Pressable>
                       )}
                     </View>
@@ -1431,7 +1441,7 @@ export function GroupDetailScreen(props: any) {
                                 fontWeight: '700',
                               }}
                             >
-                              📚 歸入知識庫
+                              歸入知識庫
                             </Text>
                           </Pressable>
                         )}

@@ -504,7 +504,7 @@ export function CreditAuditScreen(props: Props) {
                 style={({ pressed }) => ({ marginTop: 6, opacity: pressed ? 0.7 : 1 })}
               >
                 <Text style={{ color: theme.colors.accent, fontSize: 13, lineHeight: 18 }}>
-                  績點換算依據：靜宜學則（2026/02 修訂）→
+                  績點換算依據：靜宜學則（2026/02 修訂）
                 </Text>
               </Pressable>
             ) : null}

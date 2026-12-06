@@ -28,6 +28,7 @@ import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import OfficialEntranceReference from './OfficialEntranceReference';
 import styles from './CampusSpatialExplorer.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type CombinedDatedReference = {
   batches: ProvidenceHistoricalReference[];
@@ -2666,7 +2667,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   </p>
                 )}
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
-                {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
+                {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源<ExternalMark /></a>}
               </div>
               </> : <p className={styles.note} role="status" aria-live="polite" aria-atomic="true">
                 {selection === 'revoked'

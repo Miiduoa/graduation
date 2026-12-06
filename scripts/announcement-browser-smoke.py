@@ -122,7 +122,7 @@ async def main():
             older_title = await older.get_by_role('heading').inner_text()
             await open_at_trailing_edge(older.get_by_role('link', name=older_title, exact=True))
             await expect(page.get_by_role('heading', name=older_title, exact=True)).to_be_visible()
-            await page.get_by_role('link', name='← 返回公告列表').click()
+            await page.get_by_role('link', name='返回公告列表').click()
             await expect(page.get_by_role('article')).to_have_count(60)
             assert query(page.url).get('page') == ['2'], page.url
             checks.append('opening an older announcement and returning restores the expanded list')
@@ -173,7 +173,7 @@ async def main():
             await expect(category).to_have_attribute('aria-pressed', 'true')
             await expect(pinned).to_be_checked()
             await detail.press('Enter')
-            await page.get_by_role('link', name='← 返回公告列表').click()
+            await page.get_by_role('link', name='返回公告列表').click()
             await page.wait_for_url(lambda url: urlparse(url).path == '/announcements')
             await expect(page.get_by_label('搜尋公告', exact=True)).to_have_value('選課')
             for key, value in expected.items():

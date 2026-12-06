@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View, type AccessibilityState } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { formatCredits, parseCredits, type CreditPlan } from '@campus/shared/src/creditPlanner';
 import { compareCreditScenarioDeadline, creditDeadlineConclusion } from '@campus/shared/src/creditScenarioDeadline';
 import { theme } from '../../ui/theme';
@@ -85,10 +86,12 @@ export function CreditScenarioDeadlineCard({ before, after }: { before: CreditPl
       {report.laterCourses.length ? <>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: laterOpen }}
           accessibilityLabel={`${report.laterCourses.length} 門排在期限後，不計入期限內學分`}
-          onPress={() => setLaterOpen((value) => !value)} style={{ minHeight: 46, justifyContent: 'center' }}>
-          <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>
-            {report.laterCourses.length} 門排在期限後，不計入期限內學分 {laterOpen ? '−' : '＋'}
+          onPress={() => setLaterOpen((value) => !value)}
+          style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ color: c.text, fontSize: 13, fontWeight: '700', flexShrink: 1 }}>
+            {report.laterCourses.length} 門排在期限後，不計入期限內學分
           </Text>
+          <Ionicons name={laterOpen ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
         </Pressable>
         {laterOpen ? <View style={{ gap: 8 }}>
           {report.laterCourses.slice(0, allLater ? undefined : 6).map((course) => <View key={course.id} style={{ gap: 4 }}>

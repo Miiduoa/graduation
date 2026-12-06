@@ -22,9 +22,11 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding-inline: 8px 16px;
-  margin-inline-start: -4px;
-  border-radius: 6px;
+  /* The padding widens the target; the equal negative margin keeps the words
+     on the spacing grid, so each slash sits midway between its neighbours. */
+  padding-inline: 8px;
+  margin-inline: -8px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   text-decoration: none;
   touch-action: manipulation;
@@ -36,10 +38,12 @@
   color: var(--text);
 }
 
-.breadcrumbs a:hover {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .breadcrumbs a:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .breadcrumbs a:focus-visible {

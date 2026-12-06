@@ -33,7 +33,7 @@
 .cardHeader span {
   color: #d1e2d6;
   font-size: 12px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 .card h2 {
   margin: 16px 0 22px;
@@ -57,7 +57,7 @@
   place-items: center;
   height: 56px;
   border: 1px solid #d1e2d647;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: #e5eee7;
   font-size: 22px;
 }
@@ -92,10 +92,10 @@
   font-size: 18px;
   font-variant-numeric: tabular-nums;
   margin: 7px 0 0;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 .cardBottom .source {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -165,7 +165,7 @@
 .eyebrow {
   color: var(--muted);
   font-size: 12px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0;
   margin: 0 0 10px;
 }
 .guide summary,

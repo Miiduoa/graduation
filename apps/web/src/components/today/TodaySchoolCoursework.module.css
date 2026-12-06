@@ -59,7 +59,7 @@
 .row { display: grid; gap: 3px; padding: 14px 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .row .link { justify-content: flex-start; min-height: auto; padding-block: 4px; }
 .title { font-weight: 600; line-height: 1.6; }
-.row:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 4px; }
+.row:focus-visible, .link:focus-visible, .button:focus-visible, .overdue summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 4px; border-radius: var(--radius-xs); }
 @media (hover: hover) { .row:hover .title { text-decoration: underline; text-underline-offset: 4px; } }
 @media (min-width: 640px) {
   .row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; }

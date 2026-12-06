@@ -257,7 +257,7 @@ export function MeStack() {
         <Stack.Screen
           name="DataFlowDebug"
           component={DataFlowDebugScreen}
-          options={{ title: '🔍 資料流診斷' }}
+          options={{ title: '資料流診斷' }}
         />
       ) : null}
       <Stack.Screen

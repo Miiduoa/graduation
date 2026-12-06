@@ -2006,7 +2006,7 @@ export function AdminDashboardScreen(props: any) {
                     </Text>
                     {evt.capacity ? (
                       <Text style={adminStyles.listItemMeta}>
-                        👥 {eventRegistrationCount(evt) ?? '待確認'} / {evt.capacity} 人
+                        報名 {eventRegistrationCount(evt) ?? '待確認'} / {evt.capacity} 人
                       </Text>
                     ) : null}
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>

@@ -52,7 +52,7 @@ export function CompanionStrip(props: {
         </View>
         <Ionicons name="leaf-outline" size={22} color={theme.colors.success} />
       </View>
-      <Text style={{ color: theme.colors.muted, fontSize: 10, marginTop: 8 }}>
+      <Text style={{ color: theme.colors.muted, fontSize: 11, marginTop: 8 }}>
         花圃：{snapshot.cropStageLabel} · 成長 {snapshot.cropGrowth}% · 點進『校園園地』看詳情
       </Text>
     </Pressable>

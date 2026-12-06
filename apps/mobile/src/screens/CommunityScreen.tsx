@@ -25,7 +25,7 @@ import { CampusSocialNavProvider } from './social/CampusSocialNavContext';
 type TabKey = 'feed' | 'boards' | 'realtime' | 'buddy';
 
 const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'feed', label: '動態', icon: 'sparkles-outline' },
+  { key: 'feed', label: '動態', icon: 'newspaper-outline' },
   { key: 'boards', label: '看板', icon: 'grid-outline' },
   { key: 'realtime', label: '即時', icon: 'flash-outline' },
   { key: 'buddy', label: '學伴', icon: 'people-outline' },

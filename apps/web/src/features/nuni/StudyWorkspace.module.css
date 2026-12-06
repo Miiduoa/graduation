@@ -14,7 +14,7 @@
   margin: 0;
   font-size: clamp(1.8rem, 2.5vw, 2.4rem);
   font-weight: 650;
-  letter-spacing: -0.045em;
+  letter-spacing: 0;
   line-height: 1.3;
 }
 .quietLink,
@@ -35,16 +35,18 @@
   text-underline-offset: 0.25em;
   cursor: pointer;
 }
-.quietLink:hover,
-.textButton:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .quietLink:hover,
+  .textButton:hover {
+    text-decoration: underline;
+  }
 }
 .textButton:disabled {
   color: var(--muted);
   cursor: wait;
 }
 .workspace :is(a, button, input, select):focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .homeGrid {
@@ -79,7 +81,7 @@
 .sectionHeading h2 {
   margin: 0;
   font-size: 1.2rem;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
   font-weight: 650;
   line-height: 1.5;
 }
@@ -142,11 +144,13 @@
   color: var(--text);
   font-weight: 600;
 }
-.segmented button:hover {
-  border-color: var(--border);
+@media (hover: hover) and (pointer: fine) {
+  .segmented button:hover {
+    border-color: var(--border);
+  }
 }
 .segmented button span {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .courseSelect {
@@ -249,20 +253,25 @@
   inset: 0;
   cursor: pointer;
 }
-.taskRow:hover,
 .taskRow:focus-within {
   background: var(--bg);
 }
+
+@media (hover: hover) and (pointer: fine) {
+  .taskRow:hover {
+    background: var(--bg);
+  }
+}
 .taskRow:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 .status {
   padding: 0.1rem 0.4rem;
   color: var(--text);
   background: var(--panel);
   border-radius: 3px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .status[data-state='feedback'],
 .status[data-state='submitted'] {
@@ -391,9 +400,11 @@
     border-color var(--motion-fast),
     background-color var(--motion-fast);
 }
-.courseCard:hover {
-  background: var(--bg);
-  border-color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .courseCard:hover {
+    background: var(--bg);
+    border-color: var(--brand);
+  }
 }
 .courseCardHighlight {
   border-color: var(--brand);
@@ -405,7 +416,7 @@
   align-items: center;
   gap: 0.6rem;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 .courseIdentity svg {

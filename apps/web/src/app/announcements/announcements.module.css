@@ -141,9 +141,14 @@
   text-decoration: none;
   min-height: 44px;
 }
-.rowLink:hover,
 .rowLink:focus-visible {
   background: var(--accent-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rowLink:hover {
+    background: var(--accent-soft);
+  }
 }
 .list .rowLink:focus-visible {
   outline-offset: -3px;
@@ -198,7 +203,7 @@
   font-size: 0.75rem;
 }
 .pinned {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 2px 7px;
   background: var(--accent-soft);
   color: var(--brand);

@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Dimensions,
+  Easing,
   Modal as RNModal,
   Pressable,
   Text,
@@ -17,8 +18,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from './navigationTheme';
 import { theme, softShadowStyle } from './theme';
 import { useThemeVersion } from './useThemeStyleSheet';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+/**
+ * The dialog rises this far as it fades in. It is not scaled: a scaled dialog
+ * shrinks its buttons below their touch size for as long as the entrance runs.
+ */
+const MODAL_ENTER_RISE = 8;
 
 type ModalProps = {
   visible: boolean;
@@ -44,19 +52,39 @@ export function Modal({
   footer,
 }: ModalProps) {
   useThemeVersion();
+  const reducedMotion = useReducedMotion();
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  const riseAnim = useRef(new Animated.Value(MODAL_ENTER_RISE)).current;
 
   useEffect(() => {
-    if (visible) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.spring(scaleAnim, { toValue: 1, friction: 9, tension: 80, useNativeDriver: true }),
-      ]).start();
-    } else {
-      Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+    if (!visible) {
+      fadeAnim.setValue(0);
+      return;
     }
-  }, [visible]);
+    if (reducedMotion) {
+      fadeAnim.setValue(1);
+      riseAnim.setValue(0);
+      return;
+    }
+    // Each opening starts from the same place and settles without overshooting.
+    riseAnim.setValue(MODAL_ENTER_RISE);
+    const animation = Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: theme.animation.normal,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(riseAnim, {
+        toValue: 0,
+        duration: theme.animation.normal,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [visible, reducedMotion]);
 
   const getSizeStyle = (): any => {
     switch (size) {
@@ -107,7 +135,7 @@ export function Modal({
               ...softShadowStyle(theme.shadows.soft),
             },
             getSizeStyle(),
-            { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
+            { opacity: fadeAnim, transform: [{ translateY: riseAnim }] },
           ]}
           accessible
           accessibilityRole="alert"
@@ -133,7 +161,7 @@ export function Modal({
                     fontWeight: '700',
                     color: theme.colors.text,
                     flex: 1,
-                    letterSpacing: -0.2,
+                    letterSpacing: 0,
                   }}
                   accessibilityRole="header"
                 >
@@ -229,7 +257,7 @@ export function AlertDialog({
             color: theme.colors.text,
             textAlign: 'center',
             marginBottom: 8,
-            letterSpacing: -0.2,
+            letterSpacing: 0,
           }}
         >
           {title}

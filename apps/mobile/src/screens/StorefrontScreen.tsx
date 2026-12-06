@@ -683,7 +683,7 @@ function storefrontStyles() {
       fontWeight: '700',
       fontSize: 23,
       lineHeight: 30,
-      letterSpacing: -0.4,
+      letterSpacing: 0,
     },
     sectionTitle: {
       color: theme.colors.text,

@@ -18,9 +18,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
-  Dimensions,
   StyleSheet,
-  Image,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -41,15 +39,12 @@ function useVisualTheme() {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
 }
 
-/** 本地 ComfyUI／Flux 極簡留白 master，供 EmptyState 等復用（單檔、不重複匯入多圖） */
-const CALM_WHITESPACE_HERO = require('../../assets/empty_whitespace_hero.png');
 import { formatCountdown } from '../utils/format';
 export { LoadingOverlay } from './feedback/LoadingOverlay';
 export { PuWebView, type PuWebViewProps } from './PuWebView';
 export { ToggleSwitch } from './interactive/ToggleSwitch';
 export { SegmentedControl } from './interactive/SegmentedControl';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 type SpinnerSize = number | 'small' | 'large';
 
@@ -278,14 +273,13 @@ export function Card(props: {
         borderColor: theme.colors.border,
       },
     },
+    // Emphasis is a faintly tinted surface; no coloured edge.
     accent: {
       shell: {},
       surface: {
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.colors.focusSurface,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
-        borderLeftWidth: 3,
-        borderLeftColor: theme.colors.accent,
       },
     },
   };
@@ -667,7 +661,7 @@ export function LoadingState(props: {
   const requestedRows = props.rows ?? 3;
   const rows = Number.isFinite(requestedRows) ? Math.max(0, Math.floor(requestedRows)) : 3;
   const title = props.title ?? '載入中';
-  const subtitle = props.subtitle ?? '正在取得資料...';
+  const subtitle = props.subtitle ?? '正在取得資料…';
   return (
     <BusyStatus
       title={title}
@@ -703,61 +697,39 @@ export function EmptyState(props: {
   onAction?: () => void;
   icon?: string;
   variant?: 'default' | 'search' | 'filter' | 'error';
-  /** 於「一般」空狀態顯示極簡留白插畫（不適用 error／搜尋／篩選 variant） */
-  showCalmHero?: boolean;
 }) {
   useVisualTheme();
+  // A mark only where it says something: what was searched, filtered or failed,
+  // or the one the screen chose. An ordinary empty list needs no placeholder box.
   const getIconAndColor = () => {
     switch (props.variant) {
       case 'search':
         return { icon: props.icon ?? 'search-outline', color: theme.colors.muted };
       case 'filter':
-        return { icon: props.icon ?? 'filter-outline', color: theme.colors.accent };
+        return { icon: props.icon ?? 'filter-outline', color: theme.colors.muted };
       case 'error':
         return { icon: props.icon ?? 'alert-circle-outline', color: theme.colors.danger };
       default:
-        return { icon: props.icon ?? 'cube-outline', color: theme.colors.muted };
+        return { icon: props.icon, color: theme.colors.muted };
     }
   };
 
   const { icon, color } = getIconAndColor();
-  const useHero =
-    props.showCalmHero === true &&
-    props.variant !== 'search' &&
-    props.variant !== 'filter' &&
-    props.variant !== 'error';
-  const heroMaxW = Math.min(300, SCREEN_WIDTH - theme.layout.screenHorizontalPadding * 2);
-  const heroH = Math.round((heroMaxW * 576) / 1024);
 
   return (
     <View
       style={{
-        gap: theme.space.md,
+        gap: theme.space.sm,
         alignItems: 'center',
-        paddingVertical: theme.space.xxxl + theme.space.sm,
+        paddingVertical: theme.space.xxl,
         paddingHorizontal: theme.layout.screenHorizontalPadding,
       }}
     >
-      {useHero ? (
-        <Image
-          source={CALM_WHITESPACE_HERO}
-          accessibilityRole="image"
-          accessibilityLabel="插畫：寧靜留白氛圍"
-          accessibilityIgnoresInvertColors
-          resizeMode="cover"
-          style={{
-            width: heroMaxW,
-            height: heroH,
-            borderRadius: theme.radius.lg,
-            marginBottom: theme.space.sm,
-            opacity: theme.mode === 'dark' ? 0.88 : 1,
-          }}
-        />
-      ) : (
-        <View style={{ marginBottom: theme.space.xs }}>
-          <Ionicons name={icon as any} size={30} color={color} />
+      {icon ? (
+        <View style={{ marginBottom: theme.space.xs }} {...DECORATIVE_A11Y}>
+          <Ionicons name={icon as any} size={26} color={color} />
         </View>
-      )}
+      ) : null}
       <Text
         style={{
           color: theme.colors.text,
@@ -794,8 +766,8 @@ export function EmptyState(props: {
         </Text>
       )}
       {props.actionText && (
-        <View style={{ marginTop: theme.space.lg }}>
-          <Button text={props.actionText} onPress={props.onAction} kind="primary" />
+        <View style={{ marginTop: theme.space.md }}>
+          <Button text={props.actionText} onPress={props.onAction} />
         </View>
       )}
     </View>
@@ -882,10 +854,8 @@ export function ErrorState(props: {
           padding: theme.space.md,
           borderRadius: theme.radius.lg,
           backgroundColor: theme.colors.surface,
-          borderWidth: 1,
+          borderWidth: StyleSheet.hairlineWidth,
           borderColor: theme.colors.border,
-          borderLeftWidth: 3,
-          borderLeftColor: theme.colors.danger,
           gap: theme.space.sm,
         }}
       >
@@ -954,7 +924,7 @@ export function ErrorState(props: {
 
         {props.onAction && (
           <View style={{ marginTop: theme.space.xs, paddingLeft: 32 }}>
-            <Button text={actionText} onPress={props.onAction} kind="primary" size="small" />
+            <Button text={actionText} onPress={props.onAction} size="small" />
           </View>
         )}
       </View>
@@ -1461,7 +1431,7 @@ export function QuickAction(props: {
             paddingHorizontal: 4,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: '700', color: theme.colors.onDanger }}>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: theme.colors.onDanger }}>
             {badgeText}
           </Text>
         </View>
@@ -1833,7 +1803,7 @@ export function StatCard(props: {
           fontSize: 22,
           fontWeight: '700',
           color: theme.colors.text,
-          letterSpacing: -0.3,
+          letterSpacing: 0,
           fontVariant: ['tabular-nums'],
         }}
       >

@@ -26,7 +26,7 @@ const records = [
   {
     collection: 'repairs',
     tab: '設備問題',
-    start: '＋ 記錄問題',
+    start: '記錄問題',
     field: '問題名稱 *',
     save: '存成我的報修備忘',
     form: '設備問題表單',
@@ -35,7 +35,7 @@ const records = [
   {
     collection: 'milestones',
     tab: '重要日期',
-    start: '＋ 新增日期',
+    start: '新增日期',
     field: '事項名稱 *',
     save: '儲存日期',
     form: '重要日期表單',
@@ -44,7 +44,7 @@ const records = [
   {
     collection: 'parcels',
     tab: '包裹領取',
-    start: '＋ 記錄包裹',
+    start: '記錄包裹',
     field: '包裹名稱 *',
     save: '儲存包裹',
     form: '包裹紀錄表單',
@@ -107,7 +107,7 @@ it('discards the old parcel editor after reloading another tab deletion, so the 
   expect(readWorkspace()).toEqual(latest);
   expect(screen.queryByRole('heading', { name: '本頁尚未儲存的舊包裹' })).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: '＋ 記錄包裹' }));
+  fireEvent.click(screen.getByRole('button', { name: '記錄包裹' }));
   expect((screen.getByRole('textbox', { name: '包裹名稱 *' }) as HTMLInputElement).value).toBe('');
   expect((screen.getByRole('textbox', { name: '領取地點' }) as HTMLInputElement).value).toBe('');
 });

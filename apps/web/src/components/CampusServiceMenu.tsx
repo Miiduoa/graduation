@@ -25,6 +25,7 @@ import {
 } from '@/lib/campusDirectorySearch';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { isWebOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from '@/lib/onlineOrdering';
+import { useSearchShortcutHint } from '@/lib/useSearchShortcutHint';
 import styles from './CampusServiceMenu.module.css';
 import {
   campusServiceHref,
@@ -32,6 +33,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { primaryNavigationSection } from '@/lib/primaryNavigation';
+import { RowChevron } from '@/components/RowChevron';
 
 const categoryLabels: Record<ServiceCategory, string> = {
   study: '課務',
@@ -75,7 +77,9 @@ function ServiceMenuLink({
           <small id={`${id}-food-status`}>{ONLINE_ORDERING_OFF_TEXT}</small>
         ) : null}
       </span>
-      <span aria-hidden="true">→</span>
+      <span aria-hidden="true">
+        <RowChevron />
+      </span>
     </Link>
   );
 }
@@ -100,6 +104,7 @@ export function CampusServiceMenu() {
   const [category, setCategory] = useState<ServiceCategory | 'all'>('all');
   const [restoredExpanded, setRestoredExpanded] = useState<string[]>([]);
   const id = useId();
+  const shortcutHint = useSearchShortcutHint();
   function assignMenuOpen(open: boolean) {
     const element = menu.current;
     if (!element || element.open === open) return;
@@ -317,9 +322,11 @@ export function CampusServiceMenu() {
         <span className={styles.desktopLabel} aria-hidden="true">
           搜尋與所有服務
         </span>
-        <kbd className={styles.triggerShortcut} aria-hidden="true">
-          ⌘ / Ctrl K
-        </kbd>
+        {shortcutHint && (
+          <kbd className={styles.triggerShortcut} aria-hidden="true">
+            {shortcutHint}
+          </kbd>
+        )}
       </summary>
       <div className={styles.menuPanel} id={`${id}-services`}>
         <div className={styles.menuHead}>
@@ -420,7 +427,7 @@ export function CampusServiceMenu() {
                   清除
                 </button>
               ) : (
-                <kbd className={styles.shortcut}>⌘ / Ctrl K</kbd>
+                shortcutHint && <kbd className={styles.shortcut}>{shortcutHint}</kbd>
               )}
             </div>
             <button type="submit" className={styles.submitSearch}>
@@ -512,7 +519,7 @@ export function CampusServiceMenu() {
               }
             }}
           >
-            尋找校園服務 <span aria-hidden="true">→</span>
+            尋找校園服務
           </Link>
           {SERVICE_CATEGORIES.map((group) => {
             const services = matches.filter((service) => service.category === group.id);

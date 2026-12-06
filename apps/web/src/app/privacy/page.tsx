@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { SiteShell } from '@/components/SiteShell';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 import styles from '../servicePages.module.css';
 
-export const metadata: Metadata = {
-  title: '隱私政策 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '隱私政策',
   description: 'nuni 隱私政策',
-};
+  path: '/privacy',
+});
 
 const sections = [
   {

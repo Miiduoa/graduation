@@ -60,7 +60,7 @@ export function PageRecovery(props: Props) {
         <div className={styles.alternative}>
           <Link href={campusServiceHref('/search', campusSearch)}>
             查看全部校園服務
-            <CampusIcon name="arrow" size={16} />
+            <CampusIcon name="chevron" size={16} />
           </Link>
         </div>
       )}

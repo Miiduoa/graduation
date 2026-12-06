@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, ErrorState } from '../ui/components';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
@@ -1053,7 +1054,7 @@ export function ChatScreen(props: any) {
     if (!conversationIdParam && !peerId) return;
     if (sendLockRef.current || sending) return;
     const draftText = text.trim();
-    const messageContent = refPostId ? `${draftText}\n\n📎 引用貼文：${refPostId}` : draftText;
+    const messageContent = refPostId ? `${draftText}\n\n引用貼文：${refPostId}` : draftText;
     if (messageContent.length > DM_SEND_CONTENT_MAX) {
       Alert.alert('無法送出', `訊息不可超過 ${DM_SEND_CONTENT_MAX} 字`);
       return;
@@ -1419,7 +1420,13 @@ export function ChatScreen(props: any) {
 
 function TypingDot({ delay }: { delay: number }) {
   const anim = useRef(new RNAnimated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      // Three steady dots still say that someone is typing.
+      anim.setValue(0.6);
+      return;
+    }
     const loop = RNAnimated.loop(
       RNAnimated.sequence([
         RNAnimated.delay(delay),
@@ -1430,7 +1437,7 @@ function TypingDot({ delay }: { delay: number }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [anim, delay]);
+  }, [anim, delay, reducedMotion]);
 
   return (
     <RNAnimated.View
@@ -1487,8 +1494,8 @@ const createStyles = () => StyleSheet.create({
   msgTextMine: { color: theme.colors.onAccent },
   msgTextPeer: { color: theme.colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, paddingHorizontal: 6, gap: 6 },
-  timeText: { color: theme.colors.muted, fontSize: 10 },
-  readReceipt: { fontSize: 10, color: theme.colors.muted },
+  timeText: { color: theme.colors.muted, fontSize: 11 },
+  readReceipt: { fontSize: 11, color: theme.colors.muted },
   readReceiptRead: { color: theme.colors.accent },
   sendStatusFailed: { color: theme.colors.danger, fontWeight: '700' },
   sendStatusUnconfirmed: { color: theme.colors.warning, fontWeight: '600' },

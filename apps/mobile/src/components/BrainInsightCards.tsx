@@ -260,7 +260,6 @@ function InsightCard(props: {
             <Text style={[styles.actionButtonText, { color: th.colors.onAccent }]} numberOfLines={1}>
               {insight.actionSuggestion}
             </Text>
-            <Ionicons name="arrow-forward" size={12} color={th.colors.onAccent} />
           </Pressable>
         )}
       </View>
@@ -330,10 +329,9 @@ const createStyles = () => StyleSheet.create({
     gap: 2,
   },
   cardCategory: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    letterSpacing: 0,
   },
   cardTitle: {
     color: theme.colors.text,
@@ -365,7 +363,7 @@ const createStyles = () => StyleSheet.create({
   },
   metaPillText: {
     color: theme.colors.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   actionButton: {

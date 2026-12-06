@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import {
   PUBLIC_SCHOOL_INFO_CATALOG_URL,
@@ -278,9 +279,8 @@ function LinkRow({
         <Text style={styles.linkLabel}>{label}</Text>
         {source ? <Text style={styles.meta}>{source}</Text> : null}
       </View>
-      <Text accessible={false} importantForAccessibility="no" style={styles.chevron}>
-        ›
-      </Text>
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} style={{ marginLeft: 8 }}
+        accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
 }
@@ -318,6 +318,5 @@ const createStyles = () => StyleSheet.create({
   linkRowPressed: { backgroundColor: theme.colors.surfaceMuted },
   linkRowText: { flex: 1, minWidth: 0, gap: 2 },
   linkLabel: { color: aiTokens.ai, fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  chevron: { color: aiTokens.muted, fontSize: 18, marginLeft: 8 },
   error: { color: aiTokens.danger, lineHeight: 22, marginTop: 16 },
 });

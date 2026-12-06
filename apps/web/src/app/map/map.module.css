@@ -292,7 +292,7 @@
 }
 .detail .actions :focus-visible,
 .detail .close:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 :global(html:not([data-reduced-motion='false'])) .map :global(.leaflet-zoom-animated) {
@@ -474,7 +474,7 @@
   overflow-wrap: anywhere;
 }
 .task h2:focus {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .task input {

@@ -29,8 +29,10 @@
   border-bottom: 2px solid var(--border);
 }
 
-a.destination:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  a.destination:hover {
+    background: var(--bg-soft);
+  }
 }
 
 a.destination:active {
@@ -43,7 +45,7 @@ a.destination:active {
 }
 
 a.destination:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 

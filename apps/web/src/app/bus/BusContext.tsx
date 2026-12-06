@@ -45,7 +45,7 @@ export function BusContext({ availabilityNotice }: { availabilityNotice?: ReactN
           schoolName={schoolName}
           legacy={
             <p>
-              <Link href={`/bus/registered${schoolSearch}`}>開啟已登錄的校園路線查詢 →</Link>
+              <Link href={`/bus/registered${schoolSearch}`}>開啟已登錄的校園路線查詢</Link>
             </p>
           }
         />

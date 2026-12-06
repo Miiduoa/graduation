@@ -56,12 +56,12 @@ export function SkeletonCard() {
       style={{
         border: '1px solid var(--border)',
         background: 'var(--panel)',
-        borderRadius: 'var(--radius-lg)',
+        borderRadius: 'var(--radius)',
         padding: '20px',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-        <Skeleton width="48px" height="48px" borderRadius="12px" />
+        <Skeleton width="48px" height="48px" borderRadius="8px" />
         <div style={{ flex: 1 }}>
           <Skeleton width="60%" height="16px" style={{ marginBottom: '8px' }} />
           <Skeleton width="40%" height="12px" />
@@ -87,7 +87,7 @@ export function SkeletonAvatar({ size = 40 }: { size?: number }) {
 }
 
 export function SkeletonButton({ width = '100px' }: { width?: string | number }) {
-  return <Skeleton width={width} height="44px" borderRadius="12px" />;
+  return <Skeleton width={width} height="44px" borderRadius="8px" />;
 }
 
 export function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {

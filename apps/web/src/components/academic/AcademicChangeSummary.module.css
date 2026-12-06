@@ -29,7 +29,7 @@
 .fields dd { margin: 0; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .before { color: var(--muted); }
 .panel button { min-height: 44px; max-width: 100%; white-space: normal; }
-.panel button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.panel button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 @media (max-width: 480px) {
   .fields > div { grid-template-columns: 1fr; gap: 2px; }
   .panel button { width: 100%; }

@@ -46,7 +46,7 @@ export function PersonalImportSummary({ kind }: { kind: PersonalImportKind }) {
                 </li>
               ))}
           </ul>
-          <Link href={`/import?kind=${kind}`}>查看與編輯全部個人紀錄 →</Link>
+          <Link href={`/import?kind=${kind}`}>查看與編輯全部個人紀錄</Link>
         </>
       )}
     </section>

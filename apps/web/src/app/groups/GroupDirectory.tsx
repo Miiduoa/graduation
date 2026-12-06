@@ -246,7 +246,7 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
                   <Link
                     href={`/course/${encodeURIComponent(group.id)}?schoolId=${encodeURIComponent(schoolId)}`}
                   >
-                    {group.name} ↗
+                    {group.name}
                   </Link>
                 ) : (
                   group.name

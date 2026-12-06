@@ -21,7 +21,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { theme, softShadowStyle } from './theme';
 import { useThemeMode } from '../state/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -63,25 +62,25 @@ const TYPE_CONFIG: Record<ToastType, { color: string; icon: string }> = {
     get color() {
       return theme.colors.success;
     },
-    icon: 'checkmark-circle',
+    icon: 'checkmark-circle-outline',
   },
   error: {
     get color() {
       return theme.colors.danger;
     },
-    icon: 'close-circle',
+    icon: 'alert-circle-outline',
   },
   warning: {
     get color() {
       return theme.colors.warning;
     },
-    icon: 'warning',
+    icon: 'warning-outline',
   },
   info: {
     get color() {
       return theme.colors.accent;
     },
-    icon: 'information-circle',
+    icon: 'information-circle-outline',
   },
 };
 
@@ -247,36 +246,26 @@ function ToastItem({
         opacity,
       }}
     >
-      <BlurView
-        intensity={snackbar ? 0 : 80}
-        tint={theme.mode === 'dark' ? 'dark' : 'light'}
+      {/* A solid sheet of paper: the type is carried by the icon, not by glass or a coloured edge. */}
+      <View
         style={{
-          backgroundColor: snackbar ? theme.colors.text : theme.colors.chromeTabBar,
+          backgroundColor: snackbar ? theme.colors.text : theme.colors.surface,
+          borderRadius: theme.radius.lg,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: theme.colors.border,
-          borderLeftWidth: snackbar ? StyleSheet.hairlineWidth : 3,
-          borderLeftColor: snackbar ? theme.colors.border : color,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', padding: 12, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', padding: 12, gap: 10 }}>
           {!snackbar && (
             <View
               accessible={false}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: 9,
-                marginTop: 5,
-                backgroundColor: `${color}12`,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              style={{ width: 20, height: 21, marginTop: 8, alignItems: 'center', justifyContent: 'center' }}
             >
               <Ionicons
                 name={displayIcon as React.ComponentProps<typeof Ionicons>['name']}
-                size={18}
+                size={20}
                 color={color}
               />
             </View>
@@ -353,7 +342,7 @@ function ToastItem({
             </Pressable>
           )}
         </View>
-      </BlurView>
+      </View>
     </Animated.View>
   );
 }

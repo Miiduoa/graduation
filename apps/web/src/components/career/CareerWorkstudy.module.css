@@ -33,7 +33,7 @@
   min-height: 48px;
   padding: 12px;
   border: 1px solid var(--border, #d7dce2);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface, white);
   color: inherit;
   font: inherit;
@@ -47,7 +47,7 @@
   min-height: 48px;
   padding: 10px 16px;
   border: 1px solid var(--border, #d7dce2);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: inherit;
   background: var(--surface, white);
   font: inherit;

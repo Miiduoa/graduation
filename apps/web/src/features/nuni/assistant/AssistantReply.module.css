@@ -35,8 +35,10 @@
   text-underline-offset: 4px;
 }
 
-.services a:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .services a:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .notice {
@@ -160,7 +162,7 @@
 .prose h3 {
   margin: 0 0 8px;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1.3;
   color: var(--text);
 }
@@ -198,10 +200,15 @@
   font-weight: 650;
 }
 
+/* Upright like everything else here; a lighter step than strong. */
+.prose em {
+  font-weight: 600;
+}
+
 .prose code {
   font-size: 0.9em;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--panel);
 }
 
@@ -225,9 +232,11 @@
   vertical-align: middle;
 }
 
-.path:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) and (pointer: fine) {
+  .path:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .inlineLink {
@@ -252,7 +261,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-soft);
 }
 
@@ -309,14 +318,14 @@
   color: var(--brand2);
   font-size: 12px;
   font-weight: 750;
-  letter-spacing: 0.06em;
+  letter-spacing: 0;
 }
 
 .card h3 {
   margin: 0;
   font-size: 17px;
   font-weight: 650;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   line-height: 1.3;
 }
 
@@ -389,7 +398,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 8px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font: inherit;
   font-size: 14px;
   font-weight: 650;
@@ -434,7 +443,7 @@
 .status {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -550,8 +559,10 @@
   font-weight: 600;
 }
 
-.courseworkChoice:hover:not(:disabled) {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .courseworkChoice:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
 }
 
 .courseworkChoice:disabled {
@@ -587,8 +598,10 @@
   cursor: pointer;
 }
 
-.chip:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .stopReply {
@@ -605,8 +618,10 @@
   cursor: pointer;
 }
 
-.stopReply:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .stopReply:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .typing {
@@ -726,9 +741,11 @@
   cursor: pointer;
 }
 
-.jumpLatest:hover,
-.recover button:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .jumpLatest:hover,
+  .recover button:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .composerHint {
@@ -745,7 +762,7 @@
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--panel);
 }
 
@@ -784,7 +801,7 @@
 .alert {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 14px;
@@ -966,8 +983,10 @@
   background: transparent;
   text-align: start;
 }
-.empty .chip:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .empty .chip:hover {
+    background: var(--accent-soft);
+  }
 }
 
 /* The primary workspace scrolls as one surface. The same inline engine keeps
@@ -1005,7 +1024,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding: 10px 10px 10px 18px;
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -1017,7 +1036,7 @@
 }
 
 .workspaceThread .send {
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--text);
   color: var(--bg);
 }
@@ -1037,7 +1056,7 @@
   font-size: calc(clamp(1.5rem, 3vw, 2rem) + var(--font-h2-size, 1.25rem) - 1.25rem);
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: -0.035em;
+  letter-spacing: 0;
 }
 
 .workspaceThread .empty .chips {

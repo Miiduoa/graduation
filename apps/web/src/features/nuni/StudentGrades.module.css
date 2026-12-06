@@ -36,7 +36,7 @@
   min-width: 44px;
   padding: 10px 16px;
   border: 1px solid var(--brand);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--brand);
   color: var(--on-brand);
   font: inherit;
@@ -102,7 +102,7 @@
   min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -207,7 +207,7 @@
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
 }
@@ -252,7 +252,7 @@
 .skeleton span {
   display: block;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface);
 }
 

@@ -423,7 +423,7 @@ function AssignmentQuestions({ data, open }: Props) {
                   </Text>
                   <Text style={{ ...text, fontSize: 17, fontWeight: '600' }}>{title}</Text>
                   {details.map((line) => <Text key={line} style={text}>{line}</Text>)}
-                  <Text style={{ ...text, color: theme.colors.accent }}>{quiz ? '開啟測驗頁 ›' : '開啟作業頁 ›'}</Text>
+                  <Text style={{ ...text, color: theme.colors.accent }}>{quiz ? '開啟測驗頁' : '開啟作業頁'}</Text>
                 </Pressable>
                 {search && (
                   <Pressable

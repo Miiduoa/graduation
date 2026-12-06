@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { randomUUID } from 'expo-crypto';
@@ -20,6 +21,7 @@ import type { InboxTask } from '../data/types';
 import { TEACHER_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { safeNavigate } from '../utils/safeNavigate';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ScrollToTopOnTabPress } from '../ui/ScrollToTopOnTabPress';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
@@ -44,6 +46,7 @@ export default function TeacherTodayScreen() {
   const { school } = useSchool();
   const navigation = useNavigation();
   const bottom = useTabBarContentBottomPadding();
+  const scrollRef = useRef<ScrollView>(null);
   const uid = auth.user?.uid ?? '';
   const schoolId = auth.profile?.schoolId ?? school.id;
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role, auth.profile?.roleGroup]);
@@ -150,7 +153,9 @@ export default function TeacherTodayScreen() {
 
   return (
     <SafeAreaView style={s.page} edges={['top']}>
+      <ScrollToTopOnTabPress target={scrollRef} />
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{
           paddingHorizontal: theme.layout.screenHorizontalPadding,
           paddingTop: 20,
@@ -274,13 +279,7 @@ export default function TeacherTodayScreen() {
                           {task.kind === 'live' ? '進入課堂' : '查看課程動態'}
                         </Text>
                       </View>
-                      <Text
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                        style={s.arrow}
-                      >
-                        ›
-                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                     </Pressable>
                   ))
                 ) : (
@@ -302,13 +301,7 @@ export default function TeacherTodayScreen() {
                         <Text style={s.meta}>{task.groupName}</Text>
                         <Text style={s.taskAction}>查看成績簿</Text>
                       </View>
-                      <Text
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                        style={s.arrow}
-                      >
-                        ›
-                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} accessibilityElementsHidden importantForAccessibility="no" />
                     </Pressable>
                   ))
                 ) : (
@@ -364,7 +357,6 @@ const createStyles = () =>
       color: theme.colors.accent,
       marginTop: 6,
     },
-    arrow: { color: theme.colors.muted, fontSize: 22, lineHeight: 26 },
     empty: {
       color: theme.colors.textSecondary,
       fontSize: 14,
@@ -399,8 +391,7 @@ const createStyles = () =>
     error: {
       padding: 14,
       backgroundColor: theme.colors.dangerSoft,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.danger,
+      borderRadius: 8,
       marginTop: 16,
     },
     errorText: { color: theme.colors.text, fontSize: 14, lineHeight: 22 },

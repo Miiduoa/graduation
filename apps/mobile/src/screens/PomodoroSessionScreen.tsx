@@ -78,19 +78,19 @@ export default function PomodoroSessionScreen() {
         setPhase('long_break');
         setSecondsLeft(LONG_BREAK_SECONDS);
         Alert.alert(
-          '🎉 完成 4 顆番茄！',
+          '完成 4 顆番茄',
           '辛苦了，享受 15 分鐘長休息。可以站起來走走、喝水、看遠方。',
         );
       } else {
         setPhase('short_break');
         setSecondsLeft(SHORT_BREAK_SECONDS);
-        Alert.alert('✅ 番茄完成', '休息 5 分鐘，下一回合準備好再開始。');
+        Alert.alert('番茄完成', '休息 5 分鐘，下一回合準備好再開始。');
       }
     } else {
       // 休息結束 → 回到 focus
       setPhase('focus');
       setSecondsLeft(FOCUS_SECONDS);
-      Alert.alert('🍅 休息結束', '回到專注時段了！');
+      Alert.alert('休息結束', '回到專注時段了！');
     }
   };
 
@@ -151,8 +151,7 @@ export default function PomodoroSessionScreen() {
           style={{
             fontSize: theme.typography.labelSmall.fontSize,
             color: theme.colors.muted,
-            letterSpacing: 0.4,
-            textTransform: 'uppercase',
+            letterSpacing: 0,
             marginBottom: theme.space.xs,
           }}
         >
@@ -164,7 +163,7 @@ export default function PomodoroSessionScreen() {
             fontWeight: '700',
             color: theme.colors.text,
             marginBottom: theme.space.xl,
-            letterSpacing: -0.4,
+            letterSpacing: 0,
           }}
         >
           {phaseLabel}
@@ -361,12 +360,11 @@ export default function PomodoroSessionScreen() {
             style={{
               fontSize: theme.typography.labelSmall.fontSize,
               color: theme.colors.muted,
-              letterSpacing: 0.3,
-              textTransform: 'uppercase',
+              letterSpacing: 0,
               marginBottom: theme.space.xs,
             }}
           >
-            🤖 AI 提醒
+            提醒
           </Text>
           <Text
             style={{

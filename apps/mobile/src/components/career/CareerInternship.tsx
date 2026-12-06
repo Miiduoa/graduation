@@ -16,6 +16,7 @@ import {
   type InternshipCommand,
 } from '@campus/shared/src/careerInternship';
 import { View, Text, Pressable, TextInput, Linking } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 const OperationFeedback = React.createContext<{
   error: string;
   target: string;
@@ -119,7 +120,9 @@ function External({ label, url }: { label: string; url: string }) {
           void Linking.openURL(url).catch(() => setError('無法開啟連結，請稍後重試。'))
         }
       >
-        <Text style={{ color: '#2453a6' }}>{label} ↗</Text>
+        <Text style={{ color: '#2453a6' }}>
+          {label} <Ionicons name="open-outline" size={14} color="#2453a6" />
+        </Text>
       </Pressable>
       {!!error && <AlertText>{error}</AlertText>}
     </View>

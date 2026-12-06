@@ -14,6 +14,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { BackMark } from '@/components/BackMark';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
@@ -499,7 +500,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 <Link className={styles.wsExpand} href={returnHref} aria-label="回到剛才頁面" title="回到剛才頁面" onClick={event => {
                   if (isCurrentTabNavigationClick(event, event.currentTarget)) minimize(false);
                 }}>
-                  <span aria-hidden="true">←</span><span>返回</span>
+                  <BackMark /><span>返回</span>
                 </Link>
               ) : (
                 <Link className={styles.wsExpand} href={assistantHref} aria-label="展開助理工作區">

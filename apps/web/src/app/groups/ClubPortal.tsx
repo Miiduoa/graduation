@@ -3,6 +3,7 @@ import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
+import { ExternalMark } from '@/components/ExternalMark';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
@@ -549,12 +550,14 @@ export function ClubPortal({
             )}
             {club.instagram && (
               <a href={club.instagram} target="_blank" rel="noopener noreferrer">
-                IG ↗ 外部連結
+                Instagram
+                <ExternalMark />
               </a>
             )}
             {club.line && (
               <a href={club.line} target="_blank" rel="noopener noreferrer">
-                LINE ↗ 外部連結
+                LINE
+                <ExternalMark />
               </a>
             )}
           </section>

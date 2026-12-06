@@ -15,7 +15,7 @@
   padding: 10px 12px;
   resize: vertical;
   border: 1px solid #738477;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: #101813;
   color: #fff;
   font: inherit;
@@ -44,7 +44,7 @@
 .actions button,
 .result a {
   min-height: 44px;
-  border-radius: 24px;
+  border-radius: var(--radius-pill);
   border-color: transparent;
   background: #d8f3df;
   color: #12351d;

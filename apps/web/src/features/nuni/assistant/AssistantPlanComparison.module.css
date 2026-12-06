@@ -6,7 +6,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
   line-height: 1.6;
@@ -17,7 +17,7 @@
 .panel h4, .eventTitle { font-size: 14px; font-weight: 650; }
 .note, .summary, .notice { font-size: 13px; }
 .note { color: var(--muted); }
-.notice { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel); }
+.notice { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--panel); }
 .group { display: grid; gap: 8px; min-width: 0; }
 .changes { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; min-width: 0; }
 .changes > li { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--border); }

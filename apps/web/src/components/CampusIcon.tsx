@@ -22,7 +22,8 @@ export type CampusIconName =
   | 'repair'
   | 'profile'
   | 'services'
-  | 'arrow';
+  | 'chevron'
+  | 'external';
 
 const paths: Record<CampusIconName, React.ReactNode> = {
   map: (
@@ -146,7 +147,10 @@ const paths: Record<CampusIconName, React.ReactNode> = {
       <rect x="14.5" y="14.5" width="6.5" height="6.5" rx="1.5" />
     </>
   ),
-  arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
+  /* Ends a row that opens something. Buttons and plain links carry no arrow. */
+  chevron: <path d="m9 5 7 7-7 7" />,
+  /* Marks a link that leaves this site for a new tab. */
+  external: <path d="M14 4h6v6M20 4l-9 9M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />,
 };
 
 export function CampusIcon({

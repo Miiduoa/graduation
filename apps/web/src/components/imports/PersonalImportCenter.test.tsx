@@ -767,7 +767,7 @@ it('saves only an explicitly selected accessible class as a personal link withou
     }),
   ]);
   expect(readPersonalImports({ owner: 'guest', schoolId: 'pu' })).toHaveLength(0);
-  expect(screen.getByRole('link', { name: '開啟連結的課程 →' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '開啟連結的課程' }).getAttribute('href')).toBe(
     `/classroom/course/${linkedWorkspaceId}`,
   );
   // The only server call is the accessible-list GET; import never submits membership/role changes.

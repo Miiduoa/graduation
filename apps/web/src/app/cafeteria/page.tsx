@@ -4,6 +4,7 @@ import { use, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
 import { CampusIcon } from '@/components/CampusIcon';
+import { ExternalMark } from '@/components/ExternalMark';
 import {
   MENU_STALE_TEXT,
   SHOWCASE_ORDER_BUTTON_TEXT,
@@ -442,7 +443,7 @@ function RestaurantCard({
       <footer className={styles.cardFooter}>
         <Link href={href} className={styles.storeLink}>
           進入店面
-          <CampusIcon name="arrow" size={18} />
+          <CampusIcon name="chevron" size={18} />
         </Link>
         {action.kind === 'showcase' ? (
           <Link
@@ -450,7 +451,7 @@ function RestaurantCard({
             className={styles.externalLink}
           >
             {SHOWCASE_ORDER_BUTTON_TEXT}
-            <span aria-hidden="true">↗</span>
+            <ExternalMark newTab={false} />
           </Link>
         ) : (
           <span className={styles.footerNote}>查看完整菜單與店家資訊</span>

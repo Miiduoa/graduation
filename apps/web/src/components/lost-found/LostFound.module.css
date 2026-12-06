@@ -156,7 +156,7 @@
 .overPhoto {
   position: absolute;
   inset: auto 6px 6px auto;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   padding: 3px 7px;
   color: white;
   background: rgb(0 0 0 / 75%);

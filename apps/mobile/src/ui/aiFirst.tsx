@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarContentBottomPadding } from './navigationTheme';
+import { ScrollToTopOnTabPress } from './ScrollToTopOnTabPress';
 import { getThemeVersion, subscribeToTheme, theme } from './theme';
 import { pageTitleFont } from './styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -146,9 +147,12 @@ export function AIScreen({
   useVisualTheme();
   const defaultPadding = useTabBarContentBottomPadding();
   const insets = useSafeAreaInsets();
+  const scrollRef = React.useRef<ScrollView>(null);
   return (
     <View style={{ flex: 1, backgroundColor: aiTokens.bg }}>
+      <ScrollToTopOnTabPress target={scrollRef} />
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
         {...rest}
@@ -501,6 +505,7 @@ export function AIButton({
   variant = 'primary',
   size = 'md',
   icon,
+  external = false,
   style,
   static: isStatic = false,
   disabled = false,
@@ -510,6 +515,8 @@ export function AIButton({
   variant?: 'primary' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   icon?: string;
+  /** The press leaves the app for a website. Drawn as a mark after the label and announced as a link. */
+  external?: boolean;
   style?: ViewStyle;
   static?: boolean;
   disabled?: boolean;
@@ -539,8 +546,9 @@ export function AIButton({
     <ActionPressable
       onPress={interactive ? onPress : undefined}
       disabled={!interactive}
-      accessibilityRole="button"
+      accessibilityRole={external ? 'link' : 'button'}
       accessibilityLabel={label}
+      accessibilityHint={external ? '在瀏覽器開啟' : undefined}
       accessibilityState={!interactive ? { disabled: true } : undefined}
       style={({ pressed }) => [
         {
@@ -570,6 +578,10 @@ export function AIButton({
       <Text style={{ color: v.fg, fontSize: sizing.fs, fontWeight: '600', flexShrink: 1, textAlign: 'center' }}>
         {label}
       </Text>
+      {external ? (
+        <Ionicons name="open-outline" size={sizing.fs + 1} color={v.fg} style={{ marginLeft: 2 }}
+          accessibilityElementsHidden importantForAccessibility="no" />
+      ) : null}
     </ActionPressable>
   );
 }
@@ -648,8 +660,7 @@ const createStyles = () =>
       lineHeight: theme.typography.overline.lineHeight,
       color: aiTokens.ai,
       fontWeight: '600',
-      letterSpacing: 0.6,
-      textTransform: 'uppercase',
+      letterSpacing: 0,
     } as TextStyle,
     heroTitle: {
       fontFamily: pageTitleFont,
@@ -746,7 +757,7 @@ const createStyles = () =>
       paddingVertical: 2,
       borderRadius: aiTokens.radius.sm,
     },
-    cardConfText: { fontSize: 10, fontWeight: '600' },
+    cardConfText: { fontSize: 11, fontWeight: '600' },
 
     row: {
       flexDirection: 'row',
@@ -945,8 +956,6 @@ export function AIInsightBanner({
         borderRadius: aiTokens.radius.md,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: aiTokens.border,
-        borderLeftWidth: 3,
-        borderLeftColor: aiTokens.ai,
         flexDirection: 'row',
         gap: 10,
         alignItems: 'flex-start',
@@ -1096,7 +1105,7 @@ const createDetailStyles = () =>
       fontSize: 17,
       fontWeight: '600',
       color: aiTokens.text,
-      letterSpacing: -0.2,
+      letterSpacing: 0,
       textAlign: 'center',
     } as TextStyle,
     subtitle: {

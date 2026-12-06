@@ -53,6 +53,7 @@ import {
   normalizeCampusClassroomQuery,
   resolveCampusClassroom,
 } from '@campus/shared/src/campusClassroomLookup';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type MapProps = {
   publicTask?: PublicTaskPort;
@@ -623,7 +624,7 @@ function MapContent({
           )}
           {fallbackMapUrl && (
             <a className="btn" href={fallbackMapUrl} target="_blank" rel="noopener noreferrer">
-              在 Google 地圖搜尋{schoolName} ↗
+              在 Google 地圖搜尋{schoolName}<ExternalMark />
             </a>
           )}
         </div>
@@ -1104,7 +1105,7 @@ function MapContent({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  查看地點來源 ↗
+                  查看地點來源<ExternalMark />
                 </a>
               )}
               {hasOfficialProvidenceLibraryGuide(publicSchool, selected) && (

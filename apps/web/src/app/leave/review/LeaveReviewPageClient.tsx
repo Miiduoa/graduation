@@ -149,7 +149,7 @@ function ReviewWorkspace({ uid, schoolId, schoolName, leaveApiEnabled }: {
           <div className={styles.official}>
             <span>操作範圍</span>
             <strong>nuni 站內課程核閱</strong>
-            <Link href="/leave">返回學生請假頁 ↗</Link>
+            <Link href="/leave">返回學生請假頁</Link>
           </div>
         </section>
 
@@ -215,7 +215,7 @@ function ReviewWorkspace({ uid, schoolId, schoolName, leaveApiEnabled }: {
                                     placeholder="同意可選填；不同意請說明原因" />
                                 </label>
                                 <div className={styles.reviewActions}>
-                                  <button type="button" className={styles.primary} disabled={Boolean(busyKey)}
+                                  <button type="button" className={`${styles.primary} pressable`} disabled={Boolean(busyKey)}
                                     onClick={() => void decide(request.id, course.courseId, 'approved')}>
                                     {busyKey === key ? '儲存中…' : '同意這門課'}
                                   </button>

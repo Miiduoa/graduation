@@ -8,6 +8,7 @@ import { useAdminResource } from './hooks';
 import type { AdminLocation, AdminSection } from './adminNav';
 import { AdminResponsibilities } from './AdminResponsibilities';
 import styles from './Admin.module.css';
+import { RowChevron } from '@/components/RowChevron';
 
 type QueueItem = {
   id: string;
@@ -92,7 +93,7 @@ function TaskQueue({
                   ) : null}
                 </span>
                 <span aria-hidden="true" className={styles.queueArrow}>
-                  →
+                  <RowChevron />
                 </span>
               </button>
             </li>

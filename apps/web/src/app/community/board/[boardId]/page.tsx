@@ -10,9 +10,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CommunityAccess } from '../../_components/CommunityAccess';
+import { Glyph } from '../../_components/Glyph';
+import styles from '../../community.module.css';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
+import { useNotice } from '@/components/ui/Toast';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import {
   CAMPUS_BOARD_TYPE_LABEL,
@@ -51,6 +54,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
   const params = useParams<{ boardId: string }>();
   const boardId = params?.boardId;
   const { user } = useAuth();
+  const notice = useNotice();
 
   const [board, setBoard] = useState<CampusBoard | null>(null);
   const [posts, setPosts] = useState<CampusPostDoc[]>([]);
@@ -85,7 +89,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
 
   const toggleSub = async () => {
     if (!user?.uid || !schoolId || !boardId) {
-      alert('請先登入');
+      notice('請先登入');
       return;
     }
     try {
@@ -93,23 +97,20 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
       else await subscribeToBoard(user.uid, schoolId, boardId);
       setSubscribed(!subscribed);
     } catch {
-      alert('這次未能訂閱，請稍後再試。');
+      notice('這次未能訂閱，請稍後再試。', 'error');
     }
   };
 
   if (!boardId) {
-    return (
-      <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-        找不到這個看板
-      </div>
-    );
+    return <div className={styles.plainState}>找不到這個看板</div>;
   }
 
   if (error)
     return (
-      <div role="alert" className="card" style={{ padding: 24 }}>
+      <div role="alert" className={styles.plainState}>
         <p>{error}</p>
         <button
+          type="button"
           className="btn"
           onClick={() => {
             setError('');
@@ -125,163 +126,93 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
     );
 
   if (loading) {
-    return (
-      <div className="card" style={{ padding: 24 }}>
-        載入中…
-      </div>
-    );
+    return <div className={styles.plainState}>載入中…</div>;
   }
 
   return (
-    <div style={{ maxWidth: 720 }}>
-      <div className="card" style={{ padding: 18, marginBottom: 14 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 8,
-              background: 'var(--panel2)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 28,
-            }}
-          >
-            {board?.coverImage ? (
-              <img
-                src={board.coverImage}
-                alt=""
-                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
-              />
-            ) : (
-              '🗂'
-            )}
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{board?.name ?? boardId}</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-              {CAMPUS_BOARD_TYPE_LABEL[(board?.type ?? 'topic') as CampusBoardType]}板
-              {board?.defaultAnonymous ? ' · 預設匿名' : ''}
-            </div>
-          </div>
+    <div className={styles.column}>
+      <div className={styles.viewHeader}>
+        {board?.coverImage && (
+          <img
+            src={board.coverImage}
+            alt=""
+            width={48}
+            height={48}
+            style={{ borderRadius: 'var(--radius-sm)', objectFit: 'cover', flex: 'none' }}
+          />
+        )}
+        <div className={styles.viewTitle}>
+          <h2>{board?.name ?? boardId}</h2>
+          <p>
+            {CAMPUS_BOARD_TYPE_LABEL[(board?.type ?? 'topic') as CampusBoardType]}板
+            {board?.defaultAnonymous ? ' · 預設匿名' : ''}
+          </p>
+        </div>
+        <div className={styles.viewActions}>
           <button
             type="button"
             onClick={toggleSub}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '6px 12px',
-              borderRadius: 999,
-              border: '1px solid var(--brand)',
-              background: subscribed ? 'var(--brand)' : 'transparent',
-              color: subscribed ? 'var(--on-brand)' : 'var(--brand)',
-              cursor: 'pointer',
-              fontSize: 12,
-              fontWeight: 700,
-            }}
+            aria-pressed={subscribed}
+            className={styles.textButton}
           >
-            {subscribed ? '🔔 已訂閱' : '訂閱'}
+            {subscribed ? '已訂閱' : '訂閱'}
           </button>
           <Link
             href={`/community/post/new?boardId=${encodeURIComponent(boardId)}&schoolId=${encodeURIComponent(schoolId)}`}
             className="btn primary"
-            style={{ fontSize: 12, padding: '6px 12px' }}
           >
-            ＋ 發文
+            發文
           </Link>
         </div>
-        {board?.rules && (
-          <div
-            style={{
-              marginTop: 10,
-              padding: '10px 12px',
-              background: 'var(--panel2)',
-              borderRadius: 8,
-              fontSize: 12,
-              color: 'var(--muted)',
-              lineHeight: 1.5,
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {board.rules}
-          </div>
-        )}
       </div>
+      {board?.rules && <p className={styles.viewNote}>{board.rules}</p>}
 
       {posts.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
-          <div style={{ fontWeight: 700, color: 'var(--text)' }}>此看板尚未有貼文</div>
-          <div style={{ fontSize: 12, marginTop: 6 }}>成為第一篇吧</div>
+        <div className={styles.emptyState}>
+          <strong>此看板尚未有貼文</strong>
+          <p>成為第一篇吧。</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {posts.map((p) => {
-            const likes =
-              typeof p.likes === 'number'
-                ? p.likes
-                : Array.isArray(p.likedBy)
-                  ? p.likedBy.length
-                  : 0;
-            const cc = typeof p.commentCount === 'number' ? p.commentCount : 0;
-            return (
-              <Link
-                key={p.id}
-                href={`/community/post/${p.id}?schoolId=${encodeURIComponent(schoolId)}`}
-                className="card"
-                style={{ padding: 14, textDecoration: 'none', color: 'var(--text)' }}
-              >
-                <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color: 'var(--brand)',
-                      background: 'var(--accent-soft)',
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      fontWeight: 700,
-                    }}
+        <>
+          <h3 className={styles.groupHeading}>貼文</h3>
+          <ul className={styles.rows}>
+            {posts.map((p) => {
+              const likes =
+                typeof p.likes === 'number'
+                  ? p.likes
+                  : Array.isArray(p.likedBy)
+                    ? p.likedBy.length
+                    : 0;
+              const cc = typeof p.commentCount === 'number' ? p.commentCount : 0;
+              return (
+                <li key={p.id}>
+                  <Link
+                    href={`/community/post/${p.id}?schoolId=${encodeURIComponent(schoolId)}`}
+                    className={styles.rowBlockLink}
                   >
-                    {p.anonymous ? (p.aliasSnapshot ?? '匿名') : '實名'}
-                  </span>
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>{p.title}</div>
-                <div
-                  style={{
-                    marginTop: 4,
-                    fontSize: 13,
-                    color: 'var(--muted)',
-                    lineHeight: 1.5,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 3,
-                    WebkitBoxOrient: 'vertical',
-                  }}
-                >
-                  {p.content}
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 14,
-                    marginTop: 10,
-                    paddingTop: 8,
-                    borderTop: '1px solid var(--border)',
-                    fontSize: 12,
-                    color: 'var(--muted)',
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>🤍 {likes}</span>
-                  <span>💬 {cc}</span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+                    {p.anonymous && (
+                      <span className={styles.rowMeta}>{p.aliasSnapshot ?? '匿名'}</span>
+                    )}
+                    {p.title && <span className={styles.rowTitle}>{p.title}</span>}
+                    {p.content && <span className={styles.rowExcerpt}>{p.content}</span>}
+                    <span className={styles.rowCounts}>
+                      <span>
+                        <Glyph name="heart" />
+                        <span className={styles.srOnly}>讚</span>
+                        {likes}
+                      </span>
+                      <span>
+                        <Glyph name="comment" />
+                        <span className={styles.srOnly}>留言</span>
+                        {cc}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );

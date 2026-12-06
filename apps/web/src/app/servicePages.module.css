@@ -99,10 +99,12 @@
   border-bottom: 1px solid var(--border);
 }
 
-.helpLinks a:hover,
-.backLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .helpLinks a:hover,
+  .backLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .backLink {
@@ -156,14 +158,16 @@
 
 .contents a span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.contents a:hover {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .contents a:hover {
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .document h2 {
@@ -282,7 +286,7 @@
 }
 .schoolConnection[open] > summary { margin-bottom: 18px; }
 .schoolConnection > summary:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 5px;
   border-radius: var(--radius-sm);
 }
@@ -298,7 +302,7 @@
   font: inherit;
 }
 .schoolPicker select:focus-visible, .importRoute a:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .loginHelp .selectedCampus { margin-bottom: 12px; font-size: 12px; }

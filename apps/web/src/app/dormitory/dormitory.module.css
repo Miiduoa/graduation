@@ -64,7 +64,7 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: .055em;
+  letter-spacing: 0;
 }
 
 .heroStats {
@@ -89,9 +89,11 @@
   cursor: pointer;
 }
 
-.heroStats > button:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-strong);
+@media (hover: hover) and (pointer: fine) {
+  .heroStats > button:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-strong);
+  }
 }
 
 .heroStats strong {
@@ -343,7 +345,7 @@
   display: inline-flex;
   color: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 600;
@@ -670,7 +672,7 @@
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   font-weight: 400;
 }
@@ -780,7 +782,7 @@
   padding: 16px;
   margin: 10px 0 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--panel);
 }
 .voiceRepair > div:first-child { flex: 1 1 250px; }

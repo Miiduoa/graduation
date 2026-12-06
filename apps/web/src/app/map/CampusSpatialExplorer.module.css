@@ -14,11 +14,11 @@
   overflow: hidden;
   isolation: isolate;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--panel, var(--surface));
 }
 .sceneHost { position: absolute; inset: 0; touch-action: pan-y pinch-zoom; }
-.sceneHost:focus-visible { outline: 3px solid var(--brand); outline-offset: -4px; }
+.sceneHost:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -4px; }
 .sceneHost canvas { display: block; width: 100%; height: 100%; }
 .compass {
   display: flex;
@@ -26,7 +26,7 @@
   gap: 2px;
   padding: 2px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--brand);
   background: var(--surface, var(--bg));
   font-size: 0.75rem;
@@ -44,7 +44,7 @@
   color: var(--text);
   background: var(--surface, var(--bg));
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-size: 0.75rem;
   line-height: 1.5;
   pointer-events: none;
@@ -91,7 +91,7 @@
   margin-top: 12px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface, var(--bg));
   color: var(--muted);
   font-size: 0.8125rem;
@@ -104,7 +104,7 @@
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   background: var(--surface, var(--bg));
   font: inherit;
@@ -147,7 +147,7 @@
   padding: 14px;
   margin-top: 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface, var(--bg));
   font-size: 0.8125rem;
   line-height: 1.7;
@@ -167,7 +167,7 @@
   min-height: 48px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font: inherit;
   font-weight: 600;
   color: var(--text);
@@ -231,7 +231,7 @@
 }
 .source { display: inline-flex; align-items: center; justify-content: center; font-size: 0.8125rem; }
 .unavailable { max-width: 48ch; margin: 12px auto; line-height: 1.8; }
-.layout :is(button, select, input, a, summary):focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.layout :is(button, select, input, a, summary):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
