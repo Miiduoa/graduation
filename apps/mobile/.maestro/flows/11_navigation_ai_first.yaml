@@ -16,6 +16,12 @@ tags: [smoke, navigation]
     id: tab-校園
 - extendedWaitUntil:
     visible:
+      id: explore-screen
+    timeout: 30000
+- assertNotVisible:
+    id: student-today
+- extendedWaitUntil:
+    visible:
       id: header-avatar-button
     timeout: 20000
 - tapOn:
@@ -25,22 +31,68 @@ tags: [smoke, navigation]
     timeout: 10000
 - assertVisible: '測試學生甲'
 - assertVisible: '個人資料'
+- assertVisible:
+    id: header-drawer-panel
 - takeScreenshot: header_drawer_open
 - tapOn: '關閉抽屜'
+# The drawer closes asynchronously before the native modal releases the tab bar.
+# Verify that the panel actually disappears and that the underlying tab is visible
+# before the next gesture. Keep every existing tab visibility assertion.
+- extendedWaitUntil:
+    notVisible:
+      id: header-drawer-panel
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: tab-學習
+    timeout: 8000
+- assertVisible:
+    id: tab-Today
+- takeScreenshot: navigation_after_drawer_close
+# Tab visibility alone cannot prove navigation: every tab stays mounted.
+# Verify actual student destination content and the previous screen's exit.
 - tapOn:
     id: tab-學習
+- extendedWaitUntil:
+    visible: '^搜尋課務$'
+    timeout: 30000
+- assertNotVisible:
+    id: explore-screen
 - assertVisible:
     id: tab-Today
 - tapOn:
     id: tab-校園
+- extendedWaitUntil:
+    visible:
+      id: explore-screen
+    timeout: 30000
+- assertNotVisible: '^搜尋課務$'
 - assertVisible:
     id: tab-Today
 - tapOn:
     id: tab-訊息
+- extendedWaitUntil:
+    visible: '^前往校園社群$'
+    timeout: 30000
+- assertNotVisible:
+    id: explore-screen
 - assertVisible:
     id: tab-Today
 - tapOn:
     id: tab-我的
+- extendedWaitUntil:
+    visible:
+      id: me-home
+    timeout: 30000
+- assertNotVisible: '^前往校園社群$'
 - assertVisible:
     id: tab-Today
 - takeScreenshot: navigation_profile_tab
+- tapOn:
+    id: tab-Today
+- extendedWaitUntil:
+    visible:
+      id: student-today
+    timeout: 30000
+- assertNotVisible:
+    id: me-home
