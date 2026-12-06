@@ -36,7 +36,7 @@
   margin: 0;
   font-size: clamp(20px, 2.8vw, 26px);
   font-weight: 650;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
 }
 .identity p:last-child {
   margin: 5px 0 0;
@@ -71,17 +71,21 @@
   background: var(--brand);
   color: var(--on-brand);
 }
-.primary:hover {
-  background: var(--brand2);
-  border-color: var(--brand2);
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover {
+    background: var(--brand2);
+    border-color: var(--brand2);
+  }
 }
 .secondary {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: inherit;
 }
-.secondary:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover {
+    background: var(--bg-soft);
+  }
 }
 .primary:focus-visible,
 .secondary:focus-visible,
@@ -106,7 +110,7 @@
   font-size: var(--font-h3-size);
   font-weight: 650;
   margin: 0;
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
 }
 .count {
   font-size: 12px;
@@ -155,8 +159,10 @@
   text-decoration: none;
   transition: border-color var(--motion-fast) ease;
 }
-.post:hover {
-  border-color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .post:hover {
+    border-color: var(--brand);
+  }
 }
 .cover {
   aspect-ratio: 3 / 2;

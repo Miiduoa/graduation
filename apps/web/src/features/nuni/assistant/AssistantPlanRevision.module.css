@@ -16,7 +16,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .panel p { margin: 0; overflow-wrap: anywhere; }
@@ -27,7 +27,7 @@
 .events strong { font-size: 14px; }
 .events span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .hint, .notice { font-size: 13px; color: var(--muted); line-height: 1.6; }
-.notice { padding: 10px 12px; border-radius: 12px; background: var(--panel); }
+.notice { padding: 10px 12px; border-radius: var(--radius); background: var(--panel); }
 .editor textarea {
   box-sizing: border-box;
   width: 100%;
@@ -36,7 +36,7 @@
   padding: 10px 12px;
   resize: vertical;
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--panel);
   color: var(--text);
   font: inherit;
@@ -49,7 +49,7 @@
   min-height: 44px;
   max-width: 100%;
   padding: 8px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font: inherit;
   font-size: 14px;
   font-weight: 650;

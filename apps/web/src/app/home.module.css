@@ -79,7 +79,7 @@
   overflow: visible;
   color: var(--on-brand);
   background: var(--brand);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-size: 23px;
   line-height: 1;
 }
@@ -150,7 +150,7 @@
   font-size: clamp(28px, 3.2vw, calc(var(--font-display-size) + 8px));
   font-weight: 650;
   line-height: 1.3;
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
   margin: 0;
 }
 .homeIntro {
@@ -170,7 +170,7 @@
   min-width: 0;
   padding: 24px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .panelLabel {
@@ -178,14 +178,14 @@
   align-items: center;
   gap: 8px;
   color: var(--brand);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   margin-bottom: 10px;
 }
 .workPanel .sectionHeading h2 {
   font-size: var(--font-h2-size);
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
 }
 .workPanel .sectionNote {
   font-size: var(--font-body-sm-size);
@@ -214,7 +214,7 @@
   display: block;
   height: 12px;
   background: color-mix(in srgb, var(--brand) 10%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .loadingLines span:nth-child(2) {
   width: 80%;
@@ -248,7 +248,7 @@
   margin: 0;
   color: var(--ink);
   font: 650 var(--page-title-size) / 1.2 var(--font-heading);
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 .intro {
@@ -305,7 +305,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   min-width: 0;
 }
@@ -394,7 +394,7 @@
 .focus {
   background: var(--accent-soft);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 28px;
   min-height: 234px;
   position: relative;
@@ -402,7 +402,7 @@
 }
 .focusLabel {
   font-size: 12px;
-  letter-spacing: 1px;
+  letter-spacing: 0;
   color: var(--muted);
   margin-bottom: 12px;
 }
@@ -436,7 +436,7 @@
   gap: 25px;
   background: var(--brand);
   color: var(--on-brand) !important;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   min-height: 46px;
   padding: 10px 18px;
   font-weight: 600;
@@ -446,8 +446,10 @@
     transform var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) ease;
 }
-.primary:hover {
-  background: color-mix(in srgb, var(--brand) 85%, var(--text));
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover {
+    background: color-mix(in srgb, var(--brand) 85%, var(--text));
+  }
 }
 .secondary {
   display: inline-flex;
@@ -534,13 +536,15 @@
   width: 38px;
   height: 38px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--brand);
 }
-.task:hover .taskContent strong {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .task:hover .taskContent strong {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .taskSquare {
   width: 17px;
@@ -613,7 +617,7 @@
 }
 .course {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   padding: 18px;
   position: relative;
@@ -623,8 +627,8 @@
     box-shadow var(--motion-normal) ease;
 }
 .course > span:first-child {
-  font-size: 10px;
-  letter-spacing: 1px;
+  font-size: 12px;
+  letter-spacing: 0;
   color: var(--soft);
 }
 .course h3 {
@@ -633,7 +637,7 @@
   margin: 7px 0 5px;
 }
 .course p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--soft);
   margin: 0;
 }
@@ -652,7 +656,7 @@
   border-bottom: 1px solid var(--line);
 }
 .count {
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   padding: 2px 10px;
   background: var(--panel);
   font-size: 12px;
@@ -717,7 +721,7 @@
   height: 42px;
   flex-shrink: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: var(--brand);
   background: var(--surface);
   transition:
@@ -731,7 +735,7 @@
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .serviceIndex {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   width: 20px;
 }
@@ -756,7 +760,7 @@
 .assistant {
   padding: 22px;
   background: var(--panel);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .assistant h2 {
   font-size: 17px;
@@ -793,7 +797,7 @@
   display: block;
   width: 20px;
   height: 20px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .footer nav {
   display: flex;
@@ -805,9 +809,11 @@
   min-height: 44px;
   align-items: center;
 }
-.footer a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 @media (max-width: 1050px) {
   .header {
@@ -850,7 +856,7 @@
   }
   .headingMap h1 {
     font-size: var(--font-h1-size);
-    letter-spacing: -0.6px;
+    letter-spacing: 0;
   }
   .headingMap .eyebrow {
     margin-bottom: 4px;
@@ -862,7 +868,7 @@
     font-size: 17px;
   }
   .date span {
-    font-size: 11px;
+    font-size: 12px;
   }
   .focus {
     padding: 22px;
@@ -877,7 +883,7 @@
   }
   .notice {
     align-items: flex-start;
-    font-size: 11px;
+    font-size: 12px;
   }
   .dot {
     margin-top: 6px;
@@ -926,14 +932,14 @@
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 6px 12px;
 }
 .notice[role='alert'] {
   background: var(--danger-soft);
   padding: 14px;
   color: var(--danger);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .menu {
@@ -963,7 +969,7 @@
   width: 480px;
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   box-shadow: 0 6px 16px color-mix(in srgb, var(--text) 8%, transparent);
 }
@@ -971,8 +977,10 @@
   padding: 10px 8px;
   color: var(--ink);
 }
-.menuPanel a:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .menuPanel a:hover {
+    background: var(--accent-soft);
+  }
 }
 .menuPanel .menuOverview {
   grid-column: 1 / -1;
@@ -994,7 +1002,7 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--soft);
-  letter-spacing: 0.06em;
+  letter-spacing: 0;
 }
 .menuGroup a {
   display: flex;
@@ -1034,7 +1042,7 @@
 
 .account button {
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--text);
   min-height: 44px;
@@ -1097,7 +1105,7 @@
 }
 .senseCard {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   padding: 18px;
   margin-bottom: 12px;
@@ -1170,7 +1178,7 @@
 }
 .schoolAccess {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   padding: 20px;
 }
@@ -1291,7 +1299,7 @@
     padding: 14px 12px;
     min-height: 88px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--surface);
   }
   .services > a:active {
@@ -1303,7 +1311,7 @@
     height: 32px;
     border: 0;
     background: var(--panel);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
   }
   .serviceIcon svg {
     width: 19px;

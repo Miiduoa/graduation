@@ -122,7 +122,7 @@
   aspect-ratio: 9 / 16;
   display: grid;
   align-items: center;
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   color: white;
   container-type: inline-size;
@@ -181,7 +181,7 @@
   left: 6%;
   max-width: 88%;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgb(0 0 0 / 70%);
   font-weight: 600;
   font-size: 5cqw;

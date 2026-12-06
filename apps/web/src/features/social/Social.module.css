@@ -40,8 +40,10 @@
     border-color var(--motion-fast) ease;
 }
 
-.tabButton:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .tabButton:hover {
+    color: var(--text);
+  }
 }
 
 .tabButton[aria-pressed='true'] {
@@ -63,8 +65,10 @@
   text-underline-offset: 4px;
 }
 
-.tabLink:hover {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .tabLink:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Composer & standalone status panels */
@@ -82,7 +86,7 @@
   font-family: var(--font-heading, var(--font-ui));
   font-size: var(--font-h2-size);
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   line-height: 1.35;
   margin: 0 0 12px;
 }

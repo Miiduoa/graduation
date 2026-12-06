@@ -1,34 +1,36 @@
+/* First use: one task on the left (set up the timetable), the campus index on
+   the right. Both columns share the planner's column lines. */
 .welcome {
   container: today-welcome / inline-size;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 20px 40px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: first baseline;
+  gap: 16px clamp(32px, 4vw, 56px);
 }
 
 .intro {
   grid-column: 1;
   min-width: 0;
-  padding-block: 4px;
 }
 
 .intro h2 {
-  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 4px;
   color: var(--text);
-  font-size: var(--font-h2-size, 1.25rem);
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: -0.025em;
+  font-size: var(--font-h2-size);
+  font-weight: 700;
+  line-height: var(--font-h2-line-height);
   overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 18px;
-  margin-top: 16px;
+  gap: 4px 20px;
+  margin-top: 12px;
 }
 
 .welcome .primary,
@@ -36,7 +38,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 48px;
   max-width: 100%;
   font-size: var(--font-body-sm-size);
@@ -44,17 +46,20 @@
   line-height: 1.5;
   text-decoration: none;
   overflow-wrap: anywhere;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
 }
 
 .welcome .primary {
-  padding: 12px 20px;
-  border: 1px solid var(--brand);
-  border-radius: 12px;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: var(--brand);
   color: var(--on-brand);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) ease,
+    transform var(--motion-press) var(--ease-out);
 }
 
 .primary svg {
@@ -62,13 +67,14 @@
 }
 
 .welcome .secondary {
-  padding-block: 8px;
   color: var(--muted);
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
+  transition: color var(--motion-fast) ease;
 }
 
+/* ── Campus services ── */
 .shortcuts {
   container: welcome-shortcuts / inline-size;
   display: flex;
@@ -81,16 +87,29 @@
   grid-row: 1 / span 2;
 }
 
+/* Title, then a ruled leader to the column edge: the same heading the day's
+   sections use. */
 .shortcutHeading {
-  padding-block: 4px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+}
+
+.shortcutHeading::after {
+  content: '';
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--border);
 }
 
 .shortcutHeading :is(h2, h3) {
   margin: 0;
   color: var(--text);
-  font-size: var(--font-body-size);
-  font-weight: 650;
-  line-height: 1.5;
+  font-size: var(--font-h3-size);
+  font-weight: 700;
+  line-height: var(--font-h3-line-height);
 }
 
 .serviceSearch {
@@ -99,7 +118,7 @@
   align-items: stretch;
   gap: 8px;
   max-width: 32rem;
-  margin-block: 0 16px;
+  margin-block: 4px 8px;
 }
 
 .searchField {
@@ -108,11 +127,13 @@
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding-inline: 12px;
+  padding-inline: 14px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
+  cursor: text;
+  transition: border-color var(--motion-fast) ease;
 }
 
 .searchField svg {
@@ -130,53 +151,89 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: max(16px, var(--font-body-sm-size));
+  /* Below 16px, iOS zooms the page when the field takes focus. */
+  font-size: max(16px, var(--font-body-size));
   line-height: 1.5;
 }
 
-.searchField:focus-within,
+.searchField input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The field draws its own clear affordance nowhere else in nuni. */
+.searchField input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.searchField:focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-color: var(--brand);
+}
+
 .serviceSearch button:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
 .serviceSearch button {
-  min-width: 44px;
+  min-width: 64px;
   min-height: 48px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-soft);
-  color: var(--brand);
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) ease,
+    transform var(--motion-press) var(--ease-out);
 }
 
+/* Rows bleed 12px past the text edge so a hovered row has room around its
+   label while every label still sits on the column line. */
 .shortcutGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 20px;
   min-width: 0;
+  margin-inline: -12px;
 }
 
 .shortcut {
+  position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  min-height: 56px;
-  padding: 12px 2px;
-  border-top: 1px solid var(--border);
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   text-decoration: none;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--motion-fast) ease;
+}
+
+/* A rule above every row except the first one. */
+.shortcut::before {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto;
+  height: 1px;
+  background: var(--border);
+}
+
+.shortcut:nth-child(-n + 2)::before {
+  content: none;
 }
 
 .shortcut > svg {
@@ -188,28 +245,30 @@
   overflow-wrap: anywhere;
   font-size: var(--font-body-sm-size);
   font-weight: 600;
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
+/* ── Sign-in or course prompt under the task ── */
 .accountStep {
   grid-column: 1;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px 24px;
+  gap: 0 24px;
   min-width: 0;
-  padding-top: 8px;
+  padding-top: 4px;
   border-top: 1px solid var(--border);
 }
 
 .accountStep p {
   margin: 0;
-  flex: 1 1 12rem;
+  flex: 1 1 14rem;
   min-width: 0;
+  padding-block: 11px;
   color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: 1.7;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }
 
 .accountStep a {
@@ -217,29 +276,29 @@
   align-items: center;
   min-height: 44px;
   max-width: 100%;
-  padding-block: 8px;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   line-height: 1.5;
   text-decoration: underline;
-  text-underline-offset: 5px;
+  text-decoration-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  text-underline-offset: 4px;
   overflow-wrap: anywhere;
 }
 
 .courseActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 20px;
+  gap: 0 24px;
 }
 
-.standalone {
-  padding-top: 12px;
-}
-
+/* On its own (signed-in home) the index runs four across. */
 .standalone .shortcutGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 28px;
+}
+
+.standalone .shortcut:nth-child(-n + 4)::before {
+  content: none;
 }
 
 .welcome :is(a, input, button),
@@ -250,14 +309,39 @@
 
 .welcome a:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 4px;
-  border-radius: 5px;
+  outline-offset: 3px;
+  border-radius: var(--radius-xs);
 }
 
 .standalone a:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 4px;
-  border-radius: 5px;
+  outline-offset: 3px;
+  border-radius: var(--radius-xs);
+}
+
+.welcome .primary:focus-visible {
+  border-radius: var(--radius-sm);
+}
+
+/* A row keeps its ring inside its own box, clear of the rows around it. */
+.welcome .shortcut:focus-visible,
+.standalone .shortcut:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+.welcome .primary:active {
+  background: color-mix(in srgb, var(--brand) 86%, #000000);
+  transform: scale(0.97);
+}
+
+.serviceSearch button:active {
+  background: var(--panel2);
+  transform: scale(0.97);
+}
+
+.shortcut:active {
+  background: var(--panel);
 }
 
 @container today-welcome (max-width: 42rem) {
@@ -269,17 +353,27 @@
   }
 }
 
+/* Two across: the second row gets its rules back. */
 @container welcome-shortcuts (max-width: 40rem) {
   .standalone .shortcutGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 20px;
+  }
+
+  .standalone .shortcut:nth-child(n + 3)::before {
+    content: '';
   }
 }
 
+/* One across: every row after the first is ruled. */
 @container welcome-shortcuts (max-width: 16rem) {
   .shortcutGrid,
   .standalone .shortcutGrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shortcut:nth-child(n + 2)::before,
+  .standalone .shortcut:nth-child(n + 2)::before {
+    content: '';
   }
 }
 
@@ -293,31 +387,39 @@
   .welcome .primary:hover {
     background: var(--brand2);
   }
-  .welcome .secondary:hover,
-  .shortcut:hover {
-    color: var(--brand);
+
+  .welcome .secondary:hover {
+    color: var(--text);
   }
+
+  .accountStep a:hover {
+    text-decoration-color: currentColor;
+  }
+
   .shortcut:hover {
     background: var(--bg-soft);
   }
-  .serviceSearch button:hover {
-    background: var(--accent-soft);
+
+  .searchField:hover {
+    border-color: var(--brand);
   }
-}
 
-.welcome .primary:active {
-  background: var(--brand2);
-}
-
-.serviceSearch button:active {
-  background: var(--panel2);
+  .serviceSearch button:hover {
+    background: var(--panel);
+  }
 }
 
 @media (prefers-contrast: more) {
   .accountStep p {
     color: var(--text);
   }
-  .shortcut {
+
+  .shortcut::before,
+  .shortcutHeading::after {
+    background: var(--border-strong);
+  }
+
+  .accountStep {
     border-color: var(--border-strong);
   }
 }
@@ -326,14 +428,21 @@
   .welcome .primary {
     border-color: ButtonText;
   }
-  .shortcut,
+
+  .shortcut::before,
+  .shortcutHeading::after {
+    background: CanvasText;
+  }
+
   .accountStep {
     border-color: CanvasText;
   }
+
   .searchField,
   .serviceSearch button {
     border-color: ButtonText;
   }
+
   .searchField:focus-within,
   .serviceSearch button:focus-visible {
     outline-color: Highlight;
@@ -341,13 +450,23 @@
 }
 
 :global([data-reduced-motion='true']) .welcome a,
-:global([data-reduced-motion='true']) .shortcuts :is(a, button) {
+:global([data-reduced-motion='true']) .shortcuts :is(a, button, label) {
   transition: none;
+}
+
+:global([data-reduced-motion='true']) .welcome .primary:active,
+:global([data-reduced-motion='true']) .serviceSearch button:active {
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
-  .shortcuts :is(a, button) {
+  .shortcuts :is(a, button, label) {
     transition: none;
+  }
+
+  .welcome .primary:active,
+  .serviceSearch button:active {
+    transform: none;
   }
 }

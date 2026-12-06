@@ -106,7 +106,7 @@
   min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--border-strong, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
   font-size: var(--font-label-size, 14px);

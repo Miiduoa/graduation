@@ -24,6 +24,7 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { currentReturnPath } from '@/lib/navigation';
 import { AssistantLinkNavigation, useAssistantLinkNavigation } from './AssistantReplyLink';
 import { useLocationHash } from '@/lib/useLocationHash';
+import { useContentSizedTextarea } from '@/lib/useContentSizedTextarea';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import { useAuth } from './AuthGuard';
 import { LoginLink } from './LoginLink';
@@ -414,6 +415,7 @@ function LocalAssistantDisclosure({
   const [draftState, setDraftState] = useState({ scope: draftScope, text: '' });
   const text = draftState.scope === draftScope ? draftState.text : '';
   if (draftState.scope !== draftScope) setDraftState({ scope: draftScope, text: '' });
+  useContentSizedTextarea(questionInput, text);
   const setText = useCallback<Dispatch<SetStateAction<string>>>(
     (value) =>
       setDraftState((current) => ({

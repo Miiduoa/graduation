@@ -51,8 +51,10 @@
   font-weight: 600;
   color: var(--muted);
 }
-.sectionNavigation a:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .sectionNavigation a:hover {
+    color: var(--text);
+  }
 }
 .sectionNavigation a:focus-visible,
 .studentCard:focus-visible,
@@ -72,8 +74,10 @@
   margin-bottom: 32px;
   border-block: 1px solid var(--border-strong);
 }
-.studentCard:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .studentCard:hover {
+    border-color: var(--border-strong);
+  }
 }
 .cardAction {
   min-width: 0;
@@ -171,10 +175,12 @@
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
-.service:hover strong,
-.settings:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .service:hover strong,
+  .settings:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .settings {
   display: inline-flex;

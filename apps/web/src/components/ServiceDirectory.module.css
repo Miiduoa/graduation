@@ -240,7 +240,7 @@
 }
 .resultsTitle {
   scroll-margin-block: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
 }
 .resultsTitle:focus {
@@ -331,7 +331,7 @@
   column-gap: 14px;
   min-height: 64px;
   padding: 12px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 .service > .icon {
@@ -476,7 +476,7 @@
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: var(--surface2);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .emptyResults h3 {
   margin: 12px 0 8px;

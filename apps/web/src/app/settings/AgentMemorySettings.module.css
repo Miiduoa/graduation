@@ -3,7 +3,7 @@
 .heading h3, .row p, .notice p { margin: 0; }
 .heading h3 { font-size: 1.1rem; font-weight: 650; }
 .status { font-size: .875rem; line-height: 1.65; }
-.section { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.section { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .section > summary { min-height: 48px; padding: 14px 16px; font-weight: 600; cursor: pointer; line-height: 1.5; }
 .content { display: grid; gap: 14px; padding: 0 16px 16px; }
 .row { min-height: 44px; padding-block: 6px; }
@@ -13,7 +13,7 @@
 .toggle { accent-color: var(--brand); width: 20px; height: 20px; margin: 8px; cursor: pointer; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .field { display: grid; gap: 6px; font-size: .875rem; }
-.field input, .field select, .field textarea { min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, var(--bg)); color: var(--text); font: inherit; }
+.field input, .field select, .field textarea { min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface, var(--bg)); color: var(--text); font: inherit; }
 .field textarea { min-height: 96px; resize: vertical; }
 .items { list-style: none; margin: 0; padding: 0; display: grid; }
 .item { padding-block: 12px; display: grid; gap: 7px; }
@@ -24,6 +24,6 @@
 .linkButton { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .linkButton:disabled, .toggle:disabled { opacity: .5; cursor: default; }
 .danger { color: var(--danger, #a0322b); }
-.notice { display: grid; gap: 9px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; line-height: 1.65; overflow-wrap: anywhere; }
+.notice { display: grid; gap: 9px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); line-height: 1.65; overflow-wrap: anywhere; }
 .editor { display: grid; gap: 12px; }
 .section > summary:focus-visible, .linkButton:focus-visible, .toggle:focus-visible, .field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }

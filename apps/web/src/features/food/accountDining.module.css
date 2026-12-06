@@ -63,15 +63,14 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 .header h2 {
   font-family: var(--font-heading, var(--font-ui));
   margin: 0;
   font-size: clamp(20px, 3vw, 24px);
   font-weight: 650;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
 }
 .caption,
 .help,
@@ -107,7 +106,7 @@
   height: 24px;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .steps li[data-complete='true'] span {
@@ -187,7 +186,7 @@
   line-height: 1.65;
 }
 .meal .mealTag {
-  font-size: 11px;
+  font-size: 12px;
 }
 .meal strong {
   grid-column: 2;
@@ -232,9 +231,11 @@
   border-color: var(--brand);
   font-weight: 650;
 }
-.dining .primary:hover:not(:disabled) {
-  background: var(--brand2);
-  border-color: var(--brand2);
+@media (hover: hover) and (pointer: fine) {
+  .dining .primary:hover:not(:disabled) {
+    background: var(--brand2);
+    border-color: var(--brand2);
+  }
 }
 .menu > button {
   width: 100%;
@@ -249,7 +250,7 @@
   border: 1px solid var(--border-strong);
   color: var(--muted);
   background: var(--surface);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 .status[data-ready='true'] {
@@ -352,7 +353,7 @@
   .steps li {
     flex-direction: column;
     align-items: flex-start;
-    font-size: 11px;
+    font-size: 12px;
   }
   .menu,
   .receipt,

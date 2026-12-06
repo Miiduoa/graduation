@@ -159,11 +159,12 @@ interface ToastItemProps {
 }
 
 function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
+  // Drawn strokes rather than text glyphs, so every platform shows the same mark.
   const icons: Record<ToastType, string> = {
-    success: '✓',
-    error: '✕',
-    warning: '!',
-    info: 'i',
+    success: 'm6 12.5 4 4 8-9',
+    error: 'm7 7 10 10M17 7 7 17',
+    warning: 'M12 6.5v7M12 17.4v.1',
+    info: 'M12 10.5v7M12 6.6v.1',
   };
   const duration = toast.duration ?? 4000;
   const remaining = useRef(duration);
@@ -193,7 +194,15 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
       }}
     >
       <div className={styles.icon} aria-hidden="true">
-        {icons[toast.type]}
+        <svg viewBox="0 0 24 24" fill="none" focusable="false">
+          <path
+            d={icons[toast.type]}
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
       <div
         className={styles.content}
@@ -209,7 +218,9 @@ function ToastItem({ toast, onDismiss, pageInactive }: ToastItemProps) {
         onClick={() => onDismiss(toast.id)}
         aria-label={`關閉通知：${toast.title}`}
       >
-        <span aria-hidden="true">✕</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+          <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
       </button>
     </div>
   );

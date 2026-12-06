@@ -197,9 +197,11 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-.group h2 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 5px;
+@media (hover: hover) and (pointer: fine) {
+  .group h2 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
 }
 @media (max-width: 600px) {
   .join {

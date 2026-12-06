@@ -165,8 +165,14 @@
   }
 }
 
-.titleLink:hover,
 .titleLink:focus-visible {
   color: var(--brand);
   text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .titleLink:hover {
+    color: var(--brand);
+    text-decoration: underline;
+  }
 }

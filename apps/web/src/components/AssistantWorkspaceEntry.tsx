@@ -10,8 +10,8 @@ import {
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useAuth } from './AuthGuard';
-import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useContentSizedTextarea } from '@/lib/useContentSizedTextarea';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './TodayCampusEntry.module.css';
@@ -31,6 +31,7 @@ export function AssistantWorkspaceEntry({
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
+  useContentSizedTextarea(field, workspace.draft);
   const campus = useCampusBrowseContext();
   const search = useSearchParams();
   const campusSearch = useCampusNavigationSearch(search);
@@ -76,7 +77,7 @@ export function AssistantWorkspaceEntry({
         <textarea
           ref={field}
           id={`${id}-draft`}
-          rows={2}
+          rows={1}
           maxLength={1000}
           disabled={workspace.paused}
           value={workspace.draft}
@@ -108,7 +109,6 @@ export function AssistantWorkspaceEntry({
             aria-expanded={workspace.open}
           >
             {workspace.hasStarted ? '接續任務' : '開啟助理'}
-            <CampusIcon name="arrow" size={17} />
           </button>
         </div>
       </form>

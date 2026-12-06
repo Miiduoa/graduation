@@ -76,9 +76,11 @@
   cursor: pointer;
   color: var(--brand);
 }
-.workspaces a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .workspaces a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .workspaces a:focus-visible,
 .more:focus-visible {

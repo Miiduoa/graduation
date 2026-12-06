@@ -77,8 +77,7 @@
   font-size: var(--font-label-sm-size);
   line-height: var(--font-label-sm-line-height);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 .sideNav {
@@ -98,8 +97,7 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 .navItem {
@@ -126,9 +124,11 @@
     color var(--motion-fast) ease;
 }
 
-.navItem:hover {
-  background: var(--bg-soft);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .navItem:hover {
+    background: var(--bg-soft);
+    color: var(--text);
+  }
 }
 
 .navItem[aria-current='page'] {
@@ -160,8 +160,7 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 /* ── Main Desk Canvas ── */
@@ -383,8 +382,10 @@
   transition: background-color var(--motion-fast) ease;
 }
 
-.resultList > li:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .resultList > li:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .resultList > li:last-child {
@@ -428,8 +429,10 @@
   border-radius: 2px;
 }
 
-.queueItem:hover strong {
-  color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .queueItem:hover strong {
+    color: var(--brand);
+  }
 }
 
 .actionQueue {
@@ -527,7 +530,7 @@
   color: var(--text);
   font-size: var(--font-label-sm-size);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
@@ -637,8 +640,7 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   white-space: nowrap;
   border-bottom: 1px solid var(--border-strong);
 }
@@ -648,8 +650,10 @@
   color: var(--text);
 }
 
-.table tbody tr:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .table tr:last-child td,
@@ -670,7 +674,7 @@
   white-space: nowrap;
   font-size: var(--font-label-sm-size);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   color: var(--text);
   flex: 0 0 auto;
 }
@@ -939,8 +943,10 @@
   font-size: inherit;
 }
 
-.linkButton:hover {
-  color: var(--brand2);
+@media (hover: hover) and (pointer: fine) {
+  .linkButton:hover {
+    color: var(--brand2);
+  }
 }
 
 .linkButton:focus-visible,
@@ -983,12 +989,14 @@
   line-height: 1.55;
 }
 
-.taskTile:hover {
-  background: var(--bg-soft);
-}
+@media (hover: hover) and (pointer: fine) {
+  .taskTile:hover {
+    background: var(--bg-soft);
+  }
 
-.taskTile:hover strong {
-  color: var(--brand);
+  .taskTile:hover strong {
+    color: var(--brand);
+  }
 }
 
 /* ── Ranked Task Queues ── */
@@ -1079,9 +1087,14 @@
   transition: color var(--motion-fast) ease;
 }
 
-.queueRow:hover strong,
 .queueArrow {
   color: var(--brand);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .queueRow:hover strong {
+    color: var(--brand);
+  }
 }
 
 .queueRow:focus-visible {

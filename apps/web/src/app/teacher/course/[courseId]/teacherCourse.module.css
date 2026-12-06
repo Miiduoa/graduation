@@ -38,8 +38,10 @@
   transition: background-color var(--motion-fast) ease;
 }
 
-.row:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .row h3 {
@@ -80,8 +82,10 @@
   overflow-wrap: anywhere;
 }
 
-.resource:hover {
-  color: var(--brand2) !important;
+@media (hover: hover) and (pointer: fine) {
+  .resource:hover {
+    color: var(--brand2) !important;
+  }
 }
 
 /* ── Ruled Gradebook Ledger ── */
@@ -117,8 +121,7 @@
   color: var(--muted);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   white-space: nowrap;
   border-bottom: 1px solid var(--border-strong);
 }
@@ -128,8 +131,10 @@
   color: var(--text);
 }
 
-.table tbody tr:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .table tbody tr:last-child th,

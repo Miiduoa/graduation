@@ -28,7 +28,7 @@
   margin: 0 0 8px;
   font-size: 23px;
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 .panel h3 {
@@ -120,16 +120,18 @@
   height: 100%;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   text-align: start;
   color: var(--text);
   background: var(--surface);
   font: inherit;
   cursor: pointer;
 }
-.courseCard:hover {
-  border-color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 3%, var(--surface));
+@media (hover: hover) and (pointer: fine) {
+  .courseCard:hover {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 3%, var(--surface));
+  }
 }
 .courseCard:disabled {
   opacity: 0.6;
@@ -162,7 +164,7 @@
   font-size: 12px;
   color: var(--muted);
   margin: 0 0 6px;
-  letter-spacing: 0.035em;
+  letter-spacing: 0;
 }
 .muted {
   color: var(--muted);
@@ -176,7 +178,7 @@
   font-size: 12px;
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   white-space: nowrap;
 }
 .connected,
@@ -208,9 +210,11 @@
   text-underline-offset: 4px;
   cursor: pointer;
 }
-.textButton:hover {
-  text-decoration: underline;
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .textButton:hover {
+    text-decoration: underline;
+    color: var(--text);
+  }
 }
 .textButton:disabled {
   opacity: 0.5;
@@ -222,14 +226,14 @@
   background: color-mix(in srgb, var(--danger, #b94131) 7%, var(--surface));
   border-inline-start: 3px solid currentColor;
   padding: 10px 14px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
 }
 .notice {
   border: 1px solid var(--border);
   background: var(--bg);
   padding: 18px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin: 18px 0;
 }
 .notice p {
@@ -343,7 +347,7 @@
   min-width: 0;
   width: 100%;
   border: 1px solid var(--border-strong, var(--border));
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   background: var(--bg);
   color: var(--text);
@@ -361,7 +365,7 @@
 .form input[type='file']::file-selector-button {
   border: 1px solid var(--border);
   background: var(--surface);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   color: var(--text);
   padding: 8px 12px;
   margin-inline-end: 12px;
@@ -401,7 +405,7 @@
   min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
   font: inherit;
@@ -501,7 +505,7 @@
   margin-top: 18px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .previous summary {
   cursor: pointer;
@@ -521,7 +525,7 @@
 .preview {
   padding: 22px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   margin-top: 24px;
 }
 .attachments {

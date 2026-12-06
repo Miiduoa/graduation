@@ -39,9 +39,11 @@
     background-color var(--motion-fast) ease;
 }
 
-.workspaceNav a:hover {
-  color: var(--text);
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .workspaceNav a:hover {
+    color: var(--text);
+    background: var(--bg-soft);
+  }
 }
 
 .workspaceNav > [aria-current='page'] {
@@ -87,8 +89,7 @@
   color: var(--brand);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 .nextTask a {
@@ -218,8 +219,10 @@
   transition: background-color var(--motion-fast) ease;
 }
 
-.list li:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .list li:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .list li + li {
@@ -267,7 +270,7 @@
   border-bottom: 1px solid var(--border);
   font-size: var(--font-body-sm-size);
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   color: var(--text);
 }
 

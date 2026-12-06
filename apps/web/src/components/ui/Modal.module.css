@@ -15,11 +15,14 @@
   color: var(--text);
   background: var(--surface, var(--bg));
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 20px);
-  box-shadow: 0 24px 72px rgb(0 0 0 / 24%);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-xl);
 }
-.dialog[open] { display: block; animation: appear var(--motion-normal, 200ms) var(--ease-out, ease-out); }
-.dialog::backdrop { background: rgb(0 0 0 / 48%); }
+/* A dialog grows from just under full size at the centre of the screen; it is
+   never scaled up from nothing. */
+.dialog[open] { display: block; animation: appear var(--motion-enter, 260ms) var(--ease-out, ease-out); }
+.dialog::backdrop { background: var(--overlay, rgb(0 0 0 / 48%)); }
+.dialog[open]::backdrop { animation: dim var(--motion-normal, 200ms) ease-out; }
 .header {
   display: flex;
   align-items: flex-start;
@@ -29,7 +32,7 @@
   border-bottom: 1px solid var(--border);
 }
 .heading { min-width: 0; }
-.title { margin: 0; font-size: var(--font-h2-size, 1.25rem); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.title { margin: 0; font-size: var(--font-h2-size, 1.25rem); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .description { margin: 8px 0 0; color: var(--muted); font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; overflow-wrap: anywhere; }
 .close {
   display: inline-flex;
@@ -42,9 +45,10 @@
   color: var(--text);
   background: var(--panel, var(--surface));
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm, 8px);
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--motion-fast, 140ms) ease,
     border-color var(--motion-fast, 140ms) ease;
@@ -65,12 +69,13 @@
 .footer > * { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .message { margin: 0; color: var(--text); font-size: var(--font-body-size, 0.9375rem); line-height: 1.8; white-space: pre-line; }
 .notice { margin: 16px 0 0; color: var(--muted); font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; }
-.error { margin: 16px 0 0; padding: 12px; background: var(--danger-soft); color: var(--danger); border: 1px solid transparent; border-radius: 10px; font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; }
+.error { margin: 16px 0 0; padding: 12px; background: var(--danger-soft); color: var(--danger); border: 1px solid transparent; border-radius: var(--radius-sm, 8px); font-size: var(--font-body-size, 0.9375rem); line-height: 1.7; }
 @media (hover: hover) and (pointer: fine) {
   .close:hover { background: var(--accent-soft); border-color: var(--border-strong); }
 }
 .close:active { background: var(--accent-soft); border-color: var(--border-strong); }
-@keyframes appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes appear { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+@keyframes dim { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 420px) {
   .header { padding: 18px 20px; }
   .body { padding: 20px; }
@@ -78,10 +83,11 @@
   .footer > * { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dialog[open] { animation: none; }
+  .dialog[open], .dialog[open]::backdrop { animation: none; }
   .close { transition: none; }
 }
-:global(:root[data-reduced-motion='true']) .dialog[open] { animation: none; }
+:global(:root[data-reduced-motion='true']) .dialog[open],
+:global(:root[data-reduced-motion='true']) .dialog[open]::backdrop { animation: none; }
 :global(:root[data-reduced-motion='true']) .close { transition: none; }
 @media (forced-colors: active) {
   .dialog { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }

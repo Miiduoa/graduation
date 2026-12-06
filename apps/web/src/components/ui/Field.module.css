@@ -36,16 +36,30 @@
     border-color var(--motion-fast, 160ms) ease,
     background-color var(--motion-fast, 160ms) ease;
 }
-.input:hover:not(:disabled) {
-  border-color: var(--brand);
-}
-.input:active:not(:disabled):not(:focus-visible) {
-  background: var(--panel);
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 .input:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
+  border-color: var(--brand);
   background: var(--surface);
+}
+/* One chevron for every select, in place of each platform's own arrow. */
+select.input {
+  appearance: none;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237b857f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select.input option {
+  background: var(--surface);
+  color: var(--text);
 }
 .input[aria-invalid='true'] {
   border-color: var(--danger);
@@ -146,9 +160,17 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .input:hover:not(:disabled) {
+    border-color: var(--brand);
+  }
+
   .reveal:hover:not(:disabled) {
     background: var(--accent-soft);
   }
+}
+
+.reveal:active:not(:disabled) {
+  background: var(--accent-soft);
 }
 
 :global([data-reduced-motion='true']) .input {
@@ -166,6 +188,13 @@
     border-color: ButtonText;
     background: Canvas;
     color: CanvasText;
+  }
+
+  /* The drawn chevron cannot follow the system palette; give the arrow back. */
+  select.input {
+    appearance: auto;
+    padding-right: 14px;
+    background-image: none;
   }
 
   .input:disabled,

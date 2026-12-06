@@ -172,9 +172,11 @@
   justify-self: start;
 }
 
-.action:hover:not(:disabled) {
-  background: var(--brand2);
-  border-color: var(--brand2);
+@media (hover: hover) and (pointer: fine) {
+  .action:hover:not(:disabled) {
+    background: var(--brand2);
+    border-color: var(--brand2);
+  }
 }
 
 .secondary {
@@ -184,10 +186,12 @@
   text-decoration: none;
 }
 
-.secondary:hover:not(:disabled) {
-  background: var(--bg-soft);
-  border-color: var(--brand);
-  color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover:not(:disabled) {
+    background: var(--bg-soft);
+    border-color: var(--brand);
+    color: var(--brand);
+  }
 }
 
 .action:focus-visible,

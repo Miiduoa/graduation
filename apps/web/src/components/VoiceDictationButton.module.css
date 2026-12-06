@@ -18,7 +18,7 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   font: inherit;
   font-size: var(--font-body-sm-size);
   font-weight: 600;

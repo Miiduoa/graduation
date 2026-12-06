@@ -29,8 +29,10 @@
   border-bottom: 2px solid var(--border);
 }
 
-a.destination:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  a.destination:hover {
+    background: var(--bg-soft);
+  }
 }
 
 a.destination:active {

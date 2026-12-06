@@ -25,7 +25,7 @@
   margin: 0 0 0.75rem;
   color: var(--muted);
   font-size: 0.8125rem;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .identity h2 {

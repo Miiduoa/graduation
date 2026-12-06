@@ -28,8 +28,10 @@
   color: var(--text);
 }
 
-.adminBrand:hover {
-  color: var(--brand);
+@media (hover: hover) and (pointer: fine) {
+  .adminBrand:hover {
+    color: var(--brand);
+  }
 }
 
 .brandMark {
@@ -55,7 +57,7 @@
   font-size: var(--font-label-size);
   line-height: var(--font-label-line-height);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -81,9 +83,11 @@
     text-decoration-color var(--motion-fast) ease;
 }
 
-.homeLink:hover {
-  color: var(--text);
-  text-decoration-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .homeLink:hover {
+    color: var(--text);
+    text-decoration-color: var(--border-strong);
+  }
 }
 
 .adminHeader a:focus-visible,

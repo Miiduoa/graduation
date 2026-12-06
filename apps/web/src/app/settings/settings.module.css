@@ -31,8 +31,10 @@
   border-inline-start: 3px solid transparent;
 }
 
-.navigation button:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .navigation button:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .navigation button[aria-current='page'] {
@@ -61,11 +63,13 @@
   font-size: var(--font-body-sm-size);
 }
 
-.profileLink:hover,
-.linkRow:hover strong {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .profileLink:hover,
+  .linkRow:hover strong {
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .content {

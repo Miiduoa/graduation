@@ -19,6 +19,14 @@ interface EmptyStateProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
+function StateMark({ d }: { d: string }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+      <path d={d} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function EmptyState({
   icon,
   title,
@@ -51,9 +59,9 @@ export function EmptyState({
           style={{
             width: styles.iconSize,
             height: styles.iconSize,
-            borderRadius: '16px',
+            borderRadius: 'var(--radius)',
             background: 'var(--panel)',
-            border: '1px solid var(--border)',
+            color: 'var(--muted)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -127,7 +135,7 @@ export function ErrorState({
 }: ErrorStateProps) {
   return (
     <EmptyState
-      icon="❌"
+      icon={<StateMark d="M12 7.5v6M12 16.9v.1M4.5 19h15L12 5 4.5 19Z" />}
       title={title}
       description={message}
       action={onRetry ? { label: retryLabel, onClick: onRetry, variant: 'primary' } : undefined}
@@ -151,7 +159,7 @@ export function NoDataState({
 }: NoDataStateProps) {
   return (
     <EmptyState
-      icon="📭"
+      icon={<StateMark d="M4 13.5 6.2 6h11.6l2.2 7.5M4 13.5V18h16v-4.5M4 13.5h4.5l1 2h5l1-2H20" />}
       title={title}
       description={message}
       action={action ? { ...action, variant: 'primary' } : undefined}
@@ -167,7 +175,7 @@ interface NoSearchResultsProps {
 export function NoSearchResults({ query, onClear }: NoSearchResultsProps) {
   return (
     <EmptyState
-      icon="🔍"
+      icon={<StateMark d="M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm9 2-4-4" />}
       title="找不到結果"
       description={`沒有符合「${query}」的搜尋結果`}
       action={onClear ? { label: '清除搜尋', onClick: onClear } : undefined}

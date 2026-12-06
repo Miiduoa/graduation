@@ -6,15 +6,17 @@
   margin: 0 0 16px;
   min-height: 52px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
 }
-.entry:hover {
-  border-color: var(--brand);
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover {
+    border-color: var(--brand);
+    background: var(--bg-soft);
+  }
 }
 .entry:focus-visible {
   outline: 3px solid var(--focus-ring);

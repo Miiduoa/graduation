@@ -70,7 +70,7 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
       : {};
 
     const baseStyles: React.CSSProperties = {
-      borderRadius: 'var(--radius-lg)',
+      borderRadius: 'var(--radius)',
       padding: paddingMap[padding],
       cursor: clickable ? 'pointer' : 'default',
       ...variantStyles[variant],
@@ -111,7 +111,7 @@ function CardHeader({ title, subtitle, action, icon }: CardHeaderProps) {
             style={{
               width: '38px',
               height: '38px',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-sm)',
               background: 'var(--accent-soft)',
               border: '1px solid var(--accent-soft)',
               display: 'flex',
@@ -132,7 +132,6 @@ function CardHeader({ title, subtitle, action, icon }: CardHeaderProps) {
               fontSize: '16px',
               fontWeight: 700,
               color: 'var(--text)',
-              letterSpacing: '-0.02em',
             }}
           >
             {title}

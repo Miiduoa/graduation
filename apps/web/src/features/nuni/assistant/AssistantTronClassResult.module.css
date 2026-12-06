@@ -1,9 +1,11 @@
 .result { margin-top: 18px; min-width: 0; }
 .meta { color: var(--muted); font-size: 13px; line-height: 1.8; margin: 8px 0; overflow-wrap: anywhere; }
 .choices { display: grid; gap: 10px; margin-block: 16px; }
-.choice { display: grid; gap: 6px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--surface); padding: 15px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.choice { display: grid; gap: 6px; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--surface); padding: 15px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
 .choice span { font-size: 13px; color: var(--muted); line-height: 1.7; overflow-wrap: anywhere; }
-.choice:hover { border-color: var(--brand); }
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover { border-color: var(--brand); }
+}
 .choice:disabled { cursor: not-allowed; opacity: .6; }
 .items { list-style: none; padding: 0; margin: 16px 0; }
 .items > li { border-top: 1px solid var(--border); padding-block: 18px; }

@@ -993,14 +993,16 @@ function NavigateCard({ payload }: { payload: NavigatePayload }) {
     if (!from || !to) return null;
     const url = `/map?route=${from},${to}`;
     return (
-      <AssistantReplyLink href={url} className="nav">
+      <AssistantReplyLink href={url} className="assistantNavigateLink">
         <span>{payload.reason || '在地圖開啟'}</span>
         <span className="chev">›</span>
+        {/* The link is a component, so its class has to be addressed globally. */}
         <style jsx>{`
-          .nav {
+          :global(.assistantNavigateLink) {
             display: flex;
             align-items: center;
             gap: 8px;
+            min-height: 44px;
             padding: 10px 12px;
             background: var(--surface);
             border: 1px solid var(--border);
@@ -1009,8 +1011,10 @@ function NavigateCard({ payload }: { payload: NavigatePayload }) {
             text-decoration: none;
             font-size: 14px;
           }
-          .nav:hover {
-            background: var(--accent-soft);
+          @media (hover: hover) and (pointer: fine) {
+            :global(.assistantNavigateLink:hover) {
+              background: var(--accent-soft);
+            }
           }
           .chev {
             margin-left: auto;

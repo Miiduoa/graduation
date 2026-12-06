@@ -46,7 +46,7 @@
   margin: 0 0 8px;
   color: var(--muted);
   font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .paperHeading h3 {

@@ -11,7 +11,7 @@
   overflow-wrap: anywhere;
 }
 .heading { display: grid; gap: 8px; }
-.eyebrow { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.eyebrow { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0; }
 .heading h4 { margin: 0; font-size: 20px; line-height: 1.5; }
 .heading p, .result p, .warning, .meta, .footnote, .notice { margin: 0; font-size: 13px; line-height: 1.8; }
 .heading p, .meta, .footnote { color: var(--muted); }

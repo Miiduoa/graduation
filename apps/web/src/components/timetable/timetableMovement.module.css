@@ -15,7 +15,9 @@
 .destination { box-shadow: inset 0 0 0 2px var(--brand); background: var(--bg-soft); }
 .invalid { box-shadow: inset 0 0 0 2px var(--danger); background: var(--warning-soft); }
 .pickSlot { width: 100%; min-height: 44px; margin-top: 6px; padding: 8px; border: 1px dashed var(--brand); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.pickSlot:hover { background: var(--bg-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .pickSlot:hover { background: var(--bg-soft); }
+}
 .pickSlot:focus-visible, .tools select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .empty { margin: 16px 0; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .empty h2 { margin: 0 0 8px; font-size: 18px; }

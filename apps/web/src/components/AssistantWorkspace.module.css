@@ -16,7 +16,7 @@
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 16px 64px rgb(0 0 0 / 0.16);
   animation: wsAppear var(--motion-normal, 220ms) var(--ease-out, ease-out);
 }
@@ -56,7 +56,7 @@
   font-size: var(--font-h2-size, 1.25rem);
   line-height: 1.3;
   font-weight: 600;
-  letter-spacing: -0.4px;
+  letter-spacing: 0;
 }
 
 .wsEyebrow {
@@ -76,7 +76,7 @@
   min-height: 44px;
   padding: 8px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -85,10 +85,12 @@
   text-decoration: none;
 }
 
-.wsClose:hover,
-.wsExpand:hover {
-  color: var(--text);
-  background: var(--panel2);
+@media (hover: hover) and (pointer: fine) {
+  .wsClose:hover,
+  .wsExpand:hover {
+    color: var(--text);
+    background: var(--panel2);
+  }
 }
 
 .wsClose:focus-visible,
@@ -129,7 +131,7 @@
   margin-bottom: 20px;
   padding: 16px;
   border: 1px solid var(--control-border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
@@ -139,7 +141,7 @@
 .wsHandoff p { margin: 8px 0; }
 .wsHandoff blockquote { margin: 12px 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--brand); overflow-wrap: anywhere; }
 .wsHandoffActions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wsHandoffActions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+.wsHandoffActions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
 .wsHandoffActions button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 
 .wsResume {
@@ -154,7 +156,7 @@
   max-width: calc(100vw - 32px);
   padding: 12px 18px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
   background: var(--text);
   color: var(--bg);
@@ -191,7 +193,7 @@
     width: 100%;
     height: min(78dvh, 760px);
     max-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -243,7 +245,7 @@
   height: max(240px, calc(100dvh - var(--assistant-stage-top, 104px) - var(--assistant-page-clearance)));
   max-height: none;
   margin: 0;
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   box-shadow: none;
   animation: none;
   padding-bottom: 0;
@@ -308,7 +310,7 @@
   }
 
   .wsPagePanel {
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     border-bottom: 1px solid var(--border);
   }
 

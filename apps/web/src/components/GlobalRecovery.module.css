@@ -51,7 +51,7 @@
   height: 48px;
   margin-bottom: 28px;
   border: 1px solid var(--recovery-line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--recovery-surface);
   color: var(--recovery-accent);
 }
@@ -61,7 +61,7 @@
   font-size: clamp(1.625rem, 5vw, 2.25rem);
   font-weight: 650;
   line-height: 1.4;
-  letter-spacing: -1px;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
 }
 
@@ -102,7 +102,7 @@
   max-width: 100%;
   padding: 12px 20px;
   border: 1px solid var(--recovery-line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;

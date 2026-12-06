@@ -20,8 +20,7 @@
   font-size: var(--font-label-sm-size);
   line-height: var(--font-label-sm-line-height);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 .intro h1 {
@@ -128,8 +127,10 @@
   transition: background-color var(--motion-fast) ease;
 }
 
-.listItem:hover {
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .listItem:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .listItem:last-child {

@@ -1,25 +1,27 @@
 .screen {
   display: flex;
   flex-direction: column;
-  gap: clamp(20px, 3vw, 32px);
+  gap: clamp(24px, 3vw, 32px);
   width: 100%;
   min-width: 0;
 }
 
+/* The page head reads like the top of a planner page: the day, then the date. */
 .header {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  padding-block: 0 clamp(12px, 2vw, 20px);
-  border-bottom: 1px solid var(--border);
+  gap: 2px 14px;
 }
 
 .title {
   margin: 0;
   color: var(--text);
-  font: 650 calc(var(--page-title-size) + 0.5rem) / 1.12 var(--font-heading);
-  letter-spacing: -0.04em;
+  font: 700 var(--page-title-size) / 1.2 var(--font-heading);
+}
+
+.title:focus-visible {
+  border-radius: var(--radius-xs);
 }
 
 .date,
@@ -36,8 +38,8 @@
 }
 
 .date {
-  color: var(--brand);
-  font-weight: 550;
+  font-size: var(--font-body-size);
+  font-weight: 500;
 }
 
 .guestAccess {
@@ -50,7 +52,9 @@
   align-items: center;
   min-height: 44px;
   color: var(--brand);
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand) 40%, transparent);
   text-underline-offset: 4px;
 }
 
@@ -58,12 +62,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  color: var(--muted);
+  gap: 4px 16px;
+  color: var(--text-secondary);
   font-size: var(--font-body-size);
   line-height: 1.7;
-  padding-block: 10px;
-  border-bottom: 1px solid var(--border);
 }
 
 .dayStatus p {
@@ -75,16 +77,19 @@
   align-items: center;
   min-height: 44px;
   color: var(--brand);
+  font-weight: 600;
 }
 
+/* Notices sit on a soft panel. Colour is spent on the label, not on a stripe. */
 .reminder {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-  padding: 14px 20px;
-  border-inline-start: 3px solid var(--brand);
+  padding: 14px 18px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg-soft);
   font-size: var(--font-body-size);
 }
@@ -135,7 +140,7 @@
 
 @media (max-width: 600px) {
   .reminder {
-    padding: 12px 18px;
+    padding-inline: 16px;
   }
 }
 
@@ -148,17 +153,16 @@
 @media (forced-colors: active) {
   .reminder {
     border-color: CanvasText;
-    border-inline-start-color: Highlight;
   }
 }
 
 .conflict {
   display: grid;
-  gap: 6px;
-  padding: 16px 20px;
-  border: 1px solid var(--brand);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  gap: 2px;
+  padding: 6px 18px 4px;
+  border: 1px solid color-mix(in srgb, var(--warning) 34%, var(--border));
+  border-radius: var(--radius);
+  background: var(--warning-soft);
   font-size: var(--font-body-size);
 }
 
@@ -167,7 +171,7 @@
 }
 
 .conflictSource {
-  color: var(--muted);
+  color: var(--text-secondary);
   font-size: var(--font-body-sm-size);
 }
 
@@ -175,7 +179,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--brand);
+  color: var(--text);
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -202,8 +207,6 @@
 
 .taskEntry {
   min-width: 0;
-  padding-block: 4px clamp(16px, 2vw, 24px);
-  border-bottom: 1px solid var(--border);
 }
 
 .continuation {
@@ -223,25 +226,37 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  padding-block: 8px 18px;
-  border-top: 1px solid var(--border-strong);
   font-size: var(--font-body-size);
 }
 
+/* Title, a ruled leader, then the link: the heading of a planner column. */
 .sectionHeading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0 12px;
+  gap: 0 14px;
+}
+
+.sectionHeading::before {
+  content: '';
+  order: 1;
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--border);
+}
+
+.sectionHeading > .sectionLink {
+  order: 2;
 }
 
 .nextDay {
   min-width: 0;
-  padding: 14px 12px 0;
-  border-inline-start: 3px solid var(--brand);
+  padding: 2px 16px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg-soft);
 }
 
@@ -256,9 +271,22 @@
   min-height: 44px;
   margin: 0;
   color: var(--text);
-  font-size: var(--font-h2-size);
+  font-size: var(--font-h3-size);
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+/* A section without a heading row still closes with the same rule. */
+.section > .sectionTitle {
+  gap: 14px;
+}
+
+.section > .sectionTitle::after {
+  content: '';
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--border);
 }
 
 .sectionLink {
@@ -269,44 +297,61 @@
   font-size: var(--font-body-sm-size);
 }
 
+/* Rows keep their text on the column edge; the hover and press fill reaches
+   12px past it on both sides, so the highlight never crowds the words. */
 .list {
-  margin: 0;
+  margin: 0 -12px;
   padding: 0;
   list-style: none;
 }
 
-.list > li + li {
-  border-top: 1px solid var(--border);
+.list > li {
+  position: relative;
+}
+
+.list > li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto;
+  height: 1px;
+  background: var(--border);
 }
 
 .row {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 64px;
+  min-height: 60px;
   min-width: 0;
   width: 100%;
-  padding: 16px 12px;
-  border-radius: var(--radius-xs);
+  padding: 12px;
+  border-radius: var(--radius-sm);
   color: inherit;
   background: transparent;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
+/* The schedule is a time rail: clock on the left, a bar for the length of the
+   class, then what and where. */
 .scheduleRow {
-  min-height: 86px;
+  align-items: stretch;
+  gap: 0;
+  min-height: 72px;
 }
 
 .time {
   display: flex;
   flex-direction: column;
-  flex: 0 0 4.1rem;
-  gap: 3px;
+  flex: 0 0 4.5rem;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
   color: var(--text);
-  font-size: calc(var(--font-body-size) + 0.125rem);
+  font-size: calc(var(--font-body-size) + 0.0625rem);
   line-height: 1.4;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -320,30 +365,32 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
+}
+
+.scheduleRow .rowBody {
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--border-strong);
 }
 
 .rowHeading {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 2px 10px;
 }
 
 .classRowWithMap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: var(--radius);
 }
 
-.classRowWithMap + .classRowWithMap {
-  border-top: 0.5px solid var(--border);
-}
-
-.classRowWithMap + .classRowWithMap .row {
-  border-top: 0;
+/* The bars already separate one class from the next. */
+.list > .classRowWithMap + .classRowWithMap::before {
+  content: none;
 }
 
 .classroomLink {
@@ -352,13 +399,14 @@
   justify-self: end;
   min-height: 44px;
   max-width: 100%;
-  margin-right: 8px;
+  margin-right: 4px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   text-underline-offset: 4px;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
@@ -368,13 +416,15 @@
   }
 
   .classroomLink {
-    margin: -4px 8px 8px 0;
+    justify-self: start;
+    /* Line the link up with the class title above it. */
+    margin: -6px 0 6px calc(4.5rem + 18px);
   }
 }
 
 .rowTitle {
   color: var(--text);
-  font-size: calc(var(--font-body-size) + 0.0625rem);
+  font-size: var(--font-body-size);
   line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -399,21 +449,34 @@
 
 .current .classStatus {
   color: var(--brand);
+  font-weight: 650;
 }
 
-.priority {
+/* “Next” is marked the way a planner is marked: one stroke of highlighter on
+   the time or the label, and a darker bar. No tinted card, no coloured edge. */
+.priority .scheduleRow .rowBody {
+  padding-inline-start: 13px;
   border-inline-start: 3px solid var(--brand);
-  border-radius: 0;
-  background: var(--accent-soft);
 }
 
-.list > li.priority + li,
-.list > li.priority {
-  border-top-color: transparent;
-}
-
-.priority .classStatus,
+.priority .time > span:first-child,
 .priority .kind {
+  padding: 0 5px;
+  margin-inline-start: -5px;
+  border-radius: 3px;
+  background: var(--mark);
+  color: var(--mark-ink);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.priority .kind {
+  align-self: flex-start;
+  margin-block-end: 2px;
+  font-weight: 650;
+}
+
+.priority .classStatus {
   color: var(--brand);
   font-weight: 650;
 }
@@ -421,10 +484,10 @@
 .current .classStatus::before {
   content: '';
   display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-inline-end: 5px;
-  margin-bottom: 2px;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  margin-bottom: 1px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -432,15 +495,21 @@
 .ended .rowTitle,
 .ended .time {
   color: var(--muted);
+  font-weight: 500;
+}
+
+.ended.scheduleRow .rowBody {
+  border-inline-start-color: var(--border);
 }
 
 .rowChevron {
   flex: 0 0 6px;
+  align-self: center;
   width: 6px;
   height: 6px;
-  margin-inline: auto 3px;
-  border: solid var(--muted);
-  border-width: 1px 1px 0 0;
+  margin-inline: 12px 3px;
+  border: solid var(--border-strong);
+  border-width: 1.5px 1.5px 0 0;
   transform: rotate(45deg);
 }
 
@@ -448,26 +517,31 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: var(--radius);
 }
 
 .workItem > .row {
   flex: 1;
 }
 
+/* The one filled button on the page: the assignment that is due next. */
 .submit {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   min-height: 44px;
-  margin-inline-end: 10px;
-  padding: 10px 12px;
+  margin-inline-end: 12px;
+  padding: 8px 16px;
   border-radius: var(--radius-sm);
-  color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
   font-size: var(--font-body-sm-size);
   font-weight: 600;
   text-align: center;
-  transition: background-color var(--motion-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-press) var(--ease-out);
 }
 
 .dueSoon .rowDeadline {
@@ -475,8 +549,13 @@
   font-weight: 500;
 }
 
-.overdue .kind,
 .overdue .rowDeadline {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.priority .overdue .kind {
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -487,19 +566,26 @@
   align-items: center;
   align-self: flex-start;
   min-height: 44px;
-  padding: 8px 4px;
+  padding: 8px 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--brand);
   font: inherit;
   font-size: var(--font-body-sm-size);
+  font-weight: 600;
   line-height: 1.5;
   text-decoration: none;
+  cursor: pointer;
+}
+
+.list .more {
+  margin-inline-start: 12px;
 }
 
 .empty {
   margin: 0;
-  padding-block: 6px;
+  padding-block: 4px;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.8;
@@ -510,31 +596,42 @@
   align-items: center;
   min-height: 44px;
   color: var(--brand);
+  font-weight: 600;
 }
 
 .skeleton {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .bone {
   display: block;
-  width: 45%;
+  width: 38%;
   height: 14px;
   border-radius: var(--radius-xs);
   background: var(--panel);
+  animation: boneBreathe 1400ms ease-in-out infinite alternate;
 }
 
 .boneRow {
   width: 100%;
-  height: 80px;
-  border-radius: var(--radius);
+  height: 60px;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes boneBreathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
 }
 
 .leaving {
   opacity: 0;
-  transition: opacity var(--motion-normal) var(--ease-out);
+  transition: opacity var(--motion-exit) var(--ease-out);
 }
 
 .srOnly {
@@ -555,12 +652,16 @@
   .row:hover {
     background: var(--panel);
   }
-  .classroomLink:hover,
+  .classroomLink:hover {
+    background: var(--accent-soft);
+  }
   .submit:hover {
-    background: color-mix(in srgb, var(--brand) 10%, transparent);
+    background: var(--brand2);
+  }
+  .sectionLink:hover {
+    color: var(--text);
   }
   .sectionLink:hover,
-  .submit:hover,
   .more:hover,
   .retry:hover,
   .import:hover {
@@ -574,7 +675,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     align-items: start;
-    column-gap: clamp(32px, 5vw, 76px);
+    column-gap: clamp(32px, 4vw, 56px);
   }
 
   .notifications {
@@ -583,20 +684,21 @@
 }
 
 .row:active,
-.classroomLink:active,
-.submit:active {
+.classroomLink:active {
   background: var(--panel2);
+}
+
+.submit:active {
+  background: color-mix(in srgb, var(--brand) 86%, #000000);
+  transform: scale(0.97);
 }
 
 @media (max-width: 600px) {
   .screen {
-    gap: 20px;
-  }
-  .section {
-    padding-block: 6px 10px;
+    gap: 22px;
   }
   .flow {
-    gap: 20px;
+    gap: 24px;
   }
 }
 
@@ -606,28 +708,23 @@
 @media (max-width: 360px) {
   .screen,
   .flow {
-    gap: 8px;
+    gap: 12px;
   }
   .header {
-    padding-block-end: 4px;
-    gap: 2px 12px;
-  }
-  .title {
-    font-size: calc(var(--page-title-size) + 0.15rem);
-  }
-  .taskEntry {
-    padding-block: 0 8px;
+    gap: 0 12px;
   }
   .section {
-    gap: 4px;
-    padding-block: 4px;
+    gap: 2px;
   }
   .row {
     gap: 12px;
-    padding-block: 6px;
+    padding-block: 8px;
+  }
+  .scheduleRow {
+    gap: 0;
   }
   .time {
-    flex-basis: 3.8rem;
+    flex-basis: 4rem;
   }
 }
 
@@ -687,11 +784,27 @@
   .screen * {
     transition: none;
   }
+  .bone {
+    animation: none;
+  }
+  .submit:active {
+    transform: none;
+  }
+}
+
+:global([data-reduced-motion='true']) .bone {
+  animation: none;
+}
+
+:global([data-reduced-motion='true']) .submit:active {
+  transform: none;
 }
 
 @media (prefers-contrast: more) {
-  .section {
-    border-color: var(--border-strong);
+  .sectionHeading::before,
+  .section > .sectionTitle::after,
+  .list > li + li::before {
+    background: var(--border-strong);
   }
   .priority {
     outline: 2px solid var(--brand);
