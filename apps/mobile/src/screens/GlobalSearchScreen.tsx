@@ -769,7 +769,7 @@ function SearchWorkspace({
             onSubmitEditing={() => {
               remember();
               Keyboard.dismiss();
-              if (privateReady) void analyze(text);
+              if (privateReady && category === 'all') void analyze(text);
             }}
             returnKeyType="search"
             maxLength={120}
@@ -809,6 +809,8 @@ function SearchWorkspace({
             disabled={activeUnderstanding?.status === 'loading'}
             onPress={() => {
               Keyboard.dismiss();
+              // AI recommendations span services, not the currently selected content filter.
+              if (category !== 'all') chooseCategory('all');
               void analyze(text);
             }}
             style={{
@@ -901,7 +903,7 @@ function SearchWorkspace({
                       : `已載入內容中找到 ${results.length} 筆`}
                   </Text>
                 </View>
-                {semantic?.source === 'model' && (
+                {category === 'all' && semantic?.source === 'model' && (
                   <View style={{
                     paddingVertical: 12, gap: 6,
                     borderTopWidth: StyleSheet.hairlineWidth,
@@ -921,7 +923,7 @@ function SearchWorkspace({
                     )}
                   </View>
                 )}
-                {(activeUnderstanding?.status === 'error' || semantic?.status === 'unavailable') && (
+                {category === 'all' && (activeUnderstanding?.status === 'error' || semantic?.status === 'unavailable') && (
                   <Text style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
                     AI 暫時無法理解。下方僅顯示基本關鍵字捷徑。
                   </Text>
