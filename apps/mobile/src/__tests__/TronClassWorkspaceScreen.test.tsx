@@ -2235,6 +2235,40 @@ it.each([
   expect(actions('sync').at(-1)?.revision).toBe(replacementRevision);
 });
 
+it.each([false, true])('checks binding expiration on foreground without replaying login (expired: %s)', async expired => {
+  const appState = jest.spyOn(AppState, 'addEventListener');
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await view.findByRole('button', { name: homework.title });
+  const change = appState.mock.calls.find(([event]) => event === 'change')![1];
+  act(() => change('background'));
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(
+    expired ? '2026-11-19T10:00:00.000Z' : '2026-11-19T09:59:59.000Z',
+  ));
+  act(() => change('active'));
+  if (expired) {
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+  }
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('sync')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+  if (expired) {
+    mockConnection = { ...disconnected };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByLabelText('TronClass 帳號');
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(1);
+  }
+});
+
 it('offers a status-only retry when automatic read-conflict recovery fails', async () => {
   let conflict = false;
   let failedStatus = false;
