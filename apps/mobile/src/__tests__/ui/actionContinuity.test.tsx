@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, userEvent } from '@testing-library/react-native';
 import { Animated, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { AIButton, AIChip, AIRow, AISection } from '../../ui/aiFirst';
 import { Button, Card } from '../../ui/components';
@@ -196,4 +196,40 @@ test('pressable cards expose the destination as a button', () => {
   const view = render(<Card title="開啟課程" subtitle="資料庫系統" onPress={onPress} />);
   fireEvent.press(view.getByRole('button', { name: '開啟課程, 資料庫系統' }));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test('native long press invokes the long action without also submitting the short action', async () => {
+  const onPress = jest.fn();
+  const onLongPress = jest.fn();
+  const user = userEvent.setup();
+  const view = render(
+    <ActionPressable onPress={onPress} onLongPress={onLongPress} accessibilityLabel="課務操作">
+      <Text>課務操作</Text>
+    </ActionPressable>,
+  );
+  const control = view.getByRole('button', { name: '課務操作' });
+  await user.longPress(control);
+  expect(onLongPress).toHaveBeenCalledTimes(1);
+  expect(onPress).not.toHaveBeenCalled();
+  await user.press(control);
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(onLongPress).toHaveBeenCalledTimes(1);
+});
+
+test('a terminated native gesture never submits the action', () => {
+  const onPress = jest.fn();
+  const view = render(
+    <ActionPressable onPress={onPress} accessibilityLabel="儲存">
+      <Text>儲存</Text>
+    </ActionPressable>,
+  );
+  const control = view.getByRole('button', { name: '儲存' });
+  const touch = {
+    persist: jest.fn(),
+    currentTarget: 1,
+    nativeEvent: { pageX: 10, pageY: 10, locationX: 10, locationY: 10, timestamp: Date.now() },
+  };
+  fireEvent(control, 'responderGrant', touch);
+  fireEvent(control, 'responderTerminate', touch);
+  expect(onPress).not.toHaveBeenCalled();
 });
