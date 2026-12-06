@@ -320,8 +320,19 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setAccount(value.account || '');
     setReconnecting(!value.connected);
   }
+  function permitsCourseRead(revision: string): boolean {
+    const binding = latestConnection.current;
+    if (!current() || !binding?.connected || binding.revision !== revision) return false;
+    const expiresAt = binding.expiresAt;
+    if (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt)) ||
+      new Date(expiresAt).toISOString() !== expiresAt || Date.parse(expiresAt) <= Date.now()) {
+      lost(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+      return false;
+    }
+    return true;
+  }
   async function loadCourseIndex(value: TronClassConnection) {
-    if (!value.connected || !value.revision) return;
+    if (!value.connected || !value.revision || !permitsCourseRead(value.revision)) return;
     const run = ++indexRequest.current;
     const directoryOrder = ++directorySequence.current;
     const matches = () => current() && run === indexRequest.current && latestConnection.current?.revision === value.revision;
@@ -329,7 +340,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     setIndexError('');
     try {
       const data = await client.courses(value.revision);
-      if (matches() && directoryOrder >= acceptedDirectorySequence.current) {
+      // The reply can arrive after expiry, before the next foreground/clock check.
+      if (!matches() || !permitsCourseRead(value.revision)) return;
+      if (directoryOrder >= acceptedDirectorySequence.current) {
         acceptedDirectorySequence.current = directoryOrder;
         setCourseIndex(data);
       }
@@ -344,6 +357,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   async function readCourseData(connectionValue: TronClassConnection, target: number | null) {
     if (!connectionValue.connected || !connectionValue.revision) return;
     const expectedRevision = connectionValue.revision;
+    if (!permitsCourseRead(expectedRevision)) return;
     const run = ++courseRequest.current;
     const directoryOrder = ++directorySequence.current;
     if (target !== courseId) {
@@ -360,7 +374,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       latestConnection.current?.revision === expectedRevision;
     try {
       const value = await client.sync(expectedRevision, target ?? undefined);
-      if (matches()) {
+      if (matches() && permitsCourseRead(expectedRevision)) {
         setNow(Date.now());
         setSnapshot(value);
         if (directoryOrder >= acceptedDirectorySequence.current) {

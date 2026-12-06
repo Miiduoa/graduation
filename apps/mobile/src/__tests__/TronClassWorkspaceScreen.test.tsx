@@ -1966,11 +1966,13 @@ it.each([false, true])('rechecks binding when native material sharing returns (e
 });
 it('refuses an already expired binding before dispatching a material download', async () => {
   mockSnapshot = { ...snapshot, materials: [material] };
-  mockConnection = { ...connection, expiresAt: '2026-11-18T09:59:59.000Z' };
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
   const view = render(<TronClassWorkspaceScreen />);
   await chooseCourse(view);
   fireEvent.press(await view.findByRole('button', { name: '教材' }));
-  fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
+  const download = await view.findByRole('button', { name: '下載並分享：講義.pdf' });
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!));
+  fireEvent.press(download);
   await view.findByText('TronClass 登入已到期，請重新連接。');
   expect(mockDownload).not.toHaveBeenCalled();
 });
@@ -2346,6 +2348,38 @@ it.each(['route focus', 'clock tick'] as const)(
     view.unmount();
   },
 );
+
+it.each([
+  ['courses', false], ['courses', true], ['sync', false], ['sync', true],
+] as const)('checks expiry when a delayed %s reply arrives (expired: %s)', async (action, expired) => {
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
+  let finish!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === action) return new Promise(resolve => { finish = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  if (action === 'sync') await loadOverview(view);
+  await waitFor(() => expect(actions(action)).toHaveLength(1));
+  expect(typeof finish).toBe('function');
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!) - (expired ? 0 : 1));
+  await act(async () => { finish(await defaultRequest('', '', { action })); });
+  const privateButton = action === 'courses' ? '程式設計 · 115-1 · CS101' : homework.title;
+  if (expired) {
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByRole('button', { name: privateButton })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    await view.findByRole('button', { name: privateButton });
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
 
 it('offers a status-only retry when automatic read-conflict recovery fails', async () => {
   let conflict = false;
