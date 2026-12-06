@@ -1133,6 +1133,10 @@ it.each(['elapsed', 'missing'] as const)(
       expiresAt: expiry === 'elapsed' ? '2026-11-18T10:00:00.000Z' : null };
     const view = render(<TronClassWorkspaceScreen />);
     await view.findByText('連接狀態待確認');
+    // The initial loading view already has the "unknown" heading. Wait for
+    // the expired response and unlocked retry before simulating recovery.
+    await view.findByText('TronClass 登入已到期，請重新連接。');
+    await waitFor(() => expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled());
     expect(view.queryByText('已連接 同學 A')).toBeNull();
     expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
     expect(actions('status')).toHaveLength(1);
