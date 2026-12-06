@@ -37,6 +37,10 @@ import {
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
+import { AssistantPerceptionReply } from '@/features/nuni/assistant/AssistantPerceptionReply';
+import type { V2Turn } from '@/features/nuni/assistant/types';
+import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
+import { agentChatRoute } from '@/components/agentPerception/chatRoute';
 import { useOptionalCampusDraft } from '@/components/CampusDraftProvider';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -67,7 +71,13 @@ import styles from './assistant.module.css';
 type Message = (
   | { role: 'user'; content: string; local?: never }
   | { role: 'assistant'; content: string; response: CampusAssistantEnvelope; local?: LocalAssistantResult }
-) & { publicCourse?: { read?: PublicCourseAssistantRead } };
+) & {
+  publicCourse?: { read?: PublicCourseAssistantRead };
+  /** Answered on this device from what the assistant noticed: shown literally, never sent to the cloud. */
+  device?: true;
+  /** Links, provenance and follow-ups of a device answer, or the receipt of what a sentence taught the device. */
+  perception?: NonNullable<V2Turn['perception']>;
+};
 function visibleMessage(message: Message) {
   return message.role === 'assistant' && !isWebOnlineOrderingEnabled() && hasOrderProposal(message.response)
     ? ONLINE_ORDERING_OFF_TEXT
@@ -109,6 +119,9 @@ export function AssistantConversation({
   inlineDraft?: { text: string; setText: Dispatch<SetStateAction<string>> };
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const perception = useOptionalAgentPerception();
+  // Device memories the user took back from a receipt in this conversation.
+  const [forgottenMemories, setForgottenMemories] = useState<ReadonlySet<string>>(() => new Set());
   const [entryTaskProfile, setEntryTaskProfile] = useState<AssistantRoleProfileId | null>(null);
   const taskProfile = entryTaskProfile ?? initialTaskProfile;
   const campusDraft = useOptionalCampusDraft('assistant');
@@ -136,6 +149,13 @@ export function AssistantConversation({
   const roleGuide = assistantRoleTaskGuide(taskProfile, draft.trim(), guideTime, false);
   const publicCourseIntent = resolvePublicCourseAssistantIntent(draft, schoolId);
   const localQuestion = Boolean(roleGuide) || canAnswerAssistantLocally(draft);
+  // Reminders, standing watches and things to remember work for every role; reading what the
+  // device noticed about classes and coursework is the student's own view.
+  const deviceRoute = (text: string) => {
+    const route = agentChatRoute(perception, text);
+    return route === 'read' && taskProfile !== 'student' ? null : route;
+  };
+  const deviceQuestion = deviceRoute(draft) !== null;
   const examples = taskProfile !== 'student'
     ? assistantRoleWorkServices(taskProfile).flatMap((id) => {
         const service = getAssistantService(id);
@@ -143,7 +163,7 @@ export function AssistantConversation({
       })
     : functionsReady ? ['這週有哪些作業要交？', TODAY_CONFLICT_QUESTION, '如何前往圖書館？', '校園裡有哪些餐廳？']
       : ['你能做什麼？', TODAY_CONFLICT_QUESTION, '查看我的匯入成績', '開啟圖書館'];
-  const latestCloudReply = messages.findLastIndex((message) => message.role === 'assistant' && !message.local && !message.publicCourse);
+  const latestCloudReply = messages.findLastIndex((message) => message.role === 'assistant' && !message.local && !message.publicCourse && !message.device);
   useAssistantWorkspaceHandoff(inline, (entry) => {
     if (pending || request.current) return { ok: false, message: '請先等待目前的回答，或停止後再帶入新問題。原草稿尚未變更。' };
     if (entry.workContext) setEntryTaskProfile(assistantTaskProfileForWorkContext(entry.workContext));
@@ -167,12 +187,64 @@ export function AssistantConversation({
     [],
   );
 
+  /** Appends the device's own answer. It is read from this browser and sent nowhere. */
+  async function answerOnDevice(content: string, keepDraft = false) {
+    if (!perception || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setError('');
+    try {
+      const reply = await perception.ask(content).catch(() => null);
+      if (controller.signal.aborted || request.current !== controller) return;
+      if (!reply?.text) {
+        setError('這台裝置上的留意紀錄目前讀不到，請再試一次。');
+        return;
+      }
+      setMessages((previous) => [
+        ...previous,
+        { role: 'user', content, device: true },
+        {
+          role: 'assistant',
+          content: reply.text,
+          response: { content: reply.text },
+          device: true,
+          perception: {
+            links: reply.links,
+            suggestions: reply.suggestions,
+            basis: reply.basis,
+            saved: reply.saved.map((memory) => ({ id: memory.id, text: memory.text })),
+          },
+        },
+      ]);
+      if (!keepDraft) setDraft((current) => (current.trim() === content ? '' : current));
+    } finally {
+      if (!controller.signal.aborted && request.current === controller) {
+        request.current = null;
+        setPending(false);
+        if (!inline && !keepDraft) composer.current?.focus();
+      }
+    }
+  }
+  /** A follow-up offered under a device answer: answered right away when the device can, otherwise left in the composer. */
+  function askSuggested(phrase: string) {
+    if (deviceRoute(phrase)) void answerOnDevice(phrase, true);
+    else setDraft(phrase);
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
     const content = draft.trim();
     if (!content || request.current) return;
     if (inline) stopSpokenReply();
     const submittedRoleGuide = assistantRoleTaskGuide(taskProfile, content, Date.now(), false);
+    const route = deviceRoute(content);
+    // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
+    // device before another route can read it as a question about coursework or the calendar.
+    if (route === 'instruction' && !submittedRoleGuide) {
+      await answerOnDevice(content);
+      return;
+    }
     const local: LocalAssistantResult | null = submittedRoleGuide
       ? {
           kind: 'services',
@@ -186,6 +258,12 @@ export function AssistantConversation({
       setDraft('');
       setError('');
       composer.current?.focus();
+      return;
+    }
+    // Nothing more specific claims the sentence: answer from what this device has noticed when it
+    // has really read the sources involved, or when no cloud answer is possible anyway.
+    if (!publicCourseIntent && route === 'read' && (!functionsReady || perception?.grounded(content))) {
+      await answerOnDevice(content);
       return;
     }
     if (!publicCourseIntent && !functionsReady) return;
@@ -240,7 +318,7 @@ export function AssistantConversation({
           sessionId: sessionId.current,
           messages: [
             ...messages
-              .filter((message, index) => !message.publicCourse && !message.local && !messages[index + 1]?.local)
+              .filter((message, index) => !message.publicCourse && !message.device && !message.local && !messages[index + 1]?.local)
               .map(({ role, content: text }) => ({ role, content: text })),
             { role: 'user', content },
           ],
@@ -248,10 +326,19 @@ export function AssistantConversation({
         controller.signal,
       );
       if (controller.signal.aborted || request.current !== controller) return;
+      // What the sentence says about the user is noted on this device, with a receipt that can take it back.
+      const learned = perception?.learn(content) ?? [];
       setMessages((previous) => [
         ...previous,
         { role: 'user', content },
-        { role: 'assistant', content: response.content, response },
+        {
+          role: 'assistant',
+          content: response.content,
+          response,
+          ...(learned.length
+            ? { perception: { links: [], suggestions: [], basis: '', saved: learned.map((memory) => ({ id: memory.id, text: memory.text })) } }
+            : {}),
+        },
       ]);
       setDraft((draft) => draft.trim() === content ? '' : draft);
     } catch (failure) {
@@ -361,6 +448,20 @@ export function AssistantConversation({
                 {message.publicCourse?.read && <PublicCourseAssistantResult read={message.publicCourse.read} />}
                 {inline && <SpokenReply text={visibleMessage(message)} disabled={pending} />}
                 {message.local && <LocalAssistantLinks result={message.local} schoolId={schoolId} />}
+                {message.perception && (() => {
+                  const saved = message.perception.saved.filter((memory) => !forgottenMemories.has(memory.id));
+                  return (
+                    <AssistantPerceptionReply
+                      perception={{ ...message.perception, saved, ...(saved.length < message.perception.saved.length ? { undone: true as const } : {}) }}
+                      disabled={pending}
+                      onSuggest={index === messages.length - 1 ? askSuggested : undefined}
+                      onUndo={perception && saved.length ? () => {
+                        perception.forget(saved.map((memory) => memory.id));
+                        setForgottenMemories((previous) => new Set([...previous, ...saved.map((memory) => memory.id)]));
+                      } : undefined}
+                    />
+                  );
+                })()}
                 {index === latestCloudReply && assistantWriteProposals(message.response).map((proposal, proposalIndex) => (
                   <AgentWritePanel
                     key={proposal.agentRunId + ':' + proposal.toolName + ':' + proposalIndex}
@@ -478,7 +579,7 @@ export function AssistantConversation({
               key="send"
               type="submit"
               className={home.primary}
-              disabled={(!functionsReady && !localQuestion && !publicCourseIntent) || pending || !draft.trim()}
+              disabled={(!functionsReady && !localQuestion && !publicCourseIntent && !deviceQuestion) || pending || !draft.trim()}
             >
               {pending ? '查詢中…' : functionsReady && error ? '重試' : '送出'}
             </button>

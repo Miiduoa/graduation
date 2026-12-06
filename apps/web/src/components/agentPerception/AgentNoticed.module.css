@@ -1,0 +1,319 @@
+.noticed {
+  margin-block-end: 16px;
+  padding-block-end: 4px;
+  border-block-end: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--font-body-sm-size, 0.875rem);
+  line-height: 1.6;
+}
+
+.noticed p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block-end: 8px;
+}
+
+.heading h3 {
+  margin: 0;
+  font-size: var(--font-body-size, 1rem);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.status,
+.reason,
+.away {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.headline {
+  font-size: var(--font-body-size, 1rem);
+  line-height: 1.55;
+}
+
+.away {
+  margin-block-start: 4px !important;
+}
+
+.lines {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text);
+}
+
+.lines li {
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+}
+
+.items {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: 10px 0 2px 12px;
+  border-inline-start: 3px solid var(--border-strong);
+}
+
+.item + .item {
+  margin-block-start: 10px;
+}
+
+.item[data-level='now'] {
+  border-inline-start-color: var(--warning);
+}
+
+.item[data-level='soon'] {
+  border-inline-start-color: var(--brand);
+}
+
+.itemTitle strong {
+  font-weight: 600;
+}
+
+.mark {
+  display: inline-block;
+  margin-inline-end: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.itemBody {
+  margin-block-start: 2px !important;
+}
+
+.reason {
+  margin-block-start: 2px !important;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
+
+.actions button,
+.actions a,
+.toggle,
+.rows button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.actions button:disabled,
+.chips button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px 4px;
+}
+
+.chips button,
+.primary {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chips button:hover:not(:disabled),
+.primary:hover {
+  background: var(--panel);
+}
+
+.say {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px 4px;
+}
+
+.say label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.sayRow {
+  display: flex;
+  gap: 8px;
+}
+
+.sayRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius, 14px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  /* Below 16px, iOS zooms the page when the field takes focus. */
+  font-size: 1rem;
+}
+
+.sayRow button {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sayRow button:hover:not(:disabled) {
+  background: var(--panel);
+}
+
+.sayRow button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.off {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-block-end: 12px;
+}
+
+.answer {
+  margin-block: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 14px);
+  background: var(--surface2);
+}
+
+.question {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.reply {
+  margin-block-start: 4px !important;
+  white-space: pre-wrap;
+}
+
+.more {
+  margin-block-start: 6px;
+}
+
+.more summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding-block: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more summary span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.moreBody {
+  display: grid;
+  gap: 6px;
+  padding-block-end: 8px;
+}
+
+.moreBody h4 {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-block-start: 1px solid var(--border);
+}
+
+.rows li span {
+  display: grid;
+  min-width: 0;
+  padding-block: 6px;
+}
+
+.rows strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.rows small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.rows button {
+  flex: none;
+}
+
+.actions button:focus-visible,
+.actions a:focus-visible,
+.toggle:focus-visible,
+.rows button:focus-visible,
+.chips button:focus-visible,
+.primary:focus-visible,
+.sayRow input:focus-visible,
+.sayRow button:focus-visible,
+.more summary:focus-visible,
+.heading h3:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 3px;
+  border-radius: 6px;
+}

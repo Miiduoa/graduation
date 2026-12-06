@@ -19,6 +19,7 @@ import { createAdapter } from './adapter';
 import { directReads } from './directRead';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import { bounded, hash, history, id, object, text, V2Error, type Obj } from './contracts';
+import { deviceSituationContext } from './deviceSituationContext';
 import { hasRoleWorkspaceReader } from './roleWorkspaceReads';
 import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUserMessage } from './groq';
 import { run, safeCode } from './runner';
@@ -154,7 +155,7 @@ export async function handleV2(request: NextRequest, action: string) {
     const raw = object(
       await boundedJson(request, 16384),
       action === 'ask'
-        ? ['schoolId', 'conversationId', 'question', 'history', 'consent', 'preferredInstance', 'routeToken', 'planProtection', 'studyTarget', 'taskProfile']
+        ? ['schoolId', 'conversationId', 'question', 'history', 'consent', 'preferredInstance', 'routeToken', 'planProtection', 'studyTarget', 'taskProfile', 'situation']
         : action === 'plan'
           ? ['schoolId', 'conversationId', 'routeToken', 'task', 'recovery']
           : action === 'event-preview'
@@ -172,6 +173,8 @@ export async function handleV2(request: NextRequest, action: string) {
               : ['schoolId', 'conversationId', 'token', 'args'],
     );
     const profile = action === 'ask' ? getAssistantRoleProfile(raw.taskProfile ?? 'student') : null;
+    // Validated with the rest of the input, read only inside a consented model call.
+    const deviceSituation = action === 'ask' ? deviceSituationContext(raw.situation) : null;
     if (action === 'ask' && (!profile || (raw.taskProfile !== undefined && raw.taskProfile === null)))
       throw new V2Error(422, 'INVALID_INPUT');
     const roleBriefing = action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined
@@ -412,10 +415,11 @@ export async function handleV2(request: NextRequest, action: string) {
           // Model-free task exceptions never authorize a later model fallback.
           if (raw.consent !== true) throw new V2Error(422, 'CONSENT_REQUIRED');
           const savedMemory = await savedMemoryContext(question, input.signal);
-          if (savedMemory) {
+          const quoted = [savedMemory, deviceSituation].filter(message => message !== null);
+          if (quoted.length) {
             const firstUser = input.messages.findIndex(message => message.role !== 'system');
             const position = firstUser < 0 ? input.messages.length : firstUser;
-            input = { ...input, messages: [...input.messages.slice(0, position), savedMemory, ...input.messages.slice(position)] };
+            input = { ...input, messages: [...input.messages.slice(0, position), ...quoted, ...input.messages.slice(position)] };
           }
           const amount =
             Buffer.byteLength(JSON.stringify({ messages: input.messages, tools: input.tools })) +
