@@ -603,7 +603,7 @@ export function CreditAuditInputScreen(props: any) {
   );
 
   return (
-    <Screen title="學分試算" subtitle="管理您的修課紀錄並追蹤畢業學分進度">
+    <Screen title="學分試算">
       <SegmentedControl options={AUDIT_TABS} selected={tab} onChange={setTab} />
 
       <ScrollView
@@ -614,7 +614,7 @@ export function CreditAuditInputScreen(props: any) {
       >
         {tab === 'add' && (
           <>
-            <Section title="新增課程" subtitle="手動輸入修課資訊" styles={s}>
+            <Section title="新增課程" styles={s}>
               <View style={s.group}>
                 <View style={s.fieldBlock}>
                   <Text style={s.fieldLabel}>課程名稱 *</Text>
@@ -1260,7 +1260,7 @@ export function CreditAuditInputScreen(props: any) {
               </View>
             </Section>
 
-            <Section title="同步設定" subtitle="雲端資料同步" styles={s}>
+            <Section title="同步設定" styles={s}>
               <View style={s.group}>
                 <View style={s.statRow}>
                   <Text style={s.optionLabel}>已儲存課程</Text>
@@ -1298,7 +1298,7 @@ export function CreditAuditInputScreen(props: any) {
               </View>
             </Section>
 
-            <Section title="匯出資料" subtitle="將學分資料匯出" styles={s}>
+            <Section title="匯出資料" styles={s}>
               <Button
                 text="匯出為 CSV"
                 onPress={handleExportCSV}

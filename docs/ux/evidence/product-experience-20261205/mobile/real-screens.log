@@ -1,0 +1,20 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS apps/mobile/src/__tests__/DiningLibraryScreens.test.tsx (5.831 s)
+PASS apps/mobile/src/__tests__/SettingsAiFirstScreen.test.tsx
+PASS apps/mobile/src/__tests__/CourseHubScreen.test.tsx
+PASS apps/mobile/src/__tests__/CampusAgentActionReview.test.tsx
+PASS apps/mobile/src/__tests__/ProfileEditNavigation.test.tsx
+(node:28) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS apps/mobile/src/__tests__/ProfileEditAiFirstScreen.test.tsx
+PASS apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx
+PASS apps/mobile/src/__tests__/SegmentedScreens.test.tsx
+
+Test Suites: 8 passed, 8 total
+Tests:       152 passed, 152 total
+Snapshots:   0 total
+Time:        25.734 s
+Ran all test suites matching /apps\/mobile\/src\/__tests__\/SettingsAiFirstScreen.test.tsx|apps\/mobile\/src\/__tests__\/ProfileEditAiFirstScreen.test.tsx|apps\/mobile\/src\/__tests__\/ProfileEditNavigation.test.tsx|apps\/mobile\/src\/__tests__\/LearnAiFirstScreen.test.tsx|apps\/mobile\/src\/__tests__\/CourseHubScreen.test.tsx|apps\/mobile\/src\/__tests__\/DiningLibraryScreens.test.tsx|apps\/mobile\/src\/__tests__\/CampusAgentActionReview.test.tsx|apps\/mobile\/src\/__tests__\/SegmentedScreens.test.tsx/i.

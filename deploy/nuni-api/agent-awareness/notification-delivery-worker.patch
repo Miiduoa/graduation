@@ -1,0 +1,53 @@
+--- a/apps/api/src/notifications/notification-delivery-worker.ts
++++ b/apps/api/src/notifications/notification-delivery-worker.ts
+@@ -1,4 +1,5 @@
+ import { createHash, randomUUID } from "node:crypto";
++import { agentAwarenessDeferredUntil } from "../agent-awareness/notification-provider-guard";
+ import { isUnverifiedLegacyDeletionNotification, UNVERIFIED_LEGACY_DELETION_NOTIFICATION } from "@campus/contracts";
+ import type { CampusDatabase, SqlExecutor } from "../database";
+ 
+@@ -402,6 +403,12 @@
+     error: unknown,
+     result: NotificationDeliveryBatchResult,
+   ): Promise<void> {
++    const awarenessResumeAt = agentAwarenessDeferredUntil(error);
++    if (awarenessResumeAt) {
++      this.countSettled(result, "deferred", await this.settle(() =>
++        this.defer(job, leaseOwner, awarenessResumeAt, "AGENT_AWARENESS_RECHECK")));
++      return;
++    }
+     /**
+      * 送不到這個收件人（沒有裝置）與送失敗（服務端拒絕）分開處置。
+      * 合併的話，前者會用掉八次重試、再變成一筆沒有人修得了的 dead-letter。
+@@ -728,7 +735,7 @@
+     });
+   }
+ 
+-  private async defer(job: DeliveryJob, leaseOwner: string, resumeAt: string): Promise<void> {
++  private async defer(job: DeliveryJob, leaseOwner: string, resumeAt: string, reasonCode = "QUIET_HOURS"): Promise<void> {
+     await this.database.transaction(async (tx) => {
+       await this.requireLease(tx, job, leaseOwner);
+       const latest = (await tx.query<{ state: string; reason_code: string | null }>(
+@@ -739,18 +746,18 @@
+           LIMIT 1`,
+         [job.tenant_id, job.notification_id, job.channel],
+       )).rows[0];
+-      const alreadyDeferred = latest?.state === "queued" && latest.reason_code === "QUIET_HOURS";
++      const alreadyDeferred = latest?.state === "queued" && latest.reason_code === reasonCode;
+       if (!alreadyDeferred) {
+-        await this.appendAttempt(tx, job, "queued", "QUIET_HOURS", null, resumeAt);
++        await this.appendAttempt(tx, job, "queued", reasonCode, null, resumeAt);
+       }
+       await tx.query(
+         `UPDATE notification_delivery_jobs
+             SET state='scheduled',
+                 next_attempt_number=next_attempt_number + CASE WHEN $6 THEN 0 ELSE 1 END,
+                 next_run_at=$5::timestamptz,lease_owner=NULL,lease_expires_at=NULL,
+-                last_reason_code='QUIET_HOURS',updated_at=now(),version=version+1
++                last_reason_code=$7,updated_at=now(),version=version+1
+           WHERE tenant_id=$1 AND notification_id=$2 AND channel=$3 AND lease_owner=$4`,
+-        [job.tenant_id, job.notification_id, job.channel, leaseOwner, resumeAt, alreadyDeferred],
++        [job.tenant_id, job.notification_id, job.channel, leaseOwner, resumeAt, alreadyDeferred, reasonCode],
+       );
+     });
+   }

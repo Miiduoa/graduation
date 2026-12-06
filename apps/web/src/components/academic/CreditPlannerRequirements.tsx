@@ -63,10 +63,7 @@ export function CreditPlannerRequirements({
   return (
     <details className={styles.details}>
       <summary>
-        <span className={styles.summaryText}>
-          <strong>進階檢查：分類門檻與非學分條件</strong>
-          <small>可選填，核對必修／選修／通識及英檢等畢業條件</small>
-        </span>
+        <strong className={styles.summaryText}>分類門檻與非學分條件（選填）</strong>
         <span aria-hidden="true" className={styles.chevron}>⌄</span>
       </summary>
       <div className={styles.body}>

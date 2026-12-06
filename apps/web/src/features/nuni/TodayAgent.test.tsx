@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useLayoutEffect } from 'react';
 import { createAssistantCalendarReceipt, parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { HomeTask } from '@/lib/homeOverview';
@@ -8,6 +9,8 @@ import { readAssistantExecutionJournal, saveAssistantExecutionJournal } from '@/
 import { readTodayAgentFollowups, saveTodayAgentFollowup, todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
 import { TodayAgent } from './TodayAgent';
 import type { V2Card } from './assistant/types';
+import { AssistantFollowthroughContext } from '@/components/AssistantFollowthroughContext';
+import { useAssistantFollowthrough, type AssistantFollowthroughState } from '@/lib/useAssistantFollowthrough';
 
 const environment = vi.hoisted(() => ({ schoolId: 'pu', enabled: true }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({
@@ -27,6 +30,14 @@ const urgent: HomeTask = { id: 'task-urgent', courseId: 'course-a', kind: 'assig
 const later: HomeTask = { ...urgent, id: 'task-later', kind: 'quiz', title: '英文測驗',
   courseName: '英文', courseId: 'course-b', dueAt: '2026-11-16T12:00:00+08:00' };
 const props = { context, accountId, now, tasks: [urgent] };
+let sharedObserver: AssistantFollowthroughState | undefined;
+function WithSharedObserver({ tasks = [] }: { tasks?: HomeTask[] }) {
+  const observer = useAssistantFollowthrough({ context, accountId, schoolId: 'pu' });
+  useLayoutEffect(() => { sharedObserver = observer; }, [observer]);
+  return <AssistantFollowthroughContext.Provider value={observer}>
+    <TodayAgent {...props} tasks={tasks} />
+  </AssistantFollowthroughContext.Provider>;
+}
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { 'Content-Type': 'application/json' },
 });
@@ -113,6 +124,46 @@ function recoveryApi(original: V2Card, replacement: V2Card, handler?: Handler) {
   });
 }
 const localStorageMethods = (): Storage => Object.hasOwn(localStorage, 'setItem') ? localStorage : Object.getPrototypeOf(localStorage);
+
+it('shares one verified sweep between the site observer and the homepage', async () => {
+  await saveTracking();
+  const { actions } = api();
+  render(<WithSharedObserver />);
+  await waitFor(() => expect(sharedObserver?.items).toHaveLength(1));
+  await waitFor(() => expect(screen.getByRole('group', { name: '「資料結構作業」的安排追蹤' }).textContent).toContain('已安排'));
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  await act(async () => { await sharedObserver!.refresh(); });
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  expect(actions()).not.toContain('plan');
+  expect(actions()).not.toContain('confirm');
+});
+
+it('settles an empty shared registry without starting repeated reads or plans', async () => {
+  const { actions } = api();
+  render(<WithSharedObserver />);
+  await waitFor(() => expect(sharedObserver?.checkedAt).toBeTruthy());
+  const checkedAt = sharedObserver!.checkedAt;
+  await act(async () => { await sharedObserver!.refresh(); await sharedObserver!.refresh(); });
+  expect(sharedObserver!.checkedAt).toBe(checkedAt);
+  expect(actions()).toEqual([]);
+});
+
+it('confirms after the empty shared sweep and shows tracking without a verification warning', async () => {
+  const card = cardFor();
+  const { actions } = api(card, call => call.action === 'confirm' ? json(receiptFor(card)) : undefined);
+  render(<WithSharedObserver tasks={[urgent]} />);
+  const confirm = await screen.findByRole('button', { name: '確認' });
+  await waitFor(() => expect(sharedObserver?.checkedAt).toBeTruthy());
+  expect(actions().filter(action => action === 'followup')).toEqual([]);
+  fireEvent.click(confirm);
+  const tracked = await screen.findByRole('group', { name: '「資料結構作業」的安排追蹤' });
+  expect(tracked.textContent).toContain('已安排');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: `替「${urgent.title}」找 30 分鐘準備時間` })).toBeNull();
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
 
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(now.getTime());

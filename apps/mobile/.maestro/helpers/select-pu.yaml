@@ -49,14 +49,27 @@ appId: ${APP_ID}
     visible:
       id: school-picker-open
     timeout: 15000
-- tapOn:
-    id: school-picker-open
-    enabled: true
-    retryTapIfNoChange: true
-- extendedWaitUntil:
-    visible:
-      id: school-picker-search
-    timeout: 15000
+# Opening the sheet can be a no-op when another landing banner (for example a
+# nuni session error) updates the hierarchy; retryTapIfNoChange then treats
+# that as a successful tap. Retry only while the search field is still gone.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: school-picker-search
+          commands:
+            - tapOn:
+                id: school-picker-open
+                enabled: true
+                retryTapIfNoChange: true
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: school-picker-search
+          timeout: 15000
 # Match the passing NTHU flow: native text entry can complete with a prefix.
 - retry:
     maxRetries: 2

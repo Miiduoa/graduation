@@ -370,7 +370,7 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
   return <div className={`${css.explorer}${board ? ` ${css.campusFirst}` : ''}`}>
     {board && <DirectBusSearch schoolId={schoolId} />}
     {board && <CampusBusBoard schoolId={schoolId} schoolName={schoolName} />}
-    {!board && <header className={css.intro}><div><p className={css.eyebrow}>公車與交通</p><h2>找到上車站牌</h2><p>先找上車地點，再確認路線和方向。沒有開啟定位，也能查詢。</p></div></header>}
+    {!board && <header className={css.intro}><h2>查詢站牌</h2></header>}
     <div className={css.modeBar} role="group" aria-label="站牌查詢方式">
       {campus && <button type="button" aria-pressed={mode === 'campus'} onClick={() => switchMode('campus')}>學校站牌</button>}
       <button type="button" aria-pressed={mode === 'nearby'} onClick={() => switchMode('nearby')}>找我附近</button>

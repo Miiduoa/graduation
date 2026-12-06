@@ -1,0 +1,59 @@
+{
+  "schema": "campus.platform-awareness-source/v1",
+  "baseManifestSha256": "8e0877e879c00830611cd2bfd7eb86986f02448c384b799dba7c6c1996471004",
+  "composedManifestSha256": "abfc0a4f033f24cea87e95454a9ed6f588911caaa5ba36ef884c72da9df87381",
+  "lostFoundManifestSha256": "e920e737e21ed5bd4b79e9140bd4e37534277b013f7b6e09280140d07ea614c6",
+  "assistantPermissionsManifestSha256": "315ee56ab71b14729cbbd0146582c482b1333c2356a767d6e2f0a42d6cfb3862",
+  "tronclassAccountClosureManifestSha256": "8f7875cef9bddb6968c19e497ea34299f3f099e4a998625feac4b9aa3889e5b7",
+  "adapterSha256": "6caeb2c89141f48115cc11af645378dc78158152b6eb3eb440f14ee595a5090f",
+  "sourceFiles": {
+    "apps/api/src/migrations/285_platform_agent_awareness.sql": {
+      "source": "deploy/nuni-api/agent-awareness/285_platform_agent_awareness.sql",
+      "sha256": "988fcbf63528f8c8f9edf00ab00fbf0c35d2055e74b8e80d7af070efe3e64566"
+    },
+    "apps/api/src/agent-awareness/notification-provider-guard.ts": {
+      "source": "deploy/nuni-api/agent-awareness/notification-provider-guard.ts",
+      "sha256": "59ecfcd5eaae00e7113076396fe3e47e7782628869d10a125798832b183aee40"
+    },
+    "apps/api/src/agent-awareness/production-host.ts": {
+      "source": "deploy/nuni-api/agent-awareness/production-host.ts",
+      "sha256": "bf24095703faad1d28442cfa26b940b0f56b93596aa071428f1d4f04e099ac89"
+    },
+    "apps/api/src/agent-awareness/nuni-api-host.ts": {
+      "source": "deploy/nuni-api/agent-awareness/nuni-api-host.ts",
+      "sha256": "d2d43e02d641459c88e6996a925d13ea8b712e04b865bd0c32a6e94073ca8569"
+    },
+    "apps/api/src/agent-awareness/delivery-store.ts": {
+      "source": "deploy/nuni-api/agent-awareness/delivery-store.ts",
+      "sha256": "a277352a8189fad921b91813cf535f236a036bcd669f37be99791dd35133cd63"
+    },
+    "apps/api/src/agent-awareness/delivery-policy.ts": {
+      "source": "deploy/nuni-api/agent-awareness/delivery-policy.ts",
+      "sha256": "3244669d142a28c26a838456ee8592eecb62b83e34d7c342b85bfa288050fc82"
+    },
+    "apps/api/src/agent-awareness/nuni-api-sources.ts": {
+      "source": "deploy/nuni-api/agent-awareness/nuni-api-sources.ts",
+      "sha256": "44d60d9e07bd83ecb8892f39bdb9521bbbcfa2570a7f570222478c6ca5c9f346"
+    },
+    "apps/api/src/agent-awareness/nuni-api-calendar.ts": {
+      "source": "deploy/nuni-api/agent-awareness/nuni-api-calendar.ts",
+      "sha256": "bdce2f7b397cdbee3bcf2b40a607e6bafa538d69e2398f010090fe2b3641d9cb"
+    },
+    "apps/api/src/notifications/notification-delivery-worker.ts": {
+      "source": "deploy/nuni-api/agent-awareness/notification-delivery-worker.patch",
+      "sha256": "3595661350be57414863e65de4c0c92373c879337d7bda9577d27bbbfdf57d5f",
+      "patch": "notification-delivery-worker.patch"
+    },
+    "apps/api/src/notification-delivery-worker.ts": {
+      "source": "deploy/nuni-api/agent-awareness/notification-delivery-worker-entry.patch",
+      "sha256": "7c1289aa5bd6d935e45113873ea266fac4b0d4075653d6af76cb5a4e91a51b68",
+      "patch": "notification-delivery-worker-entry.patch"
+    }
+  },
+  "migration": "285_platform_agent_awareness",
+  "preservesTronclassAccountClosureMigration": "284_tronclass_account_closure_outbox",
+  "reviewOnlyGrantFile": "deploy/nuni-api/agent-awareness/285_runtime_grants.review-only.sql",
+  "grantsScript": "deploy/nuni-api/agent-awareness/apply-285-grants.mjs",
+  "rejectedInputTree": "2d7a325c5d4cd185d0ba32c6603a1e703684199b",
+  "candidateTreePolicy": "Derived only after the authorized production API checkout already contains byte-exact 284_tronclass_account_closure_outbox, source checksums, a 285 SQL overlay, the notification delivery class patch, and the worker-entry wrap that calls createAgentAwarenessGuardedProviders; the stale 283 candidate tree 2d7a325c is rejected. No runtime build receipt is implied."
+}

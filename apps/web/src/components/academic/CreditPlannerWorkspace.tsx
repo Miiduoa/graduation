@@ -287,8 +287,8 @@ export function CreditPlannerWorkspace({
     <section className={styles.workspace} aria-label="個人學分試算">
       <div className={styles.heading}>
         <div>
-          <h2>每一學分，都算得清楚。</h2>
-          <p>{schoolName ? schoolName + ' · ' : ''}自己的畢業進度，由你安排。先試算、再逐學期排課。</p>
+          <h2>個人學分試算</h2>
+          {schoolName && <p>{schoolName}</p>}
         </div>
         <div className={styles.actions}>
           <button type="button" onClick={() => downloadPlan(plan)} className={styles.secondary}>
@@ -378,7 +378,6 @@ export function CreditPlannerWorkspace({
         <div className={styles.metric}>
           <span>已確認可採計</span>
           <strong>{summary.recognized === null ? '—' : formatCredits(summary.recognized)}<small> 學分</small></strong>
-          <p>你提供的正式認列數字</p>
         </div>
         <div className={styles.metric}>
           <span>額外規劃</span>
@@ -388,7 +387,6 @@ export function CreditPlannerWorkspace({
         <div className={styles.metricAccent}>
           <span>預估距離目標</span>
           <strong>{summary.remaining === null ? '—' : formatCredits(summary.remaining)}<small> 學分</small></strong>
-          <p>全部通過且可採計的假設下</p>
         </div>
       </div>
       <div className={styles.forecast} role="status">
@@ -420,7 +418,7 @@ export function CreditPlannerWorkspace({
 
       <div className={styles.sectionHeading}>
         <div>
-          <h3>把學分拆成每學期的行動</h3>
+          <h3>各學期修課規劃</h3>
         </div>
         <label className={styles.termSelect}>
           顯示未來學期
@@ -546,7 +544,6 @@ export function CreditPlannerWorkspace({
           {plan.courses.length === 0 ? (
             <div className={styles.empty}>
               <strong>尚未安排任何課程</strong>
-              <p>從左側加入第一門課，這裡會自動顯示學期、狀態與預估學分。</p>
             </div>
           ) : (
             <ul className={styles.courses}>

@@ -854,6 +854,15 @@ it('cannot read or refill expired input before the next refresh or after control
 describe('cancelable platform BFF requests', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  it('forwards the awareness school query inside the current session fence', async () => {
+    const { controller } = setup(stored());
+    await controller.refresh();
+    const bff = jest.spyOn(nuniClient, 'nuniBffRequest').mockResolvedValue({});
+    await controller.bffRequest('agent-awareness', controller.state.session!.context,
+      undefined, undefined, { schoolId: 'pu' });
+    expect(bff).toHaveBeenCalledWith('agent-awareness', handle, undefined, expect.any(AbortSignal), { schoolId: 'pu' });
+  });
+
   it('rejects a canceled connection before dispatching the private platform handle', async () => {
     const { controller } = setup(stored());
     await controller.refresh();

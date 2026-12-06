@@ -1,0 +1,3694 @@
+{
+  "first-value": {
+    "gitHead": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+    "synthetic": true,
+    "replacedImportBoundaries": [
+      "./SelectedSchoolProvider",
+      "@/components/AuthGuard",
+      "@/components/SelectedSchoolProvider",
+      "@/features/nuni/Session",
+      "@/lib/firebase",
+      "@/lib/privateMessages",
+      "@/lib/usePersonalTodayRecords",
+      "next/link",
+      "next/navigation"
+    ],
+    "files": [
+      {
+        "path": ".github/workflows/first-value-browser.yml",
+        "sha256": "6b609a7ef06fe83684f9d4f8949889789bea655e9e4021843c0d5cc83942ec16"
+      },
+      {
+        "path": "apps/web/package.json",
+        "sha256": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8"
+      },
+      {
+        "path": "apps/web/src/app/globals.css",
+        "sha256": "59212da0c590726dca8bf2bae145036679ae157542b3b05496d084108e83e0af"
+      },
+      {
+        "path": "apps/web/src/app/home.module.css",
+        "sha256": "2c6dad70c9f7ceddcf50af3b4bfbcdc1beec2a7000a6bd93ae6a75f8c9b5a0b8"
+      },
+      {
+        "path": "apps/web/src/app/layout.test.tsx",
+        "sha256": "08c507e533db726eecc3a650abacfd33808297117ec3c73fe20690ac5b2ff4b9"
+      },
+      {
+        "path": "apps/web/src/app/layout.tsx",
+        "sha256": "67952191faf0b8ec1cebedf8bf7385d293725f7d7b1c9968b8c7c2c7feb96b1a"
+      },
+      {
+        "path": "apps/web/src/app/page.test.tsx",
+        "sha256": "2d6379c201de58cc7b1dd88296735acfb0184652f227d8187c41ba901231f208"
+      },
+      {
+        "path": "apps/web/src/app/page.tsx",
+        "sha256": "f2bad3dd9640f5be82b7387c896e34dbb684a32d129cb34b7d674d85157d80cf"
+      },
+      {
+        "path": "apps/web/src/app/settings/page.test.tsx",
+        "sha256": "5634a33b8be7ad7310f0cfb56f1982f9cbf9eaae47ba4df9fc78aa524ffdcae2"
+      },
+      {
+        "path": "apps/web/src/app/settings/page.tsx",
+        "sha256": "554a19378b6ad8cbcca5c768b51e1bb193ac84ab9716fa5d90210dc80b753a09"
+      },
+      {
+        "path": "apps/web/src/components/CampusIcon.tsx",
+        "sha256": "ca64c48c50d34177e82ac95c200552f3cf392e9b576d60add394b587b6d58842"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallBanner.test.tsx",
+        "sha256": "d77573f41ef2d03d9ba96703c2115d3e43ab61b004a68743ccfe003aa87499d4"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallBanner.tsx",
+        "sha256": "1a48e4bb7e9e7938f2f68026466048c501ca71d301b8506d01a7d127cd022d60"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallObserver.tsx",
+        "sha256": "ac9ff68a3c733e2eb70b408c32b271dc02502e8f3b8eea5428921ae0a5de43b6"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallSettings.module.css",
+        "sha256": "ec789e95fc8a0adcffd3b07592767256384ecada12e71ed0df7f25418970d2f5"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallSettings.tsx",
+        "sha256": "3ff8bcb405f4cf46b08b947d2b3781c4cf3989b2ca32aa20964f81779b1dd6ed"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.module.css",
+        "sha256": "88d670e4db08266aa354127ac00794e1e2ca90ab37f55be59d053909e922a93b"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.search.ts",
+        "sha256": "5f1bf509f652693dd33b89a4aadd74b729f2d1625ce6f6ff7f46253fe83af046"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.tsx",
+        "sha256": "616f919d219712b4bffcb08d3f0bc6f63956bd31c14533643d1e575a989a57f9"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalization.module.css",
+        "sha256": "daf6c220f6bdd037d3565f7e1c37e876626cacad22d5e9779ff6d0c55ad4c9d2"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalization.tsx",
+        "sha256": "3d8f35d188a458c9fe5cd4a2da029d161f14cd461ed7ad44784712bd36ab9355"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalizationSection.tsx",
+        "sha256": "820feff8b933246258ad9e202b267c58d832787cff5dccc5b2b55bb3a4ed1a2b"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.module.css",
+        "sha256": "125f094ac7b5e67f7d19099649804b0382239052828614d3af071bba7ccb5231"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.schoolNavigation.test.tsx",
+        "sha256": "b25f5e498729a03ae137e2d9fcffae154a58d1e022fc2b058436a784616d90c4"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.test.tsx",
+        "sha256": "f4f559b02da4758849193c14e76eae62eff727dc80fba8214cfbcf371ef9479b"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.tsx",
+        "sha256": "48d778d76c509ce654367769e510d0ff33f35a9d9ff80da91ad57e570221d562"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayClassCalendarConflict.tsx",
+        "sha256": "02cdcbbd46ff740effc9edc34587c5b0ce632e2d95fdc3c4974c5808b2f8892e"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayClassRows.tsx",
+        "sha256": "e0081101e653816d8df036b8c0ae1caca65117cfe54340a9359af2b6fa5ca3e9"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayDeadlineReminder.tsx",
+        "sha256": "338b1defdf81de15d702aa4b6a5f55aeb71d7b4458a93651ebb711fa9fc94175"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayUnreadNotifications.schoolNavigation.test.tsx",
+        "sha256": "7b255fd4ee3386c7b27647c8484689e3eeabb93faa87c02ab2b31251f5feaf97"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayUnreadNotifications.test.tsx",
+        "sha256": "add648017d7203e018e7b0e8275c5e16a154c971b5090c2a829484aa23441eac"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayUnreadNotifications.tsx",
+        "sha256": "dcaf9662fc52efdc02a5580cedfb449e4b9264f67a0db33169df354e09be4d65"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.module.css",
+        "sha256": "6e728d692638acf6bff51cbd6ceeeb6ebffc72341362d94d3120498fde725d41"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.test.tsx",
+        "sha256": "d20b09481be542c2f4ebc0eb71ae8dc57a5a3d578d97e92bf12a7e6a534f3043"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.tsx",
+        "sha256": "1092643d4fa262f922ef564e33a0bf5454386d309461959d98b252af42162f9f"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.module.css",
+        "sha256": "77372be8b29541df2538c82011c4dc2997f4ce4f9af8450987a3614b1c9bf816"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.tsx",
+        "sha256": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc"
+      },
+      {
+        "path": "apps/web/src/components/ui/Field.module.css",
+        "sha256": "cfa2eb3479e36f4f2f3425085c3ed38e1d98856cc584f892bcfae54a2a889764"
+      },
+      {
+        "path": "apps/web/src/components/ui/Input.tsx",
+        "sha256": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigation.ts",
+        "sha256": "9f96d61d69265b434deda5b3a3d1963b52796a52da5057f98d694f1846ba00c3"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigationLinks.ts",
+        "sha256": "1783b66f3380236c8787ef5cb1186846b00cacc92acace80c4544817c939bbbf"
+      },
+      {
+        "path": "apps/web/src/lib/campusPreferences.ts",
+        "sha256": "970e52219fa896f6d81db71b26ce004f40f19efd9a8b13b427688a2a8cbdf84a"
+      },
+      {
+        "path": "apps/web/src/lib/courseWorkLanding.ts",
+        "sha256": "ada9a7f28cb67b482257fc79fc44b1c28c49d4d9f80d21fe5174af608a269850"
+      },
+      {
+        "path": "apps/web/src/lib/navigation.ts",
+        "sha256": "b12ab18c7ddc7826c162cb6dd0905843117082e4f0637d075ea607847c87dd6e"
+      },
+      {
+        "path": "apps/web/src/lib/personalImports.ts",
+        "sha256": "11f07c27f2311a20ae06c521581b777fafa03f53a9fdf038351019eab8f9b44d"
+      },
+      {
+        "path": "apps/web/src/lib/pwaInstallation.ts",
+        "sha256": "8710b743a2c494c704b1aeed1dcd74eed1c552da9d4d7b7a6b4a40823153d9de"
+      },
+      {
+        "path": "apps/web/src/lib/todayCourseWork.ts",
+        "sha256": "2165e565c1efa473d44efb8a66c2c6c2226ea45c86fbd87cbb6f22c002829ab4"
+      },
+      {
+        "path": "apps/web/src/lib/todayScreen.ts",
+        "sha256": "2463658c0b695aeb29be74f7d6aa09ff985253f7bc87003acc99412fed76d149"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusPersonalization.ts",
+        "sha256": "d372d53d6f7826cab958c253cca5355149e1d322e99bf4d431ea6c2418a460f2"
+      },
+      {
+        "path": "apps/web/src/lib/usePersonalImports.ts",
+        "sha256": "97837810f75793195584a5bc6a308c16edebc2d9a6e28224ce94015b70018cbc"
+      },
+      {
+        "path": "apps/web/tsconfig.json",
+        "sha256": "345f97187f469dc7a9b127956f772d652f21e2558ae107d03f326b2cca87d2fe"
+      },
+      {
+        "path": "package.json",
+        "sha256": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656"
+      },
+      {
+        "path": "packages/shared/src/academicSections.ts",
+        "sha256": "1c378fa841f38f02386879fcb7ca57760fec8dc550e1096f1baf2fca9ed5ee75"
+      },
+      {
+        "path": "packages/shared/src/assistantPermissions.ts",
+        "sha256": "7f90d968d045b480b9b83378e7386d0c9cb37b6b596a9f5d058bc15ffe769f29"
+      },
+      {
+        "path": "packages/shared/src/auth.ts",
+        "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+      },
+      {
+        "path": "packages/shared/src/cafeteriaCatalog.ts",
+        "sha256": "dc4227149729515884d417c443a4df71615ac93d95b7cc0d3deee2f90f26dcba"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementCatalog.ts",
+        "sha256": "640ed66d7139a195453546d89ae05778416b2bed3c0f2db2ffa51bbff23c6bc2"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementQuality.ts",
+        "sha256": "078e0d6a92235ce7d50e1f32ece8ca38360c8a9f69a1b830111c74d164e032c7"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncements.ts",
+        "sha256": "51ccbac17d8ef41c0eaff81e4c71abd4609a251ae2f429f3f2db0961ef930c45"
+      },
+      {
+        "path": "packages/shared/src/campusClassroomLookup.ts",
+        "sha256": "fa37072ae04a2c5dc8096ef106b4b49945567f73062564729833168004408fa9"
+      },
+      {
+        "path": "packages/shared/src/campusGeo.ts",
+        "sha256": "7cae58606a2c6adaf32e6b469e35e55b113046273c949af3effde3e987d114e3"
+      },
+      {
+        "path": "packages/shared/src/campusPersonalization.ts",
+        "sha256": "7b202e8870328f6638a9271a797deb92c5efbff9b021a158d65a60ad2a86d0a5"
+      },
+      {
+        "path": "packages/shared/src/classCalendarOverlap.ts",
+        "sha256": "2d282af871a51c2a54a05e629891b2bfb33f8f976308f00d0f64847b99599770"
+      },
+      {
+        "path": "packages/shared/src/companion/achievements.ts",
+        "sha256": "9d216d04026c9221502579052a0632971bd9b6848908185b1ce7ed9ea9243557"
+      },
+      {
+        "path": "packages/shared/src/companion/gardenEngine.ts",
+        "sha256": "834fc0232030163107c96cbf2d0c27ad4d068fa11da97b0e2b6806a53eb2a380"
+      },
+      {
+        "path": "packages/shared/src/companion/signalAggregator.ts",
+        "sha256": "e0251e4733b9ad56e120310d0a92e347501f73f81b19b81854b894c638440e83"
+      },
+      {
+        "path": "packages/shared/src/companion/spriteEngine.ts",
+        "sha256": "ccb956289c825963bd5cbcd4c9cc76b1ed024405931c352775860dd49e7cf9f5"
+      },
+      {
+        "path": "packages/shared/src/courseAccess.ts",
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+      },
+      {
+        "path": "packages/shared/src/courseAccessClient.ts",
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+      },
+      {
+        "path": "packages/shared/src/courseCatalogCapability.ts",
+        "sha256": "f0ec50133b0e55c991b6d6d3b0c96f42dc394e1396a54dcb6956baea87ee35b6"
+      },
+      {
+        "path": "packages/shared/src/creditAudit.ts",
+        "sha256": "8023f4f0d7f3f4c4ec05ad90776a14a74c8c4211f1db17287aa9128659bb0893"
+      },
+      {
+        "path": "packages/shared/src/devUniversalAccounts.ts",
+        "sha256": "84e9d118c3fd88d669d8fcc5c316ecf5a4e405e35279114117c2b8e0104c47c5"
+      },
+      {
+        "path": "packages/shared/src/foodPageCopy.ts",
+        "sha256": "f89ffae9ac8337565d160be72d2cd91a33309b94616818175d033b56fbd34914"
+      },
+      {
+        "path": "packages/shared/src/imports/aiDelimitedText.ts",
+        "sha256": "3db248514d57ed6705ea3fb1408cc92f37c63c0f3dc39962ab209a1129dbce08"
+      },
+      {
+        "path": "packages/shared/src/imports/aiRecognition.ts",
+        "sha256": "3a1920fe88ab82cdaed943c3bc876ee9b2f3def5d437f74ffa6c1464368e9b59"
+      },
+      {
+        "path": "packages/shared/src/imports/aiTableAudit.ts",
+        "sha256": "240113ea72b88f6da9028af25211da319d53a1325da2a4905a8b8f3932d6b6d1"
+      },
+      {
+        "path": "packages/shared/src/imports/backup.ts",
+        "sha256": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0"
+      },
+      {
+        "path": "packages/shared/src/imports/browserRecovery.ts",
+        "sha256": "58e5d28dc64533c58dfc41f50470ef4b49978c01027389cf16f31f4683e39026"
+      },
+      {
+        "path": "packages/shared/src/imports/copy.ts",
+        "sha256": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b"
+      },
+      {
+        "path": "packages/shared/src/imports/csv.ts",
+        "sha256": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0"
+      },
+      {
+        "path": "packages/shared/src/imports/documents.ts",
+        "sha256": "f2aeb8e331fe9c985e6850da75f0e778739f586f9d14ed2ee4c3a2e1c324bef9"
+      },
+      {
+        "path": "packages/shared/src/imports/eventCalendar.ts",
+        "sha256": "4a87b6458d3a9d15986af28e8843d7542a18f4918a2a458c85caff7c699ffbc5"
+      },
+      {
+        "path": "packages/shared/src/imports/eventDraft.ts",
+        "sha256": "bda7e5356d8b76e887b45b92acb6408e44bd82401a90745481425492fc75f923"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendar.ts",
+        "sha256": "1c81182a82b30769594e3554cb7a2146a19c5ad39c75be7836ed7ab4458289bc"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendarSerialization.ts",
+        "sha256": "7c75ee8a4d62c3ba80262be2d03bda80f91ed8c173ef5fa9c13f3b0a0caee725"
+      },
+      {
+        "path": "packages/shared/src/imports/index.ts",
+        "sha256": "94772c5cda46e98b9d11e83fbb2a2a3b24617d082758612c7a53c8e998525bf5"
+      },
+      {
+        "path": "packages/shared/src/imports/monthCalendar.ts",
+        "sha256": "b08c30b6b1844d6ca7070d3e5c9b08b264943e1ab0a4757ac4fcacddb4d941c8"
+      },
+      {
+        "path": "packages/shared/src/imports/nameFields.ts",
+        "sha256": "8e1f201df1fbbd3ced25822b4875988b51c042c5cfa24e072ea92cd505b77b29"
+      },
+      {
+        "path": "packages/shared/src/imports/numericEvidence.ts",
+        "sha256": "9a94c344f6b1ce72d4bcdcbe8ccc7d2a63f600269df3f00a5e0bf1e1d93fd7f3"
+      },
+      {
+        "path": "packages/shared/src/imports/parser.ts",
+        "sha256": "ae62957b9ca8fa9b86037b3096d89accb871fc11ffcce58d8602799de38720b7"
+      },
+      {
+        "path": "packages/shared/src/imports/records.ts",
+        "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7"
+      },
+      {
+        "path": "packages/shared/src/imports/schoolPageTables.ts",
+        "sha256": "867d0651104c074fc30e708865183d7aeb1bf9c6158a9cab5fb74790b924f7b1"
+      },
+      {
+        "path": "packages/shared/src/imports/sync.ts",
+        "sha256": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc"
+      },
+      {
+        "path": "packages/shared/src/imports/today.ts",
+        "sha256": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb"
+      },
+      {
+        "path": "packages/shared/src/imports/types.ts",
+        "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5"
+      },
+      {
+        "path": "packages/shared/src/imports/validation.ts",
+        "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac"
+      },
+      {
+        "path": "packages/shared/src/index.ts",
+        "sha256": "06794e2a35f55037eb0f881d81b0743dd68163421f6573cef5d149b8f1e4db9f"
+      },
+      {
+        "path": "packages/shared/src/lms/actionGraph.ts",
+        "sha256": "b1c192ed9494d2fb213916efbf42c2eb6d8e6263accc5c01c70b9948f02a0ef4"
+      },
+      {
+        "path": "packages/shared/src/lms/attendanceEngine.ts",
+        "sha256": "cbbb6f6f7671b0e6b23d6fa4e70e9b1580932bc73f8a6ae5e462b1c0022514c6"
+      },
+      {
+        "path": "packages/shared/src/lms/discussionEngine.ts",
+        "sha256": "885aab8ef77b8fe244d7e7e60b6c32a79ab3bbd85a27717f8c0bfaeccc58a9e0"
+      },
+      {
+        "path": "packages/shared/src/lms/feedbackDrafter.ts",
+        "sha256": "27c82b0d0503b54eeaba4686b588a6848d5eb5fc51e3f05bb7f512b05abde550"
+      },
+      {
+        "path": "packages/shared/src/lms/gradePredictor.ts",
+        "sha256": "73869dc5da0ce628a90fc6890f253b546d8cc80ebcc17ba369f47480d4e32777"
+      },
+      {
+        "path": "packages/shared/src/lms/gradebookCompute.ts",
+        "sha256": "d990b5002ac3fe5831ac580f69103296279836392603e72b36c7c633c9ac2ccd"
+      },
+      {
+        "path": "packages/shared/src/lms/mistakeRepertoire.ts",
+        "sha256": "5a70f332d971953498502f274b2fa8367751a2dddd3784bbbdadf4ed018785cd"
+      },
+      {
+        "path": "packages/shared/src/lms/notificationPlanner.ts",
+        "sha256": "8c6f83694c6e0afbfeea8f98f3100b0b655c42ff435e4d795c5aaeafc7c18596"
+      },
+      {
+        "path": "packages/shared/src/lms/questionBank.ts",
+        "sha256": "dc55d322d9c608f520f76ddf976b1e861378540e044223867ec6284f1845e2a4"
+      },
+      {
+        "path": "packages/shared/src/lms/quizScoring.ts",
+        "sha256": "774dd74f983305cf13a07d11e5f5d96705aeb84a731dc8bc8fbe0c8d3fcbcc72"
+      },
+      {
+        "path": "packages/shared/src/lms/riskRadar.ts",
+        "sha256": "c55016ed631c3a9d9f055269719aeff547d5cf0ee1fa04507317fd59f7a687c7"
+      },
+      {
+        "path": "packages/shared/src/lms/rubricScoring.ts",
+        "sha256": "e2bbfc1ba4c4f634b6f92a95e3a9c12a06a9d72854bf53c9df3d622439c17093"
+      },
+      {
+        "path": "packages/shared/src/lms/socraticCoach.ts",
+        "sha256": "a66b5cffd21943256794bf61197161d10df0d69b23094ff8cbc016190283cabe"
+      },
+      {
+        "path": "packages/shared/src/lms/studyPlanner.ts",
+        "sha256": "1d3e0ea7ff6cc0e78fe072ad2beb490fc0f3a42a575b0ee4805bb78049094371"
+      },
+      {
+        "path": "packages/shared/src/lms/tronclassAdapter.ts",
+        "sha256": "ccd21e4afb03f044fcf2423d00d2d4be1b9f3185e5bf41e13145777687a9c6d0"
+      },
+      {
+        "path": "packages/shared/src/lmsReviewQueue.ts",
+        "sha256": "abd7ddb9b78cef2cfe9f9101d9e0ace05ec3d7372f62f97c8cb1e7194fbef0fd"
+      },
+      {
+        "path": "packages/shared/src/loadFailureCopy.ts",
+        "sha256": "e1af67573f206f7b383fcbe81a2073419de16ac84f17ca0ede84a07e46a47267"
+      },
+      {
+        "path": "packages/shared/src/merchantMode.ts",
+        "sha256": "445ea7541b94fa5f365fcceb46f28b90fc93b3ec23b1e57a243122babc796b56"
+      },
+      {
+        "path": "packages/shared/src/nextTimetableDay.ts",
+        "sha256": "63483f810c5e79eca9c7c90ef6f3d5e07d494a68c34e1d2bfa94c989be61d7f1"
+      },
+      {
+        "path": "packages/shared/src/notifications.ts",
+        "sha256": "519adb040f767133249a31fbb68fa30c9e2d83d99b77b7b13a1597857fc88d78"
+      },
+      {
+        "path": "packages/shared/src/officialLibraries.ts",
+        "sha256": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00"
+      },
+      {
+        "path": "packages/shared/src/oralExamDemo.ts",
+        "sha256": "ab3d45b83c29864c7b716edcb8be1c9a5ff320e650e3f694dd3ad9c53195a479"
+      },
+      {
+        "path": "packages/shared/src/pickNextAction.ts",
+        "sha256": "5573c6db41a1cd76689f113364846763a6b53f2bf9bf3184635953a0b39bf020"
+      },
+      {
+        "path": "packages/shared/src/postLoginRoles.ts",
+        "sha256": "60a8d55ca5b505c3511e530cf4e7fd81bfb4904db51aedf8d72ab3d2e83052b6"
+      },
+      {
+        "path": "packages/shared/src/privateFileAccess.ts",
+        "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+      },
+      {
+        "path": "packages/shared/src/providenceCampus.ts",
+        "sha256": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b"
+      },
+      {
+        "path": "packages/shared/src/providenceCampusMap.ts",
+        "sha256": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e"
+      },
+      {
+        "path": "packages/shared/src/puAuth.ts",
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+      },
+      {
+        "path": "packages/shared/src/puGradRequirements.ts",
+        "sha256": "13458990476966d5c4ea222471146413927dc5861c7d67384e0ea50c238ec77e"
+      },
+      {
+        "path": "packages/shared/src/puLmsReadonly.ts",
+        "sha256": "872de9c522187ee8047c28eb9e187d98b1852694f212a2a9a9ae44eef31d1bde"
+      },
+      {
+        "path": "packages/shared/src/publicDiningCatalog.ts",
+        "sha256": "84639a8745c29aeed3dc60ca0d307e2adbb86bff8cd325b5c4b3024eba11ee35"
+      },
+      {
+        "path": "packages/shared/src/release.ts",
+        "sha256": "4aa32d2f35c325eceac12e289d18f6ca6b8d021a49ef2091a41a0811ba99b729"
+      },
+      {
+        "path": "packages/shared/src/roles.ts",
+        "sha256": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1"
+      },
+      {
+        "path": "packages/shared/src/schoolAssistantIdentity.ts",
+        "sha256": "46e8400cac9343b277dd0b49262fcf3f1848a686f5fde681559e2fe3238426af"
+      },
+      {
+        "path": "packages/shared/src/schoolEnglishNames.ts",
+        "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+      },
+      {
+        "path": "packages/shared/src/schoolIds.ts",
+        "sha256": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7"
+      },
+      {
+        "path": "packages/shared/src/schoolLogin.ts",
+        "sha256": "2af761f32854aa9727d64bd32144893211d15fe133cb12a81e356a1695f98251"
+      },
+      {
+        "path": "packages/shared/src/schoolPublicServices.ts",
+        "sha256": "a148495be313a262f03e75f03cb8cfc7e286513656f231f96a495b76e8af3f06"
+      },
+      {
+        "path": "packages/shared/src/schools.ts",
+        "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+      },
+      {
+        "path": "packages/shared/src/signedInSocialReads.ts",
+        "sha256": "2684b7cd2d9d228ba3457a8f50110cf0e35699ab2aef49d078fd1cfd1ba5ed19"
+      },
+      {
+        "path": "packages/shared/src/taipeiTime.ts",
+        "sha256": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569"
+      },
+      {
+        "path": "packages/shared/src/tenant.ts",
+        "sha256": "2405da9da7126320de7232812a00d0374cc2a22b4c9eb139e7f3403d5a37bb4c"
+      },
+      {
+        "path": "packages/shared/src/timetable/appeals.ts",
+        "sha256": "31512e2b151bd910e2f0dd02086b1b91b3537a1f10a6b40dc3ec3ae997969347"
+      },
+      {
+        "path": "packages/shared/src/timetable/classExceptions.ts",
+        "sha256": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0"
+      },
+      {
+        "path": "packages/shared/src/timetable/classroomCourseQuery.ts",
+        "sha256": "8d00a77a0c3d21e8494be4084fdb3e309af59abb31bca6caf6e88c80693c3ae8"
+      },
+      {
+        "path": "packages/shared/src/timetable/course.ts",
+        "sha256": "c127a63728add6e6c75687cc94d66f3b9ad36725c6053a5c0bf0f052e21fd64d"
+      },
+      {
+        "path": "packages/shared/src/timetable/friendResend.ts",
+        "sha256": "68e3b04d2554f099c5669ba2b3fcc18977daaf881012a4354f769363582b3498"
+      },
+      {
+        "path": "packages/shared/src/timetable/importDraft.ts",
+        "sha256": "55077c381714cc5aaa538e54160df04ca565ef3fc99c00788801097bcbc8e39f"
+      },
+      {
+        "path": "packages/shared/src/timetable/index.ts",
+        "sha256": "7748fdc219f9d3c4c56b3351e3c8765fc1c255ecb418544eb160ca8e01ea02af"
+      },
+      {
+        "path": "packages/shared/src/timetable/meetup.ts",
+        "sha256": "a048217e859eedfce0797b97eeeaaef82dd85e4814291e3d0273701dd38874ef"
+      },
+      {
+        "path": "packages/shared/src/timetable/periods.ts",
+        "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833"
+      },
+      {
+        "path": "packages/shared/src/timetable/planner.ts",
+        "sha256": "26ffae3ad617fc732cb7aef22ee5eef7160bb003c7d55d5575b949e8142dd0f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/schoolPeriods.ts",
+        "sha256": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCodec.ts",
+        "sha256": "ee62921af159a5626c67d208b446a436d2002a2448fd8c7a21962b022ba463c0"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCopy.ts",
+        "sha256": "2c3233873661ea9a33516a39ce80fed82f5e77d9abc5f4a7b03d4ae7def908bb"
+      },
+      {
+        "path": "packages/shared/src/timetable/textImport.ts",
+        "sha256": "a84e1ecb2b48d01bd9d613e0093c9dc60573aaacfdf492a8c3df42e50a67c509"
+      },
+      {
+        "path": "packages/shared/src/todayPriority.ts",
+        "sha256": "dd45c5526a69f5249866eabace1de2c2b079665e166b16f8417ecbc771a46a3a"
+      },
+      {
+        "path": "packages/shared/src/todaySense.ts",
+        "sha256": "cc017369a9af9197c5529d000734ddb2489fc03ba422fdf5e5126fb0041aba55"
+      },
+      {
+        "path": "packages/shared/src/todaySenseAgent.ts",
+        "sha256": "6d63d3ac38b50c15b0e21b646fa7a1b991d8d749a479f2ca3022722c5795c325"
+      },
+      {
+        "path": "packages/shared/src/todayServiceShortcuts.ts",
+        "sha256": "afb678c7c60362d8606692ee620560f0aa85ffd3be958a21d2449d9d685558ad"
+      },
+      {
+        "path": "packages/shared/src/wakeAwareRequest.ts",
+        "sha256": "e757ee1897d0300aa0cefbf223b8989d95e426766826783de0bd94e639cd5fcb"
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "sha256": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3"
+      },
+      {
+        "path": "scripts/qa/browser/install-playwright.sh",
+        "sha256": "d5c8bb48d3aa370c6111e7712f57c688af2dc4664aff2dee7574e494c39dbd31"
+      },
+      {
+        "path": "scripts/qa/first-value/README.md",
+        "sha256": "6e2362a4d5ea20d734446cb417c984c8cd265d608d0511f1e9f04f75aa76ffef"
+      },
+      {
+        "path": "scripts/qa/first-value/boundaries.tsx",
+        "sha256": "425a339c8e42555aba0e36e9de02a52271ace6a7937b281e80956b607bf6b8e9"
+      },
+      {
+        "path": "scripts/qa/first-value/build.mjs",
+        "sha256": "47b351180b7c4b737798593af79427bf1f9575254039279a7a859a8bbfa6408a"
+      },
+      {
+        "path": "scripts/qa/first-value/check.py",
+        "sha256": "ab24f39a5883771243460f4633aed6ae54333e6f8f72846f2a7cd57c21aa3860"
+      },
+      {
+        "path": "scripts/qa/first-value/fixture.tsx",
+        "sha256": "8787d5fc219ca941953f26874310dd003a38c7f215d56e7159427fad982ebb77"
+      }
+    ],
+    "scope": "Actual StudentToday, TodayWelcome, TodayClassRows, TodayUnreadNotifications and product CSS; synthetic providers and records. Synthetic assistant prop only measures same-scope child continuity. No backend, auth, import completion, production analytics or cross-account assistant isolation claim."
+  },
+  "ai-workspace": {
+    "gitHead": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+    "gitStatus": "M apps/mobile/src/__tests__/CourseHubScreen.test.tsx\n M apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx\n M apps/mobile/src/screens/AssistantWorkContextPicker.tsx\n M apps/mobile/src/screens/CampusAssistantScreen.tsx\n M apps/mobile/src/screens/CourseHubAiFirstScreen.tsx\n M apps/mobile/src/screens/LearnAiFirstScreen.tsx\n M apps/web/src/app/course/[courseId]/courseWorkspace.module.css\n M apps/web/src/app/course/[courseId]/page.test.tsx\n M apps/web/src/app/course/[courseId]/page.tsx\n M apps/web/src/components/AssistantWorkspaceEntry.tsx\n M apps/web/src/components/TodayCampusEntry.module.css\n M apps/web/src/components/today/TeacherToday.test.tsx\n M apps/web/src/components/today/TeacherToday.tsx\n M apps/web/src/components/today/TodayWelcome.module.css\n M apps/web/src/components/today/TodayWelcome.tsx\n M apps/web/src/features/nuni/assistant/AssistantReply.module.css\n M apps/web/src/features/nuni/assistant/AssistantThread.tsx\n M scripts/qa/ai-workspace/check.py\n?? artifacts/",
+    "synthetic": true,
+    "nodeVersion": "v22.23.5",
+    "runtime": [
+      {
+        "name": "react",
+        "declared": "19.1.0",
+        "override": "19.1.0",
+        "expected": "19.1.0",
+        "installed": "19.1.0",
+        "entryPath": "../../57e15d87baa6/graduation/node_modules/react/index.js",
+        "manifestPath": "../../57e15d87baa6/graduation/node_modules/react/package.json",
+        "manifestSha256": "8f3eb41d5562d73fd0b367319a8b7f03b36740f2dbd58214581307e0b5aa7a04"
+      },
+      {
+        "name": "react-dom",
+        "declared": "19.1.0",
+        "override": "19.1.0",
+        "expected": "19.1.0",
+        "installed": "19.1.0",
+        "entryPath": "../../57e15d87baa6/graduation/node_modules/react-dom/index.js",
+        "manifestPath": "../../57e15d87baa6/graduation/node_modules/react-dom/package.json",
+        "manifestSha256": "adf6bb7b4bf078406a677e0bb0123d002a5b706945c213e7abba2381fa1e991c"
+      }
+    ],
+    "contractSources": [
+      "apps/web/src/features/nuni/assistant/types.ts",
+      "apps/web/src/lib/nuni/assistantV2/actions.ts",
+      "apps/web/src/lib/nuni/assistantV2/contracts.ts",
+      ".github/workflows/ai-workspace-browser.yml"
+    ],
+    "replacedImportBoundaries": [
+      "./AuthGuard",
+      "./SelectedSchoolProvider",
+      "./Session",
+      "@/components/AuthGuard",
+      "@/components/SelectedSchoolProvider",
+      "@/features/nuni/Session",
+      "next/link",
+      "next/navigation"
+    ],
+    "files": [
+      {
+        "path": ".github/workflows/ai-workspace-browser.yml",
+        "sha256": "b26f45447d4253099a0cf5b1bc60418b54b4027a7cb1a2c14b96cccab3d01ae7"
+      },
+      {
+        "path": "apps/web/package.json",
+        "sha256": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/AgentCards.tsx",
+        "sha256": "a2e78551c08a4f182dde72e95f5bbfadd691a07fe94ac21aff9f555e4edaa216"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/AgentWritePanel.tsx",
+        "sha256": "09375a9a876dd53d3550e7fae1279c691e9df90dce1b832d8110dad721e457fa"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/CampusSensePanel.tsx",
+        "sha256": "51ec472de8d8e010217752be8b2b9efae2d57fec7f911c2c75ae96fb3f45c0ac"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/LegacyAssistant.tsx",
+        "sha256": "98c8949111805ec98a9eeeb4a9d27d4200eefdda47aa96c0649965950b96e7e9"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/assistant.module.css",
+        "sha256": "ef2ac809000b3dfdda0301b0664d3e8f68540789ee231cbe4bb5cd55cf187361"
+      },
+      {
+        "path": "apps/web/src/app/globals.css",
+        "sha256": "59212da0c590726dca8bf2bae145036679ae157542b3b05496d084108e83e0af"
+      },
+      {
+        "path": "apps/web/src/app/home.module.css",
+        "sha256": "2c6dad70c9f7ceddcf50af3b4bfbcdc1beec2a7000a6bd93ae6a75f8c9b5a0b8"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemo.module.css",
+        "sha256": "779443e5f2ee240a5e15f2368ed86d67359af5e868234de57e182ac896afdf70"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoFeature.tsx",
+        "sha256": "79b90a19e47ff3559261f9281b8e3720a833f2fd7927a4362b86db8e413c2b04"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoSettings.tsx",
+        "sha256": "af3f2ba625483c6c49c5b22a5248a10b9a187ae58fef03dc1a3c40b168bc2da1"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoState.tsx",
+        "sha256": "ed7681ff45b7a43b63b5cfe43c91bb88d87c43282caadf871d05caaacf7ea409"
+      },
+      {
+        "path": "apps/web/src/components/AppFrame.module.css",
+        "sha256": "99faf35d35829f7fd0f66b43e8ffade0a1769df00f2b31e3e3ca56cb629d8895"
+      },
+      {
+        "path": "apps/web/src/components/AppFrame.tsx",
+        "sha256": "f6751889b71e2749cc1340623d1653ed9ae78b03c7b23f564a271ff5a48da2d9"
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.module.css",
+        "sha256": "54d6398dca7be8b74e9f6c9a2ad4b395f664dc1568a449ed6821c9ecd5071799"
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.tsx",
+        "sha256": "0fa8fce14319b04776b2e5deb6a2b830a95d9c71946dc25482cb4b93903f294d"
+      },
+      {
+        "path": "apps/web/src/components/AssistantEnabledProvider.tsx",
+        "sha256": "5c0404a828715660a9845cbf57f7d05e8278442573407507116e869479f36532"
+      },
+      {
+        "path": "apps/web/src/components/AssistantReplyLink.tsx",
+        "sha256": "3aeae1a4080cc9eec9d43b9d1567354cb46ab9f4e03d4375b223e900279659cd"
+      },
+      {
+        "path": "apps/web/src/components/AssistantServiceLinks.module.css",
+        "sha256": "62ac9106d0ff8cb3d1eed00f34c69d15353621b882f325bdfe1f8fc72de2935f"
+      },
+      {
+        "path": "apps/web/src/components/AssistantServiceLinks.tsx",
+        "sha256": "6ff51f31a92b7552377d93950d5037d7c1079c8c97d828bb44e5e63630918c51"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspace.module.css",
+        "sha256": "692c1aa921500b5009713c782c9970619fde9a6d9a1a1b3b0978885e6c9df72c"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceContext.tsx",
+        "sha256": "847d78b193590cb8ddafa50d659a427b63c2da9bf785e4437787c844324b0334"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceEntry.tsx",
+        "sha256": "23f06a7b908a935aab11d4b546b9928dd54c6b13f426b201c39c1de937c8ecef"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspacePage.tsx",
+        "sha256": "8dcbbd3efce021f5c0280384355ad7e05a09d1881480652f4ff9845638bfb7d2"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceProvider.tsx",
+        "sha256": "3d97677f0bdeeba2886f8312e345322dcf410d41e633a06f42233a5f1ed7de51"
+      },
+      {
+        "path": "apps/web/src/components/CampusDraftProvider.tsx",
+        "sha256": "37ecf9feb737febe421c3b0ddb53a07443dd7144f1792feb0ce7701238584e38"
+      },
+      {
+        "path": "apps/web/src/components/CampusIcon.tsx",
+        "sha256": "ca64c48c50d34177e82ac95c200552f3cf392e9b576d60add394b587b6d58842"
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.module.css",
+        "sha256": "64cb40eccf008e68554172cfe44c25b7c431ee3eaa5d956fdc7ca7c280cae5d3"
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.tsx",
+        "sha256": "00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
+      },
+      {
+        "path": "apps/web/src/components/DirectoryVisit.tsx",
+        "sha256": "215b6f4d6924399c95eeece4f03fd28095a4188c170b3715e3fa56b3f00576a1"
+      },
+      {
+        "path": "apps/web/src/components/ExploreExperiences.module.css",
+        "sha256": "fb4eb16019a4e42b61261f8c599af7b012d3d8be206be6cfdaead38ccc84646f"
+      },
+      {
+        "path": "apps/web/src/components/ExploreExperiences.tsx",
+        "sha256": "f4dfe5425a704601a51e73b2df332f93f61eb7bae3782eb3fb5a288417177e1b"
+      },
+      {
+        "path": "apps/web/src/components/LoginLink.tsx",
+        "sha256": "d53f3f593a5c9d4309e968773ba6c87276c6b445e91290ead708d3e65beb564e"
+      },
+      {
+        "path": "apps/web/src/components/OfflineBanner.tsx",
+        "sha256": "ffddaf4d824f5d7a39ff1adf950c93e504bbfe52a36763b8c4686185237d906e"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallBanner.tsx",
+        "sha256": "1a48e4bb7e9e7938f2f68026466048c501ca71d301b8506d01a7d127cd022d60"
+      },
+      {
+        "path": "apps/web/src/components/PageLoadingCard.module.css",
+        "sha256": "7743c93d2e259f524fff159a4a0e59ef24f44c8e00fdd1de65024016e2da2163"
+      },
+      {
+        "path": "apps/web/src/components/PageLoadingCard.tsx",
+        "sha256": "6d0f36bfbd49b38acebee6f88695524dc224586c5664bb87d0526f00291e1cab"
+      },
+      {
+        "path": "apps/web/src/components/PublicCourseAssistantResult.module.css",
+        "sha256": "db1000d6cb10aeb6f39cfecf85a5c0670501a80ce7f082507476901e41bac9f6"
+      },
+      {
+        "path": "apps/web/src/components/PublicCourseAssistantResult.tsx",
+        "sha256": "3ba2a750c52f48af18b0c998ab0e921f2dcea0854c654eb751a92adea9bd8c5d"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.module.css",
+        "sha256": "d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.tsx",
+        "sha256": "39586e5fafd28ab39ffb573e9b3a76dc777b6245f5e52bdcb19bbcafbc3402fc"
+      },
+      {
+        "path": "apps/web/src/components/SchoolAccountRequired.tsx",
+        "sha256": "061f45dfa6620e3333abadbdd7cc5b8b0f6d1dec81d184ed757c1613a795af34"
+      },
+      {
+        "path": "apps/web/src/components/SchoolDataScope.tsx",
+        "sha256": "58c7e63152ff732ee9f07119a405812c5fe8dfa12f90e27dd8535c5118d5e3a6"
+      },
+      {
+        "path": "apps/web/src/components/SchoolLmsReadonlyProvider.tsx",
+        "sha256": "71dd381e01a7228711ce1d83ddcadb0e710f868c44a7f90bd661b9ccb73c766e"
+      },
+      {
+        "path": "apps/web/src/components/SchoolScopePlaceholder.tsx",
+        "sha256": "95b340a478e55fe68c2d278de9441627f6e41825ec6506d28e068c4894c66eb8"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.module.css",
+        "sha256": "88d670e4db08266aa354127ac00794e1e2ca90ab37f55be59d053909e922a93b"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.search.ts",
+        "sha256": "5f1bf509f652693dd33b89a4aadd74b729f2d1625ce6f6ff7f46253fe83af046"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.tsx",
+        "sha256": "616f919d219712b4bffcb08d3f0bc6f63956bd31c14533643d1e575a989a57f9"
+      },
+      {
+        "path": "apps/web/src/components/ServiceBreadcrumbs.module.css",
+        "sha256": "dca0b58d2adbf35c4b009d9ee0c99047c5043853c9db7875903b4901f83aa0d2"
+      },
+      {
+        "path": "apps/web/src/components/ServiceBreadcrumbs.tsx",
+        "sha256": "1a7e74adc09b3cb58b9e05145fca28570a64c648f97a61575a69848906c2331b"
+      },
+      {
+        "path": "apps/web/src/components/SiteFooter.tsx",
+        "sha256": "b24aafddb1c5020d63d9fe1bdfa07dcfa28f048a4447449eadc7dacb929ed5b9"
+      },
+      {
+        "path": "apps/web/src/components/SiteShell.tsx",
+        "sha256": "d15fdb2c227637e2de2c1e149a22683189a0f8b5e9408f5400d8023a0a60d472"
+      },
+      {
+        "path": "apps/web/src/components/SpokenReply.module.css",
+        "sha256": "48f47c7a470b2a28853568501554d0193d0e900ea4ed3546eeadb8af27137dd1"
+      },
+      {
+        "path": "apps/web/src/components/SpokenReply.tsx",
+        "sha256": "d149772cbfd593c49e5f0fb300c079806ffa5c55009e45b50df897d97dd24a1d"
+      },
+      {
+        "path": "apps/web/src/components/SystemNotice.module.css",
+        "sha256": "0dae0303cd9403abf42bc066440347a30dc32dfe5e4495fb372ad538d77b3f28"
+      },
+      {
+        "path": "apps/web/src/components/TodayCampusEntry.module.css",
+        "sha256": "c8078a68a8b487662332fa2dce2ba7a13508cf80d203650d74ae752e836bb127"
+      },
+      {
+        "path": "apps/web/src/components/TodayCampusEntry.tsx",
+        "sha256": "43c48fe3087633a934a3818e76935994eefd8ffa956bfa2df62f0b00bc8612c2"
+      },
+      {
+        "path": "apps/web/src/components/UpdateBanner.tsx",
+        "sha256": "10ae35c14873119ef1f95d23b33af7a25e73fdb001f6743099d39fa4205562d5"
+      },
+      {
+        "path": "apps/web/src/components/VoiceDictationButton.module.css",
+        "sha256": "7c7dfe178295c1814c2bb1bc60deb5b8ec7f4f7c03cd9e16066eb084ab689e6c"
+      },
+      {
+        "path": "apps/web/src/components/VoiceDictationButton.tsx",
+        "sha256": "28483a5d444a36d5f06c94a31fd88bcdae5ee031dfc0924efdfb72acafa8feb1"
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicNavigation.module.css",
+        "sha256": "bd66698028f3cddd95e9d77f7d9a57e8fb8b776d302b5978edd39f447ddb5a18"
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicNavigation.tsx",
+        "sha256": "fd3ece65db2e6dc14e54eb7e1ebb621009ab6d7555de351d2e3d845266fe2d5f"
+      },
+      {
+        "path": "apps/web/src/components/academic/academic.module.css",
+        "sha256": "6336621aad66b4900477b775d332703bd45143c626ce01080830eed28a4af43b"
+      },
+      {
+        "path": "apps/web/src/components/teaching/assignmentDeepLink.ts",
+        "sha256": "af27e96179ede492bd11bc823955a4988411023f951e8999d43666f3055bfe1d"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalization.module.css",
+        "sha256": "daf6c220f6bdd037d3565f7e1c37e876626cacad22d5e9779ff6d0c55ad4c9d2"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalization.tsx",
+        "sha256": "3d8f35d188a458c9fe5cd4a2da029d161f14cd461ed7ad44784712bd36ab9355"
+      },
+      {
+        "path": "apps/web/src/components/today/CampusPersonalizationSection.tsx",
+        "sha256": "820feff8b933246258ad9e202b267c58d832787cff5dccc5b2b55bb3a4ed1a2b"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.module.css",
+        "sha256": "125f094ac7b5e67f7d19099649804b0382239052828614d3af071bba7ccb5231"
+      },
+      {
+        "path": "apps/web/src/components/today/StudentToday.tsx",
+        "sha256": "48d778d76c509ce654367769e510d0ff33f35a9d9ff80da91ad57e570221d562"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayAgentPanel.module.css",
+        "sha256": "18ca220738fbad8b7d8e5044d85be4b42078fcea03564db1460c2c3191cd9c27"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayAgentPanel.tsx",
+        "sha256": "05bb2417edcef6701106376649dc41e5318fc2851bff20fbce9d44f1154f5e1a"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayClassCalendarConflict.tsx",
+        "sha256": "02cdcbbd46ff740effc9edc34587c5b0ce632e2d95fdc3c4974c5808b2f8892e"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayClassRows.tsx",
+        "sha256": "e0081101e653816d8df036b8c0ae1caca65117cfe54340a9359af2b6fa5ca3e9"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayDeadlineReminder.tsx",
+        "sha256": "338b1defdf81de15d702aa4b6a5f55aeb71d7b4458a93651ebb711fa9fc94175"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayUnreadNotifications.tsx",
+        "sha256": "dcaf9662fc52efdc02a5580cedfb449e4b9264f67a0db33169df354e09be4d65"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.module.css",
+        "sha256": "6e728d692638acf6bff51cbd6ceeeb6ebffc72341362d94d3120498fde725d41"
+      },
+      {
+        "path": "apps/web/src/components/today/TodayWelcome.tsx",
+        "sha256": "1092643d4fa262f922ef564e33a0bf5454386d309461959d98b252af42162f9f"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.module.css",
+        "sha256": "77372be8b29541df2538c82011c4dc2997f4ce4f9af8450987a3614b1c9bf816"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.tsx",
+        "sha256": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc"
+      },
+      {
+        "path": "apps/web/src/components/ui/Field.module.css",
+        "sha256": "cfa2eb3479e36f4f2f3425085c3ed38e1d98856cc584f892bcfae54a2a889764"
+      },
+      {
+        "path": "apps/web/src/components/ui/Input.tsx",
+        "sha256": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9"
+      },
+      {
+        "path": "apps/web/src/components/ui/Modal.module.css",
+        "sha256": "c3ecdb8adb6102087ba69cf89c17611636b6410dd4942cd23e576bdcdca7f559"
+      },
+      {
+        "path": "apps/web/src/components/ui/Modal.tsx",
+        "sha256": "71ab766824452d3c7564b7bde5e32e919e9a49407b896de688d0ddef9e5d74cd"
+      },
+      {
+        "path": "apps/web/src/components/ui/modalKeyboardFocus.ts",
+        "sha256": "f4ac6f8b1c4b880d98732ca9273897425e711a38b5510ddf61038c0a1affc24f"
+      },
+      {
+        "path": "apps/web/src/components/ui/modalSession.ts",
+        "sha256": "80d8d9e6b12c024a37445a67c9184e67be5008194c25f4ed8df12d94c0ed47d0"
+      },
+      {
+        "path": "apps/web/src/features/nuni/Assistant.tsx",
+        "sha256": "7f9a376bff82ff002776d30f9caadfe532f47f6ee7d4565eb1acda50f873f0fa"
+      },
+      {
+        "path": "apps/web/src/features/nuni/TodayAgent.tsx",
+        "sha256": "cac2e36294abdadc17b530d386755384b60a9757f6474675638591f5abd4fdbe"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AccountDemoAssistantCard.tsx",
+        "sha256": "d9cf33e3f44cdbfaadb611dfeb150f48ceec7a0e944749def1da1f1eb7d81b9b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCampusEvents.module.css",
+        "sha256": "2b8b563af698bf7db601fff26724e57970c376cfd6439e33547b14cd4507b4e7"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCampusEvents.tsx",
+        "sha256": "3bf3e10d2b9c58734e6525ab2338df901a4ed234170716fa83622eb52bc8be9c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCards.tsx",
+        "sha256": "4782b1b93db1d63e56dceed052b422c1cd2125ceb01b4b154ef55fa59922e5fc"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantDraft.module.css",
+        "sha256": "11b293f31dae441fa2b357295bd895e0f3a57093376ed09674cd8a5422f59479"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantMarkdown.tsx",
+        "sha256": "5bc4351983c04bd21642041aafec36fb7585ceafdaa085cad5eadd739cba9425"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanComparison.module.css",
+        "sha256": "9c15d0546c3a948bfb54f9664b25f8f1b472750be15c58f82d225e0396b77f08"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanComparison.tsx",
+        "sha256": "0921be8bb96e19599c242871352980a86eb4481abf6231e47bb58ed8a2dbf158"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanDraftRecovery.module.css",
+        "sha256": "44e8f8c9cfa9051b3be67f29c920d167b53628a8b3484a5a8f436d8f508fe897"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanDraftRecovery.tsx",
+        "sha256": "9fe5998a7beadcd1e04e1d28afbf136aa0757986ef31d98d66923e0a2a38f995"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanRevision.module.css",
+        "sha256": "76a5fdad005cb31569ea1f3fd0891922b8f9ba0a19dc91d214e40f28cc4554a5"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanRevision.tsx",
+        "sha256": "4aa2875cf3917abce2779d512cee27f964fb1d984618fd1ab1ee15861542fd7b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanSelection.module.css",
+        "sha256": "d5db1e18d7ae8bce182f596c9a8ed026d4640b90e612bcbb2bbe6c9c96a1a740"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanSelection.tsx",
+        "sha256": "304f2c521ce7229113e4d69d1f5cdaa0f83195cb2cb0aa3acab480e847053bd4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanShift.module.css",
+        "sha256": "bef95c52a1ed3571f8d807a2b93c1d391f3b26ad6f36c282cdff2ac6a159c363"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanShift.tsx",
+        "sha256": "e7a567dca722ba28e1d49bb70bd03922bed9531783c35df6b830bf5692002765"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanDraftRecovery.tsx",
+        "sha256": "784264e6dd7ca783e0ad62483ce877059cef29eb028e4c5de2a9d9d9be5eeb61"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.module.css",
+        "sha256": "98556ebf0c95d27322edf4e5301bf9f67b76e7f2b67ad4b60d4aeeddab4cfa1d"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.tsx",
+        "sha256": "1ee3aef5ee32d76277ca7ce2d257064ad5a5123fbd4b321484023ee7f2d6f90c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantReply.module.css",
+        "sha256": "3e3b6c85a9c27bddcb18270ec0fb17fe448cf32b642476ca3633f689945b2cae"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleContext.module.css",
+        "sha256": "71c9324ca43cf8dd324e3517f806c272a6e1bf3c4f1eafab5fbc2f2c9968956b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleContext.tsx",
+        "sha256": "4e7136b21bdcc52a3bc1103798fd8fcae605b31fb7280491afdc521965d7f99c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleTasks.module.css",
+        "sha256": "3f6b483b387c81562573f586d2aff32d1daad38bd57c80bb7925790d9c9b5ed4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleTasks.tsx",
+        "sha256": "13bc908c6993db42c4478002c0a3b946e7b89a8688961a374fd7afd1025d3300"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantShiftPlanDraftRecovery.tsx",
+        "sha256": "737045dd34d24c87b3d689784d1544ed0835910759ee12b335c24ba4c13d0162"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTaskPlan.module.css",
+        "sha256": "d7acb339e255c6a0bb9c562d4581d87ef6fa7bb676a9241e241d84469cd8c24e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTaskPlan.tsx",
+        "sha256": "175ba22d91cd40f361230d338d0bf87f137234dae448e638af95e9d52a05049b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.tsx",
+        "sha256": "57929d8966d18a67e2ac8cbf65e8c62e0f580e148266e682f146f69f1eb2d8b4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.module.css",
+        "sha256": "11d4cab7139cc0524a436e961d022152256be49cf14864ff256c9424cbd616f6"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.tsx",
+        "sha256": "99feae76ba381cdfa817471ddcd6f243501ec0b17d96afda7238cefe1daa619e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/composerDraft.ts",
+        "sha256": "7b4595a01748645eef553c0f37817398a2da9b5cade26e5d8fff58c5c553b402"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/copy.ts",
+        "sha256": "fbb578a57f2d1bdd3a3ab88522b0bb8fc1e6a38716b012461db52923dc4c7fed"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/execution.ts",
+        "sha256": "e2a934091e7f9116a47fc629785e61caf9f4b70aedd6ffc4cefce21ed510e384"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/markdown.ts",
+        "sha256": "ca57550263abd445209febc367a9700941b2d021182b764d7f568eaea2d5e3a5"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planComparison.ts",
+        "sha256": "3f6daa5dd25203a956d0802f69c7c23778b5f4ec59bb194fb7026e8eac888bfb"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planRevision.ts",
+        "sha256": "f51f8752027192ef9a4c1d7e03ba1adc54dfe02fd5c55f2b054a02f59c727316"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planSelection.ts",
+        "sha256": "cac6b01f47ac264ffebb16875a628dd28dbd0e5883035094b4d3df2592cd90af"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/precisePlanRevision.ts",
+        "sha256": "13bc62a4790195f499c8106d7e4972fd87a1672b744d3abbfd6cf208078bc212"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/roleBriefing.ts",
+        "sha256": "694e65fac7f584c831bfaed880c0d3a703f99f0285c5c4092bdd5e5235fe8fbe"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/shiftPlanRevision.ts",
+        "sha256": "41b1365e46ccce6747021cbb2873e094653e3a2a800d7fa00a937afda5268d8b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/types.ts",
+        "sha256": "09f40b676d050c78002605df9be279f313ebf68a394ac5efa33e9f267147ea0f"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePlanDraft.ts",
+        "sha256": "94f76f3cec1e9b27fb72b9e293fdc6fecf9e8935ea2bf2223e3bfddc8ea1afb3"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePlanRevisionDraft.ts",
+        "sha256": "f2644479d54dd809f5fd28bd8a914dc0d5fe3a6ff13837286742e8db803fd152"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePrecisePlanDraft.ts",
+        "sha256": "787719657f247be73954e53225787e423abb7f858c4fccbd0b319243e0a19d48"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/useShiftPlanDraft.ts",
+        "sha256": "1b62ea6decdbc8ab3848141e9f29dc04050b1a47a8029602d14af20e5ae50208"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAgentAccess.tsx",
+        "sha256": "50bb4b3d9565dfbbd38bffc3ce5a6218bdce28e96445ca453ab9904a8c02e799"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAssignment.tsx",
+        "sha256": "5baef298badf6f3f2f1d4e9a241b657f67f87f0e2363df864dbd3a36a4ace8ef"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAssignmentDetails.tsx",
+        "sha256": "852a6e65a1a44bc7d3505d413225e5ca8fb07e0801ef188fe92d13f4b94deb67"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSource.tsx",
+        "sha256": "37c00d59c51f2d0576691d0c177364f834f62abbfa37f95a0e7280e49a2e16a4"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionAttachmentDownload.tsx",
+        "sha256": "b225a43e4b144d03e01f63849634a4e147530b024d89c5b4bc213584718918fa"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionAvailability.tsx",
+        "sha256": "40a431cebf6677bd45b733c3e10e3d8baaece1a3c274d0979abb505d83ee07c4"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionHistory.tsx",
+        "sha256": "d3866e61bd85134ed84a973180acd32045501815487647259202f11a8d296cd2"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/tronClassLocalDraft.ts",
+        "sha256": "3e991c80505b4b0a07fc572ee0ba31facd93384433e372ee03ba5638df21cc41"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/tronclass.module.css",
+        "sha256": "3582a0f4174c7a48ef687428c1f504c855b80606260520fca73eaf3c07f4b168"
+      },
+      {
+        "path": "apps/web/src/lib/academicRecords.ts",
+        "sha256": "a9d1c746df505301e2c45ee8a3489b0a91c1b199517048a3a6d75085e0e695a4"
+      },
+      {
+        "path": "apps/web/src/lib/academicSections.ts",
+        "sha256": "a7423bb8d57b18d44d478c3288e82acaba36d5894508f60892f66a81170b135a"
+      },
+      {
+        "path": "apps/web/src/lib/accountDemoAssistant.ts",
+        "sha256": "3176a9c02959634fa35453b95362b0690a682ffa90f787d721ededa29e8d166f"
+      },
+      {
+        "path": "apps/web/src/lib/accountDemoClient.ts",
+        "sha256": "7fcd34e0ae2460b9708ab2088b346cc1c191a175f200caaa82aeb3e9de7a8e13"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCalendarExecution.ts",
+        "sha256": "49849ac9e809b28b1e2bfba906c80b67720dbcf989f4800b254f0f03b07de602"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCampusEvent.ts",
+        "sha256": "c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCoursework.ts",
+        "sha256": "867e27ec31e8fa1162e401987e6619174599192b72a9bade8ad8d0f60f5f4b76"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCourseworkTracking.ts",
+        "sha256": "5c0671f14087fc029981a8f11a92c5619051f83c97fab3a7bb87cecc66d6a08f"
+      },
+      {
+        "path": "apps/web/src/lib/assistantExecutionJournal.ts",
+        "sha256": "57d95f75941c131df01b94a750bce73904a7c47cab2f916eadfbedf79d9afbc8"
+      },
+      {
+        "path": "apps/web/src/lib/assistantLocalActions.ts",
+        "sha256": "adbd390e8054389456754596b9124f0ff058c10ba404547ae8a1aded6a8f1107"
+      },
+      {
+        "path": "apps/web/src/lib/assistantLocalSchedule.ts",
+        "sha256": "f6342ac41cfbe386a6699cf75852162eae26006887f45fa0c32661e3fa177e66"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPersonalReads.ts",
+        "sha256": "0c76757c7db2321f5b5fa028a1e94d4ce1467927f3dad8d7fd6897e18f6e031c"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanDraftStorage.ts",
+        "sha256": "4093bc6e98636e0e34b64f2399de85e97b8b4200a9b4822342089275a16074e5"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanProtection.ts",
+        "sha256": "074f3d5f829b53031a74e4914eb0417c219cec79fc896f5517300b77b7ba2528"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanRevisionDraft.ts",
+        "sha256": "596bf012098e91ff3f4b81152b8254c910dee9ab62ba796195d8349aa353ebbc"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanShift.ts",
+        "sha256": "00a6db04b0c1f63a8a340b1484bf885c5052b744d38a91fcdec214432521d9c3"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPrecisePlanDraft.ts",
+        "sha256": "bcee72330c910b4afc7cd8ec510d9a739e8b89426f028f41fc8e91c1c3c05580"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPresentation.ts",
+        "sha256": "9ae781cd2b87fa546d235b6d4ae348939f97404f1f3111dec7333e2bf828cabf"
+      },
+      {
+        "path": "apps/web/src/lib/assistantShiftPlanDraft.ts",
+        "sha256": "e5ddaa46f3e3dd9b5b4002e926dab074997488f8803ccd75eccbd7c2d1261257"
+      },
+      {
+        "path": "apps/web/src/lib/assistantTodayPriority.ts",
+        "sha256": "e33e5e88ec92bf935094e5494cd578a97dc1e32159df03ed692e01fc20e466ce"
+      },
+      {
+        "path": "apps/web/src/lib/callableFallback.ts",
+        "sha256": "d6baebaa2888deb353ccc84b7f9084c2d63f90797a616d15921ca7ccc6888293"
+      },
+      {
+        "path": "apps/web/src/lib/campusAssistantClient.ts",
+        "sha256": "818691926b90e73490ab6e5b78298298a61afa36d1afbe9375e55056e5fe6a21"
+      },
+      {
+        "path": "apps/web/src/lib/campusDirectorySearch.ts",
+        "sha256": "679e75279b96926752f335ce0f5767ba7aa36c0e8dd8b247bcdeac9c99524f33"
+      },
+      {
+        "path": "apps/web/src/lib/campusIntentClient.ts",
+        "sha256": "431f885b6420670c57d5d40192f347a5a6c36d4ab623a4b83ab42f17b3a38db1"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigation.ts",
+        "sha256": "9f96d61d69265b434deda5b3a3d1963b52796a52da5057f98d694f1846ba00c3"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigationLinks.ts",
+        "sha256": "1783b66f3380236c8787ef5cb1186846b00cacc92acace80c4544817c939bbbf"
+      },
+      {
+        "path": "apps/web/src/lib/campusPreferences.ts",
+        "sha256": "970e52219fa896f6d81db71b26ce004f40f19efd9a8b13b427688a2a8cbdf84a"
+      },
+      {
+        "path": "apps/web/src/lib/campusServices.ts",
+        "sha256": "f512b1810433ca286bea07a4dfbb6845ccd1b8265b3f3ab9aad3ea61acce153a"
+      },
+      {
+        "path": "apps/web/src/lib/cloudFunctions.ts",
+        "sha256": "0cbf3313abcda725a9c0ad2bca955abd5bdb0509d097d9c6a1ee9b21f76ae39f"
+      },
+      {
+        "path": "apps/web/src/lib/conversationAccess.ts",
+        "sha256": "bee3583797d73112bbe0605e72ea011eb88b507dd6f62675623e8a26ba6e3b64"
+      },
+      {
+        "path": "apps/web/src/lib/courseWorkLanding.ts",
+        "sha256": "ada9a7f28cb67b482257fc79fc44b1c28c49d4d9f80d21fe5174af608a269850"
+      },
+      {
+        "path": "apps/web/src/lib/currentTabNavigation.ts",
+        "sha256": "3bb1c4bd32c438e84f4f72ce73c621d333ce4d0c7826bd8da0d27f64b6c03ef7"
+      },
+      {
+        "path": "apps/web/src/lib/dmPhotos.ts",
+        "sha256": "6ce6368c6079e1cf6b90f1e2cd0615ed782a700346ac3499b310fd8bd84b7ce7"
+      },
+      {
+        "path": "apps/web/src/lib/dormAnnouncementLink.ts",
+        "sha256": "a700a192d46b6ff209db84b04d29b27b9c31b6eac752c4fc739f0f88fc5c2f67"
+      },
+      {
+        "path": "apps/web/src/lib/firebase.ts",
+        "sha256": "4c7e9111db6c22f287f128fcfaa84b367d5d1e3dde17f52824a81aff7d8d6f05"
+      },
+      {
+        "path": "apps/web/src/lib/firestorePath.ts",
+        "sha256": "58468b7f99aae0270bedbb243d28645c1010432a675aac5e35cdedc9b6445dde"
+      },
+      {
+        "path": "apps/web/src/lib/functionsUrl.ts",
+        "sha256": "5d47a7840226024b4cceb138c7f64a2d14606894c708323f6f1a913e57e9fa9f"
+      },
+      {
+        "path": "apps/web/src/lib/hostedCallables.ts",
+        "sha256": "98c396c5badac4430bb92c9e07899020dbf4044d712ae22db04f6787dc09a824"
+      },
+      {
+        "path": "apps/web/src/lib/leaveRequestLink.ts",
+        "sha256": "10f5f3f5037ed28f5c4b420ba299aecece28d2bc02251c2b68e1398f9cb9d91f"
+      },
+      {
+        "path": "apps/web/src/lib/mobileNavigationInset.ts",
+        "sha256": "00d28d55bd3dc8c6e8d430426849355601ee0f2fe9c9a796a35b09b2adb10830"
+      },
+      {
+        "path": "apps/web/src/lib/navigation.ts",
+        "sha256": "b12ab18c7ddc7826c162cb6dd0905843117082e4f0637d075ea607847c87dd6e"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/actions.ts",
+        "sha256": "324708ba236cc939f4a5de44a835dd4b15137dd51cdc3f58a08746a721e70c52"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts",
+        "sha256": "0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/contracts.ts",
+        "sha256": "cef6f87f89b779e7951cb54b5ae35673fdb77352911e42c5240fd0601019cf7c"
+      },
+      {
+        "path": "apps/web/src/lib/onlineOrdering.ts",
+        "sha256": "9e88d577327b23f7672c7eeb204d780f3241f856d13458473f1a35fb82f1ca9c"
+      },
+      {
+        "path": "apps/web/src/lib/pageContext.ts",
+        "sha256": "14f0601da1151fb7061e77f6bf13b1036366ed040578d7ff869d61a939e09e97"
+      },
+      {
+        "path": "apps/web/src/lib/personalImportSync.ts",
+        "sha256": "774794a5e65896ab02e4977eb1052a4ffd4d7a2c03543ef7f469b2d5643ac941"
+      },
+      {
+        "path": "apps/web/src/lib/personalImports.ts",
+        "sha256": "11f07c27f2311a20ae06c521581b777fafa03f53a9fdf038351019eab8f9b44d"
+      },
+      {
+        "path": "apps/web/src/lib/preferredCollection.ts",
+        "sha256": "9b905cf6873230f762a96de004723db35925f19446230d24199b8a9b70d0e14a"
+      },
+      {
+        "path": "apps/web/src/lib/primaryNavigation.ts",
+        "sha256": "f6f4ee8095b4167dadd4743428c5ae908eb87f0d41367a6bd7f479b2befbbb9d"
+      },
+      {
+        "path": "apps/web/src/lib/privateMessages.ts",
+        "sha256": "679b44e2a1da13dac1e2433e0670c663fc517c87351642e9ecb27a8f4577c88c"
+      },
+      {
+        "path": "apps/web/src/lib/pwaInstallation.ts",
+        "sha256": "8710b743a2c494c704b1aeed1dcd74eed1c552da9d4d7b7a6b4a40823153d9de"
+      },
+      {
+        "path": "apps/web/src/lib/quickCampusActions.ts",
+        "sha256": "f5cb0472548ddbfc39f037b57fe9c3a35687d14d6fd75e0cb7e553da269c10c5"
+      },
+      {
+        "path": "apps/web/src/lib/runtime.ts",
+        "sha256": "862c632cffc818ff2f13d2abf2ca3dfb4c851e167789598206e319026b6a2cb8"
+      },
+      {
+        "path": "apps/web/src/lib/schoolLoginErrorCopy.ts",
+        "sha256": "b45474da2232556236b2be5680bc708d8b7cff50c93dcef977ab64b95c9661e6"
+      },
+      {
+        "path": "apps/web/src/lib/schoolLoginTimeouts.ts",
+        "sha256": "ca8a21a808c6e9ad2ef60add2120b14822845162b370cb54ba9613a6d014cca3"
+      },
+      {
+        "path": "apps/web/src/lib/serviceWorkerUpdates.ts",
+        "sha256": "c1915de6ce5b589ff4f0e8701d7879cb25c4ee0a16e4b48097334e8df973cfb5"
+      },
+      {
+        "path": "apps/web/src/lib/signInOptions.ts",
+        "sha256": "a9804b5b6f4c9cc725f38a74762e05f12b65c7946848683659e5ec9e36c1676d"
+      },
+      {
+        "path": "apps/web/src/lib/subscribeMediaQuery.ts",
+        "sha256": "c9ab670e7d47c94efc33129c8907c21b1969779aa485b7ee1fd545f04eb08e9e"
+      },
+      {
+        "path": "apps/web/src/lib/timetable/store.ts",
+        "sha256": "d5ae75b203f508838405f91a303ba30d59fe80951c6a816e98a062cbf16a4d07"
+      },
+      {
+        "path": "apps/web/src/lib/todayAgentFollowups.ts",
+        "sha256": "92f427a91b0ecf45d853217893385d4e2fa25cec26b256876eb3b14ac2789d74"
+      },
+      {
+        "path": "apps/web/src/lib/todayCourseWork.ts",
+        "sha256": "2165e565c1efa473d44efb8a66c2c6c2226ea45c86fbd87cbb6f22c002829ab4"
+      },
+      {
+        "path": "apps/web/src/lib/todayScreen.ts",
+        "sha256": "2463658c0b695aeb29be74f7d6aa09ff985253f7bc87003acc99412fed76d149"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentClient.ts",
+        "sha256": "14a2a09ad4ce0af66241b4af47d09e5c46abb39fdf147f33d19973e789df3655"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentIntent.ts",
+        "sha256": "217c16b6a228c0e82f51ae4a50689deb953282167e9183906ec632934b59f561"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentTypes.ts",
+        "sha256": "7371ac29807c8b4e0e8ac8335998ab0ed4234a3c604c64f8c2a3968b88e28e50"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAssignmentDetails.ts",
+        "sha256": "f88dc9568f1fd4f639cb5e00f499ad6996dbac2b3447b07bcb3ec6714e04aafa"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassIntegrationClient.ts",
+        "sha256": "717d5bae9fb0eedc4b727a7919919f5a7da47e9f31f048e25ba142d741b3035b"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusBrowseContext.ts",
+        "sha256": "11edda23200fed00d8cbbcf26b3c84df9204ca61cf4ec4460211cbd0ef36dda2"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusFinderAccount.ts",
+        "sha256": "9926863905032d82af59832e956fb1e62b77fc5fc819f80940b7608ef77050e4"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusPersonalization.ts",
+        "sha256": "d372d53d6f7826cab958c253cca5355149e1d322e99bf4d431ea6c2418a460f2"
+      },
+      {
+        "path": "apps/web/src/lib/useClientHydrated.ts",
+        "sha256": "5d4a3692bbbd6fc10cffcb1d9acadc0e45728eae053b1061b50cfd2eeb5d8fdf"
+      },
+      {
+        "path": "apps/web/src/lib/useLocationHash.ts",
+        "sha256": "1af6be930cb66b7024f260f85d822eac8570e264c61733adec422f48a0602e1f"
+      },
+      {
+        "path": "apps/web/src/lib/usePersonalImports.ts",
+        "sha256": "97837810f75793195584a5bc6a308c16edebc2d9a6e28224ce94015b70018cbc"
+      },
+      {
+        "path": "apps/web/src/lib/usePersonalTodayRecords.ts",
+        "sha256": "ff433893b6ba2980c0fff53391b8a5b659843e91909eade593d56be0e885c600"
+      },
+      {
+        "path": "apps/web/tsconfig.json",
+        "sha256": "345f97187f469dc7a9b127956f772d652f21e2558ae107d03f326b2cca87d2fe"
+      },
+      {
+        "path": "package.json",
+        "sha256": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656"
+      },
+      {
+        "path": "packages/shared/src/academicSections.ts",
+        "sha256": "1c378fa841f38f02386879fcb7ca57760fec8dc550e1096f1baf2fca9ed5ee75"
+      },
+      {
+        "path": "packages/shared/src/accountDemo.ts",
+        "sha256": "b361468236d1bbb6c3c164f5530e7541dfd2ae7f338c4f6c31210bee139a240b"
+      },
+      {
+        "path": "packages/shared/src/assistantCalendarIntent.ts",
+        "sha256": "4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d"
+      },
+      {
+        "path": "packages/shared/src/assistantCampusMapIntent.ts",
+        "sha256": "265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497"
+      },
+      {
+        "path": "packages/shared/src/assistantCourseworkFollowup.ts",
+        "sha256": "95209dc4e70178fdff73051da3664d19414182c641d8a32efb3cb9d0f203cb84"
+      },
+      {
+        "path": "packages/shared/src/assistantExecution.ts",
+        "sha256": "206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a"
+      },
+      {
+        "path": "packages/shared/src/assistantExperiences.ts",
+        "sha256": "583d9d903c42efe2e272a3eecc0d70ec7ffce48deb2eee888ebfba236d3b1441"
+      },
+      {
+        "path": "packages/shared/src/assistantFoodPickupIntent.ts",
+        "sha256": "a6f9c3e91852bf2c75bf9e6e43ec63d3c6c8231fdf2a7eafdf427ae4d6f35ef0"
+      },
+      {
+        "path": "packages/shared/src/assistantLibraryCatalog.ts",
+        "sha256": "dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3"
+      },
+      {
+        "path": "packages/shared/src/assistantPermissions.ts",
+        "sha256": "7f90d968d045b480b9b83378e7386d0c9cb37b6b596a9f5d058bc15ffe769f29"
+      },
+      {
+        "path": "packages/shared/src/assistantPublicCourseResults.ts",
+        "sha256": "678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c"
+      },
+      {
+        "path": "packages/shared/src/assistantPublicReadIntent.ts",
+        "sha256": "83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleBriefing.ts",
+        "sha256": "43bea08a4694e2ad7a66a739d03a42b46929ec98560b7b010b57e05320e18474"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleProfiles.ts",
+        "sha256": "1916df103b495622e302b5d56579359cffc3b2c66b97b5ef322c5f78d7a5ac5f"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleReadIntent.ts",
+        "sha256": "1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleTasks.ts",
+        "sha256": "97669d304d5706558f01b6b6566357021e241a817bb14de6ecd9ea9106cb9c20"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleWorkflows.ts",
+        "sha256": "e3ec3aa50a1f2427cd0405079669831cd24016df81b670654354e49095811837"
+      },
+      {
+        "path": "packages/shared/src/assistantServices.ts",
+        "sha256": "8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c"
+      },
+      {
+        "path": "packages/shared/src/assistantTaskPlan.ts",
+        "sha256": "8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da"
+      },
+      {
+        "path": "packages/shared/src/assistantTaskRetry.ts",
+        "sha256": "af8518c4b634114b13deb36fa437249a438afafcc557f72f3927ce84a3e2949f"
+      },
+      {
+        "path": "packages/shared/src/assistantWorkSessionIntent.ts",
+        "sha256": "ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c"
+      },
+      {
+        "path": "packages/shared/src/auth.ts",
+        "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+      },
+      {
+        "path": "packages/shared/src/cafeteriaCatalog.ts",
+        "sha256": "dc4227149729515884d417c443a4df71615ac93d95b7cc0d3deee2f90f26dcba"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementCatalog.ts",
+        "sha256": "640ed66d7139a195453546d89ae05778416b2bed3c0f2db2ffa51bbff23c6bc2"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementQuality.ts",
+        "sha256": "078e0d6a92235ce7d50e1f32ece8ca38360c8a9f69a1b830111c74d164e032c7"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncements.ts",
+        "sha256": "51ccbac17d8ef41c0eaff81e4c71abd4609a251ae2f429f3f2db0961ef930c45"
+      },
+      {
+        "path": "packages/shared/src/campusClassroomLookup.ts",
+        "sha256": "fa37072ae04a2c5dc8096ef106b4b49945567f73062564729833168004408fa9"
+      },
+      {
+        "path": "packages/shared/src/campusGeo.ts",
+        "sha256": "7cae58606a2c6adaf32e6b469e35e55b113046273c949af3effde3e987d114e3"
+      },
+      {
+        "path": "packages/shared/src/campusIntent.ts",
+        "sha256": "dc4de71c3cdc8c2f3b672a4b031ba5379b9f694b6df7af4b86634c0fe613e065"
+      },
+      {
+        "path": "packages/shared/src/campusPersonalization.ts",
+        "sha256": "7b202e8870328f6638a9271a797deb92c5efbff9b021a158d65a60ad2a86d0a5"
+      },
+      {
+        "path": "packages/shared/src/campusSemantic.ts",
+        "sha256": "13b9d69f69ed240c8c446f80c48a0e7b5413062b45689b7c8a9ff7e412b75a62"
+      },
+      {
+        "path": "packages/shared/src/classCalendarOverlap.ts",
+        "sha256": "2d282af871a51c2a54a05e629891b2bfb33f8f976308f00d0f64847b99599770"
+      },
+      {
+        "path": "packages/shared/src/classCalendarOverlapQuestion.ts",
+        "sha256": "15e32b89c60cfce431d83e4557ad22416bef72ca47694f59cd52a7a19480f990"
+      },
+      {
+        "path": "packages/shared/src/companion/achievements.ts",
+        "sha256": "9d216d04026c9221502579052a0632971bd9b6848908185b1ce7ed9ea9243557"
+      },
+      {
+        "path": "packages/shared/src/companion/gardenEngine.ts",
+        "sha256": "834fc0232030163107c96cbf2d0c27ad4d068fa11da97b0e2b6806a53eb2a380"
+      },
+      {
+        "path": "packages/shared/src/companion/signalAggregator.ts",
+        "sha256": "e0251e4733b9ad56e120310d0a92e347501f73f81b19b81854b894c638440e83"
+      },
+      {
+        "path": "packages/shared/src/companion/spriteEngine.ts",
+        "sha256": "ccb956289c825963bd5cbcd4c9cc76b1ed024405931c352775860dd49e7cf9f5"
+      },
+      {
+        "path": "packages/shared/src/courseAccess.ts",
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+      },
+      {
+        "path": "packages/shared/src/courseAccessClient.ts",
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+      },
+      {
+        "path": "packages/shared/src/courseCatalogCapability.ts",
+        "sha256": "f0ec50133b0e55c991b6d6d3b0c96f42dc394e1396a54dcb6956baea87ee35b6"
+      },
+      {
+        "path": "packages/shared/src/creditAudit.ts",
+        "sha256": "8023f4f0d7f3f4c4ec05ad90776a14a74c8c4211f1db17287aa9128659bb0893"
+      },
+      {
+        "path": "packages/shared/src/devUniversalAccounts.ts",
+        "sha256": "84e9d118c3fd88d669d8fcc5c316ecf5a4e405e35279114117c2b8e0104c47c5"
+      },
+      {
+        "path": "packages/shared/src/dormitory.ts",
+        "sha256": "99fc59f879d9b7036d31a5549d83aa7788d7feec01a18a3488497e7782a5021a"
+      },
+      {
+        "path": "packages/shared/src/foodPageCopy.ts",
+        "sha256": "f89ffae9ac8337565d160be72d2cd91a33309b94616818175d033b56fbd34914"
+      },
+      {
+        "path": "packages/shared/src/importedAcademicSummary.ts",
+        "sha256": "9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3"
+      },
+      {
+        "path": "packages/shared/src/imports/aiDelimitedText.ts",
+        "sha256": "3db248514d57ed6705ea3fb1408cc92f37c63c0f3dc39962ab209a1129dbce08"
+      },
+      {
+        "path": "packages/shared/src/imports/aiRecognition.ts",
+        "sha256": "3a1920fe88ab82cdaed943c3bc876ee9b2f3def5d437f74ffa6c1464368e9b59"
+      },
+      {
+        "path": "packages/shared/src/imports/aiTableAudit.ts",
+        "sha256": "240113ea72b88f6da9028af25211da319d53a1325da2a4905a8b8f3932d6b6d1"
+      },
+      {
+        "path": "packages/shared/src/imports/backup.ts",
+        "sha256": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0"
+      },
+      {
+        "path": "packages/shared/src/imports/browserRecovery.ts",
+        "sha256": "58e5d28dc64533c58dfc41f50470ef4b49978c01027389cf16f31f4683e39026"
+      },
+      {
+        "path": "packages/shared/src/imports/copy.ts",
+        "sha256": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b"
+      },
+      {
+        "path": "packages/shared/src/imports/csv.ts",
+        "sha256": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0"
+      },
+      {
+        "path": "packages/shared/src/imports/documents.ts",
+        "sha256": "f2aeb8e331fe9c985e6850da75f0e778739f586f9d14ed2ee4c3a2e1c324bef9"
+      },
+      {
+        "path": "packages/shared/src/imports/eventCalendar.ts",
+        "sha256": "4a87b6458d3a9d15986af28e8843d7542a18f4918a2a458c85caff7c699ffbc5"
+      },
+      {
+        "path": "packages/shared/src/imports/eventDraft.ts",
+        "sha256": "bda7e5356d8b76e887b45b92acb6408e44bd82401a90745481425492fc75f923"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendar.ts",
+        "sha256": "1c81182a82b30769594e3554cb7a2146a19c5ad39c75be7836ed7ab4458289bc"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendarSerialization.ts",
+        "sha256": "7c75ee8a4d62c3ba80262be2d03bda80f91ed8c173ef5fa9c13f3b0a0caee725"
+      },
+      {
+        "path": "packages/shared/src/imports/index.ts",
+        "sha256": "94772c5cda46e98b9d11e83fbb2a2a3b24617d082758612c7a53c8e998525bf5"
+      },
+      {
+        "path": "packages/shared/src/imports/monthCalendar.ts",
+        "sha256": "b08c30b6b1844d6ca7070d3e5c9b08b264943e1ab0a4757ac4fcacddb4d941c8"
+      },
+      {
+        "path": "packages/shared/src/imports/nameFields.ts",
+        "sha256": "8e1f201df1fbbd3ced25822b4875988b51c042c5cfa24e072ea92cd505b77b29"
+      },
+      {
+        "path": "packages/shared/src/imports/numericEvidence.ts",
+        "sha256": "9a94c344f6b1ce72d4bcdcbe8ccc7d2a63f600269df3f00a5e0bf1e1d93fd7f3"
+      },
+      {
+        "path": "packages/shared/src/imports/parser.ts",
+        "sha256": "ae62957b9ca8fa9b86037b3096d89accb871fc11ffcce58d8602799de38720b7"
+      },
+      {
+        "path": "packages/shared/src/imports/records.ts",
+        "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7"
+      },
+      {
+        "path": "packages/shared/src/imports/schoolPageTables.ts",
+        "sha256": "867d0651104c074fc30e708865183d7aeb1bf9c6158a9cab5fb74790b924f7b1"
+      },
+      {
+        "path": "packages/shared/src/imports/sync.ts",
+        "sha256": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc"
+      },
+      {
+        "path": "packages/shared/src/imports/syncEngine.ts",
+        "sha256": "0f585c163bbe8cb632d61075f0b1948e0fa4bc83dc9e03878be72cd3731e98e7"
+      },
+      {
+        "path": "packages/shared/src/imports/today.ts",
+        "sha256": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb"
+      },
+      {
+        "path": "packages/shared/src/imports/types.ts",
+        "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5"
+      },
+      {
+        "path": "packages/shared/src/imports/validation.ts",
+        "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac"
+      },
+      {
+        "path": "packages/shared/src/index.ts",
+        "sha256": "06794e2a35f55037eb0f881d81b0743dd68163421f6573cef5d149b8f1e4db9f"
+      },
+      {
+        "path": "packages/shared/src/lms/actionGraph.ts",
+        "sha256": "b1c192ed9494d2fb213916efbf42c2eb6d8e6263accc5c01c70b9948f02a0ef4"
+      },
+      {
+        "path": "packages/shared/src/lms/attendanceEngine.ts",
+        "sha256": "cbbb6f6f7671b0e6b23d6fa4e70e9b1580932bc73f8a6ae5e462b1c0022514c6"
+      },
+      {
+        "path": "packages/shared/src/lms/discussionEngine.ts",
+        "sha256": "885aab8ef77b8fe244d7e7e60b6c32a79ab3bbd85a27717f8c0bfaeccc58a9e0"
+      },
+      {
+        "path": "packages/shared/src/lms/feedbackDrafter.ts",
+        "sha256": "27c82b0d0503b54eeaba4686b588a6848d5eb5fc51e3f05bb7f512b05abde550"
+      },
+      {
+        "path": "packages/shared/src/lms/gradePredictor.ts",
+        "sha256": "73869dc5da0ce628a90fc6890f253b546d8cc80ebcc17ba369f47480d4e32777"
+      },
+      {
+        "path": "packages/shared/src/lms/gradebookCompute.ts",
+        "sha256": "d990b5002ac3fe5831ac580f69103296279836392603e72b36c7c633c9ac2ccd"
+      },
+      {
+        "path": "packages/shared/src/lms/mistakeRepertoire.ts",
+        "sha256": "5a70f332d971953498502f274b2fa8367751a2dddd3784bbbdadf4ed018785cd"
+      },
+      {
+        "path": "packages/shared/src/lms/notificationPlanner.ts",
+        "sha256": "8c6f83694c6e0afbfeea8f98f3100b0b655c42ff435e4d795c5aaeafc7c18596"
+      },
+      {
+        "path": "packages/shared/src/lms/questionBank.ts",
+        "sha256": "dc55d322d9c608f520f76ddf976b1e861378540e044223867ec6284f1845e2a4"
+      },
+      {
+        "path": "packages/shared/src/lms/quizScoring.ts",
+        "sha256": "774dd74f983305cf13a07d11e5f5d96705aeb84a731dc8bc8fbe0c8d3fcbcc72"
+      },
+      {
+        "path": "packages/shared/src/lms/riskRadar.ts",
+        "sha256": "c55016ed631c3a9d9f055269719aeff547d5cf0ee1fa04507317fd59f7a687c7"
+      },
+      {
+        "path": "packages/shared/src/lms/rubricScoring.ts",
+        "sha256": "e2bbfc1ba4c4f634b6f92a95e3a9c12a06a9d72854bf53c9df3d622439c17093"
+      },
+      {
+        "path": "packages/shared/src/lms/socraticCoach.ts",
+        "sha256": "a66b5cffd21943256794bf61197161d10df0d69b23094ff8cbc016190283cabe"
+      },
+      {
+        "path": "packages/shared/src/lms/studyPlanner.ts",
+        "sha256": "1d3e0ea7ff6cc0e78fe072ad2beb490fc0f3a42a575b0ee4805bb78049094371"
+      },
+      {
+        "path": "packages/shared/src/lms/tronclassAdapter.ts",
+        "sha256": "ccd21e4afb03f044fcf2423d00d2d4be1b9f3185e5bf41e13145777687a9c6d0"
+      },
+      {
+        "path": "packages/shared/src/lmsReviewQueue.ts",
+        "sha256": "abd7ddb9b78cef2cfe9f9101d9e0ace05ec3d7372f62f97c8cb1e7194fbef0fd"
+      },
+      {
+        "path": "packages/shared/src/loadFailureCopy.ts",
+        "sha256": "e1af67573f206f7b383fcbe81a2073419de16ac84f17ca0ede84a07e46a47267"
+      },
+      {
+        "path": "packages/shared/src/merchantMode.ts",
+        "sha256": "445ea7541b94fa5f365fcceb46f28b90fc93b3ec23b1e57a243122babc796b56"
+      },
+      {
+        "path": "packages/shared/src/ncnuCourseSchedule.ts",
+        "sha256": "7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70"
+      },
+      {
+        "path": "packages/shared/src/nextTimetableDay.ts",
+        "sha256": "63483f810c5e79eca9c7c90ef6f3d5e07d494a68c34e1d2bfa94c989be61d7f1"
+      },
+      {
+        "path": "packages/shared/src/notifications.ts",
+        "sha256": "519adb040f767133249a31fbb68fa30c9e2d83d99b77b7b13a1597857fc88d78"
+      },
+      {
+        "path": "packages/shared/src/nthuCourseSchedule.ts",
+        "sha256": "e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7"
+      },
+      {
+        "path": "packages/shared/src/nuni.ts",
+        "sha256": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224"
+      },
+      {
+        "path": "packages/shared/src/nuniStudyAgenda.ts",
+        "sha256": "8db3b3ce521ebd1f20d5f4ca4cc2513d72828e13674e81d6e2cf8a0f3942880e"
+      },
+      {
+        "path": "packages/shared/src/officialLibraries.ts",
+        "sha256": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00"
+      },
+      {
+        "path": "packages/shared/src/oralExamDemo.ts",
+        "sha256": "ab3d45b83c29864c7b716edcb8be1c9a5ff320e650e3f694dd3ad9c53195a479"
+      },
+      {
+        "path": "packages/shared/src/ordering/pickupNumber.ts",
+        "sha256": "cc5320ad079231c6b9250c6e9b411ee794022c89fae962ee79e077f7e60127bf"
+      },
+      {
+        "path": "packages/shared/src/pickNextAction.ts",
+        "sha256": "5573c6db41a1cd76689f113364846763a6b53f2bf9bf3184635953a0b39bf020"
+      },
+      {
+        "path": "packages/shared/src/postLoginRoles.ts",
+        "sha256": "60a8d55ca5b505c3511e530cf4e7fd81bfb4904db51aedf8d72ab3d2e83052b6"
+      },
+      {
+        "path": "packages/shared/src/primaryDestinations.ts",
+        "sha256": "fcc001a12ab0da42fb4bbff6336c89a49f310f702529c41618ec803041e4890d"
+      },
+      {
+        "path": "packages/shared/src/privateFileAccess.ts",
+        "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+      },
+      {
+        "path": "packages/shared/src/providenceCampus.ts",
+        "sha256": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b"
+      },
+      {
+        "path": "packages/shared/src/providenceCampusMap.ts",
+        "sha256": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e"
+      },
+      {
+        "path": "packages/shared/src/puAuth.ts",
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+      },
+      {
+        "path": "packages/shared/src/puEcampusDataPolicy.ts",
+        "sha256": "9ccbdce348eef5e5fe17b3854def6a287d5ba5fbf48cf7e1b9e219b47b0e02d4"
+      },
+      {
+        "path": "packages/shared/src/puGradRequirements.ts",
+        "sha256": "13458990476966d5c4ea222471146413927dc5861c7d67384e0ea50c238ec77e"
+      },
+      {
+        "path": "packages/shared/src/puLmsReadonly.ts",
+        "sha256": "872de9c522187ee8047c28eb9e187d98b1852694f212a2a9a9ae44eef31d1bde"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistant.ts",
+        "sha256": "b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistantClient.ts",
+        "sha256": "980ea1b938c54f2af007aa80f52713164e3e018260878f150a535ffb84dafa86"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistantFilters.ts",
+        "sha256": "3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46"
+      },
+      {
+        "path": "packages/shared/src/publicCourseCatalog.ts",
+        "sha256": "aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077"
+      },
+      {
+        "path": "packages/shared/src/publicCourseClauses.ts",
+        "sha256": "fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034"
+      },
+      {
+        "path": "packages/shared/src/publicCourseCompound.ts",
+        "sha256": "561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330"
+      },
+      {
+        "path": "packages/shared/src/publicCourseFilters.ts",
+        "sha256": "3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec"
+      },
+      {
+        "path": "packages/shared/src/publicCourseOperations.ts",
+        "sha256": "6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d"
+      },
+      {
+        "path": "packages/shared/src/publicDiningCatalog.ts",
+        "sha256": "84639a8745c29aeed3dc60ca0d307e2adbb86bff8cd325b5c4b3024eba11ee35"
+      },
+      {
+        "path": "packages/shared/src/publicSchoolInfo.ts",
+        "sha256": "e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519"
+      },
+      {
+        "path": "packages/shared/src/publicSchoolInfoData.ts",
+        "sha256": "70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f"
+      },
+      {
+        "path": "packages/shared/src/release.ts",
+        "sha256": "4aa32d2f35c325eceac12e289d18f6ca6b8d021a49ef2091a41a0811ba99b729"
+      },
+      {
+        "path": "packages/shared/src/roles.ts",
+        "sha256": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1"
+      },
+      {
+        "path": "packages/shared/src/schoolAssistantIdentity.ts",
+        "sha256": "46e8400cac9343b277dd0b49262fcf3f1848a686f5fde681559e2fe3238426af"
+      },
+      {
+        "path": "packages/shared/src/schoolEnglishNames.ts",
+        "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+      },
+      {
+        "path": "packages/shared/src/schoolIds.ts",
+        "sha256": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7"
+      },
+      {
+        "path": "packages/shared/src/schoolLogin.ts",
+        "sha256": "2af761f32854aa9727d64bd32144893211d15fe133cb12a81e356a1695f98251"
+      },
+      {
+        "path": "packages/shared/src/schoolPublicServices.ts",
+        "sha256": "a148495be313a262f03e75f03cb8cfc7e286513656f231f96a495b76e8af3f06"
+      },
+      {
+        "path": "packages/shared/src/schools.ts",
+        "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+      },
+      {
+        "path": "packages/shared/src/signedInSocialReads.ts",
+        "sha256": "2684b7cd2d9d228ba3457a8f50110cf0e35699ab2aef49d078fd1cfd1ba5ed19"
+      },
+      {
+        "path": "packages/shared/src/taipeiTime.ts",
+        "sha256": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569"
+      },
+      {
+        "path": "packages/shared/src/tenant.ts",
+        "sha256": "2405da9da7126320de7232812a00d0374cc2a22b4c9eb139e7f3403d5a37bb4c"
+      },
+      {
+        "path": "packages/shared/src/timetable/appeals.ts",
+        "sha256": "31512e2b151bd910e2f0dd02086b1b91b3537a1f10a6b40dc3ec3ae997969347"
+      },
+      {
+        "path": "packages/shared/src/timetable/classExceptions.ts",
+        "sha256": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0"
+      },
+      {
+        "path": "packages/shared/src/timetable/classroomCourseQuery.ts",
+        "sha256": "8d00a77a0c3d21e8494be4084fdb3e309af59abb31bca6caf6e88c80693c3ae8"
+      },
+      {
+        "path": "packages/shared/src/timetable/course.ts",
+        "sha256": "c127a63728add6e6c75687cc94d66f3b9ad36725c6053a5c0bf0f052e21fd64d"
+      },
+      {
+        "path": "packages/shared/src/timetable/friendResend.ts",
+        "sha256": "68e3b04d2554f099c5669ba2b3fcc18977daaf881012a4354f769363582b3498"
+      },
+      {
+        "path": "packages/shared/src/timetable/importDraft.ts",
+        "sha256": "55077c381714cc5aaa538e54160df04ca565ef3fc99c00788801097bcbc8e39f"
+      },
+      {
+        "path": "packages/shared/src/timetable/index.ts",
+        "sha256": "7748fdc219f9d3c4c56b3351e3c8765fc1c255ecb418544eb160ca8e01ea02af"
+      },
+      {
+        "path": "packages/shared/src/timetable/meetup.ts",
+        "sha256": "a048217e859eedfce0797b97eeeaaef82dd85e4814291e3d0273701dd38874ef"
+      },
+      {
+        "path": "packages/shared/src/timetable/periods.ts",
+        "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833"
+      },
+      {
+        "path": "packages/shared/src/timetable/planner.ts",
+        "sha256": "26ffae3ad617fc732cb7aef22ee5eef7160bb003c7d55d5575b949e8142dd0f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/schoolPeriods.ts",
+        "sha256": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/scopedClassExceptions.ts",
+        "sha256": "881b7bc9e3aca2043c66bcffccc9eaa2d48f7d23e22702701fa98b75ef38ac44"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCodec.ts",
+        "sha256": "ee62921af159a5626c67d208b446a436d2002a2448fd8c7a21962b022ba463c0"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCopy.ts",
+        "sha256": "2c3233873661ea9a33516a39ce80fed82f5e77d9abc5f4a7b03d4ae7def908bb"
+      },
+      {
+        "path": "packages/shared/src/timetable/textImport.ts",
+        "sha256": "a84e1ecb2b48d01bd9d613e0093c9dc60573aaacfdf492a8c3df42e50a67c509"
+      },
+      {
+        "path": "packages/shared/src/todayPriority.ts",
+        "sha256": "dd45c5526a69f5249866eabace1de2c2b079665e166b16f8417ecbc771a46a3a"
+      },
+      {
+        "path": "packages/shared/src/todayPriorityQuestion.ts",
+        "sha256": "e8d6f0aed9cf4e596eae4da4e91b47d7c9c4a23f89315126cb2999d2b47ced0c"
+      },
+      {
+        "path": "packages/shared/src/todaySense.ts",
+        "sha256": "cc017369a9af9197c5529d000734ddb2489fc03ba422fdf5e5126fb0041aba55"
+      },
+      {
+        "path": "packages/shared/src/todaySenseAgent.ts",
+        "sha256": "6d63d3ac38b50c15b0e21b646fa7a1b991d8d749a479f2ca3022722c5795c325"
+      },
+      {
+        "path": "packages/shared/src/todayServiceShortcuts.ts",
+        "sha256": "afb678c7c60362d8606692ee620560f0aa85ffd3be958a21d2449d9d685558ad"
+      },
+      {
+        "path": "packages/shared/src/tronClassAgentPermissions.ts",
+        "sha256": "7b085161a7bd4f6b256864be4535c40a0c465871f15a680f02ea43c9cac685bb"
+      },
+      {
+        "path": "packages/shared/src/tronClassCourseIndex.ts",
+        "sha256": "3856939408cff1d42a2572ac0c0e3ce1e49ba8b853f84eb6bddc9978ef012901"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionAvailability.ts",
+        "sha256": "aa637993fe541438b07f525c641c830aa71f36364a1d69552956e7e54ecda4eb"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionAvailabilityDisplay.ts",
+        "sha256": "5acd9b394c5cabc6f30d4d42067b2f2878e98669b2246c6c446a992cf30cf053"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionCancellation.ts",
+        "sha256": "0679723a07b781121a43895c6419c7ee507caf1589efdd2d9289ca3bfc6b2f59"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionConfirmation.ts",
+        "sha256": "08625a042f5cdc295b28d16064dbe43110853513932a95f8be6254e8439fc55a"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionHistory.ts",
+        "sha256": "5797313a88a74084bb417f90f92a45d3423c6ccfa6b46e7b2cfa3cd93d2b2a3f"
+      },
+      {
+        "path": "packages/shared/src/wakeAwareRequest.ts",
+        "sha256": "e757ee1897d0300aa0cefbf223b8989d95e426766826783de0bd94e639cd5fcb"
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "sha256": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3"
+      },
+      {
+        "path": "scripts/qa/ai-workspace/README.md",
+        "sha256": "b3f2c77c864995fcef21bc7d50a002fb70a3a4428ea60371f69bab0a77277fb1"
+      },
+      {
+        "path": "scripts/qa/ai-workspace/boundaries.tsx",
+        "sha256": "41cb86f911fde07d76a023b33cbe316bebf54d5b91bc329fc883f322a390f4cb"
+      },
+      {
+        "path": "scripts/qa/ai-workspace/build.mjs",
+        "sha256": "554cc33e7040034c9eaf0b0400b7b1b5b99fe8d33e1c89e0bd08230e49974dee"
+      },
+      {
+        "path": "scripts/qa/ai-workspace/check.py",
+        "sha256": "85b91602493eac548b192dc2fb94281f36db9938482928bf6ad93182e121b33a"
+      },
+      {
+        "path": "scripts/qa/ai-workspace/fixture.tsx",
+        "sha256": "c552b28f0950ab2fc78b8e9693743f8f1ee25b5f5f887e4e2808485e42c0777a"
+      }
+    ],
+    "scope": "Actual AssistantWorkspaceProvider, AppHeader, TodayAssistantDisclosure, StudentToday, TodayAgent/Panel, QuickCampusEntry, Conversation, AssistantThread, ExploreExperiences, DirectoryVisitProvider, ServiceBreadcrumbs, journal, calendar mirroring, tracking storage and product CSS. Synthetic auth/session/campus/routing, home records, destination service content and an isolated capability/ask/plan/confirm/reconcile/followup ledger. Coursework cases use real browser storage and native Web Locks, with one synthetic backend write after explicit confirmation. contractSources are fingerprinted for version binding only; server signing/authentication and CI workflow execution are not performed by this browser fixture. No production backend, real identity, provider quality, remote authorization/write, native runtime or deployment claim."
+  },
+  "course-interface": {
+    "gitHead": "cd264b104c762b0b6e5a722b7477a53574d5af30",
+    "synthetic": true,
+    "runtime": {
+      "node": "v22.23.5",
+      "esbuild": "0.28.2"
+    },
+    "replacements": [
+      "./AuthGuard",
+      "./SelectedSchoolProvider",
+      "./Session",
+      "./firebase",
+      "@/components/AuthGuard",
+      "@/components/SelectedSchoolProvider",
+      "@/features/nuni/Session",
+      "@/lib/campusIntentClient",
+      "@/lib/courseWork",
+      "@/lib/firebase",
+      "next/link",
+      "next/navigation"
+    ],
+    "files": [
+      {
+        "path": "apps/web/package.json",
+        "sha256": "ba333e00b798354cd13989696f096b1b9a84a2ab79c7d0fa5d347151fe2ef6b8"
+      },
+      {
+        "path": "apps/web/public/icons/mark.svg",
+        "sha256": "8ad4670756f4ad3a16e9631a673836bfa0b5a190a34cafca4e02ec6cab66016e"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/AgentCards.tsx",
+        "sha256": "a2e78551c08a4f182dde72e95f5bbfadd691a07fe94ac21aff9f555e4edaa216"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/AgentWritePanel.tsx",
+        "sha256": "09375a9a876dd53d3550e7fae1279c691e9df90dce1b832d8110dad721e457fa"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/CampusSensePanel.tsx",
+        "sha256": "51ec472de8d8e010217752be8b2b9efae2d57fec7f911c2c75ae96fb3f45c0ac"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/LegacyAssistant.tsx",
+        "sha256": "98c8949111805ec98a9eeeb4a9d27d4200eefdda47aa96c0649965950b96e7e9"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/assistant.module.css",
+        "sha256": "ef2ac809000b3dfdda0301b0664d3e8f68540789ee231cbe4bb5cd55cf187361"
+      },
+      {
+        "path": "apps/web/src/app/course/[courseId]/courseWorkspace.module.css",
+        "sha256": "13c4694b797bf1f2e1bfdcde41fb19705966840ca1e62a2f60ea4b707c01cf8e"
+      },
+      {
+        "path": "apps/web/src/app/course/[courseId]/page.tsx",
+        "sha256": "947a090933db4c2e558f7b508ea9039b270247d5022a6aa9b33203cf454afcc1"
+      },
+      {
+        "path": "apps/web/src/app/globals.css",
+        "sha256": "59212da0c590726dca8bf2bae145036679ae157542b3b05496d084108e83e0af"
+      },
+      {
+        "path": "apps/web/src/app/home.module.css",
+        "sha256": "2c6dad70c9f7ceddcf50af3b4bfbcdc1beec2a7000a6bd93ae6a75f8c9b5a0b8"
+      },
+      {
+        "path": "apps/web/src/app/search/searchResultNavigation.ts",
+        "sha256": "240f5f4c1e7f8358cad000489cc96649bbe67611d7a8d7c28697c213684a11a5"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemo.module.css",
+        "sha256": "779443e5f2ee240a5e15f2368ed86d67359af5e868234de57e182ac896afdf70"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoFeature.tsx",
+        "sha256": "79b90a19e47ff3559261f9281b8e3720a833f2fd7927a4362b86db8e413c2b04"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoSettings.tsx",
+        "sha256": "af3f2ba625483c6c49c5b22a5248a10b9a187ae58fef03dc1a3c40b168bc2da1"
+      },
+      {
+        "path": "apps/web/src/components/AccountDemoState.tsx",
+        "sha256": "ed7681ff45b7a43b63b5cfe43c91bb88d87c43282caadf871d05caaacf7ea409"
+      },
+      {
+        "path": "apps/web/src/components/AppFrame.module.css",
+        "sha256": "99faf35d35829f7fd0f66b43e8ffade0a1769df00f2b31e3e3ca56cb629d8895"
+      },
+      {
+        "path": "apps/web/src/components/AppFrame.tsx",
+        "sha256": "f6751889b71e2749cc1340623d1653ed9ae78b03c7b23f564a271ff5a48da2d9"
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.module.css",
+        "sha256": "54d6398dca7be8b74e9f6c9a2ad4b395f664dc1568a449ed6821c9ecd5071799"
+      },
+      {
+        "path": "apps/web/src/components/AppHeader.tsx",
+        "sha256": "0fa8fce14319b04776b2e5deb6a2b830a95d9c71946dc25482cb4b93903f294d"
+      },
+      {
+        "path": "apps/web/src/components/AssistantEnabledProvider.tsx",
+        "sha256": "5c0404a828715660a9845cbf57f7d05e8278442573407507116e869479f36532"
+      },
+      {
+        "path": "apps/web/src/components/AssistantReplyLink.tsx",
+        "sha256": "3aeae1a4080cc9eec9d43b9d1567354cb46ab9f4e03d4375b223e900279659cd"
+      },
+      {
+        "path": "apps/web/src/components/AssistantServiceLinks.module.css",
+        "sha256": "62ac9106d0ff8cb3d1eed00f34c69d15353621b882f325bdfe1f8fc72de2935f"
+      },
+      {
+        "path": "apps/web/src/components/AssistantServiceLinks.tsx",
+        "sha256": "6ff51f31a92b7552377d93950d5037d7c1079c8c97d828bb44e5e63630918c51"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceContext.tsx",
+        "sha256": "847d78b193590cb8ddafa50d659a427b63c2da9bf785e4437787c844324b0334"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceEntry.tsx",
+        "sha256": "23f06a7b908a935aab11d4b546b9928dd54c6b13f426b201c39c1de937c8ecef"
+      },
+      {
+        "path": "apps/web/src/components/CampusDraftProvider.tsx",
+        "sha256": "37ecf9feb737febe421c3b0ddb53a07443dd7144f1792feb0ce7701238584e38"
+      },
+      {
+        "path": "apps/web/src/components/CampusIcon.tsx",
+        "sha256": "ca64c48c50d34177e82ac95c200552f3cf392e9b576d60add394b587b6d58842"
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.module.css",
+        "sha256": "64cb40eccf008e68554172cfe44c25b7c431ee3eaa5d956fdc7ca7c280cae5d3"
+      },
+      {
+        "path": "apps/web/src/components/CampusServiceMenu.tsx",
+        "sha256": "00a78e613d3e575cea7a07a7320ba5bd2692bd1056fc49e9da27980480e50aac"
+      },
+      {
+        "path": "apps/web/src/components/DirectoryVisit.tsx",
+        "sha256": "215b6f4d6924399c95eeece4f03fd28095a4188c170b3715e3fa56b3f00576a1"
+      },
+      {
+        "path": "apps/web/src/components/LoginLink.tsx",
+        "sha256": "d53f3f593a5c9d4309e968773ba6c87276c6b445e91290ead708d3e65beb564e"
+      },
+      {
+        "path": "apps/web/src/components/OfflineBanner.tsx",
+        "sha256": "ffddaf4d824f5d7a39ff1adf950c93e504bbfe52a36763b8c4686185237d906e"
+      },
+      {
+        "path": "apps/web/src/components/PWAInstallBanner.tsx",
+        "sha256": "1a48e4bb7e9e7938f2f68026466048c501ca71d301b8506d01a7d127cd022d60"
+      },
+      {
+        "path": "apps/web/src/components/PageLoadingCard.module.css",
+        "sha256": "7743c93d2e259f524fff159a4a0e59ef24f44c8e00fdd1de65024016e2da2163"
+      },
+      {
+        "path": "apps/web/src/components/PageLoadingCard.tsx",
+        "sha256": "6d0f36bfbd49b38acebee6f88695524dc224586c5664bb87d0526f00291e1cab"
+      },
+      {
+        "path": "apps/web/src/components/PrivateAttachment.module.css",
+        "sha256": "f76668b102246e556a203b86886802b9122699bf94b36a21886bb369018ebfd6"
+      },
+      {
+        "path": "apps/web/src/components/PrivateAttachment.tsx",
+        "sha256": "fb257349739bd9285e69651f74f11931f2b81924036ff74f49763d783ccca998"
+      },
+      {
+        "path": "apps/web/src/components/PrivateImage.module.css",
+        "sha256": "2f660bcac0202bce20d211425c28dcab9125cb4b079ee9e0d8df901e07735e0e"
+      },
+      {
+        "path": "apps/web/src/components/PrivateImage.tsx",
+        "sha256": "0c2cad351d4fab4b11710ddd4a7dfaf266e33247d82511e4ff72f94aa23245d4"
+      },
+      {
+        "path": "apps/web/src/components/PublicCourseAssistantResult.module.css",
+        "sha256": "db1000d6cb10aeb6f39cfecf85a5c0670501a80ce7f082507476901e41bac9f6"
+      },
+      {
+        "path": "apps/web/src/components/PublicCourseAssistantResult.tsx",
+        "sha256": "3ba2a750c52f48af18b0c998ab0e921f2dcea0854c654eb751a92adea9bd8c5d"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.module.css",
+        "sha256": "d50307b497b4e77690dc7d023a2e6cdd440c28131b2cf0c2dd6d4cd13682de0f"
+      },
+      {
+        "path": "apps/web/src/components/QuickCampusEntry.tsx",
+        "sha256": "39586e5fafd28ab39ffb573e9b3a76dc777b6245f5e52bdcb19bbcafbc3402fc"
+      },
+      {
+        "path": "apps/web/src/components/SchoolAccountRequired.tsx",
+        "sha256": "061f45dfa6620e3333abadbdd7cc5b8b0f6d1dec81d184ed757c1613a795af34"
+      },
+      {
+        "path": "apps/web/src/components/SchoolDataScope.tsx",
+        "sha256": "58c7e63152ff732ee9f07119a405812c5fe8dfa12f90e27dd8535c5118d5e3a6"
+      },
+      {
+        "path": "apps/web/src/components/SchoolLmsReadonlyProvider.tsx",
+        "sha256": "71dd381e01a7228711ce1d83ddcadb0e710f868c44a7f90bd661b9ccb73c766e"
+      },
+      {
+        "path": "apps/web/src/components/SchoolScopePlaceholder.tsx",
+        "sha256": "95b340a478e55fe68c2d278de9441627f6e41825ec6506d28e068c4894c66eb8"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.module.css",
+        "sha256": "88d670e4db08266aa354127ac00794e1e2ca90ab37f55be59d053909e922a93b"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.search.ts",
+        "sha256": "5f1bf509f652693dd33b89a4aadd74b729f2d1625ce6f6ff7f46253fe83af046"
+      },
+      {
+        "path": "apps/web/src/components/SchoolSelector.tsx",
+        "sha256": "616f919d219712b4bffcb08d3f0bc6f63956bd31c14533643d1e575a989a57f9"
+      },
+      {
+        "path": "apps/web/src/components/ServiceBreadcrumbs.module.css",
+        "sha256": "dca0b58d2adbf35c4b009d9ee0c99047c5043853c9db7875903b4901f83aa0d2"
+      },
+      {
+        "path": "apps/web/src/components/ServiceBreadcrumbs.tsx",
+        "sha256": "1a7e74adc09b3cb58b9e05145fca28570a64c648f97a61575a69848906c2331b"
+      },
+      {
+        "path": "apps/web/src/components/SiteFooter.tsx",
+        "sha256": "b24aafddb1c5020d63d9fe1bdfa07dcfa28f048a4447449eadc7dacb929ed5b9"
+      },
+      {
+        "path": "apps/web/src/components/SiteShell.tsx",
+        "sha256": "d15fdb2c227637e2de2c1e149a22683189a0f8b5e9408f5400d8023a0a60d472"
+      },
+      {
+        "path": "apps/web/src/components/SpokenReply.module.css",
+        "sha256": "48f47c7a470b2a28853568501554d0193d0e900ea4ed3546eeadb8af27137dd1"
+      },
+      {
+        "path": "apps/web/src/components/SpokenReply.tsx",
+        "sha256": "d149772cbfd593c49e5f0fb300c079806ffa5c55009e45b50df897d97dd24a1d"
+      },
+      {
+        "path": "apps/web/src/components/SystemNotice.module.css",
+        "sha256": "0dae0303cd9403abf42bc066440347a30dc32dfe5e4495fb372ad538d77b3f28"
+      },
+      {
+        "path": "apps/web/src/components/TodayCampusEntry.module.css",
+        "sha256": "c8078a68a8b487662332fa2dce2ba7a13508cf80d203650d74ae752e836bb127"
+      },
+      {
+        "path": "apps/web/src/components/TodayCampusEntry.tsx",
+        "sha256": "43c48fe3087633a934a3818e76935994eefd8ffa956bfa2df62f0b00bc8612c2"
+      },
+      {
+        "path": "apps/web/src/components/UpdateBanner.tsx",
+        "sha256": "10ae35c14873119ef1f95d23b33af7a25e73fdb001f6743099d39fa4205562d5"
+      },
+      {
+        "path": "apps/web/src/components/VoiceDictationButton.module.css",
+        "sha256": "7c7dfe178295c1814c2bb1bc60deb5b8ec7f4f7c03cd9e16066eb084ab689e6c"
+      },
+      {
+        "path": "apps/web/src/components/VoiceDictationButton.tsx",
+        "sha256": "28483a5d444a36d5f06c94a31fd88bcdae5ee031dfc0924efdfb72acafa8feb1"
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicNavigation.module.css",
+        "sha256": "bd66698028f3cddd95e9d77f7d9a57e8fb8b776d302b5978edd39f447ddb5a18"
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicNavigation.tsx",
+        "sha256": "fd3ece65db2e6dc14e54eb7e1ebb621009ab6d7555de351d2e3d845266fe2d5f"
+      },
+      {
+        "path": "apps/web/src/components/academic/academic.module.css",
+        "sha256": "6336621aad66b4900477b775d332703bd45143c626ce01080830eed28a4af43b"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.module.css",
+        "sha256": "77372be8b29541df2538c82011c4dc2997f4ce4f9af8450987a3614b1c9bf816"
+      },
+      {
+        "path": "apps/web/src/components/ui/Button.tsx",
+        "sha256": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc"
+      },
+      {
+        "path": "apps/web/src/components/ui/Field.module.css",
+        "sha256": "cfa2eb3479e36f4f2f3425085c3ed38e1d98856cc584f892bcfae54a2a889764"
+      },
+      {
+        "path": "apps/web/src/components/ui/Input.tsx",
+        "sha256": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9"
+      },
+      {
+        "path": "apps/web/src/components/ui/Modal.module.css",
+        "sha256": "c3ecdb8adb6102087ba69cf89c17611636b6410dd4942cd23e576bdcdca7f559"
+      },
+      {
+        "path": "apps/web/src/components/ui/Modal.tsx",
+        "sha256": "71ab766824452d3c7564b7bde5e32e919e9a49407b896de688d0ddef9e5d74cd"
+      },
+      {
+        "path": "apps/web/src/components/ui/modalKeyboardFocus.ts",
+        "sha256": "f4ac6f8b1c4b880d98732ca9273897425e711a38b5510ddf61038c0a1affc24f"
+      },
+      {
+        "path": "apps/web/src/components/ui/modalSession.ts",
+        "sha256": "80d8d9e6b12c024a37445a67c9184e67be5008194c25f4ed8df12d94c0ed47d0"
+      },
+      {
+        "path": "apps/web/src/features/nuni/Assistant.tsx",
+        "sha256": "7f9a376bff82ff002776d30f9caadfe532f47f6ee7d4565eb1acda50f873f0fa"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AccountDemoAssistantCard.tsx",
+        "sha256": "d9cf33e3f44cdbfaadb611dfeb150f48ceec7a0e944749def1da1f1eb7d81b9b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCampusEvents.module.css",
+        "sha256": "2b8b563af698bf7db601fff26724e57970c376cfd6439e33547b14cd4507b4e7"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCampusEvents.tsx",
+        "sha256": "3bf3e10d2b9c58734e6525ab2338df901a4ed234170716fa83622eb52bc8be9c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCards.tsx",
+        "sha256": "4782b1b93db1d63e56dceed052b422c1cd2125ceb01b4b154ef55fa59922e5fc"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantDraft.module.css",
+        "sha256": "11b293f31dae441fa2b357295bd895e0f3a57093376ed09674cd8a5422f59479"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantMarkdown.tsx",
+        "sha256": "5bc4351983c04bd21642041aafec36fb7585ceafdaa085cad5eadd739cba9425"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanComparison.module.css",
+        "sha256": "9c15d0546c3a948bfb54f9664b25f8f1b472750be15c58f82d225e0396b77f08"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanComparison.tsx",
+        "sha256": "0921be8bb96e19599c242871352980a86eb4481abf6231e47bb58ed8a2dbf158"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanDraftRecovery.module.css",
+        "sha256": "44e8f8c9cfa9051b3be67f29c920d167b53628a8b3484a5a8f436d8f508fe897"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanDraftRecovery.tsx",
+        "sha256": "9fe5998a7beadcd1e04e1d28afbf136aa0757986ef31d98d66923e0a2a38f995"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanRevision.module.css",
+        "sha256": "76a5fdad005cb31569ea1f3fd0891922b8f9ba0a19dc91d214e40f28cc4554a5"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanRevision.tsx",
+        "sha256": "4aa2875cf3917abce2779d512cee27f964fb1d984618fd1ab1ee15861542fd7b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanSelection.module.css",
+        "sha256": "d5db1e18d7ae8bce182f596c9a8ed026d4640b90e612bcbb2bbe6c9c96a1a740"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanSelection.tsx",
+        "sha256": "304f2c521ce7229113e4d69d1f5cdaa0f83195cb2cb0aa3acab480e847053bd4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanShift.module.css",
+        "sha256": "bef95c52a1ed3571f8d807a2b93c1d391f3b26ad6f36c282cdff2ac6a159c363"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanShift.tsx",
+        "sha256": "e7a567dca722ba28e1d49bb70bd03922bed9531783c35df6b830bf5692002765"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanDraftRecovery.tsx",
+        "sha256": "784264e6dd7ca783e0ad62483ce877059cef29eb028e4c5de2a9d9d9be5eeb61"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.module.css",
+        "sha256": "98556ebf0c95d27322edf4e5301bf9f67b76e7f2b67ad4b60d4aeeddab4cfa1d"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.tsx",
+        "sha256": "1ee3aef5ee32d76277ca7ce2d257064ad5a5123fbd4b321484023ee7f2d6f90c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantReply.module.css",
+        "sha256": "3e3b6c85a9c27bddcb18270ec0fb17fe448cf32b642476ca3633f689945b2cae"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleContext.module.css",
+        "sha256": "71c9324ca43cf8dd324e3517f806c272a6e1bf3c4f1eafab5fbc2f2c9968956b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleContext.tsx",
+        "sha256": "4e7136b21bdcc52a3bc1103798fd8fcae605b31fb7280491afdc521965d7f99c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleTasks.module.css",
+        "sha256": "3f6b483b387c81562573f586d2aff32d1daad38bd57c80bb7925790d9c9b5ed4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantRoleTasks.tsx",
+        "sha256": "13bc908c6993db42c4478002c0a3b946e7b89a8688961a374fd7afd1025d3300"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantShiftPlanDraftRecovery.tsx",
+        "sha256": "737045dd34d24c87b3d689784d1544ed0835910759ee12b335c24ba4c13d0162"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTaskPlan.module.css",
+        "sha256": "d7acb339e255c6a0bb9c562d4581d87ef6fa7bb676a9241e241d84469cd8c24e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTaskPlan.tsx",
+        "sha256": "175ba22d91cd40f361230d338d0bf87f137234dae448e638af95e9d52a05049b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.tsx",
+        "sha256": "57929d8966d18a67e2ac8cbf65e8c62e0f580e148266e682f146f69f1eb2d8b4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.module.css",
+        "sha256": "11d4cab7139cc0524a436e961d022152256be49cf14864ff256c9424cbd616f6"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.tsx",
+        "sha256": "99feae76ba381cdfa817471ddcd6f243501ec0b17d96afda7238cefe1daa619e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/composerDraft.ts",
+        "sha256": "7b4595a01748645eef553c0f37817398a2da9b5cade26e5d8fff58c5c553b402"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/copy.ts",
+        "sha256": "fbb578a57f2d1bdd3a3ab88522b0bb8fc1e6a38716b012461db52923dc4c7fed"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/execution.ts",
+        "sha256": "e2a934091e7f9116a47fc629785e61caf9f4b70aedd6ffc4cefce21ed510e384"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/markdown.ts",
+        "sha256": "ca57550263abd445209febc367a9700941b2d021182b764d7f568eaea2d5e3a5"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planComparison.ts",
+        "sha256": "3f6daa5dd25203a956d0802f69c7c23778b5f4ec59bb194fb7026e8eac888bfb"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planRevision.ts",
+        "sha256": "f51f8752027192ef9a4c1d7e03ba1adc54dfe02fd5c55f2b054a02f59c727316"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/planSelection.ts",
+        "sha256": "cac6b01f47ac264ffebb16875a628dd28dbd0e5883035094b4d3df2592cd90af"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/precisePlanRevision.ts",
+        "sha256": "13bc62a4790195f499c8106d7e4972fd87a1672b744d3abbfd6cf208078bc212"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/roleBriefing.ts",
+        "sha256": "694e65fac7f584c831bfaed880c0d3a703f99f0285c5c4092bdd5e5235fe8fbe"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/shiftPlanRevision.ts",
+        "sha256": "41b1365e46ccce6747021cbb2873e094653e3a2a800d7fa00a937afda5268d8b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePlanDraft.ts",
+        "sha256": "94f76f3cec1e9b27fb72b9e293fdc6fecf9e8935ea2bf2223e3bfddc8ea1afb3"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePlanRevisionDraft.ts",
+        "sha256": "f2644479d54dd809f5fd28bd8a914dc0d5fe3a6ff13837286742e8db803fd152"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/usePrecisePlanDraft.ts",
+        "sha256": "787719657f247be73954e53225787e423abb7f858c4fccbd0b319243e0a19d48"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/useShiftPlanDraft.ts",
+        "sha256": "1b62ea6decdbc8ab3848141e9f29dc04050b1a47a8029602d14af20e5ae50208"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAgentAccess.tsx",
+        "sha256": "50bb4b3d9565dfbbd38bffc3ce5a6218bdce28e96445ca453ab9904a8c02e799"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAssignment.tsx",
+        "sha256": "5baef298badf6f3f2f1d4e9a241b657f67f87f0e2363df864dbd3a36a4ace8ef"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAssignmentDetails.tsx",
+        "sha256": "852a6e65a1a44bc7d3505d413225e5ca8fb07e0801ef188fe92d13f4b94deb67"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSource.tsx",
+        "sha256": "37c00d59c51f2d0576691d0c177364f834f62abbfa37f95a0e7280e49a2e16a4"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionAttachmentDownload.tsx",
+        "sha256": "b225a43e4b144d03e01f63849634a4e147530b024d89c5b4bc213584718918fa"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionAvailability.tsx",
+        "sha256": "40a431cebf6677bd45b733c3e10e3d8baaece1a3c274d0979abb505d83ee07c4"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassSubmissionHistory.tsx",
+        "sha256": "d3866e61bd85134ed84a973180acd32045501815487647259202f11a8d296cd2"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/tronClassLocalDraft.ts",
+        "sha256": "3e991c80505b4b0a07fc572ee0ba31facd93384433e372ee03ba5638df21cc41"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/tronclass.module.css",
+        "sha256": "3582a0f4174c7a48ef687428c1f504c855b80606260520fca73eaf3c07f4b168"
+      },
+      {
+        "path": "apps/web/src/instrumentation-client.ts",
+        "sha256": "d29e4354b2da72f17dc660971c64a1d7a9778329eab40ef8555c51c5793bc70f"
+      },
+      {
+        "path": "apps/web/src/lib/academicRecords.ts",
+        "sha256": "a9d1c746df505301e2c45ee8a3489b0a91c1b199517048a3a6d75085e0e695a4"
+      },
+      {
+        "path": "apps/web/src/lib/academicSections.ts",
+        "sha256": "a7423bb8d57b18d44d478c3288e82acaba36d5894508f60892f66a81170b135a"
+      },
+      {
+        "path": "apps/web/src/lib/accountDemoAssistant.ts",
+        "sha256": "3176a9c02959634fa35453b95362b0690a682ffa90f787d721ededa29e8d166f"
+      },
+      {
+        "path": "apps/web/src/lib/accountDemoClient.ts",
+        "sha256": "7fcd34e0ae2460b9708ab2088b346cc1c191a175f200caaa82aeb3e9de7a8e13"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCalendarExecution.ts",
+        "sha256": "49849ac9e809b28b1e2bfba906c80b67720dbcf989f4800b254f0f03b07de602"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCampusEvent.ts",
+        "sha256": "c44f06116bb25bdea9792416b5594012bd5adbf7ecacf004e1a880a5aebb2db7"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCoursework.ts",
+        "sha256": "867e27ec31e8fa1162e401987e6619174599192b72a9bade8ad8d0f60f5f4b76"
+      },
+      {
+        "path": "apps/web/src/lib/assistantCourseworkTracking.ts",
+        "sha256": "5c0671f14087fc029981a8f11a92c5619051f83c97fab3a7bb87cecc66d6a08f"
+      },
+      {
+        "path": "apps/web/src/lib/assistantExecutionJournal.ts",
+        "sha256": "57d95f75941c131df01b94a750bce73904a7c47cab2f916eadfbedf79d9afbc8"
+      },
+      {
+        "path": "apps/web/src/lib/assistantLocalActions.ts",
+        "sha256": "adbd390e8054389456754596b9124f0ff058c10ba404547ae8a1aded6a8f1107"
+      },
+      {
+        "path": "apps/web/src/lib/assistantLocalSchedule.ts",
+        "sha256": "f6342ac41cfbe386a6699cf75852162eae26006887f45fa0c32661e3fa177e66"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPersonalReads.ts",
+        "sha256": "0c76757c7db2321f5b5fa028a1e94d4ce1467927f3dad8d7fd6897e18f6e031c"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanDraftStorage.ts",
+        "sha256": "4093bc6e98636e0e34b64f2399de85e97b8b4200a9b4822342089275a16074e5"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanProtection.ts",
+        "sha256": "074f3d5f829b53031a74e4914eb0417c219cec79fc896f5517300b77b7ba2528"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanRevisionDraft.ts",
+        "sha256": "596bf012098e91ff3f4b81152b8254c910dee9ab62ba796195d8349aa353ebbc"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPlanShift.ts",
+        "sha256": "00a6db04b0c1f63a8a340b1484bf885c5052b744d38a91fcdec214432521d9c3"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPrecisePlanDraft.ts",
+        "sha256": "bcee72330c910b4afc7cd8ec510d9a739e8b89426f028f41fc8e91c1c3c05580"
+      },
+      {
+        "path": "apps/web/src/lib/assistantPresentation.ts",
+        "sha256": "9ae781cd2b87fa546d235b6d4ae348939f97404f1f3111dec7333e2bf828cabf"
+      },
+      {
+        "path": "apps/web/src/lib/assistantShiftPlanDraft.ts",
+        "sha256": "e5ddaa46f3e3dd9b5b4002e926dab074997488f8803ccd75eccbd7c2d1261257"
+      },
+      {
+        "path": "apps/web/src/lib/assistantTodayPriority.ts",
+        "sha256": "e33e5e88ec92bf935094e5494cd578a97dc1e32159df03ed692e01fc20e466ce"
+      },
+      {
+        "path": "apps/web/src/lib/campusAssistantClient.ts",
+        "sha256": "818691926b90e73490ab6e5b78298298a61afa36d1afbe9375e55056e5fe6a21"
+      },
+      {
+        "path": "apps/web/src/lib/campusDirectorySearch.ts",
+        "sha256": "679e75279b96926752f335ce0f5767ba7aa36c0e8dd8b247bcdeac9c99524f33"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigation.ts",
+        "sha256": "9f96d61d69265b434deda5b3a3d1963b52796a52da5057f98d694f1846ba00c3"
+      },
+      {
+        "path": "apps/web/src/lib/campusNavigationLinks.ts",
+        "sha256": "1783b66f3380236c8787ef5cb1186846b00cacc92acace80c4544817c939bbbf"
+      },
+      {
+        "path": "apps/web/src/lib/campusServices.ts",
+        "sha256": "f512b1810433ca286bea07a4dfbb6845ccd1b8265b3f3ab9aad3ea61acce153a"
+      },
+      {
+        "path": "apps/web/src/lib/courseMaterials.ts",
+        "sha256": "17183d73936d980de1d84ab7101c9c55ee260018088d50fe4025c7dd4c29cb69"
+      },
+      {
+        "path": "apps/web/src/lib/courseWorkLanding.ts",
+        "sha256": "ada9a7f28cb67b482257fc79fc44b1c28c49d4d9f80d21fe5174af608a269850"
+      },
+      {
+        "path": "apps/web/src/lib/currentTabNavigation.ts",
+        "sha256": "3bb1c4bd32c438e84f4f72ce73c621d333ce4d0c7826bd8da0d27f64b6c03ef7"
+      },
+      {
+        "path": "apps/web/src/lib/fileStorageBackend.ts",
+        "sha256": "5005f17f805bcbeba418b47b280e9d6e2947c04fb5bf2540597caf93e7510f1d"
+      },
+      {
+        "path": "apps/web/src/lib/functionsUrl.ts",
+        "sha256": "5d47a7840226024b4cceb138c7f64a2d14606894c708323f6f1a913e57e9fa9f"
+      },
+      {
+        "path": "apps/web/src/lib/homeOverview.ts",
+        "sha256": "f8bfca8caf2ce35b37a91486b6cd500a4772bcd4f4e46532b5799f789ac4b75f"
+      },
+      {
+        "path": "apps/web/src/lib/lmsStudentGrades.ts",
+        "sha256": "6e26cd225139a7a5edf25d49a98a9933d09acdbaebfa83838364249d9aece109"
+      },
+      {
+        "path": "apps/web/src/lib/mobileNavigationInset.ts",
+        "sha256": "00d28d55bd3dc8c6e8d430426849355601ee0f2fe9c9a796a35b09b2adb10830"
+      },
+      {
+        "path": "apps/web/src/lib/navigation.ts",
+        "sha256": "b12ab18c7ddc7826c162cb6dd0905843117082e4f0637d075ea607847c87dd6e"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/campusMapRequest.ts",
+        "sha256": "0478263e58ffb17f20005a01b8b96962633c3c5d9686653469193d14ac6e1f94"
+      },
+      {
+        "path": "apps/web/src/lib/onlineOrdering.ts",
+        "sha256": "9e88d577327b23f7672c7eeb204d780f3241f856d13458473f1a35fb82f1ca9c"
+      },
+      {
+        "path": "apps/web/src/lib/pageContext.ts",
+        "sha256": "14f0601da1151fb7061e77f6bf13b1036366ed040578d7ff869d61a939e09e97"
+      },
+      {
+        "path": "apps/web/src/lib/personalImportSync.ts",
+        "sha256": "774794a5e65896ab02e4977eb1052a4ffd4d7a2c03543ef7f469b2d5643ac941"
+      },
+      {
+        "path": "apps/web/src/lib/personalImports.ts",
+        "sha256": "11f07c27f2311a20ae06c521581b777fafa03f53a9fdf038351019eab8f9b44d"
+      },
+      {
+        "path": "apps/web/src/lib/primaryNavigation.ts",
+        "sha256": "f6f4ee8095b4167dadd4743428c5ae908eb87f0d41367a6bd7f479b2befbbb9d"
+      },
+      {
+        "path": "apps/web/src/lib/privateFiles.ts",
+        "sha256": "ec44597448318a2fa1d9d429cb18e04d2639cfc8b91e67495585a132693c4af3"
+      },
+      {
+        "path": "apps/web/src/lib/pwaInstallation.ts",
+        "sha256": "8710b743a2c494c704b1aeed1dcd74eed1c552da9d4d7b7a6b4a40823153d9de"
+      },
+      {
+        "path": "apps/web/src/lib/quickCampusActions.ts",
+        "sha256": "f5cb0472548ddbfc39f037b57fe9c3a35687d14d6fd75e0cb7e553da269c10c5"
+      },
+      {
+        "path": "apps/web/src/lib/serviceWorkerUpdates.ts",
+        "sha256": "c1915de6ce5b589ff4f0e8701d7879cb25c4ee0a16e4b48097334e8df973cfb5"
+      },
+      {
+        "path": "apps/web/src/lib/signInOptions.ts",
+        "sha256": "a9804b5b6f4c9cc725f38a74762e05f12b65c7946848683659e5ec9e36c1676d"
+      },
+      {
+        "path": "apps/web/src/lib/subscribeMediaQuery.ts",
+        "sha256": "c9ab670e7d47c94efc33129c8907c21b1969779aa485b7ee1fd545f04eb08e9e"
+      },
+      {
+        "path": "apps/web/src/lib/timetable/store.ts",
+        "sha256": "d5ae75b203f508838405f91a303ba30d59fe80951c6a816e98a062cbf16a4d07"
+      },
+      {
+        "path": "apps/web/src/lib/todayAgentFollowups.ts",
+        "sha256": "92f427a91b0ecf45d853217893385d4e2fa25cec26b256876eb3b14ac2789d74"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentClient.ts",
+        "sha256": "14a2a09ad4ce0af66241b4af47d09e5c46abb39fdf147f33d19973e789df3655"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentIntent.ts",
+        "sha256": "217c16b6a228c0e82f51ae4a50689deb953282167e9183906ec632934b59f561"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAgentTypes.ts",
+        "sha256": "7371ac29807c8b4e0e8ac8335998ab0ed4234a3c604c64f8c2a3968b88e28e50"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassAssignmentDetails.ts",
+        "sha256": "f88dc9568f1fd4f639cb5e00f499ad6996dbac2b3447b07bcb3ec6714e04aafa"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassIntegrationClient.ts",
+        "sha256": "717d5bae9fb0eedc4b727a7919919f5a7da47e9f31f048e25ba142d741b3035b"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusBrowseContext.ts",
+        "sha256": "11edda23200fed00d8cbbcf26b3c84df9204ca61cf4ec4460211cbd0ef36dda2"
+      },
+      {
+        "path": "apps/web/src/lib/useCampusFinderAccount.ts",
+        "sha256": "9926863905032d82af59832e956fb1e62b77fc5fc819f80940b7608ef77050e4"
+      },
+      {
+        "path": "apps/web/src/lib/useClientHydrated.ts",
+        "sha256": "5d4a3692bbbd6fc10cffcb1d9acadc0e45728eae053b1061b50cfd2eeb5d8fdf"
+      },
+      {
+        "path": "apps/web/src/lib/useLocationHash.ts",
+        "sha256": "1af6be930cb66b7024f260f85d822eac8570e264c61733adec422f48a0602e1f"
+      },
+      {
+        "path": "apps/web/src/lib/useMaterialClientState.ts",
+        "sha256": "fee00e33498c8b03608c3f130111d78b8d185d5259f9fabe45554dffbbf22f8e"
+      },
+      {
+        "path": "apps/web/src/lib/usePrivateMedia.ts",
+        "sha256": "621d0582c31cbb79b17fee5b2b1fe89cf7a3f9a74aa385b566b9797eb1d24887"
+      },
+      {
+        "path": "apps/web/src/lib/webPreferences.ts",
+        "sha256": "c2628da98bdcac76eda5bebe43de8ef7fefa76ca590133e787b1888d07286832"
+      },
+      {
+        "path": "package.json",
+        "sha256": "058501a0d7f89c16878e7cf39f97118d5203d42fbfc1f25ce330713d8e5f9656"
+      },
+      {
+        "path": "packages/shared/src/academicSections.ts",
+        "sha256": "1c378fa841f38f02386879fcb7ca57760fec8dc550e1096f1baf2fca9ed5ee75"
+      },
+      {
+        "path": "packages/shared/src/accountDemo.ts",
+        "sha256": "b361468236d1bbb6c3c164f5530e7541dfd2ae7f338c4f6c31210bee139a240b"
+      },
+      {
+        "path": "packages/shared/src/assistantCalendarIntent.ts",
+        "sha256": "4a7a51bbf86fd7d71a1315d570f6c4139fce32a05f6cfae4c3aa76d4632f0a2d"
+      },
+      {
+        "path": "packages/shared/src/assistantCampusMapIntent.ts",
+        "sha256": "265de35798d60f4a55dc98957e9f47343808e2c1410acc754282b49cac5e9497"
+      },
+      {
+        "path": "packages/shared/src/assistantCourseworkFollowup.ts",
+        "sha256": "95209dc4e70178fdff73051da3664d19414182c641d8a32efb3cb9d0f203cb84"
+      },
+      {
+        "path": "packages/shared/src/assistantExecution.ts",
+        "sha256": "206b20216d8aad8c8c5049514ba2d84a58dd5e2bbeb19e583cee175b150e762a"
+      },
+      {
+        "path": "packages/shared/src/assistantFoodPickupIntent.ts",
+        "sha256": "a6f9c3e91852bf2c75bf9e6e43ec63d3c6c8231fdf2a7eafdf427ae4d6f35ef0"
+      },
+      {
+        "path": "packages/shared/src/assistantLibraryCatalog.ts",
+        "sha256": "dc77ddc809825e7225474895a746e4b6a274a9c5018cd93c9e7116ac3bff0db3"
+      },
+      {
+        "path": "packages/shared/src/assistantPermissions.ts",
+        "sha256": "7f90d968d045b480b9b83378e7386d0c9cb37b6b596a9f5d058bc15ffe769f29"
+      },
+      {
+        "path": "packages/shared/src/assistantPublicCourseResults.ts",
+        "sha256": "678e3655a9659b1cbf92bd8a37c8a0434a759af7762f06765b78b11f05da721c"
+      },
+      {
+        "path": "packages/shared/src/assistantPublicReadIntent.ts",
+        "sha256": "83a6b6015229af54374fa95948b5619793ca5494aa5681a05de1ed4880a9eb0c"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleBriefing.ts",
+        "sha256": "43bea08a4694e2ad7a66a739d03a42b46929ec98560b7b010b57e05320e18474"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleProfiles.ts",
+        "sha256": "1916df103b495622e302b5d56579359cffc3b2c66b97b5ef322c5f78d7a5ac5f"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleReadIntent.ts",
+        "sha256": "1ef2aa6b64d724706ea85e78a3634a999ce02b00f772dbfc15e784b9c3cf3bb7"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleTasks.ts",
+        "sha256": "97669d304d5706558f01b6b6566357021e241a817bb14de6ecd9ea9106cb9c20"
+      },
+      {
+        "path": "packages/shared/src/assistantRoleWorkflows.ts",
+        "sha256": "e3ec3aa50a1f2427cd0405079669831cd24016df81b670654354e49095811837"
+      },
+      {
+        "path": "packages/shared/src/assistantServices.ts",
+        "sha256": "8ece856e46332ca775d659b73ccb9fa6ec85c26a1b1f0dfb108e4ba352ed7f9c"
+      },
+      {
+        "path": "packages/shared/src/assistantTaskPlan.ts",
+        "sha256": "8c75ffe35f3879baa6697d05fa723ad56b04aec71b0d5decff27af052a4982da"
+      },
+      {
+        "path": "packages/shared/src/assistantTaskRetry.ts",
+        "sha256": "af8518c4b634114b13deb36fa437249a438afafcc557f72f3927ce84a3e2949f"
+      },
+      {
+        "path": "packages/shared/src/assistantWorkSessionIntent.ts",
+        "sha256": "ab013e866f4157b94aba6ee1f47b628aea3b3c975bd3f3302260cdc2d7ccc86c"
+      },
+      {
+        "path": "packages/shared/src/auth.ts",
+        "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+      },
+      {
+        "path": "packages/shared/src/cafeteriaCatalog.ts",
+        "sha256": "dc4227149729515884d417c443a4df71615ac93d95b7cc0d3deee2f90f26dcba"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementCatalog.ts",
+        "sha256": "640ed66d7139a195453546d89ae05778416b2bed3c0f2db2ffa51bbff23c6bc2"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncementQuality.ts",
+        "sha256": "078e0d6a92235ce7d50e1f32ece8ca38360c8a9f69a1b830111c74d164e032c7"
+      },
+      {
+        "path": "packages/shared/src/campusAnnouncements.ts",
+        "sha256": "51ccbac17d8ef41c0eaff81e4c71abd4609a251ae2f429f3f2db0961ef930c45"
+      },
+      {
+        "path": "packages/shared/src/campusGeo.ts",
+        "sha256": "7cae58606a2c6adaf32e6b469e35e55b113046273c949af3effde3e987d114e3"
+      },
+      {
+        "path": "packages/shared/src/campusIntent.ts",
+        "sha256": "dc4de71c3cdc8c2f3b672a4b031ba5379b9f694b6df7af4b86634c0fe613e065"
+      },
+      {
+        "path": "packages/shared/src/classCalendarOverlap.ts",
+        "sha256": "2d282af871a51c2a54a05e629891b2bfb33f8f976308f00d0f64847b99599770"
+      },
+      {
+        "path": "packages/shared/src/classCalendarOverlapQuestion.ts",
+        "sha256": "15e32b89c60cfce431d83e4557ad22416bef72ca47694f59cd52a7a19480f990"
+      },
+      {
+        "path": "packages/shared/src/companion/achievements.ts",
+        "sha256": "9d216d04026c9221502579052a0632971bd9b6848908185b1ce7ed9ea9243557"
+      },
+      {
+        "path": "packages/shared/src/companion/gardenEngine.ts",
+        "sha256": "834fc0232030163107c96cbf2d0c27ad4d068fa11da97b0e2b6806a53eb2a380"
+      },
+      {
+        "path": "packages/shared/src/companion/signalAggregator.ts",
+        "sha256": "e0251e4733b9ad56e120310d0a92e347501f73f81b19b81854b894c638440e83"
+      },
+      {
+        "path": "packages/shared/src/companion/spriteEngine.ts",
+        "sha256": "ccb956289c825963bd5cbcd4c9cc76b1ed024405931c352775860dd49e7cf9f5"
+      },
+      {
+        "path": "packages/shared/src/courseAccess.ts",
+        "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+      },
+      {
+        "path": "packages/shared/src/courseAccessClient.ts",
+        "sha256": "9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec"
+      },
+      {
+        "path": "packages/shared/src/courseCatalogCapability.ts",
+        "sha256": "f0ec50133b0e55c991b6d6d3b0c96f42dc394e1396a54dcb6956baea87ee35b6"
+      },
+      {
+        "path": "packages/shared/src/creditAudit.ts",
+        "sha256": "8023f4f0d7f3f4c4ec05ad90776a14a74c8c4211f1db17287aa9128659bb0893"
+      },
+      {
+        "path": "packages/shared/src/devUniversalAccounts.ts",
+        "sha256": "84e9d118c3fd88d669d8fcc5c316ecf5a4e405e35279114117c2b8e0104c47c5"
+      },
+      {
+        "path": "packages/shared/src/dormitory.ts",
+        "sha256": "99fc59f879d9b7036d31a5549d83aa7788d7feec01a18a3488497e7782a5021a"
+      },
+      {
+        "path": "packages/shared/src/foodPageCopy.ts",
+        "sha256": "f89ffae9ac8337565d160be72d2cd91a33309b94616818175d033b56fbd34914"
+      },
+      {
+        "path": "packages/shared/src/importedAcademicSummary.ts",
+        "sha256": "9f01b756f488b0864a061a1f165cef874442cc52d7c822599700474875684ff3"
+      },
+      {
+        "path": "packages/shared/src/imports/aiDelimitedText.ts",
+        "sha256": "3db248514d57ed6705ea3fb1408cc92f37c63c0f3dc39962ab209a1129dbce08"
+      },
+      {
+        "path": "packages/shared/src/imports/aiRecognition.ts",
+        "sha256": "3a1920fe88ab82cdaed943c3bc876ee9b2f3def5d437f74ffa6c1464368e9b59"
+      },
+      {
+        "path": "packages/shared/src/imports/aiTableAudit.ts",
+        "sha256": "240113ea72b88f6da9028af25211da319d53a1325da2a4905a8b8f3932d6b6d1"
+      },
+      {
+        "path": "packages/shared/src/imports/backup.ts",
+        "sha256": "98fcac2211c07f9e358e9045743a938426ff51bdfaf657fd4e91b9322a2117a0"
+      },
+      {
+        "path": "packages/shared/src/imports/browserRecovery.ts",
+        "sha256": "58e5d28dc64533c58dfc41f50470ef4b49978c01027389cf16f31f4683e39026"
+      },
+      {
+        "path": "packages/shared/src/imports/copy.ts",
+        "sha256": "f6a4d299ddff0abea25d453c7f1385810afbb8f04c83641009eee8a0bbff6e9b"
+      },
+      {
+        "path": "packages/shared/src/imports/csv.ts",
+        "sha256": "e52e8995244679503c817fd612878e10ca2becefcd01ccfaa2403509c68d67a0"
+      },
+      {
+        "path": "packages/shared/src/imports/documents.ts",
+        "sha256": "f2aeb8e331fe9c985e6850da75f0e778739f586f9d14ed2ee4c3a2e1c324bef9"
+      },
+      {
+        "path": "packages/shared/src/imports/eventCalendar.ts",
+        "sha256": "4a87b6458d3a9d15986af28e8843d7542a18f4918a2a458c85caff7c699ffbc5"
+      },
+      {
+        "path": "packages/shared/src/imports/eventDraft.ts",
+        "sha256": "bda7e5356d8b76e887b45b92acb6408e44bd82401a90745481425492fc75f923"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendar.ts",
+        "sha256": "1c81182a82b30769594e3554cb7a2146a19c5ad39c75be7836ed7ab4458289bc"
+      },
+      {
+        "path": "packages/shared/src/imports/icalendarSerialization.ts",
+        "sha256": "7c75ee8a4d62c3ba80262be2d03bda80f91ed8c173ef5fa9c13f3b0a0caee725"
+      },
+      {
+        "path": "packages/shared/src/imports/index.ts",
+        "sha256": "94772c5cda46e98b9d11e83fbb2a2a3b24617d082758612c7a53c8e998525bf5"
+      },
+      {
+        "path": "packages/shared/src/imports/monthCalendar.ts",
+        "sha256": "b08c30b6b1844d6ca7070d3e5c9b08b264943e1ab0a4757ac4fcacddb4d941c8"
+      },
+      {
+        "path": "packages/shared/src/imports/nameFields.ts",
+        "sha256": "8e1f201df1fbbd3ced25822b4875988b51c042c5cfa24e072ea92cd505b77b29"
+      },
+      {
+        "path": "packages/shared/src/imports/numericEvidence.ts",
+        "sha256": "9a94c344f6b1ce72d4bcdcbe8ccc7d2a63f600269df3f00a5e0bf1e1d93fd7f3"
+      },
+      {
+        "path": "packages/shared/src/imports/parser.ts",
+        "sha256": "ae62957b9ca8fa9b86037b3096d89accb871fc11ffcce58d8602799de38720b7"
+      },
+      {
+        "path": "packages/shared/src/imports/records.ts",
+        "sha256": "cfdf52eedddcac89a30e9576a450b320a611b10afcda9042fc6cefbb9b3a48a7"
+      },
+      {
+        "path": "packages/shared/src/imports/schoolPageTables.ts",
+        "sha256": "867d0651104c074fc30e708865183d7aeb1bf9c6158a9cab5fb74790b924f7b1"
+      },
+      {
+        "path": "packages/shared/src/imports/sync.ts",
+        "sha256": "4a5c57feafd8ca717f4a8abcef4cd99ddb74309d1f4b4d6ccb1630b15884cdfc"
+      },
+      {
+        "path": "packages/shared/src/imports/syncEngine.ts",
+        "sha256": "0f585c163bbe8cb632d61075f0b1948e0fa4bc83dc9e03878be72cd3731e98e7"
+      },
+      {
+        "path": "packages/shared/src/imports/today.ts",
+        "sha256": "c3382ef7bd02a3fe5d326d27f90345385fcd37c2be7857502b0e8803508570fb"
+      },
+      {
+        "path": "packages/shared/src/imports/types.ts",
+        "sha256": "42cc047dfef533973982e36521ca591e99ede0c8e03f0e2a3d99ad66dfbbd2d5"
+      },
+      {
+        "path": "packages/shared/src/imports/validation.ts",
+        "sha256": "6a317a5022574e0b4a29101bb1f77fa419e5dadc5d5195c9fa6b9ffce276fbac"
+      },
+      {
+        "path": "packages/shared/src/index.ts",
+        "sha256": "06794e2a35f55037eb0f881d81b0743dd68163421f6573cef5d149b8f1e4db9f"
+      },
+      {
+        "path": "packages/shared/src/lms/actionGraph.ts",
+        "sha256": "b1c192ed9494d2fb213916efbf42c2eb6d8e6263accc5c01c70b9948f02a0ef4"
+      },
+      {
+        "path": "packages/shared/src/lms/attendanceEngine.ts",
+        "sha256": "cbbb6f6f7671b0e6b23d6fa4e70e9b1580932bc73f8a6ae5e462b1c0022514c6"
+      },
+      {
+        "path": "packages/shared/src/lms/discussionEngine.ts",
+        "sha256": "885aab8ef77b8fe244d7e7e60b6c32a79ab3bbd85a27717f8c0bfaeccc58a9e0"
+      },
+      {
+        "path": "packages/shared/src/lms/feedbackDrafter.ts",
+        "sha256": "27c82b0d0503b54eeaba4686b588a6848d5eb5fc51e3f05bb7f512b05abde550"
+      },
+      {
+        "path": "packages/shared/src/lms/gradePredictor.ts",
+        "sha256": "73869dc5da0ce628a90fc6890f253b546d8cc80ebcc17ba369f47480d4e32777"
+      },
+      {
+        "path": "packages/shared/src/lms/gradebookCompute.ts",
+        "sha256": "d990b5002ac3fe5831ac580f69103296279836392603e72b36c7c633c9ac2ccd"
+      },
+      {
+        "path": "packages/shared/src/lms/mistakeRepertoire.ts",
+        "sha256": "5a70f332d971953498502f274b2fa8367751a2dddd3784bbbdadf4ed018785cd"
+      },
+      {
+        "path": "packages/shared/src/lms/notificationPlanner.ts",
+        "sha256": "8c6f83694c6e0afbfeea8f98f3100b0b655c42ff435e4d795c5aaeafc7c18596"
+      },
+      {
+        "path": "packages/shared/src/lms/questionBank.ts",
+        "sha256": "dc55d322d9c608f520f76ddf976b1e861378540e044223867ec6284f1845e2a4"
+      },
+      {
+        "path": "packages/shared/src/lms/quizScoring.ts",
+        "sha256": "774dd74f983305cf13a07d11e5f5d96705aeb84a731dc8bc8fbe0c8d3fcbcc72"
+      },
+      {
+        "path": "packages/shared/src/lms/riskRadar.ts",
+        "sha256": "c55016ed631c3a9d9f055269719aeff547d5cf0ee1fa04507317fd59f7a687c7"
+      },
+      {
+        "path": "packages/shared/src/lms/rubricScoring.ts",
+        "sha256": "e2bbfc1ba4c4f634b6f92a95e3a9c12a06a9d72854bf53c9df3d622439c17093"
+      },
+      {
+        "path": "packages/shared/src/lms/socraticCoach.ts",
+        "sha256": "a66b5cffd21943256794bf61197161d10df0d69b23094ff8cbc016190283cabe"
+      },
+      {
+        "path": "packages/shared/src/lms/studyPlanner.ts",
+        "sha256": "1d3e0ea7ff6cc0e78fe072ad2beb490fc0f3a42a575b0ee4805bb78049094371"
+      },
+      {
+        "path": "packages/shared/src/lms/tronclassAdapter.ts",
+        "sha256": "ccd21e4afb03f044fcf2423d00d2d4be1b9f3185e5bf41e13145777687a9c6d0"
+      },
+      {
+        "path": "packages/shared/src/lmsReviewQueue.ts",
+        "sha256": "abd7ddb9b78cef2cfe9f9101d9e0ace05ec3d7372f62f97c8cb1e7194fbef0fd"
+      },
+      {
+        "path": "packages/shared/src/loadFailureCopy.ts",
+        "sha256": "e1af67573f206f7b383fcbe81a2073419de16ac84f17ca0ede84a07e46a47267"
+      },
+      {
+        "path": "packages/shared/src/merchantMode.ts",
+        "sha256": "445ea7541b94fa5f365fcceb46f28b90fc93b3ec23b1e57a243122babc796b56"
+      },
+      {
+        "path": "packages/shared/src/ncnuCourseSchedule.ts",
+        "sha256": "7df13dd6efeec4dde1b597f96caf9c73313fb47aac502182c4275e9960f31c70"
+      },
+      {
+        "path": "packages/shared/src/notifications.ts",
+        "sha256": "519adb040f767133249a31fbb68fa30c9e2d83d99b77b7b13a1597857fc88d78"
+      },
+      {
+        "path": "packages/shared/src/nthuCourseSchedule.ts",
+        "sha256": "e789fd3d3210ae4398758ca0909e62edfed2335c149d9dcdd6f77d550cdd2ec7"
+      },
+      {
+        "path": "packages/shared/src/nuni.ts",
+        "sha256": "2671a3799789521c8f7306a4fdd6be3a3bb5459b67a5b76f502bacdf0619d224"
+      },
+      {
+        "path": "packages/shared/src/nuniStudyAgenda.ts",
+        "sha256": "8db3b3ce521ebd1f20d5f4ca4cc2513d72828e13674e81d6e2cf8a0f3942880e"
+      },
+      {
+        "path": "packages/shared/src/officialLibraries.ts",
+        "sha256": "0832efbd3e21f94a61475c45cb060a32a26803c218d17671b032a79cf6ec3e00"
+      },
+      {
+        "path": "packages/shared/src/oralExamDemo.ts",
+        "sha256": "ab3d45b83c29864c7b716edcb8be1c9a5ff320e650e3f694dd3ad9c53195a479"
+      },
+      {
+        "path": "packages/shared/src/ordering/pickupNumber.ts",
+        "sha256": "cc5320ad079231c6b9250c6e9b411ee794022c89fae962ee79e077f7e60127bf"
+      },
+      {
+        "path": "packages/shared/src/pickNextAction.ts",
+        "sha256": "5573c6db41a1cd76689f113364846763a6b53f2bf9bf3184635953a0b39bf020"
+      },
+      {
+        "path": "packages/shared/src/postLoginRoles.ts",
+        "sha256": "60a8d55ca5b505c3511e530cf4e7fd81bfb4904db51aedf8d72ab3d2e83052b6"
+      },
+      {
+        "path": "packages/shared/src/primaryDestinations.ts",
+        "sha256": "fcc001a12ab0da42fb4bbff6336c89a49f310f702529c41618ec803041e4890d"
+      },
+      {
+        "path": "packages/shared/src/privateFileAccess.ts",
+        "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+      },
+      {
+        "path": "packages/shared/src/privateFileMedia.ts",
+        "sha256": "37caf924a7c4a5509c0b56fdcea30f6c29a4b059b97915d88e2906d938f74fb0"
+      },
+      {
+        "path": "packages/shared/src/privateFileUploads.ts",
+        "sha256": "eb5e137457bf61507ea33f766f46f19429e4c1001e2cd813eb7bad1506becc42"
+      },
+      {
+        "path": "packages/shared/src/providenceCampus.ts",
+        "sha256": "fe4ad4c36b7498d33dc80da5e9ab43188f793d28a210c92389e08c839f5ca36b"
+      },
+      {
+        "path": "packages/shared/src/providenceCampusMap.ts",
+        "sha256": "3ce8abd84406f674336598ae1e0ff911d29c8231be238f9c5daddede0105a53e"
+      },
+      {
+        "path": "packages/shared/src/puAuth.ts",
+        "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+      },
+      {
+        "path": "packages/shared/src/puGradRequirements.ts",
+        "sha256": "13458990476966d5c4ea222471146413927dc5861c7d67384e0ea50c238ec77e"
+      },
+      {
+        "path": "packages/shared/src/puLmsReadonly.ts",
+        "sha256": "872de9c522187ee8047c28eb9e187d98b1852694f212a2a9a9ae44eef31d1bde"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistant.ts",
+        "sha256": "b073623eb1111dd3db76680eef5f34e35769ad04e7ac6ca6f3eef21dcad9e9f1"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistantClient.ts",
+        "sha256": "980ea1b938c54f2af007aa80f52713164e3e018260878f150a535ffb84dafa86"
+      },
+      {
+        "path": "packages/shared/src/publicCourseAssistantFilters.ts",
+        "sha256": "3b71bd51884c00887c21772e5bd90b0f7c07ad3c94d2eeef761be77da69aea46"
+      },
+      {
+        "path": "packages/shared/src/publicCourseCatalog.ts",
+        "sha256": "aca1feaf630c0028ec45626e146a766fba5950b4de9281c733cb9a6bc29ea077"
+      },
+      {
+        "path": "packages/shared/src/publicCourseClauses.ts",
+        "sha256": "fbab67c4b6808ca73e6d34d384e1ece1a1121feb340ae7a1b874c8b53ce07034"
+      },
+      {
+        "path": "packages/shared/src/publicCourseCompound.ts",
+        "sha256": "561c2d535e871aa0566f0f40082755fd820735709182968fd3f43703be89f330"
+      },
+      {
+        "path": "packages/shared/src/publicCourseFilters.ts",
+        "sha256": "3fe4c972fddc807dc8ea344ed9fa5c376a45e0288721b484de3bfc19adf17fec"
+      },
+      {
+        "path": "packages/shared/src/publicCourseOperations.ts",
+        "sha256": "6982de144dffc20f057f2593ace0ec3433a0511383fb9d572ec3d67e96eb4b3d"
+      },
+      {
+        "path": "packages/shared/src/publicDiningCatalog.ts",
+        "sha256": "84639a8745c29aeed3dc60ca0d307e2adbb86bff8cd325b5c4b3024eba11ee35"
+      },
+      {
+        "path": "packages/shared/src/publicSchoolInfo.ts",
+        "sha256": "e25bdc9fe17148e35548fcf15290dbe29fdca53ab05803b4785f573862a49519"
+      },
+      {
+        "path": "packages/shared/src/publicSchoolInfoData.ts",
+        "sha256": "70b2018f484fff9089a8c9540ab25cb7203398df954bb4c9bd63ad1ef6c3fb2f"
+      },
+      {
+        "path": "packages/shared/src/release.ts",
+        "sha256": "4aa32d2f35c325eceac12e289d18f6ca6b8d021a49ef2091a41a0811ba99b729"
+      },
+      {
+        "path": "packages/shared/src/roles.ts",
+        "sha256": "e21400a320be92b1fa7475e632d7415b1d2caf6c07bd9e8548eff7d91fd142c1"
+      },
+      {
+        "path": "packages/shared/src/schoolAssistantIdentity.ts",
+        "sha256": "46e8400cac9343b277dd0b49262fcf3f1848a686f5fde681559e2fe3238426af"
+      },
+      {
+        "path": "packages/shared/src/schoolEnglishNames.ts",
+        "sha256": "3a2e75ab248eb9ade9693efc47b7250051959150cee0f151ea0683385c484afb"
+      },
+      {
+        "path": "packages/shared/src/schoolIds.ts",
+        "sha256": "93a79f00640c4b14d69c33815ee79ecd96a3ecd2b190504945f65b41c320a8c7"
+      },
+      {
+        "path": "packages/shared/src/schoolLogin.ts",
+        "sha256": "2af761f32854aa9727d64bd32144893211d15fe133cb12a81e356a1695f98251"
+      },
+      {
+        "path": "packages/shared/src/schoolPublicServices.ts",
+        "sha256": "a148495be313a262f03e75f03cb8cfc7e286513656f231f96a495b76e8af3f06"
+      },
+      {
+        "path": "packages/shared/src/schools.ts",
+        "sha256": "994e2cf459c9412eb4714eeb04c0f6601caaa1a47988dcaf1bf85978f9d352c9"
+      },
+      {
+        "path": "packages/shared/src/signedInSocialReads.ts",
+        "sha256": "2684b7cd2d9d228ba3457a8f50110cf0e35699ab2aef49d078fd1cfd1ba5ed19"
+      },
+      {
+        "path": "packages/shared/src/taipeiTime.ts",
+        "sha256": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569"
+      },
+      {
+        "path": "packages/shared/src/tenant.ts",
+        "sha256": "2405da9da7126320de7232812a00d0374cc2a22b4c9eb139e7f3403d5a37bb4c"
+      },
+      {
+        "path": "packages/shared/src/timetable/appeals.ts",
+        "sha256": "31512e2b151bd910e2f0dd02086b1b91b3537a1f10a6b40dc3ec3ae997969347"
+      },
+      {
+        "path": "packages/shared/src/timetable/classExceptions.ts",
+        "sha256": "85dbaaeb42999fc84005b8ea8506fd92b37f2c9accaa1d7ed186a082f80ec1d0"
+      },
+      {
+        "path": "packages/shared/src/timetable/classroomCourseQuery.ts",
+        "sha256": "8d00a77a0c3d21e8494be4084fdb3e309af59abb31bca6caf6e88c80693c3ae8"
+      },
+      {
+        "path": "packages/shared/src/timetable/course.ts",
+        "sha256": "c127a63728add6e6c75687cc94d66f3b9ad36725c6053a5c0bf0f052e21fd64d"
+      },
+      {
+        "path": "packages/shared/src/timetable/friendResend.ts",
+        "sha256": "68e3b04d2554f099c5669ba2b3fcc18977daaf881012a4354f769363582b3498"
+      },
+      {
+        "path": "packages/shared/src/timetable/importDraft.ts",
+        "sha256": "55077c381714cc5aaa538e54160df04ca565ef3fc99c00788801097bcbc8e39f"
+      },
+      {
+        "path": "packages/shared/src/timetable/index.ts",
+        "sha256": "7748fdc219f9d3c4c56b3351e3c8765fc1c255ecb418544eb160ca8e01ea02af"
+      },
+      {
+        "path": "packages/shared/src/timetable/meetup.ts",
+        "sha256": "a048217e859eedfce0797b97eeeaaef82dd85e4814291e3d0273701dd38874ef"
+      },
+      {
+        "path": "packages/shared/src/timetable/periods.ts",
+        "sha256": "58b5dc858c0b7172687c2b2635720f06852dbd3a281f5345c14b6a67cb1dc833"
+      },
+      {
+        "path": "packages/shared/src/timetable/planner.ts",
+        "sha256": "26ffae3ad617fc732cb7aef22ee5eef7160bb003c7d55d5575b949e8142dd0f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/schoolPeriods.ts",
+        "sha256": "f37202b6ccbc2eafa915a8e1b8debade6186a61d1878a49b91bdfd243ca017f3"
+      },
+      {
+        "path": "packages/shared/src/timetable/scopedClassExceptions.ts",
+        "sha256": "881b7bc9e3aca2043c66bcffccc9eaa2d48f7d23e22702701fa98b75ef38ac44"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCodec.ts",
+        "sha256": "ee62921af159a5626c67d208b446a436d2002a2448fd8c7a21962b022ba463c0"
+      },
+      {
+        "path": "packages/shared/src/timetable/shareCopy.ts",
+        "sha256": "2c3233873661ea9a33516a39ce80fed82f5e77d9abc5f4a7b03d4ae7def908bb"
+      },
+      {
+        "path": "packages/shared/src/timetable/textImport.ts",
+        "sha256": "a84e1ecb2b48d01bd9d613e0093c9dc60573aaacfdf492a8c3df42e50a67c509"
+      },
+      {
+        "path": "packages/shared/src/todayPriority.ts",
+        "sha256": "dd45c5526a69f5249866eabace1de2c2b079665e166b16f8417ecbc771a46a3a"
+      },
+      {
+        "path": "packages/shared/src/todayPriorityQuestion.ts",
+        "sha256": "e8d6f0aed9cf4e596eae4da4e91b47d7c9c4a23f89315126cb2999d2b47ced0c"
+      },
+      {
+        "path": "packages/shared/src/todaySense.ts",
+        "sha256": "cc017369a9af9197c5529d000734ddb2489fc03ba422fdf5e5126fb0041aba55"
+      },
+      {
+        "path": "packages/shared/src/todaySenseAgent.ts",
+        "sha256": "6d63d3ac38b50c15b0e21b646fa7a1b991d8d749a479f2ca3022722c5795c325"
+      },
+      {
+        "path": "packages/shared/src/tronClassAgentPermissions.ts",
+        "sha256": "7b085161a7bd4f6b256864be4535c40a0c465871f15a680f02ea43c9cac685bb"
+      },
+      {
+        "path": "packages/shared/src/tronClassCourseIndex.ts",
+        "sha256": "3856939408cff1d42a2572ac0c0e3ce1e49ba8b853f84eb6bddc9978ef012901"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionAvailability.ts",
+        "sha256": "aa637993fe541438b07f525c641c830aa71f36364a1d69552956e7e54ecda4eb"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionAvailabilityDisplay.ts",
+        "sha256": "5acd9b394c5cabc6f30d4d42067b2f2878e98669b2246c6c446a992cf30cf053"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionCancellation.ts",
+        "sha256": "0679723a07b781121a43895c6419c7ee507caf1589efdd2d9289ca3bfc6b2f59"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionConfirmation.ts",
+        "sha256": "08625a042f5cdc295b28d16064dbe43110853513932a95f8be6254e8439fc55a"
+      },
+      {
+        "path": "packages/shared/src/tronClassSubmissionHistory.ts",
+        "sha256": "5797313a88a74084bb417f90f92a45d3423c6ccfa6b46e7b2cfa3cd93d2b2a3f"
+      },
+      {
+        "path": "packages/shared/src/wakeAwareRequest.ts",
+        "sha256": "e757ee1897d0300aa0cefbf223b8989d95e426766826783de0bd94e639cd5fcb"
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "sha256": "7394a7dad1673cf363ca018ac27ba75511a45362eb23985b4524c49cab04d2e3"
+      },
+      {
+        "path": "scripts/qa/course-interface/README.md",
+        "sha256": "4d7a722f3c681da1a673faf43f3e32ec6b42e6eec79dbea905685fcf4ea7ada2"
+      },
+      {
+        "path": "scripts/qa/course-interface/boundaries.tsx",
+        "sha256": "197a124a71f19eee5033e918ee3afe3c8f3f2cc6c63dd45aa100ba04f9cb4881"
+      },
+      {
+        "path": "scripts/qa/course-interface/build.mjs",
+        "sha256": "c46bcb68e609283e6a8ebe0ab384b1cbc98e9a32d6b86ec50594bfbb83ed862c"
+      },
+      {
+        "path": "scripts/qa/course-interface/check.py",
+        "sha256": "44c1c6eb3f99d6a1983882526461a9afd87dc2a583be809d6d045cdbc25fa1b4"
+      },
+      {
+        "path": "scripts/qa/course-interface/fixture.tsx",
+        "sha256": "73f71ef384d19da1350fee10db3cfa6593ada6b4900c59e70ed0982f721842be"
+      },
+      {
+        "path": "scripts/qa/interface-design/boundaries.tsx",
+        "sha256": "d82067f57573ba533ee10618a595d8c31aa5d4ddf875c50ad27454a63d5a1583"
+      }
+    ],
+    "bundles": [
+      {
+        "path": "fixture.js",
+        "sha256": "a0097c6067977f55f61e1e04431bf5379443fff7ca263f51ba7a3b2501633f14"
+      },
+      {
+        "path": "fixture.css",
+        "sha256": "f1ed2436157d1b9ede07ef451bf69da9091d9420d069bdad128527a06876dfd1"
+      },
+      {
+        "path": "index.html",
+        "sha256": "be11bbc775cd92531b8d88900ab5d09c9ee242068f4404ca1f33c29e1c0f60ff"
+      },
+      {
+        "path": "icons/mark.svg",
+        "sha256": "8ad4670756f4ad3a16e9631a673836bfa0b5a190a34cafca4e02ec6cab66016e"
+      }
+    ],
+    "scope": "Actual CoursePage, SiteShell, AppFrame and CSS; explicit synthetic auth, school, course and network boundaries. No production API writes."
+  }
+}

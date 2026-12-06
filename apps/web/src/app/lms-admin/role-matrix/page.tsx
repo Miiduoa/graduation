@@ -110,11 +110,8 @@ export default function RoleMatrixPage() {
 
   return (
     <RequireAdmin>
-      <h2>課程角色能力矩陣（組態 RBAC）</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        資料表 <code>course_role_capabilities</code>；變更會即時影響 <code>course_member_has_capability</code> 與所有以該函式為門檻的 RLS／RPC。
-        修改前請確認你的角色為 <code>profiles.role=&apos;admin&apos;</code>，且該能力之 RLS／RPC 已對應到該 slug。
-      </p>
+      <h2>課程角色與權限</h2>
+      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>已接入的權限會立即生效，儲存前請核對課程角色。</p>
 
       <div style={{ display: 'flex', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
         <button

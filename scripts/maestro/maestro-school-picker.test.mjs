@@ -21,14 +21,21 @@ test('picker lookup probes both directions without aborting or moving a visible 
 
 test('lookup still requires real picker, enabled tap and exact selected school', () => {
   const wait = steps.findIndex(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step));
-  const tap = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-open\n\s+enabled: true/m.test(step));
+  const open = steps.findIndex(step =>
+    /^- retry:/.test(step)
+    && /id: school-picker-open\n\s+enabled: true/.test(step)
+    && /retryTapIfNoChange: true/.test(step)
+    && /id: school-picker-search/.test(step),
+  );
   const selection = steps.findIndex(step => /^- tapOn:\n\s+id: school-picker-option-pu/m.test(step));
   const end = steps.at(-1);
-  assert.ok(wait > steps.indexOf(probes[1]) && tap > wait);
+  assert.ok(wait > steps.indexOf(probes[1]) && open > wait);
   const lift = steps.findIndex(step => /^- swipe:\n\s+start: 50%, 88%\n\s+end: 50%, 68%/m.test(step));
-  assert.ok(lift > wait && lift < tap);
-  assert.ok(steps.slice(lift + 1, tap).some(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step)));
-  assert.ok(selection > tap && steps.indexOf(probes[2]) > selection);
+  assert.ok(lift > wait && lift < open);
+  assert.ok(steps.slice(lift + 1, open).some(step => /^- extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/m.test(step)));
+  assert.match(steps[open], /maxRetries: 2/);
+  assert.match(steps[open], /when:\n\s+notVisible:\n\s+id: school-picker-search/);
+  assert.ok(selection > open && steps.indexOf(probes[2]) > selection);
   assert.match(end, /^- assertVisible:\n\s+id: school-picker-open\n\s+text: '目前瀏覽靜宜大學，選擇其他學校'/);
   assert.doesNotMatch(end, /optional:/);
 });
@@ -115,7 +122,7 @@ test('guest map returns toward the map shortcut after campus selection without d
   assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: UP/);
   assert.match(after, /- assertVisible:\n\s+id: public-Map/);
   assert.match(after, /- tapOn:\n\s+id: public-Map/);
-  assert.match(after, /找到校園地點，再安排怎麼過去。/);
+  assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: campus-map-screen/);
   assert.match(after, /校區位置\|尚未提供校園地點\|目前無法讀取校園地點/);
   assert.match(after, /- tapOn:\n\s+text: '返回'/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: login-landing/);

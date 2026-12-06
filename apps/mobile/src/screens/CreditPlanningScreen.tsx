@@ -48,11 +48,11 @@ function Card({ children }: { children: React.ReactNode }) {
   return <View style={{ backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
     borderRadius: 18, padding: 18, gap: 14 }}>{children}</View>;
 }
-function Heading({ title, subtitle }: { title: string; subtitle: string }) {
+function Heading({ title, subtitle }: { title: string; subtitle?: string }) {
   const t = theme.colors;
   return <View style={{ gap: 5, marginTop: 8 }}>
     <Text style={{ color: t.text, fontWeight: '700', fontSize: 19 }}>{title}</Text>
-    <Text style={{ color: t.muted, fontSize: 12, lineHeight: 19 }}>{subtitle}</Text>
+    {subtitle ? <Text style={{ color: t.muted, fontSize: 12, lineHeight: 19 }}>{subtitle}</Text> : null}
   </View>;
 }
 function Field({ label, value, onChangeText, placeholder, disabled = false,
@@ -431,7 +431,6 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
     <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 28, gap: 17 }}>
       <View style={{ padding: 22, borderRadius: 22, backgroundColor: t.accentSoft, borderWidth: 1, borderColor: t.border, gap: 12 }}>
-        <Text style={{ color: t.text, fontSize: 25, lineHeight: 34, fontWeight: '700' }}>把未來的學分，排成可執行的計畫。</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           {[
             ['已確認採計（手填）', summary.recognized], ['規劃中（尚未取得）', summary.planned], ['預估還差', summary.remaining],
@@ -499,7 +498,7 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
           {editId ? <Action title="取消修改" disabled={busy} onPress={cancelCourseEdit} /> : null}
         </Card>
       </View>
-      <Heading title={`已安排課程 · ${plan.courses.length} 門`} subtitle="點選編輯會直接回到上方課程表單。" />
+      <Heading title={`已安排課程 · ${plan.courses.length} 門`} />
       {plan.courses.length ? [...plan.courses].sort((a, b) => a.term - b.term).map((course) =>
         <Card key={course.id}>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>

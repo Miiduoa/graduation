@@ -36,7 +36,9 @@ function dateMillis(value: unknown): number | null {
   return Number.isFinite(ms) && new Date(ms).toISOString().replace('.000Z', 'Z') === value ? ms : null;
 }
 function validBounds(b: CampusWalkingBounds): boolean {
-  return [b.south, b.north, b.west, b.east].every(Number.isFinite) &&
+  // Missing or malformed trusted configuration must not crash discovery.
+  return b !== null && typeof b === 'object' && !Array.isArray(b) &&
+    [b.south, b.north, b.west, b.east].every(Number.isFinite) &&
     b.south >= -90 && b.north <= 90 && b.west >= -180 && b.east <= 180 &&
     b.south < b.north && b.west < b.east &&
     b.north - b.south <= 0.05 && b.east - b.west <= 0.05;
@@ -156,7 +158,9 @@ function hasInScopeDuplicate(scopes: Map<number, boolean>, id: number, inside: b
 export function parseCampusWalkingOsmCandidates(
   payload: unknown, schoolId: string, bounds: CampusWalkingBounds, now: number,
 ): CampusWalkingOsmCandidates | null {
-  if (!schoolId.trim() || !validBounds(bounds) || !Number.isFinite(now)) return null;
+  // Reject non-canonical school identities instead of normalizing cache keys.
+  if (typeof schoolId !== 'string' || !schoolId || schoolId.trim() !== schoolId ||
+      !validBounds(bounds) || !Number.isFinite(now)) return null;
   const root = record(payload);
   const metadata = record(root?.osm3s);
   const osmBaseAt = metadata?.timestamp_osm_base;

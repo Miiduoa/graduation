@@ -1,0 +1,16 @@
+[
+  {
+    "path": "headless-first-attempt.json.gz",
+    "uncompressedBytes": 1639593,
+    "compressedBytes": 78325,
+    "uncompressedSha256": "a1cd955f5ef439f95552a0a86a9cbb64654acdebd762451f1f8f7dd26943b46c",
+    "archiveSha256": "3a04c9c80ea08d888b09f658a74699b8d8b2cd127598b8079924311720f359e5"
+  },
+  {
+    "path": "headless-desktop-retry.json.gz",
+    "uncompressedBytes": 234725,
+    "compressedBytes": 11358,
+    "uncompressedSha256": "d2f69266f839193dec0cbe8401692d4941d847d57171a3f167fd04ae73c07873",
+    "archiveSha256": "95d0dbc700302391b52a4fd1f9e1a43acad6234f54279b228f7047a79d393df3"
+  }
+]

@@ -84,7 +84,7 @@ const merchantEntry = {
   overview: {
     path: '/merchant',
     title: '店家工作台',
-    subtitle: '查看待處理事項、管理已授權門市，或追蹤進駐申請。',
+    subtitle: undefined,
   },
   apply: {
     path: '/merchant/apply',
@@ -171,7 +171,7 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
     <SiteShell
       title={navigation.location.status === 'selected' ? '店家工作台' : entry.title}
       subtitle={
-        navigation.location.status === 'selected' ? '接續這間門市的營運與訂單。' : entry.subtitle
+        navigation.location.status === 'selected' ? undefined : entry.subtitle
       }
     >
       {cleanupError ? <p role="alert">{cleanupError}</p> : null}
@@ -727,7 +727,7 @@ function AccountWorkspace({
           !hasMerchantRecords)) && (
         <section className={styles.intro}>
           <h2>店家如何進駐</h2>
-          <p>請準備店名、營業地點及聯絡方式。已經申請過的店家可以直接查看審核進度。</p>
+          <p>請備妥店名、營業地點與聯絡方式。</p>
           <ol>
             <li>送出營業與聯絡資料</li>
             <li>查看審核結果或補件說明</li>

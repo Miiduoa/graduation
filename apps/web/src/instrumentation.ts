@@ -9,6 +9,12 @@ export async function register() {
 /** Called only after the Node runtime gate in `register()`. Safe to invoke when NEXT_RUNTIME is unset. */
 export async function startNodeSchedulers(): Promise<void> {
   try {
+    const { startAgentAwarenessScheduler } = await import('./lib/server/agentAwarenessScheduler');
+    startAgentAwarenessScheduler();
+  } catch {
+    console.warn('Agent awareness worker initialization failed');
+  }
+  try {
     const { startPrivateFileCleanupScheduler } = await import('./lib/server/privateFileCleanupScheduler');
     startPrivateFileCleanupScheduler();
   } catch {

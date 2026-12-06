@@ -40,6 +40,9 @@ import { assistantCalendarOwner, createAssistantCalendarTask, findPersistedAssis
   type AssistantCalendarTask } from '../services/assistantCalendarExecution';
 import { isNuniCampusPlanningQuestion } from '../services/nuniCampusPlanner';
 import { nuniAssistantDataIntent, type CourseworkListRead } from '../services/nuniAssistantDataRead';
+import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
+import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
 
 export type ImportedAcademicRead = { owner: string; schoolId: string; checkedAt: string };
 
@@ -50,7 +53,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -134,6 +137,7 @@ export async function askCampusAssistant(input: {
   /** Platform task context; its authority is still the current scoped session. */
   taskProfile?: AssistantRoleProfileId;
   courseworkRequests?: CourseworkRequests;
+  awareness?: NativeAgentAwarenessClient;
   courseworkChoice?: CourseworkChoice;
   courseworkStudyChoice?: CourseworkStudyChoice;
   /** Optional per-request native cancellation; never cancels unrelated tasks. */
@@ -194,7 +198,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue'].includes(item.tool ?? ''));
+        (!!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -211,6 +215,14 @@ export async function askCampusAssistant(input: {
   const platform = mode === 'device' ? input.platformTimetable : undefined;
   const profile = platform ? getAssistantRoleProfile(input.taskProfile === undefined ? 'student' : input.taskProfile) : null;
   if (platform && !profile) throw new Error('Unknown assistant task profile');
+  if (parseAgentAwarenessIntent(original)) {
+    const result = await answerAgentAwarenessQuestion(original, platform ? input.awareness : undefined,
+      () => input.isCurrent() && (!platform || platform.isCurrent()), input.signal);
+    scopeCheck(input, false);
+    assertNotCancelled();
+    if (!result) throw new OnDeviceAssistantError('session-changed');
+    return { ...result, source: 'device' };
+  }
   if (mode === 'device' && parseLibraryCatalogRead(original)) {
     const library = getAssistantLibraryCatalog(input.scope.schoolId);
     return {

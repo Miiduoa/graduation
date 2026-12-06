@@ -179,9 +179,6 @@ export default function Wave6Page() {
   return (
     <RequireAdmin>
       <h2>教學工具、直播與工作量</h2>
-      <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-        管理 LTI 工具、評分規準、會議、直播與教師工作量。
-      </p>
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       {info ? <p style={{ color: 'var(--success)' }}>{info}</p> : null}
 
