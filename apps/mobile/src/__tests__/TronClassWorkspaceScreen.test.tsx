@@ -2269,6 +2269,55 @@ it.each([false, true])('checks binding expiration on foreground without replayin
   }
 });
 
+it.each(['route focus', 'clock tick'] as const)(
+  'retires expired private coursework on %s without replaying requests',
+  async event => {
+    let focused = true;
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => focused,
+      addListener: jest.fn((name: string, listener: () => void) => {
+        listeners[name] = listener;
+        return jest.fn();
+      }),
+    } as unknown as React.ContextType<typeof NavigationContext>;
+    const clock = jest.spyOn(global, 'setInterval');
+    const view = render(<NavigationContext.Provider value={navigation}>
+      <TronClassWorkspaceScreen />
+    </NavigationContext.Provider>);
+    await loadOverview(view);
+    await view.findByRole('button', { name: homework.title });
+    const tick = clock.mock.calls.find(([, delay]) => delay === 60_000)?.[0];
+    if (typeof tick !== 'function') throw new Error('workspace expiry clock was not registered');
+    const runCheck = () => {
+      if (event === 'route focus') {
+        focused = false;
+        act(() => listeners.blur());
+        focused = true;
+        act(() => listeners.focus());
+      } else {
+        act(() => { tick(); });
+      }
+    };
+    const requestsBefore = mockBffRequest.mock.calls.length;
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!) - 1);
+    runCheck();
+    expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!));
+    runCheck();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+    runCheck();
+    expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    view.unmount();
+  },
+);
+
 it('offers a status-only retry when automatic read-conflict recovery fails', async () => {
   let conflict = false;
   let failedStatus = false;
