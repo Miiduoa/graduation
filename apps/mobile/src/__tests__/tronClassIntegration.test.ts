@@ -161,7 +161,8 @@ describe('native course grades contract', () => {
     expect(request).toHaveBeenCalledWith({ action: 'course-grades', ...target }, controller.signal);
   });
   it.each([
-    { ...grades, courseId: 999 }, { ...grades, revision: 'b'.repeat(32) },
+    { ...grades, courseId: 999 }, { ...grades, revision: 'invalid' },
+    { ...grades, revision: undefined }, { ...grades, schoolId: 'other', revision: 'b'.repeat(32) },
     { ...grades, rawScore: { state: 'unpublished', score: 99 } },
     { ...grades, totalScore: { state: 'published', score: null } },
     { ...grades, students: [{ score: 99 }] },
@@ -169,6 +170,13 @@ describe('native course grades contract', () => {
     const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
       request: async () => value, upload: jest.fn() });
     await expect(client.courseGrades(target)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+  it.each([target.courseId, 999])('treats a valid replacement binding as a conflict even for course %s', async courseId => {
+    const request = jest.fn(async () => ({ ...grades, courseId, revision: 'b'.repeat(32) }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
+      request, upload: jest.fn() });
+    await expect(client.courseGrades(target)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED', status: 409 });
+    expect(request).toHaveBeenCalledTimes(1);
   });
   it('captures the requested course and binding before transport awaits credentials', async () => {
     let finish!: (value: unknown) => void;
