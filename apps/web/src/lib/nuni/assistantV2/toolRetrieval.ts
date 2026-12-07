@@ -53,7 +53,7 @@ function eligibleQuestion(question: string): boolean {
   return question.length > 0 && question.length <= 1000 &&
     !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(question) &&
     !/[「」『』“”"`]|不要|不用|不必|不需要|無須|先別|別幫|不是要|翻譯|這句話|假設|範例|例如/.test(question) &&
-    !/(?<![分特個差識辨])別\s*(?:(?:再|去|替我|幫我)\s*){0,2}(?:查|讀|看|調閱|存取|擷取|取得)/u.test(question) &&
+    !/(?:(?<![分特個差識辨])別|請勿|勿|禁止|停止|中止)\s*(?:(?:再|去|替我|幫我|繼續|自動|直接)\s*){0,4}(?:查|讀|看|調閱|存取|擷取|取得|搜尋)/u.test(question) &&
     !/\b(?:don['’]t|do not|no need|translate|example)\b/i.test(question);
 }
 
