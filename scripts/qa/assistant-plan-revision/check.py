@@ -1162,6 +1162,7 @@ async def begin_controlled_native_smooth_scroll(button, dock_element):
 
 async def controlled_native_smooth_tab_case(page):
     name = 'controlled-native-smooth-scroll-320'
+    failing = False
     await start_plan(page)
     await open_revision(page, keyboard=True)
     await select_protection(page, ORIGINAL, [0], keyboard=True)
@@ -1220,14 +1221,17 @@ async def controlled_native_smooth_tab_case(page):
         await no_overflow(page)
         return evidence
     except Exception:
+        failing = True
         record_failure()
         raise
     finally:
-        native = await bounded_cleanup(button.evaluate('''node => {
+        # Bounded only while a failure propagates. A passing run reads unbounded, so a stall is retried.
+        native_read = button.evaluate('''node => {
           const probe=node.__qaNativeSmoothScroll;
           probe?.stop('case ended');
           return probe?.evidence ?? null;
-        }'''))
+        }''')
+        native = await (bounded_cleanup(native_read) if failing else native_read)
         if native is CLEANUP_UNAVAILABLE:
             evidence['nativeSmoothScrollUnavailable'] = f'no answer within {CLEANUP_SECONDS}s'
         elif native is not None:
@@ -1294,6 +1298,7 @@ async def observe_revision_focus_stability(button, dock_element):
 
 async def revision_native_focus_policy_case(page):
     name = 'revision-native-focus-policy-320'
+    failing = False
     evidence = {'mode': 'real product auto-follow, editor and native keyboard focus; no test scroll or focus repair',
                 'checkpoints': []}
     await observe_revision_scroll_policy(page)
@@ -1405,13 +1410,16 @@ async def revision_native_focus_policy_case(page):
         await page.screenshot(path=str(OUT / f'{name}-restored-global-policy.png'), full_page=False)
         return evidence
     except Exception:
+        failing = True
         record_failure()
         raise
     finally:
-        probe = await bounded_cleanup(page.evaluate('''() => {
+        # Bounded only while a failure propagates. A passing run reads unbounded, so a stall is retried.
+        probe_read = page.evaluate('''() => {
           const probe=window.__qaRevisionScrollPolicy;probe?.stop();
           return probe?{requests:probe.requests,checkpoints:probe.checkpoints}:null;
-        }'''))
+        }''')
+        probe = await (bounded_cleanup(probe_read) if failing else probe_read)
         evidence['scrollPolicyProbe'] = {'unavailable': CLEANUP_SECONDS} if probe is CLEANUP_UNAVAILABLE else probe
         (OUT / f'{name}-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
 
@@ -2083,13 +2091,19 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                     page.set_default_timeout(10_000)
                     errors, blocked = [], []
                     page.on('pageerror', lambda error: errors.append(str(error)))
-                    async def route(request_route):
-                        if urlparse(request_route.request.url).netloc == urlparse(base).netloc:
-                            await request_route.continue_()
-                        else:
-                            blocked.append(request_route.request.url)
-                            await request_route.abort()
-                    await context.route('**/*', route)
+                    def case_route_for(case_errors, case_blocked):
+                        async def route(request_route):
+                            try:
+                                if urlparse(request_route.request.url).netloc == urlparse(base).netloc:
+                                    await request_route.continue_()
+                                else:
+                                    case_blocked.append(request_route.request.url)
+                                    await request_route.abort()
+                            except Exception as route_error:
+                                # Playwright would rethrow this at an unrelated later call; attribute it to its request.
+                                case_errors.append(f'route handler failed for {request_route.request.url}: {route_error}')
+                        return route
+                    await context.route('**/*', case_route_for(errors, blocked))
                     result = {'name': name, 'viewport': width, 'motion': motion, 'status': 'failed'}
                     case_failed = False
                     try:
@@ -2115,6 +2129,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                         raise
                     finally:
                         result['pageErrors'], result['blockedNetwork'] = errors, blocked
+                        late_failure = None
                         try:
                             # Bounded only after a failure, which may be propagating. A passing case
                             # reads unbounded so a browser stall there is retried, not recorded as a pass.
@@ -2125,15 +2140,32 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                                 result['ledger'] = page_ledger
                         except Exception as evidence_error:
                             result['ledgerUnavailable'] = str(evidence_error)
+                            late_failure = evidence_error
+                        if not case_failed and late_failure is None and (errors or blocked):
+                            late_failure = AssertionError(
+                                f'page errors or blocked requests arrived during the final read: {errors} {blocked}')
+                        if not case_failed and late_failure is not None:
+                            # A passing case cannot pass without complete evidence. Record the failure now,
+                            # while any exception context exists, and fail the run once the case is saved.
+                            result['status'] = 'failed'
+                            result['error'] = ''.join(traceback.format_exception(late_failure))
+                            record_failure(result['error'])
                         report['cases'].append(result)
                         (OUT / f'{name}-ledger.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
                         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
                         await context.close()
+                        if late_failure is not None and not case_failed:
+                            raise late_failure
             except Exception:
                 record_failure()
                 raise
             finally:
-                await browser.close()
+                try:
+                    await browser.close()
+                except Exception:
+                    # Record before the Playwright context exits; its shutdown can stall and would hide this.
+                    record_failure()
+                    raise
     except Exception:
         record_failure()
         report['failure'] = traceback.format_exc()
@@ -2168,12 +2200,13 @@ STALL_SILENCE_SECONDS = 180
 watch = {'last_progress': 0.0, 'case': 'startup', 'failed': False, 'failure': ''}
 
 
-def record_failure():
+def record_failure(text=None):
     # Call from an except block before any cleanup await starts. If that cleanup then stalls,
     # the watchdog still counts the run as a failure (exit 1, never retried) and prints this.
+    # A case that passed its assertions but then lost evidence passes its text explicitly.
     if not watch['failed']:
         watch['failed'] = True
-        watch['failure'] = traceback.format_exc()
+        watch['failure'] = text if text is not None else traceback.format_exc()
 
 
 def note_progress(case):
