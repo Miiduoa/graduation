@@ -973,6 +973,46 @@ describe('controlled spatial camera input', () => {
     expect(frames.size).toBe(0);
   });
 
+  it('does not start rotation or clear the drag click guard on an already handled press', () => {
+    const { container, onSelect, onCameraChange, setPointerCapture } = setupControlled();
+    drawFrame();
+    const label = [...container.querySelectorAll('button')].find((button) => !button.hidden)!;
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 300 });
+    pointer(container, 'pointerup', { clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    container.addEventListener('pointerdown', (event) => event.preventDefault(), { capture: true, once: true });
+    expect(pointer(container, 'pointerdown').defaultPrevented).toBe(true);
+    pointer(container, 'pointermove', { clientX: 500 });
+    pointer(container, 'pointerup', { clientX: 500 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(setPointerCapture).toHaveBeenCalledTimes(1);
+    const staleClick = new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true });
+    label.dispatchEvent(staleClick);
+    expect(staleClick.defaultPrevented).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    pointer(label, 'pointerdown');
+    pointer(label, 'pointerup');
+    label.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['pointermove', 'pointerup'])('releases capture without rotating when %s is already handled', (type) => {
+    const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown');
+    pointer(container, 'pointermove', { clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.has(1)).toBe(true);
+    container.addEventListener(type, (event) => event.preventDefault(), { capture: true, once: true });
+    expect(pointer(container, type, { clientX: 500 }).defaultPrevented).toBe(true);
+    expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(captured.size).toBe(0);
+    pointer(container, 'pointermove', { clientX: 700 });
+    pointer(container, 'pointerup', { clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps label taps native and suppresses the synthetic click following a drag', () => {
     const { container, onSelect, onCameraChange } = setupControlled();
     drawFrame();
