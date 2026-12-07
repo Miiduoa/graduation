@@ -646,10 +646,11 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // exact-name check while preserving its coordinate check and the original POI.
     const published = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(location.id) : undefined;
     // A filtered 3D point may be stale while the full catalogue has removed
-    // or replaced that same ID. Never route a published alias to the old
-    // marker, even if both coordinates individually pass the source radius.
+    // or replaced that same ID. This applies to imported campus buildings
+    // as well as the bundled Providence catalog: a stale primary match
+    // must not route to a removed or relocated marker either.
     // Compare destination fields, not object identity or descriptive text.
-    if (published && publicNameLocations !== locations) {
+    if (publicNameLocations !== locations) {
       const current = fullCatalogueRows.get(location.id);
       if (!current || current.id !== location.id ||
           current.name !== location.name || current.category !== location.category ||
