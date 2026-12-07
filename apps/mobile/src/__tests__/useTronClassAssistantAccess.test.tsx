@@ -1,9 +1,13 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { useTronClassAssistantAccess } from '../hooks/useTronClassAssistantAccess';
 import {
-  clearTronClassCoursework, publishTronClassConnection, publishTronClassSnapshot,
+  clearTronClassCoursework, publishTronClassAnnouncements, publishTronClassConnection, publishTronClassSnapshot,
 } from '../services/tronClassCourseworkStore';
-import type { TronClassConnection, TronClassSnapshot } from '../services/tronClassIntegrationTypes';
+import type {
+  TronClassAnnouncementDigest,
+  TronClassConnection,
+  TronClassSnapshot,
+} from '../services/tronClassIntegrationTypes';
 
 let mockEnabled = true;
 let mockAccess: { client: Record<string, jest.Mock> } | null = null;
@@ -22,11 +26,17 @@ const snapshot = (patch: Partial<TronClassSnapshot> = {}): TronClassSnapshot => 
   announcements: [], materials: [], errors: [], partial: false, ...patch,
 });
 
+const digest = (patch: Partial<TronClassAnnouncementDigest> = {}): TronClassAnnouncementDigest => ({
+  kind: 'announcements', revision: 'rev-1', fetchedAt: new Date().toISOString(), announcements: [],
+  errors: [], partial: false, ...patch,
+});
+
 function client(status: () => Promise<TronClassConnection>) {
   return {
     isCurrent: jest.fn(() => true),
     status: jest.fn(status),
     sync: jest.fn(async () => snapshot({ fetchedAt: new Date(Date.now() + 1000).toISOString() })),
+    announcements: jest.fn(async () => digest({ fetchedAt: new Date(Date.now() + 1000).toISOString() })),
   };
 }
 
@@ -52,6 +62,56 @@ test('opening the assistant contacts nothing', () => {
   expect(result.current?.connection()).toBe('unknown');
   expect(fake.status).not.toHaveBeenCalled();
   expect(fake.sync).not.toHaveBeenCalled();
+  expect(fake.announcements).not.toHaveBeenCalled();
+});
+
+test('uses the shared fresh announcement digest without a request', async () => {
+  const fake = client(async () => connection());
+  mockAccess = { client: fake };
+  publishTronClassConnection('firebase:A', connection());
+  const stored = digest();
+  publishTronClassAnnouncements('firebase:A', stored);
+  const { result } = renderHook(() => useTronClassAssistantAccess());
+  await expect(result.current!.readAnnouncements()).resolves.toBe(stored);
+  expect(fake.status).not.toHaveBeenCalled();
+  expect(fake.announcements).not.toHaveBeenCalled();
+});
+
+test('checks the binding, then reads announcements once for concurrent questions', async () => {
+  const fake = client(async () => connection());
+  mockAccess = { client: fake };
+  const { result } = renderHook(() => useTronClassAssistantAccess());
+  let reads: Array<TronClassAnnouncementDigest | null> = [];
+  await act(async () => {
+    reads = await Promise.all([result.current!.readAnnouncements(), result.current!.readAnnouncements()]);
+  });
+  expect(reads[0]).not.toBeNull();
+  expect(reads[1]).toBe(reads[0]);
+  expect(fake.announcements).toHaveBeenCalledTimes(1);
+  expect(fake.announcements).toHaveBeenCalledWith('rev-1');
+  // The announcement read is separate from the coursework read.
+  expect(fake.sync).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['an expired binding', async () => connection({ connected: false })],
+  ['a failed status check', async () => { throw new Error('offline'); }],
+])('reads no announcements for %s', async (_label, status) => {
+  const fake = client(status);
+  mockAccess = { client: fake };
+  const { result } = renderHook(() => useTronClassAssistantAccess());
+  await expect(result.current!.readAnnouncements()).resolves.toBeNull();
+  expect(fake.announcements).not.toHaveBeenCalled();
+});
+
+test('a failed or stale announcement read returns nothing', async () => {
+  const fake = client(async () => connection());
+  fake.announcements.mockImplementationOnce(async () => { throw new Error('rate limited'); });
+  mockAccess = { client: fake };
+  const { result } = renderHook(() => useTronClassAssistantAccess());
+  await expect(result.current!.readAnnouncements()).resolves.toBeNull();
+  fake.announcements.mockImplementationOnce(async () => { fake.isCurrent.mockReturnValue(false); return digest(); });
+  await expect(result.current!.readAnnouncements()).resolves.toBeNull();
 });
 
 test('uses the shared fresh snapshot without a request', async () => {

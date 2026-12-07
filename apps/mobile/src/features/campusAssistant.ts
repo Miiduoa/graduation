@@ -45,9 +45,10 @@ import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
 import {
   formatTronClassAssistantAnswer, parseTronClassAssistantIntent, tronClassAssistantConnectionReply,
-  TRONCLASS_ASSISTANT_READ_FAILED, TRONCLASS_ASSISTANT_UNSUPPORTED, type TronClassAssistantConnection,
+  TRONCLASS_ASSISTANT_ANNOUNCEMENTS_FAILED, TRONCLASS_ASSISTANT_READ_FAILED, TRONCLASS_ASSISTANT_UNSUPPORTED,
+  type TronClassAssistantConnection,
 } from '../services/tronClassAssistantAnswer';
-import type { TronClassSnapshot } from '../services/tronClassIntegrationTypes';
+import type { TronClassAnnouncementDigest, TronClassSnapshot } from '../services/tronClassIntegrationTypes';
 
 export type ImportedAcademicRead = { owner: string; schoolId: string; checkedAt: string };
 
@@ -86,6 +87,8 @@ export type CampusAssistantTronClass = {
   connection: () => TronClassAssistantConnection;
   /** The current all-course snapshot from memory, or one school read; null if unavailable. */
   read: () => Promise<TronClassSnapshot | null>;
+  /** The current all-course announcement digest from memory, or one school read; null if unavailable. */
+  readAnnouncements: () => Promise<TronClassAnnouncementDigest | null>;
 };
 
 /** Only the owner of the assistant's own scope may answer from TronClass data. */
@@ -98,6 +101,73 @@ function scopedTronClass(input: { scope: CampusAssistantScope; platformTimetable
   // A nuni session outside the timetable route has no uid; its owner is still a platform account.
   const matches = expected ? tronClass.owner === expected : /^platform:.+/.test(tronClass.owner);
   return matches ? tronClass : undefined;
+}
+
+type TronClassReply = { content: string; source: 'device'; tool: 'tronclass-coursework'; hasActions: false };
+type TronClassRead = {
+  tronClass: CampusAssistantTronClass;
+  intent: Extract<ReturnType<typeof parseTronClassAssistantIntent>, { kind: 'read' }>;
+};
+const TRONCLASS_REPLY = { source: 'device', tool: 'tronclass-coursework', hasActions: false } as const;
+
+/**
+ * 靜宜玩課雲 coursework and announcements are answered from the student's own data by fixed rules,
+ * never by a model, in either answer mode. Nothing read for them reaches a cloud request, and these
+ * turns are excluded from later model history. Synchronous so that other questions keep their timing;
+ * null leaves the question to the other tools.
+ */
+function tronClassQuestion(input: {
+  scope: CampusAssistantScope;
+  messages: CampusAssistantMessage[];
+  platformTimetable?: PlatformTimetableAccess;
+  courseworkChoice?: CourseworkChoice;
+  tronClass?: CampusAssistantTronClass;
+}, question: string): TronClassReply | TronClassRead | null {
+  const tronClass = input.courseworkChoice ? undefined : scopedTronClass(input);
+  if (!tronClass) return null;
+  const lastTurn = input.messages[input.messages.length - 2];
+  const intent = parseTronClassAssistantIntent(question, {
+    // nuni platform students keep their existing coursework flows for unqualified questions.
+    allowGeneric: !input.platformTimetable,
+    followsTronClassReply: lastTurn?.role === 'assistant' && lastTurn.tool === 'tronclass-coursework',
+  });
+  if (!intent) return null;
+  if (intent.kind === 'unsupported') return { ...TRONCLASS_REPLY, content: TRONCLASS_ASSISTANT_UNSUPPORTED };
+  // A generic question from a student known not to use TronClass keeps its existing tools.
+  if (!intent.explicit && tronClass.connection() === 'disconnected') return null;
+  return { tronClass, intent };
+}
+
+async function answerTronClassRead({ tronClass, intent }: TronClassRead, signal: AbortSignal | undefined,
+  verify: () => void): Promise<TronClassReply | null> {
+  const read = async <T>(load: () => Promise<T | null>): Promise<T | null> => {
+    try {
+      return await abortableCampusRead(load, signal);
+    } catch {
+      return null;
+    }
+  };
+  // One status check even for an expired binding: the school may have extended it, or a
+  // remembered login reconnects it. Nothing is read when the student is not connected.
+  const wantsSnapshot = intent.topics.some((topic) => topic !== 'announcements');
+  const snapshot = wantsSnapshot ? await read(() => tronClass.read()) : null;
+  verify();
+  const announcements = intent.topics.includes('announcements') && (!wantsSnapshot || snapshot)
+    ? await read(() => tronClass.readAnnouncements()) : null;
+  verify();
+  if (wantsSnapshot ? snapshot : announcements) {
+    return { ...TRONCLASS_REPLY, content: formatTronClassAssistantAnswer(intent, snapshot, Date.now(), announcements) };
+  }
+  const failed = wantsSnapshot ? TRONCLASS_ASSISTANT_READ_FAILED : TRONCLASS_ASSISTANT_ANNOUNCEMENTS_FAILED;
+  const after = tronClass.connection();
+  if (after === 'reconnect' || after === 'connected') {
+    return { ...TRONCLASS_REPLY, content: after === 'reconnect' ? tronClassAssistantConnectionReply(after) : failed };
+  }
+  if (intent.explicit) {
+    return { ...TRONCLASS_REPLY, content: after === 'disconnected' ? tronClassAssistantConnectionReply(after) : failed };
+  }
+  // Not connected (or unconfirmed): the generic question continues with the existing tools.
+  return null;
 }
 
 export interface OnDeviceAssistantReadiness {
@@ -175,7 +245,7 @@ export async function askCampusAssistant(input: {
   mode?: CampusAssistantMode;
   /** Stable cloud conversation id; omit only when the caller has not started one. */
   sessionId?: string;
-  /** Device mode only: the connected 靜宜玩課雲 coursework of this scope's owner. */
+  /** The connected 靜宜玩課雲 coursework of this scope's owner; answered on the device in either mode. */
   tronClass?: CampusAssistantTronClass;
 }): Promise<{
   content: string;
@@ -461,44 +531,14 @@ export async function askCampusAssistant(input: {
     if (contact && !input.courseworkChoice) {
       return { content: contact, source: 'device', hasActions: false, tool: 'school-directory' };
     }
-    // 靜宜玩課雲 coursework is answered from the student's own snapshot by fixed rules, never by a
-    // model. It precedes the public catalog: "玩課雲課程" names the student's LMS, not a catalog search.
-    const tronClass = input.courseworkChoice ? undefined : scopedTronClass(input);
-    const lastTurn = input.messages[input.messages.length - 2];
-    const tronClassIntent = tronClass ? parseTronClassAssistantIntent(question, {
-      // nuni platform students keep their existing coursework flows for unqualified questions.
-      allowGeneric: !input.platformTimetable,
-      followsTronClassReply: lastTurn?.role === 'assistant' && lastTurn.tool === 'tronclass-coursework',
-    }) : null;
-    if (tronClass && tronClassIntent) {
-      const reply = { source: 'device', tool: 'tronclass-coursework', hasActions: false } as const;
-      if (tronClassIntent.kind === 'unsupported') return { ...reply, content: TRONCLASS_ASSISTANT_UNSUPPORTED };
-      // A generic homework question from a student known not to use TronClass keeps its existing tools.
-      if (tronClassIntent.explicit || tronClass.connection() !== 'disconnected') {
-        let snapshot: TronClassSnapshot | null = null;
-        try {
-          // One status check even for an expired binding: the school may have extended it, or a
-          // remembered login reconnects it. Nothing is read when the student is not connected.
-          snapshot = await abortableCampusRead(() => tronClass.read(), input.signal);
-        } catch {
-          snapshot = null;
-        }
+    // 靜宜玩課雲 precedes the public catalog: "玩課雲課程" names the student's LMS, not a catalog search.
+    const tronClassAsk = tronClassQuestion(input, question);
+    if (tronClassAsk) {
+      const reply = 'content' in tronClassAsk ? tronClassAsk : await answerTronClassRead(tronClassAsk, input.signal, () => {
         scopeCheck(input, false);
         assertNotCancelled();
-        if (snapshot) {
-          return { ...reply, content: formatTronClassAssistantAnswer(tronClassIntent, snapshot, Date.now()) };
-        }
-        const after = tronClass.connection();
-        if (after === 'reconnect' || after === 'connected') {
-          return { ...reply, content: after === 'reconnect'
-            ? tronClassAssistantConnectionReply(after) : TRONCLASS_ASSISTANT_READ_FAILED };
-        }
-        if (tronClassIntent.explicit) {
-          return { ...reply, content: after === 'disconnected'
-            ? tronClassAssistantConnectionReply(after) : TRONCLASS_ASSISTANT_READ_FAILED };
-        }
-        // Not connected (or unconfirmed): the generic question continues with the existing tools.
-      }
+      });
+      if (reply) return reply;
     }
     // Public catalog reads need no account, personal timetable or downloaded model.
     // Keep the platform-account timetable assistant limited to its existing scope.
@@ -777,6 +817,16 @@ export async function askCampusAssistant(input: {
     const answer = completion.content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (!answer || answer.includes('<think>')) throw new OnDeviceAssistantError('model-failed');
     return { content: answer, hasActions: false, source: 'device' };
+  }
+
+  // The cloud model never receives the student's TronClass data: those questions are answered here.
+  const tronClassAsk = tronClassQuestion(input, question);
+  if (tronClassAsk) {
+    const reply = 'content' in tronClassAsk ? tronClassAsk : await answerTronClassRead(tronClassAsk, input.signal, () => {
+      scopeCheck(input, true);
+      if (input.signal?.aborted) throw new OnDeviceAssistantError('cancelled');
+    });
+    if (reply) return reply;
   }
 
   const callable = httpsCallable<

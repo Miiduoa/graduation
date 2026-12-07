@@ -60,6 +60,16 @@ jest.mock('../hooks/useTronClassCoursework', () => ({
     return mockTronClass;
   },
 }));
+type MockTronClassAnnouncements = import('../hooks/useTronClassAnnouncements').TronClassAnnouncementsView;
+const noTronClassAnnouncements = (): MockTronClassAnnouncements => ({ owner: null, digest: null, reading: false, error: '' });
+let mockTronClassAnnouncements = noTronClassAnnouncements();
+const mockTronClassAnnouncementOptions: unknown[] = [];
+jest.mock('../hooks/useTronClassAnnouncements', () => ({
+  useTronClassAnnouncements: (options: unknown) => {
+    mockTronClassAnnouncementOptions.push(options);
+    return mockTronClassAnnouncements;
+  },
+}));
 jest.mock('../hooks/useTodayTimetableData', () => ({
   useTodayTimetableData: () => mockTimetable,
 }));
@@ -144,6 +154,8 @@ beforeEach(() => {
   jest.mocked(hasTCSession).mockResolvedValue(true);
   mockTronClass = unavailableTronClass();
   mockTronClassOptions.length = 0;
+  mockTronClassAnnouncements = noTronClassAnnouncements();
+  mockTronClassAnnouncementOptions.length = 0;
 });
 
 afterEach(() => {
@@ -411,7 +423,9 @@ describe('Providence TronClass coursework', () => {
     expect(view.getByText('另有 1 份未交作業已過截止。')).toBeTruthy();
     expect(view.getByText('1 份作業的繳交狀態待確認。')).toBeTruthy();
     fireEvent.press(view.getByLabelText('期中報告，資料結構'));
-    expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({ screen: 'TronClassWorkspace' }));
+    expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({
+      screen: 'TronClassWorkspace', params: { courseId: 7, homeworkId: 1 },
+    }));
   });
 
   test('does not claim completion from a partial read', async () => {
@@ -429,6 +443,7 @@ describe('Providence TronClass coursework', () => {
     const view = render(<StudentTodayScreen />);
     fireEvent.press(await view.findByText('重新連接玩課雲'));
     expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({ screen: 'TronClassWorkspace' }));
+    expect(mockNavigate.mock.calls.at(-1)?.[1]).not.toHaveProperty('params.courseId');
     expect(view.queryByText(TODAY_COPY.lmsUnconnected)).toBeNull();
   });
 
@@ -439,12 +454,88 @@ describe('Providence TronClass coursework', () => {
     expect(mockTronClass.refresh).toHaveBeenCalledTimes(1);
   });
 
+  const announcement = (id: number, title: string, publishedAt: string | null, courseName = '資料結構') => ({
+    id: `course:7:${id}`, courseId: 7, courseName, title, content: `${title} 的內容`, publishedAt,
+    href: 'https://tronclass.pu.edu.tw/course/7/content', source: 'course' as const,
+  });
+  const digest = (rows: ReturnType<typeof announcement>[], partial = false) => ({
+    owner: 'firebase:student-a', reading: false, error: '',
+    digest: { kind: 'announcements' as const, revision: connection.revision, fetchedAt: '2026-11-02T23:00:00.000Z',
+      announcements: rows, errors: [], partial },
+  });
+
+  test('shows the latest three announcements from the last 14 days and opens the workspace', async () => {
+    mockTronClass = ready(snapshot([]));
+    mockTronClassAnnouncements = digest([
+      announcement(1, '期中考範圍', '2026-11-01T04:00:00.000Z'),
+      announcement(2, '下週停課', '2026-11-02T04:00:00.000Z', '線性代數'),
+      announcement(3, '補課通知', '2026-10-25T04:00:00.000Z'),
+      announcement(4, '分組名單', '2026-10-22T04:00:00.000Z'),
+      announcement(5, '開學說明', '2026-10-01T04:00:00.000Z'),
+      announcement(6, '沒有日期', null),
+    ]);
+    const view = render(<StudentTodayScreen />);
+    expect(await view.findByText('玩課雲公告')).toBeTruthy();
+    expect(mockTronClassAnnouncementOptions[0]).toEqual({ autoRead: true });
+    expect(view.getByText('下週停課')).toBeTruthy();
+    expect(view.getByText('線性代數 · 11/2')).toBeTruthy();
+    expect(view.getByText('期中考範圍')).toBeTruthy();
+    expect(view.getByText('補課通知')).toBeTruthy();
+    expect(view.queryByText('分組名單')).toBeNull();
+    expect(view.queryByText('開學說明')).toBeNull();
+    expect(view.queryByText('沒有日期')).toBeNull();
+    expect(view.queryByText('這次只讀到部分課程的公告。')).toBeNull();
+    // The block never shows the announcement body.
+    expect(view.queryByText(/的內容/)).toBeNull();
+    fireEvent.press(view.getByLabelText('下週停課，線性代數，11/2'));
+    expect(mockNavigate).toHaveBeenCalledWith('學習', expect.objectContaining({
+      screen: 'TronClassWorkspace', params: { courseId: 7 },
+    }));
+    // The homework block is unchanged by the announcements.
+    expect(view.getByText('目前沒有已確認待交的玩課雲作業。')).toBeTruthy();
+  });
+
+  test('notes a partial announcement read', async () => {
+    mockTronClass = ready(snapshot([]));
+    mockTronClassAnnouncements = digest([announcement(1, '期中考範圍', '2026-11-01T04:00:00.000Z')], true);
+    const view = render(<StudentTodayScreen />);
+    expect(await view.findByText('玩課雲公告')).toBeTruthy();
+    expect(view.getByText('這次只讀到部分課程的公告。')).toBeTruthy();
+  });
+
+  test('shows no announcement block when none are recent, none were read, or the connection expired', async () => {
+    mockTronClass = ready(snapshot([]));
+    mockTronClassAnnouncements = digest([announcement(1, '開學說明', '2026-10-01T04:00:00.000Z')], true);
+    const old = render(<StudentTodayScreen />);
+    await old.findByText('玩課雲作業');
+    expect(old.queryByText('玩課雲公告')).toBeNull();
+    expect(old.queryByText('這次只讀到部分課程的公告。')).toBeNull();
+    old.unmount();
+
+    mockTronClassAnnouncements = { ...noTronClassAnnouncements(), error: '操作較頻繁，請稍候再試。' };
+    const failed = render(<StudentTodayScreen />);
+    await failed.findByText('玩課雲作業');
+    expect(failed.queryByText('玩課雲公告')).toBeNull();
+    expect(failed.queryByText('操作較頻繁，請稍候再試。')).toBeNull();
+    expect(failed.getByText('目前沒有已確認待交的玩課雲作業。')).toBeTruthy();
+    failed.unmount();
+
+    mockTronClass = { ...unavailableTronClass(), phase: 'disconnected', owner: 'firebase:student-a',
+      connection: { ...connection, connected: false }, reconnect: true };
+    mockTronClassAnnouncements = digest([announcement(1, '期中考範圍', '2026-11-01T04:00:00.000Z')]);
+    const expired = render(<StudentTodayScreen />);
+    await expired.findByText('重新連接玩課雲');
+    expect(expired.queryByText('玩課雲公告')).toBeNull();
+  });
+
   test('stays hidden for other schools and when TronClass is unavailable', async () => {
     mockAuth = { user: { uid: 'student-a' }, profile: { uid: 'student-a', schoolId: 'school-a', role: 'student' } };
     mockTronClass = ready(snapshot([homework(1, '期中報告', '2026-11-05T15:59:00.000Z', false)]));
     const other = render(<StudentTodayScreen />);
     await other.findByText('待處理');
     expect(other.queryByText('玩課雲作業')).toBeNull();
+    // Another school's student never reads TronClass announcements automatically.
+    expect(mockTronClassAnnouncementOptions.at(-1)).toEqual({ autoRead: false });
     other.unmount();
     mockAuth = { user: { uid: 'student-a' }, profile: { uid: 'student-a', schoolId: 'pu', role: 'student' } };
     mockTronClass = unavailableTronClass();

@@ -78,7 +78,8 @@ jest.mock('../services/campusAssignmentReminders', () => ({
   getCampusAssignmentReminderStatus: jest.fn(async () => []),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-let mockTronClass: { owner: string; connection: () => string; read: () => Promise<unknown> } | null = null;
+let mockTronClass: { owner: string; connection: () => string; read: () => Promise<unknown>;
+  readAnnouncements: () => Promise<unknown> } | null = null;
 jest.mock('../hooks/useTronClassAssistantAccess', () => ({ useTronClassAssistantAccess: () => mockTronClass }));
 const request = askCampusAssistant as jest.Mock;
 function openCampusTools(view: ReturnType<typeof render>) {
@@ -2479,7 +2480,8 @@ test.each(['account', 'school'] as const)('a pending exploration handoff is disc
 
 describe('靜宜玩課雲 coursework in the assistant', () => {
   const access = (owner: string) => {
-    mockTronClass = { owner, connection: jest.fn(() => 'connected'), read: jest.fn(async () => null) };
+    mockTronClass = { owner, connection: jest.fn(() => 'connected'), read: jest.fn(async () => null),
+      readAnnouncements: jest.fn(async () => null) };
     return mockTronClass;
   };
 
@@ -2517,8 +2519,32 @@ describe('靜宜玩課雲 coursework in the assistant', () => {
     expect(request.mock.calls[0][0]).not.toHaveProperty('tronClass');
   });
 
-  test('campus mode never receives the TronClass source', async () => {
-    access('firebase:A');
+  test('campus mode carries the TronClass access so those questions are answered on the device', async () => {
+    const tronClass = access('firebase:A');
+    request.mockResolvedValueOnce({ content: '玩課雲最近 14 天的公告 1 則', source: 'device', tool: 'tronclass-coursework', hasActions: false });
+    request.mockResolvedValueOnce({ content: '校園回答', source: 'campus', hasActions: false });
+    const view = render(<CampusAssistantScreen />);
+    selectCampusMode(view);
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '玩課雲最近有什麼公告');
+    await act(async () => fireEvent.press(view.getByText('送出問題')));
+    expect(request.mock.calls[0][0].mode).toBe('campus');
+    expect(request.mock.calls[0][0].tronClass).toBe(tronClass);
+    // The device answer is labelled as never sent to the cloud.
+    expect(view.getByText('靜宜玩課雲')).toBeTruthy();
+    expect(view.getByText(/未傳送到雲端 AI/)).toBeTruthy();
+    expect(tronClass.read).not.toHaveBeenCalled();
+    expect(tronClass.readAnnouncements).not.toHaveBeenCalled();
+    // The next cloud question receives the TronClass turn marked, so the request builder can drop it.
+    fireEvent.changeText(view.getByLabelText('詢問校園助理'), '圖書館幾點關門');
+    await act(async () => fireEvent.press(view.getByText('送出問題')));
+    expect(request.mock.calls[1][0].messages.slice(0, 2)).toEqual([
+      { role: 'user', content: '玩課雲最近有什麼公告' },
+      expect.objectContaining({ role: 'assistant', source: 'device', tool: 'tronclass-coursework' }),
+    ]);
+  });
+
+  test('campus mode for another owner carries no TronClass access', async () => {
+    access('firebase:B');
     request.mockResolvedValueOnce({ content: '校園回答', source: 'campus', hasActions: false });
     const view = render(<CampusAssistantScreen />);
     selectCampusMode(view);

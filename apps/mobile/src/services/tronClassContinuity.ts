@@ -3,6 +3,7 @@ import type { NativeTronClassClient } from './tronClassIntegration';
 import type { TronClassConnection } from './tronClassIntegrationTypes';
 import {
   noteTronClassReconnected,
+  publishTronClassAnnouncements,
   publishTronClassConnection,
   publishTronClassSnapshot,
 } from './tronClassCourseworkStore';
@@ -40,10 +41,10 @@ function schoolRejected(error: unknown): boolean {
 }
 
 /**
- * Every screen talks to TronClass through this wrapper, so a connection or
- * all-course read seen anywhere updates Today, the calendar and the assistant,
- * and an expired binding reconnects from the device's remembered login when
- * the student opted in.
+ * Every screen talks to TronClass through this wrapper, so a connection,
+ * all-course read or announcement digest seen anywhere updates Today, the
+ * calendar and the assistant, and an expired binding reconnects from the
+ * device's remembered login when the student opted in.
  */
 export function withTronClassContinuity(client: NativeTronClassClient): NativeTronClassClient {
   const owner = client.owner;
@@ -120,6 +121,11 @@ export function withTronClassContinuity(client: NativeTronClassClient): NativeTr
     sync: guarded(async (expectedRevision: string, courseId?: number) => {
       const value = await client.sync(expectedRevision, courseId);
       if (courseId === undefined && client.isCurrent()) publishTronClassSnapshot(owner, value);
+      return value;
+    }),
+    announcements: guarded(async (expectedRevision: string) => {
+      const value = await client.announcements(expectedRevision);
+      if (client.isCurrent()) publishTronClassAnnouncements(owner, value);
       return value;
     }),
   };

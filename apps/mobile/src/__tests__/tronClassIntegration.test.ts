@@ -2,6 +2,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import type { NativeTronClassDownloadedFile, NativeTronClassSubmissionDownloadInput } from '../services/tronClassNativeDownload';
 import {
   createNativeTronClassClient,
+  parseNativeTronClassAnnouncements,
   parseNativeTronClassConnection,
   parseNativeTronClassPreparation,
   parseNativeTronClassPreparationCancellation,
@@ -484,5 +485,84 @@ describe('preparation cancellation', () => {
     current = true;
     await expect(client.cancelPreparation({ ...scope, revision })).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('all-course announcement digest', () => {
+  const row = (id: number, patch: Record<string, unknown> = {}) => ({
+    id: `course:10:${id}`, courseId: 10, courseName: '程式設計', title: `公告 ${id}`, content: '下週改在 B 教室上課。',
+    publishedAt: stamp, href: `https://tronclass.pu.edu.tw/course/10/content#/activity/${id}`, source: 'activity', ...patch,
+  });
+  const digest = (patch: Record<string, unknown> = {}) => ({
+    kind: 'announcements', revision, fetchedAt: stamp, announcements: [row(1), row(2, { source: 'course',
+      href: 'https://tronclass.pu.edu.tw/course/10/content', publishedAt: null })],
+    errors: [{ courseId: 11, area: 'announcements', message: '這門課的公告暫時無法讀取。' }], partial: true, ...patch,
+  });
+  const clientFor = (value: unknown, current = () => true) => {
+    const request = jest.fn(async () => value);
+    return { request, client: createNativeTronClassClient({ owner: 'platform:a', isCurrent: current, request, upload: jest.fn() }) };
+  };
+
+  it('reads the digest for the selected binding with its own action', async () => {
+    const { client, request } = clientFor(digest());
+    await expect(client.announcements(revision)).resolves.toEqual(digest());
+    expect(request).toHaveBeenCalledWith({ action: 'announcements', revision });
+  });
+
+  it('accepts an empty, complete digest and 60 rows of 5,000 characters', () => {
+    expect(parseNativeTronClassAnnouncements(digest({ announcements: [], errors: [], partial: false })).announcements).toEqual([]);
+    const rows = Array.from({ length: 60 }, (_, index) => row(index + 1, { content: 'x'.repeat(5000) }));
+    expect(parseNativeTronClassAnnouncements(digest({ announcements: rows })).announcements).toHaveLength(60);
+  });
+
+  it('rejects input and a digest of another binding before or after transport', async () => {
+    const { client, request } = clientFor(digest());
+    await expect(client.announcements('not-a-revision')).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(request).not.toHaveBeenCalled();
+    await expect(client.announcements('b'.repeat(32))).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+  });
+
+  it('discards a digest that arrives after the owner changed', async () => {
+    let current = true;
+    const request = jest.fn(async () => { current = false; return digest(); });
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => current, request, upload: jest.fn() });
+    await expect(client.announcements(revision)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  });
+
+  it('does not accept a sync snapshot or a course index as a digest', async () => {
+    for (const value of [snapshot, { ...snapshot, kind: 'announcements' },
+      { kind: 'course-index', revision, fetchedAt: stamp, courses: [], errors: [], partial: false }]) {
+      const { client } = clientFor(value);
+      await expect(client.announcements(revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
+
+  it.each([
+    ['another kind', { kind: 'snapshot' }],
+    ['an extra field', { cookies: 'school-session' }],
+    ['a malformed revision', { revision: 'rev-1' }],
+    ['a non-ISO fetch time', { fetchedAt: '2026/11/18 10:00' }],
+    ['a missing partial flag', { partial: undefined }],
+    ['more than 60 rows', { announcements: Array.from({ length: 61 }, (_, index) => row(index + 1)) }],
+    ['duplicate ids', { announcements: [row(1), row(1)] }],
+    ['content over 5,000 characters', { announcements: [row(1, { content: 'x'.repeat(5001) })] }],
+    ['an extra row field', { announcements: [row(1, { raw: {} })] }],
+    ['a missing course', { announcements: [row(1, { courseId: null })] }],
+    ['an empty title', { announcements: [row(1, { title: '  ' })] }],
+    ['an unknown source', { announcements: [row(1, { source: 'mail' })] }],
+    ['a non-ISO publish time', { announcements: [row(1, { publishedAt: '昨天' })] }],
+    ['a link outside TronClass', { announcements: [row(1, { href: 'https://example.com/course/10/content' })] }],
+    ['a link into another course', { announcements: [row(1, { href: 'https://tronclass.pu.edu.tw/course/11/content' })] }],
+    ['a homework error area', { errors: [{ courseId: 10, area: 'homework', message: 'failed' }] }],
+    ['an empty error message', { errors: [{ courseId: null, area: 'courses', message: '' }] }],
+  ])('rejects %s', (_label, patch) => {
+    expect(() => parseNativeTronClassAnnouncements(digest(patch))).toThrow('INVALID_RESPONSE');
+  });
+
+  it('returns a copy without unexpected prototypes or references to the response', () => {
+    const value = digest();
+    const parsed = parseNativeTronClassAnnouncements(value);
+    expect(parsed).toEqual(value);
+    expect(parsed.announcements[0]).not.toBe(value.announcements[0]);
   });
 });

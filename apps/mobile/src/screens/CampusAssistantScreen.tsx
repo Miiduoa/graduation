@@ -834,8 +834,8 @@ function AssistantConversation({
         isCurrent: current,
         mode,
         ...(mode === 'device' ? { signal: controller.signal } : {}),
-        // TronClass answers stay on the device; campus mode never receives this source.
-        ...(mode === 'device' && tronClass ? { tronClass } : {}),
+        // TronClass questions are answered on the device in both modes; the cloud request never carries them.
+        ...(tronClass ? { tronClass } : {}),
         ...(mode === 'campus' && campusSessionId.current
           ? { sessionId: campusSessionId.current }
           : {}),

@@ -2,13 +2,19 @@ import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared
 import { parseAssignmentDeadlineWindow, type AssignmentDeadlineWindow } from './assignmentDeadlineWindow';
 import { taipeiDayNumber } from './campusStudyAgenda';
 import { isAssignmentDeadlineQuestion } from './queryAssignmentDeadlines';
-import type { TronClassConnection, TronClassHomework, TronClassSnapshot } from './tronClassIntegrationTypes';
+import type {
+  TronClassAnnouncementDigest,
+  TronClassConnection,
+  TronClassHomework,
+  TronClassSnapshot,
+} from './tronClassIntegrationTypes';
 
 /**
  * Deterministic assistant answers over the student's own 靜宜玩課雲 (TronClass)
- * all-course snapshot. Nothing here calls a model: school-provided titles are
- * shown as plain data and never interpreted as instructions. Callers must keep
- * these answers out of any cloud model history.
+ * all-course snapshot and announcement digest. Nothing here calls a model:
+ * school-provided titles and excerpts are shown as plain data and never
+ * interpreted as instructions. Callers must keep these answers, and the
+ * questions they answer, out of any model history.
  */
 
 export type TronClassAssistantTopic = 'homework' | 'announcements' | 'courses';
@@ -31,8 +37,10 @@ export const TRONCLASS_ASSISTANT_RECONNECT =
   '靜宜玩課雲的連線已過期。請到「玩課雲課務」重新連接後再問一次。';
 export const TRONCLASS_ASSISTANT_READ_FAILED = '目前無法讀取靜宜玩課雲資料，請稍後再試一次。';
 export const TRONCLASS_ASSISTANT_UNSUPPORTED =
-  '助理只能查詢玩課雲的作業、截止時間、繳交狀態與課程；準備或繳交作業、下載教材請到「玩課雲課務」操作，助理不會代為送出。';
+  '助理只能查詢玩課雲的作業、截止時間、繳交狀態、課程與公告；準備或繳交作業、下載教材請到「玩課雲課務」操作，助理不會代為送出。';
 export const TRONCLASS_ASSISTANT_PARTIAL = '這次只讀到部分課程資料，不能據此判定作業都已完成。';
+export const TRONCLASS_ASSISTANT_ANNOUNCEMENTS_FAILED = '目前無法讀取玩課雲公告，請稍後再試一次。';
+export const TRONCLASS_ASSISTANT_ANNOUNCEMENTS_PARTIAL = '這次只讀到部分課程的公告，以下內容可能不完整。';
 
 const SOURCE = /玩課雲|tron\s*-?\s*class|校方(?:的)?作業|學校平台/i;
 const HOMEWORK = /作業|功課|待[交繳]|未[交繳]|沒[交繳]|[交繳]了(?:沒|嗎)|繳交|截止|期限|到期|逾期|deadline|\bdue\b|homework|assignment/i;
@@ -45,6 +53,9 @@ const READ_WORDS = /查|看|列|哪些|哪幾|什麼|有沒有|幾[份個門則]
 // Generic questions keep their existing tools when they point at a class or another source.
 const CLASS_CONTEXT = /這堂|這節|[上下]一?堂|[上下]一?節|這門課|(?:現在|目前)(?:的|上的)?課/;
 const OTHER_SOURCE = /nuni|課程與作業|e\s*校園|ilearn|moodle|classroom|測驗|考試|小考|quiz|exam/i;
+// Course announcements, as opposed to the campus notices answered by the campus tools.
+const COURSE_ANNOUNCEMENTS = /(?:課程|課堂|老師|教授|教師|授課)[^，。？?！!]{0,6}公告/;
+const CAMPUS_NOTICE = /校園|學校|校方|全校|系辦|系上|學務|教務|總務|行政|圖書館|宿舍|住宿/;
 const PERIOD_ONLY = /^(?:[上下本這]?(?:週|周|星期|禮拜)[一二三四五六日天末]?|今天|今日|明天|明日|後天|(?:接下來|未來)\s*[七7]\s*天)$/;
 
 const DAY_MS = 86_400_000;
@@ -52,7 +63,9 @@ const TAIPEI_OFFSET_MS = 8 * 3_600_000; // Taiwan has no daylight saving time.
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const MAX_PENDING = 8;
 const MAX_UNKNOWN = 5;
-const MAX_ANNOUNCEMENTS = 8;
+const MAX_ANNOUNCEMENTS = 6;
+const ANNOUNCEMENT_DAYS = 14;
+const ANNOUNCEMENT_EXCERPT = 50;
 const MAX_COURSES = 10;
 
 function normalizeQuestion(question: string): string {
@@ -91,8 +104,17 @@ export function parseTronClassAssistantIntent(question: string, options: {
   }
   const followUp = options.followsTronClassReply ? periodFollowUp(text) : null;
   if (followUp) return { kind: 'read', topics: ['homework'], explicit: true, question: followUp };
-  if (!options.allowGeneric || CLASS_CONTEXT.test(text) || OTHER_SOURCE.test(text) ||
-      !isAssignmentDeadlineQuestion(text)) return null;
+  const courseNotice = ANNOUNCEMENTS.test(text) && !CAMPUS_NOTICE.test(text) && !OTHER_SOURCE.test(text) &&
+    !HOW_TO_ACT.test(text) && !(ASSISTED_ACT.test(text) && !READ_WORDS.test(text));
+  // "那公告呢？" right after a TronClass reply stays with TronClass; campus notices keep their tools.
+  if (courseNotice && options.followsTronClassReply) {
+    return { kind: 'read', topics: ['announcements'], explicit: true, question: text };
+  }
+  if (!options.allowGeneric || CLASS_CONTEXT.test(text) || OTHER_SOURCE.test(text)) return null;
+  if (courseNotice && COURSE_ANNOUNCEMENTS.test(text)) {
+    return { kind: 'read', topics: ['announcements'], explicit: false, question: text };
+  }
+  if (!isAssignmentDeadlineQuestion(text)) return null;
   return { kind: 'read', topics: ['homework'], explicit: false, question: text };
 }
 
@@ -149,10 +171,12 @@ function compact(value: string): string {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 }
 
+type NamedCourse = { id: number; name: string; code?: string };
+
 /** Courses the student named in the question; an empty result keeps all courses. */
-function namedCourses(question: string, snapshot: TronClassSnapshot) {
+function namedCourses(question: string, courses: NamedCourse[]) {
   const text = compact(question);
-  return snapshot.courses.filter((course) => {
+  return courses.filter((course) => {
     const name = typeof course.name === 'string' ? compact(course.name) : '';
     const code = typeof course.code === 'string' ? compact(course.code) : '';
     return (name.length >= 2 && text.includes(name)) || (code.length >= 3 && text.includes(code));
@@ -217,21 +241,34 @@ function homeworkSection(snapshot: TronClassSnapshot, question: string, now: num
   return lines;
 }
 
-function announcementSection(snapshot: TronClassSnapshot, now: number, courseIds: Set<number> | null): string[] {
-  const items = snapshot.announcements
-    .filter((item) => !courseIds || (item.courseId !== null && courseIds.has(item.courseId)))
-    .map((item) => ({ item, published: timestamp(item.publishedAt) }))
-    // Undated announcements go last; NaN must not reach the comparator.
-    .sort((left, right) => (Number.isFinite(right.published) ? right.published : -DAY_MS * 1e8) -
-      (Number.isFinite(left.published) ? left.published : -DAY_MS * 1e8));
-  if (!items.length) {
-    return ['這次讀到的全部課程資料不含課程公告；玩課雲公告需要到「玩課雲課務」選擇課程後查看。'];
+/** Announcements published in the last 14 days, newest first, each with a short excerpt. */
+function announcementSection(digest: TronClassAnnouncementDigest | null, now: number,
+  courseIds: Set<number> | null, scope: string): string[] {
+  if (!digest) return [TRONCLASS_ASSISTANT_ANNOUNCEMENTS_FAILED];
+  const lines: string[] = [];
+  if (digest.partial || digest.errors.length > 0) lines.push(TRONCLASS_ASSISTANT_ANNOUNCEMENTS_PARTIAL);
+  const since = now - ANNOUNCEMENT_DAYS * DAY_MS;
+  const rows = digest.announcements
+    .filter((item) => !courseIds || courseIds.has(item.courseId))
+    .map((item) => ({ item, published: timestamp(item.publishedAt) }));
+  const recent = rows.filter((row) => Number.isFinite(row.published) && row.published >= since)
+    .sort((left, right) => right.published - left.published);
+  const undated = rows.filter((row) => !Number.isFinite(row.published)).length;
+  if (!recent.length) {
+    lines.push(`${scope}最近 ${ANNOUNCEMENT_DAYS} 天沒有玩課雲公告。`);
+  } else {
+    lines.push(`${scope}最近 ${ANNOUNCEMENT_DAYS} 天的玩課雲公告 ${recent.length} 則（由新到舊）：`);
+    recent.slice(0, MAX_ANNOUNCEMENTS).forEach(({ item, published }, index) => {
+      const title = clean(item.title, 60, '未命名公告');
+      lines.push(`${index + 1}. ${title}｜${clean(item.courseName, 40, '未提供課程')}｜${taipeiTime(published, now, false)}`);
+      const excerpt = clean(item.content, ANNOUNCEMENT_EXCERPT, '');
+      if (excerpt && excerpt !== title) lines.push(`   ${excerpt}`);
+    });
+    if (recent.length > MAX_ANNOUNCEMENTS) {
+      lines.push(`另有 ${recent.length - MAX_ANNOUNCEMENTS} 則公告未列出，可到「玩課雲課務」查看。`);
+    }
   }
-  const lines = [`玩課雲課程公告 ${items.length} 則（由新到舊）：`];
-  items.slice(0, MAX_ANNOUNCEMENTS).forEach(({ item, published }, index) => lines.push(
-    `${index + 1}. ${clean(item.title, 60, '未命名公告')}｜${clean(item.courseName, 40, '未提供課程')}｜` +
-    (Number.isFinite(published) ? taipeiTime(published, now, false) : '日期未提供')));
-  if (items.length > MAX_ANNOUNCEMENTS) lines.push(`另有 ${items.length - MAX_ANNOUNCEMENTS} 則公告未列出。`);
+  if (undated) lines.push(`另有 ${undated} 則公告未提供發布日期，沒有列入。`);
   return lines;
 }
 
@@ -246,24 +283,38 @@ function courseSection(snapshot: TronClassSnapshot): string[] {
   return lines;
 }
 
-/** Answer text for a read intent: sections, then the source and fetch time. */
+/**
+ * Answer text for a read intent: sections, then the source and fetch time.
+ * Homework and courses come from the all-course snapshot, announcements from
+ * the announcement digest; a missing source is reported, never shown as empty.
+ */
 export function formatTronClassAssistantAnswer(intent: Extract<TronClassAssistantIntent, { kind: 'read' }>,
-  snapshot: TronClassSnapshot, now: number): string {
+  snapshot: TronClassSnapshot | null, now: number, announcements: TronClassAnnouncementDigest | null = null): string {
   const sections: string[][] = [];
-  const incomplete = snapshot.partial || snapshot.errors.length > 0;
-  if (incomplete) {
+  const usesSnapshot = intent.topics.some((topic) => topic !== 'announcements');
+  if (usesSnapshot && snapshot && (snapshot.partial || snapshot.errors.length > 0)) {
     sections.push([intent.topics.includes('homework') ? TRONCLASS_ASSISTANT_PARTIAL : '這次只讀到部分課程資料，以下內容可能不完整。']);
   }
-  const named = intent.topics.includes('courses') ? [] : namedCourses(intent.question, snapshot);
+  const known = new Map<number, NamedCourse>();
+  for (const course of snapshot?.courses ?? []) known.set(course.id, course);
+  for (const item of announcements?.announcements ?? []) {
+    if (!known.has(item.courseId)) known.set(item.courseId, { id: item.courseId, name: item.courseName });
+  }
+  const named = intent.topics.includes('courses') ? [] : namedCourses(intent.question, [...known.values()]);
   const courseIds = named.length ? new Set(named.map((course) => course.id)) : null;
-  const subject = named.length
-    ? `「${named.map((course) => clean(course.name, 40, `課程 ${course.id}`)).join('、')}」的玩課雲` : '玩課雲';
+  const names = named.map((course) => clean(course.name, 40, `課程 ${course.id}`)).join('、');
+  const subject = named.length ? `「${names}」的玩課雲` : '玩課雲';
   for (const topic of intent.topics) {
-    if (topic === 'homework') sections.push(homeworkSection(snapshot, intent.question, now, courseIds, subject));
-    else if (topic === 'announcements') sections.push(announcementSection(snapshot, now, courseIds));
+    if (topic === 'announcements') {
+      sections.push(announcementSection(announcements, now, courseIds, named.length ? `「${names}」` : ''));
+    } else if (!snapshot) sections.push([TRONCLASS_ASSISTANT_READ_FAILED]);
+    else if (topic === 'homework') sections.push(homeworkSection(snapshot, intent.question, now, courseIds, subject));
     else sections.push(courseSection(snapshot));
   }
-  const fetched = timestamp(snapshot.fetchedAt);
+  // The older of the sources used is the one the answer can vouch for.
+  const fetched = Math.min(...[usesSnapshot ? snapshot?.fetchedAt : null,
+    intent.topics.includes('announcements') ? announcements?.fetchedAt : null]
+    .map((value) => timestamp(value)).filter(Number.isFinite));
   sections.push([`來源：${TRONCLASS_ASSISTANT_SOURCE} · ` +
     (Number.isFinite(fetched) ? `擷取於 ${taipeiTime(fetched, now)}（台灣時間）` : '擷取時間未提供')]);
   return sections.map((lines) => lines.join('\n')).join('\n\n');

@@ -19,6 +19,7 @@ import {
   type NativeTronClassSubmissionDownloadInput,
 } from './tronClassNativeDownload';
 import type {
+  TronClassAnnouncementDigest,
   TronClassConnection,
   TronClassDetails,
   TronClassPreparation,
@@ -174,6 +175,73 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
   )
     return invalid();
   return snapshot;
+}
+
+/** All-course announcement digest limits (the BFF sends at most 60 rows of 1,000 characters). */
+export const TRONCLASS_ANNOUNCEMENT_DIGEST_MAX_ROWS = 60;
+const ANNOUNCEMENT_CONTENT_MAX = 5000;
+
+/**
+ * Strict decoder for the all-course announcement digest. Neither a sync
+ * snapshot nor a course index can stand in for it, and a row is accepted only
+ * as a TronClass link inside its own course.
+ */
+export function parseNativeTronClassAnnouncements(value: unknown): TronClassAnnouncementDigest {
+  const bounded = (field: unknown, max: number): field is string =>
+    typeof field === 'string' && field.length <= max && !!field.trim();
+  const inCourse = (href: unknown, courseId: number) => {
+    if (typeof href !== 'string' || href.length > 2000) return false;
+    const safe = safeTronClassSourceHref(href);
+    return !!safe && new URL(safe).pathname.startsWith(`/course/${courseId}/`);
+  };
+  if (
+    !record(value) ||
+    !only(value, ['kind', 'revision', 'fetchedAt', 'announcements', 'errors', 'partial']) ||
+    value.kind !== 'announcements' ||
+    !revision(value.revision) ||
+    !time(value.fetchedAt) ||
+    typeof value.partial !== 'boolean' ||
+    !array(
+      value.announcements,
+      (row) =>
+        record(row) &&
+        only(row, ['id', 'courseId', 'courseName', 'title', 'content', 'publishedAt', 'href', 'source']) &&
+        bounded(row.id, 200) &&
+        id(row.courseId) &&
+        bounded(row.courseName, 300) &&
+        bounded(row.title, 1000) &&
+        typeof row.content === 'string' &&
+        row.content.length <= ANNOUNCEMENT_CONTENT_MAX &&
+        (row.publishedAt === null || time(row.publishedAt)) &&
+        (row.source === 'course' || row.source === 'activity') &&
+        inCourse(row.href, row.courseId),
+      TRONCLASS_ANNOUNCEMENT_DIGEST_MAX_ROWS,
+    ) ||
+    !array(
+      value.errors,
+      (row) =>
+        record(row) &&
+        only(row, ['courseId', 'area', 'message']) &&
+        (row.courseId === null || id(row.courseId)) &&
+        (row.area === 'courses' || row.area === 'announcements') &&
+        bounded(row.message, 500),
+      1000,
+    )
+  )
+    return invalid();
+  const digest = value as TronClassAnnouncementDigest;
+  if (new Set(digest.announcements.map((row) => row.id)).size !== digest.announcements.length) return invalid();
+  return {
+    kind: 'announcements',
+    revision: digest.revision,
+    fetchedAt: digest.fetchedAt,
+    announcements: digest.announcements.map((row) => ({
+      id: row.id, courseId: row.courseId, courseName: row.courseName, title: row.title, content: row.content,
+      publishedAt: row.publishedAt, href: row.href, source: row.source,
+    })),
+    errors: digest.errors.map((row) => ({ courseId: row.courseId, area: row.area, message: row.message })),
+    partial: digest.partial,
+  };
 }
 
 function isReceipt(
@@ -430,6 +498,14 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       )
         return invalid();
       return value;
+    },
+    /** Recent announcements across all courses; read on the device and never forwarded elsewhere. */
+    async announcements(expectedRevision: string): Promise<TronClassAnnouncementDigest> {
+      if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      return sameRevision(
+        parseNativeTronClassAnnouncements(await request('announcements', { revision: expectedRevision })),
+        expectedRevision,
+      );
     },
     async download(input: NativeTronClassDownloadInput) {
       assertCurrent();

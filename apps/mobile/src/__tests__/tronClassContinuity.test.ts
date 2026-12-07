@@ -1,15 +1,25 @@
 import { NuniError } from '@campus/shared/src/nuni';
 import { Platform } from 'react-native';
 import type { NativeTronClassClient } from '../services/tronClassIntegration';
-import type { TronClassConnection, TronClassSnapshot } from '../services/tronClassIntegrationTypes';
+import type {
+  TronClassAnnouncementDigest,
+  TronClassConnection,
+  TronClassSnapshot,
+} from '../services/tronClassIntegrationTypes';
 import {
+  claimTronClassAutoAnnouncements,
   claimTronClassAutoSync,
   clearTronClassCoursework,
   onTronClassReconnected,
+  publishTronClassAnnouncements,
   publishTronClassConnection,
   publishTronClassSnapshot,
+  readTronClassAnnouncements,
   readTronClassCoursework,
+  shareTronClassAnnouncements,
   shareTronClassSync,
+  TRONCLASS_ANNOUNCEMENTS_MAX_AGE_MS,
+  TRONCLASS_AUTO_ANNOUNCEMENTS_INTERVAL_MS,
   TRONCLASS_AUTO_SYNC_INTERVAL_MS,
   TRONCLASS_SNAPSHOT_MAX_AGE_MS,
 } from '../services/tronClassCourseworkStore';
@@ -56,7 +66,13 @@ const snapshot = (revision = OLD, fetchedAt = new Date(NOW).toISOString()): Tron
   errors: [], partial: false,
 } as unknown as TronClassSnapshot);
 
-function client(overrides: Partial<Record<'status' | 'connect' | 'disconnect' | 'courses' | 'sync', jest.Mock>> = {}) {
+const digest = (revision = OLD, fetchedAt = new Date(NOW).toISOString(), partial = false): TronClassAnnouncementDigest => ({
+  kind: 'announcements', revision, fetchedAt, partial, errors: [],
+  announcements: [{ id: 'course:7:1', courseId: 7, courseName: '資料結構', title: '期中考範圍', content: '第一到五章',
+    publishedAt: new Date(NOW - 3600_000).toISOString(), href: 'https://tronclass.pu.edu.tw/course/7/content', source: 'course' }],
+});
+
+function client(overrides: Partial<Record<'status' | 'connect' | 'disconnect' | 'courses' | 'sync' | 'announcements', jest.Mock>> = {}) {
   const base = {
     owner: OWNER,
     isCurrent: jest.fn(() => true),
@@ -65,6 +81,7 @@ function client(overrides: Partial<Record<'status' | 'connect' | 'disconnect' | 
     disconnect: jest.fn(async () => unlinked()),
     courses: jest.fn(async () => ({ kind: 'course-index', revision: OLD })),
     sync: jest.fn(async (revision: string) => snapshot(revision)),
+    announcements: jest.fn(async (revision: string) => digest(revision)),
     ...overrides,
   };
   return { base, wrapped: withTronClassContinuity(base as unknown as NativeTronClassClient) };
@@ -131,6 +148,102 @@ describe('shared coursework store', () => {
   });
 });
 
+describe('shared announcement digest', () => {
+  test('is kept for one owner beside the coursework, for its own display window', () => {
+    publishTronClassConnection(OWNER, connected());
+    publishTronClassSnapshot(OWNER, snapshot());
+    publishTronClassAnnouncements(OWNER, digest());
+    expect(readTronClassAnnouncements(OWNER)?.revision).toBe(OLD);
+    expect(readTronClassAnnouncements(null)).toBeNull();
+    expect(readTronClassAnnouncements('firebase:other')).toBeNull();
+    // Announcements outlive the coursework window but not their own.
+    const later = NOW + TRONCLASS_SNAPSHOT_MAX_AGE_MS + 1;
+    expect(readTronClassCoursework(OWNER, later).snapshot).toBeNull();
+    expect(readTronClassAnnouncements(OWNER, later)).not.toBeNull();
+    expect(readTronClassAnnouncements(OWNER, NOW + TRONCLASS_ANNOUNCEMENTS_MAX_AGE_MS)).not.toBeNull();
+    expect(readTronClassAnnouncements(OWNER, NOW + TRONCLASS_ANNOUNCEMENTS_MAX_AGE_MS + 1)).toBeNull();
+    // Another owner replaces the whole entry.
+    publishTronClassConnection('firebase:other', connected());
+    expect(readTronClassAnnouncements('firebase:other')).toBeNull();
+    publishTronClassConnection(OWNER, connected());
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+  });
+
+  test('is dropped on a new revision, an expired or unlinked connection, and sign-out', () => {
+    publishTronClassConnection(OWNER, connected());
+    publishTronClassAnnouncements(OWNER, digest());
+    publishTronClassConnection(OWNER, connected(NEW));
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    // A late digest of the replaced binding is never accepted.
+    publishTronClassAnnouncements(OWNER, digest(OLD));
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    publishTronClassAnnouncements(OWNER, digest(NEW));
+    expect(readTronClassAnnouncements(OWNER)?.revision).toBe(NEW);
+    publishTronClassConnection(OWNER, expired());
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    publishTronClassConnection(OWNER, connected(NEW));
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    publishTronClassAnnouncements(OWNER, digest(NEW));
+    publishTronClassConnection(OWNER, unlinked());
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    publishTronClassConnection(OWNER, connected(NEW));
+    publishTronClassAnnouncements(OWNER, digest(NEW));
+    clearTronClassCoursework();
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+  });
+
+  test('a digest read before any status check shows only once the same live binding is known', () => {
+    publishTronClassAnnouncements(OWNER, digest());
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+    publishTronClassConnection(OWNER, connected());
+    expect(readTronClassAnnouncements(OWNER)?.revision).toBe(OLD);
+  });
+
+  test('does not let an older read replace a newer one', () => {
+    publishTronClassConnection(OWNER, connected());
+    publishTronClassAnnouncements(OWNER, digest(OLD, new Date(NOW).toISOString()));
+    publishTronClassAnnouncements(OWNER, digest(OLD, new Date(NOW - 60_000).toISOString(), true));
+    expect(readTronClassAnnouncements(OWNER)?.partial).toBe(false);
+    publishTronClassAnnouncements(OWNER, digest(OLD, new Date(NOW + 60_000).toISOString(), true));
+    expect(readTronClassAnnouncements(OWNER)?.partial).toBe(true);
+  });
+
+  test('runs one read per binding, apart from the coursework read', async () => {
+    let resolve!: (value: TronClassAnnouncementDigest) => void;
+    const start = jest.fn(() => new Promise<TronClassAnnouncementDigest>((done) => { resolve = done; }));
+    const first = shareTronClassAnnouncements(OWNER, OLD, start);
+    const second = shareTronClassAnnouncements(OWNER, OLD, start);
+    const sync = jest.fn(async () => snapshot());
+    await shareTronClassSync(OWNER, OLD, sync);
+    expect(sync).toHaveBeenCalledTimes(1);
+    resolve(digest());
+    const [one, two] = await Promise.all([first, second]);
+    expect(two).toBe(one);
+    expect(start).toHaveBeenCalledTimes(1);
+    // A settled read is not reused; the next caller starts a new one.
+    await shareTronClassAnnouncements(OWNER, OLD, async () => digest());
+    expect(start).toHaveBeenCalledTimes(1);
+    const failing = jest.fn(async () => { throw new NuniError(429, 'TRONCLASS_RATE_LIMITED'); });
+    await expect(shareTronClassAnnouncements(OWNER, NEW, failing)).rejects.toMatchObject({ code: 'TRONCLASS_RATE_LIMITED' });
+    await expect(shareTronClassAnnouncements(OWNER, NEW, async () => digest(NEW))).resolves.toMatchObject({ revision: NEW });
+  });
+
+  test('limits automatic reads to one per binding every 10 minutes', () => {
+    expect(claimTronClassAutoAnnouncements(OWNER, OLD)).toBe(true);
+    expect(claimTronClassAutoAnnouncements(OWNER, OLD)).toBe(false);
+    // Separate from the coursework throttle.
+    expect(claimTronClassAutoSync(OWNER, OLD)).toBe(true);
+    expect(claimTronClassAutoAnnouncements(OWNER, OLD, NOW + TRONCLASS_AUTO_SYNC_INTERVAL_MS)).toBe(false);
+    expect(claimTronClassAutoAnnouncements(OWNER, OLD, NOW + TRONCLASS_AUTO_ANNOUNCEMENTS_INTERVAL_MS - 1)).toBe(false);
+    expect(claimTronClassAutoAnnouncements(OWNER, OLD, NOW + TRONCLASS_AUTO_ANNOUNCEMENTS_INTERVAL_MS)).toBe(true);
+    expect(claimTronClassAutoAnnouncements(OWNER, NEW)).toBe(true);
+    clearTronClassCoursework();
+    expect(claimTronClassAutoAnnouncements(OWNER, NEW)).toBe(true);
+    publishTronClassConnection('firebase:other', connected());
+    expect(claimTronClassAutoAnnouncements(OWNER, NEW)).toBe(true);
+  });
+});
+
 describe('remembered school login', () => {
   test('is kept only in the device keychain, for one owner and account', async () => {
     expect(await rememberTronClassLogin(OWNER, '410123456', 'secret')).toBe(true);
@@ -174,6 +287,46 @@ describe('continuity wrapper', () => {
     expect(readTronClassCoursework(OWNER).snapshot).toBeNull();
     await wrapped.sync(OLD);
     expect(readTronClassCoursework(OWNER).snapshot?.revision).toBe(OLD);
+  });
+
+  test('publishes announcement digests for the current owner only', async () => {
+    const { wrapped, base } = client();
+    await wrapped.status();
+    await expect(wrapped.announcements(OLD)).resolves.toMatchObject({ kind: 'announcements' });
+    expect(base.announcements).toHaveBeenCalledWith(OLD);
+    expect(readTronClassAnnouncements(OWNER)?.revision).toBe(OLD);
+    clearTronClassCoursework();
+    const stale = client();
+    await stale.wrapped.status();
+    stale.base.isCurrent.mockReturnValue(false);
+    await stale.wrapped.announcements(OLD);
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
+  });
+
+  test('reconnects after the school rejects an announcement read, without replaying it', async () => {
+    await rememberTronClassLogin(OWNER, '410123456', 'secret');
+    const announcements = jest.fn(async () => { throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'); });
+    const connect = jest.fn(async () => connected(NEW));
+    const heard = jest.fn();
+    const stop = onTronClassReconnected(OWNER, heard);
+    const { wrapped } = client({ announcements, connect, status: jest.fn(async () => expired()) });
+    await expect(wrapped.announcements(OLD)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    for (let turn = 0; turn < 10 && !heard.mock.calls.length; turn += 1) await Promise.resolve();
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(announcements).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  test('other announcement failures neither reconnect nor publish', async () => {
+    await rememberTronClassLogin(OWNER, '410123456', 'secret');
+    const status = jest.fn(async () => connected());
+    const announcements = jest.fn(async () => { throw new NuniError(429, 'TRONCLASS_RATE_LIMITED'); });
+    const { wrapped } = client({ announcements, status });
+    await expect(wrapped.announcements(OLD)).rejects.toMatchObject({ code: 'TRONCLASS_RATE_LIMITED' });
+    await Promise.resolve();
+    expect(status).not.toHaveBeenCalled();
+    expect(readTronClassAnnouncements(OWNER)).toBeNull();
   });
 
   test('remembers a login only when chosen, and unlinking forgets it', async () => {
