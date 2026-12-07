@@ -2034,10 +2034,10 @@ async def main():
             # A typed question also offers a「問 nuni」row, which is not a service result.
             menu_result = page.locator('[data-service-link][aria-label]')
             await expect(menu_result).to_have_count(1)
-            await expect(page.locator('[data-service-link]')).to_have_count(2)
+            menu_links = page.locator('[data-service-link]')
+            await expect(menu_links).to_have_count(2)
             await expect(page.get_by_role('link', name='問 nuni「借書」', exact=True)).to_have_count(1)
             await expect(menu_result).to_have_attribute('aria-label', '圖書館')
-            await expect(menu_links).to_have_count(2)
             await expect(menu_links.last).to_have_attribute('href', re.compile(r'^/ai-assistant\?q=%E5%80%9F%E6%9B%B8&'))
             await menu_search.press('ArrowDown')
             await expect(menu_result).to_be_focused()
