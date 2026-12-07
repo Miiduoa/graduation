@@ -827,6 +827,30 @@ describe('controlled spatial camera input', () => {
     expect(onCameraChange).not.toHaveBeenCalled();
   });
 
+  it('does not hijack IME composition, consumed keys or shifted navigation shortcuts', () => {
+    const { container, onCameraChange } = setupControlled();
+    drawFrame();
+    container.focus();
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', '0']) {
+      expect(keyboard(container, key, { isComposing: true }).defaultPrevented).toBe(false);
+      expect(keyboard(container, key, { shiftKey: true }).defaultPrevented).toBe(false);
+    }
+    const consume = (event: Event) => event.preventDefault();
+    container.addEventListener('keydown', consume, { capture: true, once: true });
+    expect(keyboard(container, 'ArrowLeft').defaultPrevented).toBe(true);
+    expect(onCameraChange).not.toHaveBeenCalled();
+
+    // Common keyboard layouts require Shift for the documented zoom keys.
+    expect(keyboard(container, '+', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenLastCalledWith({
+      bearing: DEFAULT_SPATIAL_BEARING, zoom: SPATIAL_ZOOM_FACTOR,
+    });
+    expect(keyboard(container, '_', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenLastCalledWith({
+      bearing: DEFAULT_SPATIAL_BEARING, zoom: 1,
+    });
+  });
+
   it('rotates only after horizontal intent and preserves the final mouse-up position', () => {
     const { container, onCameraChange, setPointerCapture, releasePointerCapture, captured, renderer } = setupControlled();
     drawFrame();
