@@ -594,6 +594,16 @@
     flex-shrink: 0;
     overflow-y: visible;
   }
+
+  /* The title row is only as tall as its 44px close button here. A taller heading box would
+     leave no room beside the sticky row for one 66px service row in a 320px-high window. */
+  .menuHead {
+    padding-block: 6px;
+  }
+
+  .menuHead h2 {
+    line-height: 1.2;
+  }
 }
 
 @media (max-width: 360px) {
