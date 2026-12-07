@@ -710,11 +710,13 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
   }
   const matchKind = primaryMatches.length ? 'primary' : catalogMatches.length ? 'catalog' : 'alias';
   const matches = matchKind === 'primary' ? primaryMatches : matchKind === 'catalog' ? catalogMatches : aliasMatches;
-  if (matches.length === 1 && matchKind !== 'primary') {
+  if (matches.length === 1) {
     const [match] = matches;
-    // A public name can claim the full query even when its place is ineligible
-    // for classroom navigation. Catalog-only names and codes yield to that name.
+    // An inferred room (including a primary building-prefix or verified-code
+    // match) must yield to another exact public name, even a non-classroom POI.
+    // Preserve a primary match whose own public name is exactly the query.
     const publicNameQuery = comparablePublicName(rawQuery);
+    const inferredDestination = matchKind !== 'primary' || comparablePublicName(match.name) !== publicNameQuery;
     // A formatting-tolerant venue fallback must not outrank a public POI
     // whose exact name differs only in the same punctuation spacing.
     const publishedMatch = publicSchool === 'pu' ? PUBLISHED_PROVIDENCE_PLACES.get(match.id) : undefined;
@@ -723,13 +725,13 @@ export function resolveCampusClassroom<T extends CampusMapPlaceLike>({
     // Only names from the same bound school can veto a classroom fallback.
     // An unreadable public-name batch cannot establish that the alias is unique.
     if (
-      !Array.isArray(publicNameLocations) ||
+      inferredDestination && (!Array.isArray(publicNameLocations) ||
       publicNameLocations.some((location) =>
         location && typeof location === 'object' && location.id !== match.id &&
         isCandidateInSchoolScope(location, school) &&
         (comparablePublicName(location.name) === publicNameQuery ||
           (isVenueFallback && venueComparisonText(location.name) === venueComparisonText(rawQuery)))
-      )
+      ))
     ) {
       return { query, status: 'unmatched', matches: [] };
     }
