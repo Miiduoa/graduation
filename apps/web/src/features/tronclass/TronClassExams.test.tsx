@@ -93,6 +93,28 @@ describe('TronClass exams tab', () => {
     expect(screen.getByRole('heading', { name: '新帳號測驗' })).toBeTruthy();
   });
 
+  it.each(['course', 'revision', 'item'] as const)('rejects a successful response with a mismatched %s and clears cached private rows', async mismatch => {
+    const foreign = list([exam({ title: '不符範圍的測驗', score: '99', ...(mismatch === 'item' ? { courseId: 13 } : {}) })]);
+    if (mismatch === 'course') foreign.courseId = 13;
+    if (mismatch === 'revision') foreign.revision = 'b'.repeat(32);
+    const read = vi.fn()
+      .mockResolvedValueOnce(list([exam({})]))
+      .mockResolvedValueOnce(foreign)
+      .mockResolvedValueOnce(list([exam({ title: '重新讀取成功', score: '72' })]));
+    const { onConnectionChanged } = setup(read, '', 'student');
+    await screen.findByText('已作答 · TronClass 成績 87.5');
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('測驗資料與目前課程或連線不一致，請重新讀取。');
+    expect(screen.queryByRole('list', { name: '測驗清單' })).toBeNull();
+    expect(screen.queryByText(/TronClass 成績/)).toBeNull();
+    expect(screen.queryByText(/不符範圍的測驗/)).toBeNull();
+    expect(onConnectionChanged).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
+    expect(await screen.findByText('已作答 · TronClass 成績 72')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it('never presents a withheld or unread score as a result', async () => {
     setup(vi.fn().mockResolvedValue(list([
       exam({ score: null, scoreStatus: 'unpublished' }),
