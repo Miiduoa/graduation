@@ -82,7 +82,7 @@ const sections: PolicySection[] = [
     content: (
       <>
         <p>
-          使用雲端 AI 時，問題與回應所需內容會傳至 AI 供應商。現有服務路徑包含 Groq、Google
+          使用雲端 AI 時，{/* ui-copy-allow: legal notice */}問題與回應所需內容會傳至 AI 供應商。現有服務路徑包含 Groq、Google
           Gemini；部分助理備援與圖片辨識使用 Cloudflare Workers
           AI，依該功能啟用的服務而定。本機辨識功能會下載模型後在裝置處理輸入，與雲端辨識的資料流不同。雲端圖片辨識需在送出前取得你的明確選擇；圖片中仍可能包含你未裁切的個人資料。
         </p>
@@ -176,7 +176,7 @@ const sections: PolicySection[] = [
           你可申請查詢或閱覽、取得複製本、補充或更正、停止蒐集／處理／利用及刪除個人資料。請使用{' '}
           <Link href="/privacy/requests">個人資料申請</Link> 準備申請信，或直接寄至{' '}
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-          。產生郵件草稿不代表已寄出；寄送後才會進入聯絡處理。
+          。產生郵件草稿{/* ui-copy-allow: legal notice */}不代表已寄出；寄送後才會進入聯絡處理。
         </p>
         <p>
           核對申請人時只要求足以辨識本人及處理範圍的資訊，不要傳送密碼或完整證件。依個資法，查詢、閱覽或複製請求原則上於

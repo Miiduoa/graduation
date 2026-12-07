@@ -631,7 +631,7 @@ function LoginForm({
                 <li>
                   密碼會透過加密連線送至驗證服務使用；不會存成個人匯入草稿。忘記密碼請前往學校原本的帳號服務處理。
                 </li>
-                <li>Google 帳號不會自動取得校務權限，兩個帳號分別管理。</li>
+                <li>Google 帳號{/* ui-copy-allow: safety statement */}不會自動取得校務權限，兩個帳號分別管理。</li>
               </ul>
               <SignInPolicyLinks privacyHref={href('/privacy')} termsHref={href('/terms')} />
             </div>

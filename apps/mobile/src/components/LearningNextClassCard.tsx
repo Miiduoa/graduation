@@ -85,7 +85,7 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
         ) : status === 'error' ? (
           <>
             <Text style={body} accessibilityRole="alert">
-              課表暫時無法讀取，並不代表今天沒有課。
+              課表暫時無法讀取。
             </Text>
             <AIButton label="重新讀取課表" onPress={() => void retry()} />
           </>

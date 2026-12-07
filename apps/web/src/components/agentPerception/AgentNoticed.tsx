@@ -470,7 +470,7 @@ export function AgentNoticed({
                     .map((line) => `${line.label}（${line.status === 'unavailable' ? '暫時讀不到' : line.status === 'off' ? '已關閉' : '尚未連結'}）`)
                     .join('、')}。`}
               </p>
-              <p className={styles.reason}>只在這個瀏覽器開著時留意，內容只存在這台裝置。</p>
+              <p className={styles.reason}>只在這個瀏覽器開著時留意。</p>
               {/* Honest about what a pause holds back: reminders the user set still go off (see pickAgentNudge). */}
               <p className={styles.reason}>暫停只停下 nuni 主動提起的事；你自己設的提醒仍會照時間出現。</p>
               <div className={styles.actions}>

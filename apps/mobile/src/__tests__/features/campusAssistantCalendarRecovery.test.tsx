@@ -182,7 +182,7 @@ test.each(['absent', 'changed', 'unavailable'] as const)('restoring a %s row can
   expect(view.queryByRole('button', { name: '先不要' })).toBeNull();
   if (result === 'absent') expect(view.getByText(/目前沒有讀到這筆行程/)).toBeTruthy();
   if (result === 'changed') expect(view.getByText(/內容與確認草稿不同/)).toBeTruthy();
-  if (result === 'unavailable') expect(view.getByText(/歷史回執不代表目前仍有相同內容/)).toBeTruthy();
+  if (result === 'unavailable') expect(view.getByText(/目前內容可能已不同/)).toBeTruthy();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新核對行程' })));
   expect(ledgerWrites()).toHaveLength(0);
   expect((await readAssistantCalendarJournal(scope, () => true)).map((entry) => entry.proposal.mutationId))

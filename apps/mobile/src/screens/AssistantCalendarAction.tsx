@@ -282,7 +282,7 @@ export function AssistantCalendarAction({
             {task.state === 'unknown' && task.lastVerified ? (
               <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21 }}>
                 先前核對時間：{verifiedAt(task.lastVerified.verifiedAt)}
-                。這份歷史回執不代表目前仍有相同內容。
+                。目前內容可能已不同。
               </Text>
             ) : null}
             {task.state === 'unknown' ? (

@@ -22,6 +22,15 @@ import { useAdminMutation, useAdminResource } from './hooks';
 import { createPeopleParser } from './oversightApi';
 import styles from './Admin.module.css';
 
+function DoneMark() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d="m3.5 8.5 3 3 6-7" />
+    </svg>
+  );
+}
+
 export const lifecycleLabels: Record<AdminSchool['lifecycle'], string> = {
   pending: '申請中',
   provisioned: '待開通',
@@ -419,7 +428,7 @@ export function AdminSchoolDetail({
                 <ol className={styles.checklist}>
                   <li data-state={people.error ? 'todo' : hasRoleAdmin ? 'done' : 'todo'}>
                     <span className={styles.checkMark} aria-hidden="true">
-                      {hasRoleAdmin ? '✓' : '1'}
+                      {hasRoleAdmin ? <DoneMark /> : '1'}
                     </span>
                     <div>
                       <strong>指派學校管理員</strong>
@@ -450,7 +459,7 @@ export function AdminSchoolDetail({
                   </li>
                   <li data-state={enabledModules.length ? 'done' : 'optional'}>
                     <span className={styles.checkMark} aria-hidden="true">
-                      {enabledModules.length ? '✓' : '2'}
+                      {enabledModules.length ? <DoneMark /> : '2'}
                     </span>
                     <div>
                       <strong>確認要開放的服務</strong>

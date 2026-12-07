@@ -364,7 +364,7 @@ function CampusAccountForm({
       <h2>{intent}</h2>
       <p>
         {linking
-          ? '這次會新增目前帳號的登入方式；帳號與既有資料不會自動合併或切換。'
+          ? '這次會新增目前帳號的登入方式；帳號與既有資料不會自動合併或切換。' // ui-copy-allow: safety statement
           : '使用靜宜大學校園帳號，登入你在 nuni 的個人空間。'}
       </p>
       <p className={entryStyles.scope}>

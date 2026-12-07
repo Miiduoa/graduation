@@ -243,7 +243,7 @@ test('reasking after deletion updates the older conversation card instead of lea
   expect(view.queryByText('已在這台手機保存並核對行程。')).toBeNull();
   expect(view.queryByRole('button', { name: '查看已建立的行程' })).toBeNull();
   expect(view.getAllByText(/目前沒有讀到這筆行程/)).toHaveLength(2);
-  expect(view.getAllByText(/歷史回執不代表目前仍有相同內容/)).toHaveLength(2);
+  expect(view.getAllByText(/目前內容可能已不同/)).toHaveLength(2);
   expect(ledgerWrites()).toHaveLength(0);
 });
 

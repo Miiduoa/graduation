@@ -553,7 +553,7 @@ export function WorkspaceList({
           {!schoolOnly && (
             <p className={styles.scopeNote}>
               這裡是你在 nuni
-              加入的課程，與瀏覽中的學校分開管理；校方正式課程與成績仍以學校系統為準。
+              加入的課程，與瀏覽中的學校分開管理；校方正式課程與成績請看學校系統。
             </p>
           )}
           {sidebarFooter}

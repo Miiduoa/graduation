@@ -169,7 +169,7 @@ it('lists the device notes after the account memories and clears both stores tog
   vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('你明確保存的記憶：\n• 偏好：週三不排讀書');
   renderAssistant(device);
   await send('你記得我什麼');
-  expect(await screen.findByText(/週三不排讀書[\s\S]*這台裝置另外記下的[\s\S]*喜歡早上讀書/)).toBeTruthy();
+  expect(await screen.findByText(/週三不排讀書[\s\S]*只記在這台裝置的[\s\S]*喜歡早上讀書/)).toBeTruthy();
   expect(device.ask).not.toHaveBeenCalled();
   vi.mocked(answerAgentAwarenessQuestion).mockResolvedValueOnce('已清除這個帳號與校園的全部助理記憶。');
   await send('清除全部記憶');

@@ -319,7 +319,7 @@ function PlatformAssistantPermissionsEditor({
         id="platform-assistant-save-status"
         state={saveStateOf({ saving: busy === 'save', unconfirmed, dirty, saved })}
         idleText={`儲存到目前登入的 ${ACCOUNT}。`}
-        detail="請重新讀取後檢查，不會自動重送。"
+        detail="請重新讀取後檢查，需要時再送一次。"
       >
         <button
           type="button"

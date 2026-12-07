@@ -117,7 +117,7 @@ it('can manually find a later server claim without turning a prior miss into evi
   await ready(test.view);
   fireEvent.changeText(test.view.getByLabelText('作業內容'), '這份草稿仍留在本頁');
   fireEvent.press(test.view.getByRole('button', { name: '找回先前的繳交操作' }));
-  expect(await test.view.findByText('未找到這份作業可查證的站內繳交操作。這不代表校方尚未收到作業，請一併核對繳交紀錄。')).toBeTruthy();
+  expect(await test.view.findByText('未找到這份作業可查證的站內繳交操作。校方可能已收到作業，請一併核對繳交紀錄。')).toBeTruthy();
   await ready(test.view);
   expect(test.view.getByLabelText('作業內容').props.value).toBe('這份草稿仍留在本頁');
   expect(test.view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();

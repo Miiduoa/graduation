@@ -18,7 +18,7 @@ export function MarketingUnsubscribeDraft() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
       await navigator.clipboard.writeText(draft);
-      setNotice('退訂信已複製。請貼到郵件程式，核對後自行寄出；複製草稿不代表已提出退訂。');
+      setNotice('退訂信已複製。請貼到郵件程式，核對後自行寄出；複製草稿不代表已提出退訂。'); // ui-copy-allow: legal notice
     } catch {
       draftField.current?.focus();
       draftField.current?.select();
@@ -35,7 +35,7 @@ export function MarketingUnsubscribeDraft() {
       <p id={helpId}>沒有設定預設郵件程式時，可複製草稿後貼到你慣用的 Webmail，再自行寄出。</p>
       <div className={styles.draftActions}>
         <a className="btn primary" href={mailto} onClick={() => setNotice(
-          '已嘗試開啟郵件程式。開啟草稿不代表已提出退訂，請核對後自行寄出；若沒有開啟，可複製草稿。',
+          '已嘗試開啟郵件程式。開啟草稿不代表已提出退訂，請核對後自行寄出；若沒有開啟，可複製草稿。', // ui-copy-allow: legal notice
         )}>準備行銷退訂信</a>
         <button className="btn" type="button" onClick={() => void copyDraft()}>複製退訂信</button>
       </div>

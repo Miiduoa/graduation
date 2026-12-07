@@ -213,7 +213,7 @@ export function AdminSchoolCreate({
             type="text"
             inputMode="email"
             maxLength={200}
-            hint="只作為聯絡紀錄，不會自動成為學校管理員。"
+            hint="只作為聯絡紀錄，不會自動成為學校管理員。" // ui-copy-allow: safety statement
             {...field('contactEmail')}
           />
         </div>

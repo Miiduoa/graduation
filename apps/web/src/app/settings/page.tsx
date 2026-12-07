@@ -968,7 +968,7 @@ function SettingsContent({
         <SaveBar
           id="notification-save-status"
           state={saveState('notifications', savingNotifications)}
-          detail="請重新讀取後檢查，不會自動重送。"
+          detail="請重新讀取後檢查，需要時再送一次。"
           verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
         >
           <button
@@ -1048,7 +1048,7 @@ function SettingsContent({
               id="assistant-save-status"
               state={saveState('assistant', savingAssistantPermissions)}
               idleText="儲存到目前的學校帳號。"
-              detail="請重新讀取後檢查，不會自動重送。"
+              detail="請重新讀取後檢查，需要時再送一次。"
               verify={{
                 label: '重新讀取帳號設定',
                 onClick: reloadAccountSettings,
@@ -1417,7 +1417,7 @@ function SettingsContent({
           <SaveBar
             id="profile-save-status"
             state={saveState('profile', savingProfile)}
-            detail="請重新讀取後檢查，不會自動重送。"
+            detail="請重新讀取後檢查，需要時再送一次。"
             verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
           >
             <button

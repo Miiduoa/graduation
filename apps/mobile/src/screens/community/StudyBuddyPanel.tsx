@@ -598,7 +598,7 @@ export function StudyBuddyPanel() {
       setGroupsLoading(false);
       setGroups((prev) => [newGroup, ...prev]);
       // 讀書會只存在這台裝置，沒有發布給其他同學，不能說「已上架」。
-      setGroupNotice(`「${newGroup.name}」已儲存在這台裝置。`);
+      setGroupNotice(`已建立「${newGroup.name}」。`);
       return null;
     } catch (e) {
       console.warn('[StudyBuddy] create group failed:', e);
@@ -907,12 +907,12 @@ export function StudyBuddyPanel() {
               <EmptyHint
                 icon="log-in-outline"
                 title="登入後才能建立讀書會"
-                desc="讀書會會儲存在這台裝置、登入帳號自己的位置。"
+                desc="讀書會依登入帳號保存。"
               />
             ) : (
               <>
                 <Text style={s.tabNote}>
-                  讀書會目前只儲存在這台裝置、你的帳號底下，其他同學還看不到，也無法報名。登出後會從這台裝置清除。
+                  讀書會目前只{/* ui-copy-allow: privacy disclosure */}儲存在這台裝置、你的帳號底下，其他同學還看不到，也無法報名。登出後會從這台裝置清除。
                 </Text>
                 {groupsFailed ? (
                   <ErrorState

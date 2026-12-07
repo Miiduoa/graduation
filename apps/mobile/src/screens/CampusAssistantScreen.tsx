@@ -1735,7 +1735,7 @@ function AssistantConversation({
             queryingPublicCourses
               ? '公開課程暫時無法查詢，請確認網路後重試。問題已保留。'
               : mode === 'device'
-                ? '手機 AI 暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
+                ? '手機上的模型暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
                 : '校園即時查詢失敗，問題已保留。請確認登入與網路狀態。',
           );
         }
@@ -1900,7 +1900,7 @@ function AssistantConversation({
           ) : (
             <Text style={{ color: aiTokens.muted, lineHeight: 21, fontSize: 13 }}>
               查詢官方校園資料需要網路及帳號權限，可能使用雲端 AI
-              資源。此模式不是純手機免費推論，也不會自動提交任何交易。
+              資源。此模式不是純手機免費推論，{/* ui-copy-allow: safety statement */}也不會自動提交任何交易。
             </Text>
           )}
         </View>

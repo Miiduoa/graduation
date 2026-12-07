@@ -775,7 +775,7 @@ describe('讀書會：只存在這台裝置的這個帳號底下，沒有申請�
     expect(view.queryByText('暫無讀書會')).toBeNull();
   });
 
-  test('建立後關閉視窗，在畫面上說明已儲存在這台裝置；沒填的地點與代碼不替使用者補上', async () => {
+  test('建立後關閉視窗，在畫面上說明已建立；沒填的地點與代碼不替使用者補上', async () => {
     const created = group({ id: 'sg_1790000000001', name: '統計學共讀', courseName: '統計學' });
     jest.mocked(createStudyGroup).mockResolvedValue(created);
     const view = await openGroupTab();
@@ -793,7 +793,7 @@ describe('讀書會：只存在這台裝置的這個帳號底下，沒有申請�
       '',
       'collaborative',
     );
-    await waitFor(() => expect(view.getByText('「統計學共讀」已儲存在這台裝置。')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('已建立「統計學共讀」。')).toBeTruthy());
     expect(view.queryByText(/已上架/)).toBeNull();
     // 視窗已關閉，新的讀書會出現在清單裡。
     expect(view.queryByPlaceholderText('例：演算法戰隊')).toBeNull();
@@ -815,7 +815,7 @@ describe('讀書會：只存在這台裝置的這個帳號底下，沒有申請�
     expect(view.getByDisplayValue('統計學共讀')).toBeTruthy();
     expect(view.getByDisplayValue('統計學')).toBeTruthy();
     expect(view.getByDisplayValue('主顧樓 301')).toBeTruthy();
-    expect(view.queryByText(/已儲存在這台裝置/)).toBeNull();
+    expect(view.queryByText(/已建立「/)).toBeNull();
 
     jest
       .mocked(createStudyGroup)
@@ -823,7 +823,7 @@ describe('讀書會：只存在這台裝置的這個帳號底下，沒有申請�
     await submitGroupForm(view);
     expect(createStudyGroup).toHaveBeenCalledTimes(2);
     expect(jest.mocked(createStudyGroup).mock.calls[1][6]).toBe('主顧樓 301');
-    await waitFor(() => expect(view.getByText('「統計學共讀」已儲存在這台裝置。')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('已建立「統計學共讀」。')).toBeTruthy());
     expect(view.queryByPlaceholderText('例：演算法戰隊')).toBeNull();
     expect(view.queryByText(GROUP_SAVE_FAILED)).toBeNull();
     // 建立成功之後表單才清空。

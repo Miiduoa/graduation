@@ -71,7 +71,7 @@ export function PrivacyRequestForm({ initialRequest }: {
       <section aria-labelledby="request-notice-title" className={styles.notice}>
         <h2 id="request-notice-title">這封信會怎麼使用</h2>
         <p>
-          表單內容只留在目前頁面，不會自動上傳或儲存。開啟郵件草稿後，內容會交給你選用的郵件程式；
+          表單內容只留在目前頁面，{/* ui-copy-allow: privacy disclosure */}不會自動上傳或儲存。開啟郵件草稿後，內容會交給你選用的郵件程式；
           只有你自行寄出，nuni 團隊才會收到申請，並用來聯絡、核對本人與處理你選擇的事項。
         </p>
         <p>

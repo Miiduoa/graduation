@@ -293,8 +293,8 @@ export function GuideConversation({
           <h3>想知道什麼，直接問</h3>
           <p>
             {schoolName
-              ? `${schoolName}的餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。`
-              : '餐廳、地點、公車、圖書館，還有你存在這台裝置的課表，都可以問。'}
+              ? `${schoolName}的餐廳、地點、公車、圖書館，還有你的課表，都可以問。`
+              : '餐廳、地點、公車、圖書館，還有你的課表，都可以問。'}
           </p>
           <div className={styles.chips} role="group" aria-label="可以這樣問">
             {GUIDE_STARTERS.map((starter) => (

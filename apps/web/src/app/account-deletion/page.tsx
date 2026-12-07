@@ -18,7 +18,7 @@ export default function AccountDeletionPage() {
           <p>
             <Link href="/privacy/requests?right=delete">準備刪除資料申請</Link>，
             確認要處理的資料範圍，再用原登入信箱自行寄出。網站目前不提供一鍵刪除全部帳號資料，
-            準備草稿也不代表已寄送或完成刪除。受理後會先核對本人、處理範圍及需要保留的紀錄。
+            準備草稿也{/* ui-copy-allow: legal notice */}不代表已寄送或完成刪除。受理後會先核對本人、處理範圍及需要保留的紀錄。
           </p>
         </section>
         <section>

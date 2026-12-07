@@ -603,7 +603,7 @@ export function CampusServiceMenu() {
                 <span className={styles.askText}>問 nuni「{question}」</span>
                 <span aria-hidden="true">→</span>
               </Link>
-              <p id={`${id}-ask-note`}>會放進助理的問題欄，不會自動送出。</p>
+              <p id={`${id}-ask-note`}>會放進助理的問題欄，{/* ui-copy-allow: safety statement */}不會自動送出。</p>
             </div>
           )}
         </div>

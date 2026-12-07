@@ -129,7 +129,7 @@ export function AssistantPlanDraftRecovery({
               ))}
             </ol>
             <p className={styles.hint}>
-              以上是草稿當時的提議內容，僅供核對；日期與時段均為台灣時間，不代表行程已建立。
+              以上是草稿當時的提議內容，僅供核對；日期與時段均為台灣時間；行程尚未建立。
             </p>
           </details>
         </>

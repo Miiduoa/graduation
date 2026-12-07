@@ -60,7 +60,7 @@ export function AgentPerceptionSettings() {
       </div>
       <p className={styles.lead}>
         開著時，nuni 會在這個瀏覽器開著的期間留意你的課表、行事曆、待繳、通知和你交代的事，有值得注意的變化就先告訴你。
-        內容只存在這台裝置，不會上傳；瀏覽器關閉後不會提醒。
+        內容只存在這台裝置，{/* ui-copy-allow: privacy disclosure */}不會上傳；瀏覽器關閉後不會提醒。
       </p>
       {row(
         'agent-perception-enabled',
@@ -195,7 +195,7 @@ export function AgentPerceptionSettings() {
           {row(
             'agent-perception-learn',
             '從對話記住我說的事',
-            '你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。',
+            '你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。', // ui-copy-allow: privacy disclosure
             settings.learn,
             (learn) => perception.updateSettings({ learn }),
           )}

@@ -59,7 +59,7 @@ it.each(['unavailable', 'loading'])('saves and removes Google-only device favori
   state.school.loading = schoolState === 'loading';
   state.school.error = schoolState === 'unavailable' ? 'school unavailable' : null;
   render(<MapClient school="pu" />);
-  expect(screen.getByText(/換裝置不會自動同步/)).toBeTruthy();
+  expect(screen.getByText(/依帳號與學校分開。/)).toBeTruthy();
   fireEvent.click(await favoriteButton());
   await favoriteButton(true);
   expect(deviceFavorites.readDeviceMapFavorites(ACCOUNT_A, 'pu')).toEqual(['library']);
@@ -115,7 +115,7 @@ it('keeps existing school favorites separate when both identities are signed in'
   await favoriteButton();
   expect(screen.getByRole('button', { name: '取消收藏正門' })).toBeTruthy();
   expect(screen.getByText('目前使用學校帳號的雲端收藏。')).toBeTruthy();
-  expect(screen.queryByText(/換裝置不會自動同步/)).toBeNull();
+  expect(screen.queryByText(/依帳號與學校分開。/)).toBeNull();
   fireEvent.click(await favoriteButton());
   await waitFor(() => expect(setMapFavorite).toHaveBeenCalledWith('school-account', 'pu', places[0], true, expect.any(Function)));
   expect(deviceFavorites.readDeviceMapFavorites(ACCOUNT_A, 'pu')).toEqual(['library']);

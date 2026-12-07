@@ -141,7 +141,7 @@ async function expectSaved(id: string) {
 }
 async function expectUnconfirmed(id: string) {
   await waitFor(() => expect(saveStatus(id)).toContain('未確認'));
-  expect(saveStatus(id)).toContain('不會自動重送');
+  expect(saveStatus(id)).toContain('需要時再送一次');
 }
 async function openProfile() {
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));

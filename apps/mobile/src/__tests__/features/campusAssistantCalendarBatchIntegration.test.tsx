@@ -511,7 +511,7 @@ test.each([
     expect(view.getByText('已核對 1／2 筆行程')).toBeTruthy();
     const explanation = change === 'deleted' ? /目前沒有讀到這筆行程/ : /內容與確認草稿不同/;
     expect(view.getAllByText(explanation).length).toBeGreaterThanOrEqual(copies);
-    expect(view.getAllByText(/歷史回執不代表目前仍有相同內容/)).toHaveLength(copies);
+    expect(view.getAllByText(/目前內容可能已不同/)).toHaveLength(copies);
     expect(view.queryByRole('button', { name: '查看已建立的行程' })).toBeNull();
     expect(view.queryByRole('button', { name: '查看行程：英文讀書' })).toBeNull();
     expect(view.getByRole('button', { name: '查看行程：程式練習' })).toBeTruthy();

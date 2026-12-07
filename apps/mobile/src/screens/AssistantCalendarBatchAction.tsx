@@ -319,7 +319,7 @@ export function AssistantCalendarBatchAction({
                   {task.state === 'unknown' && task.lastVerified ? (
                     <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21 }}>
                       先前核對時間：{timeLabel(task.lastVerified.verifiedAt)}
-                      。歷史回執不代表目前仍有相同內容。
+                      。目前內容可能已不同。
                     </Text>
                   ) : null}
                 </>
@@ -428,7 +428,7 @@ export function AssistantCalendarBatchAction({
       )}
       <AssistantScopeNote>
         {coursework
-          ? '準備行程保存在這台手機目前帳號的個人行事曆；各段保留至少 10 分鐘間隔。重開 App 後需要再次確認與核對來源，才會接續原先預覽的時段。作業完成與繳交進度以課程頁為準。'
+          ? '準備行程保存在這台手機目前帳號的個人行事曆；各段保留至少 10 分鐘間隔。重開 App 後需要再次確認與核對來源，才會接續原先預覽的時段。作業完成與繳交進度請看課程頁。'
           : '行程保存在這台手機目前帳號的個人行事曆；重開 App 後需要再次確認，才會接續尚未開始的安排。會檢查個人行程的重疊，課表與校方排程請另外核對。'}
       </AssistantScopeNote>
       {error ? (

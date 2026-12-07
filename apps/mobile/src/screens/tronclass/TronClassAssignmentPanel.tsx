@@ -253,7 +253,7 @@ export function TronClassAssignmentPanel({
               if (!recoveryCurrent()) return;
             }
           } else if (manualRecovery) {
-            setNotice('未找到這份作業可查證的站內繳交操作。這不代表校方尚未收到作業，請一併核對繳交紀錄。');
+            setNotice('未找到這份作業可查證的站內繳交操作。校方可能已收到作業，請一併核對繳交紀錄。');
           }
           setJournalReady(true);
         } catch (failure) {

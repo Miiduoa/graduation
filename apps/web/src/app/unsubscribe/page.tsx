@@ -32,7 +32,7 @@ export default function UnsubscribePage() {
             或直接寫信至 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>，主旨寫「行銷訊息退訂」。不需要登入，也不需要提供證件或密碼。
           </p>
           <MarketingUnsubscribeDraft />
-          <p>開啟郵件草稿不代表已提出退訂，請核對後自行寄出。帳號安全或完成你要求的交易所需通知，與行銷訊息分開處理。</p>
+          <p>開啟郵件草稿{/* ui-copy-allow: legal notice */}不代表已提出退訂，請核對後自行寄出。帳號安全或完成你要求的交易所需通知，與行銷訊息分開處理。</p>
         </section>
         <section>
           <h2>其他需要處理的事項</h2>

@@ -106,7 +106,7 @@ it('shows the exact six source fields in an optional read-only snapshot, includi
   expect(within(items[1]).getAllByRole('definition').map(node => node.textContent)).toEqual([
     '原提議的全天活動', '2026-11-12', '2026-11-14', '是', '未設定', '未設定',
   ]);
-  expect(screen.getByText(/不代表行程已建立/)).toBeTruthy();
+  expect(screen.getByText(/行程尚未建立/)).toBeTruthy();
   expect(callbacks.onChange).not.toHaveBeenCalled();
   expect(callbacks.onRestore).not.toHaveBeenCalled();
 });

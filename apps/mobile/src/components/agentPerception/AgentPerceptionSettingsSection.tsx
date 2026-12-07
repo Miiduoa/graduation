@@ -27,7 +27,7 @@ export const AGENT_SETTINGS_TITLE = 'nuni 注意到（只在這支手機）';
  * copy names the one sign-out that clears it and the control that clears it at any other time.
  */
 export const AGENT_SETTINGS_PRIVACY =
-  '資料只存在這支手機，不會上傳。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。';
+  '資料只存在這支手機，不會上傳。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。'; // ui-copy-allow: privacy disclosure
 
 type Styles = ReturnType<typeof createStyles>;
 type QuietEnd = 'start' | 'end';
@@ -347,7 +347,7 @@ export function AgentPerceptionSettingsSection() {
         <ToggleRow
           s={s}
           label="從對話記住我說的事"
-          hint="你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。"
+          hint="你提到自己的稱呼、習慣或目標時記下來，每次都會顯示記了什麼；健康、信仰、財務等私人內容不會自動記。" // ui-copy-allow: privacy disclosure
           value={settings.learn}
           onChange={(learn) => update({ learn })}
         />

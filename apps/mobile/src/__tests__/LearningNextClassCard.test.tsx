@@ -115,7 +115,7 @@ test('an import error remains explicit and retryable, rather than falsely report
     status: 'error', classes: [], termKey: '', retry,
   });
   const view = renderCard();
-  expect(view.getByText(/並不代表今天沒有課/)).toBeTruthy();
+  expect(view.getByText(/^課表暫時無法讀取。$/)).toBeTruthy();
   fireEvent.press(view.getByText('重新讀取課表'));
   expect(retry).toHaveBeenCalledTimes(1);
 });
