@@ -1,0 +1,42 @@
+{
+  "status": "draft-not-frozen",
+  "sourceHead": "6513ad2bd93cf69f2614e2ab8c5d415e895c226b",
+  "schemaGitBlob": "b5de7f1aae4217ae7b4fa98f7e4de744a0580b2a",
+  "stats": {
+    "rows": 76,
+    "semanticVariants": 19,
+    "families": 8,
+    "matchedGroups": 32,
+    "toolGoldPositions": [
+      16,
+      16,
+      16,
+      16
+    ],
+    "splits": {
+      "train-draft": {
+        "rows": 60,
+        "families": 6,
+        "variants": 15
+      },
+      "development-draft": {
+        "rows": 16,
+        "families": 2,
+        "variants": 4
+      }
+    }
+  },
+  "tests": [
+    "different order in pair",
+    "family crosses splits",
+    "unknown argument",
+    "invalid date",
+    "duplicate row",
+    "missing rotation",
+    "changed message by rotation",
+    "noncanonical declaration",
+    "missing historical tenant source",
+    "same gold for different intent"
+  ],
+  "passed": 11
+}
