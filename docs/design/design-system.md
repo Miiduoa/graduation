@@ -42,7 +42,7 @@ Campus One 的介面是一本校園手帳：白紙、墨綠字、用橫線分隔
 
 - 圖示是線條圖，不用表情符號或文字符號（→ ↗ ← › ＋ ×）代替。文字符號由字型決定長相，在中文字型裡常是全形、粗細也對不上。App 使用 Ionicons 的 outline 樣式。
 - 會開啟內容的列，結尾用 `chevron`（Web 為 `RowChevron`，App 為 `chevron-forward`）。按鈕與文字連結後面不加箭頭。
-- 離開本站、在新分頁開啟的連結與按鈕，文字後面接 `ExternalMark`。箭頭給眼睛看；讀屏聽到的是「（另開分頁）」，所以無障礙名稱不含箭頭。點了之後仍留在本站的連結不加這個記號；只是通往外站的中途步驟用 `<ExternalMark newTab={false} />`。App 用 `AIButton external`（朗讀為連結，提示「在瀏覽器開啟」）或 `open-outline`。
+- 離開本站、在新分頁開啟的連結與按鈕，文字後面接 `ExternalMark`。箭頭給眼睛看；讀屏聽到的是「（另開分頁）」，所以無障礙名稱不含箭頭。點了之後仍留在本站的連結不加這個記號；只是通往外站的中途步驟用 `<ExternalMark newTab={false} />`。App 用 `AIButton external`（朗讀為連結，提示「在瀏覽器開啟」）或 `open-outline`。網頁原始碼尚未全面套用這條規則，現況與待辦見 [校園手帳改版紀錄](../ux/2026-12-06-campus-planner.md) 的「刻意保留與未處理」。
 - 返回連結以 `BackMark` 開頭，是朝左的 `chevron`。
 - 新增與移除用 `add`／`remove` 圖示或直接用動詞（「記錄問題」「新增日期」），不在文字前加「＋」。
 - 「A → B」只用在前後對照的資料，不當作裝飾。

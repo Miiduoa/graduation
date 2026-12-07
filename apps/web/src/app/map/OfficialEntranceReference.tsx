@@ -1,5 +1,6 @@
 import type { CampusMapPlaceLike } from '@campus/shared/src/providenceCampus';
 import { providenceEntranceReference } from '@campus/shared/src/providenceEntranceReferences';
+import { ExternalMark } from '@/components/ExternalMark';
 import styles from './OfficialEntranceReference.module.css';
 
 type Props = {
@@ -33,7 +34,7 @@ export default function OfficialEntranceReference({
         <summary className={styles.summary}>來源與說明</summary>
         <p className={styles.building}>{reference.sourceBuildingName}</p>
         <a className={styles.source} href={reference.sourceUrl} target="_blank" rel="noopener noreferrer">
-          查看校方原表（PDF 第 {reference.page} 頁）
+          查看校方原表（PDF 第 {reference.page} 頁）<ExternalMark />
         </a>
         <p className={styles.metadata}>
           查閱日期：<time dateTime={reference.retrievedAt}>{reference.retrievedAt}</time>；原表未註明更新日期。

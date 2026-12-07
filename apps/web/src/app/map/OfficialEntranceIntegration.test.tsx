@@ -90,7 +90,7 @@ it('shows the same sourced reference in the alias-campus map and 3D while preser
   expect(card.getByRole('heading', { level: 4, name: '校方出入口參考' })).toBeTruthy();
   expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['1 樓南側', '3 樓東側']);
   fireEvent.click(card.getByText('來源與說明'));
-  expect(card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）' }).getAttribute('href'))
+  expect(card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）（另開分頁）' }).getAttribute('href'))
     .toBe('https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3');
   const spatialGoogleLink = dialog.getByRole('link', { name: /^開啟步行導航$/ });
   const spatialAppleLink = dialog.getByRole('link', { name: /^開啟 Apple 地圖步行導航$/ });

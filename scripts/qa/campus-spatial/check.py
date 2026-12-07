@@ -1743,7 +1743,7 @@ async def official_entrance_references(page, _requests, _resources, large_text=F
         await expect(card).to_contain_text("入口座標與當日開放狀態尚未核實")
         await expect(card).to_contain_text("原表未註明更新日期")
         await expect(card.locator("time")).to_have_attribute("datetime", "2026-12-04")
-        link = card.get_by_role("link", name="查看校方原表（PDF 第 3 頁）", exact=True)
+        link = card.get_by_role("link", name="查看校方原表（PDF 第 3 頁）（另開分頁）", exact=True)
         await expect(link).to_have_attribute("href", source_url)
         await expect(link).to_have_attribute("target", "_blank")
         assert {"noopener", "noreferrer"} <= set((await link.get_attribute("rel")).split())

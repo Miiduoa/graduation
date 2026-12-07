@@ -2635,10 +2635,10 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <p>2 樓：數位學習中心、音樂欣賞室。</p>
                     <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
                     <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看圖書館完整樓層導覽
+                      查看圖書館完整樓層導覽<ExternalMark />
                     </a>
                     <a href="https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看各樓層開放時間
+                      查看各樓層開放時間<ExternalMark />
                     </a>
                     <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
                   </div>

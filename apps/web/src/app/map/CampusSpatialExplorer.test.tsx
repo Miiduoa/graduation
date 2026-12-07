@@ -8359,8 +8359,8 @@ it.each([
     '2 樓：數位學習中心、音樂欣賞室。',
     '3、4、6、8 樓：討論室；10 樓：蓋夏廳。',
   ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
-  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽' });
-  const hours = dialog.queryByRole('link', { name: '查看各樓層開放時間' });
+  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽（另開分頁）' });
+  const hours = dialog.queryByRole('link', { name: '查看各樓層開放時間（另開分頁）' });
   expect(Boolean(guide)).toBe(visible);
   expect(Boolean(hours)).toBe(visible);
   if (visible) {

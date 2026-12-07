@@ -24,7 +24,7 @@ it('keeps published positions and unknown availability visible while folding sou
   fireEvent.click(summary);
   expect(details.open).toBe(true);
   expect(card.getByText('食營實習大樓(格倫樓)')).toBeTruthy();
-  const source = card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）' });
+  const source = card.getByRole('link', { name: '查看校方原表（PDF 第 3 頁）（另開分頁）' });
   expect(source.getAttribute('href')).toBe('https://osasse.pu.edu.tw/var/file/155/1155/img/9/766567062.pdf#page=3');
   expect(source.getAttribute('target')).toBe('_blank');
   expect(source.getAttribute('rel')?.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
@@ -72,7 +72,7 @@ it('updates positions and closes source details for another building, and omits 
   const summary = screen.getByText('來源與說明');
   expect(summary.closest('details')!.open).toBe(false);
   fireEvent.click(summary);
-  expect(screen.getByRole('link', { name: '查看校方原表（PDF 第 4 頁）' }).getAttribute('href')).toMatch(/#page=4$/);
+  expect(screen.getByRole('link', { name: '查看校方原表（PDF 第 4 頁）（另開分頁）' }).getAttribute('href')).toMatch(/#page=4$/);
   view.rerender(<OfficialEntranceReference schoolId="pu" location={library} locations={PROVIDENCE_CAMPUS_PLACES} />);
   expect(screen.queryByRole('region', { name: '校方出入口參考' })).toBeNull();
 });
