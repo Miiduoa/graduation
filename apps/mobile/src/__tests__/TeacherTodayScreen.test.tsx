@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { RefreshControl } from 'react-native';
+import { RefreshControl, Text } from 'react-native';
 import TeacherTodayScreen from '../screens/TeacherTodayScreen';
 import { loadTeacherHome } from '../data/teacherHome';
 import { startAttendanceSession } from '../data/courseSpaceSource';
@@ -253,4 +253,14 @@ test('a teaching assistant is told attendance is started by the instructor inste
   expect(view.queryByRole('button', { name: '演算法，開始點名' })).toBeNull();
   expect(view.getByRole('button', { name: '演算法，開啟課程工作台' })).toBeTruthy();
   expect(startAttendanceSession).not.toHaveBeenCalled();
+});
+
+test('學習分頁傳入的授課／修課切換顯示在今日授課頂端，其他入口不顯示', async () => {
+  const view = render(<TeacherTodayScreen modeSwitch={<Text>授課修課切換</Text>} />);
+  expect(view.getByText('授課修課切換')).toBeTruthy();
+  await view.findByText('教師 A 的課程');
+  view.unmount();
+  const plain = render(<TeacherTodayScreen />);
+  await plain.findByText('教師 A 的課程');
+  expect(plain.queryByText('授課修課切換')).toBeNull();
 });

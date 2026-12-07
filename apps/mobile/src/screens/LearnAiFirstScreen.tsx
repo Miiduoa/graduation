@@ -25,6 +25,11 @@ const STUDENT_SECTION_SUBTITLE: Record<(typeof STUDENT_ACADEMIC_SECTIONS)[number
 
 type LearningData = Awaited<ReturnType<typeof loadStudentHome>>;
 
+/** 與 canManageCourse 相同：這些課程成員角色屬於授課，不算修課。 */
+function isTeachingCourseRole(role: string | undefined): boolean {
+  return role === 'owner' || role === 'instructor' || role === 'moderator';
+}
+
 type RowTone = 'ai' | 'success' | 'warning' | 'danger' | 'muted';
 
 function toneColor(tone: RowTone | undefined): string {
@@ -94,13 +99,21 @@ function LearnTab(props: {
   );
 }
 
-export default function LearnAiFirstScreen() {
+export default function LearnAiFirstScreen({
+  modeSwitch,
+  courseScope = 'all',
+}: {
+  /** 學習分頁為同時修課的授課者放置「授課／修課」切換。 */
+  modeSwitch?: React.ReactNode;
+  /** enrolled：只列出以修課身分加入的課程，授課課程留在「授課」。 */
+  courseScope?: 'all' | 'enrolled';
+} = {}) {
   const s = useThemeStyleSheet(createStyles);
   const navigation = useNavigation();
   const auth = useAuth();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
-  const scope = JSON.stringify([uid, schoolId, auth.profile?.role]);
+  const scope = JSON.stringify([uid, schoolId, auth.profile?.role, courseScope]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const generation = useRef(0);
@@ -144,12 +157,16 @@ export default function LearnAiFirstScreen() {
     try {
       if (!uid || !schoolId) throw new Error('missing-session');
       const data = await loadStudentHome(uid, schoolId, 'learning');
-      const courseIds = new Set(data.courses.map((course) => course.groupId));
+      const courses =
+        courseScope === 'enrolled'
+          ? data.courses.filter((course) => !isTeachingCourseRole(course.role))
+          : data.courses;
+      const courseIds = new Set(courses.map((course) => course.groupId));
       const tasks = data.tasks.filter(
         (task) => task.kind !== 'assistant_queue' && courseIds.has(task.groupId),
       );
       if (generation.current === request && currentScope.current === scope) {
-        setState({ scope, data: { courses: data.courses, tasks }, loading: false, error: null });
+        setState({ scope, data: { courses, tasks }, loading: false, error: null });
       }
     } catch {
       if (generation.current === request && currentScope.current === scope) {
@@ -161,7 +178,7 @@ export default function LearnAiFirstScreen() {
         });
       }
     }
-  }, [uid, schoolId, scope]);
+  }, [uid, schoolId, scope, courseScope]);
 
   useFocusEffect(
     useCallback(() => {
@@ -218,6 +235,7 @@ export default function LearnAiFirstScreen() {
       }
     >
       <View style={s.header}>
+        {modeSwitch ? <View style={s.modeSwitch}>{modeSwitch}</View> : null}
         <Text accessibilityRole="header" style={s.title}>
           課務
         </Text>
@@ -433,7 +451,11 @@ export default function LearnAiFirstScreen() {
                 );
               })
             ) : (
-              <Text style={s.empty}>尚未加入課程。若已選課，請向授課教師確認成員名單。</Text>
+              <Text style={s.empty}>
+                {courseScope === 'enrolled'
+                  ? '目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。'
+                  : '尚未加入課程。若已選課，請向授課教師確認成員名單。'}
+              </Text>
             )}
           </View>
         </>
@@ -481,6 +503,7 @@ const createStyles = () => {
   const hairline = StyleSheet.hairlineWidth;
   return StyleSheet.create({
     header: { paddingHorizontal: pad, paddingTop: 20, paddingBottom: 6 },
+    modeSwitch: { marginBottom: 16 },
     title: {
       color: theme.colors.text,
       fontSize: 30,

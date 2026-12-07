@@ -41,7 +41,12 @@ type HomeState =
   | { scope: string; status: 'loading' | 'error' }
   | { scope: string; status: 'ready'; data: TeacherHomeData };
 
-export default function TeacherTodayScreen() {
+export default function TeacherTodayScreen({
+  modeSwitch,
+}: {
+  /** 學習分頁為同時修課的授課者放置「授課／修課」切換；其他入口不傳。 */
+  modeSwitch?: React.ReactNode;
+} = {}) {
   const s = useThemeStyleSheet(createStyles);
   const auth = useAuth();
   const { school } = useSchool();
@@ -170,6 +175,7 @@ export default function TeacherTodayScreen() {
           <RefreshControl refreshing={loading} onRefresh={load} tintColor={theme.colors.accent} />
         }
       >
+        {modeSwitch ? <View style={s.modeSwitch}>{modeSwitch}</View> : null}
         <Text accessibilityRole="header" style={s.heading}>
           {TEACHER_TODAY_LABEL}
         </Text>
@@ -353,6 +359,7 @@ const createStyles = () =>
       fontWeight: '800',
       letterSpacing: 0,
     },
+    modeSwitch: { marginBottom: 16 },
     spinner: { marginVertical: 36 },
     sectionTitle: {
       color: theme.colors.text,
