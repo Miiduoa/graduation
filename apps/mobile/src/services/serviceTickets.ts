@@ -8,7 +8,15 @@
  *   （repairs → repairRequests／updateRepairStatus；printing → printJobs／updatePrintJobStatus）。
  * 入口只決定是否顯示；讀取與更新仍由規則與 callable 各自授權。
  */
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  limit,
+  query,
+  startAfter,
+  where,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDb, getFunctionsInstance } from '../firebase';
 
@@ -181,10 +189,17 @@ export function projectServiceTicket(
 }
 
 export const SERVICE_TICKET_PAGE_LIMIT = 100;
+/**
+ * 最多讀幾頁。宿舍輔導員流程的工單不在這裡列出，略過它們可能要多讀幾頁才湊得到一般工單；
+ * 這個上限避免宿舍工單很多時無限制讀取。讀到上限仍沒讀完時，結果標示為 truncated。
+ */
+export const SERVICE_TICKET_MAX_SCAN_PAGES = 10;
 
 /**
  * 只用單一欄位等值查詢（自動索引），不依賴不存在的複合索引；排序在用戶端進行。
  * 規則允許本校管理員與該領域工作人員列出整個集合，失敗原樣丟出，由畫面分辨權限與網路。
+ * 宿舍輔導員流程的工單先排除再計數：一頁全是宿舍工單時會接著讀下一頁，
+ * 直到湊滿 SERVICE_TICKET_PAGE_LIMIT 筆以上、讀完，或讀到 SERVICE_TICKET_MAX_SCAN_PAGES 頁。
  */
 export async function listServiceTickets(
   schoolId: string,
@@ -192,24 +207,39 @@ export async function listServiceTickets(
   status: string,
 ): Promise<{ tickets: ServiceTicket[]; truncated: boolean }> {
   const config = SERVICE_TICKET_KINDS[kind];
-  const snap = await getDocs(
-    query(
-      collection(getDb(), 'schools', schoolId, config.collection),
-      where('status', '==', status),
-      limit(SERVICE_TICKET_PAGE_LIMIT + 1),
-    ),
-  );
-  const tickets = snap.docs
-    .map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }))
-    // 宿舍輔導員流程的工單由宿舍工作台處理，狀態對應不同，這裡不重複提供操作。
-    .filter((row) => row.data.workflow !== 'dorm_staff')
-    .map((row) => projectServiceTicket(kind, row.id, row.data));
-  const truncated = snap.docs.length > SERVICE_TICKET_PAGE_LIMIT;
+  const pageSize = SERVICE_TICKET_PAGE_LIMIT + 1;
+  const tickets: ServiceTicket[] = [];
+  let cursor: QueryDocumentSnapshot | undefined;
+  let exhausted = false;
+  for (
+    let page = 0;
+    page < SERVICE_TICKET_MAX_SCAN_PAGES && tickets.length <= SERVICE_TICKET_PAGE_LIMIT;
+    page += 1
+  ) {
+    const snap = await getDocs(
+      query(
+        collection(getDb(), 'schools', schoolId, config.collection),
+        where('status', '==', status),
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(pageSize),
+      ),
+    );
+    for (const doc of snap.docs) {
+      const data = doc.data() as Record<string, unknown>;
+      // 宿舍輔導員流程的工單由宿舍工作台處理，狀態對應不同，這裡不重複提供操作。
+      if (data.workflow !== 'dorm_staff') tickets.push(projectServiceTicket(kind, doc.id, data));
+    }
+    if (snap.docs.length < pageSize) {
+      exhausted = true;
+      break;
+    }
+    cursor = snap.docs[snap.docs.length - 1];
+  }
   return {
     tickets: tickets
       .slice(0, SERVICE_TICKET_PAGE_LIMIT)
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || a.id.localeCompare(b.id)),
-    truncated,
+    truncated: tickets.length > SERVICE_TICKET_PAGE_LIMIT || !exhausted,
   };
 }
 

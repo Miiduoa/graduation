@@ -14,7 +14,6 @@ import { useAuth } from '../state/auth';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
   SERVICE_TICKET_KINDS,
-  SERVICE_TICKET_PAGE_LIMIT,
   listServiceTickets,
   nextServiceTicketStatuses,
   serviceTicketAccess,
@@ -161,13 +160,19 @@ function ServiceTicketWorkspace({
       </>
     );
   } else if (!list.tickets.length) {
-    content = <Body muted>目前沒有「{serviceTicketStatusLabel(activeKind, activeStatus)}」的{config.label}。</Body>;
+    content = list.truncated ? (
+      <Body muted>
+        讀到的「{serviceTicketStatusLabel(activeKind, activeStatus)}」紀錄都屬於宿舍輔導員流程，不在這裡處理；符合條件的紀錄太多，這裡沒有全部讀完，請稍後重新讀取。
+      </Body>
+    ) : (
+      <Body muted>目前沒有「{serviceTicketStatusLabel(activeKind, activeStatus)}」的{config.label}。</Body>
+    );
   } else {
     content = (
       <>
         {list.truncated ? (
           <Body muted>
-            符合條件的紀錄超過 {SERVICE_TICKET_PAGE_LIMIT} 筆，這裡只列出其中 {SERVICE_TICKET_PAGE_LIMIT} 筆；處理後重新讀取可看到其餘紀錄。
+            符合條件的紀錄沒有全部讀完，這裡只列出其中 {list.tickets.length} 筆；處理後重新讀取可看到其餘紀錄。
           </Body>
         ) : null}
         {list.tickets.map((ticket) => (

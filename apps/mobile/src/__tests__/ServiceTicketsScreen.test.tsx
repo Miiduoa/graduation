@@ -18,6 +18,7 @@ jest.mock('firebase/firestore', () => ({
   collection: (_db: unknown, ...path: string[]) => ({ path: path.join('/') }),
   where: (field: string, op: string, value: unknown) => ({ where: [field, op, value] }),
   limit: (count: number) => ({ limit: count }),
+  startAfter: (doc: { id: string }) => ({ startAfter: doc.id }),
   query: (ref: { path: string }, ...constraints: unknown[]) => ({ path: ref.path, constraints }),
   getDocs: (q: unknown) => mockGetDocs(q),
 }));
@@ -124,10 +125,19 @@ beforeEach(() => {
       { id: 'job', data: { status: 'queued', fileName: '期末報告.pdf', copies: 2, color: true, duplex: false, createdAt: at(2_000) } },
     ],
   };
-  mockGetDocs.mockImplementation(async (q: { path: string; constraints: Array<{ where?: unknown[] }> }) => {
-    const status = q.constraints.find((c) => c.where)?.where?.[2];
-    return snapshot((collections[q.path] ?? []).filter((row) => row.data.status === status));
-  });
+  // 與 Firestore 相同：沒有 orderBy 時依文件 ID 排序，startAfter 從游標之後開始，limit 限制筆數。
+  mockGetDocs.mockImplementation(
+    async (q: { path: string; constraints: Array<{ where?: unknown[]; limit?: number; startAfter?: string }> }) => {
+      const status = q.constraints.find((c) => c.where)?.where?.[2];
+      const after = q.constraints.find((c) => c.startAfter)?.startAfter;
+      const count = q.constraints.find((c) => c.limit)?.limit ?? Infinity;
+      const rows = (collections[q.path] ?? [])
+        .filter((row) => row.data.status === status)
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .filter((row) => after === undefined || row.id.localeCompare(after) > 0);
+      return snapshot(rows.slice(0, count));
+    },
+  );
   mockCallable.mockResolvedValue({ data: { success: true } });
   staff(['repairs']);
 });
@@ -279,4 +289,45 @@ test('a late list response from the previous filter does not replace the current
   );
   expect(view.queryByText('水電')).toBeNull();
   expect(view.getByText('照明')).toBeTruthy();
+});
+
+describe('dorm-workflow tickets do not use up the page', () => {
+  const pad = (n: number) => String(n).padStart(4, '0');
+  const dormRows = (count: number, prefix = 'a') =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${prefix}-dorm-${pad(i)}`,
+      data: { status: 'pending', workflow: 'dorm_staff', category: '輔導員工單', createdAt: at(i) },
+    }));
+  const repairRows = (count: number, prefix = 'z') =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${prefix}-repair-${pad(i)}`,
+      data: { status: 'pending', category: `報修${i}`, dormitory: 'A 棟', room: String(i), createdAt: at(10_000 + i) },
+    }));
+  const reads = () => mockGetDocs.mock.calls.filter(([q]) => q.path === 'schools/pu/repairRequests').length;
+
+  test('reads past a full page of dorm-workflow tickets to the ordinary requests after them', async () => {
+    collections['schools/pu/repairRequests'] = [...dormRows(150), ...repairRows(2)];
+    const view = render(<ServiceTicketsScreen />);
+    expect(await view.findByText('報修1')).toBeTruthy();
+    expect(view.getByText('報修0')).toBeTruthy();
+    expect(view.queryByText('輔導員工單')).toBeNull();
+    expect(view.queryByText(/沒有全部讀完/)).toBeNull();
+    expect(reads()).toBe(2);
+  });
+
+  test('stops at the scan limit and says the list was not fully read instead of "no tickets"', async () => {
+    collections['schools/pu/repairRequests'] = [...dormRows(101 * 10 + 5), ...repairRows(1)];
+    const view = render(<ServiceTicketsScreen />);
+    expect(await view.findByText(/都屬於宿舍輔導員流程，不在這裡處理/)).toBeTruthy();
+    expect(view.queryByText(/目前沒有/)).toBeNull();
+    expect(reads()).toBe(10);
+  });
+
+  test('more than a page of ordinary requests lists the first page and says the rest were not read', async () => {
+    collections['schools/pu/repairRequests'] = [...dormRows(30), ...repairRows(120)];
+    const view = render(<ServiceTicketsScreen />);
+    expect(await view.findByText('符合條件的紀錄沒有全部讀完，這裡只列出其中 100 筆；處理後重新讀取可看到其餘紀錄。')).toBeTruthy();
+    expect(view.getAllByTestId(/^service-ticket-/)).toHaveLength(100);
+    expect(reads()).toBe(2);
+  });
 });
