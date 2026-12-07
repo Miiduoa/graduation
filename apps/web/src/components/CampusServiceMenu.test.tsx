@@ -1256,3 +1256,69 @@ describe('asking nuni from the service search', () => {
     platform.mockRestore();
   });
 });
+
+it('measures the sticky title row into the sheet scroll padding as its height changes', () => {
+  // jsdom has no layout or ResizeObserver, so stub both and drive each measurement by hand.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = disconnect;
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { unmount } = render(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    const notify = () => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver);
+
+    head.getBoundingClientRect = () => ({ height: 75.39 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('76px');
+    expect(observe).toHaveBeenCalledWith(head, { box: 'border-box' });
+
+    head.getBoundingClientRect = () => ({ height: 118.2 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('119px');
+
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('re-measures the title row after navigation remounts the sheet', () => {
+  // The root <details> is keyed by pathname, so a navigation replaces the sheet and head nodes.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { rerender } = render(<CampusServiceMenu />);
+    navigation.pathname = '/lms-admin/members';
+    rerender(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    head.getBoundingClientRect = () => ({ height: 57.2 }) as DOMRect;
+
+    act(() => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver));
+
+    expect(observe).toHaveBeenLastCalledWith(head, { box: 'border-box' });
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('58px');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
