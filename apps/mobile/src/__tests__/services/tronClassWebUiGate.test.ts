@@ -65,6 +65,14 @@ describe('tronClassWebUiGate', () => {
     expect(mockOpenBrowserAsync).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/x');
   });
 
+  test('the released student workspace can open school forms while direct clients stay disabled', async () => {
+    mockExpoConfig.extra = { tronClassWorkspaceEnabled: true, tronClassDataEnabled: false };
+    const url = 'https://tronclass.pu.edu.tw/course/12';
+    await expect(webBrowserOpenWithPuTronClassGate(url, 'student-workspace')).resolves.toBe(true);
+    await expect(webBrowserOpenWithPuTronClassGate(url)).resolves.toBe(false);
+    expect(mockOpenBrowserAsync).toHaveBeenCalledTimes(1);
+  });
+
   test('webViewShouldAllowRequestUrl blocks TronClass when LMS disabled', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: false };
     expect(webViewShouldAllowRequestUrl('https://tronclass.pu.edu.tw/course/1')).toBe(false);

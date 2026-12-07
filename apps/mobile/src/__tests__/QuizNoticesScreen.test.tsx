@@ -31,6 +31,7 @@ const route = { params: { groupId: 'course' } };
 beforeEach(() => {
   // Reset only the course loader. A global reset also erases the native
   // AccessibilityInfo Promise/subscription used by shared press feedback.
+  jest.clearAllMocks();
   mockUser = { uid: 'alice' };
   mockSchool = { id: 'pu' };
   load.mockReset().mockResolvedValue(result);

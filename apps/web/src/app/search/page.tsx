@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CampusSemanticResult } from '@campus/shared/src/campusSemantic';
@@ -34,8 +34,7 @@ import {
 } from './searchResultReturn';
 import styles from './search.module.css';
 import {
-  directoryServiceStatus,
-  serviceAccessLabel,
+  serviceAccessConditions,
   SERVICE_CATEGORIES,
   searchCampusServices,
   secondaryCampusServices,
@@ -56,7 +55,6 @@ function filtersFromUrlOrSession(params: URLSearchParams, pathname: string, scop
 }
 
 function ServiceDirectory() {
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const params = useSearchParams();
   const account = useCampusFinderAccount();
   const selection = useOptionalSelectedSchool();
@@ -80,6 +78,7 @@ function ServiceDirectory() {
     [],
   );
   const schoolSearch = useCampusNavigationSearch(params);
+  const lmsMode = useCampusLmsMode(schoolSearch);
   const options = useSignInOptions(undefined, true, 'school');
   const queryString = params.toString();
   const schoolParams = new URLSearchParams(schoolSearch);
@@ -301,19 +300,20 @@ function ServiceDirectory() {
   }, [canRemember, draftScope, storageScope]);
   const active = analysis?.scope === semanticScope && analysis.term === term ? analysis : null;
   const semantic = active?.status === 'ready' ? active.result : undefined;
-  const matches = searchCampusServices(query, category, schoolLmsEnabled);
+  const matches = searchCampusServices(query, category, lmsMode);
   const browsing = !term;
   const assistantHref = campusServiceHref(
     '/ai-assistant?q=' + encodeURIComponent(term),
     schoolSearch,
   );
-  const directoryCount = countCampusSearchResults(matches, browsing, schoolLmsEnabled);
+  const directoryCount = countCampusSearchResults(matches, browsing, lmsMode);
   const suggested =
     semantic?.status === 'understood'
-      ? resolveCampusActions(semantic.destinations, schoolLmsEnabled)
+      ? resolveCampusActions(semantic.destinations, lmsMode).filter((action) =>
+          action.href !== '/tronclass' || !matches.some((match) => match.href === action.href))
       : getQuickCampusActions(
           query,
-          schoolLmsEnabled,
+          lmsMode,
           platformAudience ? 'platform' : 'school',
         ).filter((action) => !matches.some((match) => match.href === action.href));
 
@@ -407,21 +407,20 @@ function ServiceDirectory() {
       expanded: expandedDirectorySections(directory.current),
     });
   }
-  function serviceStatus(service: Pick<CampusService, 'href' | 'access'> & { text?: string; note?: string }) {
-    const { notes } = directoryServiceStatus(service);
-    const access = serviceAccessLabel(service.access, options);
-    return [...notes.filter((note) => note !== access), access].join(' · ');
+  function serviceConditions(service: Pick<CampusService, 'access'> & { note?: string }, id?: string) {
+    const conditions = serviceAccessConditions(service, options).join(' · ');
+    return conditions ? <small id={id} className={styles.access}>{conditions}</small> : null;
   }
   function renderServiceLink(service: CampusService & { note?: string }, secondary = false) {
-    const status = serviceStatus(service);
     const accessId = `service-access-${service.href.replace(/[^a-z0-9]+/gi, '-')}`;
+    const conditions = serviceConditions(service, accessId);
     return (
       <Link
         key={service.href}
         className={`${styles.service}${secondary ? ` ${styles.secondaryService}` : ''}`}
         href={campusServiceHref(service.href, schoolSearch)}
         data-search-return-kind="service"
-        aria-describedby={accessId}
+        aria-describedby={conditions ? accessId : undefined}
         onNavigate={() => rememberLeaving(campusServiceHref(service.href, schoolSearch), 'service')}
       >
         {/* 與「探索」「交流」目錄同一種列：圖示、名稱、右側使用條件、箭頭。 */}
@@ -433,13 +432,13 @@ function ServiceDirectory() {
         <div className={styles.serviceBody}>
           <h3>{service.name}</h3>
         </div>
-        <small id={accessId} className={styles.access}>{status}</small>
+        {conditions}
         <CampusIcon name="arrow" size={18} />
       </Link>
     );
   }
   function renderService(service: CampusService) {
-    const children = browsing ? secondaryCampusServices(service.href, schoolLmsEnabled) : [];
+    const children = browsing ? secondaryCampusServices(service.href, lmsMode) : [];
     return (
       <div key={service.href} className={styles.serviceEntry}>
         {renderServiceLink(service)}
@@ -485,7 +484,6 @@ function ServiceDirectory() {
                 autoComplete="off"
                 enterKeyHint="search"
                 placeholder="借書、教室、公車…"
-                aria-describedby="service-search-help"
                 aria-controls="service-search-results"
                 onChange={(event) =>
                   updateFilters(
@@ -541,9 +539,6 @@ function ServiceDirectory() {
               </button>
             </div>
           </div>
-          <p id="service-search-help" className={styles.searchHint}>
-            輸入服務名稱或想做的事，按 Enter 查看結果。
-          </p>
           <div className={styles.filters} role="group" aria-label="服務分類">
             {[{ id: 'all', label: '全部' }, ...SERVICE_CATEGORIES].map((item) => (
               <button
@@ -560,9 +555,9 @@ function ServiceDirectory() {
                 {/* 與「探索」「交流」目錄一致：分類旁顯示目前關鍵字下的項目數。 */}
                 <span className={styles.categoryCount} aria-hidden="true">
                   {countCampusSearchResults(
-                    searchCampusServices(query, item.id as ServiceCategory | 'all', schoolLmsEnabled),
+                    searchCampusServices(query, item.id as ServiceCategory | 'all', lmsMode),
                     browsing,
-                    schoolLmsEnabled,
+                    lmsMode,
                   )}
                 </span>
               </button>
@@ -653,7 +648,7 @@ function ServiceDirectory() {
                     }
                   >
                     <strong>{action.name}</strong>
-                    <small className={styles.access}>{serviceStatus(action)}</small>
+                    {serviceConditions(action)}
                     {semantic?.previews
                       ?.filter((preview) => preview.destination === action.destination)
                       .map((preview) => (

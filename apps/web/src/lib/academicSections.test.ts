@@ -66,7 +66,7 @@ const lmsLabels = (options: Parameters<typeof academicLmsSections>[0]) =>
 
 it('gives school coursework one entrance: the workspace replaces the read-only page', () => {
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: true, campus: 'pu' }))
-    .toEqual(['玩課雲', '校方課程']);
+    .toEqual(['玩課雲課務', '校方課程']);
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: false, schoolLmsEnabled: true, campus: 'pu' }))
     .toEqual(['校方課程', '校方作業與教材']);
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: false, schoolLmsEnabled: false, campus: 'pu' }))
@@ -77,12 +77,12 @@ it('offers the PU workspace only where it applies, and never drops the current p
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: 'ntu' }))
     .toEqual(['校方課程']);
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: 'all' }))
-    .toEqual(['玩課雲', '校方課程']);
+    .toEqual(['玩課雲課務', '校方課程']);
   expect(lmsLabels({ pathname: '/grades', tronClassEnabled: true, schoolLmsEnabled: false, campus: null }))
-    .toEqual(['玩課雲', '校方課程']);
+    .toEqual(['玩課雲課務', '校方課程']);
   // A direct link stays in the strip even when the flag is off or another campus is selected.
   expect(lmsLabels({ pathname: '/tronclass', tronClassEnabled: false, schoolLmsEnabled: false, campus: 'ntu' }))
-    .toEqual(['玩課雲', '校方課程']);
+    .toEqual(['玩課雲課務', '校方課程']);
   expect(lmsLabels({ pathname: '/school-lms', tronClassEnabled: true, schoolLmsEnabled: true, campus: 'pu' }))
-    .toEqual(['玩課雲', '校方課程', '校方作業與教材']);
+    .toEqual(['玩課雲課務', '校方課程', '校方作業與教材']);
 });

@@ -458,8 +458,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableMockSSO: !isReleaseLike && process.env.EXPO_PUBLIC_ENABLE_MOCK_SSO === 'true',
       enableUniversalDevAccounts,
       allowLocalMockAuth,
-      /** 僅在 `EXPO_PUBLIC_TRONCLASS_DATA_ENABLED=true` 時對 TronClass 發網路請求；未設定或非 true 則關閉，學校連線預設關閉。 */
+      // The production student workspace uses nuni’s authenticated integration. Older direct clients stay opt-in.
       tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
+      tronClassWorkspaceEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, isProduction),
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,
         false,

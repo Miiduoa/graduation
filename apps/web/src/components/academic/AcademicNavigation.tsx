@@ -1,11 +1,13 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import {
+  useSchoolLmsReadonlyEnabled,
+  useTronClassIntegrationEnabled,
+} from '@/components/SchoolLmsReadonlyProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
-import { useTronClassIntegrationEnabled } from '@/components/TronClassIntegrationProvider';
 import {
   ACADEMIC_SECTIONS,
   academicLmsSections,

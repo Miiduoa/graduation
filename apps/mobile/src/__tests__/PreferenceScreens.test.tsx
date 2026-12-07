@@ -179,30 +179,48 @@ test('help uses actual version and feedback route, with searchable answers and n
   expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
 });
 
-test('accessibility displays live system state and cleans up both subscriptions', async () => {
+test('accessibility shares a single native motion observer and cleans up every subscription', async () => {
   const initialReader = deferred<boolean>();
+  const initialMotion = deferred<boolean>();
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockReturnValue(initialReader.promise);
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  const listeners: Record<string, (enabled: boolean) => void> = {};
-  const removals: jest.Mock[] = [];
+  const readMotion = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockReturnValue(initialMotion.promise);
+  const listeners: Record<string, Set<(enabled: boolean) => void>> = {};
+  const subscriptions: { event: string; remove: jest.Mock }[] = [];
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((event, listener) => {
-    listeners[event] = listener as (enabled: boolean) => void;
-    const remove = jest.fn();
-    removals.push(remove);
+    const callback = listener as (enabled: boolean) => void;
+    const observers = (listeners[event] ??= new Set());
+    observers.add(callback);
+    const remove = jest.fn(() => observers.delete(callback));
+    subscriptions.push({ event, remove });
     return { remove };
   });
   const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
   const view = render(wrap(<AccessibilitySettingsScreen navigation={navigation} />));
-  await waitFor(() => expect(view.getByText('未開啟')).toBeTruthy());
-  act(() => listeners.screenReaderChanged(true));
+  await waitFor(() => expect(readMotion).toHaveBeenCalledTimes(1));
+  expect(view.getAllByText('正在讀取…')).toHaveLength(2);
+  act(() => listeners.screenReaderChanged.forEach((notify) => notify(true)));
   await act(async () => initialReader.resolve(false));
+  expect(view.getByText('已開啟')).toBeTruthy();
+  act(() => listeners.reduceMotionChanged.forEach((notify) => notify(true)));
+  await act(async () => initialMotion.resolve(false));
+  expect(view.getAllByText('已開啟')).toHaveLength(2);
+  act(() => listeners.reduceMotionChanged.forEach((notify) => notify(false)));
+  expect(view.getByText('未開啟')).toBeTruthy();
   expect(view.getByText('已開啟')).toBeTruthy();
   expect(view.queryAllByRole('switch')).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
   expect(openSettings).toHaveBeenCalledTimes(1);
+  // The settings row and animated controls must share the same native observer.
+  expect(readMotion).toHaveBeenCalledTimes(1);
+  expect(subscriptions.map(({ event }) => event).sort()).toEqual([
+    'reduceMotionChanged',
+    'screenReaderChanged',
+  ]);
   view.unmount();
-  expect(removals).toHaveLength(2);
-  for (const remove of removals) expect(remove).toHaveBeenCalledTimes(1);
+  for (const { remove } of subscriptions) expect(remove).toHaveBeenCalledTimes(1);
+  for (const observers of Object.values(listeners)) expect(observers.size).toBe(0);
 });
 
 test('unavailable system state and settings failures are visible instead of reported as success', async () => {

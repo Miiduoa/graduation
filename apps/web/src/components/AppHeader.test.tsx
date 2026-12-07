@@ -123,6 +123,20 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([null, 'session-a'])('opens the course overview from the primary study entry with platform context %s', (context) => {
+  state.context = context;
+  state.pathname = '/timetable';
+  state.search = 'campus=pu&token=private&q=unrelated';
+  render(<AppHeader />);
+  const study = within(screen.getByRole('navigation', { name: '主要導覽' })).getByRole('link', { name: '課務' });
+  const target = new URL(study.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/classroom');
+  expect(target.searchParams.get('campus')).toBe('pu');
+  expect(target.searchParams.has('token')).toBe(false);
+  expect(target.searchParams.has('q')).toBe(false);
+  expect(study.getAttribute('aria-current')).toBe('page');
+});
+
 it.each(['legacy', 'missing matchMedia', 'missing removal'] as const)(
   'mounts and unmounts with %s media support and releases resize listeners',
   (support) => {

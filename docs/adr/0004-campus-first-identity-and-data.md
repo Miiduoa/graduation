@@ -19,7 +19,15 @@ On general Web and App entry, a selected TronClass school leads with its officia
 
 Personal Google sign-in currently resolves a platform account. The pinned API also supports adding a school-configured credential to a tenant-local campus account. That endpoint requires an existing campus-account session in the same tenant. A PU Firebase school session and a consumer Google platform account still need an explicit ownership mapping, collision handling, and lookup at subsequent login. The first pilot should demonstrate that both sign-in methods return the same person and that disconnecting TronClass revokes future LMS reads. [Platform sign-in service](https://github.com/Miiduoa/nuni-prod/blob/9de47b4b3492325e430562c37bcad552867162db/apps/api/src/accounts/platform-account-service.ts#L171-L225) · [Tenant credential linking](https://github.com/Miiduoa/nuni-prod/blob/9de47b4b3492325e430562c37bcad552867162db/apps/api/src/accounts/account-service.ts#L246-L303)
 
-## Target contract (not yet implemented)
+## Course context increment — 2026-12-04
+
+The implementation now carries authenticated **per-course** `student`, `teacher` or `unknown` context through the course directory, Web/App workspace, personal deadlines and TronClass Agent. This context controls presentation, not campus membership or permission to submit. Explicitly conflicting source aliases are rejected by the independent student-operation gate. Missing source roles stay absent in the raw adapter so the existing positive HTML enrollment check can still establish student-operation authority; the display contract marks that context as unknown.
+
+New complete course directories retire older coursework when course membership or role changes. Agent suggestions require explicit student context, and teacher coursework stays outside personal pending/overdue counts. Student-card recovery distinguishes expired sessions from unconfirmed evidence/membership and account suspension; it does not issue a school credential from a course role.
+
+`courseContextVersion: 1` negotiates the additional response field. Deploy the new BFF before releasing the new App; older clients keep their existing response shape and need an App upgrade for role-aware presentation. Direct student TronClass sign-in, canonical account linking and official student-card issuance remain pending. See the [implementation and verification record](../nuni/tronclass-course-identity-2026-12-04.md).
+
+## Target identity contract (not yet implemented)
 
 - Canonical person ID, provider identities with unique (issuer, school/tenant, subject), membership and role grants separately scoped. Reuse existing authority/mappings only after reconciling Nuni and Firebase sessions; no parallel replacement table before migration design.
 - Linking transaction: authenticated person, recent reauthentication of both credentials, short-lived single-use nonce bound to account/tenant/provider, server-side issuer/audience/state/PKCE validation, atomic uniqueness and audit. A conflicting existing account requires a reviewed recovery path; do not match by email, name or student ID string alone. Prevent unlinking the last usable credential. Revoke source access independently of signing out and maintain migration rollback.

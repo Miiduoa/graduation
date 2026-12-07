@@ -1,17 +1,17 @@
 /**
- * TronClass 連線總開關（建置期／口試 demo 可關閉一切 LMS 網路）。
- *
- * - `app.config.ts` 注入 `extra.tronClassDataEnabled`（來自 `EXPO_PUBLIC_TRONCLASS_DATA_ENABLED`，僅在明確為 true 時開啟，預設 false）
- * - `tronClassClient` / `studentIdAuth` / `puDataCache.ensureTronClassSession` 統一讀此旗標
+ * The release student workspace uses the nuni API. Legacy school clients require
+ * an explicit build-time opt-in. An explicit offline build disables both paths.
  */
 import Constants from 'expo-constants';
 
 export const TRONCLASS_DATA_DISABLED_MESSAGE = '目前已停用 LMS（TronClass）連線';
 
-export function isTronClassDataFetchEnabled(): boolean {
+export type TronClassAccessScope = 'legacy' | 'student-workspace';
+
+export function isTronClassDataFetchEnabled(scope: TronClassAccessScope = 'legacy'): boolean {
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  if (extra.tronClassDataEnabled === true) return true;
-  return false;
+  return extra.tronClassDataEnabled === true ||
+    (scope === 'student-workspace' && extra.tronClassWorkspaceEnabled === true);
 }
 
 const TRONCLASS_PU_HOST = 'tronclass.pu.edu.tw';

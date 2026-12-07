@@ -15,6 +15,8 @@ const practice = { id: 401, title: '期中考前複習', type: 'exam', is_practi
 const formal = { id: 402, title: '期末考', type: 'exam', is_practice_mode: false, exam_submissions: [],
   start_time: '2026-06-20T02:00:00Z', end_time: '2026-06-20T04:00:00Z', is_closed: false, is_started: true };
 const submissions = { exam_score: 87.5, exam_final_score: null, submissions: [{ id: 9001, exam_id: 401, score: '87.5' }] };
+// Server-rendered enrollment evidence from the fixed course page.
+const studentPage = '<input type="hidden" id="courseId" value="101"><input type="hidden" id="enrollment-is-student" value="True">';
 
 function setup(exams: unknown[] = [practice, formal]) {
   const bindings = { requireBinding: vi.fn().mockResolvedValue(binding), assertCurrent: vi.fn().mockResolvedValue(undefined) };
@@ -23,6 +25,7 @@ function setup(exams: unknown[] = [practice, formal]) {
     fetchHomeworkPage: vi.fn(), fetchActivities: vi.fn(), fetchCourseAnnouncements: vi.fn(), fetchSiteAnnouncements: vi.fn(),
     fetchExams: vi.fn().mockResolvedValue({ ok: true, value: exams }),
     fetchExamSubmissions: vi.fn().mockResolvedValue({ ok: true, value: submissions }),
+    fetchCoursePage: vi.fn().mockResolvedValue({ ok: true, value: studentPage }),
   };
   return { reader: createTronClassExamReader({ bindings, source, now: () => Date.parse('2026-06-20T03:00:00Z') }), bindings, source };
 }
@@ -79,6 +82,10 @@ describe('TronClass exam reader', () => {
     const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
     expect(result.exams.map(exam => exam.id)).toEqual([401, 402]);
     expect(source.fetchExams).toHaveBeenCalledTimes(1);
+    // Without the upcoming feed a conflicting course role cannot be ruled out.
+    expect(result.partial).toBe(true);
+    expect(result.exams[0]).toMatchObject({ attempted: null, score: null, scoreStatus: 'unread' });
+    expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
   });
 
   it('rejects a replaced binding before any school read', async () => {
@@ -202,6 +209,101 @@ describe('TronClass exam reader', () => {
     expect(result.partial).toBe(true);
     expect(result.exams).toHaveLength(20);
     expect(result.exams.filter((exam) => exam.scoreStatus === 'unread')).toHaveLength(8);
+  });
+
+  describe('personal results need the student role', () => {
+    const withheld = { attempted: null, attempts: null, score: null, scoreStatus: 'unread' };
+
+    it.each([
+      { role: 'teacher' }, { enroll_role: 'teacher' }, { role: 'student', enroll_role: 'teacher' },
+      { role: 'ta' }, { role: null }, { enroll_role: ['student'] },
+    ])('keeps the exam list but withholds attempts and scores for course role %j', async (fields) => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) =>
+        opts.status === 'ongoing' ? [{ ...course, ...fields }] : []);
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.exams.map((exam) => exam.id)).toEqual([401, 402]);
+      for (const exam of result.exams) expect(exam).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+      expect(source.fetchCoursePage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a non-student page', studentPage.replace('True', 'False')],
+      ['another course\'s page', studentPage.replace('101', '102')],
+      ['an empty page', ''],
+    ])('withholds attempts when the course HTML is %s', async (_name, html) => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCoursePage!).mockResolvedValue({ ok: true, value: html });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      for (const exam of result.exams) expect(exam).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    });
+
+    it('withholds attempts when the course page cannot be read', async () => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCoursePage!).mockResolvedValue({ ok: false, status: 500 });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      for (const exam of result.exams) expect(exam).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    });
+
+    it('does not choose a student role when the ongoing and upcoming feeds disagree', async () => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) =>
+        [{ ...course, role: opts.status === 'ongoing' ? 'student' : 'teacher' }]);
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      for (const exam of result.exams) expect(exam).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    });
+
+    it.each(['teacher', 'removed'] as const)('withdraws a read score when the course becomes %s during the read', async (change) => {
+      const { reader, source } = setup([practice]);
+      vi.mocked(source.fetchExamSubmissions!).mockImplementation(async () => {
+        vi.mocked(source.fetchCourses).mockImplementation(async (_cookie, opts) =>
+          change === 'teacher' && opts.status === 'ongoing' ? [{ ...course, role: 'teacher' }] : []);
+        return { ok: true, value: submissions };
+      });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.exams[0]).toMatchObject(withheld);
+      expect(source.fetchExamSubmissions).toHaveBeenCalledTimes(1);
+    });
+
+    it('withholds a read score when the role recheck cannot reach the school', async () => {
+      const { reader, source } = setup([practice]);
+      vi.mocked(source.fetchExamSubmissions!).mockImplementation(async () => {
+        vi.mocked(source.fetchCourses).mockRejectedValue(new Error('temporary directory failure'));
+        return { ok: true, value: submissions };
+      });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.partial).toBe(true);
+      expect(result.exams[0]).toMatchObject(withheld);
+    });
+
+    it('withdraws a read score when the course page stops showing a student', async () => {
+      const { reader, source } = setup([practice]);
+      vi.mocked(source.fetchCoursePage!)
+        .mockResolvedValueOnce({ ok: true, value: studentPage })
+        .mockResolvedValueOnce({ ok: true, value: studentPage.replace('True', 'False') });
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.exams[0]).toMatchObject(withheld);
+    });
+
+    it('checks the role once before and once after the score reads', async () => {
+      const { reader, source } = setup();
+      await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(source.fetchCoursePage).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['a published time in the future', { publish_time: '2099-01-01T00:00:00Z' }],
+      ['an unpublished exam', { is_published: false }],
+    ])('omits %s', async (_name, change) => {
+      const { reader, source } = setup([{ ...practice, ...change }, formal]);
+      const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
+      expect(result.exams.map((exam) => exam.id)).toEqual([402]);
+      expect(source.fetchExamSubmissions).not.toHaveBeenCalled();
+    });
   });
 
   it('stops when the school session is rejected during a score read', async () => {

@@ -190,17 +190,31 @@ it('cancels the old detail read on an account switch and ignores its delayed com
   expect(newSignal?.aborted).toBe(true);
 });
 
-it('offers the nuni workspace only for the enabled Providence integration, without asserting a legacy login is shared', async () => {
+it('opens the exact assignment in nuni for a signed-out student only when their campus supports it', async () => {
   context.uid = null;
   const view = render(<HomeworkDetailPage integrationEnabled />);
-  const entry = screen.getByRole('link', { name: '開啟 TronClass 工作區' });
-  expect(entry.getAttribute('href')).toBe('/tronclass');
-  expect(screen.getByText(/不代表 nuni 工作區的連接已失效/)).toBeTruthy();
+  const entry = screen.getByRole('link', { name: '在 nuni 開啟作業' });
+  expect(entry.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=10001&homeworkId=20001');
+  expect(entry.hasAttribute('target')).toBe(false);
   expect(loadTronClassLms).not.toHaveBeenCalled();
   context.schoolId = 'nthu';
   view.rerender(<HomeworkDetailPage integrationEnabled />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 開啟作業' })).toBeNull();
   context.schoolId = 'pu';
   view.rerender(<HomeworkDetailPage />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 nuni 開啟作業' })).toBeNull();
 });
+
+it.each(['ready', 'missing', 'connecting', 'unavailable', 'reconnect'] as const)(
+  'keeps the exact in-app action accessible with a %s legacy response', async (state) => {
+    if (state === 'missing') vi.mocked(loadTronClassLms).mockResolvedValueOnce({ ...snapshot(), homework: [] });
+    if (state !== 'ready' && state !== 'missing') {
+      vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError(state));
+    }
+    render(<HomeworkDetailPage integrationEnabled />);
+    await screen.findByRole('link', { name: '回到作業清單' });
+    expect(screen.getByRole('link', { name: '在 nuni 開啟作業' }).getAttribute('href'))
+      .toBe('/tronclass?campus=pu&courseId=10001&homeworkId=20001');
+    expect(screen.queryByRole('link', { name: '玩課雲同一筆 ↗' })).toBeNull();
+  },
+);

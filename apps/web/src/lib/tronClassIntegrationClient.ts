@@ -1,7 +1,11 @@
+import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
-import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
+import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
+import { decodeTronClassCourseIndex, type TronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
+import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { decodeTronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   decodeTronClassPreparationCancellation,
@@ -163,6 +167,20 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'course-grades') {
+    if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
+    if (isRecord(value) && isRevision(value.revision) && value.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', '玩課雲連線已變更，請重新讀取。', 409, input.revision);
+    }
+    return decodeTronClassCourseGrades(value, { courseId: input.courseId, revision: input.revision }) ?? invalidResponse();
+  }
+  if (action === 'recover-operation') {
+    if (!isRecord(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
+      !isId(value.courseId) || !isId(value.homeworkId) || !isRevision(value.revision) ||
+      value.courseId !== input.courseId || value.homeworkId !== input.homeworkId || value.revision !== input.revision ||
+      !(value.operationId === null || (isOperationId(value.operationId) && (input.hint === undefined || value.operationId === input.hint)))) return invalidResponse();
+    return value.operationId;
+  }
   if (action === 'courses') {
     const index = decodeTronClassCourseIndex(value) ?? invalidResponse();
     if (input.revision !== undefined && index.revision !== input.revision) {
@@ -215,6 +233,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
           isText(item.status) &&
+          (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
           isText(item.href),
         1000,
       ) ||
@@ -244,6 +263,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           hasScope(item) &&
           (isText(item.id) || isId(item.id)) &&
           isText(item.type) &&
+          (item.content === undefined || (isText(item.content) && item.content.length <= LMS_MATERIAL_TEXT_MAX)) &&
           isArrayOf(
             item.files,
             (file) =>
@@ -296,6 +316,12 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
       snapshot.materials.some(outsideCourseScope)
     )
       return invalidResponse();
+    if (snapshot.otherActivities !== undefined) {
+      const otherActivities = decodeTronClassOtherActivities(snapshot.otherActivities, {
+        courseIds: [...courses], ...(isId(requestedCourse) ? { courseId: requestedCourse } : {}),
+      }) ?? invalidResponse();
+      return { ...snapshot, otherActivities };
+    }
   } else if (action === 'prepare') {
     if (
       value.source !== 'tronclass' ||
@@ -431,6 +457,7 @@ export function createTronClassClient(identity: TronClassIdentity) {
   async function request<T>(action: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
     signal?.throwIfAborted();
     const authHeaders = await headers();
+    if (action === 'prepare') authHeaders['X-TronClass-Group-History'] = '1';
     signal?.throwIfAborted();
     const deadline = AbortSignal.timeout(action === 'connect' || action === 'disconnect' ? 90000 : 60000);
     const response = await fetch('/api/tronclass', {
@@ -482,9 +509,14 @@ export function createTronClassClient(identity: TronClassIdentity) {
       }, signal),
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
-    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision }, signal),
+    courseGrades: (input: { courseId: number; revision: string }, signal?: AbortSignal) => {
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
+      if (!isId(target.courseId) || !isRevision(target.revision)) return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請重新選擇課程後再查看成績。'));
+      return request<TronClassCourseGradesResult>('course-grades', target, signal);
+    },
+    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1 }, signal),
     sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
-      request<TronClassSnapshot>('sync', { courseId, revision }, signal),
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1 }, signal),
     /** Read-only exam list and the student's own published scores for one course. */
     exams: (courseId: number, signal?: AbortSignal, revision?: string) =>
       request<TronClassCourseExams>('exams', { courseId, revision }, signal),
@@ -530,6 +562,8 @@ export function createTronClassClient(identity: TronClassIdentity) {
       attachments: string[];
       confirmed: true;
     }) => request<TronClassSubmissionResult>('submit', input),
+    recoverOperation: (courseId: number, homeworkId: number, revision: string, hint?: string, signal?: AbortSignal) =>
+      request<string | null>('recover-operation', { courseId, homeworkId, revision, ...(hint ? { hint } : {}) }, signal),
     reconcile: (operationId: string, revision: string) =>
       request<TronClassSubmissionResult>('reconcile', { operationId, revision }),
     async cancelPreparation(input: {

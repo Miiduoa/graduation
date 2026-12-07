@@ -1,0 +1,451 @@
+{
+  "recordedAt": "2026-12-06T05:34:48.576635+00:00",
+  "targetSourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "targetSourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+  "scope": "局部、多輪、逐測試檔去重；不是單次全量suite或新head GitHub CI。",
+  "coreTotals": {
+    "files": 19,
+    "passed": 1245,
+    "failed": 0,
+    "skipped": 0
+  },
+  "groups": {
+    "shared_bff": {
+      "files": 8,
+      "passed": 607,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web_ui": {
+      "files": 3,
+      "passed": 214,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web_grade": {
+      "files": 1,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "mobile": {
+      "files": 5,
+      "passed": 374,
+      "failed": 0,
+      "skipped": 0
+    },
+    "map_759": {
+      "files": 2,
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "coreFiles": [
+    {
+      "path": "apps/mobile/src/__tests__/CourseModulesScreen.test.tsx",
+      "report": "activity-index-legacy/focused-results.json",
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 37,
+      "source": {
+        "path": "apps/mobile/src/__tests__/CourseModulesScreen.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "dc663cb48aba8ac5b8dbe4b42509ed3fcc3feef2",
+        "sha256": "47233f1a227043aaabe90702c34fc09ec7e2e6a4566fb9edb4614d7ea60ba031",
+        "bytes": 12936
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/mobile-final-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "mobile"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassOtherActivities.test.tsx",
+      "report": "activity-index/mobile-focused-final.json",
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 19,
+      "source": {
+        "path": "apps/mobile/src/__tests__/TronClassOtherActivities.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "9aeac30173bdd179c7c133d34da6fb5b90a35dd5",
+        "sha256": "54fa9ceee2046ee0e9e5cd68425af7cb7e061c33da5b8129f5707d7d5432eda3",
+        "bytes": 8697
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/mobile-final-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "mobile"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+      "report": "activity-index/mobile-focused-final.json",
+      "passed": 183,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 183,
+      "source": {
+        "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "4f4efc2e7bd168521b92c348d847735a12f0e3d8",
+        "sha256": "2991585703aa71e762f8957f39d7234dc52ca59a60151fe2e293a6d19d0968ba",
+        "bytes": 175879
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/mobile-final-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "mobile"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/services/tronClassMaterialClassification.test.ts",
+      "report": "activity-index-type-overlap/green-results.json",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 15,
+      "source": {
+        "path": "apps/mobile/src/__tests__/services/tronClassMaterialClassification.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "86af3ffd2b7ac98b0ce479a0d68870fe9405be6d",
+        "sha256": "8e0d347396bdcebc356ed449d63ce011d86e319c3bf7db45585793d9093671d9",
+        "bytes": 8639
+      },
+      "runRecordedHead": "5dca2e654c2b8a41a1b0180fde378533153c6f76",
+      "sourceMetadata": "activity-index-type-overlap/green.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "mobile"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassIntegration.test.ts",
+      "report": "activity-index/mobile-focused-final.json",
+      "passed": 120,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 120,
+      "source": {
+        "path": "apps/mobile/src/__tests__/tronClassIntegration.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "2488f7b49de3021275eecca812422edce8f0cb68",
+        "sha256": "a350d97b8aedf904e5793e6317880f31eeb387674519e0855238ed7592f8e8e6",
+        "bytes": 35437
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/mobile-final-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "mobile"
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingEntrance.test.ts",
+      "report": "activity-index-root/map-results.json",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 9,
+      "source": {
+        "path": "apps/web/src/app/map/campusWalkingEntrance.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "537e1b8f4812d3551c20086189c59c88f1338acb",
+        "sha256": "f408cc9c6d039d5b4aec6bfe738cc7339f6e9ab8e8549a91a81ff7a719eead58",
+        "bytes": 13242
+      },
+      "runRecordedHead": "5dca2e654c2b8a41a1b0180fde378533153c6f76",
+      "sourceMetadata": "activity-index-root/map-regression.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "map_759"
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingOsm.test.ts",
+      "report": "activity-index-root/map-results.json",
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 28,
+      "source": {
+        "path": "apps/web/src/app/map/campusWalkingOsm.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "266ee87b4320ae5d30bd76d517d8f96a66ab4c06",
+        "sha256": "c06c1c16ddcaef64f8c788e0aebd12d27f2a236cd08ee221e3347da57c020351",
+        "bytes": 16650
+      },
+      "runRecordedHead": "5dca2e654c2b8a41a1b0180fde378533153c6f76",
+      "sourceMetadata": "activity-index-root/map-regression.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "map_759"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseActivities.test.tsx",
+      "report": "activity-index-web/source-error-final-results.json",
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 24,
+      "source": {
+        "path": "apps/web/src/features/tronclass/TronClassCourseActivities.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "09df4334a6e38bd660e439482c7ec3e683103fbe",
+        "sha256": "01ef967d67cd53fb5bed8d0de23fbd532c81cc0f116290a31e3f484825ca9619",
+        "bytes": 15235
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index-web/web-ui-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "web_ui"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseGrades.test.tsx",
+      "report": "activity-index-root/grade-fixture-results.json",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 13,
+      "source": {
+        "path": "apps/web/src/features/tronclass/TronClassCourseGrades.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "3d8b73cef01c14fe40d6b0fc3218a81810c769f4",
+        "sha256": "ae08891ca9b89262126fd5bf21b2ad0db947c7e34119d02ed00763039bd20714",
+        "bytes": 9186
+      },
+      "runRecordedHead": "5dca2e654c2b8a41a1b0180fde378533153c6f76",
+      "sourceMetadata": "grade-fixture-observation.json",
+      "sourceBindingMethod": "raw-result plus root execution observation; committed final fixture source hash captured afterward",
+      "testSourceMatchesTarget": true,
+      "group": "web_grade"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+      "report": "activity-index-web/focused-results.json",
+      "passed": 137,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 137,
+      "source": {
+        "path": "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "6364896320105dc4debb7ddb3815e8cd3da6a19b",
+        "sha256": "814a970453ef28a93206e3f0ef9dcbf0c373eee200befafaff700a1ae6209fcb",
+        "bytes": 148387
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index-web/web-ui-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "web_ui"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspaceDestination.test.tsx",
+      "report": "activity-index-web/source-error-final-results.json",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 53,
+      "source": {
+        "path": "apps/web/src/features/tronclass/TronClassWorkspaceDestination.test.tsx",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "ff41667a5de15c52713ce4175790324c984e09ac",
+        "sha256": "9cb7baea5b433090bcb77fd18d1549332576cc05c7568301b291dd77d90c2c61",
+        "bytes": 37818
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index-web/web-ui-receipt.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "web_ui"
+    },
+    {
+      "path": "apps/web/src/lib/puLmsReadonly.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 15,
+      "source": {
+        "path": "apps/web/src/lib/puLmsReadonly.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "e6660a5467f9c73574b8db90a80cca52bf9b42b1",
+        "sha256": "0679af9676e3ffefe99a2301c9ac3785af3554f85893b654c318ee11f7d0f12f",
+        "bytes": 7225
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/server/schoolLmsReadonly.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 6,
+      "source": {
+        "path": "apps/web/src/lib/server/schoolLmsReadonly.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "ade2ed8d2e1b26bf1669c489e6c9b2b32691ea19",
+        "sha256": "ff804aa721f3304233d106578d7976d88ebc4ba91c5d91a9af1167528fbcd279",
+        "bytes": 1648
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "unchanged-git-blob-from-recorded-run-base; file not edited by the scoped task",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgent.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 125,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 125,
+      "source": {
+        "path": "apps/web/src/lib/server/tronClassAgent.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "051fbf5796b13506e273c5e3e426069e5c0a038e",
+        "sha256": "3401ab209122052026a3789b18df6800b3e8b1207173948a854dd80442a44493",
+        "bytes": 42712
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "unchanged-git-blob-from-recorded-run-base; file not edited by the scoped task",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationRoute.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 72,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 72,
+      "source": {
+        "path": "apps/web/src/lib/server/tronClassIntegrationRoute.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "ddb37352a16778c3d0f0b20d0a9db2d7bd1f25e8",
+        "sha256": "60b21226707c4b386b4b3b9a664e416dc092abc9357c774a79c0989d848222a3",
+        "bytes": 34817
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationSource.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 161,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 161,
+      "source": {
+        "path": "apps/web/src/lib/server/tronClassIntegrationSource.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "a794503326399304d544738e91933124230eae79",
+        "sha256": "e4cbdd108b7db73c2e38b89ed0f776167120f4fa6e4bfe8652a1d11cb5140faa",
+        "bytes": 65432
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassMaterialDownload.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 71,
+      "source": {
+        "path": "apps/web/src/lib/server/tronClassMaterialDownload.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "fb1c653cdfbd31c47329b90dde9de3920f3a52e1",
+        "sha256": "702de4b0ae4d8e12ead7337d8e0ae34ef60be94d1c84ff44892e7b1808e39777",
+        "bytes": 22404
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationClient.test.ts",
+      "report": "activity-index/web-focused-results.json",
+      "passed": 128,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 128,
+      "source": {
+        "path": "apps/web/src/lib/tronClassIntegrationClient.test.ts",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "e4990ea5a2d54e4cf2f6069007fae0d14977232f",
+        "sha256": "916581fed56707ae0199112ba6d9dd45127a8130df1c1dbfd007b33859258828",
+        "bytes": 38095
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/web-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    },
+    {
+      "path": "packages/shared/tests/tronClassOtherActivities.test.cjs",
+      "report": "activity-index/shared-focused.log",
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 29,
+      "format": "Node TAP",
+      "source": {
+        "path": "packages/shared/tests/tronClassOtherActivities.test.cjs",
+        "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+        "gitBlob": "df8df8f6ff0f672d88a846b049126801e499c550",
+        "sha256": "0e1b4d5520034b99f5780d43b14d27b15a74569a050f30c33e3193d6ced9b169",
+        "bytes": 3879
+      },
+      "runRecordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceMetadata": "activity-index/shared-focused.json",
+      "sourceBindingMethod": "recorded-source-sha256",
+      "testSourceMatchesTarget": true,
+      "group": "shared_bff"
+    }
+  ],
+  "separateLaterMainCompatibility": {
+    "sourceHead": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+    "files": 1,
+    "passed": 40,
+    "failed": 0,
+    "skipped": 0,
+    "details": "compatibility-main5a.json"
+  },
+  "combinedMultiRoundDistinctTotals": {
+    "files": 20,
+    "passed": 1285,
+    "failed": 0,
+    "skipped": 0
+  },
+  "replacementRules": [
+    "Web UI採用最後兩檔77例＋未再改Workspace137；不相加重跑。",
+    "Mobile legacy reader從raw內3例→14例→15例逐檔替換；CourseModules採用37例。",
+    "紅測試、filtered案例與較舊版本結果保留但不加入最新通過數。",
+    "main5a相容性1檔40例與49ad core分開列出，不把49ad browser說成e79重新執行。"
+  ],
+  "excludedPriorRemoteHeads": [
+    "e5a16e6169a6b36957b78d9b48530b0f008fa8c0",
+    "b9678673ee4792217b3fd29ea219dee6c929eb60"
+  ]
+}

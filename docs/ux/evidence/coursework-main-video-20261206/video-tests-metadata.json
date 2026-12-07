@@ -1,0 +1,42 @@
+{
+  "command": [
+    "corepack",
+    "pnpm",
+    "--filter",
+    "mobile",
+    "exec",
+    "jest",
+    "--runInBand",
+    "--runTestsByPath",
+    "src/__tests__/screens/VideoMaterialScreen.session.test.tsx",
+    "src/__tests__/utils/videoPlaybackState.test.ts",
+    "--json",
+    "--outputFile=/workspace/scratch/30d0447134ca/validation-dec06/main-video-integration/video-tests.json"
+  ],
+  "cwd": "/workspace/scratch/30d0447134ca/graduation",
+  "node": "v22.23.5",
+  "nodeOptions": "--max-old-space-size=4096",
+  "headBefore": "2d8b8b1e2a622d8f6fcf2ce1865910249cfec544",
+  "treeBefore": "74bf9537c3d8084c27fbcae18f6b855224b5c4db",
+  "headAfter": "2d8b8b1e2a622d8f6fcf2ce1865910249cfec544",
+  "startedAtUtc": "2026-12-06T03:58:15.466348+00:00",
+  "finishedAtUtc": "2026-12-06T03:58:20.779023+00:00",
+  "startedAtTaipei": "2026-12-06T11:58:15.466348+08:00",
+  "finishedAtTaipei": "2026-12-06T11:58:20.779023+08:00",
+  "elapsedSeconds": 5.314556831999653,
+  "exitCode": 0,
+  "sourceBefore": {
+    "apps/mobile/src/__tests__/screens/VideoMaterialScreen.session.test.tsx": "sha256:084d940bc932a06218df86d3afd5bfaed31db41f5d55cf9db26e0c926c958dac",
+    "apps/mobile/src/__tests__/utils/videoPlaybackState.test.ts": "sha256:6fe1b7e5f9ae653bf5b26798b69d37df2f70d414489035f4636dbe43a901173b",
+    "apps/mobile/src/screens/VideoMaterialScreen.tsx": "sha256:a3270a37788f2451984229e8c075b07b362bf7761e4600e1d530bb0f74461f86",
+    "apps/mobile/src/utils/videoPlaybackState.ts": "sha256:b2fc35eae8da41f3e65047ae252a43a46e6b6325255b83730dd0af59ff5eed40"
+  },
+  "sourceAfter": {
+    "apps/mobile/src/__tests__/screens/VideoMaterialScreen.session.test.tsx": "sha256:084d940bc932a06218df86d3afd5bfaed31db41f5d55cf9db26e0c926c958dac",
+    "apps/mobile/src/__tests__/utils/videoPlaybackState.test.ts": "sha256:6fe1b7e5f9ae653bf5b26798b69d37df2f70d414489035f4636dbe43a901173b",
+    "apps/mobile/src/screens/VideoMaterialScreen.tsx": "sha256:a3270a37788f2451984229e8c075b07b362bf7761e4600e1d530bb0f74461f86",
+    "apps/mobile/src/utils/videoPlaybackState.ts": "sha256:b2fc35eae8da41f3e65047ae252a43a46e6b6325255b83730dd0af59ff5eed40"
+  },
+  "sourceUnchanged": true,
+  "log": "video-tests.log"
+}

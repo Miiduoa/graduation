@@ -16,6 +16,7 @@ import {
   type NuniUnit,
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import {
   formatTaipeiDateTime,
   parseTaipeiInstant,
@@ -26,9 +27,13 @@ import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
 import { NuniSignIn } from '@/components/NuniSignIn';
+import { SchoolSelector } from '@/components/SchoolSelector';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
+import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { platformDestination } from '@/lib/accountDestination';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useLocationHash } from '@/lib/useLocationHash';
@@ -91,6 +96,78 @@ function Login() {
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
   return (
     <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={params.has('issue')} />
+  );
+}
+
+function SchoolCourseworkEntry() {
+  const params = useSearchParams();
+  const campusSearch = useCampusNavigationSearch(params);
+  const browse = useCampusBrowseContext({
+    school: params.get('school') ?? undefined,
+    schoolId: params.get('schoolId') ?? undefined,
+    campus: params.get('campus') ?? undefined,
+  });
+  const lmsMode = useCampusLmsMode(campusSearch);
+  const schoolReady = browse.status === 'ready' && !!browse.schoolId;
+
+  return (
+    <section className={styles.panel} aria-labelledby="public-school-course-title">
+      <h2 id="public-school-course-title">
+        {schoolReady ? `${browse.schoolName || '學校'}的課程` : '學校課程'}
+      </h2>
+      {schoolReady ? (
+        <div className={styles.actions}>
+          <Link
+            className={styles.button}
+            href={campusServiceHref(lmsMode === 'tronclass' ? '/tronclass' : '/school-courses', campusSearch)}
+          >
+            {lmsMode === 'tronclass' ? '開啟玩課雲課程與作業' : '查看學校課程與作業'}
+          </Link>
+          <Link className={`${styles.button} ${styles.secondary}`} href={campusServiceHref('/timetable', campusSearch)}>
+            開啟課表
+          </Link>
+        </div>
+      ) : (
+        <>
+          {browse.status === 'loading' ? (
+            <p role="status">正在確認所選校園…</p>
+          ) : (
+            <>
+              <p>{browse.status === 'error' ? '暫時無法讀取學校清單，請重新選擇校園。' : '選擇學校，開啟課程與作業。'}</p>
+              <SchoolSelector />
+            </>
+          )}
+          <Link className={`${styles.button} ${styles.secondary}`} href={campusServiceHref('/timetable', campusSearch)}>
+            開啟課表
+          </Link>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PublicCourseworkHome() {
+  const params = useSearchParams();
+  const hash = useLocationHash();
+  const campusSearch = useCampusNavigationSearch(params);
+  const query = params.toString();
+  const returnUrl = platformDestination(
+    params.get('returnUrl') ||
+      campusServiceHref(`/classroom${query ? `?${query}` : ''}${hash}`, campusSearch),
+  );
+
+  return (
+    <>
+      <header className={styles.heading}><h1>課程與作業</h1></header>
+      <SchoolCourseworkEntry />
+      <section className={styles.panel} aria-labelledby="public-nuni-course-title">
+        <h2 id="public-nuni-course-title">nuni 課程</h2>
+        <p>老師在 nuni 開課時，登入後即可查看或加入課程。</p>
+        <Link className={`${styles.button} ${styles.secondary}`} href={`/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`}>
+          登入 nuni 課程
+        </Link>
+      </section>
+    </>
   );
 }
 
@@ -514,7 +591,10 @@ function Workspace({ id }: { id: string }) {
               reload={reload}
               onConfirmed={acceptAssignment}
             />
-            <p className={styles.muted}>作業約每分鐘自動更新；回到畫面、切回分頁、網路恢復、自己送出或重新整理時立即更新。校方 LMS 等未串接來源請到原系統確認。</p>
+            <p className={styles.muted}>
+              作業約每分鐘自動更新；回到畫面、切回分頁、網路恢復、自己送出或重新整理時立即更新。校方
+              LMS 等未串接來源請到原系統確認。
+            </p>
             <aside className={!teacher ? workspaceStyles.studentAside : undefined}>
               {teacher && data.workspace.state === 'active' && (
                 <>
@@ -605,28 +685,65 @@ function AccountMembershipEntry({
   ) : null;
 }
 
-function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
+function ClassroomHome({ context }: { context: string }) {
+  const params = useSearchParams();
+  const browse = useCampusBrowseContext({
+    school: params.get('school') ?? undefined,
+    schoolId: params.get('schoolId') ?? undefined,
+    campus: params.get('campus') ?? undefined,
+  });
+  if (browse.status !== 'ready' || !isProvidenceSchoolId(browse.schoolId)) {
+    return <WorkspaceList schoolCoursework={<SchoolCourseworkEntry />} />;
+  }
+  return <ProvidenceClassroomHome key={context} context={context} />;
+}
+
+function ProvidenceClassroomHome({ context }: { context: string }) {
+  const [state, setState] = useState<
+    'checking' | 'hidden' | 'connected' | 'disconnected' | 'unknown'
+  >('checking');
   useEffect(() => {
     const controller = new AbortController();
-    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
-      (reason: unknown) => {
-        if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
-      },
-    );
+    void createTronClassClient({ kind: 'platform', context })
+      .status(controller.signal)
+      .then(
+        (connection) => {
+          if (!controller.signal.aborted)
+            setState(connection.connected ? 'connected' : 'disconnected');
+        },
+        (reason: unknown) => {
+          if (controller.signal.aborted) return;
+          setState(
+            reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_DISABLED'
+              ? 'hidden'
+              : 'unknown',
+          );
+        },
+      );
     return () => controller.abort();
   }, [context]);
 
-  if (!visible) return null;
   return (
-    <section className={styles.panel}>
-      <h2>連接靜宜大學的玩課雲課程</h2>
-      <Link className={styles.button} href="/tronclass">
-        連接 TronClass
-      </Link>
-    </section>
+    <WorkspaceList
+      schoolCoursework={
+        state === 'hidden' ? null : (
+          <section
+            className={styles.panel}
+            aria-labelledby="school-course-entry-title"
+            aria-busy={state === 'checking'}
+          >
+            <h2 id="school-course-entry-title">靜宜玩課雲</h2>
+            {state === 'checking' ? (
+              <p role="status">正在確認校方課程連線…</p>
+            ) : (
+              <Link className={styles.button} href="/tronclass?campus=pu">
+                {state === 'disconnected' ? '連接靜宜帳號' : '開啟玩課雲課務'}
+              </Link>
+            )}
+          </section>
+        )
+      }
+    />
   );
 }
 
@@ -637,6 +754,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   const { session, loading, error, refresh, pendingLogout, logout } = useNuniSession();
   let content: ReactNode;
   if (!hydrated || (loading && !session)) content = <PageLoadingCard message="正在確認登入狀態…" />;
+  else if (!session && pathname === '/classroom') content = <PublicCourseworkHome />;
   else if (!session || pathname === '/classroom/login') content = <Login />;
   else if (pathname === '/classroom/account')
     content = (
@@ -664,12 +782,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
       </section>
     );
   else if (pathname === '/classroom')
-    content = (
-      <>
-        <TronClassEntry key={session.context} context={session.context} />
-        <WorkspaceList key={session.context} />
-      </>
-    );
+    content = <ClassroomHome key={session.context} context={session.context} />;
   else if (pathname === '/classroom/material-bookmarks') content = <MaterialBookmarks />;
   else if (/^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(pathname))
     content = <Workspace key={`${session.context}:${pathname}`} id={pathname.split('/')[3]} />;

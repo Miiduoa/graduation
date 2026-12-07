@@ -53,6 +53,13 @@ export type LmsReadonlySource = {
     studentId: number,
     readOptions?: LmsReadOptions,
   ) => Promise<LmsReadResult<unknown>>;
+  /** The school derives group membership from the current session. */
+  fetchMyHomeworkGroup?: (
+    cookies: Record<string, string>, groupSetId: number, readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
+  fetchGroupSubmissionList?: (
+    cookies: Record<string, string>, activityId: number, groupId: number, readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
   /** Individual student permission records, read only from the bound identity. */
   fetchStudentMakeUpRecord?: (
     cookies: Record<string, string>,
@@ -65,6 +72,13 @@ export type LmsReadonlySource = {
     activityId: number,
     studentId: number,
     readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
+  /** The school session selects the student; publication is checked by the reader. */
+  fetchCourseSelfScore?: (
+    cookies: Record<string, string>, courseId: number, readOptions?: LmsReadOptions,
+  ) => Promise<LmsReadResult<unknown>>;
+  fetchCourseScoreSettings?: (
+    cookies: Record<string, string>, courseId: number, readOptions?: LmsReadOptions,
   ) => Promise<LmsReadResult<unknown>>;
   fetchActivities: (
     cookies: Record<string, string>,
@@ -119,10 +133,18 @@ export const tronClassLmsReadonlySource: LmsReadonlySource = {
     wrapRead(() => tronClassScraper.tcFetchCoursePageForAuthorization(cookies, courseId, readOptions)),
   fetchStudentSubmissionList: (cookies, activityId, studentId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchStudentHomeworkSubmissionList(cookies, activityId, studentId, readOptions)),
+  fetchMyHomeworkGroup: (cookies, groupSetId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchMyHomeworkGroup(cookies, groupSetId, readOptions)),
+  fetchGroupSubmissionList: (cookies, activityId, groupId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchGroupHomeworkSubmissionList(cookies, activityId, groupId, readOptions)),
   fetchStudentMakeUpRecord: (cookies, activityId, studentId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchStudentMakeUpHomeworkRecord(cookies, activityId, studentId, readOptions)),
   fetchStudentResubmitRecord: (cookies, activityId, studentId, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchStudentResubmitHomeworkRecord(cookies, activityId, studentId, readOptions)),
+  fetchCourseSelfScore: (cookies, courseId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchSelfScoreStrict(cookies, courseId, readOptions)),
+  fetchCourseScoreSettings: (cookies, courseId, readOptions) =>
+    wrapRead(() => tronClassScraper.tcFetchAnnounceScoreSettingsStrict(cookies, courseId, readOptions)),
   fetchActivities: (cookies, courseId, query, readOptions) =>
     wrapRead(() => tronClassScraper.tcFetchActivitiesRaw(cookies, courseId, query, readOptions)),
   fetchCourseAnnouncements: (cookies, courseId, readOptions) =>

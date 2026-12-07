@@ -171,6 +171,19 @@ it('treats a 503 connecting message as connecting even without details.code', as
   await expect(loadTronClassLms('student-a')).rejects.toMatchObject({ reason: 'connecting' });
 });
 
+it('preserves optional school material text and accepts older rows without it', async () => {
+  const material = {
+    id: 1, courseId: 10001, courseName: '資料庫系統', title: '講義', type: 'page',
+    href: 'https://tronclass.pu.edu.tw/course/10001/content#/activity/1', files: [],
+  };
+  fetchMock.mockResolvedValueOnce(Response.json({ result: snapshot({
+    materials: [{ ...material, content: '閱讀第三章' }, { ...material, id: 2 }],
+  }) }));
+  const { materials } = await loadTronClassLms('student-a');
+  expect(materials[0].content).toBe('閱讀第三章');
+  expect(materials[1]).not.toHaveProperty('content');
+});
+
 it('rejects a download link on a file the school marked as not downloadable', async () => {
   fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({
     result: snapshot({
