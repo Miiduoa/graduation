@@ -16,28 +16,49 @@
   gap: 16px;
 }
 
+/* The account sign-in is the page's main action, so it is the one raised card. */
 .flow .methods > section {
-  padding: clamp(18px, 3vw, 28px) 0;
-}
-
-.flow .methods > section > form {
-  margin-block: 20px;
-}
-
-.flow .methods > section > form > button {
-  width: 100%;
-  min-height: 48px;
+  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
 }
 
 .flow .methods > details {
   background: transparent;
 }
 
-.schoolEntry {
+.flow .schoolEntry {
   display: grid;
   gap: 12px;
+  max-width: none;
+  margin-bottom: 16px;
+  padding: clamp(18px, 3vw, 24px);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-soft);
 }
 
 .schoolEntry h2 {
   margin-bottom: 0;
+}
+
+.schoolEntry label {
+  margin-block: 0;
+}
+
+.schoolEntry > div {
+  margin-top: 4px;
+}
+
+.schoolEntry > p:last-child {
+  margin-bottom: 0;
+}
+
+@media (forced-colors: active) {
+  .flow .methods > section,
+  .flow .schoolEntry {
+    border: 1px solid CanvasText;
+  }
 }
