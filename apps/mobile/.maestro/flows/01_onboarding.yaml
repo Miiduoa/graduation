@@ -64,8 +64,9 @@ tags:
     element:
       id: '^login-start$'
     direction: DOWN
-    centerElement: true
     timeout: 20000
+# Centering is not used here: the element is already fully visible, and on iOS
+# centering swipes it past the middle, so the step can time out instead of settling.
 # Assert the visible terminal state rather than a non-interactive page container.
 # A remote session failure is not a successful login; recovery must remain usable.
 # The first iOS tap can report a hierarchy change while still on the landing page.
@@ -82,7 +83,6 @@ tags:
                 element:
                   id: '^login-start$'
                 direction: DOWN
-                centerElement: true
                 timeout: 20000
             - assertVisible:
                 id: '^login-start$'
@@ -134,13 +134,11 @@ tags:
     element:
       id: school-picker-open
     direction: DOWN
-    centerElement: true
 - runFlow: ../helpers/select-nthu.yaml
 - scrollUntilVisible:
     element:
       id: school-import-start
     direction: DOWN
-    centerElement: true
 - assertVisible:
     id: school-import-start
 # Never assume an unavailable school provider can authenticate a student.
@@ -177,6 +175,5 @@ tags:
     element:
       id: public-Map
     direction: UP
-    centerElement: true
 - assertVisible:
     id: public-Map
