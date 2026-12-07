@@ -91,7 +91,7 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
   }, [scope]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- opening the tab starts this course's exam read
+    // Opening the tab starts this course's exam read.
     void load();
   }, [load]);
 

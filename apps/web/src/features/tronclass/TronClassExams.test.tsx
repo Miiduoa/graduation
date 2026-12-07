@@ -76,7 +76,7 @@ describe('TronClass exams tab', () => {
 
   it('ignores a retired account’s late conflict rather than notifying the new account', async () => {
     let reject!: (reason: unknown) => void;
-    const oldRead = vi.fn((_courseId: number, _signal: AbortSignal, _revision: string) =>
+    const oldRead = vi.fn<(courseId: number, signal: AbortSignal, revision: string) => Promise<TronClassCourseExams>>(() =>
       new Promise<TronClassCourseExams>((_resolve, failure) => { reject = failure; }));
     const first = { exams: oldRead } as unknown as TronClassClient;
     const next = { exams: vi.fn().mockResolvedValue(list([exam({ title: '新帳號測驗' })])) } as unknown as TronClassClient;
