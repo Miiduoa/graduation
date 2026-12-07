@@ -15,8 +15,10 @@
  * `--near` names training files: the counts are repeated without the rows whose
  * text nearly repeats a training row, as a sensitivity without a gate.
  * No command takes the held-out set, by its path, through a link or as a copy under another name, and
- * `fresh` refuses a report that names it as a source; `--read-heldout` lets this one comparison read it
- * as --data, which was done once (reports/heldout.json).
+ * `fresh` refuses a report that names it in one of those ways as a source; `--read-heldout` lets this one
+ * comparison read it as --data, which was done once (reports/heldout.json).
+ * No name is given twice as --data, or twice as --near: of the files of each, a report records one digest
+ * under a name.
  * `invariants` checks the G4 invariants alone, for the training and validation rows.
  * `parity` compares the runtime with the Python reference: logits on the question the
  * router is given, the list selectTools() returns, and how each code point is read.
@@ -204,9 +206,10 @@ export async function refuseHeldoutPaths(files) {
   if (files.some((file) => leadsToHeldout(plan, file))) throw new Error(HELDOUT_REFUSAL);
 }
 
-/** Every input file is read here, once: its digest, and the text of the bytes the digest was taken of,
- * so what is parsed is what was checked. A file with the bytes of the held-out set is refused before any
- * of it is parsed, whatever it is called; only the one comparison that may read the set asks for it. */
+/** Every input file is read here, once for each time it is named: its digest, and the text of the bytes the
+ * digest was taken of, so what is parsed is what was checked. A file with the bytes of the held-out set is
+ * refused before any of it is parsed, whatever it is called; only the one comparison that may read the set
+ * asks for it. */
 async function readInput(plan, file, { heldout = 'refuse' } = {}) {
   const bytes = await readFile(file);
   const digest = sha256(bytes), isTheHeldoutSet = isHeldout(plan, repositoryName(file), digest);
@@ -225,6 +228,9 @@ const jsonl = (text) => text.split('\n').filter((line) => line.trim()).map((line
 async function readRows(files, { heldout = 'refuse' } = {}) {
   const plan = await readPlan();
   const named = files.map((file) => [path.resolve(file), repositoryName(file)]);
+  // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
+  // and the digest of nothing would be recorded for the rows that were parsed. No file is opened before this.
+  if (new Set(named.map(([, name]) => name)).size !== named.length) throw new Error('a data file is given twice');
   const rows = [], fingerprints = {};
   let heldoutUsed = false;
   for (const [absolute, name] of named) {
@@ -838,14 +844,22 @@ async function fresh({ reports, ref = null }) {
   const plan = await readPlan();
   const stale = [];
   const digestAt = async (source) => {
-    // A source is a path the report holds, not an argument: it is looked at like one before it is opened,
-    // in the working tree or in a commit. Reports name the files a candidate was bundled from, which the
+    // A source is a path the report holds, not an argument, and it is opened only for its digest. It is
+    // checked like an argument all the same. Its path is looked at before anything is opened: the path in
+    // the working tree, also when the bytes are taken from a commit. And bytes that are those of the
+    // held-out set, a copy under another name in the working tree or in the commit, are refused before
+    // their digest is compared or printed. Reports name the files a candidate was bundled from, which the
     // held-out file never is.
     const file = path.join(root, source);
     if (leadsToHeldout(plan, file)) throw new Error(HELDOUT_REFUSAL);
-    if (ref === null) return readFile(file).then(sha256, () => 'missing');
-    try { return sha256(execFileSync('git', ['show', ref + ':' + source], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })); }
-    catch { return 'missing'; }
+    let bytes;
+    try {
+      bytes = ref === null ? await readFile(file) : execFileSync('git', ['show', ref + ':' + source],
+        { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+    } catch { return 'missing'; }
+    const digest = sha256(bytes);
+    if (digest === plan.heldout.sha256) throw new Error(HELDOUT_REFUSAL);
+    return digest;
   };
   for (const file of reports) {
     const report = JSON.parse((await readInput(plan, file)).text);

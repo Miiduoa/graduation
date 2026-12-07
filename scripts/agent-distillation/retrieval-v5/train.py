@@ -106,32 +106,36 @@ def refuse_heldout(paths) -> None:
         raise SystemExit(HELDOUT_REFUSAL)
 
 
-# The digest of every input of the command, by its path as it was given: taken by read_input() from the
-# bytes it parsed. main() starts each command with none.
+# The digest of every input of the command, taken by read_input() from the bytes it parsed and kept by the
+# path it resolves to, with symbolic links and /dev/fd names followed: two spellings of one file, or of one
+# pipe, are one entry, as a report has one name for both. A second name of a file (a hard link) is an entry
+# of its own, as it has a name of its own in a report. main() starts each command with none.
 INPUT_DIGESTS: dict[str, str] = {}
 
 
 def read_input(path: Path) -> str:
-    """The text of an input file; every input is read here, once. The path is checked before the file is
-    opened, and what is parsed are the bytes whose digest was checked: the bytes of the held-out set are
-    refused under any name, also when they arrive through a pipe. The digest is kept, so what a report
-    records for an input (input_digest) is the digest of the bytes that were used."""
+    """The text of an input file. Every input is read here, once for each time it is named, and none is
+    opened again for its digest. (The digest of the held-out set is not an input: heldout_sha256() takes it
+    from the acceptance plan next to this script.) The path is checked before the file is opened, and what
+    is parsed are the bytes whose digest was checked: the bytes of the held-out set are refused under any
+    name, also when they arrive through a pipe. The digest is kept, so what a report records for an input
+    (input_digest) is the digest of the bytes that were used."""
     refuse_heldout([path])
     data = Path(path).read_bytes()
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     if digest == heldout_sha256():
         raise SystemExit(HELDOUT_REFUSAL)
-    if INPUT_DIGESTS.setdefault(str(path), digest) != digest:
-        # Named twice, and other bytes the second time (a pipe, a file that was changed): one digest
-        # cannot stand for both.
+    if INPUT_DIGESTS.setdefault(str(Path(path).resolve()), digest) != digest:
+        # Named twice, under one path or under two that resolve to one, and other bytes the second time
+        # (a pipe, a file that was changed): one digest cannot stand for both.
         raise SystemExit("an input was read twice and was not the same both times: " + str(path))
     return data.decode("utf-8")
 
 
 def input_digest(path: Path) -> str:
-    """The digest of the bytes read_input() parsed for this path. No input is opened again for it, so a
-    path that was not read is an error here."""
-    return INPUT_DIGESTS[str(path)]
+    """The digest of the bytes read_input() parsed under the path this one resolves to. No input is opened
+    again for it, so a path that was not read is an error here."""
+    return INPUT_DIGESTS[str(Path(path).resolve())]
 
 
 def recorded(files) -> dict[str, str]:
@@ -141,9 +145,14 @@ def recorded(files) -> dict[str, str]:
 
 def sha256(path: Path) -> str:
     """The digest of a file that is not an input and is not parsed: a source that a rule-layer snapshot
-    names, or the model just written. Its path is looked at like an argument before the file is opened."""
+    names, or the model just written. Its path is looked at like an argument before the file is opened,
+    and a file with the bytes of the held-out set, a copy under another name, is refused before its digest
+    is compared or recorded."""
     refuse_heldout([path])
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    if digest == heldout_sha256():
+        raise SystemExit(HELDOUT_REFUSAL)
+    return digest
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -511,7 +520,8 @@ def load_rule_layer(path: Path, files: list[Path]) -> dict:
     for file in files:   # read before this by the caller: the digest is that of the rows it parsed
         if snapshot["data"].get(relative(file)) != input_digest(file):
             raise ValueError("rule-layer file was not produced from " + relative(file))
-    # The sources are paths the snapshot holds, not arguments: sha256() looks at each before it opens it.
+    # The sources are paths the snapshot holds, not arguments: sha256() looks at each before it opens it,
+    # and refuses one that holds the bytes of the held-out set.
     for source, digest in snapshot["ruleLayerSources"].items():
         if not digest.startswith("stub:") and sha256(ROOT / source) != digest:
             raise ValueError("rule-layer file is older than " + source + ": run `node evaluate.mjs rules` again")

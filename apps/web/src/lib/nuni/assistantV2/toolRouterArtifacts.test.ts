@@ -5,7 +5,7 @@ import {
   copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import artifact from './toolRouterModel.json';
@@ -34,6 +34,8 @@ const labelIds = Object.keys(TOOL_ROUTER_DOMAINS);
 const ACCEPTED_COMMIT = 'c7b94826a1d22cb1caf259a341c596ae9ef98ac0';
 // The guard tests at the end of this file make links; on Windows that takes a privilege, so they are skipped there.
 const LINKS = process.platform !== 'win32';
+// One of them makes a commit in a scratch tree.
+const GIT = spawnSync('git', ['--version']).status === 0;
 // Hand-written after training as regression examples; they are not acceptance evidence.
 const SERVED_EXAMPLES: [string, string][] = [
   ['學生證不見了怎麼辦 有人撿到嗎', 'get_lost_found'],
@@ -669,7 +671,7 @@ describe('tool selection with the trained router', () => {
 // map-skip-study.mjs and train.py and is run by hand; the two blocks below are the part CI runs. In this one
 // each call names the file itself, by its path or by a symbolic link, and would end on an input that does
 // not exist before the held-out file is opened or written: the set stays unread and unchanged even if the
-// refusal were lost. None of them reaches a bundle.
+// refusal were lost. None of them reaches a bundle. The last case makes no call: it reads the two scripts.
 describe('the evaluation scripts refuse the held-out set', () => {
   const script = fileURLToPath(new URL(round + 'evaluate.mjs', root));
   const heldout = fileURLToPath(new URL(round + 'heldout/heldout.jsonl', root));
@@ -717,9 +719,10 @@ describe('the evaluation scripts refuse the held-out set', () => {
     expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
   }, 90_000);
 
-  // Each script reads its inputs through one reader of its own, which checks what it read before any of it
-  // is parsed. The harness, kept as the acceptance was measured with it, still has a reader that checks
-  // nothing; no script uses it, and neither may go back to it.
+  // evaluate.mjs reads every input through a reader of its own, which checks what it read before any of it
+  // is parsed; map-skip-study.mjs reads only its two calibration files, by fixed names. The harness, kept as
+  // the acceptance was measured with it, still has a reader that checks nothing; neither script uses it, and
+  // neither may go back to it.
   it('read no input through the unchecked reader of the harness', () => {
     for (const name of ['evaluate.mjs', 'map-skip-study.mjs'])
       expect([name, read(round + name).toString().includes('readJsonl')]).toEqual([name, false]);
@@ -728,10 +731,12 @@ describe('the evaluation scripts refuse the held-out set', () => {
 
 // What cannot be tried on the real file is tried on a stand-in: a copy under another name, which the digest
 // check stops, a second name of the file itself (a hard link), a path that is another file once it is
-// normalised, and bytes that arrive through a pipe. The scratch tree holds a copy of the scripts, a made-up
-// file where the plan names the held-out set and a plan with the digest of that file. The stand-in is not
-// JSON, so a script that parsed it before the check would end in another way; and no call gets as far as a
-// bundle, which the scratch tree could not build.
+// normalised, bytes that arrive through a pipe, and reports that name the stand-in, a link to it or a copy
+// of it among their sources, in the working tree and in a commit. The scratch tree holds a copy of the
+// scripts, a made-up file where the plan names the held-out set and a plan with the digest of that file. The
+// stand-in is not JSON, so a script that parsed it before the check would end in another way; and no call
+// gets as far as a bundle, which the scratch tree could not build. One case of the block is about the
+// reports and not about the held-out set: no name is taken twice as an input.
 describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-out set under any name', () => {
   // The real path of the temporary folder: node finds a script by its real path, and on some systems the
   // temporary folder is behind a link.
@@ -752,7 +757,8 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
   const [round1, round2] = ['round', 'and-round'].map((name) => join(folder, 'elsewhere', name));
   const missing = join(folder, 'elsewhere', 'no-such-file.jsonl');
   const notRows = join(folder, 'elsewhere', 'not-rows.txt');
-  const [namesTheFile, namesALink] = ['report-that-names-the-file.json', 'report-that-names-a-link.json']
+  const [namesTheFile, namesALink, namesACopy, namesTheRows] = ['report-that-names-the-file.json',
+    'report-that-names-a-link.json', 'report-that-names-a-copy.json', 'report-that-names-the-rows.json']
     .map((name) => join(folder, 'elsewhere', name));
   const commit = '0'.repeat(40);
   beforeAll(() => {
@@ -782,6 +788,10 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     writeFileSync(namesTheFile, JSON.stringify({ candidateSources: {
       [round + 'rows.jsonl']: unlike, [round + 'heldout/heldout.jsonl']: unlike } }));
     writeFileSync(namesALink, JSON.stringify({ ruleLayerSources: { [round + 'elsewhere/link.jsonl']: unlike } }));
+    // By a copy of it, with another digest on record: the digest that was found would be printed. And a
+    // report that names no more than the rows, which are not the stand-in.
+    writeFileSync(namesACopy, JSON.stringify({ candidateSources: { [round + 'elsewhere/copy.jsonl']: unlike } }));
+    writeFileSync(namesTheRows, JSON.stringify({ candidateSources: { [round + 'rows.jsonl']: unlike } }));
   });
   afterAll(() => {
     rmSync(alias, { force: true });
@@ -824,9 +834,10 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     ['a copy as data of the invariants', 'evaluate.mjs', ['invariants', '--baseline', commit, '--data', copy,
       '--output', output]],
     // `fresh` opens the sources a report names. They are not arguments, and are looked at like arguments
-    // before one is opened.
+    // before one is opened; a copy is refused by its bytes, before its digest is compared or printed.
     ['a report that names the file as one of its sources', 'evaluate.mjs', ['fresh', '--report', namesTheFile]],
     ['a report that names a link to the file as one of its sources', 'evaluate.mjs', ['fresh', '--report', namesALink]],
+    ['a report that names a copy of the file as one of its sources', 'evaluate.mjs', ['fresh', '--report', namesACopy]],
     ['a symbolic link as the file to write', 'evaluate.mjs', ['rules', '--data', rows, '--output', link]],
     ['a symbolic link as the file of per-row output', 'evaluate.mjs', ['compare', '--baseline', commit, '--data', rows,
       '--output', output, '--rows', link]],
@@ -904,6 +915,84 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
     expect(existsSync(output)).toBe(false);
   }, 90_000);
 
+  // One digest stands for a name in a report, so no name is taken twice: a pipe is empty the second time,
+  // and the report would record the digest of nothing for the rows that were parsed under that name.
+  it.skipIf(!existsSync('/dev/stdin') || !existsSync('/bin/sh'))('refuses a name that is given twice', () => {
+    const twice = [
+      ['rules', '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      // The same name once the path is normalised.
+      ['rules', '--data', '/dev/stdin', '--data', '/dev/./stdin', '--output', output],
+      ['invariants', '--baseline', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      ['compare', '--baseline', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+      ['compare', '--baseline', commit, '--data', rows, '--near', '/dev/stdin', '--near', '/dev/stdin', '--output', output],
+      ['parity', '--data', '/dev/stdin', '--data', '/dev/stdin', '--python-scores', rows, '--output', output],
+      ['drift', '--accepted', commit, '--data', '/dev/stdin', '--data', '/dev/stdin', '--output', output],
+    ];
+    for (const parameters of twice) {
+      const done = piped(rows, parameters);
+      expect([parameters, done.status, done.stderr.includes('a data file is given twice')]).toEqual([parameters, 1, true]);
+    }
+    // A file is not taken twice either, and it is not opened for that answer: a copy of the stand-in that is
+    // named twice is not what the command ends on.
+    for (const file of [rows, copy]) {
+      for (const command of [['rules'], ['drift', '--accepted', commit]]) {
+        const done = run('evaluate.mjs', [...command, '--data', file, '--data', file, '--output', output]);
+        expect([command[0], file, done.status, done.stderr.includes('a data file is given twice'),
+          done.stderr.includes('this is the held-out set')]).toEqual([command[0], file, 1, true, false]);
+      }
+    }
+    // Two names are two inputs: the same rows under another name get as far as being parsed. So does a pipe
+    // under a second name, where it is empty by then: no link is followed for a name.
+    for (const names of [['/dev/stdin', rows], ['/dev/stdin', '/dev/fd/0', rows]]) {
+      const two = piped(rows, ['rules', ...names.flatMap((name) => ['--data', name]), '--output', output]);
+      expect([names, two.status, two.stderr.includes('a data file is given twice'), two.stderr.includes('duplicate row ids')])
+        .toEqual([names, 1, false, true]);
+    }
+    expect(existsSync(output)).toBe(false);
+  }, 90_000);
+
+  // `fresh --ref` takes the bytes of a source from a commit. The path of the source is looked at all the
+  // same, and a copy that the commit holds under another name is refused by its bytes. The commit is one of
+  // the scratch tree: of the rows and the copy, not of the stand-in. Git is kept from finding any other
+  // repository, and the commit is taken away again, so that no other case finds one here.
+  it.skipIf(!GIT)('refuses a source in a commit as it does in the working tree', () => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of Object.keys(env)) if (name.startsWith('GIT_')) delete env[name];
+    env.GIT_CEILING_DIRECTORIES = dirname(tree);
+    const git = (...parameters: string[]) => spawnSync('git', ['-c', 'user.name=made-up', '-c', 'user.email=made-up@example.invalid',
+      '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + join(tree, 'no-hooks'), '-c', 'init.defaultBranch=made-up',
+      ...parameters], { cwd: tree, env, encoding: 'utf8', timeout: 60_000 });
+    const fresh = (report: string) => spawnSync(process.execPath, [join(folder, 'evaluate.mjs'), 'fresh', '--ref', 'HEAD',
+      '--report', report], { env, encoding: 'utf8', timeout: 60_000 });
+    const refused = (report: string) => {
+      const done = fresh(report);
+      expect([report, done.status, done.stderr.includes('this is the held-out set'),
+        done.stdout.includes(digest(Buffer.from(standIn)))]).toEqual([report, 1, true, false]);
+      expect(readFileSync(heldout, 'utf8')).toBe(standIn);
+    };
+    const committed = readFileSync(rows);
+    try {
+      for (const parameters of [['init', '--quiet'], ['add', '--', rows, copy], ['commit', '--quiet', '--message', 'made-up']])
+        expect([parameters, git(...parameters).status]).toEqual([parameters, 0]);
+      // By its path, which the commit does not hold: without the look at the path the answer would be that
+      // the source is missing. Then as the copy the commit holds, also once the working tree has lost it.
+      refused(namesTheFile);
+      refused(namesACopy);
+      rmSync(copy);
+      refused(namesACopy);
+      // The refusal is not what every source gets, and the bytes are those of the commit: the rows are
+      // compared as they were committed, not as they are now.
+      writeFileSync(rows, 'changed since the commit\n');
+      const compared = fresh(namesTheRows);
+      expect([compared.status, compared.stderr.includes('this is the held-out set'), compared.stdout.includes(digest(committed))])
+        .toEqual([1, false, true]);
+    } finally {
+      rmSync(join(tree, '.git'), { recursive: true, force: true });
+      writeFileSync(rows, committed);
+      writeFileSync(copy, standIn);
+    }
+  }, 90_000);
+
   // The path alone is enough, whatever is there: bytes the plan does not record, or no file. This case
   // changes the stand-in and then takes it away; at its end it puts back what the other cases find, so the
   // block does not depend on the order its cases run in.
@@ -915,12 +1004,15 @@ describe.skipIf(!LINKS)('the evaluation scripts refuse a stand-in for the held-o
       ['compare', '--baseline', commit, '--read-heldout', '--data', rows, '--near', heldout, '--output', output],
       ['parity', '--data', rows, '--python-scores', heldout, '--output', output],
       ['fresh', '--report', heldout],
+      // As a source that a report names, the path is enough as well: the bytes there are not what refuses it.
+      ['fresh', '--report', namesTheFile],
       ['rules', '--data', rows, '--output', heldout],
     ];
     const other = 'other bytes than the plan records\n';
     try {
       writeFileSync(heldout, other);
-      for (const parameters of calls) {
+      // A source through a link too, as long as the link leads somewhere.
+      for (const parameters of [...calls, ['fresh', '--report', namesALink]]) {
         const done = run('evaluate.mjs', parameters);
         expect([parameters, done.status, done.stderr.includes('this is the held-out set')]).toEqual([parameters, 1, true]);
         expect(readFileSync(heldout, 'utf8')).toBe(other);

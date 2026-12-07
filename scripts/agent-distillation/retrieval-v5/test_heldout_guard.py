@@ -10,12 +10,16 @@ process, with every read and write of a file replaced by a failure.
 
 A copy under another name (stopped by the digest check), a second name of the file itself (a hard link),
 a path that is another file once it is normalised, bytes that arrive through a pipe, and a report or a
-snapshot that names the file as one of its sources are not tried on the real file: that would take a copy
-or a link of it, or open it if the refusal were lost. evaluate.mjs and map-skip-study.mjs are tried on a
-stand-in: a scratch tree with a copy of the scripts, a made-up file where the plan names the held-out
-set, and a plan that holds the digest of that file. The stand-in is not JSON, so a tool that parsed it
-before the check would fail in another way, and none of those calls gets as far as a bundle. For
-train.py the path and the digest it compares with are replaced, in this process, by those of a made-up file.
+snapshot that names the file or a copy of it as one of its sources, in the working tree or in a commit,
+are not tried on the real file: that would take a copy or a link of it, or open it if the refusal were
+lost. evaluate.mjs and map-skip-study.mjs are tried on a stand-in: a scratch tree with a copy of the
+scripts, a made-up file where the plan names the held-out set, and a plan that holds the digest of that
+file. The stand-in is not JSON, so a tool that parsed it before the check would fail in another way, and
+none of those calls gets as far as a bundle. For train.py the path and the digest it compares with are
+replaced, in this process, by those of a made-up file.
+
+A few tests are about what a report records and not about the held-out set: the digest of an input is that
+of the bytes that were parsed, and one name does not stand for two contents.
 
 The tests of train.py need the training environment (numpy and scipy); without it they are skipped.
 """
@@ -207,13 +211,18 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
         self.assertIn("SyntaxError", done.stderr)
 
     def test_the_path_is_refused_whatever_is_there(self):
-        """With other bytes than the plan records, and with no file: the path alone is enough."""
+        """With other bytes than the plan records, and with no file: the path alone is enough. That holds
+        for an argument and for a source that a report names."""
+        name = lambda file: Path(file).relative_to(self.tree).as_posix()
+        names_it = self.other / "report-that-names-it.json"
+        names_it.write_text(json.dumps({"candidateSources": {name(self.standin): "sha256:" + "0" * 64}}), encoding="utf-8")
         calls = (["rules", "--data", self.standin, "--output", self.output],
                  ["compare", "--baseline", NO_COMMIT, "--read-heldout", "--data", self.rows, "--near", self.standin,
                   "--output", self.output],
                  ["parity", "--data", self.rows, "--python-scores", self.standin, "--output", self.output],
                  ["drift", "--accepted", NO_COMMIT, "--data", self.standin, "--output", self.output],
                  ["fresh", "--report", self.standin],
+                 ["fresh", "--report", names_it],
                  ["rules", "--data", self.rows, "--output", self.standin],
                  # Only `compare` may be asked to read it: the option frees no other command.
                  ["rules", "--read-heldout", "--data", self.standin, "--output", self.output])
@@ -224,6 +233,14 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, arguments)
             self.assertIn(REFUSAL, done.stderr, arguments)
             self.assertEqual(self.standin.read_text(encoding="utf-8"), other, arguments)
+        # Through a link as well, as long as the link leads somewhere: the bytes behind it are not what refuses it.
+        with self.subTest("a source through a symbolic link"):
+            symbolic = link(os.symlink, self.standin, self.other / "link.jsonl", self)
+            names_a_link = self.other / "report-that-names-a-link.json"
+            names_a_link.write_text(json.dumps({"ruleLayerSources": {name(symbolic): "sha256:" + "0" * 64}}), encoding="utf-8")
+            done = self.run_script("evaluate.mjs", "fresh", "--report", names_a_link)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn(REFUSAL, done.stderr)
         self.standin.unlink()
         for arguments in calls:
             done = self.run_script("evaluate.mjs", *arguments)
@@ -312,19 +329,66 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
         done = self.run_script("evaluate.mjs", "fresh", "--report", pipe, stdin='{"made-up": true}\n')
         self.assertIn("records no sources", done.stdout, done.stderr)
 
+    def test_a_name_that_is_given_twice_is_refused(self):
+        """One digest stands for a name in a report. A pipe that is named twice is empty the second time, and
+        the report would record the digest of nothing for the rows that were parsed under that name."""
+        pipe = "/dev/stdin"
+        if not Path("/dev/fd").is_dir():   # the script is given a pipe of its own: this process may have no input
+            self.skipTest("no /dev/fd here")
+        row = '{"id": "made-up-2", "text": "y", "soft": {}}\n'
+        again = "/dev/./stdin"   # the same name once the path is normalised
+        twice = (["rules", "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["rules", "--data", pipe, "--data", again, "--output", self.output],
+                 ["invariants", "--baseline", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["compare", "--baseline", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output],
+                 ["compare", "--baseline", NO_COMMIT, "--data", self.rows, "--near", pipe, "--near", pipe,
+                  "--output", self.output],
+                 ["parity", "--data", pipe, "--data", pipe, "--python-scores", self.rows, "--output", self.output],
+                 ["drift", "--accepted", NO_COMMIT, "--data", pipe, "--data", pipe, "--output", self.output])
+        for arguments in twice:
+            done = self.run_script("evaluate.mjs", *arguments, stdin=row)
+            self.assertNotEqual(done.returncode, 0, arguments)
+            self.assertIn("a data file is given twice", done.stderr, arguments)
+            self.assertFalse(self.output.exists(), arguments)
+        # A file is not taken twice either, and it is not opened for that answer: a copy of the stand-in that
+        # is named twice is not what the command ends on.
+        copy = self.other / "rows-of-something.jsonl"
+        shutil.copy(self.standin, copy)
+        for name in (self.rows, copy):
+            for command in (["rules"], ["drift", "--accepted", NO_COMMIT]):
+                done = self.run_script("evaluate.mjs", *command, "--data", name, "--data", name,
+                                       "--output", self.output)
+                self.assertNotEqual(done.returncode, 0, (command, name))
+                self.assertIn("a data file is given twice", done.stderr, (command, name))
+                self.assertNotIn(REFUSAL, done.stderr, (command, name))
+        # Two names are two inputs: the same rows under another name get as far as being parsed. So does a
+        # pipe under a second name, where it is empty by then: no link is followed for a name.
+        for names in ((pipe, self.rows), (pipe, "/dev/fd/0", self.rows)):
+            done = self.run_script("evaluate.mjs", "rules", *(part for name in names for part in ("--data", name)),
+                                   "--output", self.output, stdin=self.rows.read_text(encoding="utf-8"))
+            self.assertNotEqual(done.returncode, 0, names)
+            self.assertNotIn("a data file is given twice", done.stderr, names)
+            self.assertIn("duplicate row ids", done.stderr, names)
+
     def test_a_source_that_a_report_names_is_looked_at_like_an_argument(self):
         """`fresh` opens the files a report names as its sources. They are not arguments, and one that leads
-        to the stand-in is refused all the same before it is opened: its digest is not printed."""
+        to the stand-in is refused all the same before it is opened; a copy under another name is refused
+        by its bytes. Either way its digest is not printed."""
         digest = "sha256:" + hashlib.sha256(STAND_IN.encode("utf-8")).hexdigest()
         name = lambda file: Path(file).relative_to(self.tree).as_posix()
         symbolic = link(os.symlink, self.standin, self.other / "link.jsonl", self)
+        copy = self.other / "rows-of-something.jsonl"
+        shutil.copy(self.standin, copy)
         report = self.other / "report-that-names-it.json"
         for sources in ({"candidateSources": {name(self.standin): "sha256:" + "0" * 64}},
                         {"ruleLayerSources": {name(self.standin): "sha256:" + "0" * 64}},
                         {"sources": {"candidateFiles": {name(self.standin): "sha256:" + "0" * 64}}},
                         {"candidateSources": {name(symbolic): "sha256:" + "0" * 64}},
                         # After a source that is another file, which was compared.
-                        {"candidateSources": {name(self.rows): "sha256:" + "0" * 64, name(self.standin): digest}}):
+                        {"candidateSources": {name(self.rows): "sha256:" + "0" * 64, name(self.standin): digest}},
+                        # A copy: with another digest on record, which would be printed, and with its own.
+                        {"candidateSources": {name(copy): "sha256:" + "0" * 64}},
+                        {"candidateSources": {name(copy): digest}}):
             report.write_text(json.dumps(sources), encoding="utf-8")
             done = self.run_script("evaluate.mjs", "fresh", "--report", report)
             self.assertNotEqual(done.returncode, 0, sources)
@@ -342,6 +406,59 @@ class EvaluateRefusesAStandInUnderAnyName(unittest.TestCase):
         self.assertNotIn(REFUSAL, done.stderr)
         self.assertIn("records no sources", done.stdout, done.stderr)
 
+    def test_a_source_is_checked_in_a_commit_as_it_is_in_the_working_tree(self):
+        """`fresh --ref` takes the bytes of a source from a commit. The path is looked at all the same, and a
+        copy that the commit holds under another name is refused by its bytes. The commit is one of the
+        scratch tree, made here; git is kept from finding any other repository."""
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("git is not installed")
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        environment["GIT_CEILING_DIRECTORIES"] = str(self.tree.parent)
+        digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+        name = lambda file: Path(file).relative_to(self.tree).as_posix()
+        copy = self.other / "rows-of-something.jsonl"
+        shutil.copy(self.standin, copy)
+        committed = self.rows.read_bytes()
+        for arguments in (["init", "--quiet"], ["add", "--", name(self.rows), name(copy)],   # not the stand-in itself
+                          ["commit", "--quiet", "--message", "made-up"]):
+            subprocess.run([git, "-c", "user.name=made-up", "-c", "user.email=made-up@example.invalid",
+                            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + str(self.tree / "no-hooks"),
+                            "-c", "init.defaultBranch=made-up", *arguments],
+                           cwd=self.tree, env=environment, check=True, capture_output=True, timeout=120)
+        report = self.other / "report-that-names-it.json"
+
+        def fresh(sources):
+            report.write_text(json.dumps({"candidateSources": sources}), encoding="utf-8")
+            return subprocess.run([self.node, str(self.folder / "evaluate.mjs"), "fresh", "--ref", "HEAD",
+                                   "--report", str(report)], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  cwd=self.folder, env=environment, timeout=120)
+
+        def assert_refused(sources):
+            done = fresh(sources)
+            self.assertNotEqual(done.returncode, 0, sources)
+            self.assertIn(REFUSAL, done.stderr, sources)
+            self.assertNotIn(digest(STAND_IN.encode("utf-8")), done.stdout, sources)
+            self.assertEqual(self.standin.read_text(encoding="utf-8"), STAND_IN, sources)
+
+        unlike = "sha256:" + "0" * 64
+        # By its path, which the commit does not hold: without the look at the path the answer would be
+        # that the source is missing.
+        assert_refused({name(self.standin): unlike})
+        # As a copy that the commit holds, also once the working tree no longer has it.
+        assert_refused({name(copy): unlike})
+        copy.unlink()
+        assert_refused({name(self.rows): digest(committed), name(copy): unlike})
+        # The refusal is not what every source gets, and the bytes are those of the commit: the rows are
+        # compared as they were committed, not as they are now.
+        self.rows.write_text("changed since the commit\n", encoding="utf-8")
+        done = fresh({name(self.rows): unlike})
+        self.assertNotIn(REFUSAL, done.stderr)
+        self.assertIn(digest(committed), done.stdout, done.stderr)
+        done = fresh({name(self.rows): digest(committed)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('"everyRecordedSourceMatches": true', done.stdout)
+
 
 class TrainRefusesTheHeldoutSet(unittest.TestCase):
     def setUp(self):
@@ -352,6 +469,11 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                 raise
             self.skipTest("train.py needs the training environment: " + str(error))
         self.train = train
+        # Only a command (main) forgets the inputs of the one before it. A test that reads without a command
+        # starts with none as well: a pipe of an earlier test may have had the same name.
+        kept = mock.patch.dict(train.INPUT_DIGESTS, clear=True)
+        kept.start()
+        self.addCleanup(kept.stop)
 
     def piped(self, data: bytes) -> Path:
         """A pipe that holds the data, under the name its reading end has in this process. It is fed by a
@@ -606,6 +728,16 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
                     self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL, held)
                 self.assertIn(source.resolve(), opened)
                 self.assertNotIn(standin.resolve(), opened)
+                # A copy under another name has to be opened before it is known what it holds. It is refused
+                # by its bytes, and not compared: the command does not end on a snapshot that is out of date.
+                copy = Path(directory) / "copy.jsonl"
+                shutil.copy(standin, copy)
+                write({name(source): digest(source), name(copy): unlike})
+                held_out = "sha256:" + hashlib.sha256(STAND_IN.encode("utf-8")).hexdigest()   # not read for it here
+                with mock.patch.object(self.train, "heldout_sha256", return_value=held_out), \
+                        self.assertRaises(SystemExit) as refusal:
+                    self.run_command(*command)
+                self.assertEqual(str(refusal.exception), self.train.HELDOUT_REFUSAL)
                 self.assertFalse(output.exists())
                 # The refusal is not what every snapshot gets. A source that is another file is compared,
                 write({name(source): unlike})
@@ -651,26 +783,112 @@ class TrainRefusesTheHeldoutSet(unittest.TestCase):
         # The plan is not in this report; `fit` records it, from the same one read.
         self.assertEqual(self.train.input_digest(plan_pipe), digest(plan))
 
+    def test_fit_records_the_digest_of_the_bytes_that_were_parsed(self):
+        """The same for `fit`, which also writes what it read into the model: every input through a pipe. The
+        rows are the first ones of the training and the calibration data and the search is cut down to one
+        candidate, so this takes seconds; what is tested is what the report records, not the model."""
+        if not Path("/dev/fd").is_dir():
+            self.skipTest("no /dev/fd here")
+        digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+        first = lambda name, count: b"".join((HERE / "data" / name).read_bytes().splitlines(keepends=True)[:count])
+        rows, validation, plan = first("train.jsonl", 60), first("validation.jsonl", 40), (HERE / "acceptance-plan.json").read_bytes()
+        facts = json.loads((HERE / "data" / "validation-rule-layer.json").read_text(encoding="utf-8"))["rows"]
+        validation_pipe = self.piped(validation)
+        relative = self.train.relative
+        snapshot = json.dumps({
+            "format": "nuni-retrieval-v5-rule-layer-v3", "data": {relative(validation_pipe): digest(validation)},
+            "ruleLayerSources": {}, "rows": {row["id"]: facts[row["id"]] for row in map(json.loads, validation.splitlines())},
+        }).encode("utf-8")
+        row_pipe, plan_pipe, snapshot_pipe = self.piped(rows), self.piped(plan), self.piped(snapshot)
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as one_candidate:
+            for name, only in (("REGULARIZATION", (300.0,)), ("POSITIVE_WEIGHT", (1.0,)),
+                               ("MIN_DOCUMENT_FREQUENCIES", (2,)), ("COVERAGE_FLOORS", (0.0,))):
+                one_candidate.enter_context(mock.patch.object(self.train, name, only))
+            output, report = Path(directory) / "model.json", Path(directory) / "training.json"
+            self.assertEqual(self.run_command("fit", "--train", row_pipe, "--validation", validation_pipe,
+                                              "--rule-layer", snapshot_pipe, "--plan", plan_pipe,
+                                              "--output", output, "--report", report), 0)
+            written, model = json.loads(report.read_text(encoding="utf-8")), output.read_bytes()
+        data = {"train": {relative(row_pipe): digest(rows)}, "validation": {relative(validation_pipe): digest(validation)},
+                "ruleLayer": {relative(snapshot_pipe): digest(snapshot)}}
+        self.assertEqual({key: written["data"][key] for key in data}, data)
+        self.assertEqual(written["data"]["acceptancePlanSha256"], digest(plan))
+        self.assertEqual(json.loads(model)["training"]["data"], data)
+        # The model is not an input: its digest is that of the file as it was written.
+        self.assertEqual(written["modelSha256"], digest(model))
+
     def test_an_input_that_is_named_twice_has_to_be_the_same_both_times(self):
-        """One digest stands for an input in a report. A pipe that is named twice is empty the second time."""
+        """One digest stands for an input in a report. A pipe that is named twice is empty the second time:
+        under one path, and under two paths that resolve to one (another spelling of it, or a symbolic link
+        to it, as /dev/stdin is one to /dev/fd/0), which a report would record under one name."""
         if not Path("/dev/fd").is_dir():
             self.skipTest("no /dev/fd here")
         model = ROOT / "apps" / "web" / "src" / "lib" / "nuni" / "assistantV2" / "toolRouterModel.json"
         rows = b'{"id": "made-up", "text": "x"}\n'
+        # The same folder, spelled another way: a path is kept as it is given.
+        another_way = lambda path: path.parent / os.pardir / path.parent.name / path.name
         with tempfile.TemporaryDirectory() as directory:
             output, pipe = Path(directory) / "out.jsonl", self.piped(rows)
             with self.assertRaises(SystemExit) as failure:
                 self.run_command("scores", "--model", model, "--data", pipe, "--data", pipe, "--output", output)
             self.assertIn("read twice", str(failure.exception))
+            pipe = self.piped(rows)
+            self.assertNotEqual(str(another_way(pipe)), str(pipe))
+            with self.assertRaises(SystemExit) as failure:
+                self.run_command("scores", "--model", model, "--data", pipe, "--data", another_way(pipe),
+                                 "--output", output)
+            self.assertIn("read twice", str(failure.exception))
             self.assertFalse(output.exists())
-            # A file that is named twice is the same both times,
+            # Through a symbolic link the two paths differ in more than their spelling: folding the `..` of
+            # a path does not make them one, the link has to be followed.
+            with self.subTest("a pipe through a symbolic link"):
+                pipe = self.piped(rows)
+                with self.assertRaises(SystemExit) as failure:
+                    self.run_command("scores", "--model", model, "--data", pipe,
+                                     "--data", link(os.symlink, pipe, Path(directory) / "pipe-link", self),
+                                     "--output", output)
+                self.assertIn("read twice", str(failure.exception))
+                self.assertFalse(output.exists())
+            # A file that is named twice is the same both times, under one path and under two,
             file = Path(directory) / "rows.jsonl"
             file.write_bytes(rows)
-            self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", file,
-                                              "--output", output), 0)
-            self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+            for second in (file, another_way(file)):
+                self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", second,
+                                                  "--output", output), 0)
+                self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+            changed = rows + rows.replace(b"made-up", b"made-up-2")
+            with self.subTest("a file through a symbolic link"):
+                linked = link(os.symlink, file, Path(directory) / "rows-link.jsonl", self)
+                self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--data", linked,
+                                                  "--output", output), 0)
+                self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
+                # and a file that changed between two reads is refused under each of the three paths.
+                for second in (file, another_way(file), linked):
+                    self.train.INPUT_DIGESTS.clear()
+                    file.write_bytes(rows)
+                    self.train.read_input(file)
+                    file.write_bytes(changed)
+                    with self.assertRaises(SystemExit) as failure:
+                        self.train.read_input(second)
+                    self.assertIn("read twice", str(failure.exception), second)
+            # A second name of the file (a hard link) is a name of its own in a report: it is an entry of its
+            # own, with the digest of what was read under it.
+            with self.subTest("a second name of a file"):
+                second_name = link(os.link, file, Path(directory) / "rows-second-name.jsonl", self)
+                digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+                self.train.INPUT_DIGESTS.clear()
+                file.write_bytes(rows)
+                self.train.read_input(file)
+                file.write_bytes(changed)   # written in place: the second name is the same file still
+                self.train.read_input(second_name)
+                relative = self.train.relative
+                self.assertEqual(self.train.recorded([file, second_name]),
+                                 {relative(file): digest(rows), relative(second_name): digest(changed)})
             # and each command starts anew: the file may have changed since the command before.
-            file.write_bytes(rows + rows.replace(b"made-up", b"made-up-2"))
+            file.write_bytes(rows)
+            self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--output", output), 0)
+            self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 1)
+            file.write_bytes(changed)
             self.assertEqual(self.run_command("scores", "--model", model, "--data", file, "--output", output), 0)
             self.assertEqual(len(output.read_text(encoding="utf-8").splitlines()), 2)
 
