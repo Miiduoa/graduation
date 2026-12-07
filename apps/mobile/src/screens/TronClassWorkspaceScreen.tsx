@@ -587,6 +587,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const controller = new AbortController();
     connectController.current = controller;
     const matches = () => current() && connectController.current === controller && !controller.signal.aborted;
+    // A binding write must supersede pending private exam reads immediately.
+    clearExams();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
@@ -657,6 +659,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     if (lock.current || assignmentBusy || !current() || !statusKnown || !connection?.revision ||
       disconnectRevision !== connection.revision || latestConnection.current?.revision !== disconnectRevision) return;
     lock.current = true;
+    clearExams();
     ++courseRequest.current;
     ++indexRequest.current;
     setCourseIndex(null);
