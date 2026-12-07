@@ -769,6 +769,32 @@ it.each(['http-409', 'successful-revision-mismatch'] as const)('retires native e
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  [401, 'TRONCLASS_RECONNECT_REQUIRED'],
+  [409, 'TRONCLASS_NOT_CONNECTED'],
+  [404, 'TRONCLASS_COURSE_NOT_FOUND'],
+  [503, 'TRONCLASS_SOURCE_UNAVAILABLE'],
+] as const)('handles native exam refresh failure %s %s without relying on a parent rerender', async (status, code) => {
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockRejectedValueOnce(new NuniError(status, code));
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await waitFor(() => expect(onAccessError).toHaveBeenCalledTimes(1));
+  expect(onAccessError).toHaveBeenCalledWith(expect.objectContaining({ code }));
+  if (code === 'TRONCLASS_SOURCE_UNAVAILABLE') {
+    expect(view.getByText('已作答 · TronClass 成績 86')).toBeTruthy();
+  } else {
+    expect(view.queryByText('已作答 · TronClass 成績 86')).toBeNull();
+    expect(view.queryByText('期中測驗')).toBeNull();
+  }
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it('retires native exam rows and ignores an old binding error after switching read scope', async () => {
   let rejectOld!: (error: unknown) => void;
   let finishNew!: (value: typeof courseExams) => void;
