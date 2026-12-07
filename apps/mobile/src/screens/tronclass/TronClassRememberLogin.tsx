@@ -66,7 +66,7 @@ export function TronClassRememberLogin({ owner, mode, disabled }: {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
       <Text style={copy}>
-        在這台裝置記住密碼，到期時自動重新連接。密碼只存在本機的系統鑰匙圈，登出或解除連接時刪除。
+        在這台裝置記住密碼，到期時自動重新連接。開啟後，密碼會存在本機的系統鑰匙圈，只在重新連接時送到 nuni 代為登入學校；登出或解除連接時刪除。
       </Text>
       <Switch
         accessibilityLabel="在這台裝置記住校方密碼"

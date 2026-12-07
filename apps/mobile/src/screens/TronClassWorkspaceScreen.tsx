@@ -1,5 +1,5 @@
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { NuniError } from '@campus/shared/src/nuni';
@@ -179,6 +179,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
   const connectController = useRef<AbortController | null>(null);
   const refreshAfterInterruptedLogin = useRef(false);
   const current = () => mounted.current && client.isCurrent();
+  // A remembered login reconnected this owner (here or on another screen): reload its status.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onTronClassReconnected(owner, () => { if (current()) void load(); }), [client, owner]);
   const clearDrafts = () => {
     retainedDrafts.current = [];
     fileCache.clear();
@@ -383,11 +386,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
     const clock = setInterval(() => { if (current()) setNow(Date.now()); }, 60_000);
     const unsubscribeBlur = navigation?.addListener('blur', interruptLogin);
     const unsubscribeFocus = navigation?.addListener('focus', resumeInterruptedLogin);
-    // A remembered login reconnected this owner (here or on another screen).
-    const unsubscribeReconnect = onTronClassReconnected(owner, () => { if (current()) void load(); });
     return () => {
       mounted.current = false;
-      unsubscribeReconnect();
       if (connectController.current) {
         // A context refresh can remount this workspace for the same nuni owner.
         // The cancelled request may already have committed on the server.
@@ -687,11 +687,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}（讀取課務時會自動延長）
           </Text>
         ) : null}
-        {statusKnown && connection?.connected && !reconnecting ? (
-          <TronClassRememberLogin owner={owner} mode="status" disabled={!!busy || assignmentBusy} />
-        ) : null}
         <Text style={copy}>
-          除非你選擇在這台裝置記住，校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
+          校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
           並在離頁時清除。連接不會改變你的 nuni 身分。
         </Text>
         {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
@@ -750,6 +747,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
               setDisconnectRevision(null);
             }}
           />
+        ) : null}
+        {statusKnown && connection?.connected && !reconnecting ? (
+          <TronClassRememberLogin owner={owner} mode="status" disabled={!!busy || assignmentBusy} />
         ) : null}
         {connection?.revision && statusKnown ? (
           <AIButton
