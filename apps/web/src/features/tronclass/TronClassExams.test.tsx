@@ -95,12 +95,15 @@ describe('TronClass exams tab', () => {
     expect(screen.getByRole('heading', { name: '新帳號測驗' })).toBeTruthy();
   });
 
-  it.each(['course', 'item'] as const)('rejects a successful response with a mismatched %s and clears cached private rows', async mismatch => {
+  it.each(['course', 'item', 'missing-revision', 'missing-row-course'] as const)('rejects a successful response with an unverifiable %s scope and clears cached private rows', async mismatch => {
     const foreign = list([exam({ title: '不符範圍的測驗', score: '99', ...(mismatch === 'item' ? { courseId: 13 } : {}) })]);
     if (mismatch === 'course') foreign.courseId = 13;
+    const response = mismatch === 'missing-revision' ? { ...foreign, revision: undefined }
+      : mismatch === 'missing-row-course' ? { ...foreign, exams: foreign.exams.map(row => ({ ...row, courseId: undefined })) }
+      : foreign;
     const read = vi.fn()
       .mockResolvedValueOnce(Response.json(list([exam({})])))
-      .mockResolvedValueOnce(Response.json(foreign))
+      .mockResolvedValueOnce(Response.json(response))
       .mockResolvedValueOnce(Response.json(list([exam({ title: '重新讀取成功', score: '72' })])));
     vi.stubGlobal('fetch', read);
     const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
@@ -109,7 +112,9 @@ describe('TronClass exams tab', () => {
       courseRole="student" query="" onConnectionChanged={onConnectionChanged} />);
     await screen.findByText('已作答 · TronClass 成績 87.5');
     fireEvent.click(screen.getByRole('button', { name: '重新讀取測驗' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('測驗資料與目前課程或連線不一致，請重新讀取。');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      mismatch.startsWith('missing-') ? '尚未收到可確認的回覆' : '測驗資料與目前課程或連線不一致，請重新讀取。',
+    );
     expect(screen.queryByRole('list', { name: '測驗清單' })).toBeNull();
     expect(screen.queryByText(/TronClass 成績/)).toBeNull();
     expect(screen.queryByText(/不符範圍的測驗/)).toBeNull();
