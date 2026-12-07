@@ -10,7 +10,7 @@ import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole
 import { NuniError } from '@campus/shared/src/nuni';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { tcBuildExamViewUrl } from '@campus/shared/src/tronClassCourseLinks';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { nativeTronClassError, tronClassConnectionLost, type NativeTronClassClient } from '../../services/tronClassIntegration';
@@ -50,11 +50,16 @@ function period(item: TronClassExamItem): string {
  */
 export function TronClassCourseExams({ visible, client, courseId, revision, courseRole, isBindingCurrent, onAccessError }: Props) {
   const [opened, setOpened] = useState(visible);
-  const [value, setValue] = useState<SchoolExams | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(visible);
+  const scope = useMemo(() => ({ client, courseId, revision, courseRole }), [client, courseId, revision, courseRole]);
+  const [read, setRead] = useState<{ scope: typeof scope; value: SchoolExams | null; error: string; loading: boolean } | null>(null);
+  const activeRead = read?.scope === scope ? read : null;
+  const value = activeRead?.value ?? null;
+  const error = activeRead?.error ?? '';
+  const loading = activeRead?.loading ?? visible;
+  const canShowPersonalResults = !courseRole || courseRole === 'student';
   const [attempt, setAttempt] = useState(0);
-  const [visit, setVisit] = useState<{ id: number; exam: TronClassExamItem } | null>(null);
+  const [schoolPage, setVisit] = useState<{ scope: typeof scope; id: number; exam: TronClassExamItem } | null>(null);
+  const visit = schoolPage?.scope === scope ? schoolPage : null;
   const schoolVisit = useRef(0);
   const onError = useRef(onAccessError);
   onError.current = onAccessError;
@@ -71,7 +76,8 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     setVisit(null);
   }, [visible]);
 
-  useEffect(() => {
+  // Retire the previous request at commit time, before it can notify a new binding.
+  useLayoutEffect(() => {
     if (!opened) return;
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && client.isCurrent();
@@ -84,15 +90,14 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
     // A school page opened for another course or binding never stays on screen.
     setVisit(null);
     if (expired()) {
-      setLoading(false);
+      setRead({ scope, value: null, error: '', loading: false });
       return;
     }
-    setLoading(true);
-    setError('');
+    setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: '', loading: true }));
     void client.exams(revision, courseId, controller.signal).then(
       (result) => {
         // The reply can arrive after expiry, before the next foreground or clock check.
-        if (current() && !expired()) setValue(result);
+        if (current() && !expired()) setRead({ scope, value: result, error: '', loading: false });
       },
       (failure) => {
         if (!current()) return;
@@ -100,20 +105,20 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         // after expiry retires the workspace instead of showing an error.
         if (!tronClassConnectionLost(failure) && expired()) return;
         // Keep the last list visible with its read time; access errors clear it upstream.
-        setError(nativeTronClassError(failure));
+        setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: nativeTronClassError(failure), loading: false }));
         onError.current(failure);
       },
     ).finally(() => {
-      if (current()) setLoading(false);
+      if (current()) setRead(previous => previous?.scope === scope ? { ...previous, loading: false } : previous);
     });
     return () => {
       controller.abort();
     };
-  }, [client, courseId, revision, attempt, opened]);
+  }, [scope, attempt, opened]);
 
-  useEffect(() => () => {
+  useLayoutEffect(() => () => {
     ++schoolVisit.current;
-  }, [client, courseId, revision]);
+  }, [scope]);
 
   function canOpen() {
     if (!client.isCurrent()) return false;
@@ -137,7 +142,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       {exams && value ? (
         <>
           <Text style={hint}>測驗更新時間：{time(value.fetchedAt)}</Text>
-          {value.partial ? <Text style={body}>部分成績這次沒有讀到，請重新讀取或到玩課雲查看。</Text> : null}
+          {canShowPersonalResults && value.partial ? <Text style={body}>部分成績這次沒有讀到，請重新讀取或到玩課雲查看。</Text> : null}
           {exams.length === 0 && !loading ? <Text style={body}>這門課目前沒有測驗。</Text> : null}
           {exams.map((item) => (
             <View key={item.id} style={{ marginBottom: 14 }}>
@@ -145,13 +150,13 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
               <Text style={{ ...body, marginBottom: 4 }}>
                 {tronClassExamKindLabel(item)} · {tronClassExamWindowLabel(item)} · {period(item)}
               </Text>
-              <Text style={{ ...body, marginBottom: 4 }}>{tronClassExamResultLabel(item)}</Text>
+              {canShowPersonalResults ? <Text style={{ ...body, marginBottom: 4 }}>{tronClassExamResultLabel(item)}</Text> : null}
               <AIButton
                 label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
                   ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}
                 variant="ghost"
                 onPress={() => {
-                  if (canOpen()) setVisit({ id: ++schoolVisit.current, exam: item });
+                  if (canOpen()) setVisit({ scope, id: ++schoolVisit.current, exam: item });
                 }}
               />
             </View>

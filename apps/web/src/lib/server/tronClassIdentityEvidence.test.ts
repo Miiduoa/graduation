@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { parseTronClassStudentIdentityEvidence as parse } from './tronClassIdentityEvidence';
+import {
+  parseTronClassCampusIdentityEvidence as campus,
+  parseTronClassStudentIdentityEvidence as parse,
+} from './tronClassIdentityEvidence';
 
 const valid = { id: 44, login_name: 's1234567', role: 'teacher', email: 'fixture@example.test' };
 
@@ -34,3 +37,27 @@ it('never treats the submitted account as the subject', () => {
   expect(parse(valid, 'teacher')).toBeNull();
   expect(parse(valid, 's1234568')).toBeNull();
 });
+
+it('accepts supported PU person identifiers without inferring student or teacher membership', () => {
+  expect(campus({ id: 57, login_name: 'CHANGYI@PU.EDU.TW', user: { id: 57, user_name: 'changyi' }, role: 'teacher' }, ' changyi '))
+    .toEqual({ schoolId: 'pu', source: 'authenticated-profile', issuer: 'https://tronclass.pu.edu.tw', subject: '57' });
+  expect(campus({ id: 44, login_name: 's1234567' }, '1234567@pu.edu.tw')).toEqual(parse(valid, 's1234567'));
+  expect(parse({ id: 57, login_name: 'changyi' }, 'changyi')).toBeNull();
+});
+
+it.each([
+  { id: 57, email: 'changyi@pu.edu.tw' },
+  { id: 57, login_name: 'another' },
+  { id: 57, login_name: 'changyi@other.example' },
+  { id: 57, login_name: 'changyi', user: { user_name: 'another' } },
+  { id: 57, login_name: 'changyi', user_id: 58 },
+  { id: 57, user: { login_name: 'changyi' } },
+])('requires matching explicit person login aliases and an authenticated numeric id (%o)', (profile) => {
+  expect(campus(profile, 'changyi')).toBeNull();
+});
+
+it.each(['changyi@other.example', 'changyi@o365.pu.edu.tw', 'a', '', 'a/b', 'c'.repeat(129)])(
+  'rejects unsupported PU person account syntax %s', (account) => {
+    expect(campus({ id: 57, login_name: account }, account)).toBeNull();
+  },
+);

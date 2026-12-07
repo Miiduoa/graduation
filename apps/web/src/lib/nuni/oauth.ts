@@ -239,13 +239,14 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       platformDestination(typeof tx.returnUrl === 'string' ? tx.returnUrl : null),
     );
     setCookie(response, SESSION_COOKIE, session, session.expiresAt);
-    setCookie(response, LOGIN_COOKIE, null);
+    // A newer start may already have replaced this cookie while the token exchange
+    // was pending. Let its bounded TTL expire; callbacks must not erase another flow.
     return response;
   } catch (error) {
     try {
-      const response = retryLogin(returnUrl, loginRecoveryIssue(error));
-      setCookie(response, LOGIN_COOKIE, null);
-      return response;
+      // Even an invalid or cancelled old callback can arrive with a newer login cookie,
+      // so only report the issue and leave the cookie to its bounded TTL.
+      return retryLogin(returnUrl, loginRecoveryIssue(error));
     } catch (error) {
       return errorResponse(error);
     }

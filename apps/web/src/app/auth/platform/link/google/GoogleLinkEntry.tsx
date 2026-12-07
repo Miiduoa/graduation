@@ -15,6 +15,7 @@ type InventoryState =
 const methodNames: Record<AccountLoginMethods['currentMethod'], string> = {
   google: 'Google',
   apple: 'Apple',
+  tronclass: '靜宜校園帳號',
 };
 const notices: Record<string, string> = {
   acknowledged: '已從 Google 返回，請查看下方核對後的登入方式。',

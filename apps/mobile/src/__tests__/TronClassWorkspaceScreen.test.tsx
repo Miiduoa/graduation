@@ -652,17 +652,46 @@ it('opens an exam on the school page inside the course and reads the list again 
 it.each(['teacher', 'unknown'] as const)('lists exam times without personal results for a %s course role', async courseRole => {
   const client = {
     isCurrent: () => true,
-    exams: jest.fn(async () => ({ ...courseExams, exams: [{ ...courseExams.exams[0], attempted: null, attempts: null,
-      score: null, scoreStatus: 'unread' }] })),
+    exams: jest.fn(async () => ({ ...courseExams, partial: true })),
   } as unknown as NativeTronClassClient;
   const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
     courseRole={courseRole} isBindingCurrent={() => true} onAccessError={jest.fn()} />);
-  expect(await view.findByText('作答紀錄待確認')).toBeTruthy();
+  expect(await view.findByText('期中測驗')).toBeTruthy();
+  expect(view.queryByText(/已作答|TronClass 成績 86|部分成績這次沒有讀到/)).toBeNull();
   expect(view.getByText(/不顯示作答紀錄與成績/)).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '在玩課雲查看：期中測驗' }));
   await act(async () => { view.UNSAFE_getByType(TronClassSchoolForm).props.onClose(); });
   // A non-student visit does not read the list again.
   expect(client.exams).toHaveBeenCalledTimes(1);
+});
+
+it('retires native exam rows and ignores an old binding error after switching read scope', async () => {
+  let rejectOld!: (error: unknown) => void;
+  let finishNew!: (value: typeof courseExams) => void;
+  const oldClient = {
+    isCurrent: () => true,
+    exams: jest.fn()
+      .mockResolvedValueOnce(courseExams)
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; })),
+  } as unknown as NativeTronClassClient;
+  const nextRevision = 'b'.repeat(32);
+  const nextClient = {
+    isCurrent: () => true,
+    exams: jest.fn(() => new Promise(resolve => { finishNew = resolve; })),
+  } as unknown as NativeTronClassClient;
+  const onAccessError = jest.fn();
+  const props = { visible: true, courseId: 10, courseRole: 'student' as const, isBindingCurrent: () => true, onAccessError };
+  const view = render(<TronClassCourseExams {...props} client={oldClient} revision={revision} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await waitFor(() => expect(typeof rejectOld).toBe('function'));
+  view.rerender(<TronClassCourseExams {...props} client={nextClient} revision={nextRevision} />);
+  expect(view.queryByText('已作答 · TronClass 成績 86')).toBeNull();
+  await waitFor(() => expect(typeof finishNew).toBe('function'));
+  await act(async () => rejectOld(new NuniError(409, 'TRONCLASS_BINDING_CHANGED')));
+  expect(onAccessError).not.toHaveBeenCalled();
+  await act(async () => finishNew({ ...courseExams, revision: nextRevision, exams: [] }));
+  expect(await view.findByText('這門課目前沒有測驗。')).toBeTruthy();
 });
 
 it('waits for the tab before reading and ignores a school page close after the course changes', async () => {
