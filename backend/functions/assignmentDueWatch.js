@@ -7,7 +7,8 @@ const { readAssignmentWatch } = require('./generated/shared/assistantWatchRules'
 const { validClassDate } = require('./generated/shared/timetable/classExceptions');
 const { isAccountUnavailable } = require('./accountLifecycle');
 const { hashEventKey } = require('./lib/coherenceNotify');
-const { saveProgress, inBatches, sendReservedWatchPush } = require('./lib/watchJobs');
+const { assignmentVisible } = require('./assignmentDueReminder');
+const { saveProgress, inBatches, sendReservedWatchPush, watchInboxAllowsPush } = require('./lib/watchJobs');
 
 const DAY = 86_400_000;
 const TAIPEI = 8 * 3_600_000;
@@ -61,7 +62,7 @@ function validId(id) {
   );
 }
 
-function sourceOf(doc) {
+function sourceOf(doc, now) {
   const [root, groupId, assignments, assignmentId, ...extra] = doc.ref.path.split('/');
   if (
     root !== 'groups' ||
@@ -73,10 +74,8 @@ function sourceOf(doc) {
     return null;
   const data = doc.data();
   return data &&
-    (data.groupId == null || data.groupId === groupId) &&
+    assignmentVisible(data, groupId, null, now) &&
     (data.type == null || data.type === 'assignment') &&
-    (data.published == null || data.published === true) &&
-    !unavailable.has(String(data.status || '').toLowerCase()) &&
     typeof data.title === 'string' &&
     data.title.trim()
     ? { groupId, assignmentId, dueAt: dueMillis(data.dueAt), data }
@@ -138,7 +137,7 @@ function receiptRef(db, uid, ledger) {
 
 async function readEligibility(tx, db, sourceRef, uid, expected, now) {
   const assignment = await tx.get(sourceRef);
-  const source = sourceOf(assignment);
+  const source = sourceOf(assignment, now);
   const window = tomorrow(now);
   if (
     !source ||
@@ -305,7 +304,7 @@ async function dispatch(db, ref, sendPushToUser, now) {
     } else {
       const match = await readEligibility(tx, db, sourceRef, uid, due, now());
       const inbox = await tx.get(receiptRef(db, uid, ref));
-      if (match && match.school === data.schoolId && inbox.exists)
+      if (match && match.school === data.schoolId && watchInboxAllowsPush(inbox))
         payload = {
           notification: { title: 'nuni 校園助理', body: '有一則新提醒，開啟通知查看。' },
           data: { type: 'inbox' },
@@ -428,7 +427,7 @@ async function scanRange({ db, kind, now, assignmentPage, memberPage, maxRosterP
   for (const row of rows.docs) {
     const resume = cursor?.path === row.ref.path ? cursor.member : null;
     cursor = { path: row.ref.path, dueAt: row.get('dueAt'), member: null };
-    const source = sourceOf(row);
+    const source = sourceOf(row, now());
     if (!source || !(source.dueAt >= start && source.dueAt < end)) continue;
     const course = await row.ref.parent.parent.get();
     const school = lectureWatchSchoolId(course.get('schoolId'));
@@ -512,7 +511,15 @@ async function runAssignmentDueWatch({
 // True when this person's own rule owns the deadline reminder for the exact occurrence.
 async function watchCoversRecipient(tx, db, sourceRef, uid, dueAt, now) {
   const expected = dueMillis(dueAt);
-  return Number.isFinite(expected) && !!(await readEligibility(tx, db, sourceRef, uid, expected, now));
+  const groupId = sourceRef.parent.parent.id;
+  const assignmentId = sourceRef.id;
+  if (!Number.isFinite(expected) || !validId(uid) || !validId(groupId) || !validId(assignmentId))
+    return false;
+  const prior = await tx.get(deliveryRef(db, uid, { groupId, assignmentId, dueAt: expected }));
+  // A personal inbox already created for this deadline must suppress the hourly path after midnight,
+  // when readEligibility's tomorrow window no longer matches.
+  if (prior.get('conditionalCreated') === true) return true;
+  return !!(await readEligibility(tx, db, sourceRef, uid, expected, now));
 }
 
 module.exports = {
@@ -520,4 +527,6 @@ module.exports = {
   reserveLegacyDuePush,
   deliverLegacyRoster,
   watchCoversRecipient,
+  sourceOf,
+  dispatch,
 };

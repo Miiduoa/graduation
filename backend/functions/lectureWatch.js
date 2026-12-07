@@ -1,7 +1,7 @@
 'use strict';
 
 const { FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore');
-const { saveProgress, inBatches, sendReservedWatchPush } = require('./lib/watchJobs');
+const { saveProgress, inBatches, sendReservedWatchPush, watchInboxAllowsPush } = require('./lib/watchJobs');
 const { lectureRuleSchool } = require('./generated/shared/assistantWatchRules');
 const {
   lectureWatchSchoolId,
@@ -311,7 +311,7 @@ async function dispatch(db, delivery, sendPushToUser, now) {
     const match = await evaluate(tx, db, watch, source, expected, now(), true);
     const inbox = await tx.get(receiptRef(db, uid, source));
     // A provider request cannot be safely retried after an unknown outcome. Reserve it first.
-    const ready = !!match && inbox.exists;
+    const ready = !!match && watchInboxAllowsPush(inbox);
     tx.update(delivery.ref, {
       state: ready ? 'attempted' : 'cancelled',
       nextPushAt: FieldValue.delete(),
@@ -390,4 +390,4 @@ async function runLectureWatch({
   return { created };
 }
 
-module.exports = { indexLectureAnnouncement, runLectureWatch };
+module.exports = { indexLectureAnnouncement, runLectureWatch, dispatch };

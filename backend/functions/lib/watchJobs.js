@@ -15,6 +15,10 @@ async function saveProgress(db, initial, next) {
   });
 }
 
+function watchInboxAllowsPush(inbox) {
+  return inbox.exists && inbox.get('read') !== true && inbox.get('readAt') == null;
+}
+
 async function inBatches(rows, size, fn) {
   for (let start = 0; start < rows.length; start += size) {
     const results = await Promise.allSettled(rows.slice(start, start + size).map(fn));
@@ -39,4 +43,4 @@ async function sendReservedWatchPush(ref, now, send, pendingState = 'pending') {
   }
 }
 
-module.exports = { saveProgress, inBatches, sendReservedWatchPush };
+module.exports = { saveProgress, inBatches, sendReservedWatchPush, watchInboxAllowsPush };
