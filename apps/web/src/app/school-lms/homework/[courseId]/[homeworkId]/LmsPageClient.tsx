@@ -5,7 +5,8 @@ import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
-import { SchoolLearningLinks, TronClassWorkspaceEntry } from '@/components/academic/SchoolLearningLinks';
+import { SchoolLearningLinks } from '@/components/academic/SchoolLearningLinks';
+import { TronClassWorkspaceRedirect } from '@/components/academic/TronClassWorkspaceRedirect';
 import { SiteShell } from '@/components/SiteShell';
 import { AcademicConnectionError } from '@/lib/academicClient';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
@@ -39,9 +40,11 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
   const listUrl = schoolLmsHref('/school-lms', browse.schoolSearch, navigation);
   const courseId = schoolLmsPositiveId(String(route.courseId || ''));
   const homeworkId = schoolLmsPositiveId(String(route.homeworkId || ''));
+  if (integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu') {
+    return <SiteShell title="作業說明"><TronClassWorkspaceRedirect /></SiteShell>;
+  }
   return (
     <SiteShell title="作業說明">
-      {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (

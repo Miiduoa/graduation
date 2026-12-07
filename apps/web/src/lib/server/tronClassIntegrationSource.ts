@@ -31,7 +31,10 @@ const MAX_OVERVIEW_COURSES = 40;
 const READ_BUDGET_MS = 50_000;
 const MAX_FEED_ITEMS = 5_000;
 
-type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
+type BindingService = ReturnType<typeof createTronClassBindingService>;
+/** renew/expire are optional so narrow readers (tests, tools) keep a fixed-lifetime binding. */
+type BindingReader = Pick<BindingService, 'requireBinding' | 'assertCurrent'> &
+  Partial<Pick<BindingService, 'renew' | 'expire'>>;
 type Source = LmsReadonlySource;
 type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'errors'>;
 type ReadStep = <T>(request: (options: LmsReadOptions) => Promise<T>) => Promise<T>;
@@ -320,6 +323,19 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         throw error;
       }
     };
+    let liveRevision: string | undefined;
+    // The school itself rejected the stored session. End the binding for
+    // every device and tab, so none keeps showing a dead "connected" state.
+    // Local expiry and replacement are already reflected in the stored row,
+    // so expire() is a no-op for them; it only shortens the live revision.
+    const endRejectedSession = (reason: unknown) => {
+      const rejected = reason instanceof NuniError
+        ? reason.code === 'TRONCLASS_RECONNECT_REQUIRED'
+        : classifySchoolReadError(reason) === 'session';
+      if (rejected && liveRevision && bindings.expire) {
+        void bindings.expire(ownerKey, liveRevision).catch(() => {});
+      }
+    };
     const operation = async (): Promise<T> => {
       try {
         active();
@@ -327,7 +343,12 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
         const check = () => checkBinding(binding.revision);
         await check();
+        liveRevision = binding.revision;
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
+        // The school accepted the stored session: keep this connection alive
+        // instead of asking for the school password again after a fixed time.
+        // Best effort; a failed renewal never fails or delays the read.
+        if (bindings.renew) void bindings.renew(ownerKey, binding.revision).catch(() => {});
         const errors: TronClassCourseIndexError[] = [];
         await check();
         try {
@@ -345,6 +366,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         let reason = error;
         try { rethrowSession(error); }
         catch (classified) { reason = classified; }
+        endRejectedSession(reason);
         throw stop(reason instanceof NuniError ? reason : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
     };

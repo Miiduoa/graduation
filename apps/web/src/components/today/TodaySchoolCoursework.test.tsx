@@ -37,7 +37,8 @@ function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot
   };
 }
 function element(overrides: Partial<Parameters<typeof TodaySchoolCoursework>[0]> = {}) {
-  return <TodaySchoolCoursework session={session} schoolId="pu" {...overrides} />;
+  // Most cases exercise the explicit read path; automatic reads have their own cases below.
+  return <TodaySchoolCoursework session={session} schoolId="pu" autoRead={false} {...overrides} />;
 }
 async function read() {
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
@@ -310,6 +311,9 @@ it.each([true, false])('labels errors with partial:%s as incomplete instead of c
 
 it('clears private rows and cancels a read when the known school binding expires', async () => {
   vi.useFakeTimers();
+  // The server did not renew this binding: every status check reports the same deadline.
+  const notRenewed = connection();
+  api.status.mockImplementation(() => Promise.resolve(notRenewed));
   render(element());
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
@@ -320,7 +324,8 @@ it('clears private rows and cancels a read when the known school binding expires
   fireEvent.click(screen.getByRole('button', { name: '重新讀取校方待辦' }));
   await act(async () => {});
   const signal = api.sync.mock.calls[1][1] as AbortSignal;
-  act(() => vi.advanceTimersByTime(60_000));
+  // The status check at the deadline confirms this binding was not renewed.
+  await act(async () => { vi.advanceTimersByTime(60_000); });
   expect(signal.aborted).toBe(true);
   expect(screen.queryByText('待交報告')).toBeNull();
   expect(screen.getByRole('link', { name: '重新連接玩課雲' })).toBeTruthy();
@@ -442,4 +447,41 @@ it('rejects duplicated homework with contradictory submission states', async () 
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
   await screen.findByText(/這次作業來源無法核對/);
   expect(screen.queryByText('待交報告')).toBeNull();
+});
+
+it('keeps showing coursework when the server renewed the binding at the local deadline', async () => {
+  vi.useFakeTimers();
+  render(element());
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
+  await act(async () => {});
+  expect(screen.getByText('待交報告')).toBeTruthy();
+  // connection() computes a new deadline on each status check, as a renewal does.
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  expect(api.status).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('待交報告')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '重新連接玩課雲' })).toBeNull();
+  expect(api.sync).toHaveBeenCalledTimes(1);
+});
+
+it('reads the school automatically on the home page once the binding is verified', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+  expect(await screen.findByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(api.status).toHaveBeenCalledTimes(1);
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: '重新讀取校方待辦' })).toBeTruthy();
+  expect(screen.queryByText(/按下後讀取/)).toBeNull();
+});
+
+it('keeps a manual retry after an automatic read fails, without reading again on focus', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_READ_TIMEOUT', 'TronClass 回應較慢'));
+  render(<TodaySchoolCoursework session={session} schoolId="pu" />);
+  await screen.findByText(/TronClass 回應較慢/);
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '讀取校方待辦' }));
+  expect(await screen.findByRole('link', { name: '查看原作業：待交報告' })).toBeTruthy();
+  expect(api.sync).toHaveBeenCalledTimes(2);
 });

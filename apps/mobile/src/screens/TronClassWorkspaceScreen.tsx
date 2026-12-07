@@ -701,7 +701,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       >
         {connection?.connected ? (
           <Text style={copy}>
-            帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
+            帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}（讀取課務時會自動延長）
           </Text>
         ) : null}
         <Text style={copy}>

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  createTronClassBindingService, TRONCLASS_BINDING_TTL_MS, TRONCLASS_LOGIN_WINDOW_MS,
+  createTronClassBindingService, readTronClassBindingLifetime, TRONCLASS_BINDING_MAX_TTL_MS,
+  TRONCLASS_BINDING_RENEW_STEP_MS, TRONCLASS_BINDING_TTL_MS, TRONCLASS_LOGIN_WINDOW_MS,
   type TronClassBindingStore,
 } from './tronClassBinding';
 import { PuCampusError, type PuCampusGateway, type TronClassSession } from './puCampusClient';
@@ -182,6 +183,101 @@ describe('independent TronClass binding', () => {
     expect(await service.getStatus(OWNER)).toMatchObject({ connected: false, account: '410123456', revision: status.revision, studentKey: null });
     await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ status: 401 });
     await expect(service.assertCurrent(OWNER, status.revision!)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('keeps an actively used connection alive without a new password login or revision', async () => {
+    const { service, docs, login, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    const sealed = docs.get(bindingPath())!.sealedCookies;
+    // Grants and other fields on the same revision survive a renewal.
+    docs.set(bindingPath(), { ...docs.get(bindingPath())!, agentGrant: { version: 'v', permissions: {}, updatedAt: NOW } });
+    clock.value += TRONCLASS_BINDING_TTL_MS - 60_000;
+    const renewed = await service.renew(OWNER, status.revision!);
+    expect(renewed).toBe(new Date(clock.value + TRONCLASS_BINDING_TTL_MS).toISOString());
+    const row = docs.get(bindingPath())!;
+    expect(row).toMatchObject({ revision: status.revision, updatedAt: NOW, connectedAt: NOW, renewedAt: clock.value,
+      expiresAt: clock.value + TRONCLASS_BINDING_TTL_MS, sealedCookies: sealed, agentGrant: { version: 'v' } });
+    expect(row.purgeAt).toEqual(new Date(clock.value + TRONCLASS_BINDING_TTL_MS));
+    clock.value += 120_000;
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: true, revision: status.revision,
+      studentKey: status.studentKey });
+    await expect(service.requireBinding(OWNER, status.revision!)).resolves.toMatchObject({ cookies: SOURCE_COOKIES });
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('renews at most once per step and never beyond the absolute limit', async () => {
+    const { service, docs, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    clock.value += TRONCLASS_BINDING_RENEW_STEP_MS - 1;
+    await expect(service.renew(OWNER, status.revision!)).resolves.toBe(new Date(NOW + TRONCLASS_BINDING_TTL_MS).toISOString());
+    expect(docs.get(bindingPath())).not.toHaveProperty('renewedAt');
+    const limit = NOW + TRONCLASS_BINDING_MAX_TTL_MS;
+    for (let round = 0; round < 20 && docs.get(bindingPath())!.expiresAt !== limit; round++) {
+      clock.value += TRONCLASS_BINDING_TTL_MS / 2;
+      await service.renew(OWNER, status.revision!);
+    }
+    expect(docs.get(bindingPath())!.expiresAt).toBe(limit);
+    clock.value = limit;
+    await expect(service.renew(OWNER, status.revision!)).resolves.toBeNull();
+    await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
+  });
+
+  it('renews a row written before connectedAt existed from its original login time', async () => {
+    const { service, docs, clock } = setup();
+    const status = await service.connect(OWNER, input());
+    const legacy = { ...docs.get(bindingPath())! };
+    delete legacy.connectedAt;
+    // Rows written before sliding renewal carried a fixed 12-hour lifetime.
+    docs.set(bindingPath(), { ...legacy, expiresAt: NOW + 12 * 60 * 60 * 1000 });
+    clock.value += 11 * 60 * 60 * 1000;
+    await service.renew(OWNER, status.revision!);
+    expect(docs.get(bindingPath())).toMatchObject({ connectedAt: NOW, expiresAt: clock.value + TRONCLASS_BINDING_TTL_MS });
+  });
+
+  it('does not renew or resurrect a replaced, disconnected, closed or expired connection', async () => {
+    const { service, docs, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    const second = await service.connect(OWNER, input(first.revision));
+    const replaced = structuredClone(docs.get(bindingPath()));
+    await expect(service.renew(OWNER, first.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())).toEqual(replaced);
+    const unlinked = await service.disconnect(OWNER, second.revision);
+    await expect(service.renew(OWNER, second.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'disconnected', revision: unlinked.revision });
+    expect(docs.get(bindingPath())).not.toHaveProperty('sealedCookies');
+    const third = await service.connect(OWNER, input(unlinked.revision));
+    clock.value += TRONCLASS_BINDING_TTL_MS;
+    await expect(service.renew(OWNER, third.revision!)).resolves.toBeNull();
+    expect(docs.get(bindingPath())!.expiresAt).toBe(NOW + TRONCLASS_BINDING_TTL_MS);
+    docs.set(bindingPath(), { schoolId: 'pu', state: 'closed', ownerHash: createHash('sha256').update(OWNER).digest('hex') });
+    await expect(service.renew(OWNER, third.revision!)).rejects.toMatchObject({ code: 'SIGN_IN_REQUIRED' });
+    expect(docs.get(bindingPath())).toMatchObject({ state: 'closed' });
+  });
+
+  it('ends a connection the school rejected so every device reports the same status', async () => {
+    const { service, docs, clock } = setup();
+    const first = await service.connect(OWNER, input());
+    clock.value += 60_000;
+    await service.expire(OWNER, first.revision!);
+    expect(docs.get(bindingPath())).toMatchObject({ revision: first.revision, expiresAt: clock.value, purgeAt: new Date(clock.value) });
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: false, account: '410123456', revision: first.revision });
+    await expect(service.requireBinding(OWNER)).rejects.toMatchObject({ code: 'TRONCLASS_RECONNECT_REQUIRED' });
+    // A late rejection of an older session cannot end a newer login.
+    const second = await service.connect(OWNER, input(first.revision));
+    await service.expire(OWNER, first.revision!);
+    await expect(service.getStatus(OWNER)).resolves.toMatchObject({ connected: true, revision: second.revision });
+  });
+
+  it('reads bounded lifetime settings and ignores invalid values', () => {
+    expect(readTronClassBindingLifetime({})).toEqual({ idleMs: TRONCLASS_BINDING_TTL_MS, maxMs: TRONCLASS_BINDING_MAX_TTL_MS });
+    expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: '12', TRONCLASS_BINDING_MAX_DAYS: '7' }))
+      .toEqual({ idleMs: 12 * 3_600_000, maxMs: 7 * 86_400_000 });
+    expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: '400', TRONCLASS_BINDING_MAX_DAYS: '1' }))
+      .toEqual({ idleMs: 86_400_000, maxMs: 86_400_000 });
+    for (const value of ['0', '-1', '1.5', 'abc', '99999']) {
+      expect(readTronClassBindingLifetime({ TRONCLASS_BINDING_IDLE_HOURS: value, TRONCLASS_BINDING_MAX_DAYS: value }))
+        .toEqual({ idleMs: TRONCLASS_BINDING_TTL_MS, maxMs: TRONCLASS_BINDING_MAX_TTL_MS });
+    }
   });
 
   it('lets the same school account rebind even when the expected revision is stale', async () => {

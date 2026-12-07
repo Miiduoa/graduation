@@ -157,6 +157,18 @@ it.each([
   expect(Boolean(screen.queryByRole('link', { name: '連接 TronClass' }))).toBe(visible);
 });
 
+it.each([
+  { connection: { connected: true, account: '410000001', expiresAt: '2999-01-01T00:00:00.000Z' }, label: '查看玩課雲課務' },
+  { connection: { connected: false, account: '410000001', expiresAt: '2000-01-01T00:00:00.000Z' }, label: '重新連接 TronClass' },
+  { connection: { connected: false, account: null, expiresAt: null }, label: '連接 TronClass' },
+])('labels the TronClass entry by the current connection: $label', async ({ connection, label }) => {
+  mocks.pathname = '/classroom';
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ schoolId: 'pu', revision: null, userName: null, studentKey: null, ...connection });
+  await act(async () => { render(<NuniApp />); });
+  expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe('/tronclass');
+});
+
 it.each(
   [
     { pathname: '/classroom', label: '課業成績與回饋', destination: '/grades', tab: 'feedback' },

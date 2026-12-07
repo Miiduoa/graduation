@@ -1,6 +1,17 @@
 # TronClass 獨立綁定與作業整合
 
-更新日期：2026-11-23。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
+更新日期：2026-12-07。此文件描述本分支的實作與驗證範圍；先前已完成指定真人帳號的校方唯讀抽樣，尚未完成 nuni 真人綁定、正式繳交及 Web 部署驗收。
+
+## 2026-12-07：一次連接、使用中自動延長與單一入口
+
+使用者回報連接玩課雲後要一直重新綁定、各頁資料不同步，入口也分散在好幾個舊頁面。這輪改為：
+
+- 校方連線不再固定 12 小時失效。每次成功讀取課程清單都會延長閒置期限（預設 3 天），最長自首次登入起 14 天；revision、加密 cookie 與 Agent 授權不變，每小時最多寫入一次。
+- 校方實際拒絕 session 時，伺服器立即把該 revision 標記到期，所有頁面下一次確認狀態就一致顯示「重新連接」，不再一邊顯示已連接、一邊讀取失敗。
+- 首頁待辦與行事曆在連線有效時自動讀取校方課務；同一分頁內多個畫面共用同一個請求；已有 10 分鐘內的資料就直接沿用，每個連線每 2 分鐘最多自動讀取一次（失敗也計入），不會在背景反覆重試。
+- 靜宜的 `/school-courses`、`/school-lms` 與作業頁在整合啟用時轉到 `/tronclass`，不再要求另一套已停用的學號登入；`/classroom` 入口依連線狀態顯示「查看」或「重新連接」。
+
+細節與驗證見 [本輪紀錄](tronclass-unified-connection-2026-12-07.md)。
 
 ## 2026-11-23：可取消的綁定、重新查核與最新 main 整合
 
@@ -102,7 +113,7 @@ Production default 仍未注入經實測驗證的 tenant provider，`contractVer
 
 ## 功能狀態
 
-Web 入口為 `/tronclass`，`/classroom` 的課程清單提供連接入口。原生 Mobile 入口為 `TronClassWorkspace`，學習首頁與 nuni 課程工作區均有入口；深連結路徑為 `/tronclass`。目前只支援靜宜大學 `https://tronclass.pu.edu.tw`。
+Web 入口為 `/tronclass`，`/classroom` 的課程清單依連線狀態提供「查看玩課雲課務」或「重新連接」入口；整合啟用時，靜宜的 `/school-courses`、`/school-lms` 與舊作業頁都轉到 `/tronclass`。首頁待辦與行事曆在連線有效時自動讀取課務。原生 Mobile 入口為 `TronClassWorkspace`，學習首頁與 nuni 課程工作區均有入口；深連結路徑為 `/tronclass`。目前只支援靜宜大學 `https://tronclass.pu.edu.tw`。
 
 Mobile 的 App 內密碼綁定與網頁版走同一條路：校方密碼只送到 nuni 自己的 BFF `https://nuni.tw/api/tronclass`，由伺服器端登入學校。React Native 全域 `fetch` 無法保證遵守 `redirect: 'error'`，收到 307 或 308 時，原生網路層可能在 App 收到回應前就把密碼重送到重新導向目標。因此帶密碼的 `connect` 請求一律改用 Expo 原生 `expo/fetch`，在原生層關閉重新導向（Android OkHttp `followRedirects(false)`、iOS URLSession 拒絕重新導向請求），任何重新導向都不會帶著密碼送出；回應若標示 `redirected` 或為 3xx 一律拒絕；原生 fetch 不可用時直接失敗，不會退回全域 `fetch`。其他不帶密碼的請求維持原本的傳輸方式。
 
@@ -211,12 +222,12 @@ Agent grant 存在既有 server-only 綁定文件中，每次更新以 `revision
 - 瀏覽器平台請求使用 HttpOnly cookie 與 `X-Campus-Session`。原生平台請求可用 `Authorization: Platform …`；Firebase 使用 Bearer ID token，後端檢查撤銷與帳號狀態。
 - 明確但不合法的 Authorization 不會退回另一個 cookie 帳號。平台登入載入、失敗或登出中，UI 不會轉用背景 Firebase 身分。
 - 校方密碼只用於當次登入，不寫入 Firestore、localStorage 或 sessionStorage。UI 發出連接請求後即清空密碼欄。
-- 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。預設有效期 12 小時，重新綁定會更換 revision。
+- 校方 session 以 AES-256-GCM 加密存放，驗證資料包含 owner 與 revision；密鑰僅在伺服器。連線在閒置 3 天後到期；每次成功讀取課程清單會延長期限（每小時最多寫入一次），但自首次登入起最長 14 天，可用 `TRONCLASS_BINDING_IDLE_HOURS`、`TRONCLASS_BINDING_MAX_DAYS` 調整。延長不更換 revision，也保留 Agent 授權；重新綁定才會更換 revision。校方拒絕 session 時，伺服器立即將該 revision 標記到期。
 - 解除連接保留失效 revision，刪除帳號與 cookie 等連線資料，防止進行中的舊請求重新寫回。
 - 長時間讀取結束會再驗證 nuni 身分與校方綁定；使用者換帳號、重新連線或解除連線後，舊資料不會送回新畫面。
 - 本分支不授予校務角色、課程權限或組織成員資格，也不恢復 `alcat.pu.edu.tw` / `mypu.pu.edu.tw` 的暫停流程。
 
-當查詢、歷史讀取或下載收到 `TRONCLASS_RECONNECT_REQUIRED`，Web 會立即撤下依賴舊連線的畫面，清空密碼欄，在原頁顯示重新連接表單並保留 compare-and-set 所需的 revision。即使本地綁定的 12 小時期限尚未到，也不以本地 `connected` 狀態覆蓋校方的登入失效結果。重新連接前先停止舊資料與下載流程，晚到的 status、查詢或繳交紀錄不能恢復舊畫面。
+當查詢、歷史讀取或下載收到 `TRONCLASS_RECONNECT_REQUIRED`，Web 會立即撤下依賴舊連線的畫面，清空密碼欄，在原頁顯示重新連接表單並保留 compare-and-set 所需的 revision。即使本地綁定期限尚未到，也不以本地 `connected` 狀態覆蓋校方的登入失效結果；伺服器同時把該 revision 標記到期，其他頁面重新確認時會一致顯示需要重新連接。本地期限到時，頁面先重新確認伺服器狀態，連線若已因使用而延長就繼續顯示，不直接要求重新連接。重新連接前先停止舊資料與下載流程，晚到的 status、查詢或繳交紀錄不能恢復舊畫面。
 
 來源資料若提供 `is_hidden`、`hidden` 或 `published`，會依已知 boolean／0、1 編碼檢查；任一拒絕或無法辨識的值都不放行。缺少這些旗標的舊格式仍沿用既有本人課程及附件權限檢查，不能把「沒有隱藏旗標」當成獨立授權。相同活動在一般活動與 courseware 清單出現時，拒絕標記不會被另一份可見資料蓋過。
 
@@ -427,6 +438,8 @@ Binary 證據只採用先前 metadata 中完全相同的同來源 `upload_url`�
 | `BFF_SESSION_SECRET` | Platform session 加密及頁面身分核對所需，至少 32 字元；也可作為未另設 TronClass secret 時的加密來源。 |
 | `TRONCLASS_INTEGRATION_ENABLED=true` | 整合路由預設停用，只有明確設為 `true` 才開放。正式開放綁定前須先接通關帳清理 worker |
 | `TRONCLASS_RETENTION_ENABLED=true` | 綁定與重新連線須明確啟用到期清理，才可保存加密的校方 session |
+| `TRONCLASS_BINDING_IDLE_HOURS` | 選填。連線閒置多久後到期，1–336 小時，預設 72；不會超過最長期限。 |
+| `TRONCLASS_BINDING_MAX_DAYS` | 選填。自首次登入起最長保留天數，1–30，預設 14。到期後須重新輸入校方密碼。 |
 | `TRONCLASS_CLOSURE_INTERVAL_MS` | 平台關帳 worker 週期，預設 3600000（60 分鐘）；可覆寫。最低須大於 5 分鐘（300001ms），讓 Neon Free 的 5 分鐘自動休眠有機會完成。就緒視窗為目前間隔的兩倍。 |
 | `TRONCLASS_PLATFORM_CLOSURE_DATABASE_URL` | 平台關帳 worker 專用連線。必須是 Neon **直連** compute host（例如 `ep-….neon.tech`），不可使用 transaction pooler（host 含 `-pooler`、`pooler.`）。Session advisory lock 無法可靠經過 pooler；誤用時 worker 保持未就緒。 |
 | `TRONCLASS_SESSION_SECRET` | 至少 32 字元，用來衍生 session 加密密鑰；未設時沿用 `BFF_SESSION_SECRET` |
@@ -464,7 +477,7 @@ Node.js Web 程序在 worker 設定齊全時，啟動立即跑第一批，之後
 
 | 文件 | purgeAt |
 | --- | --- |
-| 已連接校方 session | 12 小時有效期到期 |
+| 已連接校方 session | 閒置期限到期（預設 3 天，使用中延長，最長自首次登入起 14 天） |
 | 登入嘗試配額 | 15 分鐘視窗到期 |
 | v1 尚未最終送出的 draft operation | 24 小時 |
 | v1 已確認成功的 receipt operation | 30 天 |

@@ -19,16 +19,18 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated, autoRead = true }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated}
+    autoRead={autoRead} />;
 }
 
-function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
-  accountId: string; context: string; onSessionInvalidated?: () => void;
+function ScopedCoursework({ accountId, context, onSessionInvalidated, autoRead }: {
+  accountId: string; context: string; onSessionInvalidated?: () => void; autoRead: boolean;
 }) {
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated });
+  // Connecting once is the consent to read: keep the home view current without a button press.
+  const { view, load } = useTronClassCoursework({ session: { accountId, context }, schoolId: 'pu', onSessionInvalidated, autoRead });
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
@@ -51,7 +53,9 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
           <button className={styles.button} type="button" disabled={busy} onClick={() => void load(true)}>
             {view.phase === 'reading' ? '正在讀取校方待辦…' : view.snapshot ? '重新讀取校方待辦' : '讀取校方待辦'}
           </button>
-          {!view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
+          {!view.snapshot && view.phase !== 'reading' && <p className={styles.meta}>{autoRead
+            ? '會自動讀取進行中與即將開始的課程作業；也可以按下立即更新。'
+            : '按下後讀取進行中與即將開始的課程作業。'}</p>}
         </div>
       ) : null}
       {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} />}

@@ -606,25 +606,33 @@ function AccountMembershipEntry({
 }
 
 function TronClassEntry({ context }: { context: string }) {
-  const [visible, setVisible] = useState(false);
+  // null: hidden; otherwise whether the current binding is live. A failed
+  // status read still offers the workspace, which verifies again on open.
+  const [state, setState] = useState<{ connected: boolean; expired: boolean } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
-      () => { if (!controller.signal.aborted) setVisible(true); },
+      (connection) => {
+        if (controller.signal.aborted) return;
+        const live = connection.connected &&
+          (connection.expiresAt === null || Date.parse(connection.expiresAt) > Date.now());
+        setState({ connected: live, expired: !live && !!connection.account });
+      },
       (reason: unknown) => {
         if (controller.signal.aborted) return;
-        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
+        const disabled = reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED';
+        setState(disabled ? null : { connected: false, expired: false });
       },
     );
     return () => controller.abort();
   }, [context]);
 
-  if (!visible) return null;
+  if (!state) return null;
   return (
     <section className={styles.panel}>
-      <h2>連接靜宜大學的玩課雲課程</h2>
+      <h2>{state.connected ? '靜宜大學玩課雲課程' : '連接靜宜大學的玩課雲課程'}</h2>
       <Link className={styles.button} href="/tronclass">
-        連接 TronClass
+        {state.connected ? '查看玩課雲課務' : state.expired ? '重新連接 TronClass' : '連接 TronClass'}
       </Link>
     </section>
   );

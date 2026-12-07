@@ -362,6 +362,54 @@ describe('independent TronClass source', () => {
     await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 409 });
   });
 
+  it('keeps the binding alive after the school accepts the stored session', async () => {
+    const { source, bindings } = setup();
+    const renew = vi.fn().mockResolvedValue('2026-11-17T00:00:00.000Z');
+    const expire = vi.fn().mockResolvedValue(undefined);
+    const reader = createTronClassIntegrationReader({ bindings: { ...bindings, renew, expire }, source });
+    await expect(reader('platform:pa_fixture')).resolves.toMatchObject({ revision: binding.revision });
+    expect(renew).toHaveBeenCalledOnce();
+    expect(renew).toHaveBeenCalledWith('platform:pa_fixture', binding.revision);
+    expect(expire).not.toHaveBeenCalled();
+  });
+
+  it('still returns coursework when the renewal itself fails', async () => {
+    const { source, bindings } = setup();
+    const renew = vi.fn().mockRejectedValue(new Error('store unavailable'));
+    const reader = createTronClassCourseIndexReader({ bindings: { ...bindings, renew }, source });
+    await expect(reader('platform:pa_fixture')).resolves.toMatchObject({ revision: binding.revision });
+    expect(renew).toHaveBeenCalledOnce();
+  });
+
+  it.each(['course list', 'upcoming course list', 'homework'] as const)(
+    'ends the stored binding when the school rejects the session in the %s', async (stage) => {
+      const { source, bindings } = setup();
+      const renew = vi.fn().mockResolvedValue(null);
+      const expire = vi.fn().mockResolvedValue(undefined);
+      const rejected = new Error('TronClass session 已失效，請重新登入');
+      if (stage === 'homework') vi.mocked(source.fetchHomeworkPage).mockRejectedValue(rejected);
+      else vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+        if ((stage === 'course list') === (options.status === 'ongoing')) throw rejected;
+        return options.status === 'ongoing' ? [course] : [];
+      });
+      const reader = createTronClassIntegrationReader({ bindings: { ...bindings, renew, expire }, source });
+      await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 401, code: 'TRONCLASS_RECONNECT_REQUIRED' });
+      expect(expire).toHaveBeenCalledWith('platform:pa_fixture', binding.revision);
+      expect(renew).toHaveBeenCalledTimes(stage === 'course list' ? 0 : 1);
+    },
+  );
+
+  it('does not end the binding for an unavailable school or a changed binding', async () => {
+    const { source, bindings } = setup();
+    const expire = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(source.fetchCourses).mockRejectedValueOnce(new Error('HTTP 503'));
+    const reader = createTronClassIntegrationReader({ bindings: { ...bindings, expire }, source });
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 503 });
+    bindings.requireBinding.mockRejectedValueOnce(new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'));
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ status: 401 });
+    expect(expire).not.toHaveBeenCalled();
+  });
+
   it('fails closed when homework reports a typed school-session rejection', async () => {
     const { reader, source } = setup();
     vi.mocked(source.fetchHomeworkPage).mockRejectedValue(new Error('TronClass session 已失效，請重新登入'));

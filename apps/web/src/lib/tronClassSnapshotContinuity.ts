@@ -5,13 +5,18 @@ export type TronClassSnapshotScope =
   | { kind: 'platform'; accountId: string; context: string; schoolId: 'pu' }
   | { kind: 'firebase'; uid: string; schoolId: 'pu' };
 
-export const TRONCLASS_SNAPSHOT_MAX_AGE_MS = 5 * 60_000;
+export const TRONCLASS_SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
+/** Minimum gap between automatic (not user-requested) all-course reads per binding. */
+export const TRONCLASS_AUTO_SYNC_INTERVAL_MS = 2 * 60_000;
 export const TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS = 60_000;
 const MAX_SCOPES = 8;
 
 type Entry = { snapshot: TronClassSnapshot; fetchedAt: number; storedAt: number };
 const snapshots = new Map<string, Entry>();
 const guards = new Map<string, object>();
+type SharedSync = { revision: string; promise: Promise<TronClassSnapshot>; controller: AbortController; waiters: number };
+const sharedSyncs = new Map<string, SharedSync>();
+const autoSyncs = new Map<string, { revision: string; at: number }>();
 type InvalidationSource = 'local' | 'remote';
 type Subscriber = {
   scope: TronClassSnapshotScope;
@@ -48,6 +53,12 @@ function channelNameForKey(key: string): string {
 function retire(key: string) {
   snapshots.delete(key);
   guards.delete(key);
+  autoSyncs.delete(key);
+  const shared = sharedSyncs.get(key);
+  if (shared) {
+    sharedSyncs.delete(key);
+    shared.controller.abort();
+  }
 }
 
 /** Retire all matching scopes before notifying any view. */
@@ -281,8 +292,87 @@ export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void
   if (key) invalidate(key, 'local', scope);
 }
 
+/**
+ * Join the one all-course read already running for this binding, or start it.
+ * Home, calendar and other views then share a single school read instead of
+ * each reading every course. The read stops only once every waiter has left;
+ * invalidating the scope stops it at once. Callers still verify the result.
+ */
+export function shareTronClassSync(
+  scope: TronClassSnapshotScope,
+  revision: string,
+  start: (signal: AbortSignal) => Promise<TronClassSnapshot>,
+  signal: AbortSignal,
+): Promise<TronClassSnapshot> {
+  const key = scopeKey(scope);
+  if (typeof window === 'undefined' || !key || !validRevision(revision)) return start(signal);
+  let shared = sharedSyncs.get(key);
+  if (!shared || shared.revision !== revision || shared.controller.signal.aborted) {
+    const controller = new AbortController();
+    const entry: SharedSync = { revision, controller, waiters: 0, promise: Promise.resolve(null as never) };
+    entry.promise = start(controller.signal).finally(() => {
+      if (sharedSyncs.get(key) === entry) sharedSyncs.delete(key);
+    });
+    // Callers attach their own handlers; never leave an unobserved rejection.
+    entry.promise.catch(() => {});
+    sharedSyncs.set(key, entry);
+    shared = entry;
+  }
+  const current = shared;
+  current.waiters++;
+  return new Promise<TronClassSnapshot>((resolve, reject) => {
+    let settled = false;
+    const leave = () => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      if (--current.waiters === 0 && sharedSyncs.get(key) === current) {
+        sharedSyncs.delete(key);
+        current.controller.abort();
+      }
+    };
+    const onAbort = () => {
+      leave();
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    if (signal.aborted) { onAbort(); return; }
+    signal.addEventListener('abort', onAbort, { once: true });
+    current.promise.then(
+      value => { if (!settled) { leave(); resolve(value); } },
+      error => { if (!settled) { leave(); reject(error); } },
+    );
+  });
+}
+
+/** Whether another view is already reading every course for this binding. */
+export function isTronClassSyncInFlight(scope: TronClassSnapshotScope, revision: string): boolean {
+  const key = scopeKey(scope);
+  const shared = key ? sharedSyncs.get(key) : undefined;
+  return !!shared && shared.revision === revision && !shared.controller.signal.aborted;
+}
+
+/**
+ * Allow one automatic read per binding and interval. Explicit reads are not
+ * limited here; this only stops focus/visibility checks from re-reading the
+ * school every time after a failure or an empty result.
+ */
+export function claimTronClassAutoSync(scope: TronClassSnapshotScope, revision: string): boolean {
+  const key = scopeKey(scope);
+  if (typeof window === 'undefined' || !key || !validRevision(revision)) return false;
+  const now = Date.now();
+  const last = autoSyncs.get(key);
+  if (last && last.revision === revision && now >= last.at && now - last.at < TRONCLASS_AUTO_SYNC_INTERVAL_MS) return false;
+  autoSyncs.delete(key);
+  autoSyncs.set(key, { revision, at: now });
+  while (autoSyncs.size > MAX_SCOPES) autoSyncs.delete(autoSyncs.keys().next().value!);
+  return true;
+}
+
 /** Clear browser memory when the overall authentication boundary is discarded. */
 export function clearTronClassSnapshotContinuity(): void {
+  for (const shared of sharedSyncs.values()) shared.controller.abort();
+  sharedSyncs.clear();
+  autoSyncs.clear();
   snapshots.clear();
   guards.clear();
   dispatchInvalidation(subscribers.keys(), 'local');

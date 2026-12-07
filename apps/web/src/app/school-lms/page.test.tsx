@@ -337,17 +337,19 @@ it('opens the selected school’s public LMS even while account state is pending
   expect(loadTronClassLms).not.toHaveBeenCalled();
 });
 
-it('offers the nuni workspace only for the enabled Providence integration, without asserting a legacy login is shared', async () => {
-  context.uid = null;
+it('sends Providence to the one TronClass workspace when the integration is enabled, without a legacy read', async () => {
+  context.uid = 'one';
   const view = render(<SchoolLmsPage integrationEnabled />);
-  const entry = screen.getByRole('link', { name: '開啟 TronClass 工作區' });
-  expect(entry.getAttribute('href')).toBe('/tronclass');
-  expect(screen.getByText(/不代表 nuni 工作區的連接已失效/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: '前往玩課雲課務' }).getAttribute('href')).toBe('/tronclass');
+  expect(context.replace).toHaveBeenCalledWith('/tronclass');
   expect(loadTronClassLms).not.toHaveBeenCalled();
+  expect(screen.queryByText(/重新連線/)).toBeNull();
   context.schoolId = 'nthu';
   view.rerender(<SchoolLmsPage integrationEnabled />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往玩課雲課務' })).toBeNull();
   context.schoolId = 'pu';
+  context.replace.mockClear();
   view.rerender(<SchoolLmsPage />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往玩課雲課務' })).toBeNull();
+  expect(context.replace).not.toHaveBeenCalledWith('/tronclass');
 });

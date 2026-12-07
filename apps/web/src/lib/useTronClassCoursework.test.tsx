@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTronClassClient, TronClassRequestError } from './tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
@@ -369,12 +369,32 @@ it.each(['long-deadline', 'clock-rollback'] as const)(
     expect(api.status).toHaveBeenCalledTimes(1);
     expect(api.sync).not.toHaveBeenCalled();
 
+    // At the real deadline the view hides private data and verifies status
+    // again (the server may have renewed); an expired binding stays disconnected.
     vi.mocked(Date.now).mockReturnValue(now + lifetime);
-    act(() => vi.advanceTimersByTime(60_000));
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(api.status).toHaveBeenCalledTimes(2);
     expect(result.current.view).toMatchObject({ phase: 'disconnected', reconnect: true, snapshot: null });
     expect(api.sync).not.toHaveBeenCalled();
   },
 );
+
+it('keeps a connection the server renewed when the previous local deadline passes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const first = connection({ expiresAt: new Date(now + 60_000).toISOString() });
+  api.status.mockResolvedValue(first);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await act(async () => {});
+  expect(result.current.view).toMatchObject({ phase: 'ready', connection: first });
+  const renewed = connection({ expiresAt: new Date(now + 3 * 86_400_000).toISOString() });
+  api.status.mockResolvedValue(renewed);
+  vi.mocked(Date.now).mockReturnValue(now + 60_000);
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  expect(api.status).toHaveBeenCalledTimes(2);
+  expect(result.current.view).toMatchObject({ phase: 'ready', reconnect: false, connection: renewed });
+  expect(api.sync).not.toHaveBeenCalled();
+});
 
 it.each(['renewed', 'network-error'] as const)(
   'does not let the previous deadline interrupt a pending status verification: %s',
@@ -415,7 +435,7 @@ it.each(['renewed', 'network-error'] as const)(
 it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as const)(
   'rechecks %s before restoring coursework after a delayed network failure',
   async scenario => {
-    const status = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    const status = connection({ expiresAt: new Date(now + 2 * TRONCLASS_SNAPSHOT_MAX_AGE_MS).toISOString() });
     api.status.mockResolvedValue(status);
     publishTronClassSnapshot(scope, revision, snapshot(), 'all');
     const pending = deferred<TronClassSnapshot>();
@@ -431,7 +451,7 @@ it.each(['fresh', 'expired-cache', 'invalidated-cache', 'expired-binding'] as co
     } else if (scenario === 'invalidated-cache') {
       act(() => invalidateTronClassSnapshot(scope));
     } else if (scenario === 'expired-binding') {
-      vi.mocked(Date.now).mockReturnValue(now + 600_000);
+      vi.mocked(Date.now).mockReturnValue(now + 2 * TRONCLASS_SNAPSHOT_MAX_AGE_MS);
     }
     await act(async () => {
       pending.reject(new Error('network unavailable'));
@@ -636,7 +656,7 @@ it('ignores a delayed binding status after another consumer accepts a replacemen
 
 it('hides a reused snapshot at its memory deadline even when the server clock is ahead', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  api.status.mockResolvedValue(connection({ expiresAt: new Date(now + 600_000).toISOString() }));
+  api.status.mockResolvedValue(connection({ expiresAt: new Date(now + 2 * TRONCLASS_SNAPSHOT_MAX_AGE_MS).toISOString() }));
   const value = snapshot({ fetchedAt: new Date(now + 60_000).toISOString() });
   expect(publishTronClassSnapshot(scope, revision, value, 'all')).toBe(true);
   vi.mocked(Date.now).mockReturnValue(now + TRONCLASS_SNAPSHOT_MAX_AGE_MS - 15_000);
@@ -658,7 +678,7 @@ it.each(['replacement', 'expired-cache', 'changed-binding'] as const)(
   async scenario => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-    const status = connection({ expiresAt: new Date(now + 600_000).toISOString() });
+    const status = connection({ expiresAt: new Date(now + 2 * TRONCLASS_SNAPSHOT_MAX_AGE_MS).toISOString() });
     api.status.mockResolvedValue(status);
     publishTronClassSnapshot(scope, revision, snapshot(), 'all');
     const { result } = renderHook(() => useTronClassCoursework(options));
@@ -778,3 +798,101 @@ it.each([
     expect(api.sync).toHaveBeenCalledTimes(stage === 'sync' ? 1 : 0);
   },
 );
+
+describe('automatic reads', () => {
+  const auto: TronClassCourseworkOptions = { ...options, autoRead: true };
+
+  it('reads once after verifying the binding, without a button press', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { result } = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(result.current.view.snapshot?.homework).toHaveLength(1));
+    expect(result.current.view).toMatchObject({ phase: 'ready', message: '' });
+    expect(api.status).toHaveBeenCalledTimes(1);
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    expect(api.sync.mock.calls[0][2]).toBe(revision);
+    expect(readTronClassSnapshot(scope, connection())).not.toBeNull();
+    // Focus only verifies status and reuses the shared snapshot.
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one school read between views that open at the same time', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const pending = deferred<TronClassSnapshot>();
+    api.sync.mockReturnValueOnce(pending.promise);
+    const home = renderHook(() => useTronClassCoursework(auto));
+    const calendar = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(calendar.result.current.view.phase).toBe('reading'));
+    expect(home.result.current.view.phase).toBe('reading');
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve(snapshot()));
+    expect(home.result.current.view.snapshot?.homework).toHaveLength(1);
+    expect(calendar.result.current.view.snapshot?.homework).toHaveLength(1);
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the shared read for a remaining view when another view leaves', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const pending = deferred<TronClassSnapshot>();
+    api.sync.mockReturnValueOnce(pending.promise);
+    const home = renderHook(() => useTronClassCoursework(auto));
+    const calendar = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(calendar.result.current.view.phase).toBe('reading'));
+    const signal = api.sync.mock.calls[0][1] as AbortSignal;
+    home.unmount();
+    expect(signal.aborted).toBe(false);
+    await act(async () => pending.resolve(snapshot()));
+    expect(calendar.result.current.view.snapshot?.homework).toHaveLength(1);
+    calendar.unmount();
+  });
+
+  it('stops the shared read once every view leaves', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    api.sync.mockReturnValueOnce(new Promise(() => {}));
+    const home = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(home.result.current.view.phase).toBe('reading'));
+    const signal = api.sync.mock.calls[0][1] as AbortSignal;
+    home.unmount();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('does not retry an automatic read on every focus after a failure', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    api.sync.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_READ_TIMEOUT', 'slow'));
+    const { result } = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(result.current.view.message).toContain('slow'));
+    expect(result.current.view.phase).toBe('ready');
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(api.status).toHaveBeenCalledTimes(3);
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    // An explicit read is still available right away.
+    await act(async () => result.current.load(true));
+    expect(api.sync).toHaveBeenCalledTimes(2);
+    expect(result.current.view.snapshot?.homework).toHaveLength(1);
+  });
+
+  it('waits for confirmation instead of reading a replaced school account', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { result } = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(result.current.view.snapshot).not.toBeNull());
+    api.status.mockResolvedValue(connection({ revision: 'd'.repeat(32), account: 'student-two' }));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(result.current.view).toMatchObject({ phase: 'ready', snapshot: null });
+    expect(result.current.view.message).toContain('帳號已變更');
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reads automatically in a hidden tab or for a disconnected binding', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const hidden = renderHook(() => useTronClassCoursework(auto));
+    await act(async () => {});
+    expect(api.status).not.toHaveBeenCalled();
+    hidden.unmount();
+    visibility.mockReturnValue('visible');
+    api.status.mockResolvedValue(connection({ connected: false }));
+    const { result } = renderHook(() => useTronClassCoursework(auto));
+    await waitFor(() => expect(result.current.view.phase).toBe('disconnected'));
+    expect(api.sync).not.toHaveBeenCalled();
+  });
+});

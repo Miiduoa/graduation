@@ -35,7 +35,8 @@ vi.mock('@/components/SelectedSchoolProvider', () => ({
   }),
 }));
 vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: () => <p>需要學校帳號</p> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/school-courses', useSearchParams: () => new URLSearchParams(context.search) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/school-courses', useSearchParams: () => new URLSearchParams(context.search) }));
 vi.mock('@/lib/tronClassCourses', () => ({ loadTronClassCourses: vi.fn() }));
 vi.mock('@/lib/academicClient', () => ({
   AcademicConnectionError: class extends Error {
@@ -339,5 +340,33 @@ it.each(['ncnu', 'nthu'])('clears the %s public search when switching campuses w
     expect(loadTronClassCourses).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('sends Providence to the one TronClass workspace when the integration is enabled, without a legacy read', async () => {
+  vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true');
+  router.replace.mockClear();
+  try {
+    render(<SchoolLmsReadonlyProvider enabled={false}><SchoolCoursesPage /></SchoolLmsReadonlyProvider>);
+    expect(screen.getByRole('link', { name: '前往玩課雲課務' }).getAttribute('href')).toBe('/tronclass');
+    expect(router.replace).toHaveBeenCalledWith('/tronclass');
+    expect(loadTronClassCourses).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: '重新連線學校帳號' })).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('keeps other schools on their public course pages when the integration is enabled', async () => {
+  vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true');
+  router.replace.mockClear();
+  context.uid = null;
+  context.schoolId = 'nthu';
+  try {
+    render(<SchoolLmsReadonlyProvider enabled={false}><SchoolCoursesPage /></SchoolLmsReadonlyProvider>);
+    expect(screen.queryByRole('link', { name: '前往玩課雲課務' })).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
   }
 });

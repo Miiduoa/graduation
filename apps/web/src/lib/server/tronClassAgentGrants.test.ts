@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyTronClassAgentPermissions } from '@campus/shared/src/tronClassAgentPermissions';
-import { createTronClassBindingService, type TronClassBindingStore } from './tronClassBinding';
+import { createTronClassBindingService, TRONCLASS_BINDING_TTL_MS, type TronClassBindingStore } from './tronClassBinding';
 import { createTronClassAgentGrantService } from './tronClassAgentGrants';
 vi.mock('server-only', () => ({}));
 
@@ -150,7 +150,7 @@ describe('TronClass Agent grants', () => {
   it('rejects expired or disconnected bindings without extending their lifetime', async () => {
     const { grants, bindings, clock, revision } = await setup();
     const first = await grants.set(OWNER, { revision, expectedVersion: null, permissions: ALL });
-    clock.now += 12 * 3600_000;
+    clock.now += TRONCLASS_BINDING_TTL_MS;
     await expect(grants.require(OWNER, 'readCourseData')).rejects.toMatchObject({ status: 401 });
     clock.now = NOW;
     await bindings.disconnect(OWNER, revision);

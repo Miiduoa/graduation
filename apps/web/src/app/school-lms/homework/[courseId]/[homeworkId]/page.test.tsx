@@ -23,7 +23,9 @@ vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useOptionalSelectedSchool: () => ({ selectedSchool: { id: 'pu' }, loading: false, catalogStatus: 'ready' }),
 }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
+  useRouter: () => router,
   usePathname: () => '/school-lms/homework/10001/20001',
   useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({ courseId: '10001', homeworkId: '20001' }),
@@ -190,17 +192,18 @@ it('cancels the old detail read on an account switch and ignores its delayed com
   expect(newSignal?.aborted).toBe(true);
 });
 
-it('offers the nuni workspace only for the enabled Providence integration, without asserting a legacy login is shared', async () => {
-  context.uid = null;
+it('sends Providence to the one TronClass workspace when the integration is enabled, without a legacy read', async () => {
+  router.replace.mockClear();
   const view = render(<HomeworkDetailPage integrationEnabled />);
-  const entry = screen.getByRole('link', { name: '開啟 TronClass 工作區' });
-  expect(entry.getAttribute('href')).toBe('/tronclass');
-  expect(screen.getByText(/不代表 nuni 工作區的連接已失效/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: '前往玩課雲課務' }).getAttribute('href')).toBe('/tronclass');
+  expect(router.replace).toHaveBeenCalledWith('/tronclass');
   expect(loadTronClassLms).not.toHaveBeenCalled();
   context.schoolId = 'nthu';
   view.rerender(<HomeworkDetailPage integrationEnabled />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往玩課雲課務' })).toBeNull();
   context.schoolId = 'pu';
+  router.replace.mockClear();
   view.rerender(<HomeworkDetailPage />);
-  expect(screen.queryByRole('link', { name: '開啟 TronClass 工作區' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往玩課雲課務' })).toBeNull();
+  expect(router.replace).not.toHaveBeenCalled();
 });

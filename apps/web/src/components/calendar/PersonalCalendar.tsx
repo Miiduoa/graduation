@@ -428,6 +428,7 @@ function PersonalCalendarWorkspace({
     schoolId: scope.schoolId,
     paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,
     onSessionInvalidated: refreshInvalidatedSession,
+    autoRead: true,
   });
   const tronClassEnabled = !!tronClassSession && scope.schoolId === 'pu' && !paused && !nuniLoading &&
     !nuni?.error && !nuni?.pendingLogout && tronClass.view.phase !== 'disabled';
