@@ -2090,20 +2090,29 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                     page = await context.new_page()
                     page.set_default_timeout(10_000)
                     errors, blocked = [], []
-                    page.on('pageerror', lambda error: errors.append(str(error)))
-                    def case_route_for(case_errors, case_blocked):
+                    # Set once this case's verdict is sealed. Later events (during context.close) stay unchecked,
+                    # as before, so they must not set the run-wide failure that a later stall reads.
+                    case_verdict = {'sealed': False}
+                    page.on('pageerror', case_error_listener_for(errors, name, case_verdict))
+                    def case_route_for(case_errors, case_blocked, case_name, verdict):
                         async def route(request_route):
+                            url = request_route.request.url
                             try:
-                                if urlparse(request_route.request.url).netloc == urlparse(base).netloc:
+                                if urlparse(url).netloc == urlparse(base).netloc:
                                     await request_route.continue_()
                                 else:
-                                    case_blocked.append(request_route.request.url)
+                                    case_blocked.append(url)
+                                    if not verdict['sealed']:
+                                        record_failure(f'blocked network request during {case_name}: {url}')
                                     await request_route.abort()
                             except Exception as route_error:
                                 # Playwright would rethrow this at an unrelated later call; attribute it to its request.
-                                case_errors.append(f'route handler failed for {request_route.request.url}: {route_error}')
+                                text = f'route handler failed during {case_name} for {url}: {route_error}'
+                                case_errors.append(text)
+                                if not verdict['sealed']:
+                                    record_failure(text)
                         return route
-                    await context.route('**/*', case_route_for(errors, blocked))
+                    await context.route('**/*', case_route_for(errors, blocked, name, case_verdict))
                     result = {'name': name, 'viewport': width, 'motion': motion, 'status': 'failed'}
                     case_failed = False
                     try:
@@ -2150,6 +2159,7 @@ async def main(diagnose_native_smooth_scroll=False, selected_cases=None):
                             result['status'] = 'failed'
                             result['error'] = ''.join(traceback.format_exception(late_failure))
                             record_failure(result['error'])
+                        case_verdict['sealed'] = True
                         report['cases'].append(result)
                         (OUT / f'{name}-ledger.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
                         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -2201,12 +2211,24 @@ watch = {'last_progress': 0.0, 'case': 'startup', 'failed': False, 'failure': ''
 
 
 def record_failure(text=None):
-    # Call from an except block before any cleanup await starts. If that cleanup then stalls,
+    # Call from an except block before any cleanup await starts, or from an event that already fails
+    # its case (a page error, a blocked request, a failing route) while that case's verdict is open.
+    # If cleanup or a read then stalls,
     # the watchdog still counts the run as a failure (exit 1, never retried) and prints this.
     # A case that passed its assertions but then lost evidence passes its text explicitly.
     if not watch['failed']:
         watch['failed'] = True
         watch['failure'] = text if text is not None else traceback.format_exc()
+
+
+def case_error_listener_for(case_errors, case_name, case_verdict):
+    # A page error fails its case, so it is recorded as it happens while the case's verdict is open:
+    # a stall after that point exits 1 rather than the retryable stall code, even before the final read.
+    def on_page_error(error):
+        case_errors.append(str(error))
+        if not case_verdict['sealed']:
+            record_failure(f'page error during {case_name}: {error}')
+    return on_page_error
 
 
 def note_progress(case):
