@@ -1,11 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 
-// Production keeps the Qwen-based on-device model off (competition rules). Existing
-// device-path tests run with the explicit opt-in; personalImportAiCompliance.test.ts
-// covers the default.
-process.env.NEXT_PUBLIC_ON_DEVICE_IMPORT_AI ??= 'qwen3-vl';
-
 // jsdom 29 在 vitest 環境下未自帶 localStorage 完整實作（缺 removeItem）；
 // 提供 in-memory polyfill，讓 demoStore / 任何用 localStorage 的 production
 // 程式碼可以在測試直接呼叫。
