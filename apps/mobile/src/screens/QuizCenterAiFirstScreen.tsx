@@ -116,7 +116,7 @@ function QuizNotices({
           <AICard title="應試方式">
             <Text style={body}>
               有題目的評量可在 App
-              內作答，沒有題目時依教師說明以文字作答；成績以教師發布的結果為準。
+              內作答，沒有題目時依教師說明以文字作答。
             </Text>
           </AICard>
           {!notices.length ? (

@@ -354,7 +354,7 @@ export default function MyAttendanceHistoryScreen() {
               </View>
             )}
             <Text style={styles.footer}>
-              「尚無紀錄」不是缺席；請假或外部教務資料以學校正式紀錄為準。
+              {/* ui-copy-allow: official record */}「尚無紀錄」不是缺席；請假或外部教務資料以學校正式紀錄為準。
             </Text>
           </>
         )}

@@ -237,7 +237,7 @@ export default function CourseScoresScreen(props: RouteProps) {
         style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
         contentContainerStyle={courseChipScrollContentStyle()}
       >
-        <CourseChipHeader emoji="📊" eyebrow="課內成績" title={groupName} />
+        <CourseChipHeader emoji="" eyebrow="課內成績" title={groupName} />
         {/* No in-app link: this build also blocks opening TronClass pages. */}
         <StatusLine tone="muted" live={false}>
           這個版本沒有讀取 TronClass 成績，請用瀏覽器到 TronClass 網站查看。
@@ -281,7 +281,7 @@ export default function CourseScoresScreen(props: RouteProps) {
         </View>
       ) : null}
       <CourseChipHeader
-        emoji="📊"
+        emoji=""
         eyebrow="課內成績"
         title={groupName}
         meta={
@@ -380,7 +380,7 @@ export default function CourseScoresScreen(props: RouteProps) {
             加權成績預估（試算）
           </Text>
           <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
-            依目前同步的權重與批改狀態推估；與校方系統不同時，以校方系統為準。
+            {/* ui-copy-allow: official record */}依目前同步的權重與批改狀態推估；與校方系統不同時，以校方系統為準。
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.md }}>
             <View style={{ minWidth: '45%', flex: 1 }}>

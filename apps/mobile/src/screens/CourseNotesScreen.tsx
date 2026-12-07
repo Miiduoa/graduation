@@ -241,7 +241,7 @@ export default function CourseNotesScreen(props: RouteProps) {
               marginTop: theme.space.xxs,
             }}
           >
-            {notesLoading ? '正在讀取筆記…' : `${notes.length} 則筆記 · 只存在這台裝置`}
+            {notesLoading ? '正在讀取筆記…' : `${notes.length} 則筆記`}
           </Text>
         </View>
         <ActionPressable

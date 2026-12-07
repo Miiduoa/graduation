@@ -285,7 +285,7 @@ function ExportEditor({
       <AICard title="檔案與保存方式">
         <View style={{ gap: theme.space.xs }}>
           <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
-            檔案可能包含個人資料與對話內容；關閉分享選單不代表已儲存，請保存在信任的位置。
+            {/* ui-copy-allow: privacy disclosure */}檔案可能包含個人資料與對話內容；關閉分享選單不代表已儲存，請保存在信任的位置。
           </Text>
           <LearnMore topic="匯出檔案">
             <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>

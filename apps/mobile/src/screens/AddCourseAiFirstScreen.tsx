@@ -36,7 +36,7 @@ export default function AddCourseAiFirstScreen({ navigation }: ServiceScreenProp
       <AICard title="課程查詢">
         <View style={{ gap: theme.space.md }}>
           {/* Honesty-critical: stays visible. */}
-          <Text style={body}>正式加退選、候補與審核結果，以校方選課系統為準。</Text>
+          <Text style={body}>{/* ui-copy-allow: official record */}正式加退選、候補與審核結果，以校方選課系統為準。</Text>
           <AIButton
             label="查詢課程與安排"
             onPress={() => safeNavigate(navigation, 'AICourseAdvisor')}

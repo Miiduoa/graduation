@@ -348,7 +348,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
             <CourseDemoDataRibbon />
           </View>
         ) : null}
-        <CourseChipHeader emoji="💯" eyebrow="同儕互評" title={passedAssignmentTitle} />
+        <CourseChipHeader emoji="" eyebrow="同儕互評" title={passedAssignmentTitle} />
         <EmptyState
           icon="ribbon-outline"
           title="尚未有互評任務"
@@ -391,7 +391,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           </View>
         ) : null}
         <CourseChipHeader
-          emoji="💯"
+          emoji=""
           eyebrow="同儕互評"
           title={assignmentTitle}
           meta={`對象 · ${anonymousAuthor}`}

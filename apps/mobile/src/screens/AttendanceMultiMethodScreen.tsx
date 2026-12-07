@@ -224,7 +224,7 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
               accessibilityRole="header"
               style={{ ...theme.typography.subhead, color: theme.colors.text, fontWeight: '700' }}
             >
-              以伺服器簽到結果為準
+              {/* ui-copy-allow: official record */}以伺服器簽到結果為準
             </Text>
             {/* Honesty-critical: stays visible. */}
             <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
@@ -232,7 +232,7 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
             </Text>
             <LearnMore topic="簽到方式">
               <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
-                這一頁不會直接建立出席紀錄；數字密碼、定位和自拍簽到尚未開放。
+                {/* ui-copy-allow: official record */}這一頁不會直接建立出席紀錄；數字密碼、定位和自拍簽到尚未開放。
               </Text>
             </LearnMore>
           </View>

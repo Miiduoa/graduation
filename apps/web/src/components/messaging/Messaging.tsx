@@ -189,7 +189,7 @@ export function MessagingShell({
           <StatusView
             kind="signin"
             title="登入後查看訊息"
-            description="需要已確認學校身分的帳號；Google 平台登入不會自動連結校內帳號或讀取私人對話。"
+            description="需要已確認學校身分的帳號。"
             action={{
               label: '連結學校帳號',
               href: schoolLoginHref(campusServiceHref(
