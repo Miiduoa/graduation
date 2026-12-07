@@ -1854,6 +1854,13 @@ it.each(['student-a', 'student-b'])(
     fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
     fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
     await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(view.getByText('校方帳號待確認')).toBeTruthy();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByText(new RegExp(`帳號：${account}`))).toBeTruthy();
+    expect(view.queryByRole('button', { name: '重新連接或切換校方帳號' })).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '解除 TronClass 連接' })).toBeTruthy();
+    expect(actions('disconnect')).toHaveLength(0);
     expect(actions('status')).toHaveLength(2);
     expect(actions('connect')).toHaveLength(1);
     expect(actions('courses')).toHaveLength(0);
@@ -1862,6 +1869,10 @@ it.each(['student-a', 'student-b'])(
     expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
     await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    expect(view.queryByText('校方帳號待確認')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+    expect(view.getByRole('button', { name: '重新連接或切換校方帳號' })).toBeTruthy();
+    expect(actions('disconnect')).toHaveLength(0);
     expect(actions('courses').at(-1)?.revision).toBe(nextRevision);
     expect(actions('connect')).toHaveLength(1);
   },
@@ -2044,6 +2055,42 @@ it.each(['student-a', 'student-b'])(
   },
 );
 
+it.each(['route blur', 'app background'] as const)('clears an unsent school password on %s without initiating a connection or status refresh', async event => {
+  mockConnection = { ...disconnected };
+  const listeners: Record<string, () => void> = {};
+  let focused = true;
+  const navigation = {
+    isFocused: () => focused,
+    addListener: jest.fn((event: string, listener: () => void) => {
+      listeners[event] = listener;
+      return jest.fn();
+    }),
+  } as unknown as React.ContextType<typeof NavigationContext>;
+  const appState = jest.spyOn(AppState, 'addEventListener');
+  const view = render(<NavigationContext.Provider value={navigation}>
+    <TronClassWorkspaceScreen />
+  </NavigationContext.Provider>);
+  fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+  expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).not.toBeDisabled();
+  if (event === 'route blur') {
+    focused = false;
+    act(() => listeners.blur());
+    focused = true;
+    act(() => listeners.focus());
+  } else {
+    const change = appState.mock.calls.find(([name]) => name === 'change')![1];
+    act(() => change('background'));
+    act(() => change('active'));
+  }
+  expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
+  expect(view.getByRole('button', { name: '驗證並連接 TronClass' })).toBeDisabled();
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('courses')).toHaveLength(0);
+  expect(actions('sync')).toHaveLength(0);
+});
+
 it.each(['route-only', 'foreground-before-focus', 'focus-before-foreground'] as const)(
   'reconciles interrupted login only when both native route and app are visible: %s',
   async order => {
@@ -2223,6 +2270,50 @@ it.each(['student-a', 'student-b'])(
     fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
     await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
     expect(actions('disconnect')[0].expectedRevision).toBe(nextRevision);
+  },
+);
+
+it.each(['route blur', 'app background'] as const)(
+  'requires a fresh unlink confirmation after %s without issuing a write or refresh',
+  async event => {
+    let focused = true;
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => focused,
+      addListener: jest.fn((name: string, listener: () => void) => {
+        listeners[name] = listener;
+        return jest.fn();
+      }),
+    } as unknown as React.ContextType<typeof NavigationContext>;
+    const appState = jest.spyOn(AppState, 'addEventListener');
+    const view = render(<NavigationContext.Provider value={navigation}>
+      <TronClassWorkspaceScreen />
+    </NavigationContext.Provider>);
+    await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    const statusBefore = actions('status').length;
+    const coursesBefore = actions('courses').length;
+    fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    expect(view.getByRole('button', { name: '確認解除連接並清除草稿' })).toBeTruthy();
+    if (event === 'route blur') {
+      focused = false;
+      act(() => listeners.blur());
+      focused = true;
+      act(() => listeners.focus());
+    } else {
+      const change = appState.mock.calls.find(([name]) => name === 'change')![1];
+      act(() => change('background'));
+      act(() => change('active'));
+    }
+    expect(view.queryByRole('button', { name: '確認解除連接並清除草稿' })).toBeNull();
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('status')).toHaveLength(statusBefore);
+    expect(actions('courses')).toHaveLength(coursesBefore);
+    fireEvent.press(view.getByRole('button', { name: '解除 TronClass 連接' }));
+    fireEvent.press(view.getByRole('button', { name: '確認解除連接並清除草稿' }));
+    await waitFor(() => expect(actions('disconnect')).toHaveLength(1));
+    expect(actions('disconnect')[0].expectedRevision).toBe(revision);
   },
 );
 
@@ -3091,6 +3182,33 @@ it('offers a status-only retry when automatic read-conflict recovery fails', asy
   expect(actions('status')).toHaveLength(3);
   expect(actions('courses')).toHaveLength(1);
   expect(actions('prepare')).toHaveLength(0);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+});
+
+it('hides the previously connected school account after an uncertain status refresh and retries status only', async () => {
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  let rejectStatus!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => input.action === 'status'
+    ? new Promise((_resolve, reject) => { rejectStatus = reject; })
+    : defaultRequest(path, context, input));
+  fireEvent.press(view.getByRole('button', { name: '管理校方連線' }));
+  fireEvent.press(view.getByRole('button', { name: '重新整理課程清單' }));
+  await act(async () => rejectStatus(new NuniError(503, 'UNAVAILABLE')));
+  await view.findByText('連接狀態待確認');
+  expect(view.queryByText('已連接 同學 A')).toBeNull();
+  expect(view.queryByRole('button', { name: '重新連接或切換校方帳號' })).toBeNull();
+  expect(view.queryByRole('button', { name: '解除 TronClass 連接' })).toBeNull();
+  expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+  expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+  expect(actions('courses')).toHaveLength(1);
+  mockBffRequest.mockImplementation(defaultRequest);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  expect(actions('status')).toHaveLength(3);
   expect(actions('connect')).toHaveLength(0);
   expect(actions('disconnect')).toHaveLength(0);
 });

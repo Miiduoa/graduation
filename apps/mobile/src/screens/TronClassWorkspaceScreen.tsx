@@ -565,6 +565,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setBusy('正在讀取連接狀態…');
     setError('');
     setStatusKnown(false);
+    setAwaitingBindingConsent(false);
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
@@ -608,6 +609,9 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       if (appActive && refreshAfterInterruptedLogin.current && navigation?.isFocused?.() !== false) void load();
     };
     const interruptLogin = () => {
+      // A hidden route must not retain an unsent school password or unlink confirmation.
+      setPassword('');
+      setDisconnectRevision(null);
       if (connectController.current) refreshAfterInterruptedLogin.current = true;
       cancelConnect(false);
     };
@@ -617,7 +621,6 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         setNow(Date.now());
         resumeInterruptedLogin();
       } else {
-        setPassword('');
         interruptLogin();
       }
     });
@@ -652,6 +655,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
       assignmentBusy ||
       !current() ||
       !statusKnown ||
+      awaitingBindingConsent ||
       !account.trim() ||
       !password
     )
@@ -983,13 +987,23 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         </Pressable>
       ) : null}
       {!showConnectionSummary || managingConnection ? (
-        <AICard title={connection?.connected ? '校方連線設定' : '連接靜宜玩課雲'}>
-          {connection?.connected ? (
+        <AICard title={!statusKnown
+          ? '連接狀態待確認'
+          : awaitingBindingConsent
+            ? '校方帳號待確認'
+            : connection?.connected
+              ? '校方連線設定'
+              : '連接靜宜玩課雲'}>
+          {statusKnown && connection?.connected ? (
             <Text style={copy}>
               帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
             </Text>
           ) : null}
-          {(reconnecting || !connection?.connected) && statusKnown ? (
+          <Text style={copy}>
+            校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
+            並在離頁時清除。連接不會改變你的 nuni 身分。
+          </Text>
+          {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
             <>
               <Text style={copy}>用靜宜大學帳號連接課程、作業、公告與教材。校方密碼僅用於這次驗證。</Text>
               <Text style={copy}>
@@ -1049,7 +1063,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
               ) : null}
             </>
           ) : null}
-          {connection?.connected && !reconnecting ? (
+          {statusKnown && connection?.connected && !reconnecting && !awaitingBindingConsent ? (
             <AIButton
               label="重新連接或切換校方帳號"
               variant="ghost"
@@ -1091,11 +1105,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
             </View>
           ) : null}
           <AIButton
-            label={awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
+            label={statusKnown && awaitingBindingConsent ? '繼續讀取目前帳號的課程' : connection?.connected && statusKnown ? '重新整理課程清單' : '重新讀取連接狀態'}
             variant="ghost"
             disabled={!!busy || assignmentBusy}
             onPress={() => {
-              if (awaitingBindingConsent && connection?.connected && current()) {
+              if (statusKnown && awaitingBindingConsent && connection?.connected && current() && !lock.current) {
                 acceptConnection(connection);
                 setError('');
                 void loadCourseIndex(connection);
