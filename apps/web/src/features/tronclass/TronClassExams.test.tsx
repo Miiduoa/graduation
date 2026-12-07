@@ -95,10 +95,9 @@ describe('TronClass exams tab', () => {
     expect(screen.getByRole('heading', { name: '新帳號測驗' })).toBeTruthy();
   });
 
-  it.each(['course', 'revision', 'item'] as const)('rejects a successful response with a mismatched %s and clears cached private rows', async mismatch => {
+  it.each(['course', 'item'] as const)('rejects a successful response with a mismatched %s and clears cached private rows', async mismatch => {
     const foreign = list([exam({ title: '不符範圍的測驗', score: '99', ...(mismatch === 'item' ? { courseId: 13 } : {}) })]);
     if (mismatch === 'course') foreign.courseId = 13;
-    if (mismatch === 'revision') foreign.revision = 'b'.repeat(32);
     const read = vi.fn()
       .mockResolvedValueOnce(Response.json(list([exam({})])))
       .mockResolvedValueOnce(Response.json(foreign))
@@ -176,10 +175,11 @@ describe('TronClass exams tab', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it('hands a replaced binding back to the workspace and removes the previous rows', async () => {
+  it.each(['http-409', 'successful-revision-mismatch'] as const)('hands a replaced binding (%s) back to the workspace and removes the previous rows', async mode => {
     const read = vi.fn().mockResolvedValueOnce(Response.json(list([exam({})])))
-      .mockResolvedValueOnce(Response.json({ error: 'TRONCLASS_BINDING_CHANGED',
-        message: 'TronClass 連線已變更。' }, { status: 409 }));
+      .mockResolvedValueOnce(mode === 'http-409'
+        ? Response.json({ error: 'TRONCLASS_BINDING_CHANGED', message: 'TronClass 連線已變更。' }, { status: 409 })
+        : Response.json({ ...list([exam({})]), revision: 'b'.repeat(32) }));
     vi.stubGlobal('fetch', read);
     const client = createTronClassClient({ kind: 'platform', context: 'synthetic-context' });
     const onConnectionChanged = vi.fn();
