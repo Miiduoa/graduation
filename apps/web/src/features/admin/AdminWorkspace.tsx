@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
 import { useNuniSession } from '@/features/nuni/Session';
@@ -24,6 +24,7 @@ import { AdminSchools } from './AdminSchools';
 import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
 import { AdminHeader } from './AdminHeader';
 import { AdminMerchants } from './AdminMerchants';
+import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
 import common from '@/app/servicePages.module.css';
@@ -244,6 +245,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
     return true;
   }, []);
 
+  const loadMerchantPrograms = useMemo(() => merchantProgramLoader(context), [context]);
   const onContentDraftChange = useCallback((dirty: boolean) => {
     draftRef.current = { tenantId: null, dirty };
   }, []);
@@ -394,6 +396,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   selectedId={location.reviewId}
                   onSelect={(reviewId) => go({ section: 'merchants', reviewId })}
                   onDirectory={() => go({ section: 'merchant-directory' })}
+                  loadPrograms={loadMerchantPrograms}
                 />
               )
             ) : location.section === 'merchant-directory' ? (

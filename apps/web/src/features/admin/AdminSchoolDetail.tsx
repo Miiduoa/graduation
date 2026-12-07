@@ -226,7 +226,7 @@ export function AdminSchoolDetail({
       <h4>{action === 'suspend' ? '確認關閉學校' : '確認開通學校'}</h4>
       <p className={styles.notice}>
         {action === 'suspend'
-          ? '關閉後，學生無法在選校目錄找到這所學校，請假、證件與點餐也會一併停止。'
+          ? '關閉後，學生無法在選校目錄找到這所學校，請假、證件與點餐也會一併停止。這個動作目前無法復原：關閉之後不能重新開通。'
           : '開通後，學生可以在選校目錄找到這所學校，校方人員可以開始使用已勾選的服務。'}
       </p>
       <Textarea
@@ -347,16 +347,24 @@ export function AdminSchoolDetail({
                   )}
                 </div>
               </div>
+            ) : school.lifecycle === 'suspended' ? (
+              <section className={styles.hubSection} aria-labelledby="school-closed-heading">
+                <div className={styles.sectionIntro}>
+                  <h3 id="school-closed-heading">這所學校已關閉</h3>
+                  <p className={styles.muted}>
+                    學生在選校目錄找不到它，請假、證件與點餐也已停止。校方人員與學校資料仍保留在下方。
+                  </p>
+                </div>
+                <p className={styles.notice}>
+                  目前系統不能把已關閉的學校重新開通，這一頁沒有重新開通的按鈕。需要恢復時，請聯絡系統維護人員處理。
+                </p>
+              </section>
             ) : (
               <section className={styles.hubSection} aria-labelledby="school-setup-heading">
                 <div className={styles.sectionIntro}>
-                  <h3 id="school-setup-heading">
-                    {school.lifecycle === 'suspended' ? '重新開通' : '開通進度'}
-                  </h3>
+                  <h3 id="school-setup-heading">開通進度</h3>
                   <p className={styles.muted}>
-                    {school.lifecycle === 'suspended'
-                      ? '這所學校目前已關閉，學生在選校目錄找不到它。確認下列項目後可以重新開通。'
-                      : '學校資料已經建立，但學生還看不到。完成下列項目後就能開通。'}
+                    學校資料已經建立，但學生還看不到。完成下列項目後就能開通。
                   </p>
                 </div>
                 <ol className={styles.checklist}>
@@ -575,7 +583,8 @@ export function AdminSchoolDetail({
                 <div className={styles.sectionIntro}>
                   <h3 id="school-close-heading">關閉學校</h3>
                   <p className={styles.muted}>
-                    關閉後學生無法在選校目錄找到這所學校，校方服務也會停止。之後可以重新開通。
+                    關閉後學生無法在選校目錄找到這所學校，校方服務也會停止。
+                    <strong>關閉之後目前無法重新開通</strong>，請確定真的要停止這所學校再操作。
                   </p>
                 </div>
                 {action === 'suspend' ? (

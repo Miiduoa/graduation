@@ -6,6 +6,7 @@ import { adminLoginHref, currentPageReturnPath } from '@/features/platform/const
 import { adminFetch } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
 import { ReviewControls, type ReviewDecision } from '@/features/platform/ReviewControls';
+import { AdminMerchantGuide, type MerchantProgramLoader } from './AdminMerchantGuide';
 import { useAdminResource } from './hooks';
 import {
   applicationStateLabel,
@@ -26,6 +27,8 @@ export type AdminMerchantReviewProps = {
   onDraftChange?: (dirty: boolean) => void;
   /** Open the directory of stores that are already listed. */
   onDirectory?: () => void;
+  /** Which schools accept store applications right now. Omitted: the guide skips that part. */
+  loadPrograms?: MerchantProgramLoader;
 };
 
 export function AdminMerchantReview(props: AdminMerchantReviewProps) {
@@ -39,6 +42,7 @@ function MerchantReviewContent({
   onSelect,
   onDraftChange,
   onDirectory,
+  loadPrograms,
 }: AdminMerchantReviewProps) {
   const resource = useAdminResource('merchants', context, parseOversightMerchants);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -227,24 +231,7 @@ function MerchantReviewContent({
           />
         ) : null}
       </section>
-      <aside className={styles.panel} aria-labelledby="merchant-signin-heading">
-        <h3 id="merchant-signin-heading">店家怎麼加入與登入</h3>
-        <ol className={styles.guideList}>
-          <li>
-            店家自己用 Google 帳號登入 nuni，到「店家進駐」頁（<code>/merchant/apply</code>
-            ）填寫門市資料並送出。平台不需要、也不能替店家建立帳號。
-          </li>
-          <li>
-            你在這裡核准之後，店家用同一個 Google 帳號回到「店家」頁（<code>/merchant</code>）。
-          </li>
-          <li>店家在那裡完成菜單與營業設定，門市才會出現在學生端。</li>
-        </ol>
-        {onDirectory ? (
-          <div className={styles.actions}>
-            <Button onClick={onDirectory}>查看已登錄的店家</Button>
-          </div>
-        ) : null}
-      </aside>
+      <AdminMerchantGuide loadPrograms={loadPrograms} onDirectory={onDirectory} />
     </div>
   );
 }

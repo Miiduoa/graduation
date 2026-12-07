@@ -361,3 +361,53 @@ it('never shows one account’s school to the next account on the same browser',
   await screen.findByRole('heading', { name: '這個帳號還沒有加入任何學校' });
   expect(fetcher.mock.calls.at(-1)?.[1].headers['X-Campus-Session']).toBe('b'.repeat(43));
 });
+
+it('opens the school named in a link from the home page', async () => {
+  window.history.replaceState(null, '', '/school/admin?tenantId=school-two');
+  fetcher.mockImplementation(async () =>
+    ok({
+      schools: [one, two],
+      school: two,
+      people: roster([{ ...admin, displayName: '陳組長' }], 'school-two'),
+    }),
+  );
+  render(<SchoolAdminConsole />);
+  expect(await screen.findByRole('heading', { level: 1, name: '第二學校' })).toBeTruthy();
+  expect(reads()).toEqual(['/api/school-admin/workspace?tenantId=school-two']);
+});
+
+it('falls back to the account’s own school when a link names one it does not work for', async () => {
+  window.history.replaceState(null, '', '/school/admin?tenantId=school-nine');
+  fetcher.mockImplementation(async (url: string) =>
+    url.includes('tenantId=') ? ok({ error: 'SCHOOL_ADMIN_TENANT_LOCKED' }, 403) : ok(workspace()),
+  );
+  render(<SchoolAdminConsole />);
+  expect(await screen.findByRole('heading', { level: 1, name: '第一學校' })).toBeTruthy();
+  expect(reads()).toEqual([
+    '/api/school-admin/workspace?tenantId=school-nine',
+    '/api/school-admin/workspace',
+  ]);
+  expect(screen.queryByText('目前讀不到學校資料')).toBeNull();
+});
+
+it('ignores a school code in the link that could not be a real one', async () => {
+  window.history.replaceState(null, '', '/school/admin?tenantId=..%2Fadmin');
+  render(<SchoolAdminConsole />);
+  await screen.findByText('王主任');
+  expect(reads()).toEqual(['/api/school-admin/workspace']);
+});
+
+it('says what this page covers and what the platform operator still handles', async () => {
+  const view = render(<SchoolAdminConsole />);
+  const scope = within(await screen.findByRole('region', { name: '這一頁可以做什麼' }));
+  expect(scope.getByText(/你可以在這裡新增、停用或移除校方人員/)).toBeTruthy();
+  expect(scope.getByText(/開通或關閉學校，目前由平台營運人員處理/)).toBeTruthy();
+  view.unmount();
+  const staffRole = { ...one, role: 'school_staff' };
+  fetcher.mockImplementation(async () =>
+    ok({ schools: [staffRole], school: staffRole, people: null }),
+  );
+  render(<SchoolAdminConsole />);
+  const staffScope = within(await screen.findByRole('region', { name: '這一頁可以做什麼' }));
+  expect(staffScope.getByText(/你目前是學校職員，沒有管理權限。/)).toBeTruthy();
+});

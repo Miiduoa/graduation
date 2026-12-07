@@ -10,36 +10,17 @@ import {
   requireSession,
   type PlatformSession,
 } from './nuni/server';
+import { SCHOOL_TENANT, parseSchoolRoles, type SchoolRole } from './schoolRoles';
 
-const TENANT = /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/;
+const TENANT = SCHOOL_TENANT;
 const PERSON = /^[A-Za-z0-9_-]{1,80}$/;
-
-export type SchoolRole = {
-  tenantId: string;
-  schoolName: string;
-  role: 'school_admin' | 'school_staff';
-};
 
 /** The schools this signed-in account was given a role in, as the API reports them right now. */
 async function schoolRoles(session: PlatformSession): Promise<SchoolRole[]> {
   const current = nuniRecord(await platformRequest('sessions/current', session));
   if (current.authenticated !== true) throw new NuniError(401, 'SIGN_IN_REQUIRED');
-  const rows = current.schoolIssuedRoles;
   // A missing list means this API build predates school roles, not "no roles".
-  if (!Array.isArray(rows)) throw new NuniError(502, 'INVALID_RESPONSE');
-  return rows.map((value) => {
-    const row = nuniRecord(value);
-    if (
-      typeof row.tenantId !== 'string' ||
-      !TENANT.test(row.tenantId) ||
-      typeof row.schoolName !== 'string' ||
-      !row.schoolName.trim() ||
-      row.schoolName.length > 200 ||
-      (row.role !== 'school_admin' && row.role !== 'school_staff')
-    )
-      throw new NuniError(502, 'INVALID_RESPONSE');
-    return { tenantId: row.tenantId, schoolName: row.schoolName, role: row.role };
-  });
+  return parseSchoolRoles(current.schoolIssuedRoles);
 }
 
 function retryKey(value: unknown): value is string {

@@ -7,6 +7,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import { adminFetch, type PlatformResponse } from '@/features/platform/platformFetch';
 import { useActiveRequest } from '@/features/platform/useActiveRequest';
+import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
 import { adminError } from './api';
 import { createPeopleParser, type OversightPeople, type OversightPerson } from './oversightApi';
 import styles from './Admin.module.css';
@@ -51,7 +52,7 @@ export function operatorPeopleTransport(tenantId: string, context: string): Scho
 }
 
 /** The page a school's own administrator signs in to. */
-export const SCHOOL_ADMIN_PATH = '/school/admin';
+export { SCHOOL_ADMIN_PATH };
 const ACTIONABLE_PERSON = /^[A-Za-z0-9_-]{1,80}$/;
 
 function failure(result: PlatformResponse, fallback: string): Error {
@@ -240,7 +241,7 @@ export function AdminSchoolPeople({
         <div className={styles.sectionIntro}>
           <h3 id="school-people-heading">校方人員</h3>
           <p className={styles.muted}>
-            學校管理員可以管理這所學校的人員與設定，學校職員依工作需要使用校務功能。
+            學校管理員可以自己新增、停用或移除這所學校的校方人員；學校職員沒有管理權限。
           </p>
         </div>
         <Button size="sm" disabled={people.loading || busy} onClick={people.reload}>
@@ -257,7 +258,9 @@ export function AdminSchoolPeople({
 
       {listVisible && !hasRoleAdmin && (
         <p role="status" className={styles.error}>
-          這所學校還沒有學校管理員。請在下方新增第一位管理員，之後才能開通。
+          {data?.tenantState === 'provisioned'
+            ? '這所學校還沒有學校管理員。請在下方新增第一位管理員，之後才能開通。'
+            : '這所學校目前沒有學校管理員。請在下方新增一位管理員，校方才能自己管理人員。'}
         </p>
       )}
 

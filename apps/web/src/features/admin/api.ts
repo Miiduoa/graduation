@@ -267,6 +267,9 @@ const failureCopy: Record<string, string> = {
   SCHOOL_ADMIN_TENANT_LOCKED: '只能管理自己的學校。',
   SCHOOL_ROLE_REQUIRED: '這個帳號還不是任何學校的校方人員。',
   SCHOOL_TENANT_NOT_FOUND: '找不到這所學校，請重新讀取。',
+  SCHOOL_TENANT_OPEN_STATE_INVALID:
+    '只有待開通的學校可以開通。已關閉的學校目前無法重新開通，請重新讀取確認狀態。',
+  SCHOOL_TENANT_SUSPEND_STATE_INVALID: '只有已開通的學校可以關閉，請重新讀取確認狀態。',
   SCHOOL_TENANT_DEMO_FORBIDDEN: '示範學校不開放這項操作。',
   SCHOOL_ONBOARDING_DOMAIN_TAKEN: '這個信箱網域已經屬於其他學校，請確認後再試。',
   SCHOOL_ONBOARDING_ALREADY_PENDING:
@@ -275,7 +278,8 @@ const failureCopy: Record<string, string> = {
   SCHOOL_ONBOARDING_DOMAIN_INVALID: '信箱網域格式不正確，例如 pu.edu.tw。',
   SCHOOL_ONBOARDING_DISPLAY_NAME_INVALID: '學校名稱需要 2 到 100 個字。',
   SCHOOL_ONBOARDING_CONTACT_INVALID: '請填寫聯絡人姓名與正確的聯絡信箱。',
-  SCHOOL_ONBOARDING_TENANT_SUSPENDED: '同代號的學校目前已關閉，請到該校頁面重新開通。',
+  SCHOOL_ONBOARDING_TENANT_SUSPENDED:
+    '同代號的學校已關閉，不能用同一個代號再建立。請改用其他代號，或聯絡系統維護人員恢復原本的學校。',
   SCHOOL_ONBOARDING_ALREADY_DECIDED: '這筆申請已經審核過了，請重新讀取。',
   FOOD_LOCATION_NOT_FOUND: '找不到這家店，請重新讀取店家目錄。',
   FOOD_LOCATION_PUBLISH_STATE_INVALID: '這家店目前的狀態不能公開或下架，請重新讀取。',

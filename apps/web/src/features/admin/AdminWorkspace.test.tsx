@@ -76,7 +76,13 @@ const staff = {
   ],
   honesty: '依本次載入的名單',
 };
-const noStaff = { ...staff, hasRoleAdmin: false, roleAdmins: [], people: [] };
+const noStaff = {
+  ...staff,
+  tenantState: 'provisioned',
+  hasRoleAdmin: false,
+  roleAdmins: [],
+  people: [],
+};
 function ok(value: unknown) {
   return new Response(JSON.stringify(value), {
     status: 200,
@@ -780,6 +786,53 @@ it('requires an explicit reason before suspending from a restored school detail'
   fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '需暫停服務維護' } });
   fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
   await screen.findByText('學校已關閉。');
+});
+
+it('warns that closing a school cannot be undone before it asks for the reason', async () => {
+  window.history.replaceState(null, '', '/admin#schools/school-one');
+  fetcher.mockImplementation(async (url: string) => standard(url));
+  render(<AdminWorkspace />);
+  const closing = within(
+    (await screen.findByRole('heading', { name: '關閉學校' })).closest('section')!,
+  );
+  expect(closing.getByText('關閉之後目前無法重新開通')).toBeTruthy();
+  fireEvent.click(closing.getByRole('button', { name: '關閉學校' }));
+  expect(closing.getByText(/這個動作目前無法復原：關閉之後不能重新開通。/)).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+});
+
+it('does not offer to reopen a closed school, because the service cannot do it', async () => {
+  window.history.replaceState(null, '', '/admin#schools/school-one');
+  fetcher.mockImplementation(async (url: string) =>
+    standard(url, [{ ...tenant, lifecycle: 'suspended' }], { ...staff, tenantState: 'suspended' }),
+  );
+  render(<AdminWorkspace />);
+  expect(await screen.findByRole('heading', { name: '這所學校已關閉' })).toBeTruthy();
+  expect(screen.getByText(/目前系統不能把已關閉的學校重新開通/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '開通學校' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /重新開通/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: '關閉學校' })).toBeNull();
+  // The people and the school's details are still there to look up.
+  expect(await screen.findByText('校方負責人')).toBeTruthy();
+  expect(screen.getByLabelText('學校名稱')).toBeTruthy();
+});
+
+it('tells the operator which schools a store can apply to right now', async () => {
+  window.history.replaceState(null, '', '/admin#merchants');
+  fetcher.mockImplementation(async (url: string) =>
+    url === '/api/nuni/merchant-onboarding-programs'
+      ? ok({ programs: [{ tenantId: 'school-one', name: '第一學校', note: '', campuses: [] }] })
+      : url.endsWith('/merchants')
+        ? ok({ interest: [], applications: [], catalog: [], honesty: '' })
+        : standard(url),
+  );
+  render(<AdminWorkspace />);
+  const guide = within(await screen.findByRole('complementary', { name: '店家怎麼加入與登入' }));
+  expect(await guide.findByText(/目前開放店家申請的學校：第一學校/)).toBeTruthy();
+  const programs = fetcher.mock.calls.find(
+    ([url]) => url === '/api/nuni/merchant-onboarding-programs',
+  )!;
+  expect(programs[1].headers['X-Campus-Session']).toBe(context);
 });
 
 it('keeps the selected school and draft when a content anchor changes the hash', async () => {

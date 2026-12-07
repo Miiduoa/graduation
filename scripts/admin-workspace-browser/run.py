@@ -83,6 +83,7 @@ class Fixture:
             contactName="合成店主", contactEmail="restaurant@example.test",
             state="submitted", version=3, submittedAt=STAMP,
         )]
+        self.merchant_programs = [dict(tenantId="school-a", name="青禾科技大學", note="", campuses=[])]
         self.catalog = [dict(
             tenantId="school-a", tenantName="青禾科技大學", locationId="food-location-a",
             locationName="圖書館旁餐車", merchantMode="info_only", merchantModeLabel="資訊展示",
@@ -193,6 +194,9 @@ class Fixture:
         assert request.headers.get("x-campus-session") == self.context, "Wrong session context"
         if path.startswith("/api/school-admin/"):
             return await self.school_admin(route, path.removeprefix("/api/school-admin/"), method, url)
+        if path == "/api/nuni/merchant-onboarding-programs":
+            assert method == "GET" and not url.query and self.role == "operator", "Unexpected store programme read"
+            return await route.fulfill(json={"programs": self.merchant_programs})
         assert path.startswith("/api/platform-admin/"), "Unexpected API realm"
         assert self.role == "operator", "Guest/non-operator requested management data"
         if path in self.holds:
@@ -507,6 +511,21 @@ async def scenarios(browser, report):
     report["checks"].append("School people: promote, suspend with confirmation, last administrator protected")
     await page.close()
 
+    # The service cannot reopen a closed school, so the page must not offer a button that always fails.
+    fixture = Fixture()
+    fixture.schools[0]["lifecycle"] = "suspended"
+    fixtures.append(fixture)
+    page = await new_page(browser, fixture, report, 1440, 1000)
+    await page.goto(f"{ORIGIN}/admin#schools/school-a")
+    await expect(page.get_by_role("heading", name="這所學校已關閉", exact=True)).to_be_visible()
+    await expect(page.get_by_text("目前系統不能把已關閉的學校重新開通")).to_be_visible()
+    await expect(page.get_by_role("button", name="開通學校", exact=True)).to_have_count(0)
+    await expect(page.get_by_role("button", name="關閉學校", exact=True)).to_have_count(0)
+    assert not fixture.writes
+    await capture(page, report, "school-closed-1440-light.png")
+    report["checks"].append("A closed school says it cannot be reopened and offers no action that would fail")
+    await page.close()
+
     fixture = Fixture()
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report)
@@ -608,6 +627,8 @@ async def scenarios(browser, report):
     await merchant.get_by_role("button", name="確認核准", exact=True).click()
     await expect(page.get_by_role("status").filter(has_text="用申請時的 Google 帳號登入")).to_be_visible()
     await expect(page.get_by_role("heading", name="店家怎麼加入與登入", exact=True)).to_be_visible()
+    await expect(page.get_by_text("目前開放店家申請的學校：青禾科技大學")).to_be_visible()
+    await expect(page.get_by_role("button", name="複製店家申請頁網址", exact=True)).to_be_visible()
     assert len(fixture.writes) == 1
     assert fixture.writes[0]["body"]["expectedVersion"] == 3
     report["checks"].append("Merchant review confirms once with the current version and says how the store signs in")
@@ -706,6 +727,7 @@ async def scenarios(browser, report):
         await page.goto(f"{ORIGIN}/school/admin?role=school-admin")
         await expect(page.get_by_role("heading", level=1, name="海風大學")).to_be_visible()
         await expect(page.get_by_text("你的身分：學校管理員。這所學校目前尚未開通，學生還看不到。")).to_be_visible()
+        await expect(page.get_by_role("heading", name="這一頁可以做什麼", exact=True)).to_be_visible()
         await page.get_by_label("對方的 Google 登入信箱", exact=True).fill("colleague@example.test")
         await page.get_by_label("角色", exact=True).select_option("school_staff")
         await page.get_by_role("button", name="新增人員", exact=True).click()

@@ -15,6 +15,7 @@ import {
 import { adminError } from '@/features/admin/api';
 import { useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
+import { SCHOOL_TENANT } from '@/lib/schoolRoles';
 import common from '@/app/servicePages.module.css';
 import styles from '@/features/admin/Admin.module.css';
 import { parseSchoolAdminWorkspace, schoolAdminRequest, type SchoolAdminWorkspace } from './api';
@@ -79,7 +80,12 @@ function Console({
   suspended: boolean;
   operator: boolean;
 }) {
-  const [tenantId, setTenantId] = useState<string | null>(null);
+  // A link from the home page may name one school; the server still checks the role.
+  const [tenantId, setTenantId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const wanted = new URLSearchParams(window.location.search).get('tenantId');
+    return wanted && SCHOOL_TENANT.test(wanted) ? wanted : null;
+  });
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     key: string;
@@ -108,6 +114,15 @@ function Console({
         }
         if (result.status === 403 && result.body.error === 'SCHOOL_ROLE_REQUIRED')
           return settle({ status: 'no-role' });
+        // An old link to a school this account no longer works for: open their own school.
+        if (
+          tenantId &&
+          result.status === 403 &&
+          result.body.error === 'SCHOOL_ADMIN_TENANT_LOCKED'
+        ) {
+          if (live) setTenantId(null);
+          return;
+        }
         if (!result.ok)
           return settle({
             status: 'error',
@@ -271,6 +286,18 @@ function Console({
           </div>
         </section>
       )}
+
+      <section className={styles.panel} aria-labelledby="school-admin-scope-heading">
+        <div className={styles.stack}>
+          <h2 id="school-admin-scope-heading">這一頁可以做什麼</h2>
+          <p className={styles.muted}>
+            {isAdmin
+              ? '你可以在這裡新增、停用或移除校方人員，並指定誰是學校管理員。'
+              : '你目前是學校職員，沒有管理權限。'}
+            學校名稱、說明、開放的服務，以及開通或關閉學校，目前由平台營運人員處理；需要調整時請聯絡平台營運人員。
+          </p>
+        </div>
+      </section>
 
       {workspace.people?.tenantState === 'provisioned' && (
         <p className={styles.notice}>

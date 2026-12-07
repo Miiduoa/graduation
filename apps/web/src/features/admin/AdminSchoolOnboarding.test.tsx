@@ -153,7 +153,10 @@ it.each([
     'SCHOOL_ONBOARDING_ALREADY_PENDING',
     '已有相同代號或網域的學校申請在等待審核，請到「學校申請」處理那一筆。',
   ],
-  ['SCHOOL_ONBOARDING_TENANT_SUSPENDED', '同代號的學校目前已關閉，請到該校頁面重新開通。'],
+  [
+    'SCHOOL_ONBOARDING_TENANT_SUSPENDED',
+    '同代號的學校已關閉，不能用同一個代號再建立。請改用其他代號，或聯絡系統維護人員恢復原本的學校。',
+  ],
 ])('explains a %s refusal and keeps what was typed', async (code, message) => {
   fetcher.mockResolvedValue(ok({ error: code }, 409));
   const onCreated = vi.fn();

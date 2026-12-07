@@ -142,6 +142,14 @@ it('adds a staff member by Google sign-in address and shows the confirmed list a
   await waitFor(() => expect(onDraftChange).toHaveBeenLastCalledWith(false));
 });
 
+it('does not promise opening when a school that is already open or closed has no administrator', () => {
+  render(<Harness initial={{ ...roster([]), tenantState: 'suspended' }} />);
+  expect(
+    screen.getByText('這所學校目前沒有學校管理員。請在下方新增一位管理員，校方才能自己管理人員。'),
+  ).toBeTruthy();
+  expect(screen.queryByText(/之後才能開通/)).toBeNull();
+});
+
 it('makes the first person an administrator without offering another role', async () => {
   fetcher.mockResolvedValue(ok(roster([admin])));
   render(<Harness initial={roster([])} />);
