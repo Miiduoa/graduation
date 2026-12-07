@@ -75,7 +75,9 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
       setRead({ scope, value: result, loading: false, error: '' });
     } catch (reason) {
       if (request !== generation.current || current.signal.aborted) return;
-      if (reason instanceof TronClassRequestError &&
+      if (reason instanceof TronClassRequestError && reason.code === 'TRONCLASS_EXAM_SCOPE_MISMATCH') {
+        setRead({ scope, value: null, loading: false, error: '測驗資料與目前課程或連線不一致，請重新讀取。' });
+      } else if (reason instanceof TronClassRequestError &&
         (isTronClassActorRevoked(reason.code) || reason.code === 'TRONCLASS_BINDING_CHANGED' ||
           reason.code === 'TRONCLASS_COURSE_NOT_FOUND')) {
         // Retire private rows and re-read the workspace status; never replay credentials.
