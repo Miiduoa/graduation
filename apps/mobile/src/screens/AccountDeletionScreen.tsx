@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ActivityIndicator, Text, TextInput, View } from 'react-native';
 import { reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { useHaptics } from '../ui/haptics';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { StatusLine } from './detailParts';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getAuthInstance } from '../firebase';
@@ -14,6 +16,7 @@ const confirmation = '刪除我的帳號';
 export function AccountDeletionScreen({ navigation }: Props) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const auth = useAuth();
+  const haptics = useHaptics();
   const { school } = useSchool();
   const scope = JSON.stringify([auth.user?.uid, school.id]);
   const active = useRef(scope);
@@ -34,27 +37,28 @@ export function AccountDeletionScreen({ navigation }: Props) {
     try {
       await auth.signOut(uid);
     } catch {
-      if (mounted.current && active.current === scope) setCompleted({ uid, logoutError: true });
+      if (mounted.current && active.current === scope) {
+        haptics.warning();
+        setCompleted({ uid, logoutError: true });
+      }
     }
   };
 
   if (completed && (!auth.user || auth.user.uid === completed.uid)) {
     return (
-      <AIDetailScreen title="刪除帳號">
+      <AIDetailScreen title="刪除帳號" bottomPadding={theme.space.xl}>
         <AICard title="nuni 資料已刪除">
-          <View style={{ gap: 16 }}>
-            <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
+          <View style={{ gap: theme.space.md }}>
+            <StatusLine tone="success">
               伺服器已確認刪除你在 nuni 的資料。學校帳號和 Google 帳號本身不受影響。
-            </Text>
+            </StatusLine>
             {completed.logoutError ? (
               <>
-                <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
-                  帳號已刪除，但這台裝置尚未完成登出。請重試。
-                </Text>
+                <StatusLine tone="danger">帳號已刪除，但這台裝置尚未完成登出。請重試。</StatusLine>
                 <AIButton label="完成登出" onPress={() => void finish(completed.uid)} />
               </>
             ) : (
-              <Text style={{ color: aiTokens.muted }}>正在返回登入畫面…</Text>
+              <StatusLine tone="progress">正在返回登入畫面…</StatusLine>
             )}
           </View>
         </AICard>
@@ -63,10 +67,16 @@ export function AccountDeletionScreen({ navigation }: Props) {
   }
   if (!auth.user) {
     return (
-      <AIDetailScreen title="刪除帳號" onBack={() => navigation?.goBack?.()}>
+      <AIDetailScreen
+        title="刪除帳號"
+        onBack={() => navigation?.goBack?.()}
+        bottomPadding={theme.space.xl}
+      >
         <AICard title="請先登入">
-          <View style={{ gap: 16 }}>
-            <Text style={{ color: aiTokens.muted }}>登入後才能確認要刪除的帳號。</Text>
+          <View style={{ gap: theme.space.md }}>
+            <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+              登入後才能確認要刪除的帳號。
+            </Text>
             <AIButton label="學校登入" onPress={() => navigation?.navigate?.('SSOLogin')} />
           </View>
         </AICard>
@@ -84,7 +94,11 @@ export function AccountDeletionScreen({ navigation }: Props) {
       )}
       navigation={navigation}
       isScopeCurrent={() => active.current === scope}
-      onComplete={() => finish(auth.user!.uid)}
+      onComplete={async () => {
+        // The server confirmed the deletion for this account before we get here.
+        haptics.success();
+        await finish(auth.user!.uid);
+      }}
     />
   );
 }
@@ -105,6 +119,7 @@ function DeletionEditor({
   isScopeCurrent: () => boolean;
   onComplete: () => Promise<void>;
 }) {
+  const haptics = useHaptics();
   const [step, setStep] = useState<'details' | 'confirm'>('details');
   const [confirmText, setConfirmText] = useState('');
   const [password, setPassword] = useState('');
@@ -162,6 +177,7 @@ function DeletionEditor({
       await onComplete();
     } catch (cause) {
       if (!current()) return;
+      haptics.warning();
       const failure = cause as { code?: string; details?: { reason?: string } };
       const code = failure?.code;
       if (failure?.details?.reason === 'group-ownership') {
@@ -202,27 +218,31 @@ function DeletionEditor({
     borderRadius: aiTokens.radius.md,
     backgroundColor: aiTokens.panel,
     color: aiTokens.text,
-    padding: 14,
-    fontSize: 16,
+    paddingHorizontal: theme.space.md,
+    paddingVertical: 12,
+    minHeight: 48,
+    ...theme.typography.body,
   };
+  const note = { ...theme.typography.bodySmall, color: aiTokens.muted };
   return (
     <AIDetailScreen
       title="刪除帳號"
       onBack={busy ? undefined : () => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
     >
+      {/* Every consequence stays visible: deletion is permanent and needs informed consent. */}
       <AICard title="刪除 nuni 資料">
-        <View style={{ gap: 12 }}>
-          <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600' }}>
+        <View style={{ gap: theme.space.md }}>
+          <Text style={{ ...theme.typography.body, color: aiTokens.text, fontWeight: '600' }}>
             {email || '目前登入的帳號'}
           </Text>
-          <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-            刪除後，將無法再使用這個 nuni
-            帳號，相關個人資料將依隱私政策處理。這項操作無法復原。
-          </Text>
-          <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
+          <StatusLine tone="danger" live={false}>
+            刪除後，將無法再使用這個 nuni 帳號，相關個人資料將依隱私政策處理。這項操作無法復原。
+          </StatusLine>
+          <Text style={note}>
             學校帳號和 Google 帳號本身不會因此刪除。校方課務與學籍資料不受影響。
           </Text>
-          <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
+          <Text style={note}>
             作業與評閱、訊息與公開貼文、訂單與稽核紀錄、上傳檔案與舊版活動報名紀錄仍會保留；帳號中的私人資料副本與存取權限會移除。
           </Text>
         </View>
@@ -230,10 +250,8 @@ function DeletionEditor({
       {step === 'details' ? (
         <>
           <AICard title="先保留需要的資料">
-            <View style={{ gap: 16 }}>
-              <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-                需要保存個人資料時，可以先匯出，再回來完成刪除。
-              </Text>
+            <View style={{ gap: theme.space.md }}>
+              <Text style={note}>需要保存個人資料時，可以先匯出，再回來完成刪除。</Text>
               <AIButton
                 label="匯出我的資料"
                 variant="ghost"
@@ -242,7 +260,7 @@ function DeletionEditor({
             </View>
           </AICard>
           <AICard>
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: theme.space.md }}>
               <AIButton label="繼續刪除帳號" variant="danger" onPress={() => setStep('confirm')} />
               <AIButton label="保留帳號" variant="ghost" onPress={() => navigation?.goBack?.()} />
             </View>
@@ -250,10 +268,8 @@ function DeletionEditor({
         </>
       ) : (
         <AICard title="最後確認">
-          <View style={{ gap: 16 }}>
-            <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-              請輸入「{confirmation}」以確認這項操作。
-            </Text>
+          <View style={{ gap: theme.space.md }}>
+            <Text style={note}>請輸入「{confirmation}」以確認這項操作。</Text>
             <TextInput
               accessibilityLabel="刪除確認文字"
               value={confirmText}
@@ -266,7 +282,7 @@ function DeletionEditor({
             />
             {passwordProvider ? (
               <>
-                <Text style={{ color: aiTokens.muted }}>輸入此帳號的密碼，確認由本人操作。</Text>
+                <Text style={note}>輸入此帳號的密碼，確認由本人操作。</Text>
                 <TextInput
                   accessibilityLabel="帳號密碼"
                   value={password}
@@ -281,23 +297,19 @@ function DeletionEditor({
                 />
               </>
             ) : (
-              <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
+              <Text style={note}>
                 系統會確認最近的登入紀錄；若登入時間已超過安全期限，需要先重新登入。
               </Text>
             )}
             {busy ? (
-              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                <ActivityIndicator color={aiTokens.ai} />
-                <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, flex: 1 }}>
+              <View style={{ flexDirection: 'row', gap: theme.space.sm, alignItems: 'center' }}>
+                <ActivityIndicator color={aiTokens.ai} accessible={false} />
+                <Text accessibilityLiveRegion="polite" style={{ ...note, flex: 1 }}>
                   {progress}
                 </Text>
               </View>
             ) : null}
-            {error ? (
-              <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
-                {error}
-              </Text>
-            ) : null}
+            {error ? <StatusLine tone="danger">{error}</StatusLine> : null}
             {needsLogin ? (
               <AIButton
                 label="重新登入"
@@ -313,7 +325,10 @@ function DeletionEditor({
               label={busy ? '正在處理…' : '確認刪除帳號'}
               variant="danger"
               disabled={busy || confirmText !== confirmation || (passwordProvider && !password)}
-              onPress={() => void removeAccount()}
+              onPress={() => {
+                haptics.destructive();
+                void removeAccount();
+              }}
             />
             <AIButton
               label="返回說明"

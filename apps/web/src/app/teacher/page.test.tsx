@@ -320,7 +320,7 @@ it('recovers a failed initial read without showing a zero-count queue', async ()
   render(<TeacherDeskPage />);
   await screen.findByRole('alert');
   expect(screen.queryByRole('button', { name: '待處理 0' })).toBeNull();
-  expect(screen.queryByText('現在沒有待處理的申訴。')).toBeNull();
+  expect(screen.queryByText('現在沒有待處理的申訴')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取申訴' }));
   await screen.findByText(/學生甲.*期中成績A/);
   expect(screen.getByRole('button', { name: '待處理 1' }).getAttribute('aria-pressed')).toBe(
@@ -357,7 +357,7 @@ it('moves the refreshed decision to completed work and restores keyboard focus',
     rows: [{ ...rowA, status: 'approved', teacherNote: '已核對原始答案' }],
   });
   fireEvent.click(screen.getByRole('button', { name: '核准' }));
-  await screen.findByText('現在沒有待處理的申訴。');
+  await screen.findByText('現在沒有待處理的申訴');
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '待處理申訴' }));
   fireEvent.click(screen.getByRole('button', { name: '已處理 1' }));
   expect(screen.getByText('給學生的回覆：已核對原始答案')).toBeTruthy();
@@ -379,7 +379,7 @@ it('reads back an unknown decision before allowing further work', async () => {
     rows: [{ ...rowA, status: 'approved' }],
   });
   fireEvent.click(screen.getByRole('button', { name: '重新讀取申訴' }));
-  await screen.findByText('現在沒有待處理的申訴。');
+  await screen.findByText('現在沒有待處理的申訴');
   expect(screen.queryByText('尚未確認這次處理結果，請先重新讀取申訴。')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '已處理 1' }));
   expect(await screen.findByText(/學生甲.*期中成績A/)).toBeTruthy();

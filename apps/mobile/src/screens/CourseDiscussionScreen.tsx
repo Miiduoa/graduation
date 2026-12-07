@@ -12,11 +12,9 @@ import {
   ScrollView,
   View,
   Text,
-  Pressable,
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -28,8 +26,14 @@ import {
   type TCDiscussion,
 } from '../services/tronClassClient';
 import { isDemoCourseId, demoFetchDiscussions } from '../data/demoCoursesAdapter';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { EmptyState } from '../ui/components';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { FadeIn, motionPressScale, useAnimateNextLayout, useStagger } from '../ui/motion';
+import { CoursePageSkeleton, StatusLine } from './detailParts';
 import { useAuth } from '../state/auth';
 import { emitDiscussionPosted, emitHelpRequested } from '../services/roleEventBus';
 import {
@@ -40,7 +44,6 @@ import {
 import {
   CourseChipErrorBanner,
   CourseChipHeader,
-  CourseChipLoading,
   CourseDemoDataRibbon,
   courseChipScrollContentStyle,
 } from '../ui/courseChipShell';
@@ -56,12 +59,25 @@ type RouteProps = {
   };
 };
 
+type PostNotice =
+  | { tone: 'success'; text: string }
+  | { tone: 'muted'; text: string }
+  | { tone: 'danger'; text: string }
+  | { tone: 'warning'; text: string };
+
 export default function CourseDiscussionScreen(props: RouteProps) {
+  useThemeVersion();
+  const haptics = useHaptics();
+  const animateNext = useAnimateNextLayout();
   const navigation = useNavigation<any>();
   const auth = useAuth();
   const groupName = props.route?.params?.groupName ?? '課程討論';
   const groupIdStr = props.route?.params?.groupId ?? '';
   const courseId = Number(groupIdStr.replace(/^tc:/, '')) || 0;
+  // A real course with TronClass reading switched off reads back as an empty list;
+  // say the discussion is not available here instead of "no threads".
+  const lmsOff = !!courseId && !isDemoCourseId(courseId) && !isTronClassDataFetchEnabled();
+  const canCompose = !!courseId && !lmsOff;
 
   const [threads, setThreads] = useState<TCDiscussion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,6 +87,11 @@ export default function CourseDiscussionScreen(props: RouteProps) {
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [posting, setPosting] = useState(false);
+  const [titleError, setTitleError] = useState(false);
+  // Composer failures stay inside the composer; a confirmed post is reported above the list.
+  const [composeNotice, setComposeNotice] = useState<PostNotice | null>(null);
+  const [postedNotice, setPostedNotice] = useState<PostNotice | null>(null);
+  const titleInputRef = useRef<TextInput>(null);
 
   /** Demo 模式下使用者在本機新增的討論串（依 courseId 分桶）；下拉重新整理時與 mock 合併，避免貼文被刷掉 */
   const demoUserThreadsByCourseRef = useRef<Map<number, TCDiscussion[]>>(new Map());
@@ -84,8 +105,8 @@ export default function CourseDiscussionScreen(props: RouteProps) {
 
   const load = useCallback(async () => {
     setError(null);
-    if (!courseId) {
-      setError('沒有提供課程 ID');
+    if (!courseId || lmsOff) {
+      if (!courseId) setError('找不到這門課的討論，請從課程頁重新開啟。');
       setLoading(false);
       setRefreshing(false);
       return;
@@ -99,13 +120,14 @@ export default function CourseDiscussionScreen(props: RouteProps) {
         const data = await tcFetchDiscussions(courseId);
         setThreads(data);
       }
-    } catch (e) {
-      setError((e as Error)?.message ?? '載入失敗');
+    } catch {
+      // Do not guess the cause; the banner keeps a retry.
+      setError('無法讀取討論串，請再試一次。');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [courseId, mergeDemoThreads]);
+  }, [courseId, lmsOff, mergeDemoThreads]);
 
   useEffect(() => {
     load();
@@ -113,10 +135,16 @@ export default function CourseDiscussionScreen(props: RouteProps) {
 
   const handlePost = useCallback(async () => {
     if (!newTitle.trim()) {
-      Alert.alert('請輸入標題');
+      setTitleError(true);
+      haptics.warning();
+      titleInputRef.current?.focus();
       return;
     }
     if (!courseId) return;
+    haptics.commit();
+    setTitleError(false);
+    setComposeNotice(null);
+    setPostedNotice(null);
     setPosting(true);
     try {
       if (isDemoCourseId(courseId)) {
@@ -134,9 +162,7 @@ export default function CourseDiscussionScreen(props: RouteProps) {
         };
         const prevUser = demoUserThreadsByCourseRef.current.get(courseId) ?? [];
         demoUserThreadsByCourseRef.current.set(courseId, [newThread, ...prevUser]);
-        setThreads(
-          mergeDemoThreads(courseId, demoFetchDiscussions(courseId) as TCDiscussion[]),
-        );
+        setThreads(mergeDemoThreads(courseId, demoFetchDiscussions(courseId) as TCDiscussion[]));
         try {
           const { onDiscussionPosted } = await import('../services/companionHooks');
           onDiscussionPosted({ threadId: String(newId) });
@@ -163,7 +189,9 @@ export default function CourseDiscussionScreen(props: RouteProps) {
           });
           // 標題含問號 / 「為什麼」/「怎麼」/ HELP 標記 → 升級為 help_requested
           // 注意：教師 / TA 自己提問不會走 help_requested（targets 會排除自己）
-          const looksLikeHelp = /[?？]|為什麼|怎麼|不會|不懂|help|HELP/i.test(newTitle + ' ' + newBody);
+          const looksLikeHelp = /[?？]|為什麼|怎麼|不會|不懂|help|HELP/i.test(
+            newTitle + ' ' + newBody,
+          );
           if (looksLikeHelp && canRequestHelp(actorRole)) {
             const helpTargets = getHelpRequestTargets(actorUid);
             if (helpTargets.length > 0) {
@@ -184,9 +212,15 @@ export default function CourseDiscussionScreen(props: RouteProps) {
         } catch {
           /* swallow */
         }
+        animateNext();
         setNewTitle('');
         setNewBody('');
         setComposing(false);
+        // Demo threads live only in this session; say so instead of claiming it was published.
+        setPostedNotice({
+          tone: 'muted',
+          text: '示範課程：討論只加在這台裝置上，不會送到校方系統。',
+        });
         return;
       }
 
@@ -201,29 +235,47 @@ export default function CourseDiscussionScreen(props: RouteProps) {
         } catch {
           /* swallow */
         }
+        // The school system confirmed the post.
+        haptics.success();
+        animateNext();
         setNewTitle('');
         setNewBody('');
         setComposing(false);
+        setPostedNotice({ tone: 'success', text: '討論已發布。' });
         await load();
       } else {
-        Alert.alert('發布失敗', result?.error ?? '請稍後再試。');
+        haptics.warning();
+        setComposeNotice({ tone: 'danger', text: '討論沒有發布，內容已保留，請再試一次。' });
       }
-    } catch (e) {
-      Alert.alert('發布失敗', String((e as Error)?.message ?? e));
+    } catch {
+      // The request may or may not have reached the school system: keep the draft and ask to check.
+      haptics.warning();
+      setComposeNotice({
+        tone: 'warning',
+        text: '尚未確認討論是否已發布；內容已保留，請先下拉重新整理確認，再決定是否重送。',
+      });
     } finally {
       setPosting(false);
     }
-  }, [newTitle, newBody, courseId, load, mergeDemoThreads]);
+  }, [newTitle, newBody, courseId, load, mergeDemoThreads, haptics, animateNext]);
+
+  const stagger = useStagger(!loading && threads.length > 0);
 
   if (loading) {
     return (
-      <CourseChipLoading
-        title="正在載入課程討論"
-        subtitle="整理討論串與回覆資訊…"
-        accessibilityHint="載入完成後即可瀏覽與發起討論"
-      />
+      <View style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}>
+        <CoursePageSkeleton label="正在讀取課程討論" groups={1} rows={4} leading={false} />
+      </View>
     );
   }
+
+  const inputStyle = {
+    ...theme.typography.body,
+    minHeight: 44,
+    paddingHorizontal: theme.space.sm,
+    paddingVertical: theme.space.sm,
+    color: theme.colors.text,
+  };
 
   return (
     <KeyboardAvoidingView
@@ -231,7 +283,7 @@ export default function CourseDiscussionScreen(props: RouteProps) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={courseChipScrollContentStyle(true)}
+        contentContainerStyle={courseChipScrollContentStyle(false)}
         accessibilityLabel="課程討論列表"
         refreshControl={
           <RefreshControl
@@ -247,7 +299,13 @@ export default function CourseDiscussionScreen(props: RouteProps) {
         }
       >
         {isDemoCourseId(courseId) ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              marginBottom: theme.space.sm,
+            }}
+          >
             <CourseDemoDataRibbon />
           </View>
         ) : null}
@@ -255,19 +313,43 @@ export default function CourseDiscussionScreen(props: RouteProps) {
           emoji="💬"
           eyebrow="課程討論"
           title={groupName}
-          meta={`討論串 ${threads.length} 則`}
+          // A failed first read has no count to report; "0 則" would read as "none".
+          meta={
+            (error && threads.length === 0) || lmsOff ? undefined : `討論串 ${threads.length} 則`
+          }
         />
 
         {error ? (
-          <CourseChipErrorBanner message={error} onRetry={() => load()} />
+          courseId ? (
+            <CourseChipErrorBanner message={error} onRetry={() => load()} />
+          ) : (
+            // Retrying cannot find a course that was never passed in.
+            <StatusLine tone="danger" style={{ marginTop: theme.space.md }}>
+              {error}
+            </StatusLine>
+          )
+        ) : null}
+
+        {lmsOff ? (
+          // No in-app link: this build also blocks opening TronClass pages.
+          <StatusLine tone="muted" live={false} style={{ marginTop: theme.space.md }}>
+            這個版本沒有讀取 TronClass 討論，請用瀏覽器到 TronClass 網站查看。
+          </StatusLine>
+        ) : null}
+
+        {postedNotice && !composing ? (
+          <StatusLine tone={postedNotice.tone} style={{ marginTop: theme.space.md }}>
+            {postedNotice.text}
+          </StatusLine>
         ) : null}
 
         {/* 新發文 */}
         {composing ? (
           <View
             style={{
-              marginTop: 16,
-              padding: 12,
+              marginTop: theme.space.md,
+              padding: theme.space.md,
+              gap: theme.space.sm,
               backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.lg,
               borderWidth: 1,
@@ -275,165 +357,251 @@ export default function CourseDiscussionScreen(props: RouteProps) {
             }}
           >
             <TextInput
+              ref={titleInputRef}
               placeholder="想討論的問題（限 60 字）"
               placeholderTextColor={theme.colors.muted}
               accessibilityLabel="討論標題"
               accessibilityHint="限 60 字"
               maxLength={60}
               value={newTitle}
-              onChangeText={setNewTitle}
+              editable={!posting}
+              onChangeText={(value) => {
+                setNewTitle(value);
+                if (titleError && value.trim()) setTitleError(false);
+              }}
               style={{
-                fontSize: 16,
+                ...inputStyle,
                 fontWeight: '600',
-                padding: 8,
                 borderBottomWidth: 1,
-                borderBottomColor: theme.colors.border,
-                color: theme.colors.text,
+                borderBottomColor: titleError ? theme.colors.danger : theme.colors.border,
               }}
             />
+            {titleError ? <StatusLine tone="danger">請先輸入討論標題。</StatusLine> : null}
             <TextInput
               placeholder="補充內容（選填）"
               placeholderTextColor={theme.colors.muted}
               accessibilityLabel="討論內容"
               value={newBody}
+              editable={!posting}
               onChangeText={setNewBody}
               multiline
               numberOfLines={4}
               style={{
-                fontSize: 14,
-                padding: 8,
-                color: theme.colors.textSecondary,
-                minHeight: 80,
+                ...inputStyle,
+                ...theme.typography.bodySmall,
+                minHeight: 88,
                 textAlignVertical: 'top',
               }}
             />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <Pressable
+            {composeNotice ? (
+              <StatusLine tone={composeNotice.tone}>{composeNotice.text}</StatusLine>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: theme.space.sm }}>
+              <ActionPressable
                 accessibilityRole="button"
                 accessibilityLabel="取消發文"
+                disabled={posting}
                 onPress={() => {
                   if (!posting) {
+                    animateNext();
                     setComposing(false);
                     setNewTitle('');
                     setNewBody('');
+                    setTitleError(false);
+                    setComposeNotice(null);
                   }
                 }}
-                style={{
+                style={({ pressed }) => ({
                   flex: 1,
-                  padding: 10,
+                  minHeight: 44,
+                  paddingHorizontal: theme.space.md,
                   borderRadius: theme.radius.md,
                   borderWidth: 1,
                   borderColor: theme.colors.border,
                   alignItems: 'center',
-                  minHeight: 44,
                   justifyContent: 'center',
-                }}
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+                })}
               >
-                <Text style={{ color: theme.colors.muted }}>取消</Text>
-              </Pressable>
-              <Pressable
+                <Text style={{ ...theme.typography.label, color: theme.colors.textSecondary }}>
+                  取消
+                </Text>
+              </ActionPressable>
+              <ActionPressable
                 accessibilityRole="button"
-                accessibilityLabel="送出討論"
+                accessibilityLabel={
+                  posting ? '正在送出討論' : composeNotice ? '重新送出討論' : '送出討論'
+                }
+                accessibilityState={{ disabled: posting, busy: posting }}
                 onPress={handlePost}
                 disabled={posting}
-                style={{
+                style={({ pressed }) => ({
                   flex: 1,
-                  padding: 10,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.primary,
-                  alignItems: 'center',
-                  opacity: posting ? 0.5 : 1,
                   minHeight: 44,
+                  paddingHorizontal: theme.space.md,
+                  borderRadius: theme.radius.md,
+                  backgroundColor: posting
+                    ? theme.colors.disabledBg
+                    : pressed
+                      ? theme.colors.accentHover
+                      : theme.colors.primary,
+                  flexDirection: 'row',
+                  gap: theme.space.sm,
+                  alignItems: 'center',
                   justifyContent: 'center',
-                }}
+                })}
               >
                 {posting ? (
-                  <ActivityIndicator color={theme.colors.onAccent} size="small" />
-                ) : (
-                  <Text style={{ color: theme.colors.onAccent, fontWeight: '700' }}>送出討論</Text>
-                )}
-              </Pressable>
+                  <ActivityIndicator color={theme.colors.disabledText} size="small" />
+                ) : null}
+                <Text
+                  style={{
+                    ...theme.typography.label,
+                    color: posting ? theme.colors.disabledText : theme.colors.onAccent,
+                  }}
+                >
+                  {posting ? '正在送出…' : composeNotice ? '重新送出' : '送出討論'}
+                </Text>
+              </ActionPressable>
             </View>
           </View>
-        ) : (
-          <Pressable
+        ) : canCompose ? (
+          <ActionPressable
             accessibilityRole="button"
             accessibilityLabel="發起新討論"
-            onPress={() => setComposing(true)}
-            style={{
-              marginTop: 16,
-              padding: 14,
-              backgroundColor: theme.colors.primary,
+            onPress={() => {
+              animateNext();
+              setPostedNotice(null);
+              setComposing(true);
+            }}
+            style={({ pressed }) => ({
+              marginTop: theme.space.md,
+              paddingHorizontal: theme.space.md,
+              backgroundColor: pressed ? theme.colors.accentHover : theme.colors.primary,
               borderRadius: theme.radius.lg,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 8,
+              gap: theme.space.sm,
               justifyContent: 'center',
               minHeight: 48,
-            }}
+            })}
           >
-            <Ionicons name="add-circle-outline" size={18} color={theme.colors.onAccent} />
-            <Text style={{ color: theme.colors.onAccent, fontWeight: '700' }}>發起新討論</Text>
-          </Pressable>
-        )}
+            <Ionicons
+              name="add-circle-outline"
+              size={18}
+              color={theme.colors.onAccent}
+              accessible={false}
+            />
+            <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>
+              發起新討論
+            </Text>
+          </ActionPressable>
+        ) : null}
 
         {/* 討論串列表 */}
-        {threads.length === 0 && !error ? (
+        {lmsOff ? null : threads.length === 0 && !error ? (
           <EmptyState
             icon="chatbubbles-outline"
             title="還沒有討論串"
-            subtitle="你可以是第一個提問的人，老師或同學回覆後會出現在這裡。"
-            hint="發起短標題問題，並在教材頁對照章節，回覆會更快。"
+            subtitle="老師或同學發起討論後，會出現在這裡。"
             showCalmHero
           />
         ) : (
-          threads.map((t) => (
-            <Pressable
-              key={String(t.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`討論：${t.title || '未命名'}`}
-              style={({ pressed }) => ({
-                marginTop: theme.space.md,
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radius.lg,
-                padding: 14,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                opacity: pressed ? 0.92 : 1,
-              })}
-              onPress={() => {
-                safeNavigate(navigation, 'DiscussionThreadDetail', {
-                  groupId: groupIdStr || `tc:${courseId}`,
-                  groupName,
-                  discussionId: t.id,
-                  threadTitle: t.title || '討論串',
-                });
-              }}
-            >
-              <Text style={{ fontSize: 15, fontWeight: '600', color: theme.colors.text }}>
-                {t.title || '(未命名)'}
-              </Text>
-              {t.description ? (
-                <Text
-                  style={{ color: theme.colors.muted, fontSize: 13, marginTop: 6 }}
-                  numberOfLines={2}
+          threads.map((t, index) => {
+            const slot = stagger(index);
+            return (
+              <FadeIn key={String(t.id)} delay={slot.delay} disabled={slot.disabled}>
+                <ActionPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`討論：${t.title || '未命名'}${t.is_locked ? '，已鎖定' : ''}`}
+                  pressScale={motionPressScale.card}
+                  style={({ pressed }) => ({
+                    marginTop: theme.space.md,
+                    backgroundColor: pressed
+                      ? theme.colors.surfaceInteractive
+                      : theme.colors.surface,
+                    borderRadius: theme.radius.lg,
+                    padding: theme.space.md,
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                  })}
+                  onPress={() => {
+                    safeNavigate(navigation, 'DiscussionThreadDetail', {
+                      groupId: groupIdStr || `tc:${courseId}`,
+                      groupName,
+                      discussionId: t.id,
+                      threadTitle: t.title || '討論串',
+                    });
+                  }}
                 >
-                  {t.description}
-                </Text>
-              ) : null}
-              <View style={{ flexDirection: 'row', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-                <Text style={{ fontSize: 12, color: theme.colors.muted }}>💬 {t.post_count} 則</Text>
-                {t.last_post_at && (
-                  <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                    最後回覆 {new Date(t.last_post_at).toLocaleString('zh-TW')}
+                  <Text
+                    style={{
+                      ...theme.typography.callout,
+                      fontWeight: '600',
+                      color: theme.colors.text,
+                    }}
+                  >
+                    {t.title || '（未命名）'}
                   </Text>
-                )}
-                {t.is_locked && (
-                  <Text style={{ fontSize: 12, color: theme.colors.danger }}>🔒 已鎖定</Text>
-                )}
-              </View>
-            </Pressable>
-          ))
+                  {t.description ? (
+                    <Text
+                      style={{
+                        ...theme.typography.footnote,
+                        color: theme.colors.muted,
+                        marginTop: theme.space.xs,
+                      }}
+                      numberOfLines={2}
+                    >
+                      {t.description}
+                    </Text>
+                  ) : null}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: theme.space.md,
+                      marginTop: theme.space.sm,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}
+                    >
+                      <Ionicons
+                        name="chatbubble-outline"
+                        size={12}
+                        color={theme.colors.muted}
+                        accessible={false}
+                      />
+                      <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                        {t.post_count} 則
+                      </Text>
+                    </View>
+                    {t.last_post_at ? (
+                      <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                        最後回覆 {new Date(t.last_post_at).toLocaleString('zh-TW')}
+                      </Text>
+                    ) : null}
+                    {t.is_locked ? (
+                      <View
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}
+                      >
+                        <Ionicons
+                          name="lock-closed-outline"
+                          size={12}
+                          color={theme.colors.danger}
+                          accessible={false}
+                        />
+                        <Text style={{ ...theme.typography.caption, color: theme.colors.danger }}>
+                          已鎖定
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </ActionPressable>
+              </FadeIn>
+            );
+          })
         )}
       </ScrollView>
     </KeyboardAvoidingView>

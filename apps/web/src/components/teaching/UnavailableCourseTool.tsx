@@ -1,11 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { use } from 'react';
 import { SiteShell } from '@/components/SiteShell';
+import { StatusView } from '@/components/ui/StatusView';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
-import home from '@/app/home.module.css';
-import styles from '@/app/servicePages.module.css';
 
 export type CourseToolProps = {
   params: Promise<{ courseId: string }>;
@@ -18,18 +16,15 @@ export function UnavailableCourseTool({ title, ...props }: CourseToolProps & { t
   const { schoolSearch } = useBrowsingSchoolPageContext(searchParams);
   return (
     <SiteShell title={title}>
-      <section className={styles.stateCard} aria-labelledby="course-tool-state">
-        <h2 id="course-tool-state">{title}尚未開放</h2>
-        <p>目前可以在課程工作台查看教材、發布與批改作業，或接續課堂點名。</p>
-        <div className={styles.actions}>
-          <Link
-            className={home.primary}
-            href={`/teacher/course/${encodeURIComponent(courseId)}${schoolSearch}`}
-          >
-            回課程工作台
-          </Link>
-        </div>
-      </section>
+      <StatusView
+        kind="unavailable"
+        title={`${title}尚未開放`}
+        description="教材、作業批改與課堂點名，可以在課程工作台繼續。"
+        action={{
+          label: '回課程工作台',
+          href: `/teacher/course/${encodeURIComponent(courseId)}${schoolSearch}`,
+        }}
+      />
     </SiteShell>
   );
 }

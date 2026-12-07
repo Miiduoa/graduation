@@ -33,14 +33,13 @@ export function PageRecovery(props: Props) {
   return (
     <section className={styles.recovery} aria-labelledby={headingId}>
       <div className={styles.symbol} aria-hidden="true">
-        <CampusIcon name={missing ? 'search' : 'support'} size={26} />
+        <CampusIcon name={missing ? 'search' : 'support'} size={24} />
       </div>
-      <p className={styles.eyebrow}>{missing ? '連結無法使用' : '頁面載入中斷'}</p>
       <h1 id={headingId}>{missing ? '找不到這個頁面' : '這個頁面暫時打不開'}</h1>
       <p className={styles.description}>
         {missing
-          ? '連結可能已變更，或內容已移除。從原本的服務繼續找找。'
-          : '請重新載入，或先回到原本的服務繼續操作。'}
+          ? '連結可能已變更，或內容已移除。'
+          : '這次載入沒有完成，可以再試一次，或先回到原本的服務。'}
       </p>
       <div className={styles.actions}>
         {props.kind === 'error' && (
@@ -50,7 +49,7 @@ export function PageRecovery(props: Props) {
         )}
         <Link
           href={campusServiceHref(destination.href, campusSearch)}
-          className={`${styles.returnLink} ${missing ? styles.primary : ''}`}
+          className={missing ? 'btn primary' : 'btn'}
         >
           <CampusIcon name={destination.icon} size={18} />
           返回{destination.label}

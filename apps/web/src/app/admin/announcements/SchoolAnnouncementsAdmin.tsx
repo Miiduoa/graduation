@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { adminAnnouncementsSection, canSeeSchoolAnnouncementAdmin } from '@/lib/adminNav';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import type { Announcement } from '@/lib/firebase';
@@ -52,60 +54,65 @@ export function SchoolAnnouncementsAdmin() {
       schoolName={readySchool ? campus.schoolName : undefined}
     >
       <div className={styles.page}>
-        <header className={styles.intro}>
-          <p className={styles.eyebrow}>管理範圍 · 本校</p>
-          <h1>{adminAnnouncementsSection.heading}</h1>
-          <p>{adminAnnouncementsSection.purpose}</p>
-        </header>
-
         {authLoading ? (
-          <p className={styles.status} role="status">
-            正在確認登入狀態…
-          </p>
+          <PageSkeleton label="正在確認登入狀態…" shape="panel" toolbar={false} />
         ) : !user ? (
-          <section className={styles.gate}>
-            <h2>請先登入</h2>
-            <p>登入具校管或內容編輯身分的帳號後，即可在網頁發布與編輯校園公告。</p>
-            <Link
-              href={`/login?returnUrl=${encodeURIComponent(`/admin/announcements${campus.schoolSearch}`)}`}
-            >
-              前往登入
-            </Link>
-          </section>
+          <StatusView
+            kind="empty"
+            size="compact"
+            title="請先登入"
+            description="登入具校管或內容編輯身分的帳號後，即可發布與編輯校園公告。"
+            action={{
+              label: '前往登入',
+              href: `/login?returnUrl=${encodeURIComponent(`/admin/announcements${campus.schoolSearch}`)}`,
+            }}
+          />
         ) : campus.status === 'loading' ? (
-          <p className={styles.status} role="status">
-            正在確認所選校園…
-          </p>
+          <PageSkeleton label="正在確認所選校園…" shape="panel" toolbar={false} />
         ) : campus.status === 'error' ? (
-          <section className={styles.gate}>
-            <h2>無法取得校園目錄</h2>
-            <p>請稍後再試，或先到首頁重新選擇學校。</p>
-            <Link href="/">返回今天</Link>
-          </section>
+          <StatusView
+            kind="unavailable"
+            size="compact"
+            title="無法取得校園目錄"
+            description="請稍後再試，或先到首頁重新選擇學校。"
+            action={{ label: '返回今天', href: '/' }}
+          />
         ) : !readySchool ? (
-          <section className={styles.gate}>
-            <h2>先選擇一所學校</h2>
-            <p>校園公告會寫入目前所選學校。請先選擇學校後再回來發布。</p>
-            <Link href="/">返回今天並選擇學校</Link>
-          </section>
+          <StatusView
+            kind="empty"
+            size="compact"
+            title="先選擇一所學校"
+            description="校園公告會寫入目前所選學校。"
+            action={{ label: '返回今天並選擇學校', href: '/' }}
+          />
         ) : membership.status === 'loading' ? (
           <section className={styles.gate}>
-            <p className={styles.status} role="status">
-              正在確認校管權限…
-            </p>
-            <p>取得目前學校的確認前，暫停編輯。也可以先查看公開公告。</p>
+            <StatusView
+              kind="loading"
+              size="inline"
+              title="正在確認校管權限…"
+              description="確認前暫停編輯，也可以先查看公開公告。"
+            />
             {recovery}
           </section>
         ) : membership.status === 'error' ? (
-          <section className={styles.gate}>
-            <h2>暫時無法確認校管權限</h2>
-            <p role="alert">目前無法讀取你的校內資格，請重新確認。</p>
-            {recovery}
-          </section>
+          <StatusView
+            kind="error"
+            size="compact"
+            title="暫時無法確認校管權限"
+            description="目前讀不到你的校內資格，沒有開放編輯。"
+            retryLabel="重新確認權限"
+            onRetry={membership.retry}
+            secondaryAction={{ label: '查看公開公告', href: publicHref }}
+          />
         ) : !allowed ? (
           <section className={styles.gate}>
-            <h2>目前帳號無法管理公告</h2>
-            <p>這個帳號需要取得目前學校的公告管理權限。若校方剛完成指派，可以重新確認。</p>
+            <StatusView
+              kind="unavailable"
+              size="inline"
+              title="目前帳號無法管理公告"
+              description="需要目前學校的公告管理權限；若校方剛完成指派，可以重新確認。"
+            />
             {recovery}
           </section>
         ) : (
@@ -197,17 +204,25 @@ function AuthorizedAnnouncementsWorkspace({
             {list?.status === 'loading' ? '載入中…' : '重新整理'}
           </Button>
         </div>
-        {list?.status === 'loading' ? (
-          <p className={styles.status} role="status">
-            正在載入公告…
-          </p>
-        ) : list?.status === 'failed' ? (
-          <p className={styles.error} role="alert">
-            載入失敗：{list.message}
-          </p>
-        ) : list?.status === 'ready' && list.items.length === 0 ? (
-          <p className={styles.status}>尚無公告。可在左側表單發布第一則。</p>
-        ) : list?.status === 'ready' ? (
+        {list === null || list.status === 'loading' ? (
+          <PageSkeleton label="正在載入公告…" rows={3} toolbar={false} />
+        ) : list.status === 'failed' ? (
+          <StatusView
+            kind="error"
+            size="inline"
+            headingLevel={3}
+            title="暫時讀不到公告列表"
+            onRetry={() => void reload()}
+          />
+        ) : list.items.length === 0 ? (
+          <StatusView
+            kind="empty"
+            size="inline"
+            headingLevel={3}
+            title="還沒有公告"
+            description="用「發布公告」表單發布第一則。"
+          />
+        ) : (
           <ul className={styles.list}>
             {list.items.map((item) => (
               <li className={styles.listItem} key={item.id}>
@@ -223,14 +238,12 @@ function AuthorizedAnnouncementsWorkspace({
                   <Button type="button" variant="outline" onClick={() => setEditing(item)}>
                     編輯
                   </Button>
-                  <Link className={styles.meta} href={announcementPublicHref(item.id, schoolId)}>
-                    查看公開頁
-                  </Link>
+                  <Link href={announcementPublicHref(item.id, schoolId)}>查看公開頁</Link>
                 </div>
               </li>
             ))}
           </ul>
-        ) : null}
+        )}
       </section>
     </div>
   );

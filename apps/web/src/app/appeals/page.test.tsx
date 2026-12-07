@@ -136,3 +136,35 @@ it('舊申訴沒有開課代號：就算課有對應老師，也照實說只有�
   await waitFor(() => expect(screen.getAllByText('老師已核准。')).toHaveLength(2));
   expect(screen.getByText(NO_TEACHER)).toBeTruthy();
 });
+
+it('第一次讀取失敗時顯示錯誤與重試，不把失敗寫成沒有申訴', async () => {
+  store.listCourseAppeals.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => {
+    render(<AppealsPage />);
+  });
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('暫時讀不到申訴');
+  expect(screen.queryByRole('heading', { name: '新增申訴' })).toBeNull();
+  expect(screen.queryByText(/沒有申訴|還沒有/)).toBeNull();
+
+  store.listCourseAppeals.mockResolvedValue([pending]);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
+  });
+  expect(await screen.findByRole('heading', { name: '新增申訴' })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('在主旨欄按 Enter 會送出同一份申訴', async () => {
+  await act(async () => {
+    render(<AppealsPage />);
+  });
+  fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'c1' } });
+  fireEvent.change(screen.getByLabelText('說明'), { target: { value: '當天有請假單可以補' } });
+  const subject = screen.getByLabelText('主旨');
+  fireEvent.change(subject, { target: { value: '出缺席紀錄' } });
+  await act(async () => {
+    fireEvent.submit(subject.closest('form')!);
+  });
+  await waitFor(() => expect(store.createCourseAppeal).toHaveBeenCalledOnce());
+});

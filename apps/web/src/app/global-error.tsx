@@ -9,7 +9,7 @@ export default function GlobalError({ reset }: {
   reset: () => void;
 }) {
   return (
-    <html lang="zh-Hant" className={styles.document}>
+    <html lang="zh-Hant-TW" className={styles.document}>
       <head>
         <title>nuni｜頁面復原</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

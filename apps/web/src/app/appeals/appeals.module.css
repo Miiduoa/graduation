@@ -1,0 +1,66 @@
+/* Course appeals: the current status first, then the form, then history. */
+
+.summary {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-md) 0 0;
+  padding: 16px 20px;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.summary h2 {
+  margin: 0;
+  font-size: var(--font-h3-size);
+  line-height: var(--font-h3-line-height);
+}
+
+.summary p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.notice {
+  margin: var(--space-md) 0 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-md);
+  justify-items: stretch;
+}
+
+.form > button {
+  justify-self: start;
+}
+
+li.row {
+  padding-inline: 8px;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  li.row:hover {
+    background: var(--bg-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  li.row {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) li.row {
+  transition: none;
+}

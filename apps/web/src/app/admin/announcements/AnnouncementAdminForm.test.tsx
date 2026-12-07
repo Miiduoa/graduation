@@ -72,9 +72,9 @@ it('creates an announcement and shows the public detail link', async () => {
     }),
   );
   expect((await screen.findByRole('status')).textContent).toContain('公告已發布');
-  expect(
-    screen.getByRole('link', { name: /前往 \/announcements\/ann-new/ }).getAttribute('href'),
-  ).toBe('/announcements/ann-new?schoolId=pu&campus=pu');
+  expect(screen.getByRole('link', { name: '查看公開頁' }).getAttribute('href')).toBe(
+    '/announcements/ann-new?schoolId=pu&campus=pu',
+  );
   expect(onSaved).toHaveBeenCalledWith('ann-new', 'create');
 });
 
@@ -137,4 +137,26 @@ it('preserves an untouched stored time and clears only after both controls are e
   fireEvent.change(screen.getByLabelText('講座結束'), { target:{ value:'' } });
   submit();
   await waitFor(() => expect(upsertSchoolAnnouncement).toHaveBeenLastCalledWith(expect.objectContaining({ startsAt:null, endsAt:null })));
+});
+
+it('does not show an internal error code or claim failure when the save is unconfirmed', async () => {
+  vi.mocked(upsertSchoolAnnouncement).mockRejectedValueOnce(
+    new Error('Announcement save not confirmed'),
+  );
+  render(
+    <AnnouncementAdminForm
+      schoolId="pu"
+      schoolName="靜宜大學"
+      editing={null}
+      onCancelEdit={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('標題 *'), { target: { value: '週會改期' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布公告' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).not.toContain('Announcement');
+  expect(alert.textContent).toContain('尚未確認這次是否儲存');
+  expect(screen.queryByText(/公告已發布/)).toBeNull();
+  expect(screen.getByDisplayValue('週會改期')).toBeTruthy();
 });

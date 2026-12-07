@@ -35,10 +35,22 @@
   font-size: var(--font-label-size, 14px);
 }
 
+.roles a {
+  text-decoration: none;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
 .roles a[aria-current='page'] {
   border-color: var(--brand);
   color: var(--brand);
   font-weight: 700;
+}
+
+.roles a:active {
+  background: var(--bg-soft);
 }
 
 .grid {
@@ -106,16 +118,58 @@
   min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--border-strong, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
   font-size: var(--font-label-size, 14px);
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.actions button:active:not(:disabled),
+.reset:active {
+  transform: scale(0.97);
+  background: var(--bg-soft);
 }
 
 .actions button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.roles a:focus-visible,
+.actions button:focus-visible,
+.reset:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .roles a:hover {
+    color: var(--brand);
+    border-color: var(--border-strong);
+  }
+
+  .actions button:hover:not(:disabled),
+  .reset:hover {
+    background: var(--bg-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roles a,
+  .actions button,
+  .reset {
+    transition: none;
+  }
+
+  .actions button:active:not(:disabled),
+  .reset:active {
+    transform: none;
+  }
 }
 
 .status {
@@ -134,5 +188,29 @@
 
 .identity h2 {
   margin: 0 0 6px;
-  font-size: 22px;
+  font-size: var(--font-h2-size);
+  line-height: var(--font-h2-line-height);
+}
+
+.more {
+  font-size: var(--font-label-sm-size, 13px);
+  color: var(--muted);
+}
+
+.more summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.more summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.more p {
+  margin-top: 4px;
 }

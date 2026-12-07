@@ -180,8 +180,13 @@ test('a pending submit locks the answer, a failure keeps the draft, and a succes
   expect(view.getByLabelText('4').props.accessibilityState.selected).toBe(true);
   await act(async () => reject(new Error('斷線')));
   expect(mockBlocked).toBe(true);
-  await act(async () => fireEvent.press(submit));
+  // The unknown result is reported in place, the draft stays, and no dialog interrupts.
+  expect(view.getByText('尚未確認評量已繳交，作答已保留，請再試一次。')).toBeTruthy();
+  expect(view.queryByText('已繳交')).toBeNull();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(view.getByLabelText('繳交評量')));
   expect(await view.findByText('已繳交')).toBeTruthy();
+  expect(view.getByText('這份評量已寫入繳交紀錄。')).toBeTruthy();
   expect(mockBlocked).toBe(false);
 });
 

@@ -1,28 +1,71 @@
-/* Teacher course dashboard & gradebook — syllabus ledger & ruled grade table */
+/* Teacher course workspace & gradebook — a tool bar, two ruled columns and a
+   ruled grade table with a sticky header. */
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  margin-bottom: 24px;
-  padding: 6px 0 14px;
-  border-bottom: 2px solid var(--border-strong);
+  margin-bottom: var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border);
 }
 
-.actions a,
-.actions button {
+.actions :global(.btn) {
+  text-decoration: none;
+}
+
+/* Secondary utility (refresh): lighter than the destinations around it. */
+.quiet:global(.btn) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.back {
+  margin-bottom: var(--space-md);
+}
+
+.back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: 44px;
-  border-radius: 2px;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
-.actions a:focus-visible,
-.actions button:focus-visible,
-.resource:focus-visible,
-.tableWrap:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
-  border-radius: 2px;
+.back a:active {
+  color: var(--text);
+}
+
+.section {
+  min-width: 0;
+  margin-top: var(--space-lg);
+}
+
+.sectionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: var(--space-sm);
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  font-size: var(--font-h2-size);
+  line-height: var(--font-h2-line-height);
+}
+
+.sectionHeading > span {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  font-variant-numeric: tabular-nums;
 }
 
 .columns {
@@ -32,20 +75,21 @@
   align-items: start;
 }
 
-.row {
-  padding: 16px 4px;
-  border-top: 1px solid var(--border);
-  transition: background-color var(--motion-fast) ease;
+.columns .section {
+  margin-top: 0;
 }
 
-.row:hover {
-  background: var(--bg-soft);
+.row {
+  padding: 16px 8px;
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .row h3 {
   font-size: var(--font-h3-size);
   line-height: var(--font-h3-line-height);
-  font-weight: 700;
+  font-weight: 650;
   margin: 0 0 6px;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -71,56 +115,87 @@
 .resource {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 44px;
-  color: var(--brand) !important;
+  color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 650;
-  text-decoration: underline !important;
+  text-decoration: underline;
   text-underline-offset: 4px;
   overflow-wrap: anywhere;
 }
 
-.resource:hover {
-  color: var(--brand2) !important;
+.resource:active {
+  color: var(--brand2);
 }
 
-/* ── Ruled Gradebook Ledger ── */
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--bg-soft);
+  }
 
+  .resource:hover,
+  .back a:hover {
+    color: var(--brand2);
+  }
+
+  .table tbody tr:hover {
+    background: var(--bg-soft);
+  }
+}
+
+.actions a:focus-visible,
+.actions button:focus-visible,
+.resource:focus-visible,
+.tableWrap:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* ── Ruled gradebook ── */
+
+/* The wrapper scrolls both ways so the header row stays visible on long
+   classes; it is keyboard-focusable (tabIndex) for horizontal scrolling. */
 .tableWrap {
-  overflow-x: auto;
-  margin-top: 14px;
-  border-top: 2px solid var(--border-strong);
-  border-bottom: 1px solid var(--border-strong);
+  max-height: min(70vh, 44rem);
+  overflow: auto;
+  margin-top: var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface);
+  /* Vertical scrolling hands off to the page at the ends; sideways stays here
+     (no accidental back-swipe while reading wide rows). */
+  overscroll-behavior-x: contain;
 }
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--font-body-sm-size);
   line-height: 1.55;
-  text-align: left;
+  text-align: start;
 }
 
 .table th,
 .table td {
-  padding: 13px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  text-align: start;
   font-variant-numeric: tabular-nums;
 }
 
 .table thead th {
   position: sticky;
   top: 0;
-  background: var(--bg-soft);
+  z-index: 1;
+  background: var(--panel);
   color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--font-label-size);
+  font-weight: 650;
+  letter-spacing: 0;
   white-space: nowrap;
-  border-bottom: 1px solid var(--border-strong);
 }
 
 .table tbody th {
@@ -128,8 +203,8 @@
   color: var(--text);
 }
 
-.table tbody tr:hover {
-  background: var(--bg-soft);
+.table tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .table tbody tr:last-child th,
@@ -144,6 +219,20 @@
   color: var(--muted);
   margin-top: 3px;
   overflow-wrap: anywhere;
+}
+
+.skeleton {
+  margin-top: var(--space-md);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 :global(:root[data-density='compact']) .row {
@@ -167,7 +256,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row {
+  .row,
+  .back a,
+  .table tbody tr {
     transition: none;
   }
+}
+
+:global(:root[data-reduced-motion='true']) .row,
+:global(:root[data-reduced-motion='true']) .back a,
+:global(:root[data-reduced-motion='true']) .table tbody tr {
+  transition: none;
 }

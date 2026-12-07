@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS,
@@ -8,6 +8,11 @@ import {
 } from '@campus/shared/src/platformAssistantPermissions';
 import type { useOptionalNuniSession } from '../state/nuniSession';
 import { AIButton, AICard, aiTokens } from '../ui/aiFirst';
+import { useHaptics } from '../ui/haptics';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { CardListSkeleton, RowsSkeleton } from './campusServices/ServiceSkeletons';
+import { LearnMore, StatusLine } from './detailParts';
 import {
   loadPlatformAssistantPermissions,
   savePlatformAssistantPermissions,
@@ -17,27 +22,19 @@ import {
 type PlatformAuth = NonNullable<ReturnType<typeof useOptionalNuniSession>>;
 
 export function PlatformAssistantPermissions({ auth }: { auth: PlatformAuth }) {
+  useThemeVersion();
   const latest = useRef(auth);
   latest.current = auth;
   if (auth.loading)
-    return (
-      <AICard>
-        <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
-          正在確認 Google 帳號…
-        </Text>
-      </AICard>
-    );
+    return <CardListSkeleton label="正在確認 Google 帳號" cards={1} lines={3} caption />;
   if (auth.pendingLogout || auth.error)
     return (
       <AICard title="Google 帳號需要重新確認">
-        <Text
-          accessibilityRole="alert"
-          style={{ color: aiTokens.danger, lineHeight: 22, marginBottom: 12 }}
-        >
+        <StatusLine tone="danger" style={{ marginBottom: theme.space.md }}>
           {auth.pendingLogout
             ? 'Google 帳號登出尚未完成，暫時無法變更權限。'
-            : '目前無法確認 Google 帳號，請重新連線後再試。'}
-        </Text>
+            : '目前無法確認 Google 帳號，請再試一次。'}
+        </StatusLine>
         <AIButton
           label={auth.pendingLogout ? '重試登出 Google 帳號' : '重新確認 Google 帳號'}
           onPress={() => void (auth.pendingLogout ? auth.logout() : auth.refresh())}
@@ -66,6 +63,7 @@ export function PlatformAssistantPermissions({ auth }: { auth: PlatformAuth }) {
 }
 
 function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistantPermissionScope }) {
+  const haptics = useHaptics();
   const latest = useRef(scope);
   latest.current = scope;
   const mounted = useRef(false);
@@ -133,8 +131,10 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
       setSnapshot(result);
       setDraft(result.permissions);
       setSaved(true);
+      haptics.success();
     } catch (error) {
       if (!current() || run !== generation.current) return;
+      haptics.warning();
       setNeedsReload(true);
       setMessage(
         error instanceof NuniError && error.status === 409
@@ -150,80 +150,83 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
   };
 
   const disabled = !!busy || !snapshot || needsReload;
+  const initialLoad = busy === 'load' && !snapshot && !needsReload;
   return (
     <View>
       <AICard title="Google 帳號的代辦動作">
-        <Text style={{ color: aiTokens.muted, lineHeight: 22, marginBottom: 12 }}>
-          預設開啟，每次執行仍需確認。網頁與手機共用這個 Google 帳號的設定。
-        </Text>
-        {PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS.map((row) => (
-          <View
-            key={row.key}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              paddingVertical: 12,
-              borderTopWidth: 1,
-              borderTopColor: aiTokens.border,
-            }}
-          >
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ color: aiTokens.text, fontWeight: '600' }}>{row.label}</Text>
-              <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 20 }}>
-                {row.description}
-              </Text>
-            </View>
-            <Switch
-              accessibilityLabel={row.label}
-              accessibilityHint={row.description}
-              value={draft[row.key]}
-              disabled={disabled}
-              onValueChange={(value) => {
-                if (disabled || lock.current || !current()) return;
-                setDraft((previous) => ({ ...previous, [row.key]: value }));
-                setSaved(false);
+        <View style={{ gap: theme.space.xs, marginBottom: theme.space.sm }}>
+          <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+            預設開啟，每次執行仍需你確認；網頁與手機共用這個 Google 帳號的設定。
+          </Text>
+          <LearnMore topic="Google 帳號的代辦動作">
+            <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+              關閉只影響助理代辦，不會關閉 AI 對話或一般服務。學校帳號的校內權限另行設定。
+            </Text>
+          </LearnMore>
+        </View>
+        {initialLoad ? (
+          // The switches appear only once their saved values are known.
+          <RowsSkeleton label="正在讀取 AI 代辦權限" rows={2} grouped={false} inset={false} />
+        ) : (
+          PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS.map((row) => (
+            <View
+              key={row.key}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space.md,
+                minHeight: 56,
+                paddingVertical: theme.space.sm,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: aiTokens.border,
               }}
-            />
-          </View>
-        ))}
-        <Text style={{ color: aiTokens.muted, lineHeight: 20, fontSize: 13, marginTop: 12 }}>
-          關閉只影響助理代辦，不會關閉 AI 對話或一般服務。學校帳號的校內權限另行設定。
-        </Text>
+            >
+              <View style={{ flex: 1, gap: theme.space.xxs }}>
+                <Text style={{ ...theme.typography.body, color: aiTokens.text, fontWeight: '600' }}>
+                  {row.label}
+                </Text>
+                <Text style={{ ...theme.typography.footnote, color: aiTokens.muted }}>
+                  {row.description}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel={row.label}
+                accessibilityHint={row.description}
+                value={draft[row.key]}
+                disabled={disabled}
+                trackColor={{ false: aiTokens.border, true: aiTokens.ai }}
+                onValueChange={(value) => {
+                  if (disabled || lock.current || !current()) return;
+                  haptics.selection();
+                  setDraft((previous) => ({ ...previous, [row.key]: value }));
+                  setSaved(false);
+                }}
+              />
+            </View>
+          ))
+        )}
       </AICard>
-      {busy === 'load' && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{ color: aiTokens.muted, textAlign: 'center' }}
-        >
-          正在讀取 AI 代辦權限…
-        </Text>
-      )}
-      {message && (
-        <AICard>
-          <Text
-            accessibilityRole="alert"
-            style={{ color: aiTokens.danger, lineHeight: 22, marginBottom: 12 }}
-          >
-            {message}
-          </Text>
-          <AIButton label="重新讀取權限" disabled={busy !== null} onPress={() => void load()} />
-        </AICard>
-      )}
-      {saved && (
-        <AICard>
-          <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
-            AI 代辦權限已儲存。
-          </Text>
-        </AICard>
-      )}
-      <View style={{ paddingHorizontal: 16, gap: 12, marginBottom: 20 }}>
-        {dirty && <Text style={{ color: aiTokens.muted }}>有尚未儲存的變更。</Text>}
-        <AIButton
-          label={busy === 'save' ? '儲存中…' : '儲存 AI 代辦權限'}
-          disabled={disabled || !dirty}
-          onPress={() => void save()}
-        />
+      <View
+        style={{
+          marginHorizontal: aiTokens.space.md,
+          marginBottom: theme.space.lg,
+          gap: theme.space.md,
+        }}
+      >
+        {message ? <StatusLine tone="danger">{message}</StatusLine> : null}
+        {saved ? <StatusLine tone="success">AI 代辦權限已儲存。</StatusLine> : null}
+        {dirty ? <StatusLine tone="muted">有尚未儲存的變更。</StatusLine> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+          {message ? (
+            <AIButton label="重新讀取權限" disabled={busy !== null} onPress={() => void load()} />
+          ) : null}
+          <AIButton
+            label={busy === 'save' ? '儲存中…' : '儲存 AI 代辦權限'}
+            variant={message ? 'ghost' : 'primary'}
+            disabled={disabled || !dirty}
+            onPress={() => void save()}
+          />
+        </View>
       </View>
     </View>
   );

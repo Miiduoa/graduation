@@ -8,6 +8,7 @@ import { useAdminResource } from './hooks';
 import type { AdminLocation, AdminSection } from './adminNav';
 import { AdminResponsibilities } from './AdminResponsibilities';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 type QueueItem = {
   id: string;
@@ -267,7 +268,9 @@ export function AdminOverview({
               </Button>
             </div>
           </div>
-          {schools.loading ? <p role="status">正在讀取學校開通狀態…</p> : null}
+          {schools.loading ? (
+            <StatusView kind="loading" size="inline" title="正在讀取學校開通狀態…" />
+          ) : null}
           {schools.error ? (
             <div className={styles.queueFailure}>
               <p role="alert">{schools.error}</p>

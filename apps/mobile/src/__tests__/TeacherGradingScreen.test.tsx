@@ -72,7 +72,7 @@ test.each([
 test('a membership read failure offers retry and does not announce grading success', async () => {
   jest.mocked(listCourseSpaces).mockRejectedValueOnce(new Error('offline'));
   const view = render(<TeacherGradingScreen route={{ params: { courseId: 'catalog-one' } }} />);
-  await view.findByText('無法讀取授課清單，請確認連線後重試。');
+  await view.findByText('授課清單沒有載入，請再試一次。');
   expect(getCourseGradebook).not.toHaveBeenCalled();
   fireEvent.press(view.getByText('重新讀取'));
   await view.findByText('實際學生');

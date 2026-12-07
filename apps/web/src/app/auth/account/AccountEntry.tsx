@@ -25,6 +25,7 @@ import {
   type DiscoveredSchool,
 } from './legacyLogin';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './accountEntry.module.css';
 
 type Busy =
@@ -56,6 +57,23 @@ function GoogleMark() {
         d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.961L3.964 7.293C4.672 5.163 6.656 3.58 9 3.58z"
       />
     </svg>
+  );
+}
+
+/** Shown while the existing session is checked: the title and the two sign-in buttons' shapes. */
+export function AccountEntryChecking() {
+  return (
+    <div className={styles.page}>
+      <main className={styles.main}>
+        <h1 className={styles.title}>登入</h1>
+        <div className={styles.checking} role="status" aria-live="polite">
+          <span className={styles.srOnly}>正在確認登入…</span>
+          <Skeleton width="85%" height="1rem" />
+          <Skeleton height="48px" borderRadius="var(--radius-sm)" />
+          <Skeleton height="48px" borderRadius="var(--radius-sm)" />
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -91,10 +109,12 @@ export function AccountEntry() {
     }
     const ignore = new AbortController();
     const destination = schoolOnly
-      ? readSchoolAccountSession(ignore.signal).then((session) =>
-          session?.status === 'pending' ? '/school/account' : session ? returnPath : null,
-        ).catch(() => null)
-      : readExistingSession().then((signedIn) => signedIn ? returnPath : null);
+      ? readSchoolAccountSession(ignore.signal)
+          .then((session) =>
+            session?.status === 'pending' ? '/school/account' : session ? returnPath : null,
+          )
+          .catch(() => null)
+      : readExistingSession().then((signedIn) => (signedIn ? returnPath : null));
     void destination.then((path) => {
       if (ignore.signal.aborted) return;
       if (path) {
@@ -151,7 +171,10 @@ export function AccountEntry() {
         if (request !== generation.current) return;
         setSchool(found);
         if (!found.available) {
-          setError(DISCOVER_REASON_COPY[found.reason ?? 'unknown-school'] ?? DISCOVER_REASON_COPY['unknown-school']);
+          setError(
+            DISCOVER_REASON_COPY[found.reason ?? 'unknown-school'] ??
+              DISCOVER_REASON_COPY['unknown-school'],
+          );
         }
       } else {
         const found = await searchSchoolsByName(trimmed);
@@ -160,7 +183,10 @@ export function AccountEntry() {
         if (available.length === 1) setSchool(available[0]);
         else if (available.length > 1) setMatches(available);
         else {
-          setError(DISCOVER_REASON_COPY[found[0]?.reason ?? 'unknown-school'] ?? DISCOVER_REASON_COPY['unknown-school']);
+          setError(
+            DISCOVER_REASON_COPY[found[0]?.reason ?? 'unknown-school'] ??
+              DISCOVER_REASON_COPY['unknown-school'],
+          );
         }
       }
     } catch (failure) {
@@ -203,23 +229,15 @@ export function AccountEntry() {
       await signInWithPasskey(school.tenantId, returnPath);
     } catch (failure) {
       if (failure instanceof PasskeyCeremonyCancelled) setError(null);
-      else setError(loginErrorMessage(failure, '這次通行金鑰登入沒有完成，請再試一次或改用其他方式。'));
+      else
+        setError(
+          loginErrorMessage(failure, '這次通行金鑰登入沒有完成，請再試一次或改用其他方式。'),
+        );
       setBusy(null);
     }
   }
 
-  if (campusLogin || gate === 'checking') {
-    return (
-      <div className={styles.page}>
-        <main className={styles.main}>
-          <h1 className={styles.title}>登入</h1>
-          <p className={styles.note} role="status">
-            正在確認登入…
-          </p>
-        </main>
-      </div>
-    );
-  }
+  if (campusLogin || gate === 'checking') return <AccountEntryChecking />;
 
   return (
     <div className={styles.page}>
@@ -251,10 +269,13 @@ export function AccountEntry() {
             </button>
           ) : null}
           <div className={styles.links}>
-            <button type="button" className={styles.find} onClick={() => {
-              setAsking('find');
-              setError(null);
-            }}>
+            <button
+              type="button"
+              onClick={() => {
+                setAsking('find');
+                setError(null);
+              }}
+            >
               尋找學校
             </button>
             <a href={CLASS_WORKSPACE_HREF}>課班／教學</a>
@@ -271,7 +292,9 @@ export function AccountEntry() {
                 type={asking === 'find' ? 'text' : 'email'}
                 inputMode={asking === 'find' ? 'text' : 'email'}
                 autoComplete={asking === 'find' ? 'off' : 'email'}
-                placeholder={asking === 'find' ? 'name@school.edu.tw 或學校名稱' : 'name@school.edu.tw'}
+                placeholder={
+                  asking === 'find' ? 'name@school.edu.tw 或學校名稱' : 'name@school.edu.tw'
+                }
                 value={query}
                 disabled={busy !== null && busy !== 'discover'}
                 onChange={(event) => {
@@ -289,7 +312,10 @@ export function AccountEntry() {
                   {error}
                 </p>
               ) : null}
-              <button className={`btn primary ${styles.primary}`} disabled={busy !== null || query.trim().length === 0}>
+              <button
+                className={`btn primary ${styles.primary}`}
+                disabled={busy !== null || query.trim().length === 0}
+              >
                 {busy === 'discover' ? '正在找學校…' : '找到我的學校'}
               </button>
             </form>
@@ -328,11 +354,15 @@ export function AccountEntry() {
                   disabled={busy !== null}
                   onClick={() => void beginSchoolProvider(kind)}
                 >
-                  {busy === kind ? '正在前往…' : (SCHOOL_PROVIDER_LABELS[kind] ?? '使用學校原有登入')}
+                  {busy === kind
+                    ? '正在前往…'
+                    : (SCHOOL_PROVIDER_LABELS[kind] ?? '使用學校原有登入')}
                 </button>
               ))}
               {providers.length === 0 ? (
-                <p className={styles.error}>學校已經在名錄中，但可安全使用的網站登入方式尚未開放。請先聯絡學校資訊中心。</p>
+                <p className={styles.note}>
+                  這所學校的網站登入方式尚未開放，請先聯絡學校資訊中心。
+                </p>
               ) : null}
               {passkeys === true ? (
                 <button
@@ -344,7 +374,7 @@ export function AccountEntry() {
                   {busy === 'passkey' ? '請在裝置上完成確認…' : '用通行金鑰登入'}
                 </button>
               ) : passkeys === false ? (
-                <p className={styles.note}>這個瀏覽器還不支援通行金鑰。你仍然可以用學校帳號登入，其他功能都不受影響。</p>
+                <p className={styles.note}>這個瀏覽器不支援通行金鑰，仍可用學校帳號登入。</p>
               ) : null}
             </div>
           ) : null}

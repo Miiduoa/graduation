@@ -35,6 +35,7 @@ import {
 import styles from '@/features/food/Food.module.css';
 import { PickupScanner } from './PickupScanner';
 import deskStyles from './MerchantOrderDesk.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 const actionLabels: Record<string, string> = {
   'record-counter-payment': '登記櫃檯收款',
@@ -357,7 +358,7 @@ export function MerchantOrderDesk({
         </Button>
       </div>
       <p>暫停接單後，已收到的餐點仍會留在這裡。每個動作依目前訂單與你的門市權限提供。</p>
-      {data.loading && <p role="status">正在核對訂單與班別…</p>}
+      {data.loading && <StatusView kind="loading" size="inline" title="正在核對訂單與班別…" />}
       {data.error && (
         <div>
           <p role="alert">{data.error}</p>

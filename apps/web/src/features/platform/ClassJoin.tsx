@@ -8,14 +8,14 @@ import { AppHeader } from '@/components/AppHeader';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { useClasses } from '@/features/nuni/CourseUI';
 import { useNuniSession } from '@/features/nuni/Session';
 import { ClassHonestyBanner } from './ClassHonestyBanner';
 import { classroomLoginHref, CREATE_PATH, JOIN_PATH, workspacePath } from './constants';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Platform.module.css';
-import nuni from '@/features/nuni/NuniApp.module.css';
-import common from '@/app/servicePages.module.css';
 import { useActiveRequest } from './useActiveRequest';
 
 export function ClassJoin() {
@@ -23,7 +23,7 @@ export function ClassJoin() {
   if (auth.loading || auth.pendingLogout)
     return (
       <SiteShell header={<AppHeader />} title="加入課班">
-        <p role="status">正在確認課班帳號…</p>
+        <PageSkeleton label="正在確認課班帳號…" shape="panel" toolbar={false} />
       </SiteShell>
     );
   return <ClassJoinContent key={`${auth.session?.platformAccountId}:${auth.session?.context}`} />;
@@ -83,7 +83,7 @@ function ClassJoinContent() {
             <p className={styles.eyebrow}>課班工作區</p>
             <h1>加入課班</h1>
             <p className={styles.muted}>
-              輸入老師提供的邀請碼。加入後只取得這一門課的學生身分，不是學校學籍。
+              輸入老師提供的邀請碼；加入後只取得這一門課的學生身分，不是學校學籍。
             </p>
           </div>
           <div className={styles.links}>
@@ -92,15 +92,13 @@ function ClassJoinContent() {
           </div>
         </header>
         {!auth.session ? (
-          <section className={`${common.stateCard} ${styles.panel}`}>
-            <h2>請先登入</h2>
-            <p>加入課班需要已登入的 {ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。</p>
-            <div className={common.actions}>
-              <Link className={nuni.button} href={classroomLoginHref(JOIN_PATH)}>
-                前往登入
-              </Link>
-            </div>
-          </section>
+          <StatusView
+            kind="empty"
+            size="compact"
+            title="請先登入"
+            description={`加入課班需要已登入的 ${ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。`}
+            action={{ label: '前往登入', href: classroomLoginHref(JOIN_PATH) }}
+          />
         ) : (
           <section className={styles.panel}>
             <h2>邀請碼</h2>
@@ -124,7 +122,12 @@ function ClassJoinContent() {
                   {error}
                 </p>
               ) : null}
-              <Button type="submit" disabled={busy || auth.loading || code.trim().length < 6}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                disabled={busy || auth.loading || code.trim().length < 6}
+              >
                 {busy ? '加入中…' : '加入並進入課班'}
               </Button>
             </form>

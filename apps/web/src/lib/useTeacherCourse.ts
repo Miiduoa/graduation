@@ -49,7 +49,7 @@ export function useTeacherCourse(schoolId: string, courseId: string, view: Teach
           error:
             error instanceof TeacherCourseError
               ? error.message
-              : '無法讀取課程資料。請確認連線與教師權限後重試。',
+              : '暫時讀不到課程資料，請稍後再試一次。',
         });
     }
   }, [uid, authLoading, schoolId, courseId, scopeKey, view]);

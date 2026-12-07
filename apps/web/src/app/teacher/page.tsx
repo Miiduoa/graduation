@@ -8,6 +8,8 @@ import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import { useDemoRole } from '@/lib/demoRole';
 import {
   decideCourseAppeal,
@@ -22,7 +24,7 @@ const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀�
 
 function ClassroomEntry() {
   return (
-    <p className={styles.note}>
+    <p className={local.entry}>
       <Link href="/classroom">前往授課課程（課程與作業）→</Link>
     </p>
   );
@@ -61,7 +63,7 @@ export default function TeacherDeskPage() {
   if (authLoading) {
     return (
       <SiteShell title={PAGE_TITLE}>
-        <p role="status">正在確認登入狀態…</p>
+        <PageSkeleton label="正在確認登入狀態…" rows={3} />
       </SiteShell>
     );
   }
@@ -187,17 +189,31 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
     return (
       <SiteShell title={PAGE_TITLE}>
         <ClassroomEntry />
-        <section className={styles.panel} aria-label="確認申訴審核權限">
-          <h2>目前帳號沒有這所學校的申訴審核權限</h2>
-          <p className={styles.notice}>若校方剛完成授課指派，可以重新確認目前帳號的權限。</p>
-          {loadError && (
-            <p className={styles.notice} role="alert">
-              目前無法確認授課權限，請稍後重試。
-            </p>
+        <section className={local.state} aria-label="確認申訴審核權限">
+          {loadError ? (
+            <StatusView
+              kind="error"
+              size="compact"
+              title="目前無法確認授課權限"
+              retryLabel={refreshing ? '正在確認權限…' : '重新確認授課權限'}
+              onRetry={() => {
+                if (!refreshing) void load();
+              }}
+            />
+          ) : (
+            <StatusView
+              kind="unavailable"
+              size="compact"
+              title="目前帳號沒有這所學校的申訴審核權限"
+              description="若校方剛完成授課指派，可以重新確認。"
+              action={{
+                label: refreshing ? '正在確認權限…' : '重新確認授課權限',
+                onClick: () => {
+                  if (!refreshing) void load();
+                },
+              }}
+            />
           )}
-          <button className="btn" type="button" disabled={refreshing} onClick={() => void load()}>
-            {refreshing ? '正在確認權限…' : '重新確認授課權限'}
-          </button>
         </section>
       </SiteShell>
     );
@@ -215,7 +231,7 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
     <SiteShell title={PAGE_TITLE}>
       <ClassroomEntry />
       {notice && (
-        <p className={styles.note} role="status">
+        <p className={local.notice} role="status">
           {notice}
         </p>
       )}
@@ -244,11 +260,11 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
           disabled={refreshing || Boolean(busyId)}
           onClick={() => void load()}
         >
-          {refreshing ? '讀取中…' : loadError || mustRefresh ? '重新讀取申訴' : '更新申訴'}
+          {refreshing ? '讀取中…' : '更新申訴'}
         </button>
       </div>
       <section
-        className={styles.panel}
+        className={local.queue}
         aria-label={view === 'pending' ? '待處理申訴' : '處理過的申訴'}
         aria-busy={refreshing}
       >
@@ -256,29 +272,43 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
           {view === 'pending' ? '待處理申訴' : '處理過的申訴'}
         </h2>
         {courses && courses.length > 0 && (
-          <p className={styles.notice}>你教的課：{courses.join('、')}</p>
+          <p className={local.courses}>你教的課：{courses.join('、')}</p>
         )}
         {loadError ? (
-          <p className={styles.notice} role="alert">
-            現在讀不到申訴。請重新讀取，已填寫的回覆會保留。
-          </p>
+          <StatusView
+            kind="error"
+            size="inline"
+            headingLevel={3}
+            title="暫時讀不到申訴"
+            description="已填寫的回覆會保留。"
+            retryLabel="重新讀取申訴"
+            onRetry={() => void load()}
+          />
         ) : items === null ? (
-          <p className={styles.notice} role="status">
-            正在讀取申訴…
-          </p>
+          <PageSkeleton label="正在讀取申訴…" rows={2} toolbar={false} />
         ) : mustRefresh ? (
-          <p className={styles.notice}>重新讀取後，再確認這筆申訴是否需要處理。</p>
+          <StatusView
+            kind="unavailable"
+            size="inline"
+            headingLevel={3}
+            title="重新讀取後再繼續處理"
+            action={{ label: '重新讀取申訴', onClick: () => void load() }}
+          />
         ) : courses && courses.length === 0 ? (
-          <p className={styles.notice}>
-            你還沒有對應到任何一門課，所以看不到申訴。請學校管理者把你加到你教的課。
-          </p>
+          <StatusView
+            kind="unavailable"
+            size="inline"
+            headingLevel={3}
+            title="還沒有對應到你教的課"
+            description="請學校管理者把你加到授課課程後，就能看到申訴。"
+          />
         ) : view === 'done' ? (
           done.length === 0 ? (
-            <p className={styles.notice}>目前沒有已處理的申訴。</p>
+            <StatusView kind="empty" size="inline" headingLevel={3} title="目前沒有已處理的申訴" />
           ) : (
             <ul className={styles.list}>
               {done.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className={local.row}>
                   <div>
                     <h3>{appealHeading(item)}</h3>
                     <p>{submittedAt(item)}</p>
@@ -290,7 +320,7 @@ function TeacherDeskContent({ schoolId }: { schoolId: string }) {
             </ul>
           )
         ) : open.length === 0 ? (
-          <p className={styles.notice}>現在沒有待處理的申訴。</p>
+          <StatusView kind="empty" size="inline" headingLevel={3} title="現在沒有待處理的申訴" />
         ) : (
           <ul className={styles.list}>
             {open.map((item) => (

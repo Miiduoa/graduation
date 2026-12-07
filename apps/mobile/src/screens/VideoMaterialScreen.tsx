@@ -5,13 +5,23 @@
  * 用 expo-av Video（已隨 Expo SDK 包含）；若不可用 fallback webview。
  */
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ActivityIndicator, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { playbackSessionKey, playbackSeconds, playbackProgressPercent, resolvePlaybackDuration } from '../utils/videoPlaybackState';
-import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import {
+  playbackSessionKey,
+  playbackSeconds,
+  playbackProgressPercent,
+  resolvePlaybackDuration,
+} from '../utils/videoPlaybackState';
+import {
+  CourseChipEmpty,
+  CourseChipHeader,
+  courseChipScrollContentStyle,
+} from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
   isTronClassDataFetchEnabled,
@@ -40,6 +50,10 @@ try {
 } catch {
   Video = null;
 }
+
+/** Media stays on a black canvas in both themes so video contrast is unchanged. */
+const MEDIA_CANVAS = '#000000';
+const MEDIA_CANVAS_FOREGROUND = '#FFFFFF';
 
 export default function VideoMaterialScreen(props: RouteProps) {
   const params = props.route?.params;
@@ -93,7 +107,8 @@ function VideoMaterialSession(props: RouteProps) {
           // Keep the lazy, asynchronous signal boundary without relying on native dynamic import support.
           await Promise.resolve();
           // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { onMaterialRead } = require('../services/companionHooks') as typeof import('../services/companionHooks');
+          const { onMaterialRead } =
+            require('../services/companionHooks') as typeof import('../services/companionHooks');
           // Playback position can jump on seek; duration is not elapsed study time.
           // Do not create a study_session_logged event from unmeasured minutes.
           onMaterialRead({ materialId });
@@ -109,14 +124,14 @@ function VideoMaterialSession(props: RouteProps) {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.bg }}
         contentContainerStyle={[
-          courseChipScrollContentStyle(),
+          courseChipScrollContentStyle(false),
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >
         <CourseChipHeader emoji="" eyebrow="影片教材" title="尚無有效播放網址" meta={courseName} />
         <CourseChipEmpty
           title="無法解析影片連結"
-          body="若從通知或外部連結進入，請回到課程教材清單重新開啟。教師端請確認教材是否已發布。"
+          body="請回到課程教材清單重新開啟這部影片。"
           primaryLabel="離開此頁"
           onPrimary={goLeave}
         />
@@ -129,14 +144,14 @@ function VideoMaterialSession(props: RouteProps) {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.bg }}
         contentContainerStyle={[
-          courseChipScrollContentStyle(),
+          courseChipScrollContentStyle(false),
           { flexGrow: 1, paddingTop: theme.space.xl },
         ]}
       >
         <CourseChipHeader emoji="" eyebrow="LMS" title="連線已關閉" meta={courseName} />
         <CourseChipEmpty
           title={TRONCLASS_DATA_DISABLED_MESSAGE}
-          body="已停用對 TronClass 站台的連線；無法由此播放託管於玩課雲的影片。請使用本機／demo 教材，或於建置設定重新啟用 EXPO_PUBLIC_TRONCLASS_DATA_ENABLED。"
+          body="這部影片放在校方 LMS，目前無法在這裡播放；請到校方 LMS 觀看。"
           primaryLabel="離開此頁"
           onPrimary={goLeave}
         />
@@ -151,43 +166,84 @@ function VideoMaterialSession(props: RouteProps) {
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
-          padding: 24,
+          padding: theme.space.lg,
+          gap: theme.space.sm,
           backgroundColor: theme.colors.bg,
         }}
       >
-        <Ionicons name="videocam-off-outline" size={48} color={theme.colors.muted} />
-        <Text style={{ marginTop: 12, color: theme.colors.text, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>
+        <Ionicons
+          name="videocam-off-outline"
+          size={48}
+          color={theme.colors.muted}
+          accessible={false}
+        />
+        <Text
+          accessibilityRole="header"
+          style={{ ...theme.typography.h3, color: theme.colors.text, textAlign: 'center' }}
+        >
           {playbackFailed ? '影片無法播放' : '本機播放器目前無法使用'}
         </Text>
-        <Text style={{ marginTop: 8, color: theme.colors.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>
-          請使用一般檢視器開啟教材，或返回課程後再試一次。
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="用一般檢視器開啟"
-          onPress={() =>
-            navigation.replace('CourseMaterialViewer', {
-              url,
-              title,
-              kind: 'material',
-              courseName,
-            })
-          }
-          style={({ pressed }) => ({
-            marginTop: 16,
-            minHeight: 44,
-            paddingHorizontal: 18,
-            paddingVertical: 11,
-            backgroundColor: theme.colors.accent,
-            borderRadius: theme.radius.md,
-            justifyContent: 'center',
-            opacity: pressed ? 0.85 : 1,
-          })}
+        <Text
+          style={{ ...theme.typography.bodySmall, color: theme.colors.muted, textAlign: 'center' }}
         >
-          <Text style={{ color: theme.colors.onAccent, fontSize: 14, fontWeight: '600' }}>
-            用一般檢視器開啟
-          </Text>
-        </Pressable>
+          {playbackFailed
+            ? '可以再試一次，或改用一般檢視器開啟。'
+            : '可以改用一般檢視器開啟這部影片。'}
+        </Text>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: theme.space.sm,
+            marginTop: theme.space.sm,
+          }}
+        >
+          {playbackFailed ? (
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={() => {
+                // Remount the player; progress already confirmed stays as it was.
+                setLoaded(false);
+                setPlaybackFailed(false);
+              }}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                paddingHorizontal: theme.space.md,
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+              })}
+            >
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>再試一次</Text>
+            </ActionPressable>
+          ) : null}
+          <ActionPressable
+            accessibilityRole="button"
+            accessibilityLabel="用一般檢視器開啟"
+            onPress={() =>
+              navigation.replace('CourseMaterialViewer', {
+                url,
+                title,
+                kind: 'material',
+                courseName,
+              })
+            }
+            style={({ pressed }) => ({
+              minHeight: 44,
+              paddingHorizontal: theme.space.md,
+              justifyContent: 'center',
+              borderRadius: theme.radius.md,
+              backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+            })}
+          >
+            <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>
+              用一般檢視器開啟
+            </Text>
+          </ActionPressable>
+        </View>
       </View>
     );
   }
@@ -197,7 +253,7 @@ function VideoMaterialSession(props: RouteProps) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       {/* 影片區：維持純黑高對比媒體畫布 */}
-      <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000000' }}>
+      <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: MEDIA_CANVAS }}>
         <Video
           source={{ uri: url }}
           useNativeControls
@@ -208,7 +264,12 @@ function VideoMaterialSession(props: RouteProps) {
             setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
             setLoaded(true);
           }}
-          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean; error?: string }) => {
+          onPlaybackStatusUpdate={(s: {
+            positionMillis?: number;
+            durationMillis?: number;
+            isLoaded?: boolean;
+            error?: string;
+          }) => {
             // Native playback can report a fatal error through an unloaded status as well as onError.
             if (s.isLoaded === false && s.error) {
               setPlaybackFailed(true);
@@ -232,12 +293,16 @@ function VideoMaterialSession(props: RouteProps) {
               left: 0,
               right: 0,
               bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.45)',
+              backgroundColor: theme.colors.overlay,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <ActivityIndicator testID="video-loading-indicator" accessibilityLabel="影片載入中" color="#FFFFFF" />
+            <ActivityIndicator
+              testID="video-loading-indicator"
+              accessibilityLabel="影片載入中"
+              color={MEDIA_CANVAS_FOREGROUND}
+            />
           </View>
         )}
       </View>
@@ -254,21 +319,31 @@ function VideoMaterialSession(props: RouteProps) {
       >
         <Text
           accessibilityRole="header"
-          style={{ color: theme.colors.text, fontSize: 17, fontWeight: '700', lineHeight: 23 }}
+          style={{ ...theme.typography.title3, color: theme.colors.text }}
         >
           {title}
         </Text>
         {courseName ? (
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 13, marginTop: 3 }}>
+          <Text
+            style={{
+              ...theme.typography.footnote,
+              color: theme.colors.textSecondary,
+              marginTop: theme.space.xxs,
+            }}
+          >
             {courseName}
           </Text>
         ) : null}
         <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="觀看進度"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(progressPct) }}
           style={{
-            marginTop: 12,
+            marginTop: theme.space.md,
             height: 6,
             backgroundColor: theme.colors.surface2,
-            borderRadius: 3,
+            borderRadius: theme.radius.xs,
             overflow: 'hidden',
           }}
         >
@@ -277,18 +352,45 @@ function VideoMaterialSession(props: RouteProps) {
               height: 6,
               width: `${progressPct}%`,
               backgroundColor: completedReported ? theme.colors.success : theme.colors.accent,
-              borderRadius: 3,
+              borderRadius: theme.radius.xs,
             }}
           />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
-          <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginTop: theme.space.sm,
+          }}
+        >
+          <Text
+            style={{
+              ...theme.typography.caption,
+              color: theme.colors.muted,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
             進度 {Math.round(progressPct)}%
           </Text>
           {completedReported ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name="checkmark-circle" size={14} color={theme.colors.success} />
-              <Text style={{ color: theme.colors.success, fontSize: 12, fontWeight: '600' }}>
+            <View
+              accessibilityLiveRegion="polite"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}
+            >
+              <Ionicons
+                name="checkmark-circle"
+                size={14}
+                color={theme.colors.success}
+                accessible={false}
+              />
+              <Text
+                style={{
+                  ...theme.typography.caption,
+                  color: theme.colors.success,
+                  fontWeight: '600',
+                }}
+              >
                 已達觀看門檻
               </Text>
             </View>

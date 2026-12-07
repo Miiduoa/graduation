@@ -1,47 +1,101 @@
-/* Teacher appeals desk — ruled review queue & sticky controls */
+/* Teacher appeals desk — a sticky filter bar over a ruled review queue. */
+
+.entry {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.entry a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.notice {
+  margin: var(--space-sm) 0 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
 
 .toolbar {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 16px;
-  margin: 20px 0;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 2px solid var(--border-strong);
+  margin: var(--space-md) 0 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
 
-.toolbar button,
-.decisions button {
+.toolbar button {
   min-height: 44px;
-  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
-.toolbar button:focus-visible,
-.decisions button:focus-visible {
+.queue {
+  margin-top: var(--space-lg);
+}
+
+.queue > h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--font-h2-size);
+  line-height: var(--font-h2-line-height);
+}
+
+.queue > h2:focus {
+  outline: none;
+}
+
+.queue > h2:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
-li.row {
-  gap: 16px 24px;
-  padding: 18px 4px;
-  transition: background-color var(--motion-fast) ease;
+.courses {
+  margin: 0 0 var(--space-md);
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
 }
 
-li.row:hover {
-  background: var(--bg-soft);
+.state {
+  max-width: 40rem;
+}
+
+li.row {
+  gap: 16px 24px;
+  padding: 18px 8px;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  li.row:hover {
+    background: var(--bg-soft);
+  }
 }
 
 .row > div:first-child {
   display: grid;
   gap: 6px;
   min-width: 0;
+}
+
+.row time {
+  font-variant-numeric: tabular-nums;
 }
 
 .decisions {
@@ -53,8 +107,8 @@ li.row:hover {
 }
 
 :global(:root[data-density='compact']) .toolbar {
-  margin: 14px 0;
-  padding: 8px 0;
+  margin-top: 12px;
+  padding: 6px 0;
 }
 
 :global(:root[data-density='compact']) li.row {
@@ -83,4 +137,8 @@ li.row:hover {
   li.row {
     transition: none;
   }
+}
+
+:global(:root[data-reduced-motion='true']) li.row {
+  transition: none;
 }

@@ -32,5 +32,8 @@ export {
 } from './Skeleton';
 export type { SkeletonProps } from './Skeleton';
 
+export { PageSkeleton } from './PageSkeleton';
+export type { PageSkeletonProps, PageSkeletonShape } from './PageSkeleton';
+
 export { Input, Textarea, Select } from './Input';
 export type { InputProps, TextareaProps, SelectProps, SelectOption } from './Input';

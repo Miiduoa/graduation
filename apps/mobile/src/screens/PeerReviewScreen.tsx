@@ -5,8 +5,6 @@ import {
   Text,
   View,
   TextInput,
-  Pressable,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Animated,
@@ -14,6 +12,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, AnimatedCard, Button, SegmentedControl } from '../ui/components';
 import { theme } from '../ui/theme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { StatusLine } from './detailParts';
 import {
   CourseChipHeader,
   CourseChipEmpty,
@@ -141,7 +142,7 @@ const RATING_LABELS = ['差', '普通', '好', '很好', '優秀'];
 export function PeerReviewScreen(props: any) {
   const nav = props?.navigation;
   const route = props?.route;
-  const { assignmentId, groupId, title } = route?.params ?? {};
+  const { title } = route?.params ?? {};
 
   useEffect(() => {
     if (!nav?.replace) return;
@@ -160,6 +161,9 @@ export function PeerReviewScreen(props: any) {
   const [selectedSubmission, setSelectedSubmission] = useState<PeerSubmission | null>(null);
   const [reviewForm, setReviewForm] = useState<ReviewFormState | null>(null);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [formNotice, setFormNotice] = useState('');
+  const [listNotice, setListNotice] = useState('');
+  const haptics = useHaptics();
 
   // Handle star rating
   const handleRatingChange = (criterionKey: string, rating: number) => {
@@ -193,34 +197,28 @@ export function PeerReviewScreen(props: any) {
     const commentValid = reviewForm.comment.trim().length >= 20;
 
     if (!allRated) {
-      Alert.alert('請完成評分', '請為所有項目評分');
+      haptics.warning();
+      setFormNotice('請為所有項目評分。');
       return;
     }
 
     if (!commentValid) {
-      Alert.alert('評論不完整', '請輸入至少20個字的評論');
+      haptics.warning();
+      setFormNotice('評論至少需要 20 個字。');
       return;
     }
 
+    setFormNotice('');
     setShowConfirmDialog(true);
   };
 
-  // Confirm and finalize submission
-  const confirmSubmit = async () => {
+  // Finish the demo review. Static demo page: nothing is written anywhere, so the list
+  // says so in place instead of a second dialog or a success claim.
+  const confirmSubmit = () => {
     setShowConfirmDialog(false);
-    Alert.alert(
-      '已記錄（示範模式）',
-      '此頁為靜態示範，不會寫回真實 LMS。正式同儕互評請從「學習」分頁的課程卡進入「互評」提交流程。',
-      [
-        {
-          text: '確認',
-          onPress: () => {
-            setSelectedSubmission(null);
-            setReviewForm(null);
-          },
-        },
-      ],
-    );
+    setSelectedSubmission(null);
+    setReviewForm(null);
+    setListNotice('示範評分沒有送出；正式互評請從課程卡的「互評」送出。');
   };
 
   // Calculate average score
@@ -247,22 +245,44 @@ export function PeerReviewScreen(props: any) {
           >
             {/* Header */}
             <View style={{ marginBottom: theme.space.lg }}>
-              <Pressable
+              <ActionPressable
+                accessibilityRole="button"
+                pressScale={1}
                 onPress={() => {
                   setSelectedSubmission(null);
                   setReviewForm(null);
+                  setFormNotice('');
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.space.md }}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  alignSelf: 'flex-start',
+                  minHeight: 44,
+                  paddingRight: theme.space.sm,
+                  marginBottom: theme.space.md,
+                  borderRadius: theme.radius.md,
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+                })}
               >
                 <Ionicons name="chevron-back" size={24} color={theme.colors.accent} />
-                <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: '600' }}>
+                <Text
+                  style={{
+                    color: theme.colors.accent,
+                    ...theme.typography.body,
+                    fontWeight: '600',
+                  }}
+                >
                   返回
                 </Text>
-              </Pressable>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: theme.colors.text }}>
+              </ActionPressable>
+              <Text
+                style={{ ...theme.typography.title3, fontWeight: '700', color: theme.colors.text }}
+              >
                 評閱：{selectedSubmission.peerLabel}
               </Text>
-              <Text style={{ fontSize: 14, color: theme.colors.muted, marginTop: 4 }}>
+              <Text
+                style={{ ...theme.typography.bodySmall, color: theme.colors.muted, marginTop: 4 }}
+              >
                 {selectedSubmission.submissionDate}
               </Text>
             </View>
@@ -271,7 +291,7 @@ export function PeerReviewScreen(props: any) {
             <AnimatedCard title="提交內容" delay={100}>
               <Text
                 style={{
-                  fontSize: 14,
+                  ...theme.typography.bodySmall,
                   lineHeight: 20,
                   color: theme.colors.text,
                 }}
@@ -291,7 +311,7 @@ export function PeerReviewScreen(props: any) {
                         <View>
                           <Text
                             style={{
-                              fontSize: 15,
+                              ...theme.typography.callout,
                               fontWeight: '600',
                               color: theme.colors.text,
                             }}
@@ -300,7 +320,7 @@ export function PeerReviewScreen(props: any) {
                           </Text>
                           <Text
                             style={{
-                              fontSize: 13,
+                              ...theme.typography.footnote,
                               color: theme.colors.muted,
                               marginTop: 2,
                             }}
@@ -310,12 +330,29 @@ export function PeerReviewScreen(props: any) {
                         </View>
 
                         {/* Star Rating */}
-                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            gap: theme.space.xs,
+                            alignItems: 'center',
+                          }}
+                        >
                           {[1, 2, 3, 4, 5].map((star) => (
-                            <Pressable
+                            <ActionPressable
                               key={star}
-                              onPress={() => handleRatingChange(criterion.key, star)}
-                              style={{ padding: 8 }}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${criterion.label} ${star} 顆星`}
+                              accessibilityState={{ selected: criterion.rating === star }}
+                              onPress={() => {
+                                if (criterion.rating !== star) haptics.selection();
+                                handleRatingChange(criterion.key, star);
+                              }}
+                              style={{
+                                minWidth: 44,
+                                minHeight: 44,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
                             >
                               <Ionicons
                                 name={criterion.rating >= star ? 'star' : 'star-outline'}
@@ -325,12 +362,13 @@ export function PeerReviewScreen(props: any) {
                                     ? theme.colors.achievement
                                     : theme.colors.muted
                                 }
+                                accessible={false}
                               />
-                            </Pressable>
+                            </ActionPressable>
                           ))}
                           <Text
                             style={{
-                              fontSize: 13,
+                              ...theme.typography.footnote,
                               color: theme.colors.muted,
                               marginLeft: 8,
                               flex: 1,
@@ -350,7 +388,7 @@ export function PeerReviewScreen(props: any) {
             <View style={{ marginTop: theme.space.lg }}>
               <AnimatedCard title="整體評論" subtitle="必填，至少20個字" delay={300}>
                 <TextInput
-                  placeholder="輸入你的評論和建議..."
+                  placeholder="輸入你的評論和建議…"
                   placeholderTextColor={theme.colors.muted}
                   value={reviewForm.comment}
                   onChangeText={(text) => setReviewForm({ ...reviewForm, comment: text })}
@@ -361,7 +399,7 @@ export function PeerReviewScreen(props: any) {
                     borderRadius: theme.radius.md,
                     padding: theme.space.md,
                     color: theme.colors.text,
-                    fontSize: 15,
+                    ...theme.typography.callout,
                     lineHeight: 20,
                     textAlignVertical: 'top',
                     fontFamily: Platform.OS === 'android' ? 'Roboto' : undefined,
@@ -369,7 +407,7 @@ export function PeerReviewScreen(props: any) {
                 />
                 <Text
                   style={{
-                    fontSize: 12,
+                    ...theme.typography.caption,
                     color:
                       reviewForm.comment.length >= 20 ? theme.colors.success : theme.colors.muted,
                     marginTop: 8,
@@ -384,6 +422,7 @@ export function PeerReviewScreen(props: any) {
             <View
               style={{
                 flexDirection: 'row',
+                flexWrap: 'wrap',
                 gap: theme.space.md,
                 marginTop: theme.space.lg,
                 paddingBottom: theme.space.xl,
@@ -399,6 +438,11 @@ export function PeerReviewScreen(props: any) {
                   }}
                 />
               </View>
+              {formNotice ? (
+                <View style={{ width: '100%' }}>
+                  <StatusLine tone="danger">{formNotice}</StatusLine>
+                </View>
+              ) : null}
               <View style={{ flex: 1 }}>
                 <Button
                   text="提交評審"
@@ -413,6 +457,7 @@ export function PeerReviewScreen(props: any) {
           {/* Confirmation Dialog */}
           {showConfirmDialog && (
             <View
+              accessibilityViewIsModal
               style={{
                 position: 'absolute',
                 top: 0,
@@ -435,63 +480,69 @@ export function PeerReviewScreen(props: any) {
               >
                 <Text
                   style={{
-                    fontSize: 17,
+                    ...theme.typography.headline,
                     fontWeight: '700',
                     color: theme.colors.text,
                     marginBottom: theme.space.md,
                   }}
                 >
-                  確認提交？
+                  完成示範評分？
                 </Text>
                 <Text
                   style={{
-                    fontSize: 15,
+                    ...theme.typography.callout,
                     color: theme.colors.textSecondary,
                     lineHeight: 22,
                     marginBottom: theme.space.lg,
                   }}
                 >
-                  評論一旦提交將無法修改。請確認你的評分和評論無誤。
+                  這是示範頁，評分不會送到 LMS；正式互評請從課程卡的「互評」送出。
                 </Text>
                 <View style={{ flexDirection: 'row', gap: theme.space.md }}>
-                  <Pressable
+                  <ActionPressable
+                    accessibilityRole="button"
                     onPress={() => setShowConfirmDialog(false)}
-                    style={{
+                    style={({ pressed }) => ({
                       flex: 1,
-                      paddingVertical: 12,
+                      minHeight: 44,
+                      justifyContent: 'center',
                       alignItems: 'center',
-                    }}
+                      borderRadius: theme.radius.md,
+                      backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+                    })}
                   >
                     <Text
                       style={{
-                        fontSize: 15,
+                        ...theme.typography.callout,
                         fontWeight: '600',
                         color: theme.colors.accent,
                       }}
                     >
                       返回編輯
                     </Text>
-                  </Pressable>
-                  <Pressable
+                  </ActionPressable>
+                  <ActionPressable
+                    accessibilityRole="button"
                     onPress={confirmSubmit}
-                    style={{
+                    style={({ pressed }) => ({
                       flex: 1,
-                      paddingVertical: 12,
-                      backgroundColor: theme.colors.accent,
+                      minHeight: 44,
+                      justifyContent: 'center',
+                      backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
                       borderRadius: theme.radius.md,
                       alignItems: 'center',
-                    }}
+                    })}
                   >
                     <Text
                       style={{
-                        fontSize: 15,
+                        ...theme.typography.callout,
                         fontWeight: '600',
-                        color: '#FFFFFF',
+                        color: theme.colors.onAccent,
                       }}
                     >
-                      確認提交
+                      完成示範
                     </Text>
-                  </Pressable>
+                  </ActionPressable>
                 </View>
               </View>
             </View>
@@ -518,13 +569,6 @@ export function PeerReviewScreen(props: any) {
               emoji="🤝"
               eyebrow="課程功能"
               title={title ? `同儕互評 · ${title}` : '同儕互評'}
-              meta={
-                assignmentId && groupId
-                  ? `作業 ${assignmentId} · 群組 ${groupId}`
-                  : assignmentId
-                    ? `作業 ${assignmentId}`
-                    : undefined
-              }
             />
           </View>
           <CourseDemoDataRibbon />
@@ -535,6 +579,11 @@ export function PeerReviewScreen(props: any) {
           primaryLabel="回到學習首頁"
           onPrimary={() => nav?.navigate?.('LearnHome')}
         />
+        {listNotice ? (
+          <StatusLine tone="muted" style={{ marginTop: theme.space.md }}>
+            {listNotice}
+          </StatusLine>
+        ) : null}
       </View>
 
       {/* Tab Control */}
@@ -551,7 +600,7 @@ export function PeerReviewScreen(props: any) {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={courseChipScrollContentStyle()}
+        contentContainerStyle={courseChipScrollContentStyle(false)}
       >
         {activeTab === 'assigned' ? (
           <View style={{ gap: theme.space.md, paddingBottom: theme.space.xl }}>
@@ -567,7 +616,7 @@ export function PeerReviewScreen(props: any) {
                 >
                   <Text
                     style={{
-                      fontSize: 15,
+                      ...theme.typography.callout,
                       fontWeight: '600',
                       color: theme.colors.text,
                     }}
@@ -576,7 +625,7 @@ export function PeerReviewScreen(props: any) {
                   </Text>
                   <Text
                     style={{
-                      fontSize: 15,
+                      ...theme.typography.callout,
                       fontWeight: '700',
                       color: theme.colors.accent,
                     }}
@@ -605,7 +654,7 @@ export function PeerReviewScreen(props: any) {
 
                 <Text
                   style={{
-                    fontSize: 13,
+                    ...theme.typography.footnote,
                     color: theme.colors.muted,
                   }}
                 >
@@ -628,7 +677,7 @@ export function PeerReviewScreen(props: any) {
                     <View style={{ flex: 1 }}>
                       <Text
                         style={{
-                          fontSize: 16,
+                          ...theme.typography.body,
                           fontWeight: '600',
                           color: theme.colors.text,
                         }}
@@ -637,7 +686,7 @@ export function PeerReviewScreen(props: any) {
                       </Text>
                       <Text
                         style={{
-                          fontSize: 13,
+                          ...theme.typography.footnote,
                           color: theme.colors.muted,
                           marginTop: 4,
                         }}
@@ -658,7 +707,7 @@ export function PeerReviewScreen(props: any) {
                     >
                       <Text
                         style={{
-                          fontSize: 12,
+                          ...theme.typography.caption,
                           fontWeight: '600',
                           color:
                             submission.reviewStatus === 'completed'
@@ -674,7 +723,7 @@ export function PeerReviewScreen(props: any) {
                   {/* Preview */}
                   <Text
                     style={{
-                      fontSize: 13,
+                      ...theme.typography.footnote,
                       color: theme.colors.textSecondary,
                       lineHeight: 18,
                     }}
@@ -704,7 +753,7 @@ export function PeerReviewScreen(props: any) {
               <View style={{ gap: 16, alignItems: 'center' }}>
                 <Text
                   style={{
-                    fontSize: 14,
+                    ...theme.typography.bodySmall,
                     color: theme.colors.muted,
                     fontWeight: '500',
                   }}
@@ -739,7 +788,7 @@ export function PeerReviewScreen(props: any) {
                     </View>
                   </View>
                 </View>
-                <Text style={{ fontSize: 13, color: theme.colors.muted }}>
+                <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
                   共 {DEMO_RECEIVED_REVIEWS.length} 份評價
                 </Text>
               </View>
@@ -752,7 +801,7 @@ export function PeerReviewScreen(props: any) {
                   <View>
                     <Text
                       style={{
-                        fontSize: 16,
+                        ...theme.typography.body,
                         fontWeight: '600',
                         color: theme.colors.text,
                       }}
@@ -761,7 +810,7 @@ export function PeerReviewScreen(props: any) {
                     </Text>
                     <Text
                       style={{
-                        fontSize: 13,
+                        ...theme.typography.footnote,
                         color: theme.colors.muted,
                         marginTop: 2,
                       }}
@@ -786,7 +835,7 @@ export function PeerReviewScreen(props: any) {
                       >
                         <Text
                           style={{
-                            fontSize: 13,
+                            ...theme.typography.footnote,
                             color: theme.colors.textSecondary,
                             flex: 1,
                           }}
@@ -808,7 +857,7 @@ export function PeerReviewScreen(props: any) {
                           ))}
                           <Text
                             style={{
-                              fontSize: 13,
+                              ...theme.typography.footnote,
                               fontWeight: '600',
                               color: theme.colors.text,
                               marginLeft: 6,
@@ -836,7 +885,7 @@ export function PeerReviewScreen(props: any) {
                   >
                     <Text
                       style={{
-                        fontSize: 13,
+                        ...theme.typography.footnote,
                         fontWeight: '600',
                         color: theme.colors.text,
                       }}
@@ -845,7 +894,7 @@ export function PeerReviewScreen(props: any) {
                     </Text>
                     <Text
                       style={{
-                        fontSize: 16,
+                        ...theme.typography.body,
                         fontWeight: '700',
                         color: theme.colors.accent,
                       }}
@@ -864,7 +913,7 @@ export function PeerReviewScreen(props: any) {
                   >
                     <Text
                       style={{
-                        fontSize: 13,
+                        ...theme.typography.footnote,
                         lineHeight: 18,
                         color: theme.colors.text,
                       }}

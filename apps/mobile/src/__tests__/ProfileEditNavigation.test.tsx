@@ -158,10 +158,11 @@ test('a pending save blocks header and system removal; a confirmed save permits 
   );
   expect(firebaseSource.updateUser).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve(saved()));
-  expect(Alert.alert).toHaveBeenCalledWith('已儲存', '個人資料已更新。');
+  // Confirmed in the page, not in a dialog; returning needs no leave prompt.
+  expect(view.getByText('個人資料已儲存。')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '返回' }));
   expect(view.ref.getCurrentRoute()?.name).toBe('MeHome');
-  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).not.toHaveBeenCalled();
 });
 
 test.each(['failed', 'unconfirmed'] as const)(
@@ -174,9 +175,8 @@ test.each(['failed', 'unconfirmed'] as const)(
     const view = mountProfile();
     fireEvent.changeText(view.getByLabelText('電話'), '0900000000');
     fireEvent.press(view.getByText('儲存'));
-    await waitFor(() =>
-      expect(Alert.alert).toHaveBeenCalledWith('無法確認儲存結果', expect.any(String)),
-    );
+    await waitFor(() => expect(view.getByText(/未收到資料更新的確認/)).toBeTruthy());
+    expect(view.queryByText('個人資料已儲存。')).toBeNull();
     act(() => view.ref.goBack());
     expect(view.ref.getCurrentRoute()?.name).toBe('ProfileEdit');
     act(() => confirmButton('繼續編輯')());

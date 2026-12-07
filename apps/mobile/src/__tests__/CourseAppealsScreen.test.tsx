@@ -97,3 +97,17 @@ it('有對應老師：頂卡、清單、送出後都是「已送出，等老師�
   await submitOne();
   await waitFor(() => expect(screen.getAllByText('已送出，等老師看。')).toHaveLength(3));
 });
+
+it('讀取失敗時顯示重新讀取，不當成沒有課', async () => {
+  jest.mocked(listCourseAppeals).mockRejectedValueOnce(new Error('offline'));
+  render(<CourseAppealsScreen />);
+  await waitFor(() => expect(screen.getByText('無法讀取申訴與課表，請再試一次。')).toBeTruthy());
+  expect(screen.queryByRole('button', { name: '資料庫' })).toBeNull();
+  // A failed read has no list to sum up, so it must not say there are no appeals.
+  expect(screen.queryByText('目前沒有申訴')).toBeNull();
+  await act(async () => {
+    fireEvent.press(screen.getByText('重新讀取'));
+  });
+  await waitFor(() => expect(screen.getByRole('button', { name: '資料庫' })).toBeTruthy());
+  expect(screen.queryByText('無法讀取申訴與課表，請再試一次。')).toBeNull();
+});

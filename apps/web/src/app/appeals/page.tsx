@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   APPEAL_NEED_COURSE_COPY,
   APPEAL_STATUS_COPY,
@@ -21,6 +20,8 @@ import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import { useDemoRole } from '@/lib/demoRole';
 import {
   appealOfferingId,
@@ -31,6 +32,7 @@ import {
   withdrawCourseAppeal,
 } from '@/lib/timetable/store';
 import styles from '@/components/academic/academic.module.css';
+import local from './appeals.module.css';
 
 function newRequestId() {
   try {
@@ -49,7 +51,7 @@ export default function AppealsPage() {
   if (authLoading) {
     return (
       <SiteShell title="課程申訴">
-        <p role="status">正在確認登入狀態…</p>
+        <PageSkeleton label="正在確認登入狀態…" shape="panel" toolbar={false} />
       </SiteShell>
     );
   }
@@ -88,6 +90,9 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   const [body, setBody] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // A first read that fails is an error, never an empty list.
+  const [loadError, setLoadError] = useState(false);
+  const loadedOnce = useRef(false);
   const requestId = useRef(newRequestId());
   const mounted = useRef(false);
   const generation = useRef(0);
@@ -115,10 +120,13 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       setItems(list);
       setCourses(usable);
       setAssigned(status);
+      setLoadError(false);
+      loadedOnce.current = true;
       return status;
     } catch {
       if (mounted.current && run === generation.current) {
-        setNotice('現在讀不到申訴，請稍後再試。');
+        if (loadedOnce.current) setNotice('現在讀不到最新申訴，請稍後再試。');
+        else setLoadError(true);
       }
       return null;
     }
@@ -224,33 +232,60 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
     }
   };
 
+  if (courses === null) {
+    return (
+      <SiteShell title="課程申訴">
+        {loadError ? (
+          <StatusView
+            kind="error"
+            size="compact"
+            title="暫時讀不到申訴"
+            onRetry={() => {
+              setLoadError(false);
+              void load();
+            }}
+          />
+        ) : (
+          <PageSkeleton label="正在讀取申訴…" shape="panel" toolbar={false} />
+        )}
+      </SiteShell>
+    );
+  }
+
   return (
     <SiteShell title="課程申訴">
-      <section className={styles.panel} aria-label="目前狀態">
+      <section className={local.summary} aria-label="目前狀態">
         <h2>{top.title}</h2>
-        <p className={styles.notice}>{top.body}</p>
+        <p>{top.body}</p>
       </section>
       {notice && (
-        <p className={styles.note} role="status">
+        <p className={local.notice} role="status">
           {notice}
         </p>
       )}
       <section className={styles.panel} aria-label="新增申訴">
         <h2>新增申訴</h2>
         {noCourses ? (
-          <>
-            <p className={styles.notice}>{APPEAL_NEED_COURSE_COPY}</p>
-            <Link href="/timetable" className="btn primary">
-              去我的課表
-            </Link>
-          </>
+          <StatusView
+            kind="empty"
+            size="inline"
+            headingLevel={3}
+            title={APPEAL_NEED_COURSE_COPY}
+            action={{ label: '去我的課表', href: '/timetable' }}
+          />
         ) : (
-          <>
+          <form
+            className={local.form}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
             <label className={styles.field}>
               課程
               <select value={courseId} onChange={(event) => setCourseId(event.target.value)}>
                 <option value="">從我的課表選一門課</option>
-                {(courses || []).map((course) => (
+                {courses.map((course) => (
                   <option key={course.id} value={course.id}>
                     {course.name}
                     {course.day ? `（${courseTimeLabel(course)}）` : ''}
@@ -270,40 +305,43 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
               type="button"
               className="btn primary"
               disabled={busy || !courseId}
+              aria-busy={busy || undefined}
               onClick={() => void submit()}
             >
               {busy ? '送出中…' : '送出'}
             </button>
-          </>
+          </form>
         )}
       </section>
-      <ul className={styles.list}>
-        {sorted.map((item) => {
-          const copy = APPEAL_STATUS_COPY[(item.status as AppealStatus) || 'pending'];
-          return (
-            <li key={item.id}>
-              <div>
-                <h3>
-                  {item.courseName} · {copy.label}
-                </h3>
-                <p>{item.title}</p>
-                <p>{appealStatusDetail(item, assigned)}</p>
-                {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
-              </div>
-              {item.status === 'pending' && (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy}
-                  onClick={() => void withdraw(item.id)}
-                >
-                  撤回
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {sorted.length > 0 && (
+        <ul className={styles.list} aria-label="我的申訴">
+          {sorted.map((item) => {
+            const copy = APPEAL_STATUS_COPY[(item.status as AppealStatus) || 'pending'];
+            return (
+              <li key={item.id} className={local.row}>
+                <div>
+                  <h3>
+                    {item.courseName} · {copy.label}
+                  </h3>
+                  <p>{item.title}</p>
+                  <p>{appealStatusDetail(item, assigned)}</p>
+                  {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
+                </div>
+                {item.status === 'pending' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void withdraw(item.id)}
+                  >
+                    撤回
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </SiteShell>
   );
 }

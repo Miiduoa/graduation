@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
-import { Button } from '@/components/ui/Button';
+import { StatusView } from '@/components/ui/StatusView';
 import { useNuniSession } from '@/features/nuni/Session';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import {
@@ -30,8 +29,8 @@ import { AdminAffiliationReview } from './AdminAffiliationReview';
 import { OpsCapabilitiesContext } from './capabilities';
 import { useAdminResource } from './hooks';
 import { NO_CAPABILITIES, parseCapabilitySet } from './operationsApi';
-import common from '@/app/servicePages.module.css';
 import styles from './Admin.module.css';
+import { AdminGateSkeleton } from './AdminStates';
 
 export function AdminWorkspace() {
   const auth = useNuniSession();
@@ -58,31 +57,41 @@ export function AdminWorkspace() {
             suspended={auth.loading || auth.pendingLogout}
           />
         ) : auth.loading ? (
-          <p role="status" className={common.loading}>
-            正在確認管理權限…
-          </p>
+          <AdminGateSkeleton label="正在確認管理權限…" />
+        ) : auth.error ? (
+          <StatusView
+            kind="error"
+            title="目前無法確認管理權限"
+            description={auth.error}
+            retryLabel="重新確認"
+            onRetry={() => void auth.refresh()}
+            secondaryAction={{
+              label: '前往管理員登入',
+              href: adminLoginHref(currentPageReturnPath('/admin')),
+            }}
+          />
+        ) : auth.session ? (
+          <StatusView
+            kind="empty"
+            title="沒有管理權限"
+            description="這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。"
+            action={{ label: '前往學校管理頁', href: SCHOOL_ADMIN_PATH }}
+            secondaryAction={{
+              label: '前往管理員登入',
+              href: adminLoginHref(currentPageReturnPath('/admin')),
+            }}
+          />
         ) : (
-          <section className={`${common.stateCard} ${styles.gateCard}`}>
-            <p className={styles.eyebrow}>平台管理員</p>
-            <h2>{auth.session ? '沒有管理權限' : '請先登入管理員帳號'}</h2>
-            <p>
-              {auth.error ||
-                (auth.session
-                  ? '這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。'
-                  : '登入後會確認你的平台管理權限。')}
-            </p>
-            <div className={common.actions}>
-              <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
-                前往管理員登入
-              </Link>
-              {auth.session && (
-                <Link className={styles.link} href={SCHOOL_ADMIN_PATH}>
-                  前往學校管理頁
-                </Link>
-              )}
-              {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
-            </div>
-          </section>
+          // Signing in is the one next step, so it is the primary action.
+          <StatusView
+            kind="empty"
+            title="請先登入管理員帳號"
+            description="登入後會確認你的平台管理權限。"
+            action={{
+              label: '前往管理員登入',
+              href: adminLoginHref(currentPageReturnPath('/admin')),
+            }}
+          />
         )}
       </SiteShell>
     </div>
@@ -264,11 +273,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
 
   return (
     <OpsCapabilitiesContext.Provider value={capabilities}>
-      {suspended && (
-        <p role="status" className={common.loading}>
-          正在重新確認管理權限…
-        </p>
-      )}
+      {suspended && <StatusView kind="loading" size="compact" title="正在重新確認管理權限…" />}
       {/* Unstyled wrapper: author CSS on .workbench must not override [hidden]. */}
       <div hidden={suspended}>
         <div className={styles.workbench}>

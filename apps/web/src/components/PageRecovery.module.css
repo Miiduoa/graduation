@@ -1,170 +1,141 @@
+/* A missing or failed page: one calm, centred message and the next step.
+   Same rhythm as StatusView (components/ui) at page scale. */
 .recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
   width: 100%;
-  max-width: 640px;
-  margin: clamp(8px, 3vw, 40px) auto;
-  padding: clamp(24px, 4vw, 48px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  max-width: 34rem;
+  margin: clamp(24px, 10vh, 96px) auto clamp(24px, 6vh, 64px);
+  padding-inline: 4px;
   color: var(--text);
+  text-align: center;
+  /* Arrives once with a short rise; never on reduced motion (below). */
+  transition:
+    opacity var(--duration-enter) var(--ease-enter),
+    transform var(--duration-enter) var(--ease-enter);
+}
+
+@starting-style {
+  .recovery {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .symbol {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  color: var(--brand);
-}
-
-.eyebrow {
-  margin: 0 0 10px;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
   color: var(--muted);
-  font-size: var(--font-label-size);
-  line-height: 1.5;
 }
 
 .recovery h1 {
   margin: 0;
   font-size: var(--font-h1-size);
   font-weight: 650;
-  line-height: 1.4;
-  letter-spacing: -0.025em;
+  line-height: var(--font-h1-line-height);
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
 .description {
-  margin: 14px 0 0;
+  max-inline-size: 28em;
+  margin: var(--space-sm) 0 0;
   color: var(--muted);
   font-size: var(--font-body-size);
-  line-height: 1.8;
+  line-height: var(--font-body-line-height);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-}
-
-.returnLink {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 10px 18px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-body-size);
-  font-weight: 600;
-  line-height: 1.5;
-  text-decoration: none;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
+  gap: 12px;
+  margin-top: var(--space-lg);
 }
 
-.returnLink svg,
+.actions :global(.btn) {
+  max-width: 100%;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.actions svg,
 .alternative svg {
   flex-shrink: 0;
 }
 
-.returnLink.primary {
-  border-color: var(--brand);
-  background: var(--brand);
-  color: var(--on-brand);
-}
-
 .alternative {
-  margin-top: 24px;
-  padding-top: 16px;
+  align-self: stretch;
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
   border-top: 1px solid var(--border);
 }
 
 .alternative a {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 44px;
   max-width: 100%;
-  border-radius: 4px;
+  padding-inline: 8px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
-  text-underline-offset: 4px;
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
-.recovery a:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+.alternative a:active {
+  color: var(--text);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .returnLink:hover {
-    background: var(--panel);
-    border-color: var(--brand);
-  }
-
-  .returnLink.primary:hover {
-    background: var(--brand2);
-  }
-
   .alternative a:hover {
     color: var(--text);
     text-decoration: underline;
+    text-underline-offset: 4px;
   }
-}
-
-.returnLink:active {
-  background: var(--panel2);
-}
-
-.returnLink.primary:active {
-  background: var(--brand2);
 }
 
 @media (max-width: 400px) {
   .actions {
     flex-direction: column;
     align-items: stretch;
+    width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .returnLink {
+  .recovery,
+  .alternative a {
     transition: none;
   }
 }
 
-:global(:root[data-reduced-motion='true']) .returnLink {
+:global(:root[data-reduced-motion='true']) .recovery,
+:global(:root[data-reduced-motion='true']) .alternative a {
   transition: none;
 }
 
 @media (forced-colors: active) {
-  .recovery,
-  .symbol,
+  .symbol {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
   .alternative {
     border-color: CanvasText;
-  }
-
-  .returnLink,
-  .returnLink.primary {
-    border-color: ButtonText;
-    background: ButtonFace;
-    color: ButtonText;
-  }
-
-  .recovery a:focus-visible {
-    outline-color: Highlight;
   }
 }

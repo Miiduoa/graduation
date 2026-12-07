@@ -120,7 +120,8 @@ it('does not render records or tool links while access is denied', async () => {
   await act(async () => {
     render(<TeacherCoursePage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByRole('alert').textContent).toBe('沒有課程權限');
+  expect(screen.getByRole('alert').textContent).toContain('沒有課程權限');
+  expect(screen.getByRole('button', { name: '重新讀取' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '課堂點名' })).toBeNull();
   expect(screen.queryByText('資料結構')).toBeNull();
 });

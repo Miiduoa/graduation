@@ -6,6 +6,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { adminError, parseBoard, parseBoards, parseSchools } from './api';
 import { useAdminMutation, useAdminResource } from './hooks';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 export function AdminBoards({
   context,
@@ -99,7 +100,7 @@ export function AdminBoards({
           <p className={styles.notice}>
             政策摘要：自由加入、成員發文；請勿放入成績、請假或其他校務個資。
           </p>
-          {boards.loading && <p role="status">正在讀取公開看板…</p>}
+          {boards.loading && <StatusView kind="loading" size="inline" title="正在讀取公開看板…" />}
           {boards.error && (
             <p role="alert" className={styles.error}>
               {boards.error}
@@ -180,7 +181,9 @@ export function AdminBoards({
                 搜尋學校
               </Button>
             </form>
-            {schools.loading && <p role="status">正在讀取可用學校…</p>}
+            {schools.loading && (
+              <StatusView kind="loading" size="inline" title="正在讀取可用學校…" />
+            )}
             {schools.error && (
               <div className={styles.stack}>
                 <p role="alert" className={styles.error}>

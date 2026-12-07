@@ -9,6 +9,7 @@ import { AdminSchoolDetail, lifecycleLabels } from './AdminSchoolDetail';
 import { useAdminResource } from './hooks';
 import type { SchoolLifecycleFilter } from './adminNav';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 export function AdminSchools({
   context,

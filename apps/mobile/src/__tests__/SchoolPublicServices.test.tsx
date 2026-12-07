@@ -117,10 +117,14 @@ test('rejected opening recovers without exposing a URL', async () => {
   mockSchool = { id: 'ncku' };
   const view = render(<UnavailableFeatureScreen route={{ name: 'Dormitory' }} />);
   await act(async () => fireEvent.press(view.getByText('前往成大住宿服務組')));
-  expect(Alert.alert).toHaveBeenCalledWith('無法開啟官網', '請確認網路連線後再試一次。');
-  expect(JSON.stringify(jest.mocked(Alert.alert).mock.calls[0])).not.toMatch(/https?:\/\//);
+  // Inline failure (no blocking dialog), without the URL or a guessed cause.
+  const failure = view.getByText('無法開啟官網，請再試一次。');
+  expect(failure).toBeTruthy();
+  expect(JSON.stringify(failure.props.children)).not.toMatch(/https?:\/\//);
+  expect(Alert.alert).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByText('前往成大住宿服務組')));
   expect(Linking.openURL).toHaveBeenCalledTimes(2);
+  expect(view.queryByText('無法開啟官網，請再試一次。')).toBeNull();
 });
 
 test('stale dormitory and career onPress after school switch do not open the previous school URL', async () => {

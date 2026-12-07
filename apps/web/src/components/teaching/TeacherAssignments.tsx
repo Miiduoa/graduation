@@ -11,6 +11,7 @@ import {
   type GradeQueueFilter,
 } from '@campus/shared/src/lmsReviewQueue';
 import { useAuth } from '@/components/AuthGuard';
+import { StatusView } from '@/components/ui/StatusView';
 import {
   loadTeacherSubmissions,
   loadGradeRevisions,
@@ -409,7 +410,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
             ) : null}
             {reviewId === assignment.id && (
               <div className={styles.submissions}>
-                {loadingReview ? <p role="status">讀取繳交紀錄…</p> : null}
+                {loadingReview ? <StatusView kind="loading" size="inline" title="正在讀取繳交紀錄…" /> : null}
                 {reviewError ? (
                   <p role="alert">{reviewError} <button type="button" className={styles.secondary}
                     onClick={() => void openReview(assignment.id)}>收起後重試</button></p>
@@ -521,7 +522,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                                     ) : null}
                                   </div>
                                 )}
-                                {historyLoading && !gradeHistory ? <p role="status">讀取更正紀錄…</p> : null}
+                                {historyLoading && !gradeHistory ? <StatusView kind="loading" size="inline" title="正在讀取更正紀錄…" /> : null}
                                 {historyError ? <p role="alert">{historyError}</p> : null}
                                 {gradeHistory?.uid === submission.uid ? (
                                   <ol className={styles.history}>

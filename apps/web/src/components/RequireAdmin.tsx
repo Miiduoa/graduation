@@ -1,12 +1,42 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
 import { getSupabaseClient } from '@/lib/supabaseClient';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import { useAuth } from './AuthGuard';
+import styles from './RequireAdmin.module.css';
+
+function DestinationRow({ href, title, detail }: { href: string; title: string; detail: string }) {
+  const id = useId();
+  // The row is named by its title alone; the one-line detail is its description.
+  return (
+    <li>
+      <Link
+        href={href}
+        className={styles.row}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-detail`}
+      >
+        <span className={styles.rowText}>
+          <span id={`${id}-title`} className={styles.rowTitle}>
+            {title}
+          </span>
+          <span id={`${id}-detail`} className={styles.rowDetail}>
+            {detail}
+          </span>
+        </span>
+        <span className={styles.chevron} aria-hidden="true">
+          →
+        </span>
+      </Link>
+    </li>
+  );
+}
 
 function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const params = useSearchParams();
@@ -14,18 +44,18 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const classroomHref = campusServiceHref('/classroom', campus);
   const appealsHref = campusServiceHref('/teacher', campus);
   return (
-    <nav aria-label="教學工作入口">
-      <ul style={{ display: 'grid', gap: 16, paddingLeft: 20 }}>
-        <li>
-          <Link href={classroomHref}>前往授課課程</Link>
-          <p>從你負責的課程查看教材、作業與點名；各門課依成員資格開放。</p>
-        </li>
-        <li>
-          <Link href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}>
-            {signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
-          </Link>
-          <p>校方課務申訴需要學校帳號與該課程的審核權限。</p>
-        </li>
+    <nav aria-label="教學工作入口" className={styles.destinations}>
+      <ul>
+        <DestinationRow
+          href={classroomHref}
+          title="前往授課課程"
+          detail="教材、作業與點名依各門課的成員資格開放。"
+        />
+        <DestinationRow
+          href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}
+          title={signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
+          detail="需要學校帳號與該課程的審核權限。"
+        />
       </ul>
     </nav>
   );
@@ -33,7 +63,7 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
 
 function TeachingRecoveryLinks({ signedIn }: { signedIn: boolean }) {
   return (
-    <Suspense fallback={<p role="status">正在確認工作入口…</p>}>
+    <Suspense fallback={<PageSkeleton label="正在確認工作入口…" rows={2} toolbar={false} />}>
       <TeachingDestinations signedIn={signedIn} />
     </Suspense>
   );
@@ -70,24 +100,38 @@ function TeachingAccess() {
 
   if (!client)
     return (
-      <section className="card" style={{ padding: 24 }}>
-        <h2>教學管理尚未開放</h2>
-        <p>學校完成服務連結後，具備權限的教職員即可使用。</p>
+      <section className={styles.state}>
+        <StatusView
+          kind="unavailable"
+          size="inline"
+          title="教學管理尚未開放"
+          description="學校完成服務連結後，具備權限的教職員即可使用。"
+        />
         <TeachingRecoveryLinks signedIn />
       </section>
     );
   return (
-    <section className="card" style={{ padding: 24 }}>
-      <h2>教學管理尚未完成帳號連結</h2>
-      <p>
-        這個管理入口尚未開放。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。
-      </p>
+    <section className={styles.state}>
+      <StatusView
+        kind="unavailable"
+        size="inline"
+        title="教學管理尚未完成帳號連結"
+        description="教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。"
+      />
       <TeachingRecoveryLinks signedIn />
-      <button className="btn" disabled={ending} onClick={() => void clearSession()}>
-        {ending ? '正在清除…' : '清除先前的教學服務登入'}
-      </button>
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      <div className={styles.session}>
+        <button
+          className="btn"
+          type="button"
+          disabled={ending}
+          aria-busy={ending || undefined}
+          onClick={() => void clearSession()}
+        >
+          {ending ? '正在清除…' : '清除先前的教學服務登入'}
+        </button>
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
     </section>
   );
 }
@@ -95,12 +139,16 @@ function TeachingAccess() {
 export function RequireAdmin({ children }: { children: ReactNode }) {
   void children;
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">確認學校帳號…</p>;
+  if (loading) return <PageSkeleton label="確認學校帳號…" shape="panel" toolbar={false} />;
   if (!user)
     return (
-      <section className="card" style={{ padding: 24 }}>
-        <h2>選擇要處理的教學工作</h2>
-        <p>這個教學管理入口尚未開放。授課課程與校方申訴各自確認所需帳號及權限。</p>
+      <section className={styles.state}>
+        <StatusView
+          kind="unavailable"
+          size="inline"
+          title="教學管理尚未開放"
+          description="授課課程與課務申訴各自確認帳號與權限，請從下方前往。"
+        />
         <TeachingRecoveryLinks signedIn={false} />
       </section>
     );

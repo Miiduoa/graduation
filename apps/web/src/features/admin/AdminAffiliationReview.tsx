@@ -15,6 +15,7 @@ import {
   type AdminAffiliationApplication,
 } from './reviewApi';
 import styles from '@/features/platform/Platform.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 export type AdminAffiliationReviewProps = {
   context: string;
@@ -25,7 +26,7 @@ export type AdminAffiliationReviewProps = {
 };
 
 export function AdminAffiliationReview(props: AdminAffiliationReviewProps) {
-  if (props.suspended) return <p role="status">正在確認管理權限…</p>;
+  if (props.suspended) return <StatusView kind="loading" size="inline" title="正在確認管理權限…" />;
   return (
     <AffiliationReviewContent key={props.context + ':' + (props.selectedId ?? '')} {...props} />
   );
@@ -226,7 +227,7 @@ function AffiliationReviewContent({
             </Button>
           </div>
         </div>
-        {loading ? <p role="status">正在讀取掛靠申請…</p> : null}
+        {loading ? <StatusView kind="loading" size="inline" title="正在讀取掛靠申請…" /> : null}
         {loadError ? (
           <p role="alert" className={styles.alert}>
             {loadError}

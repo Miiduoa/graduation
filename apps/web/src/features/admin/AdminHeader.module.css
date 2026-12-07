@@ -28,10 +28,6 @@
   color: var(--text);
 }
 
-.adminBrand:hover {
-  color: var(--brand);
-}
-
 .brandMark {
   display: grid;
   place-items: center;
@@ -39,7 +35,7 @@
   height: 28px;
   flex-shrink: 0;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   line-height: 0;
 }
 
@@ -55,7 +51,7 @@
   font-size: var(--font-label-size);
   line-height: var(--font-label-line-height);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -77,20 +73,30 @@
   text-decoration-color: transparent;
   text-underline-offset: 4px;
   transition:
-    color var(--motion-fast) ease,
-    text-decoration-color var(--motion-fast) ease;
+    color var(--duration-fast) var(--ease-standard),
+    text-decoration-color var(--duration-fast) var(--ease-standard);
 }
 
-.homeLink:hover {
+@media (hover: hover) and (pointer: fine) {
+  .adminBrand:hover {
+    color: var(--brand);
+  }
+
+  .homeLink:hover {
+    color: var(--text);
+    text-decoration-color: var(--border-strong);
+  }
+}
+
+.homeLink:active {
   color: var(--text);
-  text-decoration-color: var(--border-strong);
 }
 
 .adminHeader a:focus-visible,
 .adminHeader button:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 :global(:root[data-density='compact']) .adminHeader {

@@ -8,14 +8,14 @@ import { AppHeader } from '@/components/AppHeader';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { StatusView } from '@/components/ui/StatusView';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { useClasses } from '@/features/nuni/CourseUI';
 import { useNuniSession } from '@/features/nuni/Session';
 import { ClassHonestyBanner } from './ClassHonestyBanner';
 import { classroomLoginHref, CREATE_PATH, JOIN_PATH, workspacePath } from './constants';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Platform.module.css';
-import nuni from '@/features/nuni/NuniApp.module.css';
-import common from '@/app/servicePages.module.css';
 import { useActiveRequest } from './useActiveRequest';
 
 export function ClassCreate() {
@@ -23,7 +23,7 @@ export function ClassCreate() {
   if (auth.loading || auth.pendingLogout)
     return (
       <SiteShell header={<AppHeader />} title="開課班">
-        <p role="status">正在確認課班帳號…</p>
+        <PageSkeleton label="正在確認課班帳號…" shape="panel" toolbar={false} />
       </SiteShell>
     );
   return <ClassCreateContent key={`${auth.session?.platformAccountId}:${auth.session?.context}`} />;
@@ -76,7 +76,7 @@ function ClassCreateContent() {
             <p className={styles.eyebrow}>課班工作區</p>
             <h1>開課班</h1>
             <p className={styles.muted}>
-              建立成功後會直接進入課班工作台，並產生邀請碼給學生加入。這不是正式開課，也不會寫進學校名冊。
+              建立後會進入課班工作台並產生邀請碼；這不是正式開課，也不會寫進學校名冊。
             </p>
           </div>
           <div className={styles.links}>
@@ -85,15 +85,13 @@ function ClassCreateContent() {
           </div>
         </header>
         {!auth.session ? (
-          <section className={`${common.stateCard} ${styles.panel}`}>
-            <h2>請先登入</h2>
-            <p>開課班需要已登入的 {ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。</p>
-            <div className={common.actions}>
-              <Link className={nuni.button} href={classroomLoginHref(CREATE_PATH)}>
-                前往登入
-              </Link>
-            </div>
-          </section>
+          <StatusView
+            kind="empty"
+            size="compact"
+            title="請先登入"
+            description={`開課班需要已登入的 ${ACCOUNT_TERMS.platformAccount}。登入後會回到這一頁。`}
+            action={{ label: '前往登入', href: classroomLoginHref(CREATE_PATH) }}
+          />
         ) : (
           <section className={styles.panel}>
             <h2>課班</h2>
@@ -113,7 +111,12 @@ function ClassCreateContent() {
                   {error}
                 </p>
               ) : null}
-              <Button type="submit" disabled={busy || auth.loading || title.trim().length < 2}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                disabled={busy || auth.loading || title.trim().length < 2}
+              >
                 {busy ? '建立中…' : '建立並進入課班'}
               </Button>
             </form>

@@ -7,7 +7,10 @@ import { isDemoCourseId } from '../data/demoCoursesAdapter';
 import type { AttendanceSession } from '../data/types';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { Button, Card, LoadingState } from '../ui/components';
+import { Button, Card } from '../ui/components';
+import { FadeIn } from '../ui/motion';
+import { CardListSkeleton } from './campusServices/ServiceSkeletons';
+import { LearnMore } from './detailParts';
 import { courseChipScrollContentStyle } from '../ui/courseChipShell';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -102,49 +105,87 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={courseChipScrollContentStyle(true)}
+      // A course sub-page: its own bottom margin, no tab-bar clearance.
+      contentContainerStyle={courseChipScrollContentStyle(false)}
       accessibilityLabel="課堂簽到與點名紀錄"
       refreshControl={
-        <RefreshControl refreshing={loading && revision > 0} onRefresh={refresh} tintColor={theme.colors.accent} />
+        <RefreshControl
+          refreshing={loading && revision > 0}
+          onRefresh={refresh}
+          tintColor={theme.colors.accent}
+        />
       }
     >
-      <View style={{ gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Ionicons name="qr-code-outline" color={theme.colors.accent} size={22} />
+      <View style={{ gap: theme.space.md }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space.md - theme.space.xs,
+          }}
+        >
+          <Ionicons
+            name="qr-code-outline"
+            color={theme.colors.accent}
+            size={22}
+            accessible={false}
+          />
           <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text }}>課堂簽到</Text>
-            <Text style={{ fontSize: 12, lineHeight: 21, color: theme.colors.textSecondary }}>只顯示授課教師正式開啟的點名</Text>
+            <Text
+              accessibilityRole="header"
+              style={{ ...theme.typography.title2, color: theme.colors.text }}
+            >
+              課堂簽到
+            </Text>
+            <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+              只顯示授課教師正式開啟的點名
+            </Text>
           </View>
         </View>
         {loading ? (
-          <LoadingState title="課堂簽到" subtitle="正在確認課程與點名場次…" rows={2} />
+          <CardListSkeleton
+            label="正在確認課程與點名場次…"
+            cards={1}
+            lines={2}
+            action
+            inset={false}
+          />
         ) : null}
         {current?.error ? (
-          <Card title="無法讀取點名紀錄" subtitle="請確認登入狀態與網路連線後重試。">
-            <Button text="重新讀取" kind="ghost" onPress={refresh} />
+          <Card title="無法讀取點名紀錄" subtitle="點名紀錄沒有載入，請再試一次。">
+            <Button text="重新讀取" kind="primary" onPress={refresh} />
           </Card>
         ) : !loading && activeSessions.length > 0 ? (
           activeSessions.map((session) => (
-            <Card
-              key={session.id}
-              title={session.groupName}
-              subtitle="點名進行中 · 請進入課堂掃描老師顯示的 QR Code。"
-            >
-              <Text style={{ color: theme.colors.textSecondary, lineHeight: 21, marginBottom: 12 }}>
-                {session.startedAt ? `開始時間：${session.startedAt.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}` : '等待開始時間同步'}
-              </Text>
-              <Button
-                text="進入課堂簽到"
-                icon="qr-code-outline"
-                onPress={() => {
-                  safeNavigate(navigation, 'Classroom', {
-                    groupId: session.groupId,
-                    groupName: session.groupName,
-                    sessionId: session.id,
-                  });
-                }}
-              />
-            </Card>
+            <FadeIn key={session.id}>
+              <Card
+                title={session.groupName}
+                subtitle="點名進行中 · 請進入課堂掃描老師顯示的 QR Code。"
+              >
+                <Text
+                  style={{
+                    ...theme.typography.bodySmall,
+                    color: theme.colors.textSecondary,
+                    marginBottom: theme.space.md - theme.space.xs,
+                  }}
+                >
+                  {session.startedAt
+                    ? `開始時間：${session.startedAt.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`
+                    : '等待開始時間同步'}
+                </Text>
+                <Button
+                  text="進入課堂簽到"
+                  icon="qr-code-outline"
+                  onPress={() => {
+                    safeNavigate(navigation, 'Classroom', {
+                      groupId: session.groupId,
+                      groupName: session.groupName,
+                      sessionId: session.id,
+                    });
+                  }}
+                />
+              </Card>
+            </FadeIn>
           ))
         ) : !loading ? (
           <Card
@@ -162,29 +203,78 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
             {enabled ? <Button text="重新確認" kind="ghost" onPress={refresh} /> : null}
           </Card>
         ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.separator }}>
-          <Ionicons name="shield-checkmark-outline" size={21} color={theme.colors.accent} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '700' }}>以伺服器簽到結果為準</Text>
-            <Text style={{ color: theme.colors.muted, lineHeight: 21, fontSize: 12 }}>
-              此頁不會直接建立出席紀錄。進入課堂掃碼後，請確認出現「已完成簽到」。數字密碼、定位和自拍簽到尚未開放。
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: theme.space.md - theme.space.xs,
+            paddingVertical: theme.space.md - theme.space.xs,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: theme.colors.separator,
+          }}
+        >
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={21}
+            color={theme.colors.accent}
+            accessible={false}
+          />
+          <View style={{ flex: 1, gap: theme.space.xs }}>
+            <Text
+              accessibilityRole="header"
+              style={{ ...theme.typography.subhead, color: theme.colors.text, fontWeight: '700' }}
+            >
+              以伺服器簽到結果為準
             </Text>
+            {/* Honesty-critical: stays visible. */}
+            <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+              進入課堂掃碼後，看到「已完成簽到」才算簽到完成。
+            </Text>
+            <LearnMore topic="簽到方式">
+              <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+                這一頁不會直接建立出席紀錄；數字密碼、定位和自拍簽到尚未開放。
+              </Text>
+            </LearnMore>
           </View>
         </View>
         {!loading && sessions.length > 0 ? (
           <Card title="本課程點名紀錄" subtitle="最近五次點名">
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: theme.space.sm }}>
               {sessions.slice(0, 5).map((session) => (
-                <View key={session.id} style={{ gap: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5 }}>
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>
-                      {session.startedAt?.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) ?? '未提供開始時間'}
+                <View
+                  key={session.id}
+                  style={{
+                    gap: theme.space.xs,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: theme.space.xs,
+                  }}
+                >
+                  <View style={{ flex: 1, gap: theme.space.xxs }}>
+                    <Text
+                      style={{
+                        ...theme.typography.callout,
+                        color: theme.colors.text,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {session.startedAt?.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) ??
+                        '未提供開始時間'}
                     </Text>
-                    <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
+                    <Text
+                      style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}
+                    >
                       已簽到 {session.attendeeCount ?? 0} 人
                     </Text>
                   </View>
-                  <Text style={{ color: session.active ? theme.colors.success : theme.colors.muted, fontSize: 12, fontWeight: '700' }}>
+                  <Text
+                    style={{
+                      ...theme.typography.caption,
+                      color: session.active ? theme.colors.success : theme.colors.muted,
+                      fontWeight: '700',
+                    }}
+                  >
                     {session.active ? '進行中' : '已結束'}
                   </Text>
                 </View>

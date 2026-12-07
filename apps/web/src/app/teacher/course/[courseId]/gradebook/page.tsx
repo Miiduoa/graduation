@@ -8,7 +8,8 @@ import { SiteShell } from '@/components/SiteShell';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { useTeacherCourse } from '@/lib/useTeacherCourse';
-import styles from '../../../../home.module.css';
+import { SkeletonTable } from '@/components/ui/Skeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import local from '../teacherCourse.module.css';
 
 export default function TeacherGradebookPage(props: {
@@ -24,8 +25,13 @@ export default function TeacherGradebookPage(props: {
     'gradebook',
   );
   const gradebook =
-    ready && !authLoading && signedIn && state?.status === 'ready' &&
-    state.data && 'rows' in state.data && state.data.course.id === courseId
+    ready &&
+    !authLoading &&
+    signedIn &&
+    state?.status === 'ready' &&
+    state.data &&
+    'rows' in state.data &&
+    state.data.course.id === courseId
       ? state.data
       : null;
   const path = `/teacher/course/${encodeURIComponent(courseId)}`;
@@ -35,44 +41,44 @@ export default function TeacherGradebookPage(props: {
     ? (scores.reduce((total, value) => total + value, 0) / scores.length).toFixed(1)
     : '—';
   return (
-    <SiteShell
-      title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}
-    >
-      <nav className={local.actions}>
-        <Link className={styles.secondary} href={`${path}${q}`}>
-          回課程工作台
+    <SiteShell title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}>
+      <nav className={local.back} aria-label="返回">
+        <Link href={`${path}${q}`} transitionTypes={['nav-back']}>
+          <span aria-hidden="true">←</span> 回課程工作台
         </Link>
       </nav>
       {!ready ? (
         <SchoolScopePlaceholder />
       ) : authLoading ? (
-        <p role="status">確認登入狀態…</p>
+        <GradebookSkeleton label="確認登入狀態…" />
       ) : !signedIn ? (
         <SchoolAccountRequired
           returnUrl={`${path}/gradebook${q}`}
           alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
-        <section className={styles.section}>
-          <p role="alert">{state.error}</p>
-          <button className={styles.primary} onClick={() => void refresh()}>
-            重新讀取
-          </button>
-        </section>
+        <StatusView
+          kind="error"
+          size="compact"
+          title="無法開啟成績簿"
+          description={state.error}
+          retryLabel="重新讀取"
+          onRetry={() => void refresh()}
+        />
       ) : !gradebook ? (
-        <p role="status">讀取成績紀錄…</p>
+        <GradebookSkeleton label="讀取成績紀錄…" />
       ) : (
         <>
-          <section className={styles.section}>
-            <div className={styles.sectionHeading}>
+          <section className={local.section}>
+            <div className={local.sectionHeading}>
               <h2>成績紀錄</h2>
-              <button className={styles.secondary} onClick={() => void refresh()}>
+              <button type="button" className={`btn ${local.quiet}`} onClick={() => void refresh()}>
                 更新資料
               </button>
             </div>
-            <GradebookExport gradebook={gradebook} className={styles.secondary} />
+            <GradebookExport gradebook={gradebook} className="btn" />
             {gradebook.rows.length === 0 ? (
-              <p>目前沒有成績紀錄。</p>
+              <StatusView kind="empty" size="inline" headingLevel={3} title="目前沒有成績紀錄" />
             ) : (
               <>
                 <p className={local.muted}>
@@ -140,5 +146,15 @@ export default function TeacherGradebookPage(props: {
         </>
       )}
     </SiteShell>
+  );
+}
+
+/** Same shape as the ruled grade table: a header row and five columns. */
+function GradebookSkeleton({ label }: { label: string }) {
+  return (
+    <div className={local.skeleton} role="status" aria-live="polite">
+      <span className={local.srOnly}>{label}</span>
+      <SkeletonTable rows={4} columns={5} />
+    </div>
   );
 }

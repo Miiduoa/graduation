@@ -18,6 +18,7 @@ import {
   type OversightMerchantMode,
 } from './oversightApi';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 function date(value: string) {
   return new Date(value).toLocaleString('zh-TW', { hour12: false });
@@ -185,7 +186,7 @@ export function AdminMerchants({
               </button>
             </p>
           )}
-          {resource.loading && <p role="status">正在讀取店家資料…</p>}
+          {resource.loading && <StatusView kind="loading" size="inline" title="正在讀取店家資料…" />}
           {resource.error && (
             <p role="alert" className={styles.error}>
               {resource.error}

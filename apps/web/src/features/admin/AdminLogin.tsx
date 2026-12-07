@@ -7,6 +7,7 @@ import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nu
 import { SiteShell } from '@/components/SiteShell';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { StatusView } from '@/components/ui/StatusView';
 import { useNuniSession } from '@/features/nuni/Session';
 import { adminLoginReturnPath } from '@/app/auth/account/legacyLogin';
 import { navigateAfterLogin } from '@/lib/navigation';
@@ -15,6 +16,7 @@ import { adminError } from './api';
 import common from '@/app/servicePages.module.css';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Admin.module.css';
+import { AdminGateSkeleton } from './AdminStates';
 import { AdminHeader } from './AdminHeader';
 
 export function AdminLogin() {
@@ -36,26 +38,23 @@ export function AdminLogin() {
     if (mounted.current) navigateAfterLogin((href) => router.replace(href), destination);
   }
   return (
-    <SiteShell
-      header={<AdminHeader />}
-      title="管理員登入"
-    >
+    <SiteShell header={<AdminHeader />} title="管理員登入">
       {completing || auth.loading ? (
-        <p role="status" className={common.loading}>
-          正在確認登入狀態…
-        </p>
+        <AdminGateSkeleton label="正在確認登入狀態…" />
       ) : auth.session?.isPlatformOperator ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
           <h2>管理員已登入</h2>
           <p>目前帳號已具有平台管理權限，可以直接進入管理台。</p>
-          <Link className={styles.link} href={destination}>
-            進入管理台
-          </Link>
+          <div className={common.actions}>
+            <Link className="btn primary" href={destination} transitionTypes={['nav-forward']}>
+              進入管理台
+            </Link>
+          </div>
         </section>
       ) : auth.session || auth.pendingLogout ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
           <h2>{auth.pendingLogout ? '完成登出後再登入' : '目前帳號沒有管理權限'}</h2>
-          <p>請先登出目前帳號，再使用管理員帳號登入。學校管理員身分不能進入此管理台。</p>
+          <p>請先登出目前帳號，再用平台管理員帳號登入；學校管理員身分不能進入此管理台。</p>
           {auth.error && (
             <p role="alert" className={styles.error}>
               {auth.error}
@@ -68,15 +67,13 @@ export function AdminLogin() {
           </div>
         </section>
       ) : auth.error ? (
-        <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <h2>無法確認帳號</h2>
-          <p role="alert" className={styles.error}>
-            {auth.error}
-          </p>
-          <div className={common.actions}>
-            <Button onClick={() => void auth.refresh()}>重新確認</Button>
-          </div>
-        </section>
+        <StatusView
+          kind="error"
+          title="無法確認帳號"
+          description={auth.error}
+          retryLabel="重新確認"
+          onRetry={() => void auth.refresh()}
+        />
       ) : (
         <LoginForm onAuthenticated={authenticated} destination={destination} />
       )}
@@ -130,7 +127,7 @@ function LoginForm({
     <div className={styles.loginLayout}>
       <form className={styles.loginForm} onSubmit={submit}>
         <h2 className={styles.loginHeading}>管理員帳號登入</h2>
-        <p className={styles.muted}>僅限平台營運帳號。一般登入或校方身分不會取得此權限。</p>
+        <p className={styles.muted}>僅限平台營運帳號；一般登入或校方身分不會取得此權限。</p>
         <Input
           label="電子郵件"
           type="email"

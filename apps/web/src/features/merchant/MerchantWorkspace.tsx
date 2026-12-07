@@ -61,6 +61,7 @@ import {
   workspaceKey,
   type MerchantOverview,
 } from './merchantConfirmation';
+import { StatusView } from '@/components/ui/StatusView';
 type Draft = Omit<NuniMerchantApplicationInput, 'idempotencyKey'>;
 const emptyDraft = (): Draft => ({
   tenantId: '',
@@ -106,7 +107,7 @@ const merchantEntry = {
 
 export function MerchantWorkspace({ view = 'overview' }: { view?: MerchantOverviewView }) {
   return (
-    <Suspense fallback={<p role="status">正在確認工作位置…</p>}>
+    <Suspense fallback={<StatusView kind="loading" size="inline" title="正在確認工作位置…" />}>
       <MerchantWorkspaceContent view={view} />
     </Suspense>
   );
@@ -182,7 +183,7 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
     >
       {cleanupError ? <p role="alert">{cleanupError}</p> : null}
       {!navigation.hydrated ? (
-        <p role="status">正在確認工作位置…</p>
+        <StatusView kind="loading" size="inline" title="正在確認工作位置…" />
       ) : auth.session && !auth.pendingLogout && !auth.error ? (
         nativeWorkspace
       ) : (
@@ -664,7 +665,14 @@ function AccountWorkspace({
   );
   if (suspended)
     return withOperations(
-      selectedLocation ? null : <p role="status">正在核對帳號資料，店家資料暫時隱藏。</p>,
+      selectedLocation ? null : (
+        <StatusView
+          kind="loading"
+          size="inline"
+          title="正在核對帳號資料…"
+          description="確認前，店家資料暫時隱藏。"
+        />
+      ),
     );
   if (invalidSession)
     return (
@@ -777,7 +785,7 @@ function AccountWorkspace({
           重新載入
         </Button>
       </div>
-      {loading && <p role="status">正在載入店家資料…</p>}
+      {loading && <StatusView kind="loading" size="inline" title="正在載入店家資料…" />}
       {loadError ? <p role="alert">{loadError}</p> : detailError ? <p role="status">{detailError}</p> : null}
       {notice && <p role="status">{notice}</p>}
       {overview && (

@@ -10,7 +10,7 @@ import {
 import { completeWebSSOCallback, signInWithCustomAuthToken } from '@/features/auth/client';
 import { appendSchoolContext, readLoginReturnParam, sanitizeInternalPath } from '@/lib/navigation';
 import { SiteShell } from '@/components/SiteShell';
-import home from '../home.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 import {
   buildCurrentSsoRedirectUri,
   clearPendingWebSsoTransaction,
@@ -21,6 +21,8 @@ import {
 } from '@/lib/sso';
 
 type CallbackStatus = 'loading' | 'success' | 'error';
+
+const SIGN_IN_NOT_COMPLETED = '請回到登入頁重新開始。';
 
 function SSOCallbackContent() {
   const router = useRouter();
@@ -44,8 +46,9 @@ function SSOCallbackContent() {
           clearPendingWebSsoTransaction(transactionState);
         }
         if (!cancelled) {
+          // The provider's error text comes from the URL: never echo it to people.
           setStatus('error');
-          setMessage(decodeURIComponent(authError.replace(/\+/g, ' ')));
+          setMessage(SIGN_IN_NOT_COMPLETED);
         }
         return;
       }
@@ -53,7 +56,7 @@ function SSOCallbackContent() {
       if (!callbackParams.provider || !transactionState) {
         if (!cancelled) {
           setStatus('error');
-          setMessage('缺少登入方式或交易狀態，請重新從登入頁發起');
+          setMessage('這個登入連結不完整或已失效，請回到登入頁重新開始。');
         }
         return;
       }
@@ -62,7 +65,7 @@ function SSOCallbackContent() {
         setMessage('正在確認學校帳號…');
         const pendingTransaction = consumePendingWebSsoTransaction(transactionState);
         if (!pendingTransaction?.transactionId) {
-          throw new Error('登入交易已失效，請重新發起學校登入');
+          throw new Error('這次登入已失效，請回到登入頁重新開始。');
         }
 
         const redirectUri = buildCurrentSsoRedirectUri(new URL(window.location.href));
@@ -71,7 +74,7 @@ function SSOCallbackContent() {
           (callbackParams.provider === 'saml' ? consumePendingSamlResponse(redirectUri) : null);
 
         if (!callbackParams.code && !callbackParams.ticket && !samlResponse) {
-          throw new Error('缺少驗證資料，請重新嘗試登入');
+          throw new Error('沒有收到學校的驗證結果，請回到登入頁重新開始。');
         }
 
         const result = await completeWebSSOCallback({
@@ -104,7 +107,7 @@ function SSOCallbackContent() {
       } catch (error) {
         if (!cancelled) {
           setStatus('error');
-          setMessage(error instanceof Error ? error.message : '登入失敗，請稍後再試');
+          setMessage(error instanceof Error ? error.message : SIGN_IN_NOT_COMPLETED);
         }
       }
     }
@@ -124,32 +127,41 @@ function SSOCallbackContent() {
   if (returnUrl !== '/') loginQuery.set('returnUrl', returnUrl);
   const loginQueryString = loginQuery.toString();
 
+  const loginHref = `/login${loginQueryString ? `?${loginQueryString}` : ''}`;
+
+  if (status === 'error') {
+    // Readable reasons are shown as-is; internal codes are not shown to people.
+    const readable = /[\u3400-\u9fff]/.test(message);
+    return (
+      <StatusView
+        kind="error"
+        size="compact"
+        title="無法完成登入"
+        description={readable ? message : SIGN_IN_NOT_COMPLETED}
+        retryLabel="返回登入頁"
+        onRetry={() => router.push(loginHref)}
+      />
+    );
+  }
+
   return (
-    <section
-      className="card"
-      aria-labelledby="callback-status"
-      style={{ maxWidth: 560, margin: '0 auto', background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}
-    >
-      <h2 id="callback-status" style={{ margin: '0 0 12px', fontSize: 22 }}>
-        {status === 'loading' ? '正在確認學校帳號' : status === 'success' ? '已完成登入' : '無法完成登入'}
-      </h2>
-      <p role={status === 'error' ? 'alert' : 'status'} style={{ margin: 0, lineHeight: 1.8, overflowWrap: 'anywhere', color: status === 'error' ? 'var(--danger)' : 'var(--muted)' }}>
-        {message}
-      </p>
-      {status === 'loading' && <p className={home.intro} style={{ marginTop: 18 }}>確認完成後，會自動返回你原本瀏覽的頁面。</p>}
-      {status === 'error' && <button
-        className={home.primary}
-        style={{ marginTop: 24, border: 0, cursor: 'pointer', font: 'inherit' }}
-        onClick={() => router.push(`/login${loginQueryString ? `?${loginQueryString}` : ''}`)}
-      >返回登入頁</button>}
-    </section>
+    <StatusView
+      kind="loading"
+      size="compact"
+      title={status === 'success' ? '已完成登入' : message}
+      description={
+        status === 'success'
+          ? '正在返回原本瀏覽的頁面…'
+          : '確認完成後，會自動返回你原本瀏覽的頁面。'
+      }
+    />
   );
 }
 
 export default function SSOCallbackPage() {
   return (
     <SiteShell title="學校帳號登入">
-      <Suspense fallback={<p role="status">正在載入登入資訊…</p>}>
+      <Suspense fallback={<StatusView kind="loading" size="compact" title="正在載入登入資訊…" />}>
         <SSOCallbackContent />
       </Suspense>
     </SiteShell>

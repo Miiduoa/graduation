@@ -158,7 +158,7 @@ test('published final scores remain visible while individual work is pending', (
 test('failed gradebook reads show retry without scores, progress, or missing submissions', () => {
   mockReadError = '讀取失敗';
   const view = render(<CourseGradebookScreen route={{ params: { groupId: 'course-1' } }} />);
-  expect(view.getByText('讀取成績簿失敗')).toBeTruthy();
+  expect(view.getByText('成績簿沒有載入，請再試一次。')).toBeTruthy();
   expect(view.queryByText(/評分進度 0/)).toBeNull();
   expect(view.queryByText(/缺件/)).toBeNull();
   expect(view.queryByText(/班平均/)).toBeNull();
@@ -174,7 +174,7 @@ test('帶 assignmentId 時標示該作業，且成績簿載入前不誤報找不
   const loading = render(
     <CourseGradebookScreen route={{ params: { groupId: 'course-1', assignmentId: 'work-1' } }} />,
   );
-  expect(loading.getByText('整理課程成績中...')).toBeTruthy();
+  expect(loading.getByLabelText('正在載入成績簿…')).toBeTruthy();
   expect(loading.queryByText(ASSIGNMENT_FOCUS_MISSING)).toBeNull();
 
   mockGradebookLoading = false;

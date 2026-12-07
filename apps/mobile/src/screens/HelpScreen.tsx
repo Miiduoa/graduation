@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { AIDetailScreen, AICard, AISection, AIRow, AIButton } from '../ui/aiFirst';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useAnimateNextLayout } from '../ui/motion';
 import { useTheme } from '../state/theme';
+import { StatusLine } from './detailParts';
 import { getLegalUrl } from '../services/release';
 import { isTronClassPuHostedUrl } from '../services/tronClassDataEnabled';
 import { linkingOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
@@ -48,8 +51,10 @@ const questions = [
 
 export function HelpScreen({ navigation }: Props) {
   const theme = useTheme();
+  const animateNext = useAnimateNextLayout();
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState('');
   const keyword = query.trim().toLocaleLowerCase();
   const results = questions.filter((item) =>
     `${item.question} ${item.answer}`.toLocaleLowerCase().includes(keyword),
@@ -58,16 +63,23 @@ export function HelpScreen({ navigation }: Props) {
   const openLegalDocument = async (type: 'privacy' | 'terms') => {
     const url = getLegalUrl(type);
     if (!url) return;
+    setLinkError('');
+    // Inline, never a blocking dialog: the rows stay available for another try.
+    const failed = () =>
+      setLinkError(`無法開啟${type === 'privacy' ? '隱私政策' : '服務條款'}，請再試一次。`);
     try {
       const opened = await linkingOpenWithPuTronClassGate(url);
-      if (!opened && !isTronClassPuHostedUrl(url))
-        Alert.alert('無法開啟網頁', '請確認網路連線後重試。');
+      if (!opened && !isTronClassPuHostedUrl(url)) failed();
     } catch {
-      Alert.alert('無法開啟網頁', '請確認網路連線後重試。');
+      failed();
     }
   };
   return (
-    <AIDetailScreen title="幫助與回饋" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title="幫助與回饋"
+      onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
       <AICard title="尋找使用說明">
         <TextInput
           accessibilityLabel="搜尋常見問題"
@@ -102,21 +114,27 @@ export function HelpScreen({ navigation }: Props) {
             </View>
           ) : (
             results.map((item) => (
-              <Pressable
+              // Full-width questions change their background when pressed; they never scale.
+              <ActionPressable
                 key={item.id}
+                pressScale={1}
                 accessibilityRole="button"
                 accessibilityLabel={item.question}
                 accessibilityState={{ expanded: expanded === item.id }}
                 aria-expanded={expanded === item.id}
-                onPress={() => setExpanded(expanded === item.id ? null : item.id)}
+                onPress={() => {
+                  animateNext();
+                  setExpanded(expanded === item.id ? null : item.id);
+                }}
                 style={({ pressed }) => ({
                   minHeight: 48,
                   padding: theme.layout.cardPadding,
                   borderRadius: theme.radius.md,
                   borderWidth: 1,
                   borderColor: expanded === item.id ? theme.colors.accent : theme.colors.border,
-                  backgroundColor:
-                    pressed || expanded === item.id
+                  backgroundColor: pressed
+                    ? theme.colors.surfaceInteractiveStrong
+                    : expanded === item.id
                       ? theme.colors.accentSoft
                       : theme.colors.surface,
                   gap: theme.space.sm,
@@ -137,6 +155,7 @@ export function HelpScreen({ navigation }: Props) {
                     name={expanded === item.id ? 'chevron-up' : 'chevron-down'}
                     size={18}
                     color={theme.colors.muted}
+                    accessible={false}
                   />
                 </View>
                 {expanded === item.id ? (
@@ -146,7 +165,7 @@ export function HelpScreen({ navigation }: Props) {
                     {item.answer}
                   </Text>
                 ) : null}
-              </Pressable>
+              </ActionPressable>
             ))
           )}
         </View>
@@ -154,7 +173,7 @@ export function HelpScreen({ navigation }: Props) {
       <AICard title="需要協助？">
         <View style={{ gap: theme.space.md }}>
           <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-            遇到操作問題或有改善建議，可以留下回饋。登入後即可送出，收到後會提供回饋編號。
+            遇到操作問題或有改善建議，登入後可以留下回饋，送出後會提供回饋編號。
           </Text>
           <AIButton label="前往意見回饋" onPress={() => navigation?.navigate?.('Feedback')} />
         </View>
@@ -166,11 +185,27 @@ export function HelpScreen({ navigation }: Props) {
             key={type}
             title={type === 'privacy' ? '隱私政策' : '服務條款'}
             subtitle={getLegalUrl(type) ? undefined : '目前無法提供連結'}
+            hint={getLegalUrl(type) ? '在瀏覽器開啟' : undefined}
             disabled={!getLegalUrl(type)}
             onPress={() => void openLegalDocument(type)}
+            right={
+              getLegalUrl(type) ? (
+                <Text
+                  accessible={false}
+                  style={{ ...theme.typography.body, color: theme.colors.muted }}
+                >
+                  ↗
+                </Text>
+              ) : undefined
+            }
           />
         ))}
       </AISection>
+      {linkError ? (
+        <View style={{ marginHorizontal: theme.layout.screenHorizontalPadding }}>
+          <StatusLine tone="danger">{linkError}</StatusLine>
+        </View>
+      ) : null}
     </AIDetailScreen>
   );
 }

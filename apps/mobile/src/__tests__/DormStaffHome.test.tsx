@@ -8,6 +8,7 @@ jest.mock('../firebase', () => ({ getFunctionsInstance: () => ({}) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: mockUid } }) }));
 jest.mock('../ui/theme', () => ({
+  ...jest.requireActual('../ui/theme'),
   getThemeVersion: () => 0,
   subscribeToTheme: () => () => {},
 }));
@@ -22,6 +23,10 @@ jest.mock('../ui/aiFirst', () => {
     AIDetailScreen: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
     AICard: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
     AIButton: ({ label, onPress }: { label: string; onPress: () => void }) => <Text onPress={onPress}>{label}</Text>,
+    AISection: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    AIRow: ({ title, onPress }: { title: string; onPress: () => void }) => (
+      <Text onPress={onPress}>{title}</Text>
+    ),
   };
 });
 import { DormStaffHome } from '../screens/DormStaffHome';

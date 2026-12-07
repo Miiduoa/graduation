@@ -164,3 +164,14 @@ test('editing search after from=timetable clears timetable attribution copy', as
   expect(view.queryByText(/· 課表對應/)).toBeNull();
   expect(view.queryByText(/課表搜尋：/)).toBeNull();
 });
+
+test('a failed course read offers a retry instead of an empty or stuck list', async () => {
+  mockList.mockRejectedValueOnce(new Error('offline'));
+  const view = render(
+    <ClassroomCourseSearch query="互動設計" navigation={{ navigate: mockNavigate }} />,
+  );
+  await waitFor(() => expect(view.getByText('課程沒有載入，請再試一次。')).toBeTruthy());
+  expect(view.queryByTestId('classroom-query-none')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重新載入')));
+  await waitFor(() => expect(view.getByTestId('classroom-query-unique')).toBeTruthy());
+});

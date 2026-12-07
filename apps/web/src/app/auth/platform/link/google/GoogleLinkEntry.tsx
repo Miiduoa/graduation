@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNuniSession } from '@/features/nuni/Session';
+import { StatusView } from '@/components/ui/StatusView';
 import { parseAccountLoginMethods, type AccountLoginMethods } from '@/lib/nuni/accountLoginMethods';
 import styles from '@/app/servicePages.module.css';
 import linkStyles from './GoogleLinkEntry.module.css';
@@ -147,7 +148,7 @@ function VerifiedGoogleLinkEntry({
     <>
       {notice && <p>{notice}</p>}
       {checking ? (
-        <p role="status">正在核對登入方式…</p>
+        <StatusView kind="loading" size="inline" title="正在核對登入方式…" />
       ) : currentInventory?.status === 'error' ? (
         <p role="alert">目前無法確認登入方式。請重新確認後再繼續，這次不會重送綁定。</p>
       ) : verified ? (
@@ -225,7 +226,7 @@ export function GoogleLinkEntry({ result }: { result: string }) {
       aria-label="Google 登入方式"
     >
       {loading ? (
-        <p role="status">正在確認目前帳號…</p>
+        <StatusView kind="loading" size="inline" title="正在確認目前帳號…" />
       ) : pendingLogout || error || !session ? (
         <>
           <p>目前無法確認登入身分。請先回到原本的帳號，不會自動建立新帳號。</p>

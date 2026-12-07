@@ -23,8 +23,8 @@
 .eyebrow {
   margin: 0 0 6px;
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  font-size: var(--font-label-size);
+  letter-spacing: 0;
 }
 
 .muted {
@@ -194,9 +194,11 @@
   outline-offset: 2px;
 }
 
-.tabs button:hover {
-  color: var(--text);
-  background: var(--bg-soft);
+@media (hover: hover) and (pointer: fine) {
+  .tabs button:hover {
+    color: var(--text);
+    background: var(--bg-soft);
+  }
 }
 
 .reviewHeading,
@@ -216,7 +218,7 @@
   align-items: center;
   min-height: 28px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--bg-soft);
   color: var(--muted);

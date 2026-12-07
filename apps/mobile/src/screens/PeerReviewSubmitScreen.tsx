@@ -11,9 +11,7 @@ import {
   View,
   Text,
   TextInput,
-  Pressable,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -26,14 +24,16 @@ import { evaluateRubric, type Rubric, type RubricScore } from '@campus/shared';
 import { tcFetchPeerReviews } from '../services/tronClassClient';
 import { isDemoCourseId, demoFetchPeerReviews } from '../data/demoCoursesAdapter';
 import { theme } from '../ui/theme';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
-import { EmptyState } from '../ui/components';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { EmptyState, ErrorState } from '../ui/components';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
 import {
   CourseChipHeader,
-  CourseChipLoading,
   CourseDemoDataRibbon,
   courseChipScrollContentStyle,
 } from '../ui/courseChipShell';
+import { CoursePageSkeleton, StatusLine } from './detailParts';
 
 type RouteProps = {
   route?: {
@@ -87,6 +87,8 @@ const SAMPLE_RUBRIC: Rubric = {
 };
 
 export default function PeerReviewSubmitScreen(props: RouteProps) {
+  useThemeVersion();
+  const haptics = useHaptics();
   const navigation = useNavigation<any>();
   const passedAssignmentTitle = props.route?.params?.assignmentTitle ?? '同儕互評';
   const courseId = Number(String(props.route?.params?.courseId ?? '').replace(/^tc:/, '')) || 0;
@@ -97,6 +99,9 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     Awaited<ReturnType<typeof tcFetchPeerReviews>>
   >([]);
   const [activeReviewIdx, setActiveReviewIdx] = useState(0);
+  // A failed read is an error with a retry, never "no review tasks".
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const fetchReviewsData = useCallback(async () => {
     if (!courseId) return [] as Awaited<ReturnType<typeof tcFetchPeerReviews>>;
@@ -116,9 +121,12 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       }
       try {
         const list = await fetchReviewsData();
-        if (!cancelled) setAvailableReviews(list);
+        if (!cancelled) {
+          setAvailableReviews(list);
+          setLoadFailed(false);
+        }
       } catch {
-        /* swallow */
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -126,7 +134,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     return () => {
       cancelled = true;
     };
-  }, [courseId, fetchReviewsData]);
+  }, [courseId, fetchReviewsData, attempt]);
 
   const onRefresh = useCallback(async () => {
     if (!courseId) return;
@@ -134,8 +142,9 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     try {
       const list = await fetchReviewsData();
       setAvailableReviews(list);
+      setLoadFailed(false);
     } catch {
-      /* swallow */
+      setLoadFailed(true);
     } finally {
       setRefreshing(false);
     }
@@ -144,15 +153,14 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
   // 當前要評的：優先看 route param > 線上拉的第一個
   const onlineReview = availableReviews[activeReviewIdx];
   const assignmentTitle = onlineReview?.assignment_title ?? passedAssignmentTitle;
-  const anonymousAuthor = onlineReview?.target_anonymous_name ?? props.route?.params?.anonymousAuthor ?? '匿名同學';
+  const anonymousAuthor =
+    onlineReview?.target_anonymous_name ?? props.route?.params?.anonymousAuthor ?? '匿名同學';
   const submissionContent =
     props.route?.params?.submissionContent ??
-    '（線上拉到的對方繳交內容會顯示在這裡）';
+    '這裡沒有對方的繳交內容，請到 TronClass 查看原始作業。';
   const submissionAttachments = props.route?.params?.submissionAttachments ?? [];
   const rubric =
-    (onlineReview?.rubric as Rubric | null) ??
-    props.route?.params?.rubric ??
-    SAMPLE_RUBRIC;
+    (onlineReview?.rubric as Rubric | null) ?? props.route?.params?.rubric ?? SAMPLE_RUBRIC;
   const reviewId = String(onlineReview?.id ?? props.route?.params?.reviewId ?? '');
 
   const [scores, setScores] = useState<Record<string, string>>({});
@@ -160,6 +168,10 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
   const [overallFeedback, setOverallFeedback] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [notice, setNotice] = useState<{
+    tone: 'danger' | 'warning' | 'muted';
+    text: string;
+  } | null>(null);
 
   // 切換不同 review 時清空輸入
   useEffect(() => {
@@ -167,6 +179,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
     setComments({});
     setOverallFeedback('');
     setSubmitted(false);
+    setNotice(null);
   }, [activeReviewIdx]);
 
   const evaluation = useMemo(() => {
@@ -184,28 +197,39 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
 
   const handleSubmit = async () => {
     if (!complete) {
-      Alert.alert('請完成所有評分項', '每個 criterion 都要選一個等級才能送出。');
+      haptics.warning();
+      setNotice({ tone: 'danger', text: '每個評分項都要選一個等級才能送出。' });
       return;
     }
+    const courseId = Number(String(props.route?.params?.courseId ?? '').replace(/^tc:/, '')) || 0;
+    const reviewIdNum = Number(String(reviewId).replace(/^tc:/, '')) || 0;
+    const usingSample = !props.route?.params?.rubric || !reviewIdNum || !courseId;
+    if (usingSample) {
+      // Nothing is sent from here (a sample rubric, or a review this screen cannot write
+      // back), so it is neither a send nor a hand-in.
+      setNotice({
+        tone: 'muted',
+        text: onlineReview
+          ? '評分沒有送出：這份互評目前無法從 App 送到校方系統，請到 TronClass 完成。'
+          : '這是示範互評，評分沒有送到校方系統。',
+      });
+      return;
+    }
+    haptics.commit();
+    setNotice(null);
     setSubmitting(true);
     try {
-      const courseId = Number(String(props.route?.params?.courseId ?? '').replace(/^tc:/, '')) || 0;
-      const reviewIdNum = Number(String(reviewId).replace(/^tc:/, '')) || 0;
-      const usingSample = !props.route?.params?.rubric || !reviewIdNum || !courseId;
-      if (!usingSample) {
-        const { tcSubmitPeerReview } = await import('../services/tronClassClient');
-        const result = await tcSubmitPeerReview(courseId, reviewIdNum, {
-          scores,
-          comments,
-          overallFeedback,
-          totalScore: evaluation.totalScore,
-        });
-        if (!result.success) {
-          Alert.alert('送出失敗', result.error ?? '請稍後再試。');
-          return;
-        }
-      } else {
-        await new Promise((r) => setTimeout(r, 400));
+      const { tcSubmitPeerReview } = await import('../services/tronClassClient');
+      const result = await tcSubmitPeerReview(courseId, reviewIdNum, {
+        scores,
+        comments,
+        overallFeedback,
+        totalScore: evaluation.totalScore,
+      });
+      if (!result.success) {
+        haptics.warning();
+        setNotice({ tone: 'danger', text: '互評沒有送出，評分已保留，請再試一次。' });
+        return;
       }
       // 記錄 companion signal
       try {
@@ -214,21 +238,50 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       } catch {
         /* swallow */
       }
+      // The school system accepted the review.
+      haptics.success();
       setSubmitted(true);
-      Alert.alert(
-        '✅ 互評已送出',
-        `總分 ${evaluation.totalScore} / 100\n對方會看到匿名版本。`,
-        [{ text: '完成', onPress: () => navigation.goBack() }],
-      );
-    } catch (e) {
-      Alert.alert('送出失敗', String((e as Error)?.message ?? e));
+    } catch {
+      haptics.warning();
+      setNotice({
+        tone: 'warning',
+        text: '尚未確認互評已送出；評分已保留，請下拉重新整理確認後再決定是否重送。',
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   if (loading) {
-    return <CourseChipLoading title="正在載入互評任務" subtitle="抓取分配名單與 Rubric…" />;
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}>
+        <CoursePageSkeleton label="正在讀取互評任務" groups={3} rows={2} leading={false} />
+      </View>
+    );
+  }
+
+  if (loadFailed && availableReviews.length === 0 && !props.route?.params?.rubric) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.surfaceMuted,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          justifyContent: 'center',
+        }}
+      >
+        <ErrorState
+          title="無法讀取互評任務"
+          subtitle="這次沒有取得互評名單。"
+          hint=""
+          actionText="重新讀取"
+          onAction={() => {
+            setLoading(true);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      </View>
+    );
   }
 
   // 沒有線上互評任務 + 沒有傳入 reviewId → 顯示空狀態
@@ -240,25 +293,25 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           backgroundColor: theme.colors.surfaceMuted,
           paddingHorizontal: theme.layout.screenHorizontalPadding,
           justifyContent: 'center',
-          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
+          paddingBottom: theme.space.xl,
         }}
       >
         {isDemoCourseId(courseId) ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              marginBottom: theme.space.sm,
+            }}
+          >
             <CourseDemoDataRibbon />
           </View>
         ) : null}
-        <CourseChipHeader
-          emoji="💯"
-          eyebrow="同儕互評"
-          title={passedAssignmentTitle}
-          meta={courseId ? `課程 ID ${courseId}` : undefined}
-        />
+        <CourseChipHeader emoji="💯" eyebrow="同儕互評" title={passedAssignmentTitle} />
         <EmptyState
           icon="ribbon-outline"
           title="尚未有互評任務"
           subtitle="老師在 TronClass 發布並分配互評後，你評分的對象會出現在這裡。"
-          hint="可先從課程卡重新進入，或請教師確認互評時程。"
           showCalmHero
           actionText="返回上一頁"
           onAction={() => navigation.goBack()}
@@ -273,7 +326,7 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={courseChipScrollContentStyle(true)}
+        contentContainerStyle={courseChipScrollContentStyle(false)}
         accessibilityLabel="同儕互評表單"
         refreshControl={
           <RefreshControl
@@ -286,7 +339,13 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
         }
       >
         {isDemoCourseId(courseId) ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              marginBottom: theme.space.sm,
+            }}
+          >
             <CourseDemoDataRibbon />
           </View>
         ) : null}
@@ -297,35 +356,44 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           meta={`對象 · ${anonymousAuthor}`}
         />
         {availableReviews.length > 1 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginBottom: theme.space.md }}
+          >
             {availableReviews.map((r, i) => (
-              <Pressable
+              <ActionPressable
                 key={String(r.id)}
-                onPress={() => setActiveReviewIdx(i)}
+                onPress={() => {
+                  if (i === activeReviewIdx) return;
+                  haptics.selection();
+                  setActiveReviewIdx(i);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`互評第 ${i + 1} 份，${r.target_anonymous_name}${r.submitted ? '，已送出' : ''}`}
+                accessibilityState={{ selected: i === activeReviewIdx }}
                 style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
+                  paddingHorizontal: theme.space.md,
                   borderRadius: theme.radius.full,
-                  backgroundColor: i === activeReviewIdx ? theme.colors.primary : theme.colors.surface,
+                  backgroundColor:
+                    i === activeReviewIdx ? theme.colors.primary : theme.colors.surface,
                   borderWidth: 1,
                   borderColor: i === activeReviewIdx ? theme.colors.primary : theme.colors.border,
-                  marginRight: 8,
-                  minHeight: 40,
+                  marginRight: theme.space.sm,
+                  minHeight: 44,
                   justifyContent: 'center',
                 }}
               >
                 <Text
                   style={{
+                    ...theme.typography.footnote,
                     color: i === activeReviewIdx ? theme.colors.onAccent : theme.colors.text,
-                    fontSize: 12,
                   }}
                 >
                   {i + 1}. {r.target_anonymous_name}
-                  {r.submitted ? ' ✓' : ''}
+                  {r.submitted ? ' · 已送出' : ''}
                 </Text>
-              </Pressable>
+              </ActionPressable>
             ))}
           </ScrollView>
         )}
@@ -337,48 +405,54 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
             borderRadius: theme.radius.lg,
             padding: theme.space.md,
             borderWidth: 1,
-            borderColor: `${theme.colors.info}44`,
+            borderColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.text, fontSize: 13, lineHeight: 20 }}>
-            提示：對方看不到你是誰，請給有建設性的匿名回饋。
+          <Text style={{ ...theme.typography.footnote, color: theme.colors.text }}>
+            對方看不到你是誰；請給具體、有建設性的回饋。
           </Text>
         </View>
 
         {/* 同學的作業內容 */}
         <View
           style={{
-            marginTop: 16,
+            marginTop: theme.space.md,
             backgroundColor: theme.colors.surface,
             borderRadius: theme.radius.lg,
-            padding: 14,
+            padding: theme.space.md,
             borderWidth: 1,
             borderColor: theme.colors.border,
           }}
         >
           <Text
-            style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text, marginBottom: 8 }}
+            accessibilityRole="header"
+            style={{
+              ...theme.typography.label,
+              color: theme.colors.text,
+              marginBottom: theme.space.sm,
+            }}
           >
-            📄 對方的作業
+            對方的作業
           </Text>
-          <Text style={{ fontSize: 13, color: theme.colors.textSecondary, lineHeight: 20 }}>
+          <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
             {submissionContent}
           </Text>
           {submissionAttachments.map((att, i) => (
-            <Pressable
+            <ActionPressable
               key={`att-${i}-${att.name}`}
+              pressScale={1}
               accessibilityRole="button"
               accessibilityLabel={`開啟附件 ${att.name}`}
-              style={{
+              style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 6,
-                padding: 8,
-                marginTop: 6,
-                backgroundColor: theme.colors.surface2,
+                gap: theme.space.sm,
+                paddingHorizontal: theme.space.sm,
+                marginTop: theme.space.sm,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface2,
                 borderRadius: theme.radius.md,
                 minHeight: 44,
-              }}
+              })}
               onPress={() =>
                 safeNavigate(navigation, 'CourseMaterialViewer', {
                   url: att.url,
@@ -387,24 +461,34 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
                 })
               }
             >
-              <Ionicons name="document-outline" size={16} color={theme.colors.muted} />
-              <Text style={{ fontSize: 13, color: theme.colors.primary }}>{att.name}</Text>
-            </Pressable>
+              <Ionicons
+                name="document-outline"
+                size={16}
+                color={theme.colors.muted}
+                accessible={false}
+              />
+              <Text style={{ ...theme.typography.footnote, color: theme.colors.primary }}>
+                {att.name}
+              </Text>
+            </ActionPressable>
           ))}
         </View>
 
         {/* Rubric 評分 */}
-        <Text style={{ marginTop: 20, fontSize: 16, fontWeight: '700', color: theme.colors.text }}>
-          🎯 依 Rubric 打分
+        <Text
+          accessibilityRole="header"
+          style={{ ...theme.typography.h3, marginTop: theme.space.lg, color: theme.colors.text }}
+        >
+          依評分規準打分
         </Text>
         {rubric.criteria.map((c) => (
           <View
             key={c.id}
             style={{
-              marginTop: 12,
+              marginTop: theme.space.md,
               backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.lg,
-              padding: 14,
+              padding: theme.space.md,
               borderWidth: 1,
               borderColor: theme.colors.border,
             }}
@@ -416,49 +500,56 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
                 alignItems: 'center',
               }}
             >
-              <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}>
-                {c.title}
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>{c.title}</Text>
+              <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                權重 {c.weight}%
               </Text>
-              <Text style={{ fontSize: 12, color: theme.colors.muted }}>權重 {c.weight}%</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <View style={{ flexDirection: 'row', gap: theme.space.sm, marginTop: theme.space.sm }}>
               {c.levels.map((l) => (
-                <Pressable
+                <ActionPressable
                   key={l.id}
-                  onPress={() =>
-                    !submitted && setScores((s) => ({ ...s, [c.id]: l.id }))
-                  }
+                  disabled={submitted}
+                  onPress={() => {
+                    if (submitted || scores[c.id] === l.id) return;
+                    haptics.selection();
+                    setScores((s) => ({ ...s, [c.id]: l.id }));
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`${c.title}：${l.label}，${l.points} 分`}
                   accessibilityState={{ selected: scores[c.id] === l.id, disabled: submitted }}
-                  style={{
+                  style={({ pressed }) => ({
                     flex: 1,
-                    padding: 10,
+                    padding: theme.space.sm,
                     borderRadius: theme.radius.md,
-                    backgroundColor: scores[c.id] === l.id ? theme.colors.primary : theme.colors.surface2,
+                    backgroundColor:
+                      scores[c.id] === l.id
+                        ? theme.colors.primary
+                        : pressed
+                          ? theme.colors.surfaceInteractive
+                          : theme.colors.surface2,
                     alignItems: 'center',
                     minHeight: 44,
                     justifyContent: 'center',
-                  }}
+                  })}
                 >
                   <Text
                     style={{
+                      ...theme.typography.label,
                       color: scores[c.id] === l.id ? theme.colors.onAccent : theme.colors.text,
-                      fontWeight: '600',
                     }}
                   >
                     {l.label}
                   </Text>
                   <Text
                     style={{
+                      ...theme.typography.caption,
                       color: scores[c.id] === l.id ? theme.colors.onAccent : theme.colors.muted,
-                      fontSize: 11,
-                      marginTop: 2,
                     }}
                   >
                     {l.points} 分
                   </Text>
-                </Pressable>
+                </ActionPressable>
               ))}
             </View>
             <TextInput
@@ -469,11 +560,11 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
               placeholder="這一項的具體回饋（選填）"
               placeholderTextColor={theme.colors.muted}
               style={{
-                marginTop: 10,
+                ...theme.typography.footnote,
+                marginTop: theme.space.sm,
                 backgroundColor: theme.colors.surfaceMuted,
                 borderRadius: theme.radius.md,
-                padding: 8,
-                fontSize: 13,
+                padding: theme.space.sm,
                 borderWidth: 1,
                 borderColor: theme.colors.border,
                 minHeight: 50,
@@ -489,24 +580,34 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
         {complete && (
           <View
             style={{
-              marginTop: 16,
-              padding: 14,
-              backgroundColor: theme.colors.successSoft,
+              marginTop: theme.space.md,
+              padding: theme.space.md,
+              backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.lg,
               borderWidth: 1,
-              borderColor: `${theme.colors.success}33`,
+              borderColor: theme.colors.border,
             }}
           >
-            <Text style={{ fontSize: 13, color: theme.colors.success }}>即時計算總分</Text>
-            <Text style={{ fontSize: 28, fontWeight: '700', color: theme.colors.text, marginTop: 2 }}>
+            <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+              依目前選擇試算的總分
+            </Text>
+            <Text
+              style={{
+                ...theme.typography.title1,
+                color: theme.colors.text,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
               {evaluation.totalScore} / 100
             </Text>
           </View>
         )}
 
         {/* 整體回饋 */}
-        <Text style={{ marginTop: 16, fontSize: 14, fontWeight: '600', color: theme.colors.text }}>
-          💬 整體回饋（會匿名給對方）
+        <Text
+          style={{ ...theme.typography.label, marginTop: theme.space.md, color: theme.colors.text }}
+        >
+          整體回饋（匿名給對方）
         </Text>
         <TextInput
           value={overallFeedback}
@@ -517,11 +618,11 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           placeholderTextColor={theme.colors.muted}
           multiline
           style={{
-            marginTop: 6,
+            ...theme.typography.footnote,
+            marginTop: theme.space.xs,
             backgroundColor: theme.colors.surface,
             borderRadius: theme.radius.md,
-            padding: 10,
-            fontSize: 13,
+            padding: theme.space.sm,
             borderWidth: 1,
             borderColor: theme.colors.border,
             minHeight: 80,
@@ -530,38 +631,81 @@ export default function PeerReviewSubmitScreen(props: RouteProps) {
           }}
         />
 
+        {notice ? (
+          <StatusLine tone={notice.tone} style={{ marginTop: theme.space.md }}>
+            {notice.text}
+          </StatusLine>
+        ) : null}
+
+        {submitted ? (
+          <View
+            style={{
+              marginTop: theme.space.lg,
+              padding: theme.space.md,
+              gap: theme.space.sm,
+              borderRadius: theme.radius.lg,
+              backgroundColor: theme.colors.surface,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+            }}
+          >
+            <StatusLine tone="success">
+              {`互評已送出，總分 ${evaluation.totalScore} / 100；對方會看到匿名版本。`}
+            </StatusLine>
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={() => navigation.goBack()}
+              style={({ pressed }) => ({
+                alignSelf: 'flex-start',
+                minHeight: 44,
+                paddingHorizontal: theme.space.md,
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+              })}
+            >
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>完成</Text>
+            </ActionPressable>
+          </View>
+        ) : null}
+
         {!submitted && (
-          <Pressable
+          <ActionPressable
             onPress={handleSubmit}
             disabled={submitting || !complete}
             accessibilityRole="button"
             accessibilityLabel={complete ? '送出互評' : '送出互評（尚未完成評分）'}
             accessibilityState={{ disabled: submitting || !complete }}
-            style={{
-              marginTop: 24,
-              padding: 14,
+            style={({ pressed }) => ({
+              marginTop: theme.space.lg,
+              paddingHorizontal: theme.space.md,
               borderRadius: theme.radius.lg,
-              backgroundColor: complete ? theme.colors.primary : theme.colors.disabledBg,
+              backgroundColor:
+                !complete || submitting
+                  ? theme.colors.disabledBg
+                  : pressed
+                    ? theme.colors.accentHover
+                    : theme.colors.primary,
+              flexDirection: 'row',
+              gap: theme.space.sm,
               alignItems: 'center',
-              opacity: submitting ? 0.6 : 1,
               minHeight: 52,
               justifyContent: 'center',
-            }}
+            })}
           >
-            {submitting ? (
-              <ActivityIndicator color={theme.colors.onAccent} />
-            ) : (
-              <Text
-                style={{
-                  color: complete ? theme.colors.onAccent : theme.colors.disabledText,
-                  fontSize: 16,
-                  fontWeight: '700',
-                }}
-              >
-                {complete ? '送出互評' : '請先完成所有評分項'}
-              </Text>
-            )}
-          </Pressable>
+            {submitting ? <ActivityIndicator color={theme.colors.disabledText} /> : null}
+            <Text
+              style={{
+                ...theme.typography.body,
+                fontWeight: '700',
+                color: complete && !submitting ? theme.colors.onAccent : theme.colors.disabledText,
+              }}
+            >
+              {submitting ? '正在送出…' : complete ? '送出互評' : '請先完成所有評分項'}
+            </Text>
+          </ActionPressable>
         )}
       </ScrollView>
     </KeyboardAvoidingView>

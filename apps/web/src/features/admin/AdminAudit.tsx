@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { parseAudit } from './api';
 import { useAdminResource } from './hooks';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 const viaLabels = {
   proxy: '代為操作',
@@ -94,7 +95,7 @@ export function AdminAudit({
             篩選
           </Button>
         </form>
-        {resource.loading && <p role="status">正在讀取操作紀錄…</p>}
+        {resource.loading && <StatusView kind="loading" size="inline" title="正在讀取操作紀錄…" />}
         {resource.error && (
           <p role="alert" className={styles.error}>
             {resource.error}

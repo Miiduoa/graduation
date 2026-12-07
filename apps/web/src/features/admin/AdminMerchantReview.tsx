@@ -20,6 +20,7 @@ import {
   type OversightMerchants,
 } from './oversightApi';
 import styles from '@/features/platform/Platform.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 export type AdminMerchantReviewProps = {
   context: string;
@@ -36,7 +37,7 @@ export type AdminMerchantReviewProps = {
 };
 
 export function AdminMerchantReview(props: AdminMerchantReviewProps) {
-  if (props.suspended) return <p role="status">正在確認管理權限…</p>;
+  if (props.suspended) return <StatusView kind="loading" size="inline" title="正在確認管理權限…" />;
   return <MerchantReviewContent key={props.context + ':' + (props.selectedId ?? '')} {...props} />;
 }
 
@@ -223,7 +224,9 @@ function MerchantReviewContent({
             {notice}
           </p>
         ) : null}
-        {resource.loading ? <p role="status">正在讀取待審店家…</p> : null}
+        {resource.loading ? (
+          <StatusView kind="loading" size="inline" title="正在讀取待審店家…" />
+        ) : null}
         {resource.error ? (
           <div className={styles.stack}>
             <p role="alert" className={styles.alert}>

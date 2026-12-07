@@ -8,13 +8,7 @@
  *   - tcFetchCourseExams(courseId) + tcFetchExamSubmissions：測驗分數
  */
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, ScrollView, RefreshControl } from 'react-native';
 
 import { predictCurrent, commonTargets } from '@campus/shared';
 import {
@@ -28,6 +22,7 @@ import {
   tcFetchHomeworkActivities,
 } from '../services/tronClassClient';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { scoreRowsToPredictorItems } from '../services/gradePredictionFromScoreRows';
 import {
   isDemoCourseId,
@@ -38,14 +33,17 @@ import {
   demoFetchHomeworkActivities,
 } from '../data/demoCoursesAdapter';
 import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { EmptyState } from '../ui/components';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useStagger } from '../ui/motion';
 import {
   CourseChipErrorBanner,
   CourseChipHeader,
-  CourseChipLoading,
   CourseDemoDataRibbon,
   courseChipScrollContentStyle,
 } from '../ui/courseChipShell';
+import { CoursePageSkeleton, LearnMore, StatusLine } from './detailParts';
 
 type RouteProps = {
   route?: {
@@ -68,9 +66,13 @@ interface ScoreRow {
 }
 
 export default function CourseScoresScreen(props: RouteProps) {
+  useThemeVersion();
   const groupName = props.route?.params?.groupName ?? '課內成績';
   const groupIdStr = props.route?.params?.groupId ?? props.route?.params?.courseSpaceId ?? '';
   const courseId = Number(groupIdStr.replace(/^tc:/, '')) || 0;
+  // A real course with TronClass reading switched off reads back as nothing; that is
+  // "not available here", never "no scores yet".
+  const lmsOff = !!courseId && !isDemoCourseId(courseId) && !isTronClassDataFetchEnabled();
 
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,8 +84,8 @@ export default function CourseScoresScreen(props: RouteProps) {
   const load = useCallback(async () => {
     setError(null);
     setCheckedAt(null);
-    if (!courseId) {
-      setError('沒有提供課程 ID');
+    if (!courseId || lmsOff) {
+      if (!courseId) setError('找不到這門課的成績，請從課程頁重新開啟。');
       setLoading(false);
       setRefreshing(false);
       return;
@@ -100,10 +102,22 @@ export default function CourseScoresScreen(props: RouteProps) {
             demoFetchHomeworkActivities(courseId),
           ]
         : await Promise.all([
-            tcFetchSelfScore(courseId).catch(() => { failures.push('總成績'); return null; }),
-            tcFetchScoreItems(courseId).catch(() => { failures.push('評分項目'); return []; }),
-            tcFetchCourseExams(courseId).catch(() => { failures.push('測驗'); return []; }),
-            tcFetchHomeworkActivities(courseId).catch(() => { failures.push('作業'); return []; }),
+            tcFetchSelfScore(courseId).catch(() => {
+              failures.push('總成績');
+              return null;
+            }),
+            tcFetchScoreItems(courseId).catch(() => {
+              failures.push('評分項目');
+              return [];
+            }),
+            tcFetchCourseExams(courseId).catch(() => {
+              failures.push('測驗');
+              return [];
+            }),
+            tcFetchHomeworkActivities(courseId).catch(() => {
+              failures.push('作業');
+              return [];
+            }),
           ]);
 
       setSelfScore(self);
@@ -129,7 +143,11 @@ export default function CourseScoresScreen(props: RouteProps) {
         let unavailable = false;
         const sub = useDemo
           ? demoFetchExamSubmissions(e.id)
-          : await tcFetchExamSubmissions(e.id).catch(() => { unavailable = true; failures.push(e.title); return null; });
+          : await tcFetchExamSubmissions(e.id).catch(() => {
+              unavailable = true;
+              failures.push(e.title);
+              return null;
+            });
         const score = sub?.exam_final_score ?? sub?.exam_score ?? null;
         out.push({
           id: `exam-${e.id}`,
@@ -138,7 +156,13 @@ export default function CourseScoresScreen(props: RouteProps) {
           score,
           totalScore: e.total_score,
           weight: null,
-          status: unavailable ? 'unknown' : score !== null ? 'graded' : e.submitted_times > 0 ? 'pending' : 'missing',
+          status: unavailable
+            ? 'unknown'
+            : score !== null
+              ? 'graded'
+              : e.submitted_times > 0
+                ? 'pending'
+                : 'missing',
         });
       }
 
@@ -162,15 +186,16 @@ export default function CourseScoresScreen(props: RouteProps) {
       setRows(out);
       setCheckedAt(new Date().toISOString());
       if (failures.length) setError(`${failures.join('、')}尚未取得；完整進度未知，請重新整理。`);
-    } catch (e) {
+    } catch {
       setSelfScore(null);
       setRows([]);
-      setError((e as Error)?.message ?? '載入失敗');
+      // Do not show a raw exception; the banner keeps a retry.
+      setError('無法讀取成績，請再試一次。');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [courseId]);
+  }, [courseId, lmsOff]);
 
   useEffect(() => {
     load();
@@ -178,7 +203,8 @@ export default function CourseScoresScreen(props: RouteProps) {
 
   const stats = useMemo(() => {
     const graded = rows.filter((r) => r.status === 'graded' && r.score !== null && r.totalScore);
-    if (error || graded.length === 0) return { count: rows.length, gradedCount: graded.length, avgPct: null };
+    if (error || graded.length === 0)
+      return { count: rows.length, gradedCount: graded.length, avgPct: null };
     const totalPct = graded.reduce((acc, r) => acc + (r.score! / r.totalScore!) * 100, 0);
     return {
       count: rows.length,
@@ -195,19 +221,34 @@ export default function CourseScoresScreen(props: RouteProps) {
     if (snapshot.totalWeight <= 0) return null;
     return { snapshot, targets: commonTargets(items) };
   }, [rows, error]);
+  const stagger = useStagger(!loading && rows.length > 0);
 
   if (loading) {
     return (
-      <CourseChipLoading
-        title="正在載入課程成績"
-        subtitle="同步作業、測驗與評分項目…"
-        accessibilityHint="載入完成即可瀏覽加權與項目分數"
-      />
+      <View style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}>
+        <CoursePageSkeleton label="正在讀取課程成績" groups={2} rows={3} leading={false} />
+      </View>
+    );
+  }
+
+  if (lmsOff) {
+    return (
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
+        contentContainerStyle={courseChipScrollContentStyle(false)}
+      >
+        <CourseChipHeader emoji="📊" eyebrow="課內成績" title={groupName} />
+        {/* No in-app link: this build also blocks opening TronClass pages. */}
+        <StatusLine tone="muted" live={false}>
+          這個版本沒有讀取 TronClass 成績，請用瀏覽器到 TronClass 網站查看。
+        </StatusLine>
+      </ScrollView>
     );
   }
 
   const weightedSelf =
-    !error && selfScore &&
+    !error &&
+    selfScore &&
     typeof selfScore === 'object' &&
     selfScore !== null &&
     typeof (selfScore as { final_score?: unknown }).final_score === 'number'
@@ -217,7 +258,7 @@ export default function CourseScoresScreen(props: RouteProps) {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
-      contentContainerStyle={courseChipScrollContentStyle(true)}
+      contentContainerStyle={courseChipScrollContentStyle(false)}
       accessibilityLabel="課內成績列表"
       refreshControl={
         <RefreshControl
@@ -233,7 +274,9 @@ export default function CourseScoresScreen(props: RouteProps) {
       }
     >
       {isDemoCourseId(courseId) ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}>
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}
+        >
           <CourseDemoDataRibbon />
         </View>
       ) : null}
@@ -248,7 +291,21 @@ export default function CourseScoresScreen(props: RouteProps) {
         }
       />
 
-      <Text style={{ color: theme.colors.muted }}>來源：{isDemoCourseId(courseId) ? '示範資料' : '校方正式（TronClass）'} · 本次讀取：{checkedAt ? new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '尚未確認'}。平均＝各已批改項目的得分百分比總和 ÷ 已批改項目數；待評與未取得不換算成零分，項目平均不等於學期總分。</Text>
+      <View style={{ gap: theme.space.xs, marginBottom: theme.space.md }}>
+        {/* Source, read time and "average is not the term total" stay visible. */}
+        <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
+          來源：{isDemoCourseId(courseId) ? '示範資料' : '校方正式（TronClass）'} · 本次讀取：
+          {checkedAt
+            ? new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })
+            : '尚未確認'}
+          ；項目平均不等於學期總分。
+        </Text>
+        <LearnMore topic="平均怎麼算">
+          <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
+            平均＝各已批改項目的得分百分比總和 ÷ 已批改項目數；待評與未取得的項目不換算成零分。
+          </Text>
+        </LearnMore>
+      </View>
       {/* 頂部統計 */}
       <View
         style={{
@@ -257,24 +314,45 @@ export default function CourseScoresScreen(props: RouteProps) {
           padding: theme.space.lg,
         }}
       >
-        <Text style={{ color: theme.colors.onAccent, fontSize: 12, opacity: 0.92 }}>
+        <Text
+          accessibilityRole="header"
+          style={{ ...theme.typography.footnote, color: theme.colors.onAccent }}
+        >
           已批改表現快照
         </Text>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            marginTop: theme.space.sm,
+          }}
+        >
           <View>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 28, fontWeight: '700' }}>
+            <Text
+              style={{
+                ...theme.typography.title1,
+                color: theme.colors.onAccent,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
               {stats.avgPct ?? '—'}
-              {stats.avgPct !== null && <Text style={{ fontSize: 14 }}>%</Text>}
+              {stats.avgPct !== null && <Text style={theme.typography.bodySmall}>%</Text>}
             </Text>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 11, opacity: 0.88 }}>
+            <Text style={{ ...theme.typography.caption, color: theme.colors.onAccent }}>
               已批改項目平均
             </Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 24, fontWeight: '700' }}>
+            <Text
+              style={{
+                ...theme.typography.title2,
+                color: theme.colors.onAccent,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
               {error ? '未知' : `${stats.gradedCount} / ${stats.count}`}
             </Text>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 11, opacity: 0.88 }}>
+            <Text style={{ ...theme.typography.caption, color: theme.colors.onAccent }}>
               已批改 / 總項
             </Text>
           </View>
@@ -290,41 +368,69 @@ export default function CourseScoresScreen(props: RouteProps) {
             padding: theme.space.lg,
             borderWidth: 1,
             borderColor: theme.colors.border,
-            gap: 10,
+            gap: theme.space.sm,
           }}
           accessibilityRole="summary"
           accessibilityLabel="依加權試算的可能成績、樂觀與悲觀範圍"
         >
-          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.colors.text }}>
+          <Text
+            accessibilityRole="header"
+            style={{ ...theme.typography.h3, color: theme.colors.text }}
+          >
             加權成績預估（試算）
           </Text>
-          <Text style={{ fontSize: 12, color: theme.colors.muted, lineHeight: 18 }}>
-            以目前同步到的權重與批改狀態推估總成績範圍，協助規劃剩餘評量；與 TronClass
-            正式欄位不同步時，以校方系統為準。
+          <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
+            依目前同步的權重與批改狀態推估；與校方系統不同時，以校方系統為準。
           </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.md }}>
             <View style={{ minWidth: '45%', flex: 1 }}>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>可能情境</Text>
-              <Text style={{ fontSize: 22, fontWeight: '700', color: theme.colors.primary }}>
+              <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                可能情境
+              </Text>
+              <Text
+                style={{
+                  ...theme.typography.title2,
+                  color: theme.colors.primary,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
                 {gradeOutlook.snapshot.likelyCase !== null
                   ? `${gradeOutlook.snapshot.likelyCase}%`
                   : '—'}
               </Text>
               {gradeOutlook.snapshot.letterGrade ? (
-                <Text style={{ fontSize: 12, color: theme.colors.muted }}>
+                <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
                   參考等第 {gradeOutlook.snapshot.letterGrade}
                 </Text>
               ) : null}
             </View>
             <View style={{ minWidth: '45%', flex: 1 }}>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>成績區間（加權）</Text>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.text }}>
+              <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                成績區間（加權）
+              </Text>
+              <Text
+                style={{
+                  ...theme.typography.body,
+                  fontWeight: '700',
+                  color: theme.colors.text,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
                 {gradeOutlook.snapshot.worstCase}% — {gradeOutlook.snapshot.bestCase}%
               </Text>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>悲觀 · 樂觀</Text>
+              <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                悲觀 · 樂觀
+              </Text>
             </View>
           </View>
-          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.colors.text, marginTop: 4 }}>
+          <Text
+            style={{
+              ...theme.typography.footnote,
+              fontWeight: '700',
+              color: theme.colors.text,
+              marginTop: theme.space.xs,
+            }}
+          >
             常見目標門檻（未批改項目平均需）
           </Text>
           {gradeOutlook.targets.map(({ target, result }) => (
@@ -334,13 +440,23 @@ export default function CourseScoresScreen(props: RouteProps) {
                 flexDirection: 'row',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingVertical: 6,
+                gap: theme.space.sm,
+                paddingVertical: theme.space.sm,
                 borderTopWidth: 1,
-                borderTopColor: theme.colors.border,
+                borderTopColor: theme.colors.separator,
               }}
             >
-              <Text style={{ fontSize: 12, color: theme.colors.text }}>總成績 {target}%</Text>
-              <Text style={{ fontSize: 12, color: theme.colors.muted, flex: 1, textAlign: 'right' }}>
+              <Text style={{ ...theme.typography.footnote, color: theme.colors.text }}>
+                總成績 {target}%
+              </Text>
+              <Text
+                style={{
+                  ...theme.typography.footnote,
+                  color: theme.colors.muted,
+                  flex: 1,
+                  textAlign: 'right',
+                }}
+              >
                 {result.requiredAveragePercent !== null
                   ? `均標 ${result.requiredAveragePercent}% · ${feasibilityLabelZh(result.feasibility)}`
                   : result.explanation}
@@ -355,13 +471,13 @@ export default function CourseScoresScreen(props: RouteProps) {
       {rows.length === 0 && !error ? (
         <EmptyState
           icon="stats-chart-outline"
-          title="尚無可顯示的成績"
-          subtitle="當教師發布作業、測驗或評分項目後，分數會自動匯總到此頁。"
-          hint="請確認已登入課務帳號，或稍後下拉重新整理。"
+          title="還沒有成績"
+          subtitle="教師批改並發布評分項目後，分數會出現在這裡。"
           showCalmHero
         />
       ) : (
-        rows.map((r) => {
+        rows.map((r, index) => {
+          const slot = stagger(index);
           const pct = r.score !== null && r.totalScore ? (r.score / r.totalScore) * 100 : null;
           const tone =
             r.status === 'graded'
@@ -369,24 +485,26 @@ export default function CourseScoresScreen(props: RouteProps) {
                 ? theme.colors.success
                 : theme.colors.danger
               : r.status === 'pending'
-              ? theme.colors.muted
-              : theme.colors.danger;
+                ? theme.colors.muted
+                : theme.colors.danger;
           const catLabel =
             r.category === 'homework'
               ? '作業'
               : r.category === 'exam'
-              ? '考試'
-              : r.category === 'quiz'
-              ? '小考'
-              : '評量項';
+                ? '考試'
+                : r.category === 'quiz'
+                  ? '小考'
+                  : '評量項';
           return (
-            <View
+            <FadeIn
               key={r.id}
+              delay={slot.delay}
+              disabled={slot.disabled}
               style={{
-                marginTop: 8,
+                marginTop: theme.space.sm,
                 backgroundColor: theme.colors.surface,
                 borderRadius: theme.radius.lg,
-                padding: 14,
+                padding: theme.space.md,
                 borderLeftWidth: 4,
                 borderLeftColor: tone,
                 borderWidth: 1,
@@ -396,50 +514,94 @@ export default function CourseScoresScreen(props: RouteProps) {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text
-                    style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}
+                    style={{ ...theme.typography.label, color: theme.colors.text }}
                     numberOfLines={1}
                   >
                     {r.title}
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                    <Text style={{ fontSize: 11, color: theme.colors.muted }}>{catLabel}</Text>
+                  <View
+                    style={{ flexDirection: 'row', gap: theme.space.sm, marginTop: theme.space.xs }}
+                  >
+                    <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                      {catLabel}
+                    </Text>
                     {r.weight !== null && (
-                      <Text style={{ fontSize: 11, color: theme.colors.muted }}>權重 {r.weight}%</Text>
+                      <Text style={{ ...theme.typography.caption, color: theme.colors.muted }}>
+                        權重 {r.weight}%
+                      </Text>
                     )}
                   </View>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   {r.score !== null ? (
                     <>
-                      <Text style={{ fontSize: 22, fontWeight: '700', color: tone }}>
+                      <Text
+                        style={{
+                          ...theme.typography.title2,
+                          color: tone,
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      >
                         {r.score}
                         {r.totalScore ? (
-                          <Text style={{ fontSize: 12 }}> / {r.totalScore}</Text>
+                          <Text style={theme.typography.caption}> / {r.totalScore}</Text>
                         ) : null}
                       </Text>
                       {pct !== null && (
-                        <Text style={{ fontSize: 11, color: tone }}>{Math.round(pct)}%</Text>
+                        <Text style={{ ...theme.typography.caption, color: tone }}>
+                          {Math.round(pct)}%
+                        </Text>
                       )}
                     </>
                   ) : (
-                    <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                      {r.status === 'unknown' ? '未知（尚未取得）' : r.status === 'pending' ? '待批改' : '未繳交'}
+                    <Text style={{ ...theme.typography.footnote, color: theme.colors.muted }}>
+                      {r.status === 'unknown'
+                        ? '未知（尚未取得）'
+                        : r.status === 'pending'
+                          ? '待批改'
+                          : '未繳交'}
                     </Text>
                   )}
                 </View>
               </View>
-              <Pressable accessibilityRole="link" onPress={() => {
-                const id = Number(r.id.replace(/^(hw|exam|item)-/, ''));
-                const url = r.category === 'homework' ? tcBuildFileViewUrl(courseId, id) : r.category === 'exam' || r.category === 'quiz' ? tcBuildExamViewUrl(courseId, id) : tcBuildScoreUrl(courseId);
-                void webBrowserOpenWithPuTronClassGate(url);
-              }}><Text style={{ color: theme.colors.primary }}>查看原始紀錄 · 更新時間：未知</Text></Pressable>
+              {/* Opens the school system outside the app, so it carries ↗. */}
+              <ActionPressable
+                accessibilityRole="link"
+                accessibilityLabel="查看原始紀錄，更新時間未知"
+                accessibilityHint="在瀏覽器開啟"
+                pressScale={1}
+                onPress={() => {
+                  const id = Number(r.id.replace(/^(hw|exam|item)-/, ''));
+                  const url =
+                    r.category === 'homework'
+                      ? tcBuildFileViewUrl(courseId, id)
+                      : r.category === 'exam' || r.category === 'quiz'
+                        ? tcBuildExamViewUrl(courseId, id)
+                        : tcBuildScoreUrl(courseId);
+                  void webBrowserOpenWithPuTronClassGate(url);
+                }}
+                style={({ pressed }) => ({
+                  alignSelf: 'flex-start',
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  marginTop: theme.space.xs,
+                  paddingHorizontal: theme.space.xs,
+                  marginHorizontal: -theme.space.xs,
+                  borderRadius: theme.radius.sm,
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+                })}
+              >
+                <Text style={{ ...theme.typography.footnote, color: theme.colors.primary }}>
+                  查看原始紀錄 · 更新時間：未知 ↗
+                </Text>
+              </ActionPressable>
               {pct !== null && (
                 <View
                   style={{
-                    marginTop: 6,
+                    marginTop: theme.space.xs,
                     height: 4,
                     backgroundColor: theme.colors.border,
-                    borderRadius: 2,
+                    borderRadius: theme.radius.xs,
                     overflow: 'hidden',
                   }}
                 >
@@ -452,7 +614,7 @@ export default function CourseScoresScreen(props: RouteProps) {
                   />
                 </View>
               )}
-            </View>
+            </FadeIn>
           );
         })
       )}

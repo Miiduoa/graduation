@@ -354,7 +354,11 @@ export function MeStack() {
         component={FeedbackScreen}
         options={{ title: '意見回饋', headerShown: false }}
       />
-      <Stack.Screen name="BugReport" component={BugReportScreen} options={{ title: '回報問題' }} />
+      <Stack.Screen
+        name="BugReport"
+        component={BugReportScreen}
+        options={{ title: '回報問題', headerShown: false }}
+      />
 
       <Stack.Screen
         name="DataExport"

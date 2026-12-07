@@ -1,50 +1,44 @@
-/* eslint-disable */
-import React, { useState } from 'react';
-import {
-  ScrollView,
-  Text,
-  View,
-  TextInput,
-  Alert,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
+import { Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 
-import { Screen, Card, Button, Pill, AnimatedCard, SegmentedControl } from '../ui/components';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
-import { theme } from '../ui/theme';
+import { AIDetailScreen, AICard, AIButton, AIChip, aiTokens } from '../ui/aiFirst';
+import { useHaptics } from '../ui/haptics';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { getDb } from '../firebase';
+import { StatusLine } from './detailParts';
 
 type BugCategory = 'crash' | 'ui' | 'performance' | 'data' | 'feature' | 'other';
 type BugSeverity = 'low' | 'medium' | 'high' | 'critical';
+type Props = { navigation?: { goBack?: () => void } };
 
-const CATEGORY_OPTIONS: Array<{ key: BugCategory; label: string; icon: string }> = [
-  { key: 'crash', label: '閃退/當機', icon: 'skull-outline' },
-  { key: 'ui', label: '介面問題', icon: 'layers-outline' },
-  { key: 'performance', label: '效能緩慢', icon: 'speedometer-outline' },
-  { key: 'data', label: '資料錯誤', icon: 'alert-circle-outline' },
-  { key: 'feature', label: '功能異常', icon: 'construct-outline' },
-  { key: 'other', label: '其他', icon: 'ellipsis-horizontal' },
+const CATEGORY_OPTIONS: Array<{ key: BugCategory; label: string }> = [
+  { key: 'crash', label: '閃退或當機' },
+  { key: 'ui', label: '介面問題' },
+  { key: 'performance', label: '效能緩慢' },
+  { key: 'data', label: '資料錯誤' },
+  { key: 'feature', label: '功能異常' },
+  { key: 'other', label: '其他' },
 ];
 
-const SEVERITY_OPTIONS: Array<{ key: BugSeverity; label: string; color: string }> = [
-  { key: 'low', label: '輕微', color: '#22C55E' },
-  { key: 'medium', label: '中等', color: '#FF9500' },
-  { key: 'high', label: '嚴重', color: '#FF9500' },
-  { key: 'critical', label: '緊急', color: '#FF3B30' },
+const SEVERITY_OPTIONS: Array<{ key: BugSeverity; label: string }> = [
+  { key: 'low', label: '輕微' },
+  { key: 'medium', label: '中等' },
+  { key: 'high', label: '嚴重' },
+  { key: 'critical', label: '緊急' },
 ];
 
-export function BugReportScreen(props: any) {
-  const nav = props?.navigation;
+type FieldErrors = { title?: string; description?: string };
+
+export function BugReportScreen({ navigation }: Props) {
+  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const auth = useAuth();
   const { school } = useSchool();
-  const db = getDb();
+  const haptics = useHaptics();
 
   const [category, setCategory] = useState<BugCategory>('feature');
   const [severity, setSeverity] = useState<BugSeverity>('medium');
@@ -55,7 +49,12 @@ export function BugReportScreen(props: any) {
   const [includeDeviceInfo, setIncludeDeviceInfo] = useState(true);
   const [includeUserInfo, setIncludeUserInfo] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const titleInput = useRef<TextInput | null>(null);
+  const descriptionInput = useRef<TextInput | null>(null);
+  const lock = useRef(false);
 
   const getDeviceInfo = () => ({
     platform: Platform.OS,
@@ -69,20 +68,22 @@ export function BugReportScreen(props: any) {
   });
 
   const handleSubmit = async () => {
-    if (!title.trim()) {
-      Alert.alert('錯誤', '請填寫問題標題');
+    if (lock.current) return;
+    const nextErrors: FieldErrors = {
+      title: title.trim() ? undefined : '請填寫問題標題。',
+      description: description.trim() ? undefined : '請描述發生的情況。',
+    };
+    setFieldErrors(nextErrors);
+    if (nextErrors.title || nextErrors.description) {
+      (nextErrors.title ? titleInput : descriptionInput).current?.focus();
       return;
     }
 
-    if (!description.trim()) {
-      Alert.alert('錯誤', '請填寫問題描述');
-      return;
-    }
-
+    lock.current = true;
     setSubmitting(true);
-
+    setError('');
     try {
-      const reportData: Record<string, any> = {
+      const reportData: Record<string, unknown> = {
         category,
         severity,
         title: title.trim(),
@@ -93,294 +94,314 @@ export function BugReportScreen(props: any) {
         createdAt: serverTimestamp(),
         schoolId: school.id,
       };
-
-      if (includeDeviceInfo) {
-        reportData.deviceInfo = getDeviceInfo();
-      }
-
+      if (includeDeviceInfo) reportData.deviceInfo = getDeviceInfo();
       if (includeUserInfo && auth.user) {
         reportData.reporterId = auth.user.uid;
         reportData.reporterEmail = auth.user.email;
       }
-
-      await addDoc(collection(db, 'bugReports'), reportData);
-
-      setSubmitted(true);
-      setTimeout(() => {
-        Alert.alert('感謝回報', '我們已收到您的問題回報，將盡快處理。', [
-          { text: '確定', onPress: () => nav?.goBack?.() },
-        ]);
-      }, 500);
-    } catch (error: any) {
-      console.error('Bug report error:', error);
-      Alert.alert('提交失敗', error?.message || '無法提交回報，請稍後再試');
+      // addDoc resolves once the server has stored the report.
+      const created = await addDoc(collection(getDb(), 'bugReports'), reportData);
+      haptics.success();
+      setReceipt(created.id);
+    } catch {
+      haptics.warning();
+      setError('尚未確認回報已送出，內容已保留，請再試一次。');
     } finally {
+      lock.current = false;
       setSubmitting(false);
     }
   };
 
-  if (submitted) {
+  const startAnother = () => {
+    setReceipt(null);
+    setTitle('');
+    setDescription('');
+    setSteps('');
+    setExpected('');
+    setFieldErrors({});
+    setError('');
+  };
+
+  if (receipt) {
     return (
-      <Screen>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
-        >
-          <AnimatedCard title="" subtitle="">
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-              <View
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  backgroundColor: theme.colors.success + '20',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 16,
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={48} color={theme.colors.success} />
-              </View>
-              <Text style={{ color: theme.colors.text, fontSize: 20, fontWeight: '700' }}>
-                回報已送出
-              </Text>
-              <Text
-                style={{
-                  color: theme.colors.muted,
-                  textAlign: 'center',
-                  marginTop: 12,
-                  lineHeight: 22,
-                }}
-              >
-                感謝您的回報！{'\n'}
-                我們會盡快處理並改善問題。
-              </Text>
+      <AIDetailScreen
+        title="回報問題"
+        onBack={() => navigation?.goBack?.()}
+        bottomPadding={theme.space.xl}
+      >
+        <AICard title="回報已送出">
+          <View style={{ gap: theme.space.md }}>
+            <StatusLine tone="success">已確認收到這則回報。謝謝你告訴我們遇到的問題。</StatusLine>
+            <Text
+              selectable
+              style={{
+                ...theme.typography.bodySmall,
+                fontVariant: ['tabular-nums'],
+                color: aiTokens.muted,
+              }}
+            >
+              回報編號：{receipt}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+              <AIButton label="返回" onPress={() => navigation?.goBack?.()} />
+              <AIButton label="回報另一個問題" variant="ghost" onPress={startAnother} />
             </View>
-          </AnimatedCard>
-        </ScrollView>
-      </Screen>
+          </View>
+        </AICard>
+      </AIDetailScreen>
     );
   }
 
+  const inputStyle = {
+    ...theme.typography.body,
+    minHeight: 48,
+    paddingVertical: 12,
+    paddingHorizontal: theme.space.md,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: aiTokens.border,
+    backgroundColor: aiTokens.surface,
+    color: aiTokens.text,
+  };
+  const label = { ...theme.typography.label, color: aiTokens.textSecondary };
+  const field = { gap: theme.space.xs };
+
   return (
-    <Screen>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
-      >
-        <AnimatedCard title="回報問題">
-          <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-            <Ionicons name="bug-outline" size={40} color={theme.colors.accent} />
-            <Text
-              style={{
-                color: theme.colors.muted,
-                textAlign: 'center',
-                marginTop: 8,
-                lineHeight: 20,
+    <AIDetailScreen
+      title="回報問題"
+      onBack={submitting ? undefined : () => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
+      <AICard>
+        <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+          描述遇到的問題；附上重現步驟，能更快找到原因。
+        </Text>
+      </AICard>
+
+      <AICard title="問題類型">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+          {CATEGORY_OPTIONS.map((option) => (
+            <AIChip
+              key={option.key}
+              label={option.label}
+              active={category === option.key}
+              onPress={
+                submitting
+                  ? undefined
+                  : () => {
+                      if (category !== option.key) haptics.selection();
+                      setCategory(option.key);
+                    }
+              }
+            />
+          ))}
+        </View>
+      </AICard>
+
+      <AICard title="嚴重程度">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+          {SEVERITY_OPTIONS.map((option) => (
+            <AIChip
+              key={option.key}
+              label={option.label}
+              active={severity === option.key}
+              onPress={
+                submitting
+                  ? undefined
+                  : () => {
+                      if (severity !== option.key) haptics.selection();
+                      setSeverity(option.key);
+                    }
+              }
+            />
+          ))}
+        </View>
+      </AICard>
+
+      <AICard title="問題描述">
+        <View style={{ gap: theme.space.md }}>
+          <View style={field}>
+            <Text style={label}>標題（必填）</Text>
+            <TextInput
+              ref={titleInput}
+              accessibilityLabel="問題標題"
+              accessibilityHint={fieldErrors.title}
+              value={title}
+              editable={!submitting}
+              maxLength={160}
+              onChangeText={(value) => {
+                setTitle(value);
+                if (fieldErrors.title)
+                  setFieldErrors((errors) => ({ ...errors, title: undefined }));
               }}
-            >
-              發現 Bug？請詳細描述問題，{'\n'}我們會盡快修復。
-            </Text>
+              placeholder="簡短描述問題"
+              placeholderTextColor={aiTokens.muted}
+              style={[inputStyle, fieldErrors.title ? { borderColor: aiTokens.danger } : null]}
+            />
+            {fieldErrors.title ? <StatusLine tone="danger">{fieldErrors.title}</StatusLine> : null}
           </View>
-        </AnimatedCard>
 
-        <Card title="問題類型">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {CATEGORY_OPTIONS.map((option) => (
-              <Button
-                key={option.key}
-                text={option.label}
-                kind={category === option.key ? 'primary' : 'secondary'}
-                onPress={() => setCategory(option.key)}
-              />
-            ))}
+          <View style={field}>
+            <Text style={label}>詳細描述（必填）</Text>
+            <TextInput
+              ref={descriptionInput}
+              accessibilityLabel="問題詳細描述"
+              accessibilityHint={fieldErrors.description}
+              value={description}
+              editable={!submitting}
+              maxLength={4000}
+              onChangeText={(value) => {
+                setDescription(value);
+                if (fieldErrors.description)
+                  setFieldErrors((errors) => ({ ...errors, description: undefined }));
+              }}
+              placeholder="發生了什麼事？"
+              placeholderTextColor={aiTokens.muted}
+              multiline
+              style={[
+                inputStyle,
+                { minHeight: 112, textAlignVertical: 'top' },
+                fieldErrors.description ? { borderColor: aiTokens.danger } : null,
+              ]}
+            />
+            {fieldErrors.description ? (
+              <StatusLine tone="danger">{fieldErrors.description}</StatusLine>
+            ) : null}
           </View>
-        </Card>
 
-        <Card title="嚴重程度">
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {SEVERITY_OPTIONS.map((option) => (
-              <Button
-                key={option.key}
-                text={option.label}
-                kind={severity === option.key ? 'primary' : 'secondary'}
-                onPress={() => setSeverity(option.key)}
-              />
-            ))}
+          <View style={field}>
+            <Text style={label}>重現步驟（選填）</Text>
+            <TextInput
+              accessibilityLabel="重現步驟"
+              value={steps}
+              editable={!submitting}
+              onChangeText={setSteps}
+              placeholder={'1. 先做什麼\n2. 再做什麼\n3. 然後…'}
+              placeholderTextColor={aiTokens.muted}
+              multiline
+              style={[inputStyle, { minHeight: 88, textAlignVertical: 'top' }]}
+            />
           </View>
-        </Card>
 
-        <Card title="問題描述">
-          <View style={{ gap: 14 }}>
-            <View>
-              <Text style={{ color: theme.colors.muted, fontSize: 13, marginBottom: 8 }}>
-                標題 *
-              </Text>
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder="簡短描述問題"
-                placeholderTextColor={theme.colors.muted}
-                style={{
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.surface2,
-                  color: theme.colors.text,
-                }}
-              />
-            </View>
-
-            <View>
-              <Text style={{ color: theme.colors.muted, fontSize: 13, marginBottom: 8 }}>
-                詳細描述 *
-              </Text>
-              <TextInput
-                value={description}
-                onChangeText={setDescription}
-                placeholder="請詳細描述您遇到的問題"
-                placeholderTextColor={theme.colors.muted}
-                multiline
-                numberOfLines={4}
-                style={{
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.surface2,
-                  color: theme.colors.text,
-                  minHeight: 100,
-                  textAlignVertical: 'top',
-                }}
-              />
-            </View>
-
-            <View>
-              <Text style={{ color: theme.colors.muted, fontSize: 13, marginBottom: 8 }}>
-                重現步驟（選填）
-              </Text>
-              <TextInput
-                value={steps}
-                onChangeText={setSteps}
-                placeholder="1. 先做什麼&#10;2. 再做什麼&#10;3. 然後..."
-                placeholderTextColor={theme.colors.muted}
-                multiline
-                numberOfLines={3}
-                style={{
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.surface2,
-                  color: theme.colors.text,
-                  minHeight: 80,
-                  textAlignVertical: 'top',
-                }}
-              />
-            </View>
-
-            <View>
-              <Text style={{ color: theme.colors.muted, fontSize: 13, marginBottom: 8 }}>
-                預期行為（選填）
-              </Text>
-              <TextInput
-                value={expected}
-                onChangeText={setExpected}
-                placeholder="您原本期望會發生什麼？"
-                placeholderTextColor={theme.colors.muted}
-                style={{
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                  backgroundColor: theme.colors.surface2,
-                  color: theme.colors.text,
-                }}
-              />
-            </View>
+          <View style={field}>
+            <Text style={label}>預期結果（選填）</Text>
+            <TextInput
+              accessibilityLabel="預期結果"
+              value={expected}
+              editable={!submitting}
+              onChangeText={setExpected}
+              placeholder="原本預期會發生什麼？"
+              placeholderTextColor={aiTokens.muted}
+              style={inputStyle}
+            />
           </View>
-        </Card>
+        </View>
+      </AICard>
 
-        <Card title="附加資訊">
-          <View style={{ gap: 12 }}>
+      <AICard title="附加資訊">
+        <View>
+          <SwitchRow
+            label="包含裝置資訊"
+            detail="型號、系統版本、App 版本"
+            value={includeDeviceInfo}
+            disabled={submitting}
+            onChange={(value) => {
+              haptics.selection();
+              setIncludeDeviceInfo(value);
+            }}
+          />
+          {auth.user ? (
+            <SwitchRow
+              label="包含帳號資訊"
+              detail="方便我們回覆你"
+              value={includeUserInfo}
+              disabled={submitting}
+              onChange={(value) => {
+                haptics.selection();
+                setIncludeUserInfo(value);
+              }}
+            />
+          ) : null}
+          {includeDeviceInfo ? (
             <View
               style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                marginTop: theme.space.sm,
+                padding: theme.space.md,
+                borderRadius: theme.radius.md,
+                backgroundColor: aiTokens.panel,
               }}
             >
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: theme.colors.text, fontWeight: '600' }}>包含裝置資訊</Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                  型號、系統版本、App 版本
-                </Text>
-              </View>
-              <Button
-                text={includeDeviceInfo ? '已啟用' : '已停用'}
-                kind={includeDeviceInfo ? 'primary' : 'secondary'}
-                onPress={() => setIncludeDeviceInfo(!includeDeviceInfo)}
-              />
-            </View>
-
-            {auth.user && (
-              <View
+              <Text
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
+                  ...theme.typography.caption,
+                  color: aiTokens.muted,
+                  fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
                 }}
               >
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.colors.text, fontWeight: '600' }}>包含帳號資訊</Text>
-                  <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-                    方便我們聯繫您了解更多細節
-                  </Text>
-                </View>
-                <Button
-                  text={includeUserInfo ? '已啟用' : '已停用'}
-                  kind={includeUserInfo ? 'primary' : 'secondary'}
-                  onPress={() => setIncludeUserInfo(!includeUserInfo)}
-                />
-              </View>
-            )}
-
-            {includeDeviceInfo && (
-              <View
-                style={{
-                  padding: 12,
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.surface2,
-                }}
-              >
-                <Text style={{ color: theme.colors.muted, fontSize: 11, fontFamily: 'monospace' }}>
-                  {Platform.OS} {Platform.Version} · {Device.modelName}
-                  {'\n'}App v{Constants.expoConfig?.version || '?'}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Card>
-
-        {submitting ? (
-          <Card title="">
-            <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-              <ActivityIndicator size="large" color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.muted, marginTop: 12 }}>正在提交回報...</Text>
+                {Platform.OS} {Platform.Version} · {Device.modelName}
+                {'\n'}App v{Constants.expoConfig?.version || '?'}
+              </Text>
             </View>
-          </Card>
-        ) : (
-          <View style={{ gap: 10 }}>
-            <Button text="提交回報" kind="primary" onPress={handleSubmit} />
-            <Button text="取消" onPress={() => nav?.goBack?.()} />
-          </View>
-        )}
-      </ScrollView>
-    </Screen>
+          ) : null}
+        </View>
+      </AICard>
+
+      <AICard>
+        <View style={{ gap: theme.space.md }}>
+          {error ? <StatusLine tone="danger">{error}</StatusLine> : null}
+          <AIButton
+            label={submitting ? '正在送出…' : error ? '重試送出' : '送出回報'}
+            disabled={submitting}
+            onPress={() => {
+              haptics.commit();
+              void handleSubmit();
+            }}
+          />
+        </View>
+      </AICard>
+    </AIDetailScreen>
+  );
+}
+
+function SwitchRow({
+  label,
+  detail,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  detail: string;
+  value: boolean;
+  disabled: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space.md,
+        minHeight: 56,
+        paddingVertical: theme.space.sm,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: aiTokens.border,
+      }}
+    >
+      <View style={{ flex: 1, gap: theme.space.xxs }}>
+        <Text style={{ ...theme.typography.body, color: aiTokens.text, fontWeight: '600' }}>
+          {label}
+        </Text>
+        <Text style={{ ...theme.typography.footnote, color: aiTokens.muted }}>{detail}</Text>
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={detail}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        trackColor={{ false: aiTokens.border, true: aiTokens.ai }}
+      />
+    </View>
   );
 }

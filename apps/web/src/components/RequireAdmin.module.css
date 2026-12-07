@@ -1,0 +1,101 @@
+/* Teaching management is not open: say so once, then offer the two real
+   destinations as full-width rows (rows change background only). */
+.state {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 40rem;
+}
+
+.destinations ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+
+.destinations li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: 12px 8px;
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.row:active {
+  background: var(--panel);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--bg-soft);
+  }
+}
+
+.rowText {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.rowDetail {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.session {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.session p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.session p[role='alert'] {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .row {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .row:focus-visible {
+    outline-color: Highlight;
+  }
+}

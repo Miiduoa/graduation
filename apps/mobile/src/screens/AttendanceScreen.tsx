@@ -19,12 +19,9 @@ import {
   View,
   Text,
   ScrollView,
-  Pressable,
   Modal,
   TextInput,
   RefreshControl,
-  ActivityIndicator,
-  Alert,
   LayoutAnimation,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,7 +29,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { CardListSkeleton } from './campusServices/ServiceSkeletons';
+import { StatusLine } from './detailParts';
 import { useAuth } from '../state/auth';
 import { usePermissions } from '../hooks/usePermissions';
 import { earnXP } from '../services/gamificationEngine';
@@ -180,6 +180,7 @@ function getAttendanceRateKind(rate?: number): 'success' | 'default' | 'danger' 
 
 export function AttendanceScreen(props: any) {
   useThemeVersion();
+  const haptics = useHaptics();
   const nav = props?.navigation;
   const insets = useSafeAreaInsets();
   const auth = useAuth();
@@ -195,6 +196,15 @@ export function AttendanceScreen(props: any) {
   const [overallRate, setOverallRate] = useState(0);
   const [riskStudents, setRiskStudents] = useState<HighRiskStudent[]>([]);
   const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalytics | null>(null);
+  // A failed read is shown as an error with a retry, never as "no courses".
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Inline replacements for blocking dialogs.
+  const [createNotice, setCreateNotice] = useState('');
+  const [leaveNotice, setLeaveNotice] = useState('');
+  const [pageNotice, setPageNotice] = useState<{
+    tone: 'success' | 'danger' | 'warning';
+    text: string;
+  } | null>(null);
 
   // ── Role detection: combine permissions + course data ──
   const routeIsTeacher = props?.route?.params?.isTeacher as boolean | undefined;
@@ -253,8 +263,10 @@ export function AttendanceScreen(props: any) {
       setCompletedSessions(
         all.filter((s) => s.status === 'completed').sort((a, b) => b.startTime - a.startTime),
       );
+      setLoadFailed(false);
     } catch (e) {
       console.error('AttendanceScreen loadData:', e);
+      setLoadFailed(true);
     }
   }, [auth.user?.uid, isTeacher]);
 
@@ -274,7 +286,13 @@ export function AttendanceScreen(props: any) {
 
   // ── Handlers ──
   const handleCreateSession = async () => {
-    if (!selectedCourse) return Alert.alert('請選擇課程');
+    if (!selectedCourse) {
+      haptics.warning();
+      setCreateNotice('請先選擇課程。');
+      return;
+    }
+    haptics.commit();
+    setCreateNotice('');
     try {
       const session = await createSession({
         courseId: selectedCourse.id,
@@ -307,15 +325,22 @@ export function AttendanceScreen(props: any) {
       }
       nav?.navigate?.('AttendanceLive', { sessionId: session.id, isTeacher: true });
       earnXP('attend_class');
-    } catch (e) {
-      Alert.alert('建立失敗', '請稍後再試');
+    } catch {
+      haptics.warning();
+      setCreateNotice('點名沒有啟動，請再試一次。');
     }
   };
 
   const handleSubmitLeave = async () => {
-    if (!leaveReason.trim()) return Alert.alert('請輸入原因');
+    if (!leaveReason.trim()) {
+      haptics.warning();
+      setLeaveNotice('請先寫下請假原因。');
+      return;
+    }
     const course = courses.find((c) => c.id === leaveCourseId) || studentCourses[0];
     if (!course) return;
+    haptics.commit();
+    setLeaveNotice('');
     try {
       await submitLeaveRequest({
         studentId: auth.user?.uid || 'S001',
@@ -343,7 +368,9 @@ export function AttendanceScreen(props: any) {
       } catch (brainErr) {
         console.warn('[Attendance] brain.observe failed:', brainErr);
       }
-      Alert.alert('已提交', '假單已送出，等待教師審核');
+      // The leave service accepted the request: confirm in place, not in a dialog.
+      haptics.success();
+      setPageNotice({ tone: 'success', text: '假單已送出，等待教師審核。' });
       setShowLeaveModal(false);
       setLeaveReason('');
       await loadData();
@@ -359,12 +386,21 @@ export function AttendanceScreen(props: any) {
       } catch (brainErr) {
         console.warn('[Attendance] brain.observe failed:', brainErr);
       }
-      Alert.alert('提交失敗');
+      haptics.warning();
+      setLeaveNotice('假單沒有送出，內容已保留，請再試一次。');
     }
   };
 
   const handleReviewLeave = async (id: string, approved: boolean) => {
-    await reviewLeaveRequest(id, approved, approved ? '已批准' : '不予批准');
+    haptics.commit();
+    try {
+      await reviewLeaveRequest(id, approved, approved ? '已批准' : '不予批准');
+      haptics.success();
+      setPageNotice({ tone: 'success', text: approved ? '已批准假單。' : '已退回假單。' });
+    } catch {
+      haptics.warning();
+      setPageNotice({ tone: 'danger', text: '假單審核沒有完成，請再試一次。' });
+    }
     await loadData();
   };
 
@@ -385,14 +421,43 @@ export function AttendanceScreen(props: any) {
         style={{
           flex: 1,
           backgroundColor: theme.colors.bg,
-          justifyContent: 'center',
-          alignItems: 'center',
+          paddingTop: insets.top + theme.space.md,
         }}
       >
-        <ActivityIndicator size="large" color={theme.colors.accent} />
-        <Text style={{ color: theme.colors.muted, marginTop: 12, fontSize: 14 }}>
-          載入課程資料...
-        </Text>
+        <CardListSkeleton label="正在讀取點名與課程資料" cards={3} lines={2} />
+      </View>
+    );
+  }
+
+  if (loadFailed && courses.length === 0) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.bg,
+          paddingTop: insets.top + theme.space.md,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          gap: theme.space.md,
+        }}
+      >
+        <StatusLine tone="danger">無法讀取點名資料，請再試一次。</StatusLine>
+        <ActionPressable
+          accessibilityRole="button"
+          onPress={() => {
+            setLoading(true);
+            void loadData().finally(() => setLoading(false));
+          }}
+          style={({ pressed }) => ({
+            alignSelf: 'flex-start',
+            minHeight: 44,
+            paddingHorizontal: theme.space.md,
+            justifyContent: 'center',
+            borderRadius: theme.radius.md,
+            backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+          })}
+        >
+          <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>重新讀取</Text>
+        </ActionPressable>
       </View>
     );
   }
@@ -403,7 +468,7 @@ export function AttendanceScreen(props: any) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 40 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + theme.space.xl }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -429,15 +494,24 @@ export function AttendanceScreen(props: any) {
               marginBottom: 16,
             }}
           >
-            <Pressable
+            <ActionPressable
               accessibilityRole="button"
               accessibilityLabel="返回"
               onPress={() => nav?.goBack?.()}
-              hitSlop={12}
-              style={{ marginRight: 12 }}
+              hitSlop={8}
+              pressScale={1}
+              style={({ pressed }) => ({
+                marginRight: theme.space.sm,
+                minWidth: 44,
+                minHeight: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+              })}
             >
               <Ionicons name="arrow-back" size={22} color={theme.colors.text} />
-            </Pressable>
+            </ActionPressable>
             <View style={{ flex: 1 }}>
               <Text
                 accessibilityRole="header"
@@ -457,7 +531,7 @@ export function AttendanceScreen(props: any) {
           </View>
 
           {/* 從正式課堂工作台進入，避免以外部課號或假場次發起簽到。 */}
-          <Pressable
+          <ActionPressable
             accessibilityRole="button"
             accessibilityLabel={isTeacher ? '前往教師課堂點名' : '查看正式課堂簽到'}
             onPress={() => nav?.navigate?.(isTeacher ? 'TeacherCockpit' : 'MyAttendanceHistory')}
@@ -481,7 +555,7 @@ export function AttendanceScreen(props: any) {
               {isTeacher ? '前往教師課堂點名' : '查看正式課堂簽到'}
             </Text>
             <Ionicons name="arrow-forward-outline" size={18} color={theme.colors.accent} />
-          </Pressable>
+          </ActionPressable>
 
           {/* Stats Row */}
           <View
@@ -538,13 +612,31 @@ export function AttendanceScreen(props: any) {
           </View>
         </View>
 
+        {pageNotice || loadFailed ? (
+          <View
+            style={{
+              paddingHorizontal: theme.layout.screenHorizontalPadding,
+              marginBottom: theme.space.sm,
+              gap: theme.space.xs,
+            }}
+          >
+            {pageNotice ? <StatusLine tone={pageNotice.tone}>{pageNotice.text}</StatusLine> : null}
+            {loadFailed ? (
+              <StatusLine tone="warning">
+                這次沒有更新點名資料，以下是上次讀到的內容；下拉可以重新讀取。
+              </StatusLine>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* ═══ Active Sessions Alert ═══ */}
         {activeSessions.length > 0 && (
           <>
             <SectionHeader title="進行中的點名" />
             <GroupedCard>
               {activeSessions.map((session, idx) => (
-                <Pressable
+                <ActionPressable
+                  pressScale={1}
                   key={session.id}
                   onPress={() =>
                     nav?.navigate?.('AttendanceLive', { sessionId: session.id, isTeacher })
@@ -557,7 +649,7 @@ export function AttendanceScreen(props: any) {
                     paddingHorizontal: 16,
                     borderBottomWidth: idx < activeSessions.length - 1 ? 1 : 0,
                     borderBottomColor: theme.colors.separator,
-                    opacity: pressed ? 0.6 : 1,
+                    backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
                   })}
                 >
                   <View
@@ -598,7 +690,7 @@ export function AttendanceScreen(props: any) {
                       {isTeacher ? '管理' : '簽到'}
                     </Text>
                   </View>
-                </Pressable>
+                </ActionPressable>
               ))}
             </GroupedCard>
           </>
@@ -632,11 +724,13 @@ export function AttendanceScreen(props: any) {
                 </View>
               ) : (
                 teacherCourses.map((course, idx) => (
-                  <Pressable
+                  <ActionPressable
+                    pressScale={1}
                     key={course.id}
                     onPress={() => {
                       setSelectedCourse(course);
                       setLocationInput('');
+                      setCreateNotice('');
                       setShowCreateModal(true);
                     }}
                     style={({ pressed }) => ({
@@ -647,7 +741,7 @@ export function AttendanceScreen(props: any) {
                       paddingHorizontal: 16,
                       borderBottomWidth: idx < teacherCourses.length - 1 ? 1 : 0,
                       borderBottomColor: theme.colors.separator,
-                      opacity: pressed ? 0.6 : 1,
+                      backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
                     })}
                   >
                     <View style={{ width: 24, alignItems: 'center' }}>
@@ -666,7 +760,7 @@ export function AttendanceScreen(props: any) {
                         啟動
                       </Text>
                     </View>
-                  </Pressable>
+                  </ActionPressable>
                 ))
               )}
             </GroupedCard>
@@ -733,38 +827,36 @@ export function AttendanceScreen(props: any) {
                         </View>
                         {req.status === 'pending' ? (
                           <View style={{ flexDirection: 'row', gap: 8, marginLeft: 12 }}>
-                            <Pressable
+                            <ActionPressable
                               accessibilityRole="button"
                               accessibilityLabel={`批准${req.studentName}的假單`}
-                              hitSlop={4}
                               onPress={() => handleReviewLeave(req.id, true)}
                               style={{
                                 backgroundColor: theme.colors.success,
-                                width: 36,
-                                height: 36,
-                                borderRadius: 18,
+                                width: 44,
+                                height: 44,
+                                borderRadius: 22,
                                 justifyContent: 'center',
                                 alignItems: 'center',
                               }}
                             >
                               <Ionicons name="checkmark" size={20} color={theme.colors.onSuccess} />
-                            </Pressable>
-                            <Pressable
+                            </ActionPressable>
+                            <ActionPressable
                               accessibilityRole="button"
                               accessibilityLabel={`拒絕${req.studentName}的假單`}
-                              hitSlop={4}
                               onPress={() => handleReviewLeave(req.id, false)}
                               style={{
                                 backgroundColor: theme.colors.danger,
-                                width: 36,
-                                height: 36,
-                                borderRadius: 18,
+                                width: 44,
+                                height: 44,
+                                borderRadius: 22,
                                 justifyContent: 'center',
                                 alignItems: 'center',
                               }}
                             >
                               <Ionicons name="close" size={20} color={theme.colors.onDanger} />
-                            </Pressable>
+                            </ActionPressable>
                           </View>
                         ) : (
                           <View>
@@ -993,9 +1085,12 @@ export function AttendanceScreen(props: any) {
             {/* Student: Quick leave + My requests */}
             <SectionHeader title="請假" />
             <GroupedCard>
-              <Pressable
+              <ActionPressable
+                pressScale={1}
                 onPress={() => {
                   setLeaveCourseId(studentCourses[0]?.id || '');
+                  setLeaveNotice('');
+                  setPageNotice(null);
                   setShowLeaveModal(true);
                 }}
                 style={({ pressed }) => ({
@@ -1006,7 +1101,7 @@ export function AttendanceScreen(props: any) {
                   paddingHorizontal: 16,
                   borderBottomWidth: leaveRequests.length > 0 ? 1 : 0,
                   borderBottomColor: theme.colors.separator,
-                  opacity: pressed ? 0.6 : 1,
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
                 })}
               >
                 <View style={{ width: 24, alignItems: 'center' }}>
@@ -1021,7 +1116,7 @@ export function AttendanceScreen(props: any) {
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-              </Pressable>
+              </ActionPressable>
 
               {leaveRequests.slice(0, 5).map((req, idx) => (
                 <View
@@ -1382,7 +1477,8 @@ export function AttendanceScreen(props: any) {
         {/* ═══ Analytics Link ═══ */}
         <SectionHeader title="深入分析" />
         <GroupedCard>
-          <Pressable
+          <ActionPressable
+            pressScale={1}
             onPress={() => nav?.navigate?.('AttendanceAnalytics', { isTeacher })}
             style={({ pressed }) => ({
               flexDirection: 'row',
@@ -1390,7 +1486,7 @@ export function AttendanceScreen(props: any) {
               gap: 14,
               paddingVertical: 14,
               paddingHorizontal: 16,
-              opacity: pressed ? 0.6 : 1,
+              backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
             })}
           >
             <View style={{ width: 24, alignItems: 'center' }}>
@@ -1405,7 +1501,7 @@ export function AttendanceScreen(props: any) {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-          </Pressable>
+          </ActionPressable>
         </GroupedCard>
       </ScrollView>
 
@@ -1480,9 +1576,12 @@ export function AttendanceScreen(props: any) {
               ].map((mode) => {
                 const sel = selectedMode === mode.id;
                 return (
-                  <Pressable
+                  <ActionPressable
                     key={mode.id}
-                    onPress={() => setSelectedMode(mode.id)}
+                    onPress={() => {
+                      if (selectedMode !== mode.id) haptics.selection();
+                      setSelectedMode(mode.id);
+                    }}
                     style={{
                       flex: 1,
                       padding: 16,
@@ -1515,7 +1614,7 @@ export function AttendanceScreen(props: any) {
                     >
                       {mode.desc}
                     </Text>
-                  </Pressable>
+                  </ActionPressable>
                 );
               })}
             </View>
@@ -1548,28 +1647,42 @@ export function AttendanceScreen(props: any) {
               placeholderTextColor={theme.colors.muted}
             />
 
+            {createNotice ? (
+              <StatusLine tone="danger" style={{ marginBottom: theme.space.md }}>
+                {createNotice}
+              </StatusLine>
+            ) : null}
+
             {/* Start Button */}
-            <Pressable
+            <ActionPressable
               onPress={handleCreateSession}
               style={({ pressed }) => ({
-                backgroundColor: theme.colors.accent,
-                borderRadius: 14,
-                paddingVertical: 16,
+                backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+                borderRadius: theme.radius.lg,
+                minHeight: 52,
+                justifyContent: 'center',
                 alignItems: 'center',
-                opacity: pressed ? 0.85 : 1,
               })}
             >
               <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: '700' }}>
                 啟動點名
               </Text>
-            </Pressable>
+            </ActionPressable>
 
-            <Pressable
+            <ActionPressable
               onPress={() => setShowCreateModal(false)}
-              style={{ marginTop: 12, alignItems: 'center', paddingVertical: 12 }}
+              style={({ pressed }) => ({
+                marginTop: theme.space.sm,
+                minHeight: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+              })}
+              pressScale={1}
             >
               <Text style={{ color: theme.colors.muted, fontSize: 14 }}>取消</Text>
-            </Pressable>
+            </ActionPressable>
           </View>
         </View>
       </Modal>
@@ -1637,9 +1750,12 @@ export function AttendanceScreen(props: any) {
                 style={{ marginBottom: 20 }}
               >
                 {studentCourses.map((c) => (
-                  <Pressable
+                  <ActionPressable
                     key={c.id}
-                    onPress={() => setLeaveCourseId(c.id)}
+                    onPress={() => {
+                      if (leaveCourseId !== c.id) haptics.selection();
+                      setLeaveCourseId(c.id);
+                    }}
                     style={{
                       backgroundColor:
                         leaveCourseId === c.id ? theme.colors.accent : theme.colors.surface,
@@ -1660,7 +1776,7 @@ export function AttendanceScreen(props: any) {
                     >
                       {c.name}
                     </Text>
-                  </Pressable>
+                  </ActionPressable>
                 ))}
               </ScrollView>
 
@@ -1677,9 +1793,12 @@ export function AttendanceScreen(props: any) {
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
                 {LEAVE_CATEGORIES.map((cat) => (
-                  <Pressable
+                  <ActionPressable
                     key={cat.id}
-                    onPress={() => setLeaveCategory(cat.id)}
+                    onPress={() => {
+                      if (leaveCategory !== cat.id) haptics.selection();
+                      setLeaveCategory(cat.id);
+                    }}
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
@@ -1707,7 +1826,7 @@ export function AttendanceScreen(props: any) {
                     >
                       {cat.label}
                     </Text>
-                  </Pressable>
+                  </ActionPressable>
                 ))}
               </View>
 
@@ -1723,7 +1842,7 @@ export function AttendanceScreen(props: any) {
                 請假原因
               </Text>
               <TextInput
-                placeholder="簡述請假原因..."
+                placeholder="簡述請假原因…"
                 value={leaveReason}
                 onChangeText={setLeaveReason}
                 multiline
@@ -1743,27 +1862,41 @@ export function AttendanceScreen(props: any) {
                 placeholderTextColor={theme.colors.muted}
               />
 
-              <Pressable
+              {leaveNotice ? (
+                <StatusLine tone="danger" style={{ marginBottom: theme.space.md }}>
+                  {leaveNotice}
+                </StatusLine>
+              ) : null}
+
+              <ActionPressable
                 onPress={handleSubmitLeave}
                 style={({ pressed }) => ({
-                  backgroundColor: theme.colors.accent,
-                  borderRadius: 14,
-                  paddingVertical: 16,
+                  backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+                  borderRadius: theme.radius.lg,
+                  minHeight: 52,
+                  justifyContent: 'center',
                   alignItems: 'center',
-                  opacity: pressed ? 0.85 : 1,
                 })}
               >
                 <Text style={{ color: theme.colors.onAccent, fontSize: 14, fontWeight: '700' }}>
                   提交請假
                 </Text>
-              </Pressable>
+              </ActionPressable>
 
-              <Pressable
+              <ActionPressable
                 onPress={() => setShowLeaveModal(false)}
-                style={{ marginTop: 12, alignItems: 'center', paddingVertical: 12 }}
+                style={({ pressed }) => ({
+                  marginTop: theme.space.sm,
+                  minHeight: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: theme.radius.md,
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+                })}
+                pressScale={1}
               >
                 <Text style={{ color: theme.colors.muted, fontSize: 14 }}>取消</Text>
-              </Pressable>
+              </ActionPressable>
             </ScrollView>
           </View>
         </View>

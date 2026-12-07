@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { useTheme } from '../state/theme';
 import { AIDetailScreen, AICard, AIButton } from '../ui/aiFirst';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadCourseQuizNotices, type CourseQuizNotices } from '../features/courseQuizzes';
+import { FadeIn, useStagger } from '../ui/motion';
+import { CardListSkeleton } from './campusServices/ServiceSkeletons';
+import { StatusLine } from './detailParts';
 
 type Props = {
   navigation?: Parameters<typeof safeNavigate>[0] & { goBack?: () => void };
@@ -68,7 +71,7 @@ function QuizNotices({
         if (active) setData(value);
       })
       .catch(() => {
-        if (active) setError('無法載入測驗通知，請確認網路與課程權限後再試一次。');
+        if (active) setError('無法讀取測驗通知，請再試一次。');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -80,11 +83,13 @@ function QuizNotices({
   const body = { ...theme.typography.body, color: theme.colors.text };
   const secondary = { ...theme.typography.bodySmall, color: theme.colors.muted };
   const notices = data?.notices.filter((notice) => !quizId || notice.id === quizId) ?? [];
+  const stagger = useStagger(notices.length > 0);
   return (
     <AIDetailScreen
       title="課程測驗"
       subtitle={data?.groupName}
       onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
     >
       {!uid ? (
         <AICard title="登入後查看">
@@ -98,16 +103,11 @@ function QuizNotices({
           </View>
         </AICard>
       ) : loading ? (
-        <AICard>
-          <ActivityIndicator color={theme.colors.accent} />
-          <Text style={secondary}>正在載入測驗通知…</Text>
-        </AICard>
+        <CardListSkeleton label="正在讀取測驗通知" cards={2} lines={3} action />
       ) : error ? (
-        <AICard title="暫時無法載入">
+        <AICard title="暫時無法讀取">
           <View style={{ gap: theme.space.md }}>
-            <Text accessibilityRole="alert" style={body}>
-              {error}
-            </Text>
+            <StatusLine tone="danger">{error}</StatusLine>
             <AIButton label="重新載入" onPress={() => retry((value) => value + 1)} />
           </View>
         </AICard>
@@ -115,7 +115,8 @@ function QuizNotices({
         <>
           <AICard title="應試方式">
             <Text style={body}>
-              有題目的評量可在 App 內作答；沒有題目時可依教師說明以文字作答。成績以教師發布後的結果為準。
+              有題目的評量可在 App
+              內作答，沒有題目時依教師說明以文字作答；成績以教師發布的結果為準。
             </Text>
           </AICard>
           {!notices.length ? (
@@ -123,36 +124,36 @@ function QuizNotices({
               <Text style={secondary}>請確認課程公告，或向授課教師詢問。</Text>
             </AICard>
           ) : (
-            notices.map((notice) => (
-              <AICard key={notice.id} title={notice.title}>
-                <View style={{ gap: theme.space.sm }}>
-                  <Text style={secondary}>
-                    {notice.type === 'exam' ? '考試' : '測驗'} ·{' '}
-                    {notice.dueAt
-                      ? `公告截止時間：${new Date(notice.dueAt).toLocaleString('zh-TW')}`
-                      : '尚未公告截止時間'}
-                  </Text>
-                  <Text style={body}>
-                    {notice.description || '教師尚未提供應試說明，請查看課程公告。'}
-                  </Text>
-                  <AIButton
-                    label="前往作答"
-                    onPress={() =>
-                      safeNavigate(navigation, 'QuizTaking', {
-                        groupId,
-                        quizId: notice.id,
-                      })
-                    }
-                  />
-                </View>
-              </AICard>
+            notices.map((notice, index) => (
+              <FadeIn key={notice.id} {...stagger(index)}>
+                <AICard title={notice.title}>
+                  <View style={{ gap: theme.space.sm }}>
+                    <Text style={secondary}>
+                      {notice.type === 'exam' ? '考試' : '測驗'} ·{' '}
+                      {notice.dueAt
+                        ? `公告截止時間：${new Date(notice.dueAt).toLocaleString('zh-TW')}`
+                        : '尚未公告截止時間'}
+                    </Text>
+                    <Text style={body}>
+                      {notice.description || '教師尚未提供應試說明，請查看課程公告。'}
+                    </Text>
+                    <AIButton
+                      label="前往作答"
+                      onPress={() =>
+                        safeNavigate(navigation, 'QuizTaking', {
+                          groupId,
+                          quizId: notice.id,
+                        })
+                      }
+                    />
+                  </View>
+                </AICard>
+              </FadeIn>
             ))
           )}
           {data.hasMore ? (
             <AICard>
-              <Text style={secondary}>
-                這門課的通知較多，目前僅顯示部分紀錄。完整安排請向授課教師確認。
-              </Text>
+              <Text style={secondary}>目前只顯示部分通知；完整安排請向授課教師確認。</Text>
             </AICard>
           ) : null}
         </>

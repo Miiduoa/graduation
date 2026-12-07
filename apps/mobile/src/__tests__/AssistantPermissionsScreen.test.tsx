@@ -44,6 +44,9 @@ test('lists write permission toggles defaulting off and saves changes', async ()
   const view = render(<AssistantPermissionsScreen navigation={navigation} />);
   await waitFor(() => expect(view.getByText('送出請假申請')).toBeTruthy());
   expect(view.getByText(/預設全部關閉/)).toBeTruthy();
+  // The scope details sit behind 了解更多 and stay one tap away.
+  expect(view.queryByText(/拆待辦／設提醒/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '了解更多：助理權限涵蓋範圍' }));
   expect(view.getByText(/拆待辦／設提醒/)).toBeTruthy();
   expect(view.getByText('建立個人待辦與提醒')).toBeTruthy();
   expect(view.getByText('存成宿舍報修備忘')).toBeTruthy();

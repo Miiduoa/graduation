@@ -80,7 +80,9 @@ test('profile fields come from the current account and a save sends only editabl
   expect(view.queryByText(/王小明|1099502|GPA 衝|用 AI 生成/)).toBeNull();
   fill(view);
   fireEvent.press(view.getByText('儲存'));
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('已儲存', '個人資料已更新。'));
+  // The confirmation is inline (no blocking dialog) and only after the read-back matches.
+  await waitFor(() => expect(view.getByText('個人資料已儲存。')).toBeTruthy());
+  expect(Alert.alert).not.toHaveBeenCalled();
   expect(firebaseSource.updateUser).toHaveBeenCalledWith('user-a', {
     displayName: '新的名字',
     bio: '新的簡介',
@@ -95,14 +97,9 @@ test('a failed write keeps the edits available and never displays a saved result
   const view = render(<ProfileEditAiFirstScreen />);
   fill(view);
   fireEvent.press(view.getByText('儲存'));
-  await waitFor(() =>
-    expect(Alert.alert).toHaveBeenCalledWith(
-      '無法確認儲存結果',
-      '未收到資料更新的確認，請檢查網路後重試。',
-    ),
-  );
+  await waitFor(() => expect(view.getByText(/未收到資料更新的確認/)).toBeTruthy());
   expect(view.getByDisplayValue('  新的名字  ')).toBeTruthy();
-  expect(Alert.alert).not.toHaveBeenCalledWith('已儲存', expect.anything());
+  expect(view.queryByText('個人資料已儲存。')).toBeNull();
   expect(mockAuth.refreshProfile).not.toHaveBeenCalled();
 });
 
@@ -114,9 +111,10 @@ test('the pending save prevents double writes and waits for the server response'
   fireEvent.press(view.getByText('儲存'));
   fireEvent.press(view.getByText('儲存中…'));
   expect(firebaseSource.updateUser).toHaveBeenCalledTimes(1);
-  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(view.queryByText('個人資料已儲存。')).toBeNull();
+  expect(view.getByText('正在儲存並核對個人資料…')).toBeTruthy();
   await act(async () => pending.resolve(saved()));
-  expect(Alert.alert).toHaveBeenCalledWith('已儲存', '個人資料已更新。');
+  expect(view.getByText('個人資料已儲存。')).toBeTruthy();
 });
 
 test('a late save response for the previous account cannot refresh or announce success in the new account', async () => {
@@ -136,7 +134,7 @@ test('a late save response for the previous account cannot refresh or announce s
   expect(view.queryByDisplayValue('  新的名字  ')).toBeNull();
   expect(view.getByDisplayValue('另一位同學')).toBeTruthy();
   await act(async () => pending.resolve(saved()));
-  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(view.queryByText('個人資料已儲存。')).toBeNull();
   expect(mockAuth.refreshProfile).not.toHaveBeenCalled();
 });
 
@@ -166,10 +164,25 @@ test('a mismatched server readback never becomes a saved claim', async () => {
   const view = render(<ProfileEditAiFirstScreen />);
   fill(view);
   fireEvent.press(view.getByText('儲存'));
-  await waitFor(() =>
-    expect(Alert.alert).toHaveBeenCalledWith('無法確認儲存結果', expect.any(String)),
-  );
-  expect(Alert.alert).not.toHaveBeenCalledWith('已儲存', expect.anything());
+  await waitFor(() => expect(view.getByText(/未收到資料更新的確認/)).toBeTruthy());
+  expect(view.queryByText('個人資料已儲存。')).toBeNull();
+});
+
+test('an empty display name is flagged in place instead of a dialog', async () => {
+  const view = render(<ProfileEditAiFirstScreen />);
+  fireEvent.changeText(view.getByLabelText('顯示名稱'), '   ');
+  fireEvent.press(view.getByText('儲存'));
+  expect(view.getByText('顯示名稱不能留白。')).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(firebaseSource.updateUser).not.toHaveBeenCalled();
+});
+
+test('a failed profile read offers a retry', () => {
+  mockAuth.profile = null;
+  mockAuth.error = '暫時讀不到資料，請稍後再試';
+  const view = render(<ProfileEditAiFirstScreen />);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
+  expect(mockAuth.refreshProfile).toHaveBeenCalledTimes(1);
 });
 
 test('demo accounts have a truthful read-only state rather than a simulated save action', () => {

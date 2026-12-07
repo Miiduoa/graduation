@@ -18,8 +18,11 @@ import * as Sharing from 'expo-sharing';
 import { useNavigation } from '@react-navigation/native';
 import { homeworkDescriptionText } from '@campus/shared/src/puLmsReadonly';
 
-import { Card, ErrorState, LoadingState, Screen, SectionTitle } from '../ui/components';
+import { Card, ErrorState, Screen, SectionTitle } from '../ui/components';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { FadeIn, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { theme } from '../ui/theme';
+import { CoursePageSkeleton, StatusLine } from './detailParts';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { CourseDemoDataRibbon, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import { useAuth } from '../state/auth';
@@ -47,7 +50,10 @@ import {
   type TCHomeworkDetail,
   type TCHomeworkSubmission as TCHWSubmission,
 } from '../services/tronClassClient';
-import { isTronClassPuHostedUrl } from '../services/tronClassDataEnabled';
+import {
+  isTronClassDataFetchEnabled,
+  isTronClassPuHostedUrl,
+} from '../services/tronClassDataEnabled';
 import {
   guardTronClassWebAccessOrAlert,
   webBrowserOpenWithPuTronClassGate,
@@ -240,12 +246,20 @@ function ImagePreviewModal(props: {
           alignItems: 'center',
         }}
       >
+        {/* Media scrim: white controls on black in both themes. */}
         <View style={{ position: 'absolute', top: 60, right: 20, zIndex: 10 }}>
-          <Pressable onPress={props.onClose} style={{ padding: 8 }}>
-            <Ionicons name="close-circle" size={32} color="#fff" />
-          </Pressable>
+          {/* 32pt icon + padding keeps the 44pt target; press feedback is the scale. */}
+          <ActionPressable
+            onPress={props.onClose}
+            accessibilityRole="button"
+            accessibilityLabel="關閉圖片預覽"
+            hitSlop={8}
+            style={{ padding: theme.space.xs + theme.space.xxs, borderRadius: theme.radius.full }}
+          >
+            <Ionicons name="close-circle" size={32} color="#fff" accessible={false} />
+          </ActionPressable>
         </View>
-        <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600', marginBottom: 12 }}>
+        <Text style={{ ...theme.typography.label, color: '#fff', marginBottom: 12 }}>
           {props.title}
         </Text>
         <Image
@@ -377,6 +391,7 @@ function ExamCard(props: { exam: ExamWithDetails; courseId: number; isFirst?: bo
   const navigation = useNavigation<any>();
   const { exam, courseId, isFirst } = props;
   const [expanded, setExpanded] = useState(false);
+  const animateNext = useAnimateNextLayout();
 
   const score = exam.submission?.exam_score;
   const hasScore = typeof score === 'number';
@@ -428,8 +443,12 @@ function ExamCard(props: { exam: ExamWithDetails; courseId: number; isFirst?: bo
       }}
     >
       <Pressable
-        onPress={() => setExpanded(!expanded)}
+        onPress={() => {
+          animateNext();
+          setExpanded(!expanded);
+        }}
         accessibilityRole="button"
+        accessibilityState={{ expanded }}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -604,7 +623,8 @@ function ExamCard(props: { exam: ExamWithDetails; courseId: number; isFirst?: bo
                     </Text>
                     <Text
                       style={{
-                        color: (attempt.score ?? 0) >= 60 ? theme.colors.success : theme.colors.danger,
+                        color:
+                          (attempt.score ?? 0) >= 60 ? theme.colors.success : theme.colors.danger,
                         fontWeight: '700',
                         fontSize: 14,
                       }}
@@ -708,7 +728,10 @@ function ExamCard(props: { exam: ExamWithDetails; courseId: number; isFirst?: bo
               </Text>
               <Text
                 style={{
-                  color: (exam.submission.exam_score ?? 0) >= 60 ? theme.colors.success : theme.colors.danger,
+                  color:
+                    (exam.submission.exam_score ?? 0) >= 60
+                      ? theme.colors.success
+                      : theme.colors.danger,
                   fontWeight: '700',
                   fontSize: 20,
                 }}
@@ -756,6 +779,7 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
   const navigation = useNavigation<any>();
   const { hw, courseId, isFirst } = props;
   const [expanded, setExpanded] = useState(false);
+  const animateNext = useAnimateNextLayout();
 
   const hasSubmission = (hw.homework_submissions?.length ?? 0) > 0;
   const now = new Date();
@@ -799,8 +823,12 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
       }}
     >
       <Pressable
-        onPress={() => setExpanded(!expanded)}
+        onPress={() => {
+          animateNext();
+          setExpanded(!expanded);
+        }}
         accessibilityRole="button"
+        accessibilityState={{ expanded }}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -898,7 +926,12 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
                           });
                         }
                       }}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingVertical: 4,
+                      }}
                     >
                       <Ionicons name="attach" size={14} color={theme.colors.accent} />
                       <Text style={{ color: theme.colors.accent, fontSize: 12 }}>{att.name}</Text>
@@ -1185,7 +1218,9 @@ function ModuleSection(props: {
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 15, lineHeight: 21 }}>
+            <Text
+              style={{ color: theme.colors.text, fontWeight: '700', fontSize: 15, lineHeight: 21 }}
+            >
               {mod.name}
             </Text>
             <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2 }}>
@@ -1335,8 +1370,14 @@ export function CourseModulesScreen(props: any) {
   const courseName = String(props?.route?.params?.groupName ?? '課程');
   const auth = useAuth();
   const demoMode = validCourseId && isDemoCourseId(courseId);
+  // A real course with TronClass reading switched off reads back as nothing; that is
+  // "not available here", never "no materials yet".
+  const lmsOff = !demoMode && validCourseId && !isTronClassDataFetchEnabled();
+  // Some of the four course reads failed: the page says it may be incomplete.
+  const [incompleteReads, setIncompleteReads] = useState(false);
 
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const animateNext = useAnimateNextLayout();
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
 
   const handlePreviewImage = useCallback((url: string, title: string) => {
@@ -1352,12 +1393,18 @@ export function CourseModulesScreen(props: any) {
     refresh,
     refreshing,
   } = useAsyncList<ModuleWithContent>(async () => {
-    if (!validCourseId) return [];
+    if (!validCourseId || lmsOff) return [];
 
     // Demo course short-circuit — 不依賴 TronClass session
     const useDemo = isDemoCourseId(courseId);
 
     // 同時抓取：模組、活動（教材）、考試、作業
+    let failedReads = 0;
+    const counted = <T,>(read: Promise<T>, fallback: T) =>
+      read.catch(() => {
+        failedReads += 1;
+        return fallback;
+      });
     const [modules, activities, exams, rawHomeworks] = useDemo
       ? await Promise.all([
           Promise.resolve(demoFetchModules(courseId) as TCModule[]),
@@ -1368,15 +1415,21 @@ export function CourseModulesScreen(props: any) {
       : !auth.user
         ? [[] as TCModule[], [] as TCCourseActivity[], [] as TCExamInfo[], [] as any[]]
         : await Promise.all([
-            tcFetchModules(courseId).catch(() => [] as TCModule[]),
-            tcFetchCourseActivities(courseId).catch(() => [] as TCCourseActivity[]),
-            tcFetchCourseExams(courseId).catch(() => [] as TCExamInfo[]),
-            tcFetchHomeworkActivities(courseId).catch(() => [] as any[]),
+            counted(tcFetchModules(courseId), [] as TCModule[]),
+            counted(tcFetchCourseActivities(courseId), [] as TCCourseActivity[]),
+            counted(tcFetchCourseExams(courseId), [] as TCExamInfo[]),
+            counted(tcFetchHomeworkActivities(courseId), [] as any[]),
           ]);
+    setIncompleteReads(failedReads > 0);
 
     // 即使 modules 為空，只要有 activities/exams/homework 仍要顯示
     // 用一個「未分類章節」collect 所有沒有 module_id 的內容
-    if (modules.length === 0 && activities.length === 0 && exams.length === 0 && rawHomeworks.length === 0) {
+    if (
+      modules.length === 0 &&
+      activities.length === 0 &&
+      exams.length === 0 &&
+      rawHomeworks.length === 0
+    ) {
       return [];
     }
     if (modules.length === 0) {
@@ -1447,17 +1500,16 @@ export function CourseModulesScreen(props: any) {
           module: mod,
           // 不再限定 type === 'material'：所有 TronClass 教材類型都顯示
           // （video / online_video / audio / web_link / page / material / page 等）
-          materials: activities.filter((a) =>
-            isCatchAll ? true : a.module_id === mod.id,
-          ),
+          materials: activities.filter((a) => (isCatchAll ? true : a.module_id === mod.id)),
           exams: examWithDetails.filter((e) => (isCatchAll ? true : e.module_id === mod.id)),
-          homeworks: homeworkItems.filter((h) =>
-            isCatchAll ? true : h.module_id === mod.id,
-          ),
+          homeworks: homeworkItems.filter((h) => (isCatchAll ? true : h.module_id === mod.id)),
         };
       })
       .filter((d) => d.materials.length > 0 || d.exams.length > 0 || d.homeworks.length > 0);
-  }, [auth.user?.uid, courseId]);
+  }, [auth.user?.uid, courseId, lmsOff]);
+
+  // The module list rises in once on first arrival; refreshes keep it still.
+  const stagger = useStagger(moduleData.length > 0);
 
   // 所有考試（跨 module）
   const allExams = useMemo(() => moduleData.flatMap((d) => d.exams), [moduleData]);
@@ -1499,19 +1551,39 @@ export function CourseModulesScreen(props: any) {
     );
   }
 
+  if (lmsOff) {
+    return (
+      <Screen>
+        {/* No in-app link: this build also blocks opening TronClass pages. */}
+        <Card title={courseName} subtitle="這個版本沒有讀取 TronClass 教材">
+          <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+            教材、測驗與作業請用瀏覽器到 TronClass 網站查看。
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
   if (loading) {
-    return <LoadingState title="教材單元" subtitle={`正在載入 ${courseName} 的教材...`} rows={4} />;
+    // Same heading and grouped rows as the loaded page.
+    return (
+      <Screen noPadding>
+        <CoursePageSkeleton label={`正在讀取${courseName}的教材`} groups={3} rows={2} />
+      </Screen>
+    );
   }
 
   if (error) {
     return (
-      <ErrorState
-        title="教材單元"
-        subtitle="載入教材失敗"
-        hint={error}
-        actionText="重試"
-        onAction={reload}
-      />
+      <Screen>
+        <ErrorState
+          title="教材讀取失敗"
+          subtitle="這次沒有取得教材單元。"
+          hint=""
+          actionText="重新讀取"
+          onAction={reload}
+        />
+      </Screen>
     );
   }
 
@@ -1558,7 +1630,27 @@ export function CourseModulesScreen(props: any) {
               : '這份清單未列出可顯示的教材、作業或測驗；其他課程活動與來源狀態請到「成績與其他活動」確認。'}
           </Text>
           {schoolActivitiesEntry}
-          {demoMode ? <Pressable
+          {incompleteReads ? (
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={reload}
+              style={({ pressed }) => ({
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: 44,
+                paddingVertical: 10,
+                marginTop: 12,
+                borderRadius: theme.radius.sm,
+                backgroundColor: pressed ? theme.colors.surface3 : theme.colors.surface2,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+              })}
+            >
+              <Text style={{ ...theme.typography.label, color: theme.colors.accent }}>重新讀取</Text>
+            </ActionPressable>
+          ) : null}
+          {demoMode ? <ActionPressable
+            accessibilityRole="button"
             onPress={() =>
               nav?.navigate?.('CourseDiscussion', {
                 groupId: String(courseId),
@@ -1570,20 +1662,25 @@ export function CourseModulesScreen(props: any) {
               alignItems: 'center',
               justifyContent: 'center',
               gap: 6,
+              minHeight: 44,
               paddingVertical: 10,
-              borderRadius: 10,
+              borderRadius: theme.radius.sm,
               backgroundColor: pressed ? theme.colors.surface3 : theme.colors.surface2,
               borderWidth: 1,
               borderColor: theme.colors.border,
               marginTop: 12,
-              opacity: pressed ? 0.8 : 1,
             })}
           >
-            <Ionicons name="chatbubbles-outline" size={14} color={theme.colors.accent} />
-            <Text style={{ color: theme.colors.accent, fontWeight: '600', fontSize: 13 }}>
+            <Ionicons
+              name="chatbubbles-outline"
+              size={14}
+              color={theme.colors.accent}
+              accessible={false}
+            />
+            <Text style={{ ...theme.typography.label, color: theme.colors.accent }}>
               到課程討論看看
             </Text>
-          </Pressable> : null}
+          </ActionPressable> : null}
         </Card>
       </Screen>
     );
@@ -1605,7 +1702,8 @@ export function CourseModulesScreen(props: any) {
         style={{ flex: 1 }}
         accessibilityLabel="課程章節與教材列表"
         contentContainerStyle={{
-          ...courseChipScrollContentStyle(true),
+          // The tab bar sits below the screen; only a calm bottom margin is needed.
+          ...courseChipScrollContentStyle(false),
           gap: 14,
         }}
         refreshControl={
@@ -1636,16 +1734,11 @@ export function CourseModulesScreen(props: any) {
         >
           <Text
             accessibilityRole="header"
-            style={{
-              color: theme.colors.text,
-              fontSize: 22,
-              fontWeight: '700',
-              lineHeight: 28,
-            }}
+            style={{ ...theme.typography.title2, color: theme.colors.text }}
           >
             {courseName}
           </Text>
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
             {[
               `${moduleData.length} 個章節`,
               `${totalMaterials} 份教材`,
@@ -1658,21 +1751,34 @@ export function CourseModulesScreen(props: any) {
           {schoolActivitiesEntry}
         </View>
 
+        {incompleteReads ? (
+          <StatusLine tone="warning">
+            有部分課程內容沒有讀到，清單可能不完整；下拉可以重新讀取。
+          </StatusLine>
+        ) : null}
+
         {/* 成績概覽 */}
         <ScoreOverview exams={allExams} courseId={courseId} />
 
         {/* 章節列表 */}
         <SectionTitle text="章節與教材" />
-        {moduleData.map((data) => (
-          <ModuleSection
-            key={data.module.id}
-            data={data}
-            courseId={courseId}
-            isExpanded={expandedId === data.module.id}
-            onToggle={() => setExpandedId(expandedId === data.module.id ? null : data.module.id)}
-            onPreviewImage={handlePreviewImage}
-          />
-        ))}
+        {moduleData.map((data, index) => {
+          const slot = stagger(index);
+          return (
+            <FadeIn key={data.module.id} delay={slot.delay} disabled={slot.disabled}>
+              <ModuleSection
+                data={data}
+                courseId={courseId}
+                isExpanded={expandedId === data.module.id}
+                onToggle={() => {
+                  animateNext();
+                  setExpandedId(expandedId === data.module.id ? null : data.module.id);
+                }}
+                onPreviewImage={handlePreviewImage}
+              />
+            </FadeIn>
+          );
+        })}
       </ScrollView>
     </Screen>
   );

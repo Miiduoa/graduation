@@ -3,6 +3,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import CourseScoresScreen from '../screens/CourseScoresScreen';
 import { tcFetchSelfScore, tcFetchScoreItems, tcFetchCourseExams, tcFetchExamSubmissions, tcFetchHomeworkActivities } from '../services/tronClassClient';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 jest.mock('../services/tronClassClient', () => ({
   tcFetchSelfScore: jest.fn(), tcFetchScoreItems: jest.fn(), tcFetchCourseExams: jest.fn(), tcFetchExamSubmissions: jest.fn(), tcFetchHomeworkActivities: jest.fn(),
   tcBuildScoreUrl: () => 'https://school.example/score/42',
@@ -11,7 +12,9 @@ jest.mock('../services/tronClassClient', () => ({
 }));
 jest.mock('../services/tronClassWebUiGate', () => ({ webBrowserOpenWithPuTronClassGate: jest.fn() }));
 jest.mock('../data/demoCoursesAdapter', () => ({ isDemoCourseId: () => false }));
+jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn(() => true) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+beforeEach(() => jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true));
 
 test('partial school reads keep progress unknown and link loaded work to its original record', async () => {
   jest.mocked(tcFetchSelfScore).mockResolvedValue(null as never);
@@ -26,4 +29,14 @@ test('partial school reads keep progress unknown and link loaded work to its ori
   expect(view.queryByText('加權成績預估（試算）')).toBeNull();
   fireEvent.press(view.getAllByRole('link')[0]);
   expect(webBrowserOpenWithPuTronClassGate).toHaveBeenCalledWith('https://school.example/work/7');
+});
+
+test('with TronClass reading switched off, a real course says so instead of "no scores"', () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
+  jest.mocked(tcFetchSelfScore).mockClear();
+  const view = render(<CourseScoresScreen route={{ params: { groupId: 'tc:42', groupName: '微積分' } }} />);
+  expect(view.getByText('這個版本沒有讀取 TronClass 成績，請用瀏覽器到 TronClass 網站查看。')).toBeTruthy();
+  expect(view.queryByText('還沒有成績')).toBeNull();
+  expect(view.queryByText(/來源：校方正式/)).toBeNull();
+  expect(tcFetchSelfScore).not.toHaveBeenCalled();
 });

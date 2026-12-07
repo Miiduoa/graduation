@@ -58,7 +58,7 @@ it('keeps the selected campus in login and resident-service return paths', () =>
   expect(new URL(href, 'https://nuni.test').searchParams.get('returnUrl')).toBe(
     '/staff/dorm?schoolId=pu&campus=pu',
   );
-  expect(screen.getByRole('link', { name: '需要服務請到宿舍頁' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往宿舍服務' }).getAttribute('href')).toBe(
     '/dormitory?schoolId=pu&campus=pu',
   );
   expect(workflow).not.toHaveBeenCalled();

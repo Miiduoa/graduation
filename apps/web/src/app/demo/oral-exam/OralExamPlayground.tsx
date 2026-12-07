@@ -85,9 +85,13 @@ export function OralExamPlayground() {
       <section className={styles.banner} aria-label="示範範圍">
         <strong>示範租戶 {ORAL_EXAM_TENANT_ID}</strong>
         <p>
-          姓名皆帶「示範」前綴。學號為 DEMO1140001 這類標籤，不是真實學號。線上點餐、學號登入與
-          TronClass／E-campus 連線維持關閉。校方與平台營運只能看到這個租戶。
+          姓名帶「示範」前綴、學號是 DEMO1140001 這類標籤；線上點餐、學號登入與 TronClass／E-campus
+          連線維持關閉，校方與平台營運只看得到這個租戶。
         </p>
+        <details className={styles.more}>
+          <summary>了解更多</summary>
+          <p>學號標籤不是真實學號，示範動作只寫在這個瀏覽器，不會送到正式資料庫。</p>
+        </details>
       </section>
       <nav className={styles.roles} aria-label="示範角色">
         {ORAL_EXAM_ACCOUNTS.map((item) => (

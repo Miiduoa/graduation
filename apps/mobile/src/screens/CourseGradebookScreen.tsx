@@ -1,11 +1,12 @@
 /* eslint-disable */
 import { GroupSubmissionAttachments } from './GroupSubmissionAttachments';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import type { CourseGradebookData, CourseSpace } from '../data';
-import { Button, Card, ErrorState, LoadingState, Pill, Screen } from '../ui/components';
-import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
+import { Button, Card, ErrorState, Pill, Screen } from '../ui/components';
+import { FadeIn } from '../ui/motion';
+import { CoursePageSkeleton, LearnMore } from './detailParts';
 import { theme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
@@ -84,17 +85,12 @@ export function CourseGradebookScreen(props: any) {
   const inGradebook = Boolean(focusAssignmentId && assignmentIds.includes(focusAssignmentId));
   const canProbeAssignment = typeof ds.getAssignment === 'function';
   const shouldProbeAssignment = Boolean(
-    focusAssignmentId &&
-      routeGroupId &&
-      gradebook &&
-      !gradebookLoading &&
-      !inGradebook,
+    focusAssignmentId && routeGroupId && gradebook && !gradebookLoading && !inGradebook,
   );
 
-  const {
-    items: probedAssignments,
-    loading: probeLoading,
-  } = useAsyncList<{ id: string }>(async () => {
+  const { items: probedAssignments, loading: probeLoading } = useAsyncList<{
+    id: string;
+  }>(async () => {
     if (!shouldProbeAssignment || !focusAssignmentId || !routeGroupId || !canProbeAssignment) {
       return [];
     }
@@ -136,11 +132,10 @@ export function CourseGradebookScreen(props: any) {
   const scrollFocusedAssignmentIntoView = (target: View | null) => {
     if (!target || !focusAssignmentId || !assignmentFocus.found) return;
     if (didScrollFocus.current === focusAssignmentId) return;
-    const scroll = scrollRef.current as
-      | (ScrollView & { getInnerViewNode?: () => unknown })
-      | null;
+    const scroll = scrollRef.current as (ScrollView & { getInnerViewNode?: () => unknown }) | null;
     if (!scroll) return;
-    const inner = typeof scroll.getInnerViewNode === 'function' ? scroll.getInnerViewNode() : scroll;
+    const inner =
+      typeof scroll.getInnerViewNode === 'function' ? scroll.getInnerViewNode() : scroll;
     // measureLayout 在部分測試環境可能不存在，失敗時略過捲動即可。
     const measurable = target as View & {
       measureLayout?: (
@@ -154,7 +149,7 @@ export function CourseGradebookScreen(props: any) {
       inner,
       (_x, y) => {
         didScrollFocus.current = focusAssignmentId;
-        scroll.scrollTo({ y: Math.max(0, y - 24), animated: true });
+        scroll.scrollTo({ y: Math.max(0, y - theme.space.lg), animated: true });
       },
       () => {},
     );
@@ -163,17 +158,17 @@ export function CourseGradebookScreen(props: any) {
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
     return (
       <Screen>
-        <Card title="課內成績簿" subtitle="登入後即可查看課程內評分與總成績">
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            這裡承接每門課的評分進度、各作業分解與期末總分，不再只有總成績查詢。
-          </Text>
-        </Card>
+        <Card title="課內成績簿" subtitle="登入後可查看課程內的評分與總成績" />
       </Screen>
     );
   }
 
   if (membershipsLoading || (routeGroupId ? gradebookLoading : false)) {
-    return <LoadingState title="課內成績簿" subtitle="整理課程成績中..." rows={4} />;
+    return (
+      <Screen noPadding>
+        <CoursePageSkeleton label="正在載入成績簿…" groups={2} rows={3} leading={false} />
+      </Screen>
+    );
   }
 
   const combinedError = membershipsError ?? gradebookError;
@@ -181,10 +176,13 @@ export function CourseGradebookScreen(props: any) {
     return (
       <ErrorState
         title="課內成績簿"
-        subtitle="讀取成績簿失敗"
-        hint={combinedError}
+        subtitle="成績簿沒有載入，請再試一次。"
+        hint=""
         actionText="重試"
-        onAction={() => { reloadMemberships(); reloadGradebook(); }}
+        onAction={() => {
+          reloadMemberships();
+          reloadGradebook();
+        }}
       />
     );
   }
@@ -195,15 +193,22 @@ export function CourseGradebookScreen(props: any) {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{
-            gap: 14,
-            padding: 16,
-            paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
+            gap: theme.layout.sectionGap,
+            padding: theme.layout.screenPadding,
+            paddingBottom: theme.space.xl,
           }}
         >
-          <Text accessibilityRole="header" style={{ ...theme.typography.h2, color: theme.colors.text }}>
+          <Text
+            accessibilityRole="header"
+            style={{ ...theme.typography.h2, color: theme.colors.text }}
+          >
             課內成績簿
           </Text>
-          {memberships.length === 0 ? <Text style={{ color: theme.colors.muted }}>目前沒有已加入的課程。</Text> : null}
+          {memberships.length === 0 ? (
+            <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+              目前沒有已加入的課程。
+            </Text>
+          ) : null}
 
           {memberships.map((membership) => (
             <Card
@@ -216,7 +221,7 @@ export function CourseGradebookScreen(props: any) {
                 })
               }
             >
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
                 <Pill
                   text={canManageCourse(membership.role) ? '教師視角' : '學生視角'}
                   kind="accent"
@@ -231,12 +236,22 @@ export function CourseGradebookScreen(props: any) {
   }
 
   if (!gradebook) {
-    return <ErrorState title="課內成績簿" subtitle="找不到課程成績資料" />;
+    return (
+      <ErrorState
+        title="課內成績簿"
+        subtitle="沒有拿到這門課的成績資料，請再試一次。"
+        hint=""
+        actionText="重新載入"
+        onAction={reloadGradebook}
+      />
+    );
   }
 
   const hasFinalScore = (row: CourseGradebookData['rows'][number]) =>
-    row.finalScore !== null && Number.isFinite(row.finalScore) &&
-    ((gradebook.finalScoresPublished && row.published) || (row.totalAssignments > 0 && row.gradedAssignments >= row.totalAssignments));
+    row.finalScore !== null &&
+    Number.isFinite(row.finalScore) &&
+    ((gradebook.finalScoresPublished && row.published) ||
+      (row.totalAssignments > 0 && row.gradedAssignments >= row.totalAssignments));
   const gradedRows = gradebook.rows.filter(hasFinalScore);
   const classAverage =
     isTeacher && gradedRows.length > 0
@@ -252,34 +267,48 @@ export function CourseGradebookScreen(props: any) {
         ref={scrollRef}
         style={{ flex: 1 }}
         contentContainerStyle={{
-          gap: 14,
-          padding: 16,
-          paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING,
+          gap: theme.layout.sectionGap,
+          padding: theme.layout.screenPadding,
+          paddingBottom: theme.space.xl,
         }}
       >
-        <Card
-          title={`${selectedCourseName} 成績簿`}
-        >
-          <Text style={{ color: theme.colors.muted }}>來源：nuni 課程 · 更新時間：未知 · 期末公布：{formatDateTime(gradebook.finalScoresPublishedAt, '未知（尚未發布）')}。待評與未取得的分數不算零分。已公布的總分另列，評分進度顯示已評／全部項目。</Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Pill text={`${gradebook.assignments.length} 項評分項目`} kind="accent" />
-            <Pill
-              text={`${visibleRows.length} 位${isTeacher ? '學生' : '我的成績'}`}
-              kind="default"
-            />
-            <Pill
-              text={gradebook.finalScoresPublished ? '期末總分已發布' : '期末總分未發布'}
-              kind={gradebook.finalScoresPublished ? 'success' : 'warning'}
-            />
-            {classAverage !== null ? <Pill text={`班平均 ${classAverage}`} kind="default" /> : null}
-          </View>
-        </Card>
+        <FadeIn>
+          <Card title={`${selectedCourseName} 成績簿`}>
+            <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+              來源：nuni 課程 · 更新時間：未知 · 期末公布：
+              {formatDateTime(gradebook.finalScoresPublishedAt, '未知（尚未發布）')}
+            </Text>
+            {/* Honesty-critical: stays visible. */}
+            <Text style={{ ...theme.typography.bodySmall, color: theme.colors.text }}>
+              待評與未取得的分數不算零分。
+            </Text>
+            <LearnMore topic="成績簿的計算方式">
+              <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+                已公布的總分另列；評分進度顯示已評／全部項目。
+              </Text>
+            </LearnMore>
+            <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
+              <Pill text={`${gradebook.assignments.length} 項評分項目`} kind="accent" />
+              <Pill
+                text={`${visibleRows.length} 位${isTeacher ? '學生' : '我的成績'}`}
+                kind="default"
+              />
+              <Pill
+                text={gradebook.finalScoresPublished ? '期末總分已發布' : '期末總分未發布'}
+                kind={gradebook.finalScoresPublished ? 'success' : 'warning'}
+              />
+              {classAverage !== null ? (
+                <Pill text={`班平均 ${classAverage}`} kind="default" />
+              ) : null}
+            </View>
+          </Card>
+        </FadeIn>
 
         {isTeacher ? (
           <Card title="教師操作" subtitle="期末總分的計算與發布仍沿用課程作業頁的權重邏輯">
-            <View style={{ gap: 10 }}>
-              <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                當各作業評分完成後，可到作業頁執行期末成績發布。成績簿會自動同步顯示最終結果。
+            <View style={{ gap: theme.space.sm }}>
+              <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+                各作業評分完成後，到作業頁發布期末成績。
               </Text>
               <Button
                 text="前往作業與期末發布"
@@ -297,7 +326,10 @@ export function CourseGradebookScreen(props: any) {
 
         {assignmentFocus.missing ? (
           <Card title="通知作業">
-            <Text accessibilityRole="text" style={{ color: theme.colors.muted, lineHeight: 22 }}>
+            <Text
+              accessibilityRole="text"
+              style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}
+            >
               {ASSIGNMENT_FOCUS_MISSING}
             </Text>
           </Card>
@@ -307,10 +339,10 @@ export function CourseGradebookScreen(props: any) {
           title="評分項目"
           subtitle={`最後發布：${formatDateTime(gradebook.finalScoresPublishedAt, '尚未發布')}`}
         >
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: theme.space.sm }}>
             {gradebook.assignments.length === 0 ? (
-              <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                這門課目前還沒有可計算的評分項目。先在作業或測驗中心建立評量即可開始累積成績。
+              <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
+                這門課還沒有可計算的評分項目。
               </Text>
             ) : (
               gradebook.assignments.map((assignment) => (
@@ -322,13 +354,15 @@ export function CourseGradebookScreen(props: any) {
                       : undefined
                   }
                   style={{
-                    padding: 12,
+                    padding: theme.space.md - theme.space.xs,
                     borderRadius: theme.radius.md,
                     backgroundColor: theme.colors.surface2,
                     borderWidth: assignment.id === focusAssignmentId ? 2 : 1,
                     borderColor:
-                      assignment.id === focusAssignmentId ? theme.colors.accent : theme.colors.border,
-                    gap: 6,
+                      assignment.id === focusAssignmentId
+                        ? theme.colors.accent
+                        : theme.colors.border,
+                    gap: theme.space.sm,
                   }}
                   accessibilityState={
                     assignment.id === focusAssignmentId ? { selected: true } : undefined
@@ -344,16 +378,22 @@ export function CourseGradebookScreen(props: any) {
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 10,
+                      gap: theme.space.sm,
                     }}
                   >
-                    <Text style={{ color: theme.colors.text, fontWeight: '700', flex: 1 }}>
+                    <Text
+                      style={{
+                        ...theme.typography.callout,
+                        color: theme.colors.text,
+                        fontWeight: '700',
+                        flex: 1,
+                      }}
+                    >
                       {assignment.title}
                     </Text>
                     <Pill text={`${assignment.weight}%`} kind="accent" />
-                    {isTeacher && routeGroupId && <GroupSubmissionAttachments key={JSON.stringify([auth.user?.uid, routeGroupId, assignment.id])} groupId={routeGroupId} assignmentId={assignment.id} />}
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
                     <Pill
                       text={`截止 ${formatDateTime(assignment.dueAt, '未設定')}`}
                       kind="default"
@@ -366,6 +406,13 @@ export function CourseGradebookScreen(props: any) {
                       kind={assignment.gradesPublished ? 'success' : 'warning'}
                     />
                   </View>
+                  {isTeacher && routeGroupId && (
+                    <GroupSubmissionAttachments
+                      key={JSON.stringify([auth.user?.uid, routeGroupId, assignment.id])}
+                      groupId={routeGroupId}
+                      assignmentId={assignment.id}
+                    />
+                  )}
                 </View>
               ))
             )}
@@ -378,7 +425,7 @@ export function CourseGradebookScreen(props: any) {
             title={isTeacher ? row.displayName : '我的課程成績'}
             subtitle={row.department ?? (isTeacher ? `UID ${row.uid.slice(0, 8)}` : undefined)}
           >
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
               <Pill
                 text={`總分 ${hasFinalScore(row) ? row.finalScore : row.gradedAssignments < row.totalAssignments ? '未知（仍有待評項目）' : '未知'}`}
                 kind={hasFinalScore(row) ? 'accent' : 'muted'}
@@ -389,7 +436,15 @@ export function CourseGradebookScreen(props: any) {
               />
               <Pill
                 text={
-                  !hasFinalScore(row) ? (row.gradedAssignments < row.totalAssignments ? '尚有待評項目' : '尚未完成') : row.result === 'passed' ? '通過' : row.result === 'failed' ? '未通過' : '尚未完成'
+                  !hasFinalScore(row)
+                    ? row.gradedAssignments < row.totalAssignments
+                      ? '尚有待評項目'
+                      : '尚未完成'
+                    : row.result === 'passed'
+                      ? '通過'
+                      : row.result === 'failed'
+                        ? '未通過'
+                        : '尚未完成'
                 }
                 kind={
                   hasFinalScore(row) && row.result === 'passed'
@@ -401,7 +456,7 @@ export function CourseGradebookScreen(props: any) {
               />
             </View>
 
-            <View style={{ gap: 8, marginTop: 12 }}>
+            <View style={{ gap: theme.space.sm, marginTop: theme.space.md - theme.space.xs }}>
               {row.assignmentBreakdown.map((entry) => (
                 <View
                   key={`${row.uid}-${entry.assignmentId}`}
@@ -411,7 +466,7 @@ export function CourseGradebookScreen(props: any) {
                       : undefined
                   }
                   style={{
-                    padding: 12,
+                    padding: theme.space.md - theme.space.xs,
                     borderRadius: theme.radius.md,
                     backgroundColor: theme.colors.surface2,
                     borderWidth: entry.assignmentId === focusAssignmentId ? 2 : 1,
@@ -419,7 +474,7 @@ export function CourseGradebookScreen(props: any) {
                       entry.assignmentId === focusAssignmentId
                         ? theme.colors.accent
                         : theme.colors.border,
-                    gap: 6,
+                    gap: theme.space.sm,
                   }}
                   accessibilityState={
                     entry.assignmentId === focusAssignmentId ? { selected: true } : undefined
@@ -435,17 +490,32 @@ export function CourseGradebookScreen(props: any) {
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 8,
+                      gap: theme.space.sm,
                     }}
                   >
-                    <Text style={{ color: theme.colors.text, fontWeight: '700', flex: 1 }}>
+                    <Text
+                      style={{
+                        ...theme.typography.callout,
+                        color: theme.colors.text,
+                        fontWeight: '700',
+                        flex: 1,
+                      }}
+                    >
                       {entry.title}
                     </Text>
-                    <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
-                      {entry.grade ?? '-'}
+                    <Text
+                      accessibilityLabel={entry.grade === null ? '尚無分數' : `${entry.grade} 分`}
+                      style={{
+                        ...theme.typography.callout,
+                        color: theme.colors.textSecondary,
+                        fontWeight: '700',
+                        fontVariant: ['tabular-nums'],
+                      }}
+                    >
+                      {entry.grade ?? '—'}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flexDirection: 'row', gap: theme.space.sm, flexWrap: 'wrap' }}>
                     <Pill text={`${entry.weight}%`} kind="default" />
                     <Pill
                       text={`繳交 ${formatDateTime(entry.submittedAt, '未繳交')}`}
@@ -453,10 +523,27 @@ export function CourseGradebookScreen(props: any) {
                     />
                     {entry.isLate ? <Pill text="遲交" kind="warning" /> : null}
                   </View>
-                  <Text style={{ color: theme.colors.muted }}>{entry.grade === null ? entry.submittedAt ? '待評 · 尚無分數' : '缺件 · 尚未繳交' : '已評分'}</Text>
-                  <Button text="查看原始作業／測驗紀錄" onPress={() => nav?.navigate?.('HomeworkSubmit', { courseId: routeGroupId, hwId: entry.assignmentId, hwTitle: entry.title })} />
+                  <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+                    {entry.grade === null
+                      ? entry.submittedAt
+                        ? '待評 · 尚無分數'
+                        : '缺件 · 尚未繳交'
+                      : '已評分'}
+                  </Text>
+                  <Button
+                    text="查看原始作業／測驗紀錄"
+                    onPress={() =>
+                      nav?.navigate?.('HomeworkSubmit', {
+                        courseId: routeGroupId,
+                        hwId: entry.assignmentId,
+                        hwTitle: entry.title,
+                      })
+                    }
+                  />
                   {entry.feedback ? (
-                    <Text style={{ color: theme.colors.muted, lineHeight: 20 }}>
+                    <Text
+                      style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}
+                    >
                       回饋：{entry.feedback}
                     </Text>
                   ) : null}

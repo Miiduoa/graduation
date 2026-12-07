@@ -2,8 +2,10 @@ import React, { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Alert, Text, TextInput, View } from 'react-native';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { randomUUID } from 'expo-crypto';
-import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { AIDetailScreen, AICard, AIButton, AIChip, aiTokens } from '../ui/aiFirst';
+import { useHaptics } from '../ui/haptics';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { StatusLine } from './detailParts';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { submitGeneralFeedback, type GeneralFeedbackInput } from '../services/generalFeedback';
@@ -33,9 +35,15 @@ export function FeedbackScreen({ navigation, route }: Props) {
   const initialScope = useRef(scope);
   if (!user)
     return (
-      <AIDetailScreen title="意見回饋" onBack={() => navigation?.goBack?.()}>
+      <AIDetailScreen
+        title="意見回饋"
+        onBack={() => navigation?.goBack?.()}
+        bottomPadding={theme.space.xl}
+      >
         <AICard title="請先登入">
-          <Text style={{ color: aiTokens.muted }}>登入後即可送出回饋。</Text>
+          <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+            登入後即可送出回饋。
+          </Text>
         </AICard>
       </AIDetailScreen>
     );
@@ -67,6 +75,7 @@ function FeedbackEditor({
   prefill?: Prefill;
   navigation?: Props['navigation'];
 }) {
+  const haptics = useHaptics();
   const [feedbackType, setFeedbackType] = useState<FeedbackType>(
     prefill?.feedbackType && feedbackTypes.some((item) => item.key === prefill.feedbackType)
       ? prefill.feedbackType
@@ -175,9 +184,16 @@ function FeedbackEditor({
         uid,
         current,
       );
-      if (current()) setReceipt(result.feedbackId);
+      if (current()) {
+        // The server returned a receipt number: the feedback is stored.
+        haptics.success();
+        setReceipt(result.feedbackId);
+      }
     } catch {
-      if (current()) setError('尚未確認回饋已送出，內容已保留。請確認網路後重試。');
+      if (current()) {
+        haptics.warning();
+        setError('尚未確認回饋已送出，內容已保留，請再試一次。');
+      }
     } finally {
       lock.current = false;
       if (current()) setBusy(false);
@@ -188,19 +204,32 @@ function FeedbackEditor({
     backgroundColor: aiTokens.surface,
     borderColor: aiTokens.border,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: theme.space.md,
+    paddingVertical: 12,
     minHeight: 48,
+    ...theme.typography.body,
   };
   if (receipt)
     return (
-      <AIDetailScreen title="意見回饋" onBack={() => navigation?.goBack?.()}>
+      <AIDetailScreen
+        title="意見回饋"
+        onBack={() => navigation?.goBack?.()}
+        bottomPadding={theme.space.xl}
+      >
         <AICard title="回饋已送出">
-          <View style={{ gap: 12 }}>
-            <Text style={{ color: aiTokens.text, lineHeight: 22 }}>
+          <View style={{ gap: theme.space.md }}>
+            <StatusLine tone="success">
               已確認收到這則回饋。謝謝你告訴我們使用時遇到的問題。
-            </Text>
-            <Text selectable style={{ color: aiTokens.muted }}>
+            </StatusLine>
+            <Text
+              selectable
+              style={{
+                ...theme.typography.bodySmall,
+                fontVariant: ['tabular-nums'],
+                color: aiTokens.muted,
+              }}
+            >
               回饋編號：{receipt}
             </Text>
             <AIButton label="返回" onPress={() => navigation?.goBack?.()} />
@@ -234,27 +263,35 @@ function FeedbackEditor({
       onBack={() => {
         if (current() && !lock.current) navigation?.goBack?.();
       }}
+      bottomPadding={theme.space.xl}
     >
-      <AICard title="意見回饋">
-        <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-          描述遇到的問題或想改善的地方。若希望收到回覆，可以留下聯絡電子郵件。
+      <AICard>
+        <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+          描述遇到的問題或想改善的地方；想收到回覆，可以留下聯絡電子郵件。
         </Text>
       </AICard>
       <AICard title="回饋類型">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
           {feedbackTypes.map((item) => (
-            <AIButton
+            <AIChip
               key={item.key}
               label={item.label}
-              disabled={busy}
-              variant={feedbackType === item.key ? 'primary' : 'ghost'}
-              onPress={() => change(() => setFeedbackType(item.key))}
+              active={feedbackType === item.key}
+              onPress={
+                busy
+                  ? undefined
+                  : () =>
+                      change(() => {
+                        if (feedbackType !== item.key) haptics.selection();
+                        setFeedbackType(item.key);
+                      })
+              }
             />
           ))}
         </View>
       </AICard>
       <AICard title="詳細內容">
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: theme.space.md }}>
           <TextInput
             accessibilityLabel="回饋標題"
             placeholder="簡短描述你的回饋"
@@ -291,29 +328,35 @@ function FeedbackEditor({
         </View>
       </AICard>
       <AICard title="整體評價（選填）">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
           {[1, 2, 3, 4, 5].map((value) => (
-            <AIButton
+            <AIChip
               key={value}
               label={`${value} 分`}
-              variant={rating === value ? 'primary' : 'ghost'}
-              disabled={busy}
-              onPress={() => change(() => setRating(rating === value ? 0 : value))}
+              active={rating === value}
+              onPress={
+                busy
+                  ? undefined
+                  : () =>
+                      change(() => {
+                        haptics.selection();
+                        setRating(rating === value ? 0 : value);
+                      })
+              }
             />
           ))}
         </View>
       </AICard>
       <AICard>
-        <View style={{ gap: 12 }}>
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-              {error}
-            </Text>
-          ) : null}
+        <View style={{ gap: theme.space.md }}>
+          {error ? <StatusLine tone="danger">{error}</StatusLine> : null}
           <AIButton
             label={busy ? '正在提交…' : error ? '重試提交' : '提交回饋'}
             disabled={busy || !title.trim() || !description.trim()}
-            onPress={() => void submit()}
+            onPress={() => {
+              haptics.commit();
+              void submit();
+            }}
           />
         </View>
       </AICard>

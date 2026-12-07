@@ -5,7 +5,7 @@
  * 使用 `PuWebView`（react-native-webview）載入；內含 LMS／玩課雲請求過濾。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, View, Text, ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Alert, View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,8 +17,10 @@ import {
 } from '../services/tronClassDataEnabled';
 import { materialFailureMessage } from '@campus/shared/src/materialAccess';
 import { PuWebView } from '../ui/PuWebView';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { StatusLine } from './detailParts';
 
 type RouteProps = {
   route?: {
@@ -50,12 +52,14 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
   useEffect(() => {
     if (!loading) return;
     const timer = setTimeout(() => {
-      setError('載入等得有點久。請確認網路後重試，或返回課程。');
+      // Unknown result: do not guess the cause; keep retry and the way back.
+      setError('載入等得有點久，請再試一次，或返回課程。');
       setLoading(false);
     }, 30000);
     return () => clearTimeout(timer);
   }, [loading, revision]);
-  const tronClassNavBlockedAlerted = useRef(false);
+  // Shown in place once a blocked LMS link is tapped inside the page.
+  const [tronClassNavBlocked, setTronClassNavBlocked] = useState(false);
 
   const kindIcon = useMemo(() => {
     switch (kind) {
@@ -72,7 +76,10 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
   }, [kind]);
 
   const handleShare = async () => {
-    Alert.alert('請從課程分享教材', '為了保護課程檔案，這裡不分享可能含有存取憑證的網址。請回教材清單分享教材入口；需要另存時，請使用校方系統的下載功能。');
+    Alert.alert(
+      '請從課程分享教材',
+      '為了保護課程檔案，這裡不分享可能含有存取憑證的網址。請回教材清單分享教材入口；需要另存時，請使用校方系統的下載功能。',
+    );
   };
 
   const goLeave = useCallback(() => {
@@ -90,6 +97,24 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
     }
   }, [navigation, props.navigation]);
 
+  const solidButton = ({ pressed }: { pressed: boolean }) => ({
+    minHeight: 44,
+    paddingHorizontal: theme.space.lg,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+    borderRadius: theme.radius.md,
+  });
+  const solidLabel = { ...theme.typography.label, color: theme.colors.onAccent };
+  const iconButton = ({ pressed }: { pressed: boolean }) => ({
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderRadius: theme.radius.md,
+    backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+  });
+
   if (!url) {
     return (
       <View
@@ -98,30 +123,34 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.colors.bg,
-          padding: 24,
-          paddingTop: Math.max(insets.top, 24),
+          padding: theme.space.lg,
+          paddingTop: Math.max(insets.top, theme.space.lg),
+          gap: theme.space.md,
         }}
       >
-        <Text style={{ color: theme.colors.danger, fontSize: 16, fontWeight: '600' }}>
+        <Text
+          accessibilityRole="header"
+          style={{ ...theme.typography.h3, color: theme.colors.text, textAlign: 'center' }}
+        >
+          無法開啟這份教材
+        </Text>
+        <Text
+          style={{
+            ...theme.typography.bodySmall,
+            color: theme.colors.textSecondary,
+            textAlign: 'center',
+          }}
+        >
           沒有提供檔案連結。
         </Text>
-        <Pressable
+        <ActionPressable
           onPress={goLeave}
           accessibilityRole="button"
           accessibilityLabel="返回上一頁"
-          style={({ pressed }) => ({
-            marginTop: 16,
-            minHeight: 44,
-            paddingHorizontal: 20,
-            justifyContent: 'center',
-            alignItems: 'center',
-            backgroundColor: theme.colors.accent,
-            borderRadius: theme.radius.md,
-            opacity: pressed ? 0.85 : 1,
-          })}
+          style={solidButton}
         >
-          <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>返回</Text>
-        </Pressable>
+          <Text style={solidLabel}>返回</Text>
+        </ActionPressable>
       </View>
     );
   }
@@ -134,43 +163,34 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: theme.colors.bg,
-          padding: 24,
-          paddingTop: Math.max(insets.top, 24),
+          padding: theme.space.lg,
+          paddingTop: Math.max(insets.top, theme.space.lg),
+          gap: theme.space.md,
         }}
       >
         <Text
-          style={{ color: theme.colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center' }}
+          accessibilityRole="header"
+          style={{ ...theme.typography.h3, color: theme.colors.text, textAlign: 'center' }}
         >
           LMS（TronClass）已關閉
         </Text>
         <Text
           style={{
+            ...theme.typography.bodySmall,
             color: theme.colors.textSecondary,
-            fontSize: 14,
-            lineHeight: 21,
-            marginTop: 12,
             textAlign: 'center',
           }}
         >
           {TRONCLASS_DATA_DISABLED_MESSAGE}
         </Text>
-        <Pressable
+        <ActionPressable
           onPress={goLeave}
           accessibilityRole="button"
           accessibilityLabel="返回上一頁"
-          style={({ pressed }) => ({
-            marginTop: 20,
-            minHeight: 44,
-            paddingHorizontal: 20,
-            justifyContent: 'center',
-            alignItems: 'center',
-            backgroundColor: theme.colors.accent,
-            borderRadius: theme.radius.md,
-            opacity: pressed ? 0.85 : 1,
-          })}
+          style={solidButton}
         >
-          <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>返回</Text>
-        </Pressable>
+          <Text style={solidLabel}>返回</Text>
+        </ActionPressable>
       </View>
     );
   }
@@ -183,85 +203,108 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
           backgroundColor: theme.colors.surface,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.separator,
-          paddingTop: Math.max(insets.top, 8),
-          paddingBottom: 10,
-          paddingHorizontal: 10,
+          paddingTop: Math.max(insets.top, theme.space.sm),
+          paddingBottom: theme.space.sm,
+          paddingHorizontal: theme.space.sm,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 6,
+          gap: theme.space.xs,
         }}
       >
-        <Pressable
+        <ActionPressable
           onPress={goLeave}
-          hitSlop={12}
+          hitSlop={8}
+          pressScale={1}
           accessibilityRole="button"
           accessibilityLabel="返回上一頁"
-          style={({ pressed }) => ({
-            minWidth: 44,
-            minHeight: 44,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: pressed ? 0.6 : 1,
-          })}
+          style={iconButton}
         >
-          <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
-        </Pressable>
-        <Ionicons name={kindIcon as never} size={20} color={theme.colors.accent} />
+          <Ionicons name="chevron-back" size={24} color={theme.colors.text} accessible={false} />
+        </ActionPressable>
+        <Ionicons
+          name={kindIcon as never}
+          size={20}
+          color={theme.colors.accent}
+          accessible={false}
+        />
         <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: '700' }} numberOfLines={1}>
+          <Text
+            accessibilityRole="header"
+            style={{ ...theme.typography.h3, color: theme.colors.text }}
+            numberOfLines={1}
+          >
             {title}
           </Text>
           {courseName ? (
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }} numberOfLines={1}>
+            <Text
+              style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}
+              numberOfLines={1}
+            >
               {courseName}
             </Text>
           ) : null}
         </View>
-        <Pressable
+        <ActionPressable
           onPress={handleShare}
-          hitSlop={12}
+          hitSlop={8}
+          pressScale={1}
           accessibilityRole="button"
           accessibilityLabel="分享此教材連結"
-          style={({ pressed }) => ({
-            minWidth: 44,
-            minHeight: 44,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: pressed ? 0.6 : 1,
-          })}
+          style={iconButton}
         >
-          <Ionicons name="share-outline" size={20} color={theme.colors.accent} />
-        </Pressable>
+          <Ionicons name="share-outline" size={20} color={theme.colors.accent} accessible={false} />
+        </ActionPressable>
       </View>
 
       <View
         style={{
-          paddingHorizontal: 14,
-          paddingVertical: 10,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          paddingVertical: theme.space.sm,
           backgroundColor: theme.colors.surfaceMuted,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.separator,
+          gap: theme.space.xs,
         }}
       >
-        <Text style={{ color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 }}>
-          校方教材預覽：這裡可以閱讀；作業繳交與正式紀錄請到校方系統完成。閱讀不算作業完成。
+        {/* Honesty-critical: reading here never counts as finishing coursework. */}
+        <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+          這裡只供閱讀，不算完成作業；繳交與正式紀錄請到校方系統。
         </Text>
+        {tronClassNavBlocked ? (
+          <StatusLine
+            tone="warning"
+            live={false}
+          >{`${TRONCLASS_DATA_DISABLED_MESSAGE}，頁面裡的 LMS 連結無法開啟。`}</StatusLine>
+        ) : null}
       </View>
       {/* 主內容（PuWebView 內建 LMS／玩課雲請求過濾） */}
       <View style={{ flex: 1 }}>
         {loading && (
+          // A slim status strip over the page; the web content keeps its own layout.
           <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="正在載入教材"
+            accessibilityState={{ busy: true }}
             style={{
               position: 'absolute',
               top: 0,
               left: 0,
               right: 0,
-              padding: 8,
+              minHeight: 36,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: theme.space.sm,
+              paddingHorizontal: theme.space.md,
               backgroundColor: theme.colors.accentSoft,
               zIndex: 2,
             }}
           >
-            <ActivityIndicator color={theme.colors.accent} />
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+            <Text style={{ ...theme.typography.footnote, color: theme.colors.textSecondary }}>
+              正在載入教材…
+            </Text>
           </View>
         )}
         <PuWebView
@@ -269,12 +312,7 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
           source={{ uri: url }}
           originWhitelist={['*']}
           sharedCookiesEnabled
-          onTronClassNavigationBlocked={() => {
-            if (!tronClassNavBlockedAlerted.current) {
-              tronClassNavBlockedAlerted.current = true;
-              Alert.alert('LMS（TronClass）已關閉', TRONCLASS_DATA_DISABLED_MESSAGE);
-            }
-          }}
+          onTronClassNavigationBlocked={() => setTronClassNavBlocked(true)}
           onLoadStart={() => {
             if (revision !== activeRevision.current) return;
             loadFailed.current = false;
@@ -307,22 +345,20 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
           <View
             style={{
               position: 'absolute',
-              bottom: 24,
-              left: 20,
-              right: 20,
-              padding: 14,
+              bottom: Math.max(insets.bottom ?? 0, theme.space.lg),
+              left: theme.layout.screenHorizontalPadding,
+              right: theme.layout.screenHorizontalPadding,
+              padding: theme.space.md,
               backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.lg,
               borderWidth: 1,
               borderColor: theme.colors.danger,
-              gap: 12,
+              gap: theme.space.md,
             }}
           >
-            <Text style={{ color: theme.colors.danger, fontSize: 13, lineHeight: 20, fontWeight: '600' }}>
-              {error}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable
+            <StatusLine tone="danger">{error}</StatusLine>
+            <View style={{ flexDirection: 'row', gap: theme.space.sm }}>
+              <ActionPressable
                 accessibilityRole="button"
                 onPress={() => {
                   activeRevision.current += 1;
@@ -331,21 +367,11 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
                   setLoading(true);
                   setRevision(activeRevision.current);
                 }}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  minHeight: 44,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.accent,
-                  opacity: pressed ? 0.85 : 1,
-                })}
+                style={(state) => ({ ...solidButton(state), flex: 1 })}
               >
-                <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 14 }}>
-                  再試一次
-                </Text>
-              </Pressable>
-              <Pressable
+                <Text style={solidLabel}>再試一次</Text>
+              </ActionPressable>
+              <ActionPressable
                 accessibilityRole="button"
                 onPress={goLeave}
                 style={({ pressed }) => ({
@@ -354,16 +380,17 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
                   justifyContent: 'center',
                   alignItems: 'center',
                   borderRadius: theme.radius.md,
-                  backgroundColor: theme.colors.surface2,
+                  backgroundColor: pressed
+                    ? theme.colors.surfaceInteractive
+                    : theme.colors.surface2,
                   borderWidth: 1,
                   borderColor: theme.colors.border,
-                  opacity: pressed ? 0.85 : 1,
                 })}
               >
-                <Text style={{ color: theme.colors.text, fontWeight: '600', fontSize: 14 }}>
+                <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
                   返回課程
                 </Text>
-              </Pressable>
+              </ActionPressable>
             </View>
           </View>
         )}

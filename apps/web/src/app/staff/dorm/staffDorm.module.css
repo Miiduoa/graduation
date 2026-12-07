@@ -1,0 +1,36 @@
+/* The resident-service way out stays quiet below the staff workspace. */
+.residentLink {
+  margin: var(--space-lg) 0 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border);
+  font-size: var(--font-body-sm-size);
+}
+
+.residentLink a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.residentLink a:active {
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .residentLink a:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .residentLink a {
+    transition: none;
+  }
+}

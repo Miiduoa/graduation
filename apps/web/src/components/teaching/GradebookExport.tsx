@@ -7,8 +7,12 @@ import {
   teacherGradebookCsv,
   teacherGradebookFilename,
 } from '@/lib/teacherGradebookExport';
+import styles from './GradebookExport.module.css';
 
-export function GradebookExport({ gradebook, className }: {
+export function GradebookExport({
+  gradebook,
+  className,
+}: {
   gradebook: TeacherGradebook;
   className?: string;
 }) {
@@ -29,15 +33,23 @@ export function GradebookExport({ gradebook, className }: {
   }
 
   return (
-    <div>
-      <p>
-        CSV 匯出：{gradebook.rows.length} 列，未知欄位共 {gradebookUnknownFields(gradebook)} 個
-        （姓名、總分、結果、發布狀態、發布時間）。來源：{GRADEBOOK_SOURCE}。
-        未知值保留為未提供、未登錄或「—」；僅下載目前可見列。
-      </p>
+    <div className={styles.export}>
       <button type="button" className={className} onClick={download}>
         匯出可見列 CSV
       </button>
+      <div className={styles.summary}>
+        <p>
+          CSV 匯出：{gradebook.rows.length} 列，未知欄位共 {gradebookUnknownFields(gradebook)}{' '}
+          個；僅下載目前可見列。
+        </p>
+        <details className={styles.more}>
+          <summary>了解更多</summary>
+          <p>
+            欄位為姓名、總分、結果、發布狀態、發布時間。來源：{GRADEBOOK_SOURCE}。
+            未知值保留為未提供、未登錄或「—」。
+          </p>
+        </details>
+      </div>
     </div>
   );
 }

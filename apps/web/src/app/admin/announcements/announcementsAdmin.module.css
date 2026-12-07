@@ -1,48 +1,15 @@
-/* School announcements editorial desk — paper-and-ink bulletin ledger */
+/* School announcements desk — a composer beside a ruled list. */
 
 .page {
   display: grid;
-  gap: 24px;
+  gap: var(--space-lg);
   min-width: 0;
   max-width: 1040px;
 }
 
-.intro {
-  display: grid;
-  gap: 6px;
-  padding-bottom: 18px;
-  border-bottom: 2px solid var(--border-strong);
-}
-
-.eyebrow {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-label-sm-size);
-  line-height: var(--font-label-sm-line-height);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.intro h1 {
-  margin: 0;
-  font-size: var(--font-h1-size);
-  font-weight: 700;
-  line-height: var(--font-h1-line-height);
-  letter-spacing: var(--font-h1-letter-spacing);
-  color: var(--text);
-}
-
-.intro p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-size);
-  line-height: var(--font-body-line-height);
-}
-
 .layout {
   display: grid;
-  gap: 24px;
+  gap: var(--space-lg);
   min-width: 0;
 }
 
@@ -62,12 +29,11 @@
 
 .panel {
   display: grid;
-  gap: 16px;
+  gap: var(--space-md);
   min-width: 0;
-  padding: 22px 24px;
+  padding: 20px 24px;
   border: 1px solid var(--border);
-  border-top: 2px solid var(--border-strong);
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -75,8 +41,7 @@
   margin: 0;
   font-size: var(--font-h2-size);
   line-height: var(--font-h2-line-height);
-  font-weight: 700;
-  letter-spacing: var(--font-h2-letter-spacing);
+  font-weight: 650;
 }
 
 .toolbar {
@@ -89,7 +54,9 @@
   border-bottom: 1px solid var(--border);
 }
 
-.toolbar a {
+.toolbar a,
+.actions a,
+.success a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -98,22 +65,27 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.toolbar a:active,
+.actions a:active,
+.success a:active {
+  color: var(--brand2);
 }
 
 .toolbar a:focus-visible,
 .actions a:focus-visible,
-.success a:focus-visible,
-.gate a:focus-visible {
+.success a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
-/* ── Ruled Bulletin List ── */
+/* ── Ruled list (rows change background only) ── */
 
 .list {
   display: grid;
-  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -122,14 +94,10 @@
 .listItem {
   display: grid;
   gap: 6px;
-  padding: 16px 4px;
+  padding: 16px 8px;
   border-bottom: 1px solid var(--border);
-  background: transparent;
-  transition: background-color var(--motion-fast) ease;
-}
-
-.listItem:hover {
-  background: var(--bg-soft);
+  border-radius: var(--radius-xs);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .listItem:last-child {
@@ -169,21 +137,23 @@
   margin-top: 4px;
 }
 
-.actions a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .listItem:hover {
+    background: var(--bg-soft);
+  }
+
+  .toolbar a:hover,
+  .actions a:hover,
+  .success a:hover {
+    color: var(--brand2);
+  }
 }
 
-/* ── Composer Form ── */
+/* ── Composer ── */
 
 .form {
   display: grid;
-  gap: 16px;
+  gap: var(--space-md);
   min-width: 0;
 }
 
@@ -202,86 +172,40 @@
   accent-color: var(--brand);
 }
 
-/* ── Status & Semantic Callouts ── */
+/* ── Results ── */
 
-.status {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
-}
-
-.success {
-  margin: 0;
-  padding: 12px 14px;
-  border-left: 3px solid var(--success);
-  border-radius: 0 2px 2px 0;
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
-}
-
-.success a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-left: 6px;
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
+.success,
 .error {
   margin: 0;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
-  border-left: 3px solid var(--danger);
-  border-radius: 0 2px 2px 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.success a {
+  margin-left: 6px;
+  color: inherit;
+}
+
+.error {
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
 }
 
+/* A status message with its recovery actions underneath. */
 .gate {
   display: grid;
-  gap: 12px;
-  max-width: 580px;
-  padding: 22px 24px;
-  border: 1px solid var(--border);
-  border-top: 2px solid var(--brand);
-  border-radius: 2px;
-  background: var(--surface);
+  gap: var(--space-sm);
+  max-width: 40rem;
 }
 
-.gate h2 {
-  margin: 0;
-  font-size: var(--font-h2-size);
-  line-height: var(--font-h2-line-height);
-  font-weight: 700;
-}
-
-.gate p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--font-body-sm-size);
-  line-height: 1.65;
-}
-
-.gate a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-:global(:root[data-density='compact']) .panel,
-:global(:root[data-density='compact']) .gate {
+:global(:root[data-density='compact']) .panel {
   padding: 16px 18px;
 }
 
@@ -290,14 +214,27 @@
 }
 
 @media (max-width: 600px) {
-  .panel,
-  .gate {
+  .panel {
     padding: 18px 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .listItem {
+  .listItem,
+  .toolbar a,
+  .actions a,
+  .success a {
     transition: none;
+  }
+}
+
+:global(:root[data-reduced-motion='true']) .listItem {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .success,
+  .error {
+    border: 1px solid CanvasText;
   }
 }

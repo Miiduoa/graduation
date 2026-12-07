@@ -113,7 +113,8 @@ it('revokes a pasted query code after the existing confirmation', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查詢進度' }));
   expect(await screen.findByTestId('deletion-status-result')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '撤銷查詢碼' }));
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(REVOKED_COPY));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(REVOKED_COPY));
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(window.confirm).toHaveBeenCalledWith(REVOKE_CONFIRM_BODY);
   expect(screen.queryByTestId('deletion-status-result')).toBeNull();
 });

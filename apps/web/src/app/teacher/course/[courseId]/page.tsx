@@ -7,14 +7,23 @@ import { SiteShell } from '@/components/SiteShell';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { useTeacherCourse } from '@/lib/useTeacherCourse';
-import { parseAssignmentFocusId, teacherSubmissionListHref } from '@/components/teaching/assignmentDeepLink';
+import {
+  parseAssignmentFocusId,
+  teacherSubmissionListHref,
+} from '@/components/teaching/assignmentDeepLink';
 import { TeacherAssignments } from '@/components/teaching/TeacherAssignments';
-import styles from '../../../home.module.css';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { StatusView } from '@/components/ui/StatusView';
 import local from './teacherCourse.module.css';
 
 export default function TeacherCoursePage(props: {
   params: Promise<{ courseId: string }>;
-  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; assignmentId?: string }>;
+  searchParams?: Promise<{
+    school?: string;
+    schoolId?: string;
+    campus?: string;
+    assignmentId?: string;
+  }>;
 }) {
   const { courseId } = use(props.params);
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
@@ -30,40 +39,42 @@ export default function TeacherCoursePage(props: {
   const assignmentId = parseAssignmentFocusId(searchParams?.assignmentId);
   const studentPath = `/course/${encodeURIComponent(courseId)}`;
   return (
-    <SiteShell
-      title={workspace?.course.name ?? '課程工作台'}
-    >
+    <SiteShell title={workspace?.course.name ?? '課程工作台'}>
       {!ready ? (
         <SchoolScopePlaceholder />
       ) : authLoading ? (
-        <p role="status">確認登入狀態…</p>
+        <PageSkeleton label="確認登入狀態…" rows={3} toolbar={false} />
       ) : !signedIn ? (
         <SchoolAccountRequired
-          returnUrl={assignmentId ? teacherSubmissionListHref(courseId, assignmentId, q) : `${path}${q}`}
+          returnUrl={
+            assignmentId ? teacherSubmissionListHref(courseId, assignmentId, q) : `${path}${q}`
+          }
           alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
-        <section className={styles.section}>
-          <p role="alert">{state.error}</p>
-          <button className={styles.primary} onClick={() => void refresh()}>
-            重新讀取
-          </button>
-        </section>
+        <StatusView
+          kind="error"
+          size="compact"
+          title="無法開啟這門課"
+          description={state.error}
+          retryLabel="重新讀取"
+          onRetry={() => void refresh()}
+        />
       ) : !workspace ? (
-        <p role="status">讀取課程資料…</p>
+        <PageSkeleton label="讀取課程資料…" rows={3} toolbar={false} />
       ) : (
         <>
           <nav className={local.actions} aria-label="課程工具">
-            <Link className={styles.primary} href={`${studentPath}${q}`}>
+            <Link className="btn primary" href={`${studentPath}${q}`}>
               開啟課程內容
             </Link>
-            <a className={styles.secondary} href={`${path}/attendance${q}`}>
+            <a className="btn" href={`${path}/attendance${q}`}>
               課堂點名
             </a>
-            <Link className={styles.secondary} href={`${path}/gradebook${q}`}>
+            <Link className="btn" href={`${path}/gradebook${q}`} transitionTypes={['nav-forward']}>
               查看成績簿
             </Link>
-            <button className={styles.secondary} onClick={() => void refresh()}>
+            <button type="button" className={`btn ${local.quiet}`} onClick={() => void refresh()}>
               更新資料
             </button>
           </nav>
@@ -71,13 +82,18 @@ export default function TeacherCoursePage(props: {
             <p className={local.description}>{workspace.course.description}</p>
           ) : null}
           <div className={local.columns}>
-            <section className={styles.section}>
-              <div className={styles.sectionHeading}>
+            <section className={local.section}>
+              <div className={local.sectionHeading}>
                 <h2>課程教材</h2>
                 <span>{workspace.modules.length} 個單元</span>
               </div>
               {workspace.modules.length === 0 ? (
-                <p>目前沒有可查看的教材。</p>
+                <StatusView
+                  kind="empty"
+                  size="inline"
+                  headingLevel={3}
+                  title="目前沒有可查看的教材"
+                />
               ) : (
                 workspace.modules.map((module) => (
                   <article key={module.id} className={local.row}>
@@ -101,13 +117,18 @@ export default function TeacherCoursePage(props: {
                 ))
               )}
             </section>
-            <section className={styles.section}>
-              <div className={styles.sectionHeading}>
+            <section className={local.section}>
+              <div className={local.sectionHeading}>
                 <h2>課程作業</h2>
                 <span>{workspace.assignments.length} 項</span>
               </div>
               {workspace.assignments.length === 0 ? (
-                <p>目前沒有可查看的作業。</p>
+                <StatusView
+                  kind="empty"
+                  size="inline"
+                  headingLevel={3}
+                  title="目前沒有可查看的作業"
+                />
               ) : (
                 workspace.assignments.map((assignment) => (
                   <article key={assignment.id} className={local.row}>

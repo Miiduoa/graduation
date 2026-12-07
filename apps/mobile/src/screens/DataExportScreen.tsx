@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Paths, File, Directory } from 'expo-file-system';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { useHaptics } from '../ui/haptics';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { LearnMore, StatusLine } from './detailParts';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { exportUserData, isPrivacyAccountCurrent } from '../services/privacy';
@@ -47,10 +50,16 @@ export function DataExportScreen({ navigation }: Props) {
       isScopeCurrent={() => active.current === scope}
     />
   ) : (
-    <AIDetailScreen title="匯出我的資料" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title="匯出我的資料"
+      onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
       <AICard title="請先登入">
-        <View style={{ gap: 16 }}>
-          <Text style={{ color: aiTokens.muted }}>登入後可選擇要保存的帳號資料。</Text>
+        <View style={{ gap: theme.space.md }}>
+          <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+            登入後可選擇要保存的帳號資料。
+          </Text>
           <AIButton label="學校登入" onPress={() => navigation?.navigate?.('SSOLogin')} />
         </View>
       </AICard>
@@ -70,6 +79,7 @@ function ExportEditor({
   schoolName: string;
   isScopeCurrent: () => boolean;
 }) {
+  const haptics = useHaptics();
   const [selected, setSelected] = useState(() =>
     categories.filter((item) => item.id !== 'messages').map((item) => item.id),
   );
@@ -118,7 +128,7 @@ function ExportEditor({
         data.coverage.truncatedSections.some(
           (section) => typeof section !== 'string' || !section.trim(),
         ) ||
-        data.coverage.truncated !== (data.coverage.truncatedSections.length > 0) ||
+        data.coverage.truncated !== data.coverage.truncatedSections.length > 0 ||
         !Array.isArray(data.coverage.categories) ||
         data.coverage.categories.length !== selected.length ||
         selected.some((category) => !data.coverage.categories.includes(category))
@@ -154,7 +164,10 @@ function ExportEditor({
       });
       if (current()) setResult({ truncated: data.coverage.truncated });
     } catch {
-      if (current()) setError('無法完成資料匯出，請確認網路後重試。');
+      if (current()) {
+        haptics.warning();
+        setError('無法完成資料匯出，請再試一次。');
+      }
     } finally {
       if (file && !shared) {
         try {
@@ -174,27 +187,35 @@ function ExportEditor({
       testID="data-export-screen"
       title="匯出我的資料"
       onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
     >
       <AICard title="這次匯出的範圍" titleTestID="data-export-scope">
         <Text
           testID="data-export-instructions"
           accessibilityLabel="選擇內容，將資料保存到自己的裝置。"
-          style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24, marginBottom: 12 }}
+          style={{ ...theme.typography.body, color: aiTokens.text, marginBottom: theme.space.sm }}
         >
           選擇內容，將資料保存到自己的裝置。
         </Text>
-        <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-          目前學校：{schoolName}
-          。個人資料、群組與作業等帳號紀錄可能跨越學校；校園紀錄與失物招領限目前學校。
+        <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+          校園紀錄與失物招領只包含{schoolName}；個人資料、群組與作業等帳號紀錄可能跨越學校。
         </Text>
       </AICard>
       <AICard title={`選擇內容 · ${selected.length} 項`}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: theme.space.sm,
+            marginBottom: theme.space.sm,
+          }}
+        >
           <AIButton
             label="全選"
             variant="ghost"
             disabled={busy}
             onPress={() => {
+              if (selected.length !== categories.length) haptics.selection();
               setSelected(categories.map((item) => item.id));
               setResult(null);
             }}
@@ -204,6 +225,7 @@ function ExportEditor({
             variant="ghost"
             disabled={busy}
             onPress={() => {
+              if (selected.length) haptics.selection();
               setSelected([]);
               setResult(null);
             }}
@@ -212,85 +234,97 @@ function ExportEditor({
         {categories.map((item) => {
           const checked = selected.includes(item.id);
           return (
-            <Pressable
+            // Rows change their background when pressed; they never scale.
+            <ActionPressable
               key={item.id}
+              pressScale={1}
               accessibilityRole="checkbox"
               accessibilityLabel={item.name}
               accessibilityHint={item.description}
               accessibilityState={{ checked, disabled: busy }}
               disabled={busy}
               onPress={() => {
+                haptics.selection();
                 setSelected((values) =>
                   checked ? values.filter((id) => id !== item.id) : [...values, item.id],
                 );
                 setResult(null);
               }}
-              style={{
+              style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 12,
-                paddingVertical: 14,
-                borderBottomWidth: 1,
+                gap: theme.space.md,
+                minHeight: 56,
+                paddingVertical: theme.space.md,
+                paddingHorizontal: theme.space.sm,
+                marginHorizontal: -theme.space.sm,
+                borderRadius: theme.radius.sm,
+                borderBottomWidth: StyleSheet.hairlineWidth,
                 borderBottomColor: aiTokens.border,
-              }}
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent',
+              })}
             >
               <Ionicons
                 name={checked ? 'checkbox' : 'square-outline'}
                 size={24}
                 color={checked ? aiTokens.ai : aiTokens.muted}
+                accessible={false}
               />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={{ color: aiTokens.text, fontWeight: '600', fontSize: 16 }}>
+              <View style={{ flex: 1, gap: theme.space.xxs }}>
+                <Text style={{ ...theme.typography.body, color: aiTokens.text, fontWeight: '600' }}>
                   {item.name}
                 </Text>
-                <Text style={{ color: aiTokens.muted, lineHeight: 20 }}>{item.description}</Text>
+                <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+                  {item.description}
+                </Text>
               </View>
-            </Pressable>
+            </ActionPressable>
           );
         })}
       </AICard>
       <AICard title="檔案與保存方式">
-        <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-          匯出為
-          JSON，保留伺服器回傳的完整欄位。資料量較大時，單次匯出可能只有部分紀錄，檔案會標記未完整的項目。請在分享選單選擇保存位置；關閉選單不代表檔案已儲存。
-        </Text>
-        <Text style={{ color: aiTokens.muted, lineHeight: 23, marginTop: 12 }}>
-          檔案可能包含個人資料與對話內容，請保存在信任的位置。
-        </Text>
+        <View style={{ gap: theme.space.xs }}>
+          <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+            檔案可能包含個人資料與對話內容；關閉分享選單不代表已儲存，請保存在信任的位置。
+          </Text>
+          <LearnMore topic="匯出檔案">
+            <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+              匯出為
+              JSON，保留伺服器回傳的完整欄位。資料量較大時，單次匯出可能只有部分紀錄，檔案會標記未完整的項目。請在分享選單選擇保存位置。
+            </Text>
+          </LearnMore>
+        </View>
       </AICard>
       <AICard>
-        <View style={{ gap: 16 }}>
+        <View style={{ gap: theme.space.md }}>
           {busy ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <ActivityIndicator color={aiTokens.ai} />
-              <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, flex: 1 }}>
+            // Inline progress for the running export; the button keeps its place.
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+              <ActivityIndicator color={aiTokens.ai} accessible={false} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ ...theme.typography.bodySmall, color: aiTokens.muted, flex: 1 }}
+              >
                 {progress}
               </Text>
             </View>
           ) : null}
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
-              {error}
-            </Text>
-          ) : null}
+          {error ? <StatusLine tone="danger">{error}</StatusLine> : null}
           {result ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{
-                color: result.truncated ? aiTokens.warning : aiTokens.muted,
-                lineHeight: 22,
-              }}
-            >
+            <StatusLine tone={result.truncated ? 'warning' : 'muted'}>
               {result.truncated
                 ? '這次匯出包含部分紀錄，請查看檔案中的未完整項目。'
                 : '分享選單已關閉。'}
               請確認已在選擇的位置儲存檔案。
-            </Text>
+            </StatusLine>
           ) : null}
           <AIButton
             label={busy ? '正在匯出…' : `匯出 ${selected.length} 項資料`}
             disabled={busy || selected.length === 0}
-            onPress={() => void exportData()}
+            onPress={() => {
+              haptics.commit();
+              void exportData();
+            }}
           />
         </View>
       </AICard>

@@ -108,10 +108,12 @@ function AnnouncementAdminFormFields({
         setDraft({ title: '', body: '', source: fallbackSource, pinned: false });
       }
     } catch (failure) {
-      const message =
-        failure instanceof Error && failure.message.trim()
-          ? failure.message
-          : '儲存失敗，請稍後再試';
+      // Readable (Chinese) reasons are shown as-is; internal codes become one honest
+      // sentence, because the save may or may not have reached the school.
+      const raw = failure instanceof Error ? failure.message.trim() : '';
+      const message = /[\u3400-\u9fff]/.test(raw)
+        ? raw
+        : '尚未確認這次是否儲存，請先重新整理公告列表核對，再決定是否重送。';
       setSubmit({ status: 'error', message });
     }
   }
@@ -183,9 +185,7 @@ function AnnouncementAdminFormFields({
         {submit.status === 'success' ? (
           <p className={styles.success} role="status">
             {submit.mode === 'create' ? '公告已發布。' : '公告已更新。'}
-            <Link href={announcementPublicHref(submit.announcementId, schoolId)}>
-              前往 /announcements/{submit.announcementId}
-            </Link>
+            <Link href={announcementPublicHref(submit.announcementId, schoolId)}>查看公開頁</Link>
           </p>
         ) : null}
         <div className={styles.actions}>

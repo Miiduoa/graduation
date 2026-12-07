@@ -16,7 +16,7 @@ it('renders a complete standalone document without exposing the failed provider 
   const retry = vi.fn();
   const html = renderToStaticMarkup(<GlobalError error={error} reset={retry} />);
 
-  expect(html).toContain('<html lang="zh-Hant"');
+  expect(html).toContain('<html lang="zh-Hant-TW"');
   expect(html).toContain('<head>');
   expect(html).toContain('<body');
   expect(html).toContain('nuni 暫時打不開');
@@ -35,7 +35,7 @@ it('announces the new heading and retries only after an explicit action', () => 
   expect(retry).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
   expect(retry).toHaveBeenCalledOnce();
-  expect(screen.getByRole('link', { name: '回到首頁' }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: '返回今天' }).getAttribute('href')).toBe('/');
   expect(screen.getByRole('link', { name: '取得協助' }).getAttribute('href')).toBe('/support');
 });
 
@@ -58,7 +58,7 @@ it('reloads the current document without replacing its campus, task query or fra
     },
   }));
   try {
-    fireEvent.click(screen.getByRole('button', { name: '重新載入頁面' }));
+    fireEvent.click(screen.getByRole('button', { name: '重新整理頁面' }));
   } finally {
     vi.unstubAllGlobals();
   }
@@ -68,7 +68,7 @@ it('reloads the current document without replacing its campus, task query or fra
   expect(location.assign).not.toHaveBeenCalled();
   expect(location.replace).not.toHaveBeenCalled();
   expect(retry).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '重新載入頁面' }).getAttribute('aria-describedby')).toBe('recovery-note');
+  expect(screen.getByRole('button', { name: '重新整理頁面' }).getAttribute('aria-describedby')).toBe('recovery-note');
 });
 
 it('updates offline guidance without automatically retrying or replacing the page', () => {

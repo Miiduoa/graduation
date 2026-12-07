@@ -101,10 +101,12 @@
   border-bottom: 1px solid var(--border);
 }
 
-.helpLinks a:hover,
-.backLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .helpLinks a:hover,
+  .backLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .backLink {
@@ -112,15 +114,57 @@
   width: fit-content;
 }
 
-.errorNotice {
+.errorNotice,
+.successNotice {
   margin: 0;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
   border-radius: var(--radius-sm);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.errorNotice {
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 14px;
-  line-height: 1.7;
+}
+
+.successNotice {
+  border: 1px solid color-mix(in srgb, var(--success) 30%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.queryForm {
+  display: grid;
+  gap: 4px;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.document .fineprint {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.document .related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: var(--font-body-sm-size);
+}
+
+.document .related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .documentLayout {
@@ -162,10 +206,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.contents a:hover {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .contents a:hover {
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 
 .document h2 {
@@ -185,7 +231,7 @@
 
 .document p {
   margin: 0;
-  line-height: 1.9;
+  line-height: 1.8;
   font-size: 1rem;
   overflow-wrap: anywhere;
 }
@@ -205,7 +251,7 @@
   margin-bottom: 24px;
   color: var(--muted);
   font-size: 13px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .actions {

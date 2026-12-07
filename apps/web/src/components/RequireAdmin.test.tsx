@@ -72,7 +72,8 @@ it('a signed-out campus account cannot expose a persisted LMS session', () => {
     </RequireAdmin>,
   );
   expect(screen.queryByText('Private records')).toBeNull();
-  expect(screen.getByText('選擇要處理的教學工作')).toBeTruthy();
+  // Signed out: the entry stays closed and only the two real destinations are offered.
+  expect(screen.getByRole('heading', { name: '教學管理尚未開放' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe('/classroom');
   const login = new URL(
     screen.getByRole('link', { name: '登入學校帳號後查看課務申訴' }).getAttribute('href')!,

@@ -10,8 +10,6 @@ import {
   View,
   Text,
   TextInput,
-  Pressable,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -21,6 +19,10 @@ import { useNavigation } from '@react-navigation/native';
 
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { FadeIn } from '../ui/motion';
+import { StatusLine } from './detailParts';
 
 type SurveyQuestionType = 'single' | 'multi' | 'text' | 'scale';
 
@@ -83,6 +85,7 @@ const SAMPLE_QUESTIONS: SurveyQuestion[] = [
 
 export default function SurveyScreen(props: RouteProps) {
   useThemeVersion();
+  const haptics = useHaptics();
   const navigation = useNavigation<any>();
   const title = props.route?.params?.title ?? '課程問卷';
   const courseName = props.route?.params?.courseName;
@@ -94,50 +97,64 @@ export default function SurveyScreen(props: RouteProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const usingSample = !props.route?.params?.questions;
+  const numericCourseId = Number(String(courseId).replace(/^tc:/, '')) || 0;
+  const numericSurveyId = Number(String(surveyId).replace(/^tc:/, '')) || 0;
+  // Without a real survey to write to, the answers can never be sent: say so up front.
+  const sampleOnly = usingSample || !numericCourseId || !numericSurveyId;
+  const [notice, setNotice] = useState<{
+    tone: 'danger' | 'warning' | 'muted';
+    text: string;
+  } | null>(null);
 
-  const updateSingle = (qid: string, val: string) =>
+  const updateSingle = (qid: string, val: string) => {
+    if (answers[qid] !== val) haptics.selection();
     setAnswers((a) => ({ ...a, [qid]: val }));
+  };
   const updateMulti = (qid: string, optId: string) => {
+    haptics.selection();
     setAnswers((a) => {
       const cur = Array.isArray(a[qid]) ? (a[qid] as string[]) : [];
       const next = cur.includes(optId) ? cur.filter((x) => x !== optId) : [...cur, optId];
       return { ...a, [qid]: next };
     });
   };
-  const updateText = (qid: string, val: string) =>
-    setAnswers((a) => ({ ...a, [qid]: val }));
-  const updateScale = (qid: string, n: number) =>
+  const updateText = (qid: string, val: string) => setAnswers((a) => ({ ...a, [qid]: val }));
+  const updateScale = (qid: string, n: number) => {
+    if (answers[qid] !== n) haptics.selection();
     setAnswers((a) => ({ ...a, [qid]: n }));
+  };
 
   const handleSubmit = async () => {
     // 必填檢查
     for (const q of questions) {
       if (q.required && (answers[q.id] === undefined || answers[q.id] === '')) {
-        Alert.alert('還有必填題沒答', q.prompt);
+        haptics.warning();
+        setNotice({ tone: 'danger', text: `還有必填題沒答：${q.prompt}` });
         return;
       }
     }
+    if (sampleOnly) {
+      // 範例問卷：沒有可寫入的問卷，不能顯示成已提交，也不算一次送出。
+      setNotice({ tone: 'muted', text: '這是示範問卷，答案沒有送出。' });
+      return;
+    }
+    haptics.commit();
+    setNotice(null);
     setSubmitting(true);
     try {
-      const numericCourseId = Number(String(courseId).replace(/^tc:/, '')) || 0;
-      const numericSurveyId = Number(String(surveyId).replace(/^tc:/, '')) || 0;
-      if (usingSample || !numericCourseId || !numericSurveyId) {
-        // 範例問卷模式（沒接到真 API）— 仍模擬送出讓使用者體驗完整流程
-        await new Promise((r) => setTimeout(r, 400));
-      } else {
-        const { tcSubmitSurvey } = await import('../services/tronClassClient');
-        const result = await tcSubmitSurvey(numericCourseId, numericSurveyId, answers);
-        if (!result.success) {
-          Alert.alert('送出失敗', result.error ?? '請檢查網路後再試一次。');
-          return;
-        }
+      const { tcSubmitSurvey } = await import('../services/tronClassClient');
+      const result = await tcSubmitSurvey(numericCourseId, numericSurveyId, answers);
+      if (!result.success) {
+        haptics.warning();
+        setNotice({ tone: 'danger', text: '問卷沒有送出，答案已保留，請再試一次。' });
+        return;
       }
+      // The school system accepted the answers.
+      haptics.success();
       setSubmitted(true);
-      Alert.alert('🎉 已提交', '感謝你的回饋，老師會看到。', [
-        { text: '完成', onPress: () => navigation.goBack() },
-      ]);
-    } catch (e) {
-      Alert.alert('送出失敗', String((e as Error)?.message ?? e));
+    } catch {
+      haptics.warning();
+      setNotice({ tone: 'warning', text: '尚未確認問卷已送出，答案已保留，請再試一次。' });
     } finally {
       setSubmitting(false);
     }
@@ -151,27 +168,39 @@ export default function SurveyScreen(props: RouteProps) {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: theme.layout.screenHorizontalPadding,
-          paddingTop: 16,
-          paddingBottom: 80,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xxl,
         }}
+        keyboardShouldPersistTaps="handled"
       >
         <View
           style={{
-            paddingBottom: 16,
+            paddingBottom: theme.space.md,
             borderBottomWidth: StyleSheet.hairlineWidth,
             borderBottomColor: theme.colors.separator,
           }}
         >
           <Text
             accessibilityRole="header"
-            style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text, lineHeight: 28 }}
+            style={{ ...theme.typography.title2, color: theme.colors.text }}
           >
             {title}
           </Text>
           {courseName ? (
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 13, marginTop: 4 }}>
+            <Text
+              style={{
+                ...theme.typography.footnote,
+                color: theme.colors.textSecondary,
+                marginTop: theme.space.xs,
+              }}
+            >
               {courseName}
             </Text>
+          ) : null}
+          {sampleOnly ? (
+            <StatusLine tone="muted" live={false} style={{ marginTop: theme.space.sm }}>
+              這是示範問卷，可以試填，答案不會送出。
+            </StatusLine>
           ) : null}
         </View>
 
@@ -179,103 +208,122 @@ export default function SurveyScreen(props: RouteProps) {
           <View
             key={q.id}
             style={{
-              paddingVertical: 18,
+              paddingVertical: theme.space.md,
               borderBottomWidth: StyleSheet.hairlineWidth,
               borderBottomColor: theme.colors.separator,
             }}
           >
-            <Text style={{ fontSize: 15, fontWeight: '600', color: theme.colors.text, lineHeight: 22 }}>
-              {idx + 1}. {q.prompt}{' '}
-              {q.required ? <Text style={{ color: theme.colors.danger }}>*</Text> : null}
+            <Text
+              style={{ ...theme.typography.callout, fontWeight: '600', color: theme.colors.text }}
+            >
+              {idx + 1}. {q.prompt}
+              {q.required ? <Text style={{ color: theme.colors.danger }}>（必填）</Text> : null}
             </Text>
 
             {q.type === 'single' && (
-              <View style={{ gap: 8, marginTop: 10 }}>
+              <View style={{ gap: theme.space.sm, marginTop: theme.space.sm }}>
                 {q.options?.map((opt) => {
                   const selected = answers[q.id] === opt.id;
                   return (
-                    <Pressable
+                    <ActionPressable
                       key={opt.id}
                       onPress={() => !submitted && updateSingle(q.id, opt.id)}
+                      pressScale={1}
                       accessibilityRole="radio"
                       accessibilityState={{ selected, disabled: submitted }}
                       style={({ pressed }) => ({
                         flexDirection: 'row',
                         alignItems: 'center',
-                        gap: 10,
+                        gap: theme.space.sm,
                         minHeight: 44,
-                        paddingHorizontal: 12,
-                        paddingVertical: 10,
+                        paddingHorizontal: theme.space.md,
+                        paddingVertical: theme.space.sm,
                         borderRadius: theme.radius.md,
-                        backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
+                        backgroundColor: selected
+                          ? theme.colors.accentSoft
+                          : pressed && !submitted
+                            ? theme.colors.surfaceInteractive
+                            : theme.colors.surface,
                         borderWidth: 1,
                         borderColor: selected ? theme.colors.accent : theme.colors.border,
-                        opacity: pressed && !submitted ? 0.85 : 1,
                       })}
                     >
                       <Ionicons
                         name={selected ? 'radio-button-on' : 'radio-button-off'}
                         size={18}
                         color={selected ? theme.colors.accent : theme.colors.muted}
+                        accessible={false}
                       />
-                      <Text style={{ fontSize: 14, color: theme.colors.text, flex: 1 }}>
+                      <Text
+                        style={{ ...theme.typography.bodySmall, color: theme.colors.text, flex: 1 }}
+                      >
                         {opt.label}
                       </Text>
-                    </Pressable>
+                    </ActionPressable>
                   );
                 })}
               </View>
             )}
 
             {q.type === 'multi' && (
-              <View style={{ gap: 8, marginTop: 10 }}>
+              <View style={{ gap: theme.space.sm, marginTop: theme.space.sm }}>
                 {q.options?.map((opt) => {
                   const checked = Array.isArray(answers[q.id])
                     ? (answers[q.id] as string[]).includes(opt.id)
                     : false;
                   return (
-                    <Pressable
+                    <ActionPressable
                       key={opt.id}
                       onPress={() => !submitted && updateMulti(q.id, opt.id)}
+                      pressScale={1}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked, disabled: submitted }}
                       style={({ pressed }) => ({
                         flexDirection: 'row',
                         alignItems: 'center',
-                        gap: 10,
+                        gap: theme.space.sm,
                         minHeight: 44,
-                        paddingHorizontal: 12,
-                        paddingVertical: 10,
+                        paddingHorizontal: theme.space.md,
+                        paddingVertical: theme.space.sm,
                         borderRadius: theme.radius.md,
-                        backgroundColor: checked ? theme.colors.accentSoft : theme.colors.surface,
+                        backgroundColor: checked
+                          ? theme.colors.accentSoft
+                          : pressed && !submitted
+                            ? theme.colors.surfaceInteractive
+                            : theme.colors.surface,
                         borderWidth: 1,
                         borderColor: checked ? theme.colors.accent : theme.colors.border,
-                        opacity: pressed && !submitted ? 0.85 : 1,
                       })}
                     >
                       <Ionicons
                         name={checked ? 'checkbox' : 'square-outline'}
                         size={18}
                         color={checked ? theme.colors.accent : theme.colors.muted}
+                        accessible={false}
                       />
-                      <Text style={{ fontSize: 14, color: theme.colors.text, flex: 1 }}>
+                      <Text
+                        style={{ ...theme.typography.bodySmall, color: theme.colors.text, flex: 1 }}
+                      >
                         {opt.label}
                       </Text>
-                    </Pressable>
+                    </ActionPressable>
                   );
                 })}
               </View>
             )}
 
             {q.type === 'scale' && (
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <View
+                style={{ flexDirection: 'row', gap: theme.space.sm, marginTop: theme.space.md }}
+              >
                 {[1, 2, 3, 4, 5].map((n) => {
                   const selected = answers[q.id] === n;
                   return (
-                    <Pressable
+                    <ActionPressable
                       key={n}
                       onPress={() => !submitted && updateScale(q.id, n)}
                       accessibilityRole="button"
+                      accessibilityLabel={`${n} 分`}
                       accessibilityState={{ selected, disabled: submitted }}
                       style={({ pressed }) => ({
                         flex: 1,
@@ -285,20 +333,23 @@ export default function SurveyScreen(props: RouteProps) {
                         borderRadius: theme.radius.md,
                         borderWidth: 1,
                         borderColor: selected ? theme.colors.accent : theme.colors.border,
-                        backgroundColor: selected ? theme.colors.accent : theme.colors.surface,
-                        opacity: pressed && !submitted ? 0.85 : 1,
+                        backgroundColor: selected
+                          ? theme.colors.accent
+                          : pressed && !submitted
+                            ? theme.colors.surfaceInteractive
+                            : theme.colors.surface,
                       })}
                     >
                       <Text
                         style={{
+                          ...theme.typography.body,
                           color: selected ? theme.colors.onAccent : theme.colors.text,
                           fontWeight: '700',
-                          fontSize: 16,
                         }}
                       >
                         {n}
                       </Text>
-                    </Pressable>
+                    </ActionPressable>
                   );
                 })}
               </View>
@@ -314,11 +365,11 @@ export default function SurveyScreen(props: RouteProps) {
                 placeholder="自由作答（可空白）"
                 placeholderTextColor={theme.colors.muted}
                 style={{
-                  marginTop: 10,
+                  ...theme.typography.bodySmall,
+                  marginTop: theme.space.sm,
                   backgroundColor: theme.colors.surface,
                   borderRadius: theme.radius.md,
-                  padding: 12,
-                  fontSize: 14,
+                  padding: theme.space.md,
                   color: theme.colors.text,
                   borderWidth: 1,
                   borderColor: theme.colors.border,
@@ -330,46 +381,71 @@ export default function SurveyScreen(props: RouteProps) {
           </View>
         ))}
 
+        {notice ? (
+          <StatusLine tone={notice.tone} style={{ marginTop: theme.space.lg }}>
+            {notice.text}
+          </StatusLine>
+        ) : null}
         {!submitted && (
-          <Pressable
+          <ActionPressable
             onPress={handleSubmit}
             disabled={submitting}
             accessibilityRole="button"
+            accessibilityState={{ disabled: submitting, busy: submitting }}
             style={({ pressed }) => ({
-              marginTop: 24,
+              marginTop: theme.space.lg,
               minHeight: 48,
               justifyContent: 'center',
               alignItems: 'center',
               borderRadius: theme.radius.md,
-              backgroundColor: theme.colors.accent,
-              opacity: submitting || pressed ? 0.7 : 1,
+              backgroundColor: submitting
+                ? theme.colors.disabledBg
+                : pressed
+                  ? theme.colors.accentHover
+                  : theme.colors.accent,
             })}
           >
-            <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: '700' }}>
-              {submitting ? '送出中⋯⋯' : '送出問卷'}
+            <Text
+              style={{
+                ...theme.typography.body,
+                fontWeight: '700',
+                color: submitting ? theme.colors.disabledText : theme.colors.onAccent,
+              }}
+            >
+              {submitting ? '正在送出…' : '送出問卷'}
             </Text>
-          </Pressable>
+          </ActionPressable>
         )}
         {submitted && (
-          <View
+          <FadeIn
             style={{
-              marginTop: 24,
-              padding: 14,
-              backgroundColor: theme.colors.successSoft,
+              marginTop: theme.space.lg,
+              padding: theme.space.md,
+              gap: theme.space.sm,
+              backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.md,
               borderWidth: 1,
               borderColor: theme.colors.border,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
             }}
           >
-            <Ionicons name="checkmark-circle-outline" size={18} color={theme.colors.success} />
-            <Text style={{ color: theme.colors.success, fontSize: 14, fontWeight: '600' }}>
-              已提交，謝謝你的回饋
-            </Text>
-          </View>
+            <StatusLine tone="success">問卷已送出，謝謝你的回饋。</StatusLine>
+            <ActionPressable
+              accessibilityRole="button"
+              onPress={() => navigation.goBack()}
+              style={({ pressed }) => ({
+                alignSelf: 'flex-start',
+                minHeight: 44,
+                paddingHorizontal: theme.space.md,
+                justifyContent: 'center',
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+              })}
+            >
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>完成</Text>
+            </ActionPressable>
+          </FadeIn>
         )}
       </ScrollView>
     </KeyboardAvoidingView>

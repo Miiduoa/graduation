@@ -1,7 +1,9 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AIDetailScreen, AICard } from '../ui/aiFirst';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
 import { useTheme } from '../state/theme';
 import { useI18n, LANGUAGE_OPTIONS } from '../i18n';
 
@@ -9,17 +11,28 @@ type Props = { navigation?: { goBack?: () => void } };
 
 export function LanguageSettingsScreen({ navigation }: Props) {
   const theme = useTheme();
+  const haptics = useHaptics();
   const { language, setLanguage, t } = useI18n();
   return (
-    <AIDetailScreen title={t.settings.language} onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title={t.settings.language}
+      onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
       <AICard title="介面語言">
-        <View style={{ gap: theme.space.sm }}>
+        <View accessibilityRole="radiogroup" style={{ gap: theme.space.sm }}>
           {LANGUAGE_OPTIONS.map((option) => {
             const selected = language === option.code;
             return (
-              <Pressable
+              // Full-width options only change their background when pressed.
+              <ActionPressable
                 key={option.code}
-                onPress={() => void setLanguage(option.code)}
+                pressScale={1}
+                onPress={() => {
+                  if (selected) return;
+                  haptics.selection();
+                  void setLanguage(option.code);
+                }}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
                 aria-checked={selected}
@@ -30,8 +43,11 @@ export function LanguageSettingsScreen({ navigation }: Props) {
                   borderRadius: theme.radius.md,
                   borderWidth: 1,
                   borderColor: selected ? theme.colors.accent : theme.colors.border,
-                  backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
-                  opacity: pressed ? 0.75 : 1,
+                  backgroundColor: selected
+                    ? theme.colors.accentSoft
+                    : pressed
+                      ? theme.colors.surfaceInteractive
+                      : theme.colors.surface,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: theme.space.md,
@@ -53,17 +69,21 @@ export function LanguageSettingsScreen({ navigation }: Props) {
                     </Text>
                   ) : null}
                 </View>
-                {selected ? (
-                  <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
-                ) : null}
-              </Pressable>
+                {/* The radio state is announced; the check mark is visual only. */}
+                <Ionicons
+                  name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={22}
+                  color={selected ? theme.colors.accent : theme.colors.border}
+                  accessible={false}
+                />
+              </ActionPressable>
             );
           })}
         </View>
       </AICard>
       <AICard title="翻譯範圍">
         <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-          選擇會套用至已提供翻譯的介面。尚未翻譯的頁面仍會顯示繁體中文；課程、公告與活動內容維持發布時的語言。
+          尚未翻譯的頁面仍會顯示繁體中文；課程、公告與活動內容維持發布時的語言。
         </Text>
       </AICard>
     </AIDetailScreen>

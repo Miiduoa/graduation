@@ -8,6 +8,7 @@ import { parseReports, type AdminReport } from './api';
 import { useAdminMutation, useAdminResource } from './hooks';
 import type { ReportStateFilter } from './adminNav';
 import styles from './Admin.module.css';
+import { StatusView } from '@/components/ui/StatusView';
 
 const reasonLabels: Record<AdminReport['reason'], string> = {
   harassment: '騷擾',
@@ -82,7 +83,7 @@ export function AdminReports({
           onChange={(event) => onState(event.target.value as ReportStateFilter)}
           options={Object.entries(stateLabels).map(([value, label]) => ({ value, label }))}
         />
-        {resource.loading && <p role="status">正在讀取檢舉…</p>}
+        {resource.loading && <StatusView kind="loading" size="inline" title="正在讀取檢舉…" />}
         {resource.error && (
           <p role="alert" className={styles.error}>
             {resource.error}

@@ -42,6 +42,7 @@ import {
   type DetailReadConfirmation,
   type MerchantConfirmations,
 } from './merchantConfirmation';
+import { StatusView } from '@/components/ui/StatusView';
 
 type Detail = NuniMerchantWorkspaceDetail;
 type SettingDraft = Omit<NuniMerchantSettingsInput, 'termsVersion' | 'expectedVersion'> & {
@@ -678,7 +679,15 @@ export function MerchantOperations({
   }
 
   if (!visible) return null;
-  if (suspended) return <p role="status">正在重新確認帳號，門市資料暫時隱藏。</p>;
+  if (suspended)
+    return (
+      <StatusView
+        kind="loading"
+        size="inline"
+        title="正在重新確認帳號…"
+        description="確認前，門市資料暫時隱藏。"
+      />
+    );
   const summary = detail ?? (!loading && (entryVerified || readUnavailable) ? confirmedListRow : null);
   const missingRequirements = summary?.missingRequirements
     ?.map((item) => requirements[item] ?? '請向場域管理者確認')
@@ -748,9 +757,16 @@ export function MerchantOperations({
           重新讀取門市狀態
         </Button>
       </div>
-      {(loading || (!entryVerified && busy)) && <p role="status">正在確認門市資料…</p>}
+      {(loading || (!entryVerified && busy)) && (
+        <StatusView kind="loading" size="inline" title="正在確認門市資料…" />
+      )}
       {readOrdersInOverview && (
-        <p role="status">正在核對訂單與班別，完成後即可操作門市。</p>
+        <StatusView
+          kind="loading"
+          size="inline"
+          title="正在核對訂單與班別…"
+          description="完成後即可操作門市。"
+        />
       )}
       {displayedError && <p role="alert">{displayedError}</p>}
       {!detail && summary && (

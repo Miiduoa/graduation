@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import {
   resolveSchoolPublicServices,
   type SchoolPublicServiceLink,
   type SchoolPublicServiceKind,
 } from '@campus/shared/src/schoolPublicServices';
-import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { AIDetailScreen, AICard, AIRow, AISection, aiTokens } from '../ui/aiFirst';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { ExternalLinkButton, StatusLine } from './detailParts';
 import { safeNavigate } from '../utils/safeNavigate';
 import { useSchool } from '../state/school';
 
@@ -148,6 +149,7 @@ function OfficialPublicServiceCard({
   link: SchoolPublicServiceLink;
 }) {
   const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
   const active = useRef(true);
   const pending = useRef(false);
   const schoolRef = useRef(schoolId);
@@ -183,14 +185,14 @@ function OfficialPublicServiceCard({
     if (!active.current || pending.current || schoolRef.current !== expectedSchool) return;
     pending.current = true;
     setOpening(true);
+    setFailed(false);
     try {
       // Dispatch immediately after sync guards — no async canOpenURL preflight.
       if (!active.current || schoolRef.current !== expectedSchool) return;
       await Linking.openURL(targetUrl);
     } catch {
-      if (active.current && schoolRef.current === expectedSchool) {
-        Alert.alert('無法開啟官網', '請確認網路連線後再試一次。');
-      }
+      // Inline, without the URL and without guessing a cause; the button stays for a retry.
+      if (active.current && schoolRef.current === expectedSchool) setFailed(true);
     } finally {
       pending.current = false;
       if (active.current && schoolRef.current === expectedSchool) setOpening(false);
@@ -199,16 +201,16 @@ function OfficialPublicServiceCard({
 
   return (
     <AICard title={title}>
-      <Text style={{ color: aiTokens.text, lineHeight: 24 }}>{serviceBody(serviceKind, link)}</Text>
-      <AIButton
-        label={buttonLabel}
-        variant="ghost"
-        disabled={opening}
-        onPress={() => void open()}
-      />
-      <Text style={{ color: aiTokens.muted, lineHeight: 22, marginTop: 8 }}>
-        來源：{link.sourceLabel}
-      </Text>
+      <View style={{ gap: theme.space.md }}>
+        <Text style={{ ...theme.typography.body, color: aiTokens.text }}>
+          {serviceBody(serviceKind, link)}
+        </Text>
+        <ExternalLinkButton label={buttonLabel} disabled={opening} onPress={() => void open()} />
+        {failed ? <StatusLine tone="danger">無法開啟官網，請再試一次。</StatusLine> : null}
+        <Text style={{ ...theme.typography.footnote, color: aiTokens.muted }}>
+          來源：{link.sourceLabel}
+        </Text>
+      </View>
     </AICard>
   );
 }
@@ -237,11 +239,15 @@ export function UnavailableFeatureScreen({
   const officialLink = serviceKind && profile ? profile.services[serviceKind] : null;
 
   return (
-    <AIDetailScreen title={title ?? feature.title} onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title={title ?? feature.title}
+      onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
       <AICard>
-        <Text style={{ color: aiTokens.text, lineHeight: 24 }}>
+        <StatusLine tone="muted" live={false}>
           {description ?? feature.description}
-        </Text>
+        </StatusLine>
       </AICard>
       {officialLink && serviceKind && school?.id ? (
         <OfficialPublicServiceCard
@@ -251,18 +257,15 @@ export function UnavailableFeatureScreen({
           link={officialLink}
         />
       ) : null}
-      <AICard title="目前可以使用">
-        <View style={{ gap: 12 }}>
-          {(actions ?? feature.actions ?? publicActions).map((action) => (
-            <AIButton
-              key={action.route}
-              label={action.label}
-              variant="ghost"
-              onPress={() => safeNavigate(navigation, action.route)}
-            />
-          ))}
-        </View>
-      </AICard>
+      <AISection title="目前可以使用">
+        {(actions ?? feature.actions ?? publicActions).map((action) => (
+          <AIRow
+            key={action.route}
+            title={action.label}
+            onPress={() => safeNavigate(navigation, action.route)}
+          />
+        ))}
+      </AISection>
       {children}
     </AIDetailScreen>
   );

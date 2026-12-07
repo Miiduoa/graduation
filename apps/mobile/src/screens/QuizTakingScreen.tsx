@@ -1,16 +1,15 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -20,6 +19,10 @@ import type { Question, Quiz, Submission } from '../data/types';
 import { publishedAssignmentGrade } from '../data/assignmentGrade';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { FadeIn } from '../ui/motion';
+import { CoursePageSkeleton, StatusLine } from './detailParts';
 
 type RouteProps = {
   route?: {
@@ -58,13 +61,19 @@ export function QuizTakingScreen(props: RouteProps) {
   );
 }
 
-function QuizAttempt({ uid, schoolId, groupId, quizId }: {
+function QuizAttempt({
+  uid,
+  schoolId,
+  groupId,
+  quizId,
+}: {
   uid: string;
   schoolId?: string;
   groupId: string;
   quizId: string;
 }) {
   useThemeVersion();
+  const haptics = useHaptics();
   const navigation = useNavigation();
   const ds = useDataSource();
   const mounted = useRef(false);
@@ -72,7 +81,9 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
   const sending = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   const [loading, setLoading] = useState(true);
@@ -84,6 +95,12 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [grade, setGrade] = useState(publishedAssignmentGrade(null));
+  // Inline notices replace blocking dialogs; only a receipt from the write path counts as sent.
+  const [submitNotice, setSubmitNotice] = useState<{
+    tone: 'danger' | 'warning';
+    text: string;
+  } | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
 
   const load = useCallback(async () => {
     if (sending.current) return;
@@ -106,7 +123,9 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
       setGrade(publishedAssignmentGrade(submission as unknown as Record<string, unknown>));
       const recordedAnswers = (submission as { answers?: Record<string, string | string[]> } | null)
         ?.answers;
-      setSavedAnswers(recordedAnswers && typeof recordedAnswers === 'object' ? recordedAnswers : {});
+      setSavedAnswers(
+        recordedAnswers && typeof recordedAnswers === 'object' ? recordedAnswers : {},
+      );
       setSavedText(asText(submission?.content));
       if (already) setEdits({});
     } catch (e) {
@@ -119,7 +138,9 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
   useFocusEffect(
     useCallback(() => {
       void load();
-      return () => { readVersion.current++; };
+      return () => {
+        readVersion.current++;
+      };
     }, [load]),
   );
 
@@ -142,7 +163,7 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
 
   const editAnswer = (questionId: string, value: string) => {
     if (sending.current) return;
-    const original = questions.length ? savedAnswers[questionId] ?? '' : savedText;
+    const original = questions.length ? (savedAnswers[questionId] ?? '') : savedText;
     setEdits((current) => {
       if (value !== original) return { ...current, [questionId]: value };
       const next = { ...current };
@@ -154,15 +175,14 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
   const handleSubmit = async () => {
     if (sending.current || submittedAt || loading || error) return;
     const payload =
-      questions.length > 0
-        ? answers
-        : freeText.trim()
-          ? { response: freeText.trim() }
-          : {};
+      questions.length > 0 ? answers : freeText.trim() ? { response: freeText.trim() } : {};
     if (Object.keys(payload).length === 0) {
-      Alert.alert('請先作答', '請輸入作答內容再送出。');
+      haptics.warning();
+      setSubmitNotice({ tone: 'danger', text: '還沒有作答內容；請先作答再繳交。' });
       return;
     }
+    haptics.commit();
+    setSubmitNotice(null);
     sending.current = true;
     setSubmitting(true);
     try {
@@ -174,16 +194,20 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
         answers: payload,
       });
       if (!mounted.current) return;
+      if (!receipt?.submittedAt) throw new Error('missing receipt');
+      // The write path returned a receipt: only now is the attempt shown as handed in.
+      haptics.success();
+      setJustSubmitted(true);
       setSubmittedAt(receipt.submittedAt);
-      if (navigation.isFocused()) {
-        Alert.alert('已繳交', '這份評量已寫入與作業相同的繳交紀錄。', [
-          { text: '返回', onPress: () => {
-            if (mounted.current && navigation.isFocused()) navigation.goBack();
-          } },
-        ]);
+    } catch {
+      if (mounted.current) {
+        haptics.warning();
+        // The write may or may not have reached the server: keep the draft and the action.
+        setSubmitNotice({
+          tone: 'warning',
+          text: '尚未確認評量已繳交，作答已保留，請再試一次。',
+        });
       }
-    } catch (e) {
-      if (mounted.current && navigation.isFocused()) Alert.alert('送出失敗', String((e as Error)?.message ?? e));
     } finally {
       sending.current = false;
       if (mounted.current) setSubmitting(false);
@@ -198,77 +222,109 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: theme.layout.screenHorizontalPadding,
-          paddingTop: 16,
-          paddingBottom: 80,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xxl,
         }}
+        keyboardShouldPersistTaps="handled"
       >
         <View
           style={{
-            paddingBottom: 16,
+            paddingBottom: theme.space.md,
             borderBottomWidth: StyleSheet.hairlineWidth,
             borderBottomColor: theme.colors.separator,
           }}
         >
           <Text
             accessibilityRole="header"
-            style={{ fontSize: 20, fontWeight: '700', color: theme.colors.text, lineHeight: 26 }}
+            style={{ ...theme.typography.title3, color: theme.colors.text }}
           >
             {quiz?.title ?? '課程評量'}
           </Text>
           {quiz?.description ? (
-            <Text style={{ marginTop: 8, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+            <Text
+              style={{
+                ...theme.typography.bodySmall,
+                marginTop: theme.space.sm,
+                color: theme.colors.textSecondary,
+              }}
+            >
               {quiz.description}
             </Text>
           ) : null}
           {overdue ? (
-            <Text style={{ marginTop: 8, fontSize: 13, fontWeight: '600', color: theme.colors.danger }}>
+            <StatusLine tone="danger" live={false} style={{ marginTop: theme.space.sm }}>
               已截止
-            </Text>
+            </StatusLine>
           ) : null}
         </View>
 
         {loading ? (
-          <ActivityIndicator color={theme.colors.accent} style={{ marginTop: 24 }} accessibilityLabel="讀取評量" />
+          <View style={{ marginHorizontal: -theme.layout.screenHorizontalPadding }}>
+            <CoursePageSkeleton
+              label="正在讀取評量"
+              heading={false}
+              groups={2}
+              rows={2}
+              leading={false}
+            />
+          </View>
         ) : error ? (
-          <View style={{ marginTop: 16, gap: 8 }}>
-            <Text style={{ color: theme.colors.danger, lineHeight: 22 }}>{error}</Text>
-            <Pressable
+          <View style={{ marginTop: theme.space.md, gap: theme.space.sm }}>
+            <StatusLine tone="danger">{error}</StatusLine>
+            <ActionPressable
               onPress={() => void load()}
               accessibilityRole="button"
               style={({ pressed }) => ({
                 alignSelf: 'flex-start',
                 minHeight: 44,
+                paddingHorizontal: theme.space.md,
                 justifyContent: 'center',
-                opacity: pressed ? 0.7 : 1,
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
               })}
             >
-              <Text style={{ color: theme.colors.accent, fontWeight: '600', fontSize: 15 }}>重新讀取</Text>
-            </Pressable>
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>重新讀取</Text>
+            </ActionPressable>
           </View>
         ) : submittedAt ? (
-          <View
+          <FadeIn
+            disabled={!justSubmitted}
             style={{
-              marginTop: 16,
+              marginTop: theme.space.md,
               backgroundColor: theme.colors.surface,
               borderRadius: theme.radius.lg,
               borderWidth: 1,
               borderColor: theme.colors.border,
-              padding: 16,
-              gap: 12,
+              padding: theme.space.md,
+              gap: theme.space.md,
             }}
           >
-            <Text style={{ fontSize: 14, fontWeight: '700', color: theme.colors.success }}>已繳交</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+              <Text
+                accessibilityRole="header"
+                style={{ ...theme.typography.label, color: theme.colors.success }}
+              >
+                已繳交
+              </Text>
+            </View>
+            {justSubmitted ? (
+              <StatusLine tone="success">這份評量已寫入繳交紀錄。</StatusLine>
+            ) : null}
             {questions.length > 0 ? (
               questions.map((question, idx) => (
                 <View
                   key={question.id}
                   style={{
-                    paddingTop: idx === 0 ? 0 : 12,
+                    paddingTop: idx === 0 ? 0 : theme.space.md,
                     borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                     borderTopColor: theme.colors.separator,
                   }}
                 >
-                  <Text style={{ color: theme.colors.textSecondary, lineHeight: 22 }}>
+                  <Text
+                    style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}
+                  >
                     {question.prompt}
                     {'\n'}
                     {formatAnswer(answers[question.id])}
@@ -276,7 +332,7 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
                 </View>
               ))
             ) : (
-              <Text style={{ color: theme.colors.textSecondary, lineHeight: 22 }}>
+              <Text style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}>
                 {freeText || '（無文字內容）'}
               </Text>
             )}
@@ -284,32 +340,57 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
               <View
                 accessibilityLabel="作業評分"
                 style={{
-                  marginTop: 4,
-                  paddingTop: 12,
+                  paddingTop: theme.space.md,
                   borderTopWidth: StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.separator,
                 }}
               >
-                <Text style={{ fontWeight: '700', color: theme.colors.text }}>
+                <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
                   教師已評分：{grade.score}
                   {quiz?.points != null ? ` / ${quiz.points}` : ''} 分
                 </Text>
                 {grade.feedback ? (
-                  <Text style={{ marginTop: 6, color: theme.colors.textSecondary, lineHeight: 20 }}>
+                  <Text
+                    style={{
+                      ...theme.typography.bodySmall,
+                      marginTop: theme.space.xs,
+                      color: theme.colors.textSecondary,
+                    }}
+                  >
                     {grade.feedback}
                   </Text>
                 ) : null}
               </View>
             ) : null}
-          </View>
+            {justSubmitted ? (
+              <ActionPressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (mounted.current && navigation.isFocused()) navigation.goBack();
+                }}
+                style={({ pressed }) => ({
+                  alignSelf: 'flex-start',
+                  minHeight: 44,
+                  paddingHorizontal: theme.space.md,
+                  justifyContent: 'center',
+                  borderRadius: theme.radius.md,
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+                })}
+              >
+                <Text style={{ ...theme.typography.label, color: theme.colors.text }}>返回</Text>
+              </ActionPressable>
+            ) : null}
+          </FadeIn>
         ) : (
-          <View style={{ marginTop: 16, gap: 18 }}>
+          <View style={{ marginTop: theme.space.md, gap: theme.space.lg }}>
             {questions.length > 0 ? (
               questions.map((question, idx) => (
                 <View
                   key={question.id}
                   style={{
-                    paddingTop: idx === 0 ? 0 : 16,
+                    paddingTop: idx === 0 ? 0 : theme.space.md,
                     borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                     borderTopColor: theme.colors.separator,
                   }}
@@ -326,10 +407,9 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
               <View>
                 <Text
                   style={{
-                    fontSize: 14,
-                    fontWeight: '600',
+                    ...theme.typography.label,
                     color: theme.colors.text,
-                    marginBottom: 8,
+                    marginBottom: theme.space.sm,
                   }}
                 >
                   作答內容
@@ -346,9 +426,9 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
                     backgroundColor: theme.colors.surface,
                     color: theme.colors.text,
                     borderRadius: theme.radius.md,
-                    padding: 12,
+                    padding: theme.space.md,
                     minHeight: 140,
-                    fontSize: 14,
+                    ...theme.typography.bodySmall,
                     textAlignVertical: 'top',
                     borderWidth: 1,
                     borderColor: theme.colors.border,
@@ -356,28 +436,43 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
                 />
               </View>
             )}
-            <Pressable
+            {submitNotice ? (
+              <StatusLine tone={submitNotice.tone}>{submitNotice.text}</StatusLine>
+            ) : null}
+            <ActionPressable
               onPress={handleSubmit}
               disabled={submitting}
               accessibilityRole="button"
               accessibilityLabel="繳交評量"
+              accessibilityState={{ disabled: submitting, busy: submitting }}
               style={({ pressed }) => ({
                 minHeight: 48,
+                flexDirection: 'row',
+                gap: theme.space.sm,
                 justifyContent: 'center',
                 alignItems: 'center',
                 borderRadius: theme.radius.md,
-                backgroundColor: theme.colors.accent,
-                opacity: submitting || pressed ? 0.7 : 1,
+                backgroundColor: submitting
+                  ? theme.colors.disabledBg
+                  : pressed
+                    ? theme.colors.accentHover
+                    : theme.colors.accent,
               })}
             >
-              {submitting ? (
-                <ActivityIndicator color={theme.colors.onAccent} />
-              ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: '700', fontSize: 15 }}>
-                  繳交評量
-                </Text>
-              )}
-            </Pressable>
+              {submitting ? <ActivityIndicator color={theme.colors.disabledText} /> : null}
+              <Text
+                style={{
+                  ...theme.typography.label,
+                  color: submitting ? theme.colors.disabledText : theme.colors.onAccent,
+                }}
+              >
+                {submitting
+                  ? '正在繳交…'
+                  : submitNotice?.tone === 'warning'
+                    ? '重新繳交'
+                    : '繳交評量'}
+              </Text>
+            </ActionPressable>
           </View>
         )}
       </ScrollView>
@@ -401,13 +496,18 @@ function QuestionField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const haptics = useHaptics();
   const selected = typeof value === 'string' ? value : '';
+  const promptStyle = {
+    ...theme.typography.callout,
+    fontWeight: '600' as const,
+    color: theme.colors.text,
+    marginBottom: theme.space.sm,
+  };
   if (question.type === 'short_answer' || question.type === 'essay') {
     return (
       <View>
-        <Text style={{ fontWeight: '600', fontSize: 15, color: theme.colors.text, marginBottom: 8 }}>
-          {question.prompt}
-        </Text>
+        <Text style={promptStyle}>{question.prompt}</Text>
         <TextInput
           editable={!disabled}
           value={selected}
@@ -419,8 +519,9 @@ function QuestionField({
             backgroundColor: theme.colors.surface,
             color: theme.colors.text,
             borderRadius: theme.radius.md,
-            padding: 12,
-            fontSize: 14,
+            paddingHorizontal: theme.space.md,
+            paddingVertical: theme.space.sm,
+            ...theme.typography.bodySmall,
             minHeight: question.type === 'essay' ? 120 : 44,
             textAlignVertical: 'top',
             borderWidth: 1,
@@ -432,42 +533,58 @@ function QuestionField({
   }
   return (
     <View>
-      <Text style={{ fontWeight: '600', fontSize: 15, color: theme.colors.text, marginBottom: 8 }}>
-        {question.prompt}
-      </Text>
-      <View style={{ gap: 8 }}>
+      <Text style={promptStyle}>{question.prompt}</Text>
+      <View style={{ gap: theme.space.sm }}>
         {(question.options ?? []).map((option) => {
           const active = selected === option.value;
           return (
-            <Pressable
+            // Full-width options only change their background when pressed.
+            <ActionPressable
               key={option.id}
               disabled={disabled}
+              pressScale={1}
               accessibilityState={{ disabled, selected: active }}
-              onPress={() => onChange(option.value)}
+              onPress={() => {
+                if (!active) haptics.selection();
+                onChange(option.value);
+              }}
               accessibilityRole="button"
               accessibilityLabel={option.label}
               style={({ pressed }) => ({
                 minHeight: 44,
-                justifyContent: 'center',
-                paddingHorizontal: 14,
-                paddingVertical: 10,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space.sm,
+                paddingHorizontal: theme.space.md,
+                paddingVertical: theme.space.sm,
                 borderRadius: theme.radius.md,
                 borderWidth: 1,
                 borderColor: active ? theme.colors.accent : theme.colors.border,
-                backgroundColor: active ? theme.colors.accentSoft : theme.colors.surface,
-                opacity: pressed && !disabled ? 0.85 : 1,
+                backgroundColor: active
+                  ? theme.colors.accentSoft
+                  : pressed && !disabled
+                    ? theme.colors.surfaceInteractive
+                    : theme.colors.surface,
               })}
             >
               <Text
                 style={{
+                  ...theme.typography.bodySmall,
+                  flex: 1,
                   color: theme.colors.text,
-                  fontSize: 14,
                   fontWeight: active ? '600' : '400',
                 }}
               >
                 {option.label}
               </Text>
-            </Pressable>
+              {/* The selection is announced; the mark keeps it visible without relying on colour. */}
+              <Ionicons
+                name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                size={20}
+                color={active ? theme.colors.accent : theme.colors.border}
+                accessible={false}
+              />
+            </ActionPressable>
           );
         })}
       </View>

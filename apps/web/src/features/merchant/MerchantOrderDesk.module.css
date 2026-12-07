@@ -29,7 +29,7 @@
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-bottom: 2px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   color: var(--muted);
   background: var(--surface);
   font-size: var(--font-body-sm-size);
@@ -38,15 +38,9 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   transition:
-    background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease,
-    color var(--motion-fast) ease;
-}
-
-.filters a:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-soft);
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .filters a[aria-current='page'] {
@@ -61,7 +55,7 @@
 .empty a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .count {
@@ -124,6 +118,20 @@
     flex: 1 1 auto;
     justify-content: space-between;
   }
+}
+
+/* Hover only where a fine pointer can hover; touch gets :active instead. */
+@media (hover: hover) and (pointer: fine) {
+  .filters a:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--bg-soft);
+  }
+}
+
+.filters a:active {
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {

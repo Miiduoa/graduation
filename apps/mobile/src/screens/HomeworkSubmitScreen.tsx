@@ -3,15 +3,26 @@ import { PRIVATE_IMAGE_TYPES, safePrivateFileName } from '@campus/shared/src/pri
 import { PRIVATE_FILE_UPLOADS_PER_MINUTE } from '@campus/shared/src/privateFileUploads';
 import { privateAttachmentPaths } from '@campus/shared/src/privateFileMedia';
 import * as DocumentPicker from 'expo-document-picker';
-import { isSupabaseFileStorageEnabled, privateGroupAssignmentPath, uploadPrivateFile, claimPrivateFile } from '../services/privateFiles';
+import {
+  isSupabaseFileStorageEnabled,
+  privateGroupAssignmentPath,
+  uploadPrivateFile,
+  claimPrivateFile,
+} from '../services/privateFiles';
 import { PrivateAttachment } from '../ui/PrivateAttachment';
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -27,13 +38,18 @@ import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { useDataSource } from '../hooks/useDataSource';
 import type { Assignment, Submission, Attachment } from '../data/types';
 import { getDataSourceEvidence } from '../data/source';
-import {
-  publishedAssignmentGrade,
-  type PublishedAssignmentGrade,
-} from '../data/assignmentGrade';
+import { publishedAssignmentGrade, type PublishedAssignmentGrade } from '../data/assignmentGrade';
 import { onAssignmentSubmitted } from '../services/companionHooks';
 import { safeNavigate } from '../utils/safeNavigate';
 import { revealAssignmentSubmitArea } from './nuni/scrollAssignment';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { useHaptics } from '../ui/haptics';
+import { FadeIn } from '../ui/motion';
+import { CoursePageSkeleton, StatusLine } from './detailParts';
+
+const UPLOAD_UNAVAILABLE_MESSAGE = '目前無法上傳附件，請重新開啟作業後再試。';
+/** Errors already worded in Chinese for people; anything else gets the generic line. */
+const USER_FACING_MESSAGE = /[\u4e00-\u9fff]/;
 
 type RouteParams = {
   courseId?: string;
@@ -79,15 +95,17 @@ function readAttachments(value: unknown, requireValid: boolean): Attachment[] {
       if (requireValid) throw new Error(invalid);
       return [];
     }
-    const metadata = entry && typeof entry === 'object' ? entry as Partial<Attachment> : {};
-    return [{
-      id: asText(metadata.id) || url,
-      url,
-      name: asText(metadata.name).trim() || url.split(/[?#]/)[0].split('/').pop() || '附件',
-      type: metadata.type ?? 'document',
-      ...(typeof metadata.size === 'number' ? { size: metadata.size } : {}),
-      ...(typeof metadata.mimeType === 'string' ? { mimeType: metadata.mimeType } : {}),
-    }];
+    const metadata = entry && typeof entry === 'object' ? (entry as Partial<Attachment>) : {};
+    return [
+      {
+        id: asText(metadata.id) || url,
+        url,
+        name: asText(metadata.name).trim() || url.split(/[?#]/)[0].split('/').pop() || '附件',
+        type: metadata.type ?? 'document',
+        ...(typeof metadata.size === 'number' ? { size: metadata.size } : {}),
+        ...(typeof metadata.mimeType === 'string' ? { mimeType: metadata.mimeType } : {}),
+      },
+    ];
   });
 }
 
@@ -112,7 +130,8 @@ function asText(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
-const DEMO_SUBMISSION_MESSAGE = '目前使用示範資料，無法查看正式繳交紀錄或繳交作業。請切換至正式課程後再試。';
+const DEMO_SUBMISSION_MESSAGE =
+  '目前使用示範資料，無法查看正式繳交紀錄或繳交作業。請切換至正式課程後再試。';
 
 function usesDemoData(): boolean {
   const evidence = getDataSourceEvidence();
@@ -121,10 +140,12 @@ function usesDemoData(): boolean {
 
 function receiptInstant(value: unknown): string | null {
   try {
-    const source = value && typeof value === 'object' && 'toDate' in value
-      ? (value as { toDate: () => Date }).toDate()
-      : value;
-    if (typeof source !== 'string' && typeof source !== 'number' && !(source instanceof Date)) return null;
+    const source =
+      value && typeof value === 'object' && 'toDate' in value
+        ? (value as { toDate: () => Date }).toDate()
+        : value;
+    if (typeof source !== 'string' && typeof source !== 'number' && !(source instanceof Date))
+      return null;
     const time = parseTaipeiInstant(source);
     return time === null ? null : new Date(time).toISOString();
   } catch {
@@ -151,13 +172,19 @@ export default function HomeworkSubmitScreen(props: RouteProps) {
     scopeKey={scopeKey} activeScope={activeScope} />;
 }
 
-function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps & {
+function HomeworkSubmitContent({
+  route,
+  uid,
+  scopeKey,
+  activeScope,
+}: RouteProps & {
   uid: string;
   scopeKey: string;
   activeScope: React.MutableRefObject<string>;
 }) {
   const navigation = useNavigation<any>();
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  const haptics = useHaptics();
   const ds = useDataSource();
   const params = route?.params ?? {};
   const courseId = asText(params.courseId || params.groupId);
@@ -170,10 +197,17 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     () => focused.current && activeScope.current === scopeKey,
     [activeScope, scopeKey],
   );
-  const matchesReceipt = useCallback((receipt: Submission | null | undefined) => Boolean(
-    receipt && receipt.id && receipt.assignmentId === hwId && receipt.userId === uid &&
-    receipt.groupId === courseId,
-  ), [courseId, hwId, uid]);
+  const matchesReceipt = useCallback(
+    (receipt: Submission | null | undefined) =>
+      Boolean(
+        receipt &&
+        receipt.id &&
+        receipt.assignmentId === hwId &&
+        receipt.userId === uid &&
+        receipt.groupId === courseId,
+      ),
+    [courseId, hwId, uid],
+  );
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -207,6 +241,11 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
   const [submitting, setSubmitting] = useState(false);
   const [points, setPoints] = useState<number | null>(null);
   const [grade, setGrade] = useState<PublishedAssignmentGrade | null>(null);
+  // Inline replacements for blocking dialogs. `confirmation` is set only from a verified receipt.
+  const [formNotice, setFormNotice] = useState<{ tone: 'danger' | 'warning'; text: string } | null>(
+    null,
+  );
+  const [confirmation, setConfirmation] = useState<{ reminderWarning?: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!isCurrent()) return;
@@ -247,7 +286,10 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
       setDueAt(deadline);
       setInvalidDeadline(assignment.dueAt != null && deadline === null);
       setAllowLate(assignment.allowLateSubmission === true);
-      setUnpublished(assignment.published === false || ['draft', 'retracted', 'archived', 'deleted'].includes(status));
+      setUnpublished(
+        assignment.published === false ||
+          ['draft', 'retracted', 'archived', 'deleted'].includes(status),
+      );
       setClosed(status === 'closed');
       setQuizLike(['quiz', 'exam'].includes(type));
       setPoints(
@@ -256,13 +298,15 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
           : null,
       );
       const already = receiptInstant(submission?.submittedAt);
-      setGrade(already ? publishedAssignmentGrade(submission as unknown as Record<string, unknown>) : null);
+      setGrade(
+        already ? publishedAssignmentGrade(submission as unknown as Record<string, unknown>) : null,
+      );
       setSubmittedAt(already);
       const serverDraft = asText(submission?.status) === 'draft' && submission?.submittedAt == null;
       const savedAttachments = readAttachments(submission?.attachments, serverDraft);
       setAttachments(savedAttachments);
       const draftFiles = serverDraft ? draftSelections(savedAttachments) : [];
-      reviewedDraft.current = serverDraft ? submission?.attachments ?? [] : [];
+      reviewedDraft.current = serverDraft ? (submission?.attachments ?? []) : [];
       commitFiles([
         ...draftFiles.filter((file) => !removedDraftFiles.current.has(file.localId)),
         ...filesRef.current.filter((file) => file.asset),
@@ -281,8 +325,17 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     } finally {
       if (current()) setLoading(false);
     }
-  }, [commitFiles, courseId, ds, hwId, isCurrent, matchesReceipt, navigation, params.fromReminder, uid]);
-
+  }, [
+    commitFiles,
+    courseId,
+    ds,
+    hwId,
+    isCurrent,
+    matchesReceipt,
+    navigation,
+    params.fromReminder,
+    uid,
+  ]);
 
   // Invalidates any in-flight picker (blur, refocus or unmount) and releases its lock.
   const invalidatePicker = useCallback(() => {
@@ -292,8 +345,7 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     setPicking(false);
   }, []);
 
-  const fileSubmit =
-    process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED === 'true';
+  const fileSubmit = process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED === 'true';
   const classWorkspaceFileSubmit =
     fileSubmit && courseId.startsWith('cw_') && hwId.startsWith('cwa_');
 
@@ -307,7 +359,11 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
           workspaceId: courseId,
           assignmentId: hwId,
         });
-        return () => { focused.current = false; generation.current += 1; invalidatePicker(); };
+        return () => {
+          focused.current = false;
+          generation.current += 1;
+          invalidatePicker();
+        };
       }
       void load();
       return () => {
@@ -335,7 +391,14 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     return Number.isFinite(due) && due < Date.now() && !allowLate;
   }, [allowLate, dueAt]);
 
-  const blocked = unpublished || closed || overdueLocked || invalidDeadline || receiptUnconfirmed || quizLike || !!submittedAt;
+  const blocked =
+    unpublished ||
+    closed ||
+    overdueLocked ||
+    invalidDeadline ||
+    receiptUnconfirmed ||
+    quizLike ||
+    !!submittedAt;
   const scrollRef = useRef<ScrollView | null>(null);
   const submitRef = useRef<View | null>(null);
   const scrollOffset = useRef(0);
@@ -343,7 +406,8 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     if (!params.scrollToSubmit || loading) return;
     const timer = setTimeout(() => {
       revealAssignmentSubmitArea(scrollRef.current, submitRef.current, {
-        contentOffsetY: scrollOffset.current, isActive: isCurrent,
+        contentOffsetY: scrollOffset.current,
+        isActive: isCurrent,
       });
     }, 50);
     return () => clearTimeout(timer);
@@ -356,18 +420,25 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
 
   const handleSubmit = useCallback(async () => {
     if (!isCurrent() || pendingSubmit.current || pickingRef.current || loading || blocked) return;
-    if (usesDemoData()) { setError(DEMO_SUBMISSION_MESSAGE); return; }
+    if (usesDemoData()) {
+      setError(DEMO_SUBMISSION_MESSAGE);
+      return;
+    }
     if (dueAt && Date.parse(dueAt) < Date.now() && !allowLate) {
-      Alert.alert('作業已截止', '如需補交，請聯絡授課教師。');
+      haptics.warning();
+      setFormNotice({ tone: 'danger', text: '作業已截止；如需補交，請聯絡授課教師。' });
       return;
     }
     const text = answer.trim();
     const reviewedFiles = filesRef.current;
     if (excessWithNewFiles(reviewedFiles)) return;
     if ((!text && !reviewedFiles.length) || text.length > 20000) {
-      Alert.alert('請先寫作業內容', '請輸入 1 至 20,000 字，再送出。');
+      haptics.warning();
+      setFormNotice({ tone: 'danger', text: '請先寫作業內容（1 至 20,000 字）再繳交。' });
       return;
     }
+    haptics.commit();
+    setFormNotice(null);
     pendingSubmit.current = true;
     const request = ++generation.current;
     const current = () => isCurrent() && request === generation.current;
@@ -385,7 +456,7 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
           submitAttachments.push(file.saved);
           continue;
         }
-        if (!uploadEnabled) throw new Error('目前無法上傳附件，請重新開啟作業後再試。');
+        if (!uploadEnabled) throw new Error(UPLOAD_UNAVAILABLE_MESSAGE);
         const { localId, asset } = file;
         const completed = uploaded.get(localId);
         if (completed) {
@@ -404,10 +475,18 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
         if (!path) throw new Error('附件路徑無效');
         const blob = await (await fetch(asset.uri)).blob();
         if (!current()) return;
-        await uploadPrivateFile({ path, body: blob, originalFilename: asset.name, contentType: asset.mimeType || blob.type });
+        await uploadPrivateFile({
+          path,
+          body: blob,
+          originalFilename: asset.name,
+          contentType: asset.mimeType || blob.type,
+        });
         const attachment: Attachment = {
-          id: path, name: asset.name, url: path,
-          type: asset.mimeType?.startsWith('image/') ? 'image' : 'document', size: blob.size,
+          id: path,
+          name: asset.name,
+          url: path,
+          type: asset.mimeType?.startsWith('image/') ? 'image' : 'document',
+          size: blob.size,
         };
         uploaded.set(localId, attachment);
         if (!current()) return;
@@ -421,17 +500,27 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
       }
       if (!current()) return;
       submissionStarted = true;
-      const receipt = await ds.submitAssignment({
-        assignmentId: hwId,
-        userId: uid,
-        groupId: courseId,
-        content: text,
-        ...(uploadEnabled || reviewedDraft.current.length ? { attachments: submitAttachments } : {}),
-      }, reviewedDraft.current);
+      const receipt = await ds.submitAssignment(
+        {
+          assignmentId: hwId,
+          userId: uid,
+          groupId: courseId,
+          content: text,
+          ...(uploadEnabled || reviewedDraft.current.length
+            ? { attachments: submitAttachments }
+            : {}),
+        },
+        reviewedDraft.current,
+      );
       if (!current()) return;
       if (usesDemoData()) throw new Error(DEMO_SUBMISSION_MESSAGE);
       const confirmedAt = receiptInstant(receipt?.submittedAt);
-      if (!matchesReceipt(receipt) || !confirmedAt || receipt.content !== text || receipt.status !== 'submitted') {
+      if (
+        !matchesReceipt(receipt) ||
+        !confirmedAt ||
+        receipt.content !== text ||
+        receipt.status !== 'submitted'
+      ) {
         setReceiptUnconfirmed(true);
         throw new Error('伺服器尚未回傳可核對的繳交紀錄。內容已保留，請重新核對後再操作。');
       }
@@ -440,16 +529,25 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
       setAnswer(receipt.content);
       setGrade(publishedAssignmentGrade(receipt as unknown as Record<string, unknown>));
       onAssignmentSubmitted({ uid, assignmentId: hwId });
-      Alert.alert('已繳交', ['伺服器已確認收到這份作業。', receipt.reminderWarning].filter(Boolean).join('\n\n'), [
-        ...(receipt.reminderWarning ? [{ text: '管理提醒／稍後重試', onPress: () => {
-          if (current()) safeNavigate(navigation, 'CampusAssistant');
-        } }] : []),
-        { text: '返回', onPress: () => { if (current()) navigation.goBack(); } },
-      ]);
+      // Verified receipt: confirm in place instead of a blocking dialog.
+      haptics.success();
+      setConfirmation({ reminderWarning: receipt.reminderWarning || undefined });
     } catch (e) {
       if (current()) {
         setReceiptUnconfirmed(submissionStarted);
-        Alert.alert('繳交尚未確認', String((e as Error)?.message ?? e));
+        haptics.warning();
+        const message = String((e as Error)?.message ?? e);
+        // After the write started the recheck view explains itself; before it, nothing was sent.
+        if (!submissionStarted) {
+          setFormNotice({
+            tone: 'danger',
+            // Messages written for people (for example the upload rate limit) are shown as they are;
+            // technical errors get one honest line instead of a guessed cause.
+            text: USER_FACING_MESSAGE.test(message)
+              ? message
+              : '這次沒有完成繳交，內容已保留，請再試一次。',
+          });
+        }
       }
     } finally {
       pendingSubmit.current = false;
@@ -458,18 +556,35 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
         if (!current()) setReceiptUnconfirmed(true);
       }
     }
-  }, [allowLate, answer, blocked, courseId, ds, dueAt, hwId, isCurrent, loading, matchesReceipt, navigation, uid]);
+  }, [
+    allowLate,
+    answer,
+    blocked,
+    courseId,
+    ds,
+    dueAt,
+    haptics,
+    hwId,
+    isCurrent,
+    loading,
+    matchesReceipt,
+    uid,
+  ]);
 
   const uploadEnabled = isSupabaseFileStorageEnabled();
   const attachmentControlsLocked = blocked || submitting || picking;
   const addDisabled = attachmentControlsLocked || files.length >= MAX_ATTACHMENTS;
   const excessFiles = excessWithNewFiles(files);
-  const submitDisabled = attachmentControlsLocked || excessFiles > 0 || (!answer.trim() && !files.length);
+  const submitDisabled =
+    attachmentControlsLocked || excessFiles > 0 || (!answer.trim() && !files.length);
 
   const pickFiles = useCallback(async () => {
     if (!isCurrent() || blocked || pendingSubmit.current || pickingRef.current) return;
     if (filesRef.current.length >= MAX_ATTACHMENTS) {
-      Alert.alert(`最多只能附上 ${MAX_ATTACHMENTS} 個附件`, '請先移除不需要的附件。');
+      setFormNotice({
+        tone: 'warning',
+        text: `最多只能附上 ${MAX_ATTACHMENTS} 個附件；請先移除不需要的附件。`,
+      });
       return;
     }
     pickingRef.current = true;
@@ -479,7 +594,10 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: [
-          ...PRIVATE_IMAGE_TYPES, 'application/pdf', 'text/plain', 'application/msword',
+          ...PRIVATE_IMAGE_TYPES,
+          'application/pdf',
+          'text/plain',
+          'application/msword',
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         ],
         multiple: true,
@@ -488,32 +606,66 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
       if (picked.canceled || !pickIsCurrent() || !picked.assets.length) return;
       const reviewed = filesRef.current;
       if (reviewed.length + picked.assets.length > MAX_ATTACHMENTS) {
-        Alert.alert(
-          `最多只能附上 ${MAX_ATTACHMENTS} 個附件`,
-          `目前已選 ${reviewed.length} 個，這次選了 ${picked.assets.length} 個，超過上限。已保留原本的附件，請減少選取數量。`,
-        );
+        haptics.warning();
+        setFormNotice({
+          tone: 'warning',
+          text: `這次選了 ${picked.assets.length} 個，超過 ${MAX_ATTACHMENTS} 個附件上限；已保留原本的 ${reviewed.length} 個附件。`,
+        });
         return;
       }
-      const added = picked.assets.map((asset) => ({ localId: `file-${++nextFileId.current}`, asset }));
+      const added = picked.assets.map((asset) => ({
+        localId: `file-${++nextFileId.current}`,
+        asset,
+      }));
+      setFormNotice(null);
       commitFiles([...reviewed, ...added]);
     } catch {
-      if (pickIsCurrent()) Alert.alert('無法選取附件');
+      if (pickIsCurrent()) {
+        haptics.warning();
+        setFormNotice({ tone: 'danger', text: '無法選取附件，請再試一次。' });
+      }
     } finally {
       if (pickIsCurrent()) {
         pickingRef.current = false;
         setPicking(false);
       }
     }
-  }, [blocked, commitFiles, isCurrent]);
+  }, [blocked, commitFiles, haptics, isCurrent]);
 
-  const removeFile = useCallback((localId: string) => {
-    if (!isCurrent() || blocked || pendingSubmit.current || pickingRef.current) return;
-    if (filesRef.current.some((file) => file.localId === localId && file.saved)) {
-      removedDraftFiles.current.add(localId);
-    }
-    uploadedFiles.current.delete(localId);
-    commitFiles(filesRef.current.filter((file) => file.localId !== localId));
-  }, [blocked, commitFiles, isCurrent]);
+  const removeFile = useCallback(
+    (localId: string) => {
+      if (!isCurrent() || blocked || pendingSubmit.current || pickingRef.current) return;
+      if (filesRef.current.some((file) => file.localId === localId && file.saved)) {
+        removedDraftFiles.current.add(localId);
+      }
+      uploadedFiles.current.delete(localId);
+      commitFiles(filesRef.current.filter((file) => file.localId !== localId));
+    },
+    [blocked, commitFiles, isCurrent],
+  );
+
+  const bodyText = theme.typography.bodySmall;
+  const panel = {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.md,
+    padding: theme.space.md,
+  };
+  const solidButton = (pressed: boolean) => ({
+    minHeight: 44,
+    paddingHorizontal: theme.space.md,
+    justifyContent: 'center' as const,
+    borderRadius: theme.radius.md,
+    backgroundColor: pressed ? theme.colors.accentHover : theme.colors.accent,
+  });
+  const outlineButton = (pressed: boolean) => ({
+    minHeight: 44,
+    paddingHorizontal: theme.space.md,
+    justifyContent: 'center' as const,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+  });
 
   return (
     <KeyboardAvoidingView
@@ -522,151 +674,269 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
     >
       <ScrollView
         ref={scrollRef}
-        onScroll={(event) => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        }}
         scrollEventThrottle={16}
-        contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
+        contentContainerStyle={{
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xxl,
+        }}
+        keyboardShouldPersistTaps="handled"
       >
         <View
           style={{
             backgroundColor: theme.colors.surface,
-            borderRadius: 12,
-            padding: 16,
+            borderRadius: theme.radius.md,
+            padding: theme.space.md,
             borderLeftWidth: 4,
             borderLeftColor: overdue ? theme.colors.danger : theme.colors.accent,
           }}
         >
-          <Text style={{ fontSize: 18, fontWeight: '700', color: theme.colors.text }}>{title}</Text>
+          <Text
+            accessibilityRole="header"
+            style={{ ...theme.typography.title3, color: theme.colors.text }}
+          >
+            {title}
+          </Text>
           {dueText ? (
             <Text
               style={{
-                fontSize: 13,
+                ...theme.typography.footnote,
                 color: overdue ? theme.colors.danger : theme.colors.muted,
-                marginTop: 4,
+                marginTop: theme.space.xs,
               }}
             >
+              {overdue ? '已截止 · ' : ''}
               {dueText}
             </Text>
           ) : (
-            <Text style={{ fontSize: 13, color: theme.colors.muted, marginTop: 4 }}>未設截止時間</Text>
+            <Text
+              style={{
+                ...theme.typography.footnote,
+                color: theme.colors.muted,
+                marginTop: theme.space.xs,
+              }}
+            >
+              未設截止時間
+            </Text>
           )}
           {description ? (
-            <Text style={{ marginTop: 12, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+            <Text
+              style={{ ...bodyText, marginTop: theme.space.md, color: theme.colors.textSecondary }}
+            >
               {description}
             </Text>
           ) : (
-            <Text style={{ marginTop: 12, fontSize: 14, color: theme.colors.muted, lineHeight: 22 }}>
+            <Text style={{ ...bodyText, marginTop: theme.space.md, color: theme.colors.muted }}>
               教師尚未填寫作業說明。
             </Text>
           )}
         </View>
 
         {classWorkspaceFileSubmit ? (
-          <View
-            style={{
-              marginTop: 16,
-              backgroundColor: theme.colors.surface,
-              borderRadius: 12,
-              padding: 16,
-            }}
-          >
-            <Text style={{ fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+          <View style={{ ...panel, marginTop: theme.space.md }}>
+            <Text style={{ ...bodyText, color: theme.colors.textSecondary }}>
               正在前往可傳檔的作業繳交…
             </Text>
           </View>
         ) : loading ? (
-          <View style={{ marginTop: 24, alignItems: 'center' }}>
-            <ActivityIndicator color={theme.colors.accent} />
-            <Text style={{ marginTop: 8, color: theme.colors.muted }}>讀取作業中</Text>
+          <View style={{ marginHorizontal: -theme.layout.screenHorizontalPadding }}>
+            <CoursePageSkeleton
+              label="正在讀取作業"
+              heading={false}
+              groups={2}
+              rows={2}
+              leading={false}
+            />
           </View>
         ) : error ? (
-          <View style={{ marginTop: 16, backgroundColor: theme.colors.surface, borderRadius: 12, padding: 16 }}>
-            <Text style={{ color: theme.colors.danger, lineHeight: 22 }}>{error}</Text>
-            <Pressable accessibilityRole="button" onPress={() => safeNavigate(navigation, 'LearnHome')}>
-              <Text style={{ color: theme.colors.accent, marginTop: 12 }}>返回課程</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void load()}
-              style={{ marginTop: 12, alignItems: 'center', padding: 12 }}
-            >
-              <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>重新讀取</Text>
-            </Pressable>
+          <View style={{ ...panel, marginTop: theme.space.md, gap: theme.space.md }}>
+            <StatusLine tone="danger">{error}</StatusLine>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+              <ActionPressable
+                accessibilityRole="button"
+                onPress={() => void load()}
+                style={({ pressed }) => solidButton(pressed)}
+              >
+                <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>
+                  重新讀取
+                </Text>
+              </ActionPressable>
+              <ActionPressable
+                accessibilityRole="button"
+                onPress={() => safeNavigate(navigation, 'LearnHome')}
+                style={({ pressed }) => outlineButton(pressed)}
+              >
+                <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
+                  返回課程
+                </Text>
+              </ActionPressable>
+            </View>
           </View>
         ) : (
           <>
-            <View
-              style={{
-                marginTop: 16,
-                backgroundColor: theme.colors.surface,
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}>繳交方式</Text>
-              <Text style={{ marginTop: 6, fontSize: 13, color: theme.colors.textSecondary, lineHeight: 20 }}>
-                {uploadEnabled ? '可繳交文字與圖片或文件附件。'
-                  : reviewedDraft.current.length ? '可保留或移除草稿附件，目前無法新增附件。'
-                  : '目前只支援文字繳交，無法從 App 傳檔。檔案上傳尚未開放。'}
+            <View style={{ ...panel, marginTop: theme.space.md }}>
+              <Text style={{ ...theme.typography.label, color: theme.colors.text }}>繳交方式</Text>
+              <Text
+                style={{
+                  ...theme.typography.footnote,
+                  marginTop: theme.space.xs,
+                  color: theme.colors.textSecondary,
+                }}
+              >
+                {uploadEnabled
+                  ? '可繳交文字與圖片或文件附件。'
+                  : reviewedDraft.current.length
+                    ? '可保留或移除草稿附件，目前無法新增附件。'
+                    : '目前只支援文字繳交，無法從 App 傳檔。'}
               </Text>
             </View>
             {quizLike ? (
-              <Text style={{ marginTop: 16, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+              <Text
+                style={{
+                  ...bodyText,
+                  marginTop: theme.space.md,
+                  color: theme.colors.textSecondary,
+                }}
+              >
                 請透過評量頁面作答。
               </Text>
             ) : unpublished ? (
-              <Text style={{ marginTop: 16, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+              <Text
+                style={{
+                  ...bodyText,
+                  marginTop: theme.space.md,
+                  color: theme.colors.textSecondary,
+                }}
+              >
                 此作業尚未開放。
               </Text>
             ) : submittedAt ? (
-              <View style={{ marginTop: 16 }}>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text, marginBottom: 6 }}>
+              <FadeIn disabled={!confirmation} style={{ marginTop: theme.space.md }}>
+                {confirmation ? (
+                  <View style={{ ...panel, gap: theme.space.sm, marginBottom: theme.space.md }}>
+                    <StatusLine tone="success">伺服器已確認收到這份作業。</StatusLine>
+                    {confirmation.reminderWarning ? (
+                      <StatusLine tone="warning">{confirmation.reminderWarning}</StatusLine>
+                    ) : null}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
+                      {confirmation.reminderWarning ? (
+                        <ActionPressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            if (isCurrent()) safeNavigate(navigation, 'CampusAssistant');
+                          }}
+                          style={({ pressed }) => outlineButton(pressed)}
+                        >
+                          <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
+                            管理提醒
+                          </Text>
+                        </ActionPressable>
+                      ) : null}
+                      <ActionPressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          if (isCurrent()) navigation.goBack();
+                        }}
+                        style={({ pressed }) => outlineButton(pressed)}
+                      >
+                        <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
+                          返回
+                        </Text>
+                      </ActionPressable>
+                    </View>
+                  </View>
+                ) : null}
+                <Text
+                  accessibilityRole="header"
+                  style={{
+                    ...theme.typography.label,
+                    color: theme.colors.text,
+                    marginBottom: theme.space.xs,
+                  }}
+                >
                   已繳交內容
                 </Text>
-                <Text style={{ fontSize: 13, color: theme.colors.muted, marginBottom: 12 }}>
+                <Text
+                  style={{
+                    ...theme.typography.footnote,
+                    color: theme.colors.muted,
+                    marginBottom: theme.space.md,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
                   繳交時間：{formatTaipeiDateTime(submittedAt)}
                 </Text>
                 <Text
                   style={{
+                    ...bodyText,
                     backgroundColor: theme.colors.surface,
-                    borderRadius: 12,
-                    padding: 12,
-                    fontSize: 14,
+                    borderRadius: theme.radius.md,
+                    padding: theme.space.md,
                     color: theme.colors.text,
-                    lineHeight: 22,
                   }}
                 >
                   {answer || '（無文字內容）'}
                 </Text>
                 {attachments.map((file, index) => (
-                  <PrivateAttachment key={`${index}-${file.url}`} path={file.url} label={file.name} />
+                  <PrivateAttachment
+                    key={`${index}-${file.url}`}
+                    path={file.url}
+                    label={file.name}
+                  />
                 ))}
                 {grade ? (
                   <View
                     accessibilityLabel="作業評分"
                     style={{
-                      marginTop: 16,
-                      backgroundColor: theme.colors.surface,
-                      borderRadius: 12,
-                      padding: 16,
+                      ...panel,
+                      marginTop: theme.space.md,
                       borderWidth: 1,
                       borderColor: theme.colors.border,
                     }}
                   >
-                    <Text style={{ fontSize: 15, fontWeight: '700', color: theme.colors.text }}>
+                    <Text
+                      style={{
+                        ...theme.typography.callout,
+                        fontWeight: '700',
+                        color: theme.colors.text,
+                      }}
+                    >
                       教師已評分：{grade.score}
                       {points !== null ? ` / ${points}` : ''} 分
                     </Text>
                     {grade.revisionCount > 0 ? (
-                      <Text style={{ marginTop: 8, fontSize: 13, color: theme.colors.textSecondary, lineHeight: 20 }}>
+                      <Text
+                        style={{
+                          ...theme.typography.footnote,
+                          marginTop: theme.space.sm,
+                          color: theme.colors.textSecondary,
+                        }}
+                      >
                         此筆評分已更正 {grade.revisionCount} 次，顯示目前已發布的結果。
                       </Text>
                     ) : null}
                     {grade.feedback ? (
-                      <Text style={{ marginTop: 8, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+                      <Text
+                        style={{
+                          ...bodyText,
+                          marginTop: theme.space.sm,
+                          color: theme.colors.textSecondary,
+                        }}
+                      >
                         {grade.feedback}
                       </Text>
                     ) : null}
                     {grade.publishedAt ? (
-                      <Text style={{ marginTop: 8, fontSize: 12, color: theme.colors.muted }}>
+                      <Text
+                        style={{
+                          ...theme.typography.caption,
+                          marginTop: theme.space.sm,
+                          color: theme.colors.muted,
+                        }}
+                      >
                         發布時間：
                         {new Date(grade.publishedAt).toLocaleString('zh-TW', {
                           timeZone: 'Asia/Taipei',
@@ -677,62 +947,93 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                 ) : (
                   <View
                     style={{
-                      marginTop: 16,
-                      backgroundColor: theme.colors.surface,
-                      borderRadius: 12,
-                      padding: 14,
+                      ...panel,
+                      marginTop: theme.space.md,
                       borderWidth: 1,
                       borderColor: theme.colors.border,
                     }}
                   >
-                    <Text style={{ fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
+                    <Text style={{ ...bodyText, color: theme.colors.textSecondary }}>
                       作業已收到；老師公布評分後，會顯示在這裡。
                     </Text>
                   </View>
                 )}
                 <View
                   style={{
-                    marginTop: 16,
-                    padding: 14,
+                    marginTop: theme.space.md,
+                    padding: theme.space.md,
                     backgroundColor: grade ? theme.colors.successSoft : theme.colors.infoSoft,
-                    borderRadius: 12,
+                    borderRadius: theme.radius.md,
+                    flexDirection: 'row',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    gap: theme.space.sm,
                   }}
                 >
                   <Text
                     style={{
+                      ...theme.typography.label,
                       color: grade ? theme.colors.success : theme.colors.accent,
-                      fontSize: 14,
-                      fontWeight: '600',
                       textAlign: 'center',
                     }}
                   >
                     {grade ? '已繳交 · 教師已發布評分' : '已繳交 · 等待老師評分'}
                   </Text>
                 </View>
-              </View>
+              </FadeIn>
             ) : receiptUnconfirmed ? (
-              <View style={{ marginTop: 16 }}>
-                <Text accessibilityRole="alert" style={{ color: theme.colors.textSecondary, lineHeight: 22 }}>
+              <View style={{ ...panel, marginTop: theme.space.md, gap: theme.space.md }}>
+                <Text
+                  accessibilityRole="alert"
+                  style={{ ...bodyText, color: theme.colors.warning }}
+                >
                   繳交狀態尚未確認，請先核對紀錄，避免重複送出。
                 </Text>
-                {answer ? <Text style={{ marginTop: 12, color: theme.colors.text }}>{answer}</Text> : null}
-                <Pressable onPress={() => void load()} accessibilityRole="button" disabled={submitting}
-                  style={{ marginTop: 12, padding: 12 }}>
-                  <Text style={{ color: theme.colors.accent }}>重新核對繳交紀錄</Text>
-                </Pressable>
+                {answer ? (
+                  <Text style={{ ...bodyText, color: theme.colors.text }}>{answer}</Text>
+                ) : null}
+                <ActionPressable
+                  onPress={() => void load()}
+                  accessibilityRole="button"
+                  disabled={submitting}
+                  style={({ pressed }) => ({ ...solidButton(pressed), alignSelf: 'flex-start' })}
+                >
+                  <Text style={{ ...theme.typography.label, color: theme.colors.onAccent }}>
+                    重新核對繳交紀錄
+                  </Text>
+                </ActionPressable>
               </View>
             ) : invalidDeadline ? (
-              <Text accessibilityRole="alert" style={{ marginTop: 16, color: theme.colors.textSecondary, lineHeight: 22 }}>
+              <Text
+                accessibilityRole="alert"
+                style={{
+                  ...bodyText,
+                  marginTop: theme.space.md,
+                  color: theme.colors.textSecondary,
+                }}
+              >
                 目前無法確認截止時間，請重新開啟作業或聯絡授課教師。
               </Text>
             ) : closed || overdueLocked ? (
-              <Text style={{ marginTop: 16, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
-                作業已截止。如需補交，請聯絡授課教師。
+              <Text
+                style={{
+                  ...bodyText,
+                  marginTop: theme.space.md,
+                  color: theme.colors.textSecondary,
+                }}
+              >
+                作業已截止；如需補交，請聯絡授課教師。
               </Text>
             ) : (
               <View ref={submitRef} collapsable={false}>
-                <View style={{ marginTop: 16 }}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text, marginBottom: 6 }}>
+                <View style={{ marginTop: theme.space.md }}>
+                  <Text
+                    style={{
+                      ...theme.typography.label,
+                      color: theme.colors.text,
+                      marginBottom: theme.space.xs,
+                    }}
+                  >
                     文字作業內容
                   </Text>
                   <TextInput
@@ -742,6 +1043,7 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                       if (!isCurrent() || pendingSubmit.current || pickingRef.current) return;
                       answerEdited.current = true;
                       setAnswer(text);
+                      if (formNotice?.tone === 'danger') setFormNotice(null);
                     }}
                     placeholder="在這裡寫下作業內容"
                     multiline
@@ -750,10 +1052,10 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                     editable={!attachmentControlsLocked}
                     accessibilityLabel="文字作業內容"
                     style={{
+                      ...bodyText,
                       backgroundColor: theme.colors.surface,
-                      borderRadius: 12,
-                      padding: 12,
-                      fontSize: 14,
+                      borderRadius: theme.radius.md,
+                      padding: theme.space.md,
                       color: theme.colors.text,
                       minHeight: 160,
                       textAlignVertical: 'top',
@@ -763,9 +1065,9 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                   />
                 </View>
                 {(uploadEnabled || files.length > 0) && (
-                  <View style={{ marginTop: 16 }}>
+                  <View style={{ marginTop: theme.space.md }}>
                     {uploadEnabled ? (
-                      <Pressable
+                      <ActionPressable
                         onPress={pickFiles}
                         disabled={addDisabled}
                         accessibilityRole="button"
@@ -774,77 +1076,145 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                           disabled: addDisabled,
                           busy: picking,
                         }}
-                        style={{
+                        style={({ pressed }) => ({
                           minHeight: TOUCH_TARGET,
                           minWidth: TOUCH_TARGET,
+                          alignSelf: 'flex-start',
                           justifyContent: 'center',
-                          paddingHorizontal: 12,
-                          borderRadius: 12,
+                          paddingHorizontal: theme.space.md,
+                          borderRadius: theme.radius.md,
                           borderWidth: 1,
                           borderColor: theme.colors.border,
-                          opacity: addDisabled ? 0.6 : 1,
+                          backgroundColor: addDisabled
+                            ? theme.colors.disabledBg
+                            : pressed
+                              ? theme.colors.surfaceInteractive
+                              : theme.colors.surface,
+                        })}
+                      >
+                        <Text
+                          style={{
+                            ...theme.typography.label,
+                            color: addDisabled ? theme.colors.disabledText : theme.colors.accent,
+                          }}
+                        >
+                          {picking
+                            ? '正在選取…'
+                            : `新增附件（${files.length}／${MAX_ATTACHMENTS}）`}
+                        </Text>
+                      </ActionPressable>
+                    ) : (
+                      <Text style={{ ...theme.typography.label, color: theme.colors.text }}>
+                        草稿附件
+                      </Text>
+                    )}
+                    {excessFiles > 0 && (
+                      <Text
+                        accessibilityRole="alert"
+                        style={{
+                          ...theme.typography.footnote,
+                          color: theme.colors.danger,
+                          marginTop: theme.space.sm,
                         }}
                       >
-                        <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>
-                          {picking ? '選取中…' : `新增附件（${files.length}／${MAX_ATTACHMENTS}）`}
-                        </Text>
-                      </Pressable>
-                    ) : <Text style={{ color: theme.colors.text, fontWeight: '600' }}>草稿附件</Text>}
-                    {excessFiles > 0 && (
-                      <Text accessibilityRole="alert" style={{ color: theme.colors.danger, marginTop: 8 }}>
-                        草稿更新後共有 {files.length} 個附件。若要一併繳交新選的檔案，請移除 {excessFiles} 個附件。
-                        {reviewedDraft.current.length > MAX_ATTACHMENTS ? '也可以移除所有新選的檔案，只繳交草稿附件。' : ''}
+                        草稿更新後共有 {files.length} 個附件。若要一併繳交新選的檔案，請移除{' '}
+                        {excessFiles} 個附件。
+                        {reviewedDraft.current.length > MAX_ATTACHMENTS
+                          ? '也可以移除所有新選的檔案，只繳交草稿附件。'
+                          : ''}
                       </Text>
                     )}
                     {files.map(({ localId, asset, saved }, index) => (
                       <View
                         key={localId}
-                        style={{ flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, marginTop: 8 }}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          minHeight: TOUCH_TARGET,
+                          marginTop: theme.space.sm,
+                        }}
                       >
-                        <Text style={{ flex: 1, color: theme.colors.text, fontSize: 14 }}>
+                        <Text
+                          style={{
+                            ...theme.typography.bodySmall,
+                            flex: 1,
+                            color: theme.colors.text,
+                          }}
+                        >
                           {(saved ?? asset).name}
                         </Text>
-                        <Pressable
+                        <ActionPressable
+                          pressScale={1}
                           onPress={() => removeFile(localId)}
                           disabled={attachmentControlsLocked}
                           accessibilityRole="button"
                           accessibilityLabel={`移除第 ${index + 1} 個附件 ${(saved ?? asset).name}`}
                           accessibilityState={{ disabled: attachmentControlsLocked }}
-                          style={{
+                          style={({ pressed }) => ({
                             minHeight: TOUCH_TARGET,
                             minWidth: TOUCH_TARGET,
+                            paddingHorizontal: theme.space.sm,
                             alignItems: 'center',
                             justifyContent: 'center',
-                            opacity: attachmentControlsLocked ? 0.6 : 1,
-                          }}
+                            borderRadius: theme.radius.sm,
+                            backgroundColor: pressed
+                              ? theme.colors.surfaceInteractive
+                              : 'transparent',
+                          })}
                         >
-                          <Text style={{ color: theme.colors.danger, fontWeight: '600' }}>移除</Text>
-                        </Pressable>
+                          <Text
+                            style={{
+                              ...theme.typography.label,
+                              color: attachmentControlsLocked
+                                ? theme.colors.disabledText
+                                : theme.colors.danger,
+                            }}
+                          >
+                            移除
+                          </Text>
+                        </ActionPressable>
                       </View>
                     ))}
                   </View>
                 )}
-                <Pressable
+                {formNotice ? (
+                  <StatusLine tone={formNotice.tone} style={{ marginTop: theme.space.md }}>
+                    {formNotice.text}
+                  </StatusLine>
+                ) : null}
+                <ActionPressable
                   onPress={handleSubmit}
                   disabled={submitDisabled}
                   accessibilityRole="button"
                   accessibilityLabel="繳交作業"
                   accessibilityState={{ disabled: submitDisabled, busy: submitting }}
-                  style={{
-                    marginTop: 24,
-                    padding: 14,
-                    borderRadius: 12,
-                    backgroundColor: theme.colors.accent,
+                  style={({ pressed }) => ({
+                    marginTop: theme.space.lg,
+                    minHeight: 48,
+                    paddingHorizontal: theme.space.md,
+                    borderRadius: theme.radius.md,
+                    backgroundColor: submitDisabled
+                      ? theme.colors.disabledBg
+                      : pressed
+                        ? theme.colors.accentHover
+                        : theme.colors.accent,
+                    flexDirection: 'row',
+                    gap: theme.space.sm,
                     alignItems: 'center',
-                    opacity: submitDisabled ? 0.6 : 1,
-                  }}
+                    justifyContent: 'center',
+                  })}
                 >
-                  {submitting ? (
-                    <ActivityIndicator color={theme.colors.onAccent} />
-                  ) : (
-                    <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: '700' }}>繳交作業</Text>
-                  )}
-                </Pressable>
+                  {submitting ? <ActivityIndicator color={theme.colors.disabledText} /> : null}
+                  <Text
+                    style={{
+                      ...theme.typography.body,
+                      fontWeight: '700',
+                      color: submitDisabled ? theme.colors.disabledText : theme.colors.onAccent,
+                    }}
+                  >
+                    {submitting ? '正在繳交…' : '繳交作業'}
+                  </Text>
+                </ActionPressable>
               </View>
             )}
           </>

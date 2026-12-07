@@ -266,7 +266,9 @@ test('uses the acknowledged timestamp and trimmed content in the receipt', async
   await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
   expect(view.getByText('繳交時間：2026/10/19 上午8:00:00')).toBeTruthy();
   expect(view.getByText('我的答案')).toBeTruthy();
-  expect(Alert.alert).toHaveBeenCalledWith('已繳交', expect.any(String), expect.any(Array));
+  // The verified receipt is confirmed in place, not in a blocking dialog.
+  expect(view.getByText('伺服器已確認收到這份作業。')).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
   expect(onAssignmentSubmitted).toHaveBeenCalledTimes(1);
 });
 
@@ -286,6 +288,7 @@ test.each([
   await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
   expect(onAssignmentSubmitted).not.toHaveBeenCalled();
   expect(Alert.alert).not.toHaveBeenCalledWith('已繳交', expect.anything(), expect.anything());
+  expect(view.queryByText('伺服器已確認收到這份作業。')).toBeNull();
   expect(view.getByText('我的答案')).toBeTruthy();
   expect(view.queryByLabelText('繳交作業')).toBeNull();
   await act(async () => fireEvent.press(view.getByText('重新核對繳交紀錄')));
@@ -351,6 +354,7 @@ test.each(['account', 'unmount'])('suppresses alerts and hooks after %s while su
   await act(async () => write.resolve(receipt));
   expect(Alert.alert).not.toHaveBeenCalled();
   expect(onAssignmentSubmitted).not.toHaveBeenCalled();
+  if (change === 'account') expect(view.queryByText('伺服器已確認收到這份作業。')).toBeNull();
 });
 
 test('does not label a malformed prior receipt as submitted or allow a duplicate write', async () => {
@@ -385,7 +389,7 @@ test('checks the deadline again when submitting after the page remained open', a
   now.mockReturnValue(Date.parse('2026-10-26T08:02:00Z'));
   await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
   expect(mockSource.submitAssignment).not.toHaveBeenCalled();
-  expect(Alert.alert).toHaveBeenCalledWith('作業已截止', expect.any(String));
+  expect(view.getByText('作業已截止；如需補交，請聯絡授課教師。')).toBeTruthy();
   now.mockRestore();
 });
 
@@ -513,11 +517,10 @@ test('提醒警告不影響繳交成功，並提供管理及稍後重試入口',
   await view.findByText('期末報告');
   fireEvent.changeText(view.getByLabelText('文字作業內容'), '我的答案');
   await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
-  const call = jest.mocked(Alert.alert).mock.calls.find(([title]) => title === '已繳交');
-  expect(call?.[1]).toContain('仍可能響鈴');
-  const manage = call?.[2]?.find((button) => button.text === '管理提醒／稍後重試');
-  expect(manage).toBeDefined();
-  act(() => manage?.onPress?.());
+  expect(view.getByText('伺服器已確認收到這份作業。')).toBeTruthy();
+  expect(view.getByText(/仍可能響鈴/)).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  fireEvent.press(view.getByText('管理提醒'));
   expect(mockSafeNavigate).toHaveBeenCalledWith(mockNavigate, 'CampusAssistant');
   expect(onAssignmentSubmitted).toHaveBeenCalled();
 });
@@ -611,7 +614,7 @@ test('Supabase preserves upload progress after 429 and only retries unfinished f
     await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
     expect(upload).toHaveBeenCalledTimes(2);
     expect(mockSource.submitAssignment).not.toHaveBeenCalled();
-    expect(Alert.alert).toHaveBeenCalledWith('繳交尚未確認', '上傳太頻繁，請稍後再試');
+    expect(view.getByText('上傳太頻繁，請稍後再試')).toBeTruthy();
     await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
     expect(upload).toHaveBeenCalledTimes(4);
     expect(upload.mock.calls.map(([input]) => input.originalFilename)).toEqual(['one.pdf', 'two.pdf', 'two.pdf', 'three.pdf']);
@@ -653,7 +656,7 @@ test('Supabase rejects selecting more than six attachments', async () => {
   try {
     await view.findByText('期末報告');
     await act(async () => fireEvent.press(view.getByRole('button', { name: /新增作業附件/ })));
-    expect(Alert.alert).toHaveBeenCalledWith('最多只能附上 6 個附件', expect.any(String));
+    expect(view.getByText(/超過 6 個附件上限/)).toBeTruthy();
     expect(view.getByRole('button', { name: /新增作業附件/ })).toBeTruthy();
     expect(upload).not.toHaveBeenCalled();
   } finally {
@@ -743,7 +746,7 @@ describe('reviewing selected homework attachments', () => {
     expect(view.getByText('a.pdf')).toBeTruthy();
     expect(view.getByText('b.pdf')).toBeTruthy();
     expect(view.queryByText('c.pdf')).toBeNull();
-    expect(jest.mocked(Alert.alert).mock.calls.flat().join(' ')).toMatch(/6 個附件/);
+    expect(view.getByText(/6 個附件上限；已保留原本的 2 個附件/)).toBeTruthy();
   });
 
   test('refreshes saved draft files by path, keeps local removals and submits the reviewed version without uploading again', async () => {

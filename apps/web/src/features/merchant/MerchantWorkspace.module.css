@@ -34,14 +34,9 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   transition:
-    color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease,
-    background-color var(--motion-fast) ease;
-}
-
-.workspaceNav a:hover {
-  color: var(--text);
-  background: var(--bg-soft);
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .workspaceNav > [aria-current='page'] {
@@ -53,7 +48,7 @@
 .workspaceNav a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 /* ── Priority Dispatch Strip ── */
@@ -62,7 +57,7 @@
   min-width: 0;
   border: 1px solid var(--border);
   border-left: 3px solid var(--brand);
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   padding: 18px 22px;
   background: var(--surface);
 }
@@ -87,7 +82,7 @@
   color: var(--brand);
   font-size: var(--font-label-sm-size);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -157,7 +152,7 @@
 .panel a:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .entryActions {
@@ -183,7 +178,7 @@
   min-width: 0;
   border: 1px solid var(--border);
   border-top: 2px solid var(--border-strong);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--surface);
   padding: 22px 24px;
 }
@@ -215,11 +210,7 @@
 
 .list li {
   padding: 16px 4px;
-  transition: background-color var(--motion-fast) ease;
-}
-
-.list li:hover {
-  background: var(--bg-soft);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .list li + li {
@@ -267,7 +258,7 @@
   border-bottom: 1px solid var(--border);
   font-size: var(--font-body-sm-size);
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   color: var(--text);
 }
 
@@ -310,7 +301,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--brand);
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   background: var(--bg-soft);
   color: var(--text);
   font-size: var(--font-body-sm-size);
@@ -409,6 +400,22 @@
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Hover only where a fine pointer can hover; touch gets :active instead. */
+@media (hover: hover) and (pointer: fine) {
+  .workspaceNav a:hover {
+    color: var(--text);
+    background: var(--bg-soft);
+  }
+
+  .list li:hover {
+    background: var(--bg-soft);
+  }
+}
+
+.workspaceNav a:active {
+  background: var(--bg-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

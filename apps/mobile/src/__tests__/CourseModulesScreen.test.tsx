@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CourseModulesScreen } from '../screens/CourseModulesScreen';
 import {
   tcFetchModules,
@@ -16,6 +16,7 @@ import {
   webBrowserOpenWithPuTronClassGate,
 } from '../services/tronClassWebUiGate';
 import { demoFetchModules, demoFetchCourseActivities, isDemoCourseId } from '../data/demoCoursesAdapter';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 
 const mockNavigation = { navigate: jest.fn(), push: jest.fn() };
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation }));
@@ -27,6 +28,10 @@ jest.mock('../data/demoCoursesAdapter', () => ({
   demoFetchCourseActivities: jest.fn(() => []),
   demoFetchCourseExams: jest.fn(() => []),
   demoFetchHomeworkActivities: jest.fn(() => []),
+}));
+jest.mock('../services/tronClassDataEnabled', () => ({
+  ...jest.requireActual('../services/tronClassDataEnabled'),
+  isTronClassDataFetchEnabled: jest.fn(() => true),
 }));
 jest.mock('../services/tronClassClient', () => ({
   tcFetchModules: jest.fn(),
@@ -237,4 +242,37 @@ test.each([undefined, null, 0, -42, 42.5, Infinity, Number.MAX_SAFE_INTEGER + 1,
   expect(tcFetchHomeworkActivities).not.toHaveBeenCalled();
   expect(mockNavigation.push).not.toHaveBeenCalled();
   expect(mockNavigation.navigate).not.toHaveBeenCalled();
+});
+
+test('when every course read fails, the page offers a retry instead of "no materials"', async () => {
+  for (const read of [tcFetchModules, tcFetchCourseActivities, tcFetchCourseExams, tcFetchHomeworkActivities]) {
+    jest.mocked(read).mockRejectedValue(new Error('timeout'));
+  }
+  const view = render(<CourseModulesScreen route={{ params: { groupId: '42', groupName: '資料結構' } }} />);
+  expect(await view.findByText('這次未取得教材、作業或測驗')).toBeTruthy();
+  expect(view.queryByText('此課程還沒上傳教材')).toBeNull();
+  for (const read of [tcFetchModules, tcFetchCourseActivities, tcFetchCourseExams, tcFetchHomeworkActivities]) {
+    jest.mocked(read).mockClear();
+  }
+  fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
+  await waitFor(() => expect(tcFetchModules).toHaveBeenCalledTimes(1));
+});
+
+test('a partial read keeps what arrived and says the list may be incomplete', async () => {
+  jest.mocked(tcFetchCourseExams).mockRejectedValue(new Error('timeout'));
+  const view = render(<CourseModulesScreen route={{ params: { groupId: '42', groupName: '資料結構' } }} />);
+  expect(await view.findByText('第一章')).toBeTruthy();
+  expect(view.getByText('有部分課程內容沒有讀到，清單可能不完整；下拉可以重新讀取。')).toBeTruthy();
+});
+
+test('with TronClass reading switched off, a real course says so instead of "no materials"', () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
+  try {
+    const view = render(<CourseModulesScreen route={{ params: { groupId: '42', groupName: '資料結構' } }} />);
+    expect(view.getByText('這個版本沒有讀取 TronClass 教材')).toBeTruthy();
+    expect(view.queryByText('此課程還沒上傳教材')).toBeNull();
+    expect(tcFetchModules).not.toHaveBeenCalled();
+  } finally {
+    jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  }
 });

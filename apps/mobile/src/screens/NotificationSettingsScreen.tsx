@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Switch, Text, TextInput, View } from 'react-native';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { useHaptics } from '../ui/haptics';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { CardListSkeleton } from './campusServices/ServiceSkeletons';
+import { StatusLine } from './detailParts';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { AssignmentWatchEditor } from './AssignmentWatchEditor';
@@ -39,7 +42,7 @@ const pushMessages: Record<PushRegistrationResult['status'], string> = {
   denied: '系統通知權限已關閉，請到裝置設定開啟。',
   unsupported: '此裝置目前不支援推播註冊，請使用手機上的正式版本。',
   unconfigured: '此版本尚未完成推播服務設定，請待更新後重試。',
-  unavailable: '暫時無法完成推播註冊，請確認網路後重試。',
+  unavailable: '暫時無法完成推播註冊，請再試一次。',
 };
 
 const quietHoursFields: Record<
@@ -70,7 +73,11 @@ export function NotificationSettingsScreen({ navigation }: Props) {
   active.current = scope;
   if (!user)
     return (
-      <AIDetailScreen title="通知設定" onBack={() => navigation?.goBack?.()}>
+      <AIDetailScreen
+        title="通知設定"
+        onBack={() => navigation?.goBack?.()}
+        bottomPadding={theme.space.xl}
+      >
         <AICard title="請先登入">
           <Text style={{ color: aiTokens.muted }}>登入後即可調整通知設定。</Text>
         </AICard>
@@ -101,6 +108,7 @@ function NotificationEditor({
   topicSchoolId: string;
   isScopeCurrent: () => boolean;
 }) {
+  const haptics = useHaptics();
   const [state, setState] = useState<NotificationPreferenceState | null>(null);
   const [busy, setBusy] = useState<'load' | 'save' | 'push' | null>('load');
   const [error, setError] = useState('');
@@ -133,7 +141,7 @@ function NotificationEditor({
         setInvalidTimes([]);
       }
     } catch {
-      if (current()) setError('無法讀取通知設定，請確認網路後重試。');
+      if (current()) setError('無法讀取通知設定，請再試一次。');
     } finally {
       lock.current = false;
       if (current()) setBusy(null);
@@ -151,8 +159,8 @@ function NotificationEditor({
   const update = <K extends keyof NotificationPreferences>(
     key: K,
     value: NotificationPreferences[K],
-  ) => {
-    if (lock.current || !current() || !state || state.source === 'unavailable') return;
+  ): boolean => {
+    if (lock.current || !current() || !state || state.source === 'unavailable') return false;
     setState({ ...state, preferences: { ...state.preferences, [key]: value } });
     setDirty(true);
     setSaved(null);
@@ -160,6 +168,7 @@ function NotificationEditor({
     if (key === 'quietHoursStart' || key === 'quietHoursEnd')
       setInvalidTimes((fields) => fields.filter((field) => field !== key));
     else if (key === 'enabled' || key === 'quietHoursEnabled') setInvalidTimes([]);
+    return true;
   };
   const save = async () => {
     if (lock.current || !current() || !state || state.source === 'unavailable') return;
@@ -186,9 +195,15 @@ function NotificationEditor({
         setState({ preferences, source: result.status,
           ...(result.status === 'local' && watchEdited ? { pendingWatchEdit: true } : {}) });
         setDirty(false);
+        // Success only for the server's acknowledgement; a device-only copy is unconfirmed.
+        if (result.status === 'server') haptics.success();
+        else haptics.warning();
       }
     } catch {
-      if (current()) setError('尚未確認設定已儲存，變更已保留在此頁。請重試儲存。');
+      if (current()) {
+        haptics.warning();
+        setError('尚未確認設定已儲存，變更已保留在此頁。請重試儲存。');
+      }
     } finally {
       lock.current = false;
       if (current()) setBusy(null);
@@ -201,9 +216,16 @@ function NotificationEditor({
     setPush(null);
     try {
       const result = await enablePushNotificationsForUser(uid, current);
-      if (current()) setPush(result.status);
+      if (current()) {
+        setPush(result.status);
+        if (result.status === 'enabled') haptics.success();
+        else haptics.warning();
+      }
     } catch {
-      if (current()) setPush('unavailable');
+      if (current()) {
+        haptics.warning();
+        setPush('unavailable');
+      }
     } finally {
       lock.current = false;
       if (current()) setBusy(null);
@@ -218,58 +240,65 @@ function NotificationEditor({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 12,
-        paddingVertical: 8,
+        gap: theme.space.md,
+        minHeight: 48,
+        paddingVertical: theme.space.xs,
       }}
     >
-      <Text style={{ color: aiTokens.text, flex: 1 }}>{label}</Text>
+      <Text style={{ ...theme.typography.body, color: aiTokens.text, flex: 1 }}>{label}</Text>
       <Switch
         accessibilityLabel={label}
         value={prefs?.[key] ?? false}
         disabled={disabled || (dependent && !prefs?.enabled)}
-        onValueChange={(value) => update(key, value)}
+        onValueChange={(value) => {
+          if (update(key, value)) haptics.selection();
+        }}
         trackColor={{ false: aiTokens.border, true: aiTokens.ai }}
       />
     </View>
   );
+  const initialLoad = busy === 'load' && !state;
   return (
-    <AIDetailScreen title="通知設定" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen
+      title="通知設定"
+      onBack={() => navigation?.goBack?.()}
+      bottomPadding={theme.space.xl}
+    >
       <AICard title="通知設定">
-        <View style={{ gap: 12 }}>
-          <Text style={{ color: aiTokens.muted }}>
-            設定適用此帳號。系統通知權限需在每台裝置分別開啟。
+        <View style={{ gap: theme.space.md }}>
+          <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
+            設定套用到這個帳號；系統通知權限要在每台裝置分別開啟。
           </Text>
-          {busy === 'load' ? <Text style={{ color: aiTokens.muted }}>正在讀取設定…</Text> : null}
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-              {error}
-            </Text>
-          ) : null}
+          {error ? <StatusLine tone="danger">{error}</StatusLine> : null}
           {(!state || state.source === 'unavailable') && !busy ? (
             <>
-              <Text style={{ color: aiTokens.muted }}>
-                尚未取得帳號的通知設定。連線後讀取，才能繼續修改。
-              </Text>
+              {error ? null : (
+                <StatusLine tone="warning">尚未取得帳號的通知設定，讀取成功後才能修改。</StatusLine>
+              )}
               <AIButton label="重新讀取" onPress={() => void load()} />
             </>
           ) : null}
           {state?.source === 'cache' && !dirty ? (
-            <Text style={{ color: aiTokens.muted }}>
+            <StatusLine tone="warning">
               目前顯示此裝置保留的設定，尚未確認伺服器的最新內容。
-            </Text>
+            </StatusLine>
           ) : null}
           {(state?.source === 'local' || saved === 'local') && !dirty ? (
-            <Text style={{ color: aiTokens.muted }}>
+            <StatusLine tone="warning">
               設定已保留在這台裝置，尚未確認伺服器已儲存。請連線後重試儲存。
-            </Text>
+            </StatusLine>
           ) : null}
           {saved === 'server' && !dirty ? (
-            <Text style={{ color: aiTokens.ai }}>設定已儲存至帳號。</Text>
+            <StatusLine tone="success">設定已儲存至帳號。</StatusLine>
           ) : null}
-          {dirty ? <Text style={{ color: aiTokens.muted }}>有尚未儲存的變更。</Text> : null}
+          {dirty ? <StatusLine tone="muted">有尚未儲存的變更。</StatusLine> : null}
           {prefs ? toggle('enabled', '通知總開關') : null}
         </View>
       </AICard>
+      {initialLoad ? (
+        // Same cards as the loaded form, so nothing jumps when the settings arrive.
+        <CardListSkeleton label="正在讀取通知設定" cards={2} lines={4} />
+      ) : null}
       {prefs && state?.source !== 'unavailable' ? (
         <>
           <AICard title="通知類型">
@@ -277,9 +306,9 @@ function NotificationEditor({
             <Text style={{ color: aiTokens.muted }}>{libraryDueWatchDescription}</Text>
           </AICard>
           <AICard title="免打擾">
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: theme.space.md }}>
               {toggle('quietHoursEnabled', '啟用免打擾', true)}
-              <Text style={{ color: aiTokens.muted }}>
+              <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
                 使用台北時間（UTC+8），以 24 小時制設定。
               </Text>
               {quietHoursTimeKeys.map((key) => {
@@ -287,9 +316,13 @@ function NotificationEditor({
                   ? quietHoursFields[key].error
                   : undefined;
                 return (
-                  <View key={key} style={{ gap: 4 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <Text style={{ color: aiTokens.text }}>{quietHoursFields[key].label}</Text>
+                  <View key={key} style={{ gap: theme.space.xs }}>
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md }}
+                    >
+                      <Text style={{ ...theme.typography.body, color: aiTokens.text }}>
+                        {quietHoursFields[key].label}
+                      </Text>
                       <TextInput
                         ref={(node) => {
                           timeInputs.current[key] = node;
@@ -303,20 +336,20 @@ function NotificationEditor({
                         placeholderTextColor={aiTokens.muted}
                         maxLength={5}
                         style={{
+                          ...theme.typography.body,
+                          fontVariant: ['tabular-nums'],
                           color: aiTokens.text,
                           borderColor: fieldError ? aiTokens.danger : aiTokens.border,
                           borderWidth: 1,
-                          borderRadius: 12,
-                          padding: 12,
+                          borderRadius: theme.radius.md,
+                          paddingHorizontal: theme.space.md,
+                          paddingVertical: 10,
+                          minHeight: 44,
                           minWidth: 100,
                         }}
                       />
                     </View>
-                    {fieldError ? (
-                      <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-                        {fieldError}
-                      </Text>
-                    ) : null}
+                    {fieldError ? <StatusLine tone="danger">{fieldError}</StatusLine> : null}
                   </View>
                 );
               })}
@@ -341,29 +374,31 @@ function NotificationEditor({
       <LectureWatchEditor schoolId={topicSchoolId} />
       <AssignmentWatchEditor schoolId={topicSchoolId} />
       <AICard title="這台裝置的推播">
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: theme.space.md }}>
           {push ? (
-            <Text style={{ color: push === 'enabled' ? aiTokens.ai : aiTokens.muted }}>
+            <StatusLine tone={push === 'enabled' ? 'success' : 'warning'}>
               {pushMessages[push]}
-            </Text>
+            </StatusLine>
           ) : (
-            <Text style={{ color: aiTokens.muted }}>
+            <Text style={{ ...theme.typography.bodySmall, color: aiTokens.muted }}>
               開啟系統權限並註冊這台裝置，才能接收推播。
             </Text>
           )}
-          <AIButton
-            label={busy === 'push' ? '正在設定…' : push ? '重新檢查推播' : '啟用推播通知'}
-            disabled={!!busy}
-            onPress={() => void enablePush()}
-          />
-          {push === 'denied' ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
             <AIButton
-              label="開啟系統設定"
-              variant="ghost"
+              label={busy === 'push' ? '正在設定…' : push ? '重新檢查推播' : '啟用推播通知'}
               disabled={!!busy}
-              onPress={openNotificationSettings}
+              onPress={() => void enablePush()}
             />
-          ) : null}
+            {push === 'denied' ? (
+              <AIButton
+                label="開啟系統設定"
+                variant="ghost"
+                disabled={!!busy}
+                onPress={openNotificationSettings}
+              />
+            ) : null}
+          </View>
         </View>
       </AICard>
     </AIDetailScreen>
