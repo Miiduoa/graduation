@@ -274,36 +274,60 @@ function reviveLastGood(value: unknown, now: number): Snapshot | null {
   };
 }
 
-function loadLastGood(now = Date.now()): Snapshot | null {
+// A cold-start outage can have a valid provider pause but no usable geometry.
+// Keep a separate record kind; it must never be revived as a map snapshot.
+function reviveCooldownOnly(value: unknown, now: number): number {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 0;
+  const record = value as Record<string, unknown>;
+  if (record.kind !== 'overpass-cooldown' ||
+      Object.keys(record).some((key) => !['kind', 'retryObservedAt', 'retryUntil'].includes(key))) return 0;
+  const observedAt = record.retryObservedAt;
+  return typeof observedAt === 'number' && observedAt >= 0
+    ? reviveRetryUntil(record.retryUntil, observedAt, now, observedAt)
+    : 0;
+}
+
+function loadPersistedState(): unknown {
   const path = lastGoodSnapshotPath();
   if (!path) return null;
   try {
     if (statSync(path).size > MAX_LAST_GOOD_BYTES) return null;
-    return reviveLastGood(JSON.parse(readFileSync(path, 'utf8')), now);
+    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
   } catch {
     return null;
   }
 }
 
-function persistLastGood(snapshot: Snapshot, retryObservedAt?: number): void {
+function persistState(record: Record<string, unknown>): void {
   const path = lastGoodSnapshotPath();
   if (!path) return;
   try {
     const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify({
-      buildings: snapshot.buildings,
-      fetchedAt: snapshot.fetchedAt,
-      osmBaseAt: snapshot.osmBaseAt,
-      retryUntil: snapshot.retryUntil,
-      ...(retryObservedAt === undefined ? {} : { retryObservedAt }),
-    }));
+    writeFileSync(tmp, JSON.stringify(record));
     renameSync(tmp, path);
-  } catch { /* Best-effort local last-good; memory cache still holds. */ }
+  } catch { /* Best-effort local persistence; memory state still holds. */ }
 }
 
-let cache: Snapshot | null = loadLastGood();
+function persistLastGood(snapshot: Snapshot, retryObservedAt?: number): void {
+  persistState({
+    buildings: snapshot.buildings,
+    fetchedAt: snapshot.fetchedAt,
+    osmBaseAt: snapshot.osmBaseAt,
+    retryUntil: snapshot.retryUntil,
+    ...(retryObservedAt === undefined ? {} : { retryObservedAt }),
+  });
+}
+
+function restoreState(now = Date.now()): { cache: Snapshot | null; unavailableUntil: number } {
+  const persisted = loadPersistedState();
+  const cache = reviveLastGood(persisted, now);
+  return { cache, unavailableUntil: cache?.retryUntil ?? reviveCooldownOnly(persisted, now) };
+}
+
+const restored = restoreState();
+let cache: Snapshot | null = restored.cache;
 let pending: Promise<Snapshot> | null = null;
-let unavailableUntil = cache?.retryUntil ?? 0;
+let unavailableUntil = restored.unavailableUntil;
 
 // Rejected responses may still have an open body. A broken stream bridge can
 // throw synchronously from cancel(), or return a non-Promise. Cleanup must
@@ -808,6 +832,11 @@ export async function GET() {
           reviveRetryUntil(unavailableUntil, Date.parse(cache.fetchedAt), failureAt, failureAt) > 0) {
         cache.retryUntil = unavailableUntil;
         persistLastGood(cache, failureAt);
+      } else if ((!cache || cache.discardAfter <= failureAt) &&
+          reviveRetryUntil(unavailableUntil, failureAt, failureAt, failureAt) > 0) {
+        // Do not persist or expose missing/expired geometry merely to retain
+        // the pause. A subsequent successful response replaces this record.
+        persistState({ kind: 'overpass-cooldown', retryObservedAt: failureAt, retryUntil: unavailableUntil });
       }
     }
   }
