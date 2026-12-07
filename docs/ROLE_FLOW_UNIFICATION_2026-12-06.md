@@ -237,7 +237,8 @@
 本機以 Node 22 執行。以下為本次執行的結果；未合併提交以 PR Checks 為準。
 
 - Functions：`pnpm test` 全套 171 個測試檔、3624 項通過。
-- App、Web：TypeScript 通過；全套結果待補（RESULTS_PENDING）。
+- App：TypeScript 通過；Jest 全套 636 個測試檔、13871 項通過（1 項原本即略過）。
+- Web：TypeScript 通過；Vitest 全套 1031 個測試檔、41915 項通過（216 項原本即略過）。第一波驗證時 `MapCanvas.test.tsx` 在高負載下失敗過一次，這次修改沒有碰到該檔，單獨重跑 3 次都通過。
 
 - Firestore 規則：`school-responsibility-rules` 12 項與 `announcement-sync-override-rules` 2 項在 emulator 下通過。
 - Maestro：01、02、05、`demo_oral_v4` 與共用 helper 已依新殼層更新，YAML 解析與 `scripts/maestro` 的結構測試通過。本機沒有模擬器，**沒有實際執行原生 E2E，也沒有實機測試。** 需要在模擬器上確認的項目：
