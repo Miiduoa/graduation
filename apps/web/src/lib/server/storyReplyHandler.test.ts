@@ -175,14 +175,45 @@ test('replays an existing reply after the viewer loses story read access', async
   expect([...store.docs.keys()].filter((key) => key.includes('/messages/'))).toHaveLength(1);
 });
 
-test('story replies still send when a block record exists if the viewer can read the story', async () => {
+test.each([
+  // The older per-user list is not what the block button writes.
+  ['users/alice/blockedUsers/bob', { blockedUid: 'bob' }],
+  ['users/bob/blockedUsers/alice', { blockedUid: 'alice' }],
+  // The replier blocking the author does not stop the replier.
+  ['friendBlocks/alice_bob', { schoolId: 'pu', blockerUid: 'alice', blockedUid: 'bob' }],
+  // A record at the author's ID whose fields do not say "Bob blocked Alice" is not that block.
+  ['friendBlocks/bob_alice', {}],
+  ['friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'other' }],
+  ['friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'other', blockedUid: 'alice' }],
+])('a first story reply still sends with %s %j if the viewer can read the story', async (path, value) => {
   store.docs.set('users/alice', { primarySchoolId: 'pu' });
   store.docs.set('users/bob', { schoolId: 'other' });
-  store.docs.set('users/alice/blockedUsers/bob', {});
-  store.docs.set('friendBlocks/bob_alice', {});
+  store.docs.set(path, value);
   const receipt = await send();
   expect(receipt.conversationId).toBe('dm_pu_alice_bob');
   expect(store.docs.get(`${thread}/messages/${receipt.messageId}`)?.content).toBe('明天還有嗎？');
+});
+
+test('a person the author has blocked cannot open a new DM with a story reply, and nothing is created', async () => {
+  store.docs.set('friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
+  const before = [...store.docs];
+  await expect(send()).rejects.toMatchObject({
+    code: 'permission-denied',
+    message: '目前無法回覆這則限時動態。',
+  });
+  expect([...store.docs]).toEqual(before);
+  store.docs.delete('friendBlocks/bob_alice');
+  expect((await send()).conversationId).toBe('dm_pu_alice_bob');
+});
+
+test('story replies in a DM that already exists still send after the author blocks the replier', async () => {
+  const first = await send();
+  store.docs.set('friendBlocks/bob_alice', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'alice' });
+  expect(await send()).toEqual(first);
+  const next = await send({ replyId: 'test-reply-0000000002', content: '還在嗎' });
+  expect(next.conversationId).toBe('dm_pu_alice_bob');
+  expect(store.docs.get(`${thread}/messages/${next.messageId}`)?.content).toBe('還在嗎');
+  expect([...store.docs.keys()].filter((key) => key.includes('/messages/'))).toHaveLength(2);
 });
 
 test('rejects an expired or deleted story, a self reply, and an account switch', async () => {
