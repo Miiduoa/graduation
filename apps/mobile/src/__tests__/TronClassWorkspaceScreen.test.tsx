@@ -665,9 +665,10 @@ it.each(['teacher', 'unknown'] as const)('lists exam times without personal resu
   expect(client.exams).toHaveBeenCalledTimes(1);
 });
 
-it.each(['course', 'row'] as const)('clears cached native exam rows on a successful response with a mismatched %s', async mismatch => {
+it.each(['course', 'row', 'missing-revision', 'missing-row-course'] as const)('clears cached native exam rows on a successful response with an unverifiable %s scope', async mismatch => {
   const bad = mismatch === 'course' ? { ...courseExams, courseId: 11 }
-    : { ...courseExams, exams: courseExams.exams.map(row => ({ ...row, courseId: 11 })) };
+    : mismatch === 'missing-revision' ? { ...courseExams, revision: undefined }
+    : { ...courseExams, exams: courseExams.exams.map(row => ({ ...row, courseId: mismatch === 'row' ? 11 : undefined })) };
   const request = jest.fn(async () => courseExams as unknown)
     .mockResolvedValueOnce(courseExams)
     .mockResolvedValueOnce(bad)
@@ -678,7 +679,9 @@ it.each(['course', 'row'] as const)('clears cached native exam rows on a success
     courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
   await view.findByText('已作答 · TronClass 成績 86');
   fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
-  await view.findByText('測驗資料與目前課程或連線不一致，請重新讀取。');
+  await view.findByText(mismatch.startsWith('missing-')
+    ? '尚未收到可確認的回覆，請重新查詢。'
+    : '測驗資料與目前課程或連線不一致，請重新讀取。');
   expect(view.queryByText('已作答 · TronClass 成績 86')).toBeNull();
   expect(view.queryByText('期中測驗')).toBeNull();
   expect(onAccessError).not.toHaveBeenCalled();
