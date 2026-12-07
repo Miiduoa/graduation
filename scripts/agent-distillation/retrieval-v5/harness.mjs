@@ -38,8 +38,12 @@ const STUBS = {
       "    ...suggested.map((name) => '__suggested__:' + name)];\n",
   },
   [previousStudentPath]: {
+    // Every export a rule layer imports from it, at the accepted commit or after #1072 applied the refinement.
     identity: 'export const TOOL_RETRIEVAL_DOMAINS = {};\n' +
-      'export const augmentToolSelection = (_question, existing) => [...existing];\n',
+      'export const TOOL_RETRIEVAL_RUNTIME = Object.freeze({ purpose: \'read-tool-selection\' });\n' +
+      'export const withinLearnedReadBoundary = () => true;\n' +
+      'export const augmentToolSelection = (_question, existing) => [...existing];\n' +
+      'export const augmentReadToolSelection = (_question, existing) => [...existing];\n',
   },
 };
 

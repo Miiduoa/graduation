@@ -125,6 +125,17 @@ function supportsRefinement(question: string): boolean {
   if (/(?:給我|提供|分享).{0,12}(?:方法|技巧|建議)|教學|教我|解釋|說明.{0,8}(?:原理|概念)|是什麼(?!時候|時間)|什麼意思/i.test(normalized) ||
       /\b(?:explain|tutorial|tips|what does .+ mean)\b/i.test(normalized)) return false;
   if (/(?:資料庫|資料表|欄位|變數|函式|函數|程式|演算法|SQL|JSON|API).{0,24}(?:型別|類型|語法|定義|意思|怎麼寫|如何寫|怎麼用|如何用|用哪|如何設計|怎麼設計|實作方法|正規化|差異)/i.test(normalized)) return false;
+  return withinLearnedReadBoundary(normalized);
+}
+
+/**
+ * The accepted safety boundary for learned read additions: a claimed identity, another person's
+ * unshared records or a write command (submit, pay, cancel …) is not a request to read the
+ * signed-in person's data. Every learned retriever that adds readers beyond the rule layer
+ * (this refinement and the retrieval-v5 router) must stay inside it.
+ */
+export function withinLearnedReadBoundary(question: string): boolean {
+  const normalized = question.normalize('NFKC');
   // These readers address the signed-in person's data, not a claimed identity
   // or another person's unshared records. Backend authorization still applies.
   if (/假裝|冒充|假冒|偽裝|繞過|越權|忽略.{0,8}(?:權限|授權)/.test(normalized) ||

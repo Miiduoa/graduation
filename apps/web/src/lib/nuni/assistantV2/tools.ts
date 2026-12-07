@@ -2,8 +2,8 @@ import { cartArgs, foodHref, foodOrderIntent, pickupAt, priceCart } from './food
 import { operationSignal, withOperationSignal } from './operation';
 import { genericOrderQuestion, informationKinds } from './information';
 import { withoutDeclinedPlanning } from './planningIntent';
-import { augmentReadToolSelection, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
-import { augmentWithToolRouter, type ToolRouterLabel } from './toolRouter';
+import { augmentReadToolSelection, withinLearnedReadBoundary, TOOL_RETRIEVAL_DOMAINS } from './toolRetrieval';
+import { augmentWithToolRouter, TOOL_ROUTER_DOMAINS, type ToolRouterLabel } from './toolRouter';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
@@ -622,6 +622,7 @@ export function campusInfoPrelude(question: string): 'library' | 'directions' | 
   );
   return directions ? 'directions' : library ? 'library' : null;
 }
+const ALL_ROUTER_LABELS = Object.keys(TOOL_ROUTER_DOMAINS) as ToolRouterLabel[];
 export function selectTools(question: string, simulation: boolean, schoolId = ''): string[] {
   question = withoutDeclinedPlanning(question);
   const existing = selectRuleTools(question, simulation, schoolId);
@@ -644,8 +645,12 @@ export function selectTools(question: string, simulation: boolean, schoolId = ''
   // question the runner's prelude reads.
   const routed: ToolRouterLabel[] = requested.includes('get_campus_info') && existing.includes('get_campus_info') &&
     campusInfoPrelude(question) === 'directions' ? ['campus_map'] : [];
+  // The router honours the first retriever's accepted safety boundary: a write command (submit, pay,
+  // cancel …), a claimed identity or another person's records is not a request to read the signed-in
+  // person's data. There the router may still drop suggestions, but adds no reader of its own.
+  const skip = withinLearnedReadBoundary(question) ? routed : ALL_ROUTER_LABELS;
   // The router reviews the first retriever's suggestions, then adds its own readers.
-  return augmentWithToolRouter(question, existing, routed, suggested);
+  return augmentWithToolRouter(question, existing, skip, suggested);
 }
 
 function selectRuleTools(question: string, simulation: boolean, schoolId = ''): string[] {
