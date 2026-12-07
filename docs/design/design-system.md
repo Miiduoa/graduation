@@ -109,7 +109,7 @@ Campus One 的介面是一本校園手帳：白紙、墨綠字、用橫線分隔
 
 ### App 的按壓與導覽
 
-- 可點的東西一律用 `Pressable`，不用 `TouchableOpacity`。列按下時換底色（`aiTokens.panel`；本來就在襯底上的列用 `aiTokens.aiSoft`），按鈕變暗到 72% 或使用共用的 `ActionPressable`，文字連結降到 70%。整列不縮放。
+- 可點的東西一律用 `Pressable`，不用 `TouchableOpacity`。列按下時換底色（`aiTokens.panel`；本來就在襯底上的列用 `aiTokens.aiSoft`），按鈕變暗到 72% 或使用共用的 `ActionPressable`（縮放後最短邊仍不少於 44px），文字連結降到 70%。整列不縮放。
 - 每個可點的東西都有角色與名稱；分頁有 `tab`／`tablist` 與選取狀態；只有圖示的按鈕要有 `accessibilityLabel`。裝飾用的圖示對讀屏隱藏。
 - 再按一次目前所在的分頁，該分頁的第一個畫面回到頂端。捲動畫面放一個 `<ScrollToTopOnTabPress target={ref} />`；`AIScreen` 已內建。堆疊較深的畫面不捲動，同一次按壓會回到第一個畫面。
 - 觸控範圍至少 44pt，全 App 一致。

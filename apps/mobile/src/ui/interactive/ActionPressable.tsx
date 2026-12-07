@@ -13,15 +13,26 @@ import { theme } from '../theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+// The press squeeze, and the smallest rendered side (px) a squeeze may leave a control at.
+const PRESS_SQUEEZE = 0.985;
+const PRESS_MIN_TARGET = 44;
+
 /** A short press response without dimming labels, changing layout or delaying the action. */
 export const ActionPressable = forwardRef<View, PressableProps>(function ActionPressable(
-  { children, disabled, onPress, onPressIn, onPressOut, style, accessible, accessibilityRole, ...props },
+  { children, disabled, onPress, onPressIn, onPressOut, onLayout, style, accessible, accessibilityRole, ...props },
   ref,
 ) {
   const reducedMotion = useReducedMotion();
   const scale = useAnimatedValue(1);
   const animation = useRef<Animated.CompositeAnimation | null>(null);
   const [pressed, setPressed] = useState(false);
+  // Shorter side of the control as laid out, before any squeeze; 0 until the first layout pass.
+  const [shorterSide, setShorterSide] = useState(0);
+  // A squeeze shrinks every edge, so it stops before the control would fall below PRESS_MIN_TARGET.
+  // A control already at that size is not squeezed at all.
+  const pressScale = shorterSide > 0
+    ? Math.min(1, Math.max(PRESS_SQUEEZE, PRESS_MIN_TARGET / shorterSide))
+    : PRESS_SQUEEZE;
 
   useEffect(() => {
     if (disabled || reducedMotion) {
@@ -62,13 +73,18 @@ export const ActionPressable = forwardRef<View, PressableProps>(function ActionP
       onPressIn={(event) => {
         if (disabled) return;
         setPressed(true);
-        move(0.985);
+        move(pressScale);
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
         setPressed(false);
         move(1);
         onPressOut?.(event);
+      }}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setShorterSide(Math.min(width, height));
+        onLayout?.(event);
       }}
       style={[
         currentStyle,
