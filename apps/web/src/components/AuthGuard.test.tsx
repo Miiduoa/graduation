@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { Suspense } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AuthGuard, AuthProvider, GuestAuthProvider, useAuth } from './AuthGuard';
+import { AuthGuard, AuthProvider, GuestAuthProvider, GuestOnly, useAuth } from './AuthGuard';
 import { getAuth } from '@/features/auth/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
@@ -323,5 +323,47 @@ it('retries an unresolved account in place without reloading the page', async ()
     expect(screen.getByText('Account alice')).toBeTruthy();
   } finally {
     log.mockRestore();
+  }
+});
+
+it.each([
+  { requested: '/timetable?week=2026-10-05#today', fallback: '/', expected: '/timetable?week=2026-10-05#today' },
+  { requested: 'https://outside.test/path', fallback: '/today', expected: '/today' },
+  { requested: '//outside.test/path', fallback: '/today', expected: '/today' },
+  { requested: '/\t/outside.test/path', fallback: '/today', expected: '/today' },
+  { requested: '/a/..//outside.test/path', fallback: '/today', expected: '/today' },
+  { requested: 'https://outside.test/path', fallback: '/\t/outside.test/path', expected: '/' },
+  { requested: '', fallback: 'https://outside.test/path', expected: '/' },
+])('keeps guest-only login redirects on the same origin ($requested, $fallback)', ({ requested, fallback, expected }) => {
+  vi.mocked(getAuth).mockReturnValue({} as never);
+  vi.mocked(onAuthStateChanged).mockImplementation((_auth, callback) => {
+    (callback as (user: unknown) => void)({ uid: 'alice' });
+    return () => {};
+  });
+  const origin = 'https://campus.test';
+  const location = {
+    origin,
+    search: '?' + new URLSearchParams({ returnUrl: requested }).toString(),
+    replace: vi.fn(),
+  };
+  vi.stubGlobal('window', new Proxy(window, {
+    get(target, property) {
+      return property === 'location' ? location : Reflect.get(target, property);
+    },
+  }));
+  try {
+    const view = render(
+      <AuthProvider>
+        <GuestOnly redirectTo={fallback}><p>訪客頁面</p></GuestOnly>
+      </AuthProvider>,
+    );
+    expect(location.replace).toHaveBeenCalledTimes(1);
+    const destination = new URL(location.replace.mock.calls[0][0], origin);
+    expect(destination.origin).toBe(origin);
+    expect(destination.pathname + destination.search + destination.hash).toBe(expected);
+    expect(screen.queryByText('訪客頁面')).toBeNull();
+    view.unmount();
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
