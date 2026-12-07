@@ -121,6 +121,8 @@ async def check_directory_submit(page, config, report, capture):
 
 
 async def check_search_return(page, config, report, capture):
+    # History changes update page.url asynchronously, so URL checks wait like
+    # the other web-first assertions instead of reading the URL once.
     await page.get_by_role('button', name='返回今天', exact=True).click()
     trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
     if await trigger.locator('..').get_attribute('open') is None:
@@ -141,7 +143,7 @@ async def check_search_return(page, config, report, capture):
     await page.wait_for_url(target_url)
     await expect(form).to_have_count(0)
     await page.go_back()
-    assert page.url == source_url
+    await expect(page).to_have_url(source_url)
     await expect(field).to_have_value('借書')
     await assert_results_visible(page, library, report)
     await capture('search-library-return', full_page=False)
@@ -173,7 +175,7 @@ async def check_search_return(page, config, report, capture):
         await page.wait_for_url(target_url)
         await expect(form).to_have_count(0)
         await page.go_back()
-        assert page.url == replacement_url
+        await expect(page).to_have_url(replacement_url)
         await expect(field).to_have_value('借書')
         await assert_results_visible(page, library, report)
     await page.evaluate("url => history.replaceState(history.state, '', url)", source_url)
@@ -185,7 +187,7 @@ async def check_search_return(page, config, report, capture):
     await other.wait_for_url(target_url)
     await other.close()
     await page.bring_to_front()
-    assert page.url == source_url
+    await expect(page).to_have_url(source_url)
     await expect(field).to_have_value('借書')
 
     # A normal new navigation may restore saved filters, but cannot claim the
@@ -209,7 +211,7 @@ async def check_search_return(page, config, report, capture):
     await page.wait_for_url(target_url)
     await page.wait_for_timeout(600)
     await page.go_back()
-    assert page.url == source_url
+    await expect(page).to_have_url(source_url)
     await expect(field).to_have_value('借書')
     await assert_results_visible(page, library, report)
     await capture('search-library-settled-return', full_page=False)
@@ -242,7 +244,7 @@ async def check_search_return(page, config, report, capture):
         await page.wait_for_url(target_url)
         await expect(form).to_have_count(0)
         await page.go_back()
-        assert page.url == pushed_url
+        await expect(page).to_have_url(pushed_url)
         await expect(field).to_have_value('借書')
         await assert_results_visible(page, library, report)
         report['checks'].append(f'Search: Back from a committed result restores focus after an intervening application push with a {shape}')
@@ -255,7 +257,7 @@ async def check_search_return(page, config, report, capture):
                 throw new Error('Same-URL replacement lost the search entry metadata');
               }
             }""", pushed_url)
-            assert page.url == pushed_url
+            await expect(page).to_have_url(pushed_url)
             await expect(field).to_have_value('公車')
             await expect(results.get_by_role('heading', name='公車', exact=True)).to_be_visible()
             await expect(library).to_have_count(0)
@@ -263,7 +265,7 @@ async def check_search_return(page, config, report, capture):
             await page.wait_for_url(target_url)
             await expect(form).to_have_count(0)
             await page.go_back()
-            assert page.url == pushed_url
+            await expect(page).to_have_url(pushed_url)
             await expect(field).to_have_value('借書')
             await assert_results_visible(page, library, report)
             report['checks'].append('Search: a same-URL replacement reapplies URL filters after the array insertion return, and Forward/Back restores the saved filters and focus again')
@@ -280,12 +282,12 @@ async def check_search_return(page, config, report, capture):
                     await field.dispatch_event('compositionstart')
                 await field.fill('公')
                 if composing:
-                    assert page.url == pushed_url
+                    await expect(page).to_have_url(pushed_url)
                 else:
-                    assert page.url != pushed_url
+                    await expect(page).not_to_have_url(pushed_url)
                     await field.fill('公車')
                     await expect(results.get_by_role('heading', name='公車', exact=True)).to_be_visible()
-                    assert page.url == pushed_url
+                    await expect(page).to_have_url(pushed_url)
                 await expect(field).to_have_value('公' if composing else '公車')
                 edited_entry = await page.evaluate(entry_metadata)
                 assert edited_entry == entry, (composing, entry, edited_entry)
@@ -293,7 +295,7 @@ async def check_search_return(page, config, report, capture):
                 await page.wait_for_url(target_url)
                 await expect(form).to_have_count(0)
                 await page.go_back()
-                assert page.url == pushed_url
+                await expect(page).to_have_url(pushed_url)
                 await expect(field).to_have_value('借書')
                 await assert_results_visible(page, library, report)
             report['checks'].append('Search: typing and unfinished IME composition preserve the array entry snapshot for the next Back and restore the library focus')
