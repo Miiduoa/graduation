@@ -23,6 +23,7 @@ import {
   agentReminderInsightId,
   agentReminderRepeatLabel,
   agentReminderSentence,
+  agentReminderTextAt,
   dueAgentReminders,
   parseAgentReminderRequest,
   type AgentReminder,
@@ -931,7 +932,8 @@ function reminderInsights(context: AgentInsightContext): AgentInsight[] {
         kind: 'reminder',
         level: 'now',
         bonus: 18,
-        title: `提醒：${reminder.text}`,
+        // Raised after midnight, "準備明天的考試" names the day it meant.
+        title: `提醒：${agentReminderTextAt(reminder, now)}`,
         body: join([
           `你請我在${agentWhen(reminder.at, now)} 提醒你`,
           reminder.repeat && `${agentReminderRepeatLabel(reminder.repeat)}重複`,
@@ -949,7 +951,7 @@ const MISSED_TOLD = 3;
 /** One-hour-later sentence that sets the reminder again, or null when its text would not come back unchanged. */
 function missedAsk(reminder: AgentReminder, now: number): string | null {
   // A task with a date or a repeat of its own ("12/20 期末報告") is quoted so that it reads back whole.
-  if (reminder.text !== AGENT_REMINDER_PLACEHOLDER) return agentReminderSentence('一小時後', reminder.text, now, { at: now + HOUR });
+  if (reminder.text !== AGENT_REMINDER_PLACEHOLDER) return agentReminderSentence('一小時後', agentReminderTextAt(reminder, now), now, { at: now + HOUR });
   const ask = '一小時後提醒我';
   const parsed = parseAgentReminderRequest(ask, now);
   return parsed && parsed.at !== null && parsed.text === reminder.text ? ask : null;
@@ -976,7 +978,8 @@ function missedReminderInsights(context: AgentInsightContext): AgentInsight[] {
       kind: 'reminder',
       level: 'soon',
       bonus: 6,
-      title: `錯過的提醒：${reminder.text}`,
+      // Told a day later, the task says which day it meant: "準備12/8的考試", not "準備明天的考試".
+      title: `錯過的提醒：${agentReminderTextAt(reminder, now)}`,
       body: `原定${agentWhen(reminder.at, now)} 提醒你，那時 nuni 沒有開著`,
       reason: '這個提醒到時間時沒能顯示',
       href: null,
@@ -1000,7 +1003,7 @@ function missedReminderInsights(context: AgentInsightContext): AgentInsight[] {
         body:
           rest
             .slice(0, 3)
-            .map((reminder) => quote(reminder.text))
+            .map((reminder) => quote(agentReminderTextAt(reminder, now)))
             .join('、') + (rest.length > 3 ? `等 ${rest.length} 個` : ''),
         reason: '這些提醒到時間時沒能顯示',
         href: null,

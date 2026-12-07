@@ -2140,3 +2140,73 @@ test('a question about a reminder that is already set carries which one, and onl
   // A question with no such mark keeps the shape it always had.
   assert.equal('moves' in M.askInAgentMind(set.state, { text: '交作業', repeat: null }, at).asked, false);
 });
+
+test('a reminder that is still showing when the day turns is reworded for the new day and not raised again', () => {
+  const said = T('2026-12-07T22:00:00');
+  const at = T('2026-12-07T23:30:00');
+  let state = M.createAgentMind(SCHOOL, said);
+  const added = M.remindInAgentMind(state, { text: '準備明天的考試', at, repeat: null }, said);
+  assert.ok(added.reminder);
+  state = added.state;
+  const due = M.attendAgentMind(state, { world: capture(at + MINUTE), now: at + MINUTE });
+  const raised = due.raised.filter((item) => item.kind === 'reminder');
+  assert.deepEqual(raised.map((item) => item.title), ['提醒：準備明天的考試']);
+  const id = raised[0].id;
+  // Ten past midnight the same item says which day it meant, and nothing new is raised for it.
+  const next = T('2026-12-08T00:10:00');
+  const after = M.attendAgentMind(due.state, { world: capture(next), now: next });
+  assert.deepEqual(after.raised.filter((item) => item.kind === 'reminder'), []);
+  const kept = after.state.insights.filter((item) => item.kind === 'reminder');
+  assert.deepEqual(kept.map((item) => [item.id, item.title, item.state]), [[id, '提醒：準備12/8的考試', 'new']]);
+  // The words that are stored are the ones that were said.
+  assert.equal(after.state.reminders.find((item) => item.id === added.reminder.id).text, '準備明天的考試');
+});
+
+// ---------------------------------------------------------------------------
+// Eighth review, third part: when the words of a task were said, and how they read on a later day.
+// ---------------------------------------------------------------------------
+test('a question asked again carries when the task was first said, and only an instant before the question', () => {
+  const at = T('2026-12-08T00:01:00');
+  const said = T('2026-12-07T23:58:00');
+  const asked = M.askInAgentMind(fresh(at), { text: '準備明天的考試', repeat: null, said }, at);
+  assert.deepEqual(asked.asked, { text: '準備明天的考試', repeat: null, at, said });
+  assert.deepEqual(M.parseAgentMind(M.serializeAgentMind(asked), SCHOOL), asked);
+  // Anything else is left out, in what is kept and in what is read back.
+  for (const bad of [at, at + MINUTE, Number.NaN, Number.POSITIVE_INFINITY, -1, 'x', null, {}, [said]]) {
+    assert.deepEqual(M.askInAgentMind(fresh(at), { text: '準備明天的考試', repeat: null, said: bad }, at).asked, { text: '準備明天的考試', repeat: null, at }, String(bad));
+    const raw = JSON.parse(M.serializeAgentMind(asked));
+    const parsed = M.parseAgentMind(JSON.stringify({ ...raw, asked: { ...raw.asked, said: bad } }), SCHOOL);
+    assert.deepEqual(parsed.asked, { text: '準備明天的考試', repeat: null, at }, String(bad));
+  }
+  // A question with no such mark keeps the shape it always had.
+  assert.equal('said' in M.askInAgentMind(fresh(at), { text: '準備明天的考試', repeat: null }, at).asked, false);
+});
+
+test('the brief words a reminder set on an earlier day as it reads today', () => {
+  const set = T('2026-12-07T21:00:00');
+  const state = M.remindInAgentMind(briefState(set), { text: '準備明天的考試', at: T('2026-12-08T20:00:00') }, set).state;
+  // The evening it was set, it is not for today; the next morning its 明天 is that day.
+  const morning = T('2026-12-08T08:00:00');
+  const brief = M.composeAgentBrief(attend(state, morning).state, morning);
+  assert.ok(brief.lines.includes('今天還會提醒你：20:00 準備12/8的考試。'), brief.lines.join(' | '));
+  // One that repeats keeps its words.
+  const daily = M.remindInAgentMind(briefState(set), { text: '明天要早起', at: T('2026-12-08T22:00:00'), repeat: 'daily' }, set).state;
+  const lines = M.composeAgentBrief(attend(daily, morning).state, morning).lines;
+  assert.ok(lines.includes('今天還會提醒你：22:00 明天要早起。'), lines.join(' | '));
+});
+
+test('putting off one coming of a reminder that repeats writes the day its words named, once it is for another day', () => {
+  const set = T('2026-12-07T09:55:00');
+  const due = T('2026-12-07T22:00:00');
+  let state = M.remindInAgentMind(fresh(set), { text: '明天要早起', at: due, repeat: 'daily' }, set).state;
+  state = attend(state, due).state;
+  const id = R.agentReminderInsightId(state.reminders[0]);
+  assert.ok(state.insights.some((record) => record.id === id));
+  const open = (held) => held.reminders.filter((item) => item.doneAt === null).map((item) => [item.text, item.at, item.repeat]);
+  // Until tomorrow morning: the copy says which day, and the series goes on with its own words.
+  const tomorrow = M.actOnAgentInsight(state, { type: 'snooze', id, until: T('2026-12-08T07:00:00') }, due + 5 * MINUTE);
+  assert.deepEqual(open(tomorrow), [['12/8要早起', T('2026-12-08T07:00:00'), null], ['明天要早起', T('2026-12-08T22:00:00'), 'daily']]);
+  // Later the same evening its 明天 is still tomorrow.
+  const tonight = M.actOnAgentInsight(state, { type: 'snooze', id, until: T('2026-12-07T23:00:00') }, due + 5 * MINUTE);
+  assert.deepEqual(open(tonight), [['明天要早起', T('2026-12-07T23:00:00'), null], ['明天要早起', T('2026-12-08T22:00:00'), 'daily']]);
+});

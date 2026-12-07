@@ -345,8 +345,12 @@ export function addAgentWatch(watches: readonly AgentWatch[], watch: AgentWatch)
  * 再留意了"). The watch it names is the one meant; when it names something that is not watched, none is.
  * `whole`: the topic with the 吧 the sentence ended in ("取消留意爵士吧"). A watch of that very name is the
  * one meant; only without one is the 吧 tone.
+ * `kept`: what the sentence says is still to be watched ("除了實習，不用再留意了", "不用留意了，只留實習",
+ * "除了實習以外都不用留意了"). With `unnamed`, which of the others are to go is not said, so none does,
+ * whatever is on the list; only a watch that goes by the very words said (`topic`) is the one named. Beside a
+ * topic of its own ("不用留意獎學金了，實習還是要"), the topic alone goes.
  */
-export type AgentWatchRemoval = { all: true } | { all: false; topic: string; unnamed?: true; aside?: string; whole?: string };
+export type AgentWatchRemoval = { all: true } | { all: false; topic: string; unnamed?: true; aside?: string; whole?: string; kept?: string };
 
 /** A kind of item named on its own in a removal: "公告" / "活動" / "news". */
 const REMOVABLE_KIND = /^(?:消息|公告|通知|新聞|更新|活動|講座|作業|成績|訂單|announcements?|news|notifications?|events?)$/iu;
@@ -381,6 +385,8 @@ function nominalWatchRemoval(text: string): AgentWatchRemoval | null | undefined
   if (WATCH_EVERYTHING.test(topic) || (!topic && before?.[2])) return { all: true };
   // "把留意取消" names nothing: it can only mean the one watch there is.
   if (!topic) return before ? { all: false, topic: '', unnamed: true } : null;
+  // "取消實習以外的留意" / "把除了實習以外的留意都刪掉": what is named is what stays.
+  if (TOPIC_KEEPS.test(topic)) return { all: false, topic, unnamed: true, kept: topic };
   // "老師把獎學金的留意取消" is not said to the assistant.
   return !/[把被讓]/u.test(topic) ? { all: false, topic } : null;
 }
@@ -395,6 +401,23 @@ const ASIDE_NAMES_NOTHING = new RegExp(
     '(?:了|啦|囉|喔|哦|吧|的)*$',
   'u',
 );
+
+/**
+ * A clause beside "不用留意了" that says what stays. It opens by setting something apart ("除了實習", "只留實習",
+ * "不過獎學金還是要", "但實習要繼續") or closes on keeping it ("實習還是要留意", "留下獎學金就好", "實習留著").
+ * The same characters inside a name are not that: 但丁, 繼續教育, 只有今天的優惠.
+ */
+const KEEP_OPENS = /^(?:除了|但是|但(?!丁)|不過|可是|只是|只留|只剩|只(?:要|有|想|需要)?(?:留意|注意|關注|追蹤|盯))/u;
+const KEEP_CLOSES = new RegExp(
+  '(?:(?:還是要|還要|仍然?要|也要|要繼續|要留著?|要保留|繼續|照舊|留著|留下|保留|別取消|不要取消|不能取消|別刪|不要刪)(?:留意|注意|關注|追蹤|盯著?)?' +
+    '|就好|就行|就可以|就夠|即可|(?:以外|之外|除外)(?:的)?(?:其他|其它|其餘|別的)?(?:的)?(?:都|全部|全都)?)(?:了|喔|哦|啦|囉|吧)*$',
+  'u',
+);
+const keeps = (clause: string) => KEEP_OPENS.test(clause) || KEEP_CLOSES.test(clause);
+/** What is named in place of a watch, when it says what stays: "除了實習以外都", "實習以外". */
+const TOPIC_KEEPS = /^除了|(?:以外|之外|除外)(?:的)?(?:其他|其它|其餘|別的)?(?:的)?(?:都|全部|全都)?$/u;
+/** "其他" / "其他的都" / "別的留意": the rest, whatever that is. It names none of them. */
+const THE_REST = /^(?:其他|其它|其餘|別的|剩下)(?:的)?(?:留意)?(?:項目)?(?:都|全部|全都|通通|統統)?$/u;
 
 /** 不用再留意獎學金了 / 取消留意實習 / 全部都不用留意了 / 取消獎學金的留意 / 把所有留意都刪除 */
 export function parseAgentWatchRemoval(input: string): AgentWatchRemoval | null {
@@ -438,39 +461,76 @@ function readWatchRemoval(said: string): AgentWatchRemoval | null {
   // says more ("獎學金找到了，不用再留意了"), what it says is kept: it may name the watch, or something else.
   if ((verbFirst && /^[，,、]/u.test(match[1].trim())) || (topicFirst && /[，,、]$/u.test(match[1].trim()))) {
     const aside = match[1].replace(/^[，,、\s]+|[，,、\s]+$/gu, '');
-    return ASIDE_NAMES_NOTHING.test(aside) ? { all: false, topic: '', unnamed: true } : { all: false, topic: '', unnamed: true, aside };
+    if (ASIDE_NAMES_NOTHING.test(aside)) return { all: false, topic: '', unnamed: true };
+    // What it names is to be kept, not removed: "除了實習，不用再留意了".
+    return keeps(aside) ? { all: false, topic: '', unnamed: true, kept: aside } : { all: false, topic: '', unnamed: true, aside };
   }
-  const named = match[1].trim().replace(/^(?:有關|關於)/u, '').replace(/^(?:相關)?的?|的$/gu, '').trim();
+  const stating = match[1].trim();
+  // "不用留意獎學金了，實習還是要" / "實習還是要，獎學金不用留意了": the clause that says what stays is not part
+  // of what goes.
+  const clauses = stating.split(/[，,；;]+/u).map((clause) => clause.trim()).filter(Boolean);
+  const staying = clauses.length > 1 ? clauses.filter(keeps) : [];
+  const going = staying.length
+    ? clauses
+        .filter((clause) => !keeps(clause))
+        .map((clause) => clause.replace(/(?:了|囉|啦)$/u, ''))
+        // "除了實習之外，其他都不用留意了": "the rest" names none of them.
+        .filter((clause) => !THE_REST.test(clause))
+    : [];
+  const stated = going.length ? going.join('、') : stating;
+  const named = stated.replace(/^(?:有關|關於)/u, '').replace(/^(?:相關)?的?|的$/gu, '').trim();
   const topic = named
     .replace(/(?:相關)?(?:的)?(?:消息|公告|通知|新聞|更新)$/u, '')
     .replace(/的$/u, '')
     .trim();
+  // "除了實習以外都不用留意了" / "不用再留意實習以外的了" / "只留實習，其他不用留意了": what is named is what
+  // stays. A watch that goes by those very words ("意料之外") is still the one named.
+  if (staying.length && !going.length) return { all: false, topic: '', unnamed: true, kept: stating };
+  if (!staying.length && TOPIC_KEEPS.test(named)) return { all: false, topic, unnamed: true, kept: stating };
+  const kept = staying.length ? { kept: staying.join('，') } : {};
   // "不用再留意公告了" names a kind of item, not "everything": keep the kind as the topic so
   // only the watches of that kind go, instead of clearing the whole list.
-  if (!topic && REMOVABLE_KIND.test(named)) return { all: false, topic: named };
-  if (WATCH_EVERYTHING.test(topic)) return { all: true };
+  if (!topic && REMOVABLE_KIND.test(named)) return { all: false, topic: named, ...kept };
+  // "全部都不用留意了，實習還是要": not all of them, and which is not said.
+  if (WATCH_EVERYTHING.test(topic)) return staying.length ? { all: false, topic: '', unnamed: true, kept: stating } : { all: true };
   // Clearing the list takes the word for it ("全部都不用留意了", "取消所有留意"): a sentence that names nothing does not.
-  if (!topic) return { all: false, topic: '', unnamed: true };
-  return { all: false, topic };
+  if (!topic) return { all: false, topic: '', unnamed: true, ...kept };
+  return { all: false, topic, ...kept };
+}
+
+// Spaced forms keep word edges, so "ai" is found in "ai news" but not in "email".
+const spaced = (value: string) => value.normalize('NFKC').toLowerCase();
+const contains = (haystack: string, needle: string) => termMatches(spaced(haystack), needle) || termMatches(normalize(haystack), needle);
+
+/** The watches a clause names by a word of their own. */
+function watchesNamedIn(watches: readonly AgentWatch[], clause: string): AgentWatch[] {
+  return watches.filter((watch) =>
+    watch.terms.length
+      ? watch.terms.some((term) => normalize(term).length >= 2 && contains(clause, term))
+      : normalize(watch.text).length >= 2 && normalize(clause).includes(normalize(watch.text)),
+  );
+}
+
+/** The watches "除了實習，不用再留意了" says are to stay. Empty when the sentence says no such thing, or names none. */
+export function agentWatchesKept(watches: readonly AgentWatch[], removal: AgentWatchRemoval): AgentWatch[] {
+  return removal.all !== true && removal.kept ? watchesNamedIn(watches, removal.kept) : [];
 }
 
 /** Watches the removal refers to. An unclear topic removes nothing. */
 export function agentWatchesMatchingRemoval(watches: readonly AgentWatch[], removal: AgentWatchRemoval): AgentWatch[] {
   if (removal.all === true) return [...watches];
-  // Spaced forms keep word edges, so "ai" is found in "ai news" but not in "email".
-  const spaced = (value: string) => value.normalize('NFKC').toLowerCase();
-  const contains = (haystack: string, needle: string) =>
-    termMatches(spaced(haystack), needle) || termMatches(normalize(haystack), needle);
   if (removal.unnamed === true) {
+    // "除了實習，不用再留意了" says what stays, not what goes: not even the only watch there is. A watch that
+    // goes by the very words said is the one named ("學籍保留，不用留意了", "不用再留意意料之外了").
+    if (removal.kept) {
+      const whole = [removal.topic, removal.kept].map(normalize).filter((value) => value.length >= 2);
+      return watches.filter((watch) => watch.terms.some((term) => whole.includes(normalize(term))));
+    }
     const aside = removal.aside;
     if (!aside) return watches.length === 1 ? [...watches] : [];
     // "獎學金找到了，不用再留意了": the one watch the other clause names. One it does not name is never removed
     // for it ("獎學金已經公布了" is not about a watch on 實習), and two named at once are asked about.
-    const named = watches.filter((watch) =>
-      watch.terms.length
-        ? watch.terms.some((term) => normalize(term).length >= 2 && contains(aside, term))
-        : normalize(watch.text).length >= 2 && normalize(aside).includes(normalize(watch.text)),
-    );
+    const named = watchesNamedIn(watches, aside);
     return named.length === 1 ? named : [];
   }
   const matching = (said: string): AgentWatch[] => {

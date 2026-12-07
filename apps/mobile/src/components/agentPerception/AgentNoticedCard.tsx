@@ -6,6 +6,7 @@ import type { AgentCoverageLine } from '@campus/shared/src/agentMind';
 import { agentDayStart, agentReachDay, agentWhen } from '@campus/shared/src/agentPerception';
 import {
   agentReminderRepeatLabel,
+  agentReminderTextAt,
   upcomingAgentReminders,
 } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
@@ -597,7 +598,7 @@ export function AgentNoticedCard({
                   {reminders.map((reminder) => (
                     <View key={reminder.id} style={s.row}>
                       <View style={s.rowText}>
-                        <Text style={s.rowTitle}>{reminder.text}</Text>
+                        <Text style={s.rowTitle}>{agentReminderTextAt(reminder, now)}</Text>
                         <Text style={s.meta}>
                           {agentWhen(reminder.at, now)}
                           {reminder.repeat
@@ -608,7 +609,7 @@ export function AgentNoticedCard({
                       <CardButton
                         s={s}
                         label="取消"
-                        accessibilityLabel={`取消提醒：${reminder.text}`}
+                        accessibilityLabel={`取消提醒：${agentReminderTextAt(reminder, now)}（${agentWhen(reminder.at, now)}）`}
                         onPress={() => perception.cancelReminders([reminder.id])}
                       />
                     </View>

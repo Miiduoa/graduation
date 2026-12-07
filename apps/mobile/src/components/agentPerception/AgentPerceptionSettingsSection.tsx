@@ -5,6 +5,7 @@ import type { AgentMindSettings } from '@campus/shared/src/agentMind';
 import { agentWhen } from '@campus/shared/src/agentPerception';
 import {
   agentReminderRepeatLabel,
+  agentReminderTextAt,
   upcomingAgentReminders,
 } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
@@ -421,7 +422,7 @@ export function AgentPerceptionSettingsSection() {
         {reminders.map((reminder) => (
           <View key={reminder.id} style={s.item}>
             <View style={s.rowText}>
-              <Text style={s.rowTitle}>{reminder.text}</Text>
+              <Text style={s.rowTitle}>{agentReminderTextAt(reminder, now)}</Text>
               <Text style={s.hint}>
                 {agentWhen(reminder.at, now)}
                 {reminder.repeat ? `・${agentReminderRepeatLabel(reminder.repeat)}重複` : ''}
@@ -430,7 +431,7 @@ export function AgentPerceptionSettingsSection() {
             <TextButton
               s={s}
               label="取消"
-              accessibilityLabel={`取消提醒：${reminder.text}`}
+              accessibilityLabel={`取消提醒：${agentReminderTextAt(reminder, now)}（${agentWhen(reminder.at, now)}）`}
               onPress={() => perception.cancelReminders([reminder.id])}
             />
           </View>

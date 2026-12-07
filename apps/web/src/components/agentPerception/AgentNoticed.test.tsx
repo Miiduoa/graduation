@@ -674,8 +674,47 @@ describe('AgentNoticed: what the user asked it to do, and what it can see', () =
 
     expect(within(reminderList).getByText('帶報告')).toBeTruthy();
     expect(within(reminderList).getByText(/今天 11:55・每天重複/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '取消提醒：帶報告' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消提醒：帶報告（今天 11:55）' }));
     expect(value.cancelReminders).toHaveBeenCalledExactlyOnceWith([value.state!.reminders[0].id]);
+  });
+
+  it('words a reminder put off past midnight for the day it is read on', () => {
+    // Said on Monday evening and put off for an hour late that night: by Tuesday "明天的考試" is that day's exam.
+    const later = new Date('2026-12-08T00:05:00+08:00').getTime();
+    const state: AgentMindState = {
+      ...mind(),
+      reminders: [
+        { id: 'rem_00000000000000a1', text: '準備明天的考試', at: later + 25 * MINUTE, repeat: null, createdAt: later - 3 * HOUR, doneAt: null },
+        { id: 'rem_00000000000000a2', text: '明天要早起', at: later + 22 * HOUR, repeat: 'daily', createdAt: later - 3 * HOUR, doneAt: null },
+      ],
+    };
+    const value = perception({ state, now: later });
+    show(value);
+    expect(screen.getByText('準備12/8的考試')).toBeTruthy();
+    expect(screen.queryByText('準備明天的考試')).toBeNull();
+    // One that repeats is worded for every day it comes on, and keeps its words.
+    expect(screen.getByText('明天要早起')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 00:30）' }));
+    expect(value.cancelReminders).toHaveBeenCalledExactlyOnceWith(['rem_00000000000000a1']);
+  });
+
+  it('names the control of each reminder with its time, so two that read the same are told apart', () => {
+    // Both set on Monday evening, one with the date and one with 明天: by Tuesday morning they read the same.
+    const set = new Date('2026-12-07T21:30:00+08:00').getTime();
+    const morning = new Date('2026-12-08T06:00:00+08:00').getTime();
+    const state: AgentMindState = {
+      ...mind(),
+      reminders: [
+        { id: 'rem_00000000000000b1', text: '準備12/8的考試', at: set + 10 * HOUR, repeat: null, createdAt: set, doneAt: null },
+        { id: 'rem_00000000000000b2', text: '準備明天的考試', at: set + 11 * HOUR, repeat: null, createdAt: set, doneAt: null },
+      ],
+    };
+    const value = perception({ state, now: morning });
+    show(value);
+    expect(screen.getAllByText('準備12/8的考試')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 07:30）' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 08:30）' }));
+    expect(value.cancelReminders).toHaveBeenCalledExactlyOnceWith(['rem_00000000000000b2']);
   });
 
   it('explains how to give it something to do when it has nothing', () => {

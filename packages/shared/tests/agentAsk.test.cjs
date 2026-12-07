@@ -1407,8 +1407,9 @@ test('a deadline further off leaves today and tomorrow open; one tomorrow closes
     '・明天 10:00–12:00（2 小時）',
     '選一段，我可以在開始時提醒你。',
   ].join('\n'));
-  // The title holds a date. Said plainly the reminder would move to 12/20, so the offer quotes it.
-  assert.match(near.suggestions[0], /^今天 12:00 提醒我「12\/20 期末專題/u);
+  // The title holds a date. Said after the day of the offer it is part of the task, so the offer reads back
+  // as today at noon and not as 12/20.
+  assert.match(near.suggestions[0], /^今天 12:00 提醒我12\/20 期末專題/u);
   const back = A.parseAgentAsk(near.suggestions[0], MON_0955);
   assert.equal(back.type, 'remind_add');
   assert.equal(back.request.at, at('2026-12-07T12:00:00+08:00'));
@@ -1861,9 +1862,12 @@ test('deleting reaches a memory only when the sentence names it as one', () => {
   // Named as a memory, or said with a verb that can only be about one, it is found.
   const forgets = {
     把微積分的記憶刪掉: '微積分', 刪掉珍奶的記憶: '珍奶', 把我住男一舍這件事刪掉: '我住男一舍', 把你記得的珍奶刪掉: '珍奶',
-    把珍奶忘掉: '珍奶', 把微積分都忘掉: '微積分', 把微積分的事都忘掉: '微積分', 把珍奶的事忘了: '珍奶', 把京都忘掉: '京都',
+    把珍奶忘掉: '珍奶', 把珍奶的事忘了: '珍奶', 把京都忘掉: '京都',
   };
   for (const [text, query] of Object.entries(forgets)) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query }, text);
+  // Said of all of them, it is every memory that holds the words.
+  for (const [text, query] of Object.entries({ 把微積分都忘掉: '微積分', 把微積分的事都忘掉: '微積分' }))
+    assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query, every: true }, text);
   // End to end: the goal survives "把微積分刪掉" and goes with "把微積分的記憶刪掉".
   let state = ask(mind(MON_0955), '記住目標：期末考微積分考到80分', MON_0955).state;
   assert.equal(state.memories.length, 1);
@@ -2635,4 +2639,882 @@ test('a clause beside "stop watching" removes only the watch it names, and a nam
     assert.equal(gone.reply.text, `好，不再留意：「${bar}」。`, text);
     assert.deepEqual(gone.state.watches.map((watch) => watch.terms[0]), [other], text);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Eighth review: a time inside the task, and a task read on another day than it was said on.
+// ---------------------------------------------------------------------------
+test('a task that holds a time of its own is asked about, and set with the day it names once that is another day', () => {
+  const asked = say(mind(MON_0955), '提醒我準備明天的考試', MON_0955);
+  assert.equal(asked.reply.text, '好，「準備明天的考試」要什麼時候提醒你？');
+  assert.deepEqual(asked.state.asked, { text: '準備明天的考試', repeat: null, at: MON_0955 });
+  assert.deepEqual(reminderLines(asked.state), []);
+  // For today, the words are right as they are.
+  const tonight = say(asked.state, '今天晚上八點', MON_0955 + MINUTE);
+  assert.equal(tonight.reply.text, '好，今天 20:00 提醒你「準備明天的考試」。');
+  assert.deepEqual(reminderLines(tonight.state), ['準備明天的考試@2026-12-07 20:00']);
+  // For tomorrow, 明天 would mean the day after: the reply and the reminder say the date.
+  const morning = say(asked.state, '明天早上七點', MON_0955 + MINUTE);
+  assert.equal(morning.reply.text, '好，明天 07:00 提醒你「準備12/8的考試」。');
+  assert.deepEqual(reminderLines(morning.state), ['準備12/8的考試@2026-12-08 07:00']);
+  // Every time offered with the question sets the same task, worded for its day.
+  assert.deepEqual(asked.reply.suggestions, ['30 分鐘後提醒我準備明天的考試', '今晚八點提醒我準備明天的考試', '明天早上九點提醒我準備明天的考試']);
+  assert.deepEqual(
+    asked.reply.suggestions.map((offer) => reminderLines(say(asked.state, offer, MON_0955 + MINUTE).state)),
+    [['準備明天的考試@2026-12-07 10:26'], ['準備明天的考試@2026-12-07 20:00'], ['準備12/8的考試@2026-12-08 09:00']],
+  );
+  // The day of the question is the day the words were said on, also when the answer comes after midnight.
+  const late = at('2026-12-07T23:58:00+08:00');
+  const night = say(mind(late), '提醒我準備明天的考試', late);
+  assert.equal(say(night.state, '早上七點', late + 4 * MINUTE).reply.text, '好，今天 07:00 提醒你「準備12/8的考試」。');
+  assert.equal(A.parseAgentAsk('早上七點', late + 4 * MINUTE, night.state).request.said, late);
+  // Said again in full after midnight, the words are that day's own: 明天 is the day after it.
+  assert.equal('said' in A.parseAgentAsk('提醒我早上七點準備明天的考試', late + 4 * MINUTE, night.state).request, false);
+  const again = say(night.state, '提醒我早上七點準備明天的考試', late + 4 * MINUTE);
+  assert.equal(again.reply.text, '好，今天 07:00 提醒你「準備明天的考試」。');
+  assert.deepEqual(reminderLines(again.state), ['準備明天的考試@2026-12-08 07:00']);
+  // A reminder moved after midnight keeps the date it was already given.
+  const set = say(mind(late), '提醒我明天交今天的作業', late);
+  assert.deepEqual(reminderLines(set.state), ['交12/7的作業@2026-12-08 09:00']);
+  const moved = say(set.state, '十點', late + 4 * MINUTE);
+  assert.equal(moved.reply.text, '好，改成今天 10:00 提醒你「交12/7的作業」。');
+  assert.deepEqual(reminderLines(moved.state), ['交12/7的作業@2026-12-08 10:00']);
+  // 叫我 with a time in the task is the same request.
+  const called = say(mind(MON_0955), '叫我準備明天的考試', MON_0955);
+  assert.equal(called.reply.text, '好，「準備明天的考試」要什麼時候提醒你？');
+  assert.deepEqual(reminderLines(say(called.state, '明天早上七點', MON_0955 + MINUTE).state), ['準備12/8的考試@2026-12-08 07:00']);
+});
+
+test('a day in the task is written as its date whenever the reminder is for another day, however the time was said', () => {
+  const NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+  for (const [sentence, reply, line] of [
+    ['明天早上七點提醒我準備明天的考試', '好，明天 07:00 提醒你「準備12/8的考試」。', '準備12/8的考試@2026-12-08 07:00'],
+    ['明天晚上提醒我準備後天的考試', `好，明天 20:00 提醒你「準備12/9的考試」。${NOTE}`, '準備12/9的考試@2026-12-08 20:00'],
+    ['明天提醒我後天要交報告', `好，明天 09:00 提醒你「12/9要交報告」。${NOTE}`, '12/9要交報告@2026-12-08 09:00'],
+    ['明天提醒我問老師後天能不能補考', `好，明天 09:00 提醒你「問老師12/9能不能補考」。${NOTE}`, '問老師12/9能不能補考@2026-12-08 09:00'],
+    ['後天提醒我今天借的書要還', `好，後天 09:00 提醒你「12/7借的書要還」。${NOTE}`, '12/7借的書要還@2026-12-09 09:00'],
+    ['下週一提醒我下週五要交報告', `好，12/14（週一）09:00 提醒你「12/18要交報告」。${NOTE}`, '12/18要交報告@2026-12-14 09:00'],
+    // The same week: 下週五 still means that Friday.
+    ['週三提醒我交下週五的報告', `好，後天 09:00 提醒你「交下週五的報告」。${NOTE}`, '交下週五的報告@2026-12-09 09:00'],
+    // The same day: nothing to rewrite.
+    ['今晚八點提醒我明天的考試', '好，今天 20:00 提醒你「明天的考試」。', '明天的考試@2026-12-07 20:00'],
+    // "今天要交作業", set for tomorrow morning, speaks from that morning: the date says which day that is.
+    ['明天早上提醒我今天要交作業', `好，明天 08:00 提醒你「12/8要交作業」。${NOTE}`, '12/8要交作業@2026-12-08 08:00'],
+    ['後天早上七點提醒我今晚要倒垃圾', '好，後天 07:00 提醒你「12/9晚上要倒垃圾」。', '12/9晚上要倒垃圾@2026-12-09 07:00'],
+    // Said of a thing, it is the day it was said on.
+    ['明天早上七點提醒我交今天的作業', '好，明天 07:00 提醒你「交12/7的作業」。', '交12/7的作業@2026-12-08 07:00'],
+    // A title, and a title in quotes inside the task, stay as written; a task that is all one quote is the task.
+    ['明天提醒我看明日之星', `好，明天 09:00 提醒你「看明日之星」。${NOTE}`, '看明日之星@2026-12-08 09:00'],
+    ['明天九點提醒我看「明天的記憶」', '好，明天 09:00 提醒你「看「明天的記憶」」。', '看「明天的記憶」@2026-12-08 09:00'],
+    ['明天九點提醒我「準備明天的考試」', '好，明天 09:00 提醒你「準備12/8的考試」。', '準備12/8的考試@2026-12-08 09:00'],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+    // The sentence offered for taking it back names the reminder as it is kept, and cancels it.
+    const undo = set.reply.suggestions.find((text) => /^取消/u.test(text));
+    assert.ok(undo, sentence);
+    assert.deepEqual(reminderLines(say(set.state, undo, MON_0955 + MINUTE).state), [], `${sentence}: ${undo}`);
+  }
+  // A reminder that repeats is worded for every day it comes on.
+  const daily = say(mind(MON_0955), '每天提醒我準備明天的課，晚上九點', MON_0955);
+  assert.equal(daily.reply.text, '好，今天 21:00 提醒你「準備明天的課」，之後每天同一時間都會提醒。');
+  // A question with no task takes the task with the time, a time inside it included.
+  const bare = say(mind(MON_0955), '設定提醒', MON_0955);
+  assert.equal(bare.reply.text, '好，要什麼時候提醒你？');
+  assert.deepEqual(reminderLines(say(bare.state, '明天九點準備後天的考試', MON_0955 + MINUTE).state), ['準備12/9的考試@2026-12-08 09:00']);
+});
+
+test('a thing attended at its own time is set for that time, and a time said next moves it', () => {
+  const NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+  const exact = say(mind(MON_0955), '提醒我參加明天下午三點的會議', MON_0955);
+  assert.equal(exact.reply.text, '好，明天 15:00 提醒你「參加下午三點的會議」。');
+  assert.deepEqual(reminderLines(exact.state), ['參加下午三點的會議@2026-12-08 15:00']);
+  assert.equal(say(mind(MON_0955), '提醒我參加三點的會議', MON_0955).reply.text, '好，今天 15:00 提醒你「參加三點的會議」。');
+  assert.equal(say(mind(MON_0955), '提醒我吃晚上的藥', MON_0955).reply.text, `好，今天 20:00 提醒你「吃晚上的藥」。${NOTE}`);
+  // Only the day is known: nine is the assistant's pick, and the hour said next is the hour.
+  const day = say(mind(MON_0955), '提醒我參加明天的會議', MON_0955);
+  assert.equal(day.reply.text, `好，明天 09:00 提醒你「參加會議」。${NOTE}`);
+  const moved = say(day.state, '下午三點', MON_0955 + MINUTE);
+  assert.equal(moved.reply.text, '好，改成明天 15:00 提醒你「參加會議」。');
+  assert.deepEqual(reminderLines(moved.state), ['參加會議@2026-12-08 15:00']);
+  // Moved to another day, a reminder set for today is worded for that day.
+  const evening = say(mind(MON_0955), '晚上提醒我準備明天的考試', MON_0955);
+  assert.equal(evening.reply.text, `好，今天 20:00 提醒你「準備明天的考試」。${NOTE}`);
+  const later = say(evening.state, '明天早上七點', MON_0955 + MINUTE);
+  assert.equal(later.reply.text, '好，改成明天 07:00 提醒你「準備12/8的考試」。');
+  assert.deepEqual(reminderLines(later.state), ['準備12/8的考試@2026-12-08 07:00']);
+  // 今天, in a task that was said before the time it is moved to, is the day it was said on.
+  const due = say(mind(MON_0955), '晚上提醒我跟老師說今天不能去', MON_0955);
+  assert.equal(due.reply.text, `好，今天 20:00 提醒你「跟老師說今天不能去」。${NOTE}`);
+  assert.equal(say(due.state, '明天早上七點', MON_0955 + MINUTE).reply.text, '好，改成明天 07:00 提醒你「跟老師說12/7不能去」。');
+  // The same of a task whose time was asked for.
+  const told = say(mind(MON_0955), '提醒我跟老師說今天不能去', MON_0955);
+  assert.equal(told.reply.text, '好，「跟老師說今天不能去」要什麼時候提醒你？');
+  assert.equal(say(told.state, '下午三點', MON_0955 + MINUTE).reply.text, '好，今天 15:00 提醒你「跟老師說今天不能去」。');
+  assert.equal(say(told.state, '明天早上八點', MON_0955 + MINUTE).reply.text, '好，明天 08:00 提醒你「跟老師說12/7不能去」。');
+});
+
+test('told on a later day, a reminder says the day it meant, and is cancelled by those words or by 昨天', () => {
+  const TUE_0730 = at('2026-12-08T07:30:00+08:00');
+  let state = say(mind(MON_0955), '晚上九點提醒我準備明天的考試', MON_0955).state;
+  state = say(state, '晚上十點提醒我交今天的作業', MON_0955 + MINUTE).state;
+  state = say(state, '後天早上八點提醒我帶傘', MON_0955 + 2 * MINUTE).state;
+  assert.deepEqual(reminderLines(state), ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00', '準備明天的考試@2026-12-07 21:00']);
+  // The evening it is set for, it reads as it was said.
+  assert.match(say(state, '我有哪些提醒', at('2026-12-07T21:05:00+08:00')).reply.text, /今天 21:00 準備明天的考試/u);
+  // The morning after, the two still waiting are told with their dates.
+  const list = say(state, '我有哪些提醒', TUE_0730);
+  assert.equal(list.reply.text, '時間到了還沒處理：\n・昨天 21:00 準備12/8的考試\n・昨天 22:00 交12/7的作業\n接下來會提醒你 1 件事：\n・明天 08:00 帶傘');
+  // Named as told, as set, by a word of it, by 昨天 or by its date: the same reminder goes.
+  for (const [sentence, reply, left] of [
+    ['取消提醒準備12/8的考試', '好，取消了：「準備12/8的考試」。', ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00']],
+    ['取消準備明天的考試的提醒', '好，取消了：「準備12/8的考試」。', ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00']],
+    ['取消考試的提醒', '好，取消了：「準備12/8的考試」。', ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00']],
+    ['取消昨天晚上九點的提醒', '好，取消了：「準備12/8的考試」（昨天 21:00）。', ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00']],
+    ['取消12月7日 21:00 的提醒', '好，取消了：「準備12/8的考試」（昨天 21:00）。', ['交今天的作業@2026-12-07 22:00', '帶傘@2026-12-09 08:00']],
+    ['取消昨天的提醒', '好，取消了：「準備12/8的考試」（昨天 21:00）、「交12/7的作業」（昨天 22:00）。', ['帶傘@2026-12-09 08:00']],
+    ['取消昨晚的提醒', '好，取消了：「準備12/8的考試」（昨天 21:00）、「交12/7的作業」（昨天 22:00）。', ['帶傘@2026-12-09 08:00']],
+  ]) {
+    const gone = say(state, sentence, TUE_0730);
+    assert.equal(gone.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(gone.state), left, sentence);
+  }
+  // "Which one?" names them as told, and every sentence it offers cancels the one it names.
+  const which = say(state, '取消提醒', TUE_0730);
+  assert.equal(
+    which.reply.text,
+    '你要取消哪一個提醒？目前有：「準備12/8的考試」（昨天 21:00）、「交12/7的作業」（昨天 22:00）、「帶傘」（明天 08:00）。全部都不要的話，請說「取消所有提醒」。',
+  );
+  assert.deepEqual(which.reply.suggestions, ['取消提醒準備12/8的考試', '取消提醒交12/7的作業', '取消所有提醒']);
+  for (const offer of which.reply.suggestions.slice(0, 2)) assert.equal(openReminders(say(state, offer, TUE_0730).state).length, 2, offer);
+  // Nothing is waiting from yesterday once it is all cancelled: the answer says so.
+  const cleared = say(state, '取消昨天的提醒', TUE_0730).state;
+  assert.equal(say(cleared, '取消昨天的提醒', TUE_0730 + MINUTE).reply.text, '我沒有找到時間是「昨天」的提醒。');
+  // "Once more" stands for the task as it reads by now.
+  const again = say(say(mind(MON_0955), '晚上十一點提醒我準備明天的考試', MON_0955).state, '十分鐘後再提醒我一次', at('2026-12-08T06:01:00+08:00'));
+  assert.equal(again.reply.text, '好，今天 06:11 提醒你「準備12/8的考試」。');
+  // What the conversation is told of the next reminder reads the same way.
+  const kept = { ...mind(MON_0955), reminders: [{ id: 'rem_00000000000000aa', text: '準備明天的考試', at: at('2026-12-08T21:00:00+08:00'), repeat: null, createdAt: MON_0955, doneAt: null }] };
+  assert.match(A.buildAgentSituation(kept, MON_0955 + MINUTE), /已設提醒：明天 21:00 「準備明天的考試」/u);
+  assert.match(A.buildAgentSituation(kept, TUE_0730), /已設提醒：今天 21:00 「準備12\/8的考試」/u);
+});
+
+test('a time before the asking is when the reminder comes, and the day said after it stays in what it says', () => {
+  const NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+  const CLASS = '\n依你的課表，「微積分」12:00 下課。';
+  for (const [sentence, reply, line] of [
+    // Tonight, about tomorrow: not tomorrow night, when the meeting is over.
+    ['晚上提醒我明天要開會', `好，今天 20:00 提醒你「明天要開會」。${NOTE}`, '明天要開會@2026-12-07 20:00'],
+    ['晚上提醒我準備明天考試', `好，今天 20:00 提醒你「準備明天考試」。${NOTE}`, '準備明天考試@2026-12-07 20:00'],
+    ['晚上提醒我跟小明說明天不用來', `好，今天 20:00 提醒你「跟小明說明天不用來」。${NOTE}`, '跟小明說明天不用來@2026-12-07 20:00'],
+    ['八點提醒我週五交報告', '好，今天 20:00 提醒你「週五交報告」。', '週五交報告@2026-12-07 20:00'],
+    // The reminder comes on another day than it was said on: the day of the thing is written as its date.
+    ['早上提醒我後天交報告', `好，明天 08:00 提醒你「12/9交報告」。${NOTE}`, '12/9交報告@2026-12-08 08:00'],
+    ['明天早上提醒我三天後要交報告', `好，明天 08:00 提醒你「12/10要交報告」。${NOTE}`, '12/10要交報告@2026-12-08 08:00'],
+    // A clock that is not in the part of the day said first is the hour of the thing.
+    ['早上提醒我三點開會', `好，明天 08:00 提醒你「三點開會」。${NOTE}`, '三點開會@2026-12-08 08:00'],
+    ['晚上提醒我八點吃藥', '好，今天 20:00 提醒你「吃藥」。', '吃藥@2026-12-07 20:00'],
+    // The end of class is when, and what follows the asking is the thing.
+    ['下課後提醒我明天要開會', `好，今天 12:00 提醒你「明天要開會」。${CLASS}`, '明天要開會@2026-12-07 12:00'],
+    ['下課後提醒我三點開會', `好，今天 12:00 提醒你「三點開會」。${CLASS}`, '三點開會@2026-12-07 12:00'],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+    // The sentence offered for taking it back cancels it.
+    const undo = set.reply.suggestions.find((text) => /^取消/u.test(text));
+    assert.ok(undo, sentence);
+    assert.deepEqual(reminderLines(say(set.state, undo, MON_0955 + MINUTE).state), [], `${sentence}: ${undo}`);
+  }
+  // Every night, about the day after: the words stay as they were said.
+  const daily = say(mind(MON_0955), '每天睡前提醒我明天要早起', MON_0955);
+  assert.equal(daily.reply.text, `好，今天 22:00 提醒你「明天要早起」，之後每天同一時間都會提醒。${NOTE}`);
+  assert.deepEqual(reminderLines(daily.state), ['明天要早起@2026-12-07 22:00/daily']);
+  // Days counted ahead are told as a date once the day has changed.
+  const counted = say(mind(MON_0955), '晚上十一點提醒我三天後要交報告', MON_0955);
+  assert.equal(counted.reply.text, '好，今天 23:00 提醒你「三天後要交報告」。');
+  assert.equal(say(counted.state, '我有哪些提醒', at('2026-12-08T06:08:00+08:00')).reply.text, '時間到了還沒處理：\n・昨天 23:00 12/10要交報告');
+});
+
+test('"晚上" said once the evening has come is what is left of it, for a thing of today or tomorrow', () => {
+  const NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+  const MON_2130 = at('2026-12-07T21:30:00+08:00');
+  for (const [sentence, reply, line] of [
+    ['晚上提醒我明天要開會', `好，今天 22:00 提醒你「明天要開會」。${NOTE}`, '明天要開會@2026-12-07 22:00'],
+    ['晚上提醒我準備明天考試', `好，今天 22:00 提醒你「準備明天考試」。${NOTE}`, '準備明天考試@2026-12-07 22:00'],
+    ['晚上提醒我跟老師說今天不能去', `好，今天 22:00 提醒你「跟老師說今天不能去」。${NOTE}`, '跟老師說今天不能去@2026-12-07 22:00'],
+    // The next evening comes before the thing, or nothing says which day the thing is: the next evening.
+    ['晚上提醒我後天交報告', `好，明天 20:00 提醒你「12/9交報告」。${NOTE}`, '12/9交報告@2026-12-08 20:00'],
+    ['晚上提醒我倒垃圾', `好，明天 20:00 提醒你「倒垃圾」。${NOTE}`, '倒垃圾@2026-12-08 20:00'],
+  ]) {
+    const set = say(mind(MON_2130), sentence, MON_2130);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+  }
+  // Twenty minutes before midnight, what is left of it runs into the next day, and the words say which day.
+  const late = at('2026-12-07T23:40:00+08:00');
+  assert.equal(say(mind(late), '晚上提醒我明天要開會', late).reply.text, `好，明天 00:10 提醒你「12/8要開會」。${NOTE}`);
+  // The same when the time is asked for and answered with the evening.
+  const asked = say(mind(MON_2130), '提醒我準備明天的考試', MON_2130);
+  assert.equal(asked.reply.text, '好，「準備明天的考試」要什麼時候提醒你？');
+  for (const [answer, reply, line] of [
+    ['晚上', `好，今天 22:01 提醒你「準備明天的考試」。${NOTE}`, '準備明天的考試@2026-12-07 22:01'],
+    ['晚上吧', `好，今天 22:01 提醒你「準備明天的考試」。${NOTE}`, '準備明天的考試@2026-12-07 22:01'],
+    ['那晚上提醒我', `好，今天 22:01 提醒你「準備明天的考試」。${NOTE}`, '準備明天的考試@2026-12-07 22:01'],
+    ['今晚', `好，今天 22:01 提醒你「準備明天的考試」。${NOTE}`, '準備明天的考試@2026-12-07 22:01'],
+    // Its hour has not gone by, or the day is said: as it is.
+    ['睡前', `好，今天 22:00 提醒你「準備明天的考試」。${NOTE}`, '準備明天的考試@2026-12-07 22:00'],
+    ['明天晚上', `好，明天 20:00 提醒你「準備12/8的考試」。${NOTE}`, '準備12/8的考試@2026-12-08 20:00'],
+    ['晚上十一點', '好，今天 23:00 提醒你「準備明天的考試」。', '準備明天的考試@2026-12-07 23:00'],
+  ]) {
+    const done = say(asked.state, answer, MON_2130 + MINUTE);
+    assert.equal(done.reply.text, reply, answer);
+    assert.deepEqual(reminderLines(done.state), [line], answer);
+  }
+  // The hour the assistant picked can still be changed by the time said next.
+  const picked = say(asked.state, '晚上', MON_2130 + MINUTE);
+  const moved = say(picked.state, '十一點', MON_2130 + 2 * MINUTE);
+  assert.equal(moved.reply.text, '好，改成今天 23:00 提醒你「準備明天的考試」。');
+  assert.deepEqual(reminderLines(moved.state), ['準備明天的考試@2026-12-07 23:00']);
+  // A thing of today is tonight's as well; one of a later day waits for the next evening, and so does a repeat.
+  const today = say(mind(MON_2130), '提醒我跟老師說今天不能去', MON_2130);
+  assert.equal(say(today.state, '晚上', MON_2130 + MINUTE).reply.text, `好，今天 22:01 提醒你「跟老師說今天不能去」。${NOTE}`);
+  const friday = say(mind(MON_2130), '提醒我交週五的報告', MON_2130);
+  assert.equal(say(friday.state, '晚上', MON_2130 + MINUTE).reply.text, `好，明天 20:00 提醒你「交週五的報告」。${NOTE}`);
+  const nightly = say(mind(MON_2130), '每天提醒我準備明天的考試', MON_2130);
+  assert.equal(say(nightly.state, '晚上', MON_2130 + MINUTE).reply.text, `好，明天 20:00 提醒你「準備明天的考試」，之後每天同一時間都會提醒。${NOTE}`);
+  // In the morning the evening is still ahead: eight o'clock, as always.
+  const morning = say(mind(MON_0955), '提醒我準備明天的考試', MON_0955);
+  assert.equal(say(morning.state, '晚上', MON_0955 + MINUTE).reply.text, `好，今天 20:00 提醒你「準備明天的考試」。${NOTE}`);
+});
+
+// ---------------------------------------------------------------------------
+// Eighth review, third part: forgetting, watches that stay, and reminders said again.
+// ---------------------------------------------------------------------------
+test('forgetting by a word that several things hold deletes none of them; said of all of them, all go', () => {
+  let state = mind(MON_0955);
+  for (const told of ['記住：我喜歡早上讀書', '記住：我不喜歡晚上讀書', '記住：喜歡拿鐵']) state = say(state, told, MON_0955).state;
+  const texts = (held) => held.memories.map((memory) => memory.text);
+  assert.deepEqual(texts(state), ['喜歡早上讀書', '不喜歡晚上讀書', '喜歡拿鐵']);
+  const unsure = say(state, '忘記：喜歡', MON_0955);
+  assert.equal(
+    unsure.reply.text,
+    '我記的事情裡有 3 件和「喜歡」相近（「喜歡早上讀書」、「不喜歡晚上讀書」、「喜歡拿鐵」），不確定你指的是哪一件，所以沒有刪除。請把要忘掉的那一件完整說出來；都要忘掉的話，請說「把有關喜歡的都忘掉」。',
+  );
+  assert.deepEqual(unsure.reply.suggestions, ['忘記：喜歡早上讀書', '忘記：不喜歡晚上讀書', '忘記：喜歡拿鐵', '你記得我什麼']);
+  assert.deepEqual(texts(unsure.state), texts(state));
+  // Each sentence it offers does what it says.
+  const one = say(state, '忘記：喜歡早上讀書', MON_0955);
+  assert.equal(one.reply.text, '好，我忘掉了：喜歡早上讀書。');
+  assert.deepEqual(texts(one.state), ['不喜歡晚上讀書', '喜歡拿鐵']);
+  const all = say(state, '把有關喜歡的都忘掉', MON_0955);
+  assert.equal(all.reply.text, '好，我忘掉了：喜歡早上讀書；不喜歡晚上讀書；喜歡拿鐵。');
+  assert.deepEqual(texts(all.state), []);
+  // The only one that holds the words is still the one named.
+  const latte = say(state, '忘記：拿鐵', MON_0955);
+  assert.equal(latte.reply.text, '好，我忘掉了：喜歡拿鐵。');
+  assert.deepEqual(texts(latte.state), ['喜歡早上讀書', '不喜歡晚上讀書']);
+  // Nothing by that name.
+  assert.equal(say(state, '把宿舍忘掉', MON_0955).reply.text, '我沒有記住和「宿舍」有關的事。');
+  assert.equal(say(state, '把有關宿舍的都忘掉', MON_0955).reply.text, '我沒有記住和「宿舍」有關的事。');
+});
+
+test('"all of them" is read off a forgetting where it is said, and is not part of what is named', () => {
+  const every = {
+    把有關牛肉的都忘了: '牛肉', 把牛肉的事全部忘掉: '牛肉', 把關於宿舍的都忘掉: '宿舍', 忘記所有關於宿舍的事: '宿舍', 忘掉所有關於牛肉的事: '牛肉',
+    忘記全部關於宿舍的: '宿舍', 刪掉所有關於宿舍的記憶: '宿舍', 把所有關於宿舍的記憶刪掉: '宿舍', 忘記關於宿舍的所有事: '宿舍', 把關於宿舍的所有事都忘掉: '宿舍',
+    '忘記：所有關於宿舍的事': '宿舍', 把喜歡的都忘掉: '喜歡',
+  };
+  for (const [text, query] of Object.entries(every)) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query, every: true }, text);
+  // Part of a name, or said of nothing that is named: not that.
+  const one = { 把京都忘掉: '京都', 把東京都忘掉: '東京都', 忘記所有助理: '所有助理', 忘記全部有關係的事: '全部有關係', 忘掉喜歡: '喜歡', '忘記：喜歡拿鐵': '喜歡拿鐵' };
+  for (const [text, query] of Object.entries(one)) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget', query }, text);
+  for (const text of ['忘記所有的事', '把全部都忘掉']) assert.deepEqual(A.parseAgentAsk(text, MON_0955), { type: 'forget_all' }, text);
+});
+
+test('told to forget in so many words, a remembered thing that begins like a verb is forgotten; a lapse stays a lapse', () => {
+  const state = say(mind(MON_0955), '記住：喜歡拿鐵', MON_0955).state;
+  for (const text of ['忘掉拿鐵', '把拿鐵忘掉', '請忘記拿鐵', '忘記：拿鐵', '忘記拿鐵吧']) {
+    const out = say(state, text, MON_0955);
+    assert.equal(out.reply?.text, '好，我忘掉了：喜歡拿鐵。', text);
+    assert.equal(out.state.memories.length, 0, text);
+  }
+  // Said plainly, 忘記 and 忘了 before such a word report a lapse, whatever is remembered.
+  for (const text of ['忘記拿鐵', '忘了拿鐵', '忘記拿鑰匙', '忘了帶傘', '忘記交作業了']) assert.equal(A.parseAgentAsk(text, MON_0955, state), null, text);
+  // With nothing remembered by that name, nothing is looked up.
+  for (const text of ['忘掉拿鐵', '把拿鐵忘掉', '請忘記拿鐵', '忘記拿鐵吧']) assert.equal(A.parseAgentAsk(text, MON_0955, mind(MON_0955)), null, text);
+  // A note about a habit is not deleted by the report of a lapse.
+  const umbrella = say(mind(MON_0955), '記住：每天帶傘', MON_0955).state;
+  for (const text of ['忘了帶傘', '忘記帶傘', '忘記帶傘了', '我忘掉帶傘了']) assert.equal(A.parseAgentAsk(text, MON_0955, umbrella), null, text);
+  assert.equal(say(umbrella, '忘掉帶傘', MON_0955).reply.text, '好，我忘掉了：每天帶傘。');
+});
+
+test('a sentence that says which watch stays removes none of them, and tells the others', () => {
+  let state = mind(MON_0955);
+  for (const topic of ['獎學金', '實習', '但丁']) state = ask(state, `幫我留意${topic}`, MON_0955).state;
+  const terms = (held) => held.watches.map((watch) => watch.terms[0]);
+  assert.deepEqual(terms(state), ['獎學金', '實習', '但丁']);
+  const keeping = [
+    '除了實習，不用再留意了', '不用留意了，只留實習', '不用留意了，實習還是要留意', '除了實習以外都不用留意了', '除了實習之外，其他都不用留意了',
+    '不用再留意實習以外的了', '只要留意實習就好，其他不用留意了', '取消實習以外的留意', '把實習以外的留意取消',
+  ];
+  for (const text of keeping) {
+    const out = say(state, text, MON_0955);
+    assert.equal(out.reply.text, '「實習」我會繼續留意，目前沒有取消任何一項。其他在留意的還有：「獎學金」、「但丁」，要我不再留意哪一項？', text);
+    assert.deepEqual(out.reply.suggestions, ['不用再留意獎學金了', '不用再留意但丁了', '你在留意什麼'], text);
+    assert.deepEqual(terms(out.state), terms(state), text);
+  }
+  for (const text of ['不用留意了，留下獎學金就好', '不用留意了，不過獎學金還是要']) {
+    const out = say(state, text, MON_0955);
+    assert.equal(out.reply.text, '「獎學金」我會繼續留意，目前沒有取消任何一項。其他在留意的還有：「實習」、「但丁」，要我不再留意哪一項？', text);
+    assert.deepEqual(terms(out.state), terms(state), text);
+  }
+  // Every one of them is to stay.
+  const allStay = say(state, '除了獎學金、實習、但丁以外都不用留意了', MON_0955);
+  assert.equal(allStay.reply.text, '「獎學金」、「實習」、「但丁」我會繼續留意。除此之外我沒有在留意別的，所以沒有取消任何一項。');
+  assert.deepEqual(terms(allStay.state), terms(state));
+  // What stays is none of the watches: it is asked which one, as for any sentence that names none.
+  const vague = say(state, '不用留意了，只留重要的', MON_0955);
+  assert.match(vague.reply.text, /^你要我不再留意哪一項？/u);
+  assert.deepEqual(terms(vague.state), terms(state));
+  // One is named to go and another to stay: the one named goes.
+  for (const text of ['不用留意獎學金了，實習還是要', '實習還是要，獎學金不用留意了', '不用再留意獎學金了，但實習要繼續', '取消留意獎學金，實習留著', '不用留意獎學金了，這樣就好']) {
+    const out = say(state, text, MON_0955);
+    assert.equal(out.reply.text, '好，不再留意：「獎學金」。', text);
+    assert.deepEqual(terms(out.state), ['實習', '但丁'], text);
+  }
+  // The one named to go is not on the list: nothing goes, least of all the one that is to stay.
+  const absent = say(state, '不用留意宿舍了，實習還是要', MON_0955);
+  assert.equal(absent.reply.text, '我的留意清單裡沒有符合的項目。');
+  assert.deepEqual(terms(absent.state), terms(state));
+  // A clause that names the watch and says why still removes it, 但丁 included.
+  assert.deepEqual(terms(say(state, '不用留意了，獎學金已經公布了', MON_0955).state), ['實習', '但丁']);
+  assert.deepEqual(terms(say(state, '不用留意了，但丁的書已經買了', MON_0955).state), ['獎學金', '實習']);
+});
+
+test('with one watch, what is to stay is never removed, and a watch by those very words is the one named', () => {
+  const only = ask(mind(MON_0955), '幫我留意實習', MON_0955).state;
+  for (const text of ['除了實習，不用再留意了', '不用留意了，只留實習', '不用留意了，實習還是要留意', '除了實習以外都不用留意了']) {
+    const out = say(only, text, MON_0955);
+    assert.equal(out.reply.text, '「實習」我會繼續留意。除此之外我沒有在留意別的，所以沒有取消任何一項。', text);
+    assert.equal(out.state.watches.length, 1, text);
+  }
+  // What stays is something else: the one watch is not removed on a guess, and the sentence that removes it is offered.
+  const other = say(only, '除了獎學金，不用再留意了', MON_0955);
+  assert.equal(other.reply.text, '我目前留意的是「實習」，不確定你說的是不是這一項，所以沒有取消。要取消的話，請說「不用再留意實習了」。');
+  assert.deepEqual(other.reply.suggestions, ['不用再留意實習了', '你在留意什麼']);
+  assert.equal(other.state.watches.length, 1);
+  // Named by words that only look like keeping: the watch itself.
+  let named = mind(MON_0955);
+  for (const topic of ['學籍保留', '意料之外', '繼續教育', '優惠']) named = ask(named, `幫我留意${topic}`, MON_0955).state;
+  const gone = (text) => say(named, text, MON_0955).reply.text;
+  assert.equal(gone('學籍保留，不用留意了'), '好，不再留意：「學籍保留」。');
+  assert.equal(gone('不用再留意意料之外了'), '好，不再留意：「意料之外」。');
+  assert.equal(gone('不用留意繼續教育，太遠了'), '好，不再留意：「繼續教育」。');
+  assert.equal(gone('不用再留意繼續教育了'), '好，不再留意：「繼續教育」。');
+  assert.equal(gone('只有今天的優惠，不用留意了'), '好，不再留意：「優惠」。');
+});
+
+test('reminded again on another day, a task that names today still means the day it was first said', () => {
+  let state = mind(MON_0955);
+  state = say(state, '十點提醒我跟老師說今天不能去', MON_0955).state;
+  const due = at('2026-12-07T10:00:00+08:00');
+  state = M.attendAgentMind(state, { world: world(due), now: due }).state;
+  const again = say(state, '明天再提醒我', due + 5 * MINUTE);
+  assert.equal(again.reply.text.split('\n')[0], '好，明天 09:00 提醒你「跟老師說12/7不能去」。');
+  assert.deepEqual(again.state.reminders.map((item) => item.text), ['跟老師說今天不能去', '跟老師說12/7不能去']);
+  // Again the same day, its words are as they were.
+  const soon = say(state, '十分鐘後再提醒我一次', due + 5 * MINUTE);
+  assert.equal(soon.reply.text, '好，今天 10:15 提醒你「跟老師說今天不能去」。');
+});
+
+test('reminded again of one that repeats, its words are read from the day it last came on', () => {
+  let state = M.remindInAgentMind(mind(MON_0955), { text: '明天要早起', at: at('2026-12-07T22:00:00+08:00'), repeat: 'daily' }, MON_0955).state;
+  const due = at('2026-12-07T22:00:00+08:00');
+  state = M.attendAgentMind(state, { world: world(due), now: due }).state;
+  // That evening its 明天 is still tomorrow.
+  assert.equal(say(state, '十分鐘後再提醒我一次', due + 5 * MINUTE).reply.text, '好，今天 22:15 提醒你「明天要早起」。');
+  // The next morning it is that day.
+  const morning = at('2026-12-08T07:00:00+08:00');
+  const later = M.attendAgentMind(state, { world: world(morning), now: morning }).state;
+  const again = say(later, '十分鐘後再提醒我一次', morning);
+  assert.equal(again.reply.text, '好，今天 07:10 提醒你「12/8要早起」。');
+  assert.deepEqual(again.state.reminders.map((item) => [item.text, item.repeat]), [['明天要早起', 'daily'], ['12/8要早起', null]]);
+});
+
+test('a question asked again after midnight keeps the day the task was said on; a new request starts from its own', () => {
+  const late = at('2026-12-07T23:58:00+08:00');
+  let state = say(mind(late), '提醒我準備明天的考試', late).state;
+  assert.equal(state.asked.at, late);
+  assert.equal('said' in state.asked, false);
+  // An answer that has gone by: asked again, on the next day.
+  const past = say(state, '今天凌晨0點', late + 3 * MINUTE);
+  assert.equal(past.reply.text, '你說的時間已經過了，「準備明天的考試」要改成什麼時候提醒？');
+  assert.deepEqual(past.state.asked, { text: '準備明天的考試', repeat: null, at: late + 3 * MINUTE, said: late });
+  const set = say(past.state, '早上八點', late + 4 * MINUTE);
+  assert.equal(set.reply.text, '好，今天 08:00 提醒你「準備12/8的考試」。');
+  assert.deepEqual(set.state.reminders.map((item) => item.text), ['準備12/8的考試']);
+  // Asked for anew after midnight, the same words name the day after.
+  const anew = say(past.state, '提醒我準備明天的考試', late + 4 * MINUTE);
+  assert.equal('said' in anew.state.asked, false);
+  const other = say(anew.state, '早上八點', late + 5 * MINUTE);
+  assert.equal(other.reply.text, '好，今天 08:00 提醒你「準備明天的考試」。');
+});
+
+test('reminders that read the same on the day they are cancelled are each told with their time', () => {
+  const evening = at('2026-12-07T21:30:00+08:00');
+  let state = mind(evening);
+  state = say(state, '明天早上七點提醒我準備明天的考試', evening).state;
+  state = say(state, '明天早上八點提醒我準備12/8的考試', evening).state;
+  assert.deepEqual(state.reminders.map((item) => item.text), ['準備12/8的考試', '準備12/8的考試']);
+  const both = say(state, '取消考試的提醒', evening);
+  assert.equal(both.reply.text, '好，取消了：「準備12/8的考試」（明天 07:00）、「準備12/8的考試」（明天 08:00）。');
+  // Set with other words that read the same by the next morning.
+  let mixed = mind(MON_0955);
+  mixed = M.remindInAgentMind(mixed, { text: '準備明天的考試', at: at('2026-12-08T19:00:00+08:00') }, MON_0955).state;
+  mixed = M.remindInAgentMind(mixed, { text: '準備12/8的考試', at: at('2026-12-08T20:00:00+08:00') }, MON_0955).state;
+  const morning = at('2026-12-08T07:30:00+08:00');
+  assert.equal(say(mixed, '取消考試的提醒', morning).reply.text, '好，取消了：「準備12/8的考試」（今天 19:00）、「準備12/8的考試」（今天 20:00）。');
+  // Ones that read differently are told by their words alone.
+  let apart = say(mind(evening), '明天早上七點提醒我準備明天的考試', evening).state;
+  apart = say(apart, '後天早上八點提醒我準備期末的考試', evening).state;
+  assert.equal(say(apart, '取消考試的提醒', evening).reply.text, '好，取消了：「準備12/8的考試」、「準備期末的考試」。');
+});
+
+test('a reminder set in the evening is cancelled by the words it was asked with, that evening and the next morning', () => {
+  const evening = at('2026-12-07T21:30:00+08:00');
+  const set = say(mind(evening), '明天早上七點提醒我準備明天的考試', evening);
+  assert.equal(set.reply.text, '好，明天 07:00 提醒你「準備12/8的考試」。');
+  assert.equal(say(set.state, '取消提醒準備明天的考試', evening + HOUR).reply.text, '好，取消了：「準備12/8的考試」。');
+  const morning = at('2026-12-08T06:30:00+08:00');
+  assert.equal(say(set.state, '取消提醒準備今天的考試', morning).reply.text, '好，取消了：「準備12/8的考試」。');
+  // By then 明天 is another day's exam.
+  const other = say(set.state, '取消提醒準備明天的考試', morning);
+  assert.equal(other.reply.text, '我沒有設定和「準備明天的考試」有關的提醒。');
+  assert.equal(other.state.reminders.filter((item) => item.doneAt === null).length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Eighth review, fourth part: the class a reminder is asked by
+// ---------------------------------------------------------------------------
+
+test('a class named before 下課後 or 上課前 is the one whose end or start is meant', () => {
+  const AFTER = (course, time) => `\n依你的課表，「${course}」${time} 下課。`;
+  const BEFORE = (course, time) => `\n依你的課表，「${course}」${time} 上課，我提前 10 分鐘提醒。`;
+  for (const [sentence, reply, line] of [
+    ['英文下課後提醒我三點開會', `好，今天 17:00 提醒你「三點開會」。${AFTER('英文', '17:00')}`, '三點開會@2026-12-07 17:00'],
+    ['英文課下課後提醒我交作業', `好，今天 17:00 提醒你「交作業」。${AFTER('英文', '17:00')}`, '交作業@2026-12-07 17:00'],
+    ['英文課後提醒我交作業', `好，今天 17:00 提醒你「交作業」。${AFTER('英文', '17:00')}`, '交作業@2026-12-07 17:00'],
+    ['提醒我英文下課後交作業', `好，今天 17:00 提醒你「交作業」。${AFTER('英文', '17:00')}`, '交作業@2026-12-07 17:00'],
+    ['記得英文下課後提醒我交作業', `好，今天 17:00 提醒你「交作業」。${AFTER('英文', '17:00')}`, '交作業@2026-12-07 17:00'],
+    ['微積分上課前提醒我帶講義', `好，今天 10:00 提醒你「帶講義」。${BEFORE('微積分', '10:10')}`, '帶講義@2026-12-07 10:00'],
+    ['英文課前提醒我帶課本', `好，今天 15:00 提醒你「帶課本」。${BEFORE('英文', '15:10')}`, '帶課本@2026-12-07 15:00'],
+    // Its next meeting may be on another day: the day is said with the hour, and a day in the task is written as its date.
+    ['物理下課後提醒我明天要開會', `好，明天 10:00 提醒你「12/8要開會」。${AFTER('物理', '明天 10:00')}`, '12/8要開會@2026-12-08 10:00'],
+    ['物理上課前提醒我帶計算機', `好，明天 08:00 提醒你「帶計算機」。${BEFORE('物理', '明天 08:10')}`, '帶計算機@2026-12-08 08:00'],
+    // With no task, only the time is kept.
+    ['英文下課後提醒我', `好，今天 17:00 提醒你。${AFTER('英文', '17:00')}`, '時間到了@2026-12-07 17:00'],
+    // Words there that name no class in the timetable stay in the task, and the class running or coming is meant.
+    ['第一節下課後提醒我買午餐', `好，今天 12:00 提醒你「第一節 買午餐」。${AFTER('微積分', '12:00')}`, '第一節 買午餐@2026-12-07 12:00'],
+    ['體育下課後提醒我買午餐', `好，今天 12:00 提醒你「體育 買午餐」。${AFTER('微積分', '12:00')}`, '體育 買午餐@2026-12-07 12:00'],
+    // After the asking, the name of a class is the task.
+    ['下課後提醒我英文', `好，今天 12:00 提醒你「英文」。${AFTER('微積分', '12:00')}`, '英文@2026-12-07 12:00'],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+    // The sentence offered for taking it back cancels it.
+    const undo = set.reply.suggestions.find((text) => /^取消/u.test(text));
+    assert.ok(undo, sentence);
+    assert.deepEqual(reminderLines(say(set.state, undo, MON_0955 + MINUTE).state), [], `${sentence}: ${undo}`);
+  }
+  // While the class named is running, its end is the one meant.
+  const during = at('2026-12-07T10:30:00+08:00');
+  assert.equal(say(mind(during), '微積分下課後提醒我買午餐', during).reply.text, `好，今天 12:00 提醒你「買午餐」。${AFTER('微積分', '12:00')}`);
+  // Once it is over, with no meeting of it left in what was read, another class is not put in its place: the time is asked for.
+  const noon = at('2026-12-07T12:30:00+08:00');
+  const asked = say(mind(noon), '微積分下課後提醒我買午餐', noon);
+  assert.equal(asked.reply.text, '我讀到的課表裡，「微積分」接下來沒有課可以對照，「買午餐」要幾點提醒？');
+  assert.deepEqual(reminderLines(asked.state), []);
+  const answered = say(asked.state, '下午一點', noon + MINUTE);
+  assert.equal(answered.reply.text, '好，今天 13:00 提醒你「買午餐」。');
+  assert.deepEqual(reminderLines(answered.state), ['買午餐@2026-12-07 13:00']);
+  // With nothing named, the class coming is still the one meant.
+  assert.equal(say(mind(noon), '下課後提醒我買午餐', noon).reply.text, `好，今天 17:00 提醒你「買午餐」。${AFTER('英文', '17:00')}`);
+});
+
+test('a class is named by its title, with or without its number, or by words only one title holds', () => {
+  const records = [
+    row('a', '英文（二）', 1, '15:10', '17:00', '伯鐸 202'),
+    row('b', '普通物理', 2, '08:10', '10:00', '理學 305'),
+    row('c', '英文聽講', 3, '10:10', '12:00', '伯鐸 203'),
+    row('d', '程式設計 II', 4, '13:10', '15:00', '主顧 301'),
+  ];
+  const set = (sentence) => say(mind(MON_0955, { records }), sentence, MON_0955);
+  for (const [sentence, line, basis] of [
+    // The title without its number, before a longer title that merely holds the words.
+    ['英文下課後提醒我交作業', '交作業@2026-12-07 17:00', '依你的課表，「英文（二）」17:00 下課。'],
+    ['英文二下課後提醒我交作業', '交作業@2026-12-07 17:00', '依你的課表，「英文（二）」17:00 下課。'],
+    // The whole title, whatever stands before it.
+    ['英文聽講下課後提醒我交作業', '交作業@2026-12-09 12:00', '依你的課表，「英文聽講」後天 12:00 下課。'],
+    ['記得英文聽講課下課後提醒我交作業', '交作業@2026-12-09 12:00', '依你的課表，「英文聽講」後天 12:00 下課。'],
+    ['提醒我上完英文聽講下課後去吃飯', '去吃飯@2026-12-09 12:00', '依你的課表，「英文聽講」後天 12:00 下課。'],
+    // Words that only one title holds.
+    ['物理下課後提醒我交作業', '交作業@2026-12-08 10:00', '依你的課表，「普通物理」明天 10:00 下課。'],
+    ['聽講上課前提醒我帶耳機', '帶耳機@2026-12-09 10:00', '依你的課表，「英文聽講」後天 10:10 上課，我提前 10 分鐘提醒。'],
+    ['程式設計下課後提醒我交作業', '交作業@2026-12-10 15:00', '依你的課表，「程式設計 II」週四 15:00 下課。'],
+  ]) {
+    const done = set(sentence);
+    assert.deepEqual(reminderLines(done.state), [line], sentence);
+    assert.equal(done.reply.text.split('\n')[1], basis, sentence);
+  }
+  // Words that two titles hold are the one of them coming next today.
+  const both = [row('a', '英文聽講', 1, '15:10', '17:00', '伯鐸 202'), row('b', '英文寫作', 2, '08:10', '10:00', '理學 305')];
+  const nearer = say(mind(MON_0955, { records: both }), '英文下課後提醒我交作業', MON_0955);
+  assert.deepEqual(reminderLines(nearer.state), ['交作業@2026-12-07 17:00']);
+  assert.equal(nearer.reply.text.split('\n')[1], '依你的課表，「英文聽講」17:00 下課。');
+  // One character names nothing: the class coming is the one meant, as before.
+  const short = set('英下課後提醒我交作業');
+  assert.deepEqual(reminderLines(short.state), ['英 交作業@2026-12-07 17:00']);
+});
+
+test('a day said with 下課後 or 上課前 is the day of the class', () => {
+  const NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+  // Today: the class running or coming, as with no day said; a class named is today's meeting of it.
+  for (const [sentence, reply, line] of [
+    ['今天下課後提醒我買午餐', '好，今天 12:00 提醒你「買午餐」。\n依你的課表，「微積分」12:00 下課。', '買午餐@2026-12-07 12:00'],
+    ['今天上課前提醒我帶講義', '好，今天 10:00 提醒你「帶講義」。\n依你的課表，「微積分」10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+    ['今天英文下課後提醒我交作業', '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。', '交作業@2026-12-07 17:00'],
+    // Another day: the meeting of the class named on that day, or the one class of that day.
+    ['明天物理下課後提醒我交作業', '好，明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['明天下課後提醒我交作業', '好，明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['提醒我明天下課後交作業', '好，明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['明天上課前提醒我帶計算機', '好，明天 08:00 提醒你「帶計算機」。\n依你的課表，「物理」明天 08:10 上課，我提前 10 分鐘提醒。', '帶計算機@2026-12-08 08:00'],
+    // A day in the task is still written as its date.
+    ['明天下課後提醒我後天要交報告', '好，明天 10:00 提醒你「12/9要交報告」。\n依你的課表，「物理」明天 10:00 下課。', '12/9要交報告@2026-12-08 10:00'],
+    // The class named does not meet that day: the day alone holds, and what the timetable shows is said.
+    [
+      '明天英文下課後提醒我交作業',
+      `好，明天 09:00 提醒你「英文下課後 交作業」。\n我讀到的課表裡，「英文」明天沒有課。${NOTE}`,
+      '英文下課後 交作業@2026-12-08 09:00',
+    ],
+    // A day past the last class that was read: nothing is said of the timetable.
+    ['週三微積分上課前提醒我帶講義', `好，後天 09:00 提醒你「微積分上課前 帶講義」。${NOTE}`, '微積分上課前 帶講義@2026-12-09 09:00'],
+    ['後天下課後提醒我交作業', `好，後天 09:00 提醒你「下課後 交作業」。${NOTE}`, '下課後 交作業@2026-12-09 09:00'],
+    ['下週一英文下課後提醒我交作業', `好，12/14（週一）09:00 提醒你「英文下課後 交作業」。${NOTE}`, '英文下課後 交作業@2026-12-14 09:00'],
+    // No class by that name: the day alone, as it was read.
+    ['明天體育下課後提醒我交作業', `好，明天 09:00 提醒你「體育下課後 交作業」。${NOTE}`, '體育下課後 交作業@2026-12-08 09:00'],
+    // The day asks for the reminder itself, of a thing to do after class.
+    ['明天提醒我下課後交作業', `好，明天 09:00 提醒你「下課後交作業」。${NOTE}`, '下課後交作業@2026-12-08 09:00'],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+  }
+  // A day with several classes: 下課後 is once they are over, 上課前 is before the first, and the reply says which.
+  const SUN_2000 = at('2026-12-06T20:00:00+08:00');
+  for (const [sentence, reply, line] of [
+    ['明天下課後提醒我交作業', '好，明天 17:00 提醒你「交作業」。\n依你的課表，明天最後一堂是「英文」，17:00 下課。', '交作業@2026-12-07 17:00'],
+    ['明天上課前提醒我帶講義', '好，明天 10:00 提醒你「帶講義」。\n依你的課表，明天第一堂是「微積分」，10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+    ['明天微積分下課後提醒我交作業', '好，明天 12:00 提醒你「交作業」。\n依你的課表，「微積分」明天 12:00 下課。', '交作業@2026-12-07 12:00'],
+    ['後天下課後提醒我去找教授', '好，後天 10:00 提醒你「去找教授」。\n依你的課表，「物理」後天 10:00 下課。', '去找教授@2026-12-08 10:00'],
+    // The class named meets on Monday, not on Tuesday.
+    [
+      '後天英文下課後提醒我交作業',
+      `好，後天 09:00 提醒你「英文下課後 交作業」。\n我讀到的課表裡，「英文」後天沒有課。${NOTE}`,
+      '英文下課後 交作業@2026-12-08 09:00',
+    ],
+  ]) {
+    const set = say(mind(SUN_2000), sentence, SUN_2000);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+  }
+  // A day with no class, before days that have some: the timetable was read that far, and says so.
+  const SAT_1000 = at('2026-12-05T10:00:00+08:00');
+  const free = say(mind(SAT_1000), '明天下課後提醒我交作業', SAT_1000);
+  assert.equal(free.reply.text, `好，明天 09:00 提醒你「下課後 交作業」。\n我讀到的課表裡，明天沒有課。${NOTE}`);
+  assert.deepEqual(reminderLines(free.state), ['下課後 交作業@2026-12-06 09:00']);
+  // Today, with no meeting of the class named left, or no class left: the time is asked for.
+  const none = say(mind(MON_0955), '今天物理下課後提醒我交作業', MON_0955);
+  assert.equal(none.reply.text, '我讀到的課表裡，「物理」今天接下來沒有課可以對照，「交作業」要幾點提醒？');
+  assert.deepEqual(reminderLines(none.state), []);
+  assert.equal(say(none.state, '下午三點', MON_0955 + MINUTE).reply.text, '好，今天 15:00 提醒你「交作業」。');
+  const evening = at('2026-12-07T17:30:00+08:00');
+  const over = say(mind(evening), '今天下課後提醒我買晚餐', evening);
+  assert.equal(over.reply.text, '我在今天的課表裡找不到可以對照的課，「買晚餐」要幾點提醒？');
+  assert.deepEqual(reminderLines(over.state), []);
+  // With no timetable read, the day alone is what there is.
+  const blind = say(M.createAgentMind('pu', MON_0955), '明天下課後提醒我交作業', MON_0955);
+  assert.deepEqual(reminderLines(blind.state), ['下課後 交作業@2026-12-08 09:00']);
+});
+
+test('課 inside another word asks for no class time', () => {
+  for (const [sentence, question] of [
+    ['寫完功課後提醒我看電視', '好，「寫完功課後 看電視」要什麼時候提醒你？'],
+    ['選課後提醒我繳費', '好，「選課後 繳費」要什麼時候提醒你？'],
+    ['社課後提醒我收器材', '好，「社課後 收器材」要什麼時候提醒你？'],
+    ['下課前提醒我問老師問題', '好，「下課前 問老師問題」要什麼時候提醒你？'],
+  ]) {
+    const asked = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(asked.reply.text, question, sentence);
+    assert.deepEqual(reminderLines(asked.state), [], sentence);
+  }
+  // "下課時間" is the end of class, and none of it is left in the task.
+  const set = say(mind(MON_0955), '提醒我下課時間去找老師', MON_0955);
+  assert.equal(set.reply.text, '好，今天 12:00 提醒你「去找老師」。\n依你的課表，「微積分」12:00 下課。');
+});
+
+// ---------------------------------------------------------------------------
+// Eighth review, fifth part: which class, and how long from it
+// ---------------------------------------------------------------------------
+
+const PICKED_NOTE = '\n你沒說幾點，我先抓這個時間；要改的話再說一次時間就好。';
+
+test('words that several titles hold mean the one running or coming today, or the only one that day; otherwise which is asked', () => {
+  const records = [
+    row('a', '微積分', 1, '10:10', '12:00', '主顧 101'),
+    row('b', '普通物理', 2, '08:10', '10:00', '理學 305'),
+    row('c', '物理實驗（一）', 3, '13:10', '15:00', '理學 101'),
+  ];
+  const WHICH = '我讀到的課表裡，名稱有「物理」的課不只一門（「普通物理」、「物理實驗（一）」），不確定你指的是哪一門。請把課名說完整，或直接說';
+  // Neither is today's class: which is asked, with a sentence for each.
+  const asked = say(mind(MON_0955, { records }), '物理下課後提醒我交作業', MON_0955);
+  assert.equal(asked.reply.text, `${WHICH}「交作業」要幾點提醒。`);
+  assert.deepEqual(reminderLines(asked.state), []);
+  assert.deepEqual(asked.reply.suggestions, ['普通物理下課後提醒我交作業', '物理實驗（一）下課後提醒我交作業', '30 分鐘後提醒我交作業']);
+  // Each sentence offered sets it by that class; a time said instead sets it then; "算了" drops it.
+  const first = say(asked.state, asked.reply.suggestions[0], MON_0955 + MINUTE);
+  assert.equal(first.reply.text, '好，明天 10:00 提醒你「交作業」。\n依你的課表，「普通物理」明天 10:00 下課。');
+  assert.deepEqual(reminderLines(first.state), ['交作業@2026-12-08 10:00']);
+  const second = say(asked.state, asked.reply.suggestions[1], MON_0955 + MINUTE);
+  assert.equal(second.reply.text, '好，後天 15:00 提醒你「交作業」。\n依你的課表，「物理實驗（一）」後天 15:00 下課。');
+  assert.deepEqual(reminderLines(second.state), ['交作業@2026-12-09 15:00']);
+  const timed = say(asked.state, '下午三點', MON_0955 + MINUTE);
+  assert.equal(timed.reply.text, '好，今天 15:00 提醒你「交作業」。');
+  assert.equal(say(asked.state, '算了', MON_0955 + MINUTE).reply.text, '好，「交作業」就先不設提醒。');
+  // With no task, and with a stretch: the sentences offered keep both.
+  const bare = say(mind(MON_0955, { records }), '物理上課前提醒我', MON_0955);
+  assert.equal(bare.reply.text, `${WHICH}這個提醒要幾點提醒。`);
+  assert.deepEqual(bare.reply.suggestions.slice(0, 2), ['普通物理上課前提醒我', '物理實驗（一）上課前提醒我']);
+  const bareSet = say(bare.state, bare.reply.suggestions[1], MON_0955 + MINUTE);
+  assert.equal(bareSet.reply.text, '好，後天 13:00 提醒你。\n依你的課表，「物理實驗（一）」後天 13:10 上課，我提前 10 分鐘提醒。');
+  assert.deepEqual(reminderLines(bareSet.state), ['時間到了@2026-12-09 13:00']);
+  const early = say(mind(MON_0955, { records }), '物理上課前半小時提醒我出門', MON_0955);
+  assert.deepEqual(early.reply.suggestions.slice(0, 2), ['普通物理上課前30分鐘提醒我出門', '物理實驗（一）上課前30分鐘提醒我出門']);
+  const earlySet = say(early.state, early.reply.suggestions[0], MON_0955 + MINUTE);
+  assert.equal(earlySet.reply.text, '好，明天 07:40 提醒你「出門」。\n依你的課表，「普通物理」明天 08:10 上課，我提前 30 分鐘提醒。');
+  // The one running, or coming next today, is the one meant.
+  const TUE_0900 = at('2026-12-08T09:00:00+08:00');
+  const running = say(mind(TUE_0900, { records }), '物理下課後提醒我交作業', TUE_0900);
+  assert.equal(running.reply.text, '好，今天 10:00 提醒你「交作業」。\n依你的課表，「普通物理」10:00 下課。');
+  const TUE_0700 = at('2026-12-08T07:00:00+08:00');
+  const coming = say(mind(TUE_0700, { records }), '物理上課前提醒我帶計算機', TUE_0700);
+  assert.equal(coming.reply.text, '好，今天 08:00 提醒你「帶計算機」。\n依你的課表，「普通物理」08:10 上課，我提前 10 分鐘提醒。');
+  // The only one of them on the day said.
+  for (const [sentence, reply] of [
+    ['明天物理下課後提醒我交作業', '好，明天 10:00 提醒你「交作業」。\n依你的課表，「普通物理」明天 10:00 下課。'],
+    ['後天物理上課前提醒我帶實驗衣', '好，後天 13:00 提醒你「帶實驗衣」。\n依你的課表，「物理實驗（一）」後天 13:10 上課，我提前 10 分鐘提醒。'],
+    // None of them that day: the day alone, with nothing said of the timetable.
+    ['週四物理下課後提醒我交作業', `好，週四 09:00 提醒你「物理下課後 交作業」。${PICKED_NOTE}`],
+  ]) {
+    assert.equal(say(mind(MON_0955, { records }), sentence, MON_0955).reply.text, reply, sentence);
+  }
+  // Today said, and none of them has a meeting left today.
+  const idle = say(mind(MON_0955, { records }), '今天物理下課後提醒我交作業', MON_0955);
+  assert.equal(idle.reply.text, '我讀到的課表裡，名稱有「物理」的課（「普通物理」、「物理實驗（一）」）今天接下來都沒有課可以對照，「交作業」要幾點提醒？');
+  assert.deepEqual(reminderLines(idle.state), []);
+  // Both on one day, neither of them next: which is asked today, and another day stays as the day alone reads.
+  const sameDay = [
+    row('a', '微積分', 2, '10:10', '12:00', '主顧 101'),
+    row('b', '普通物理', 2, '13:10', '15:00', '理學 305'),
+    row('c', '物理實驗', 2, '15:10', '17:00', '理學 101'),
+  ];
+  const TUE_0955 = at('2026-12-08T09:55:00+08:00');
+  const twice = say(mind(TUE_0955, { records: sameDay }), '今天物理下課後提醒我交作業', TUE_0955);
+  assert.equal(
+    twice.reply.text,
+    '我讀到的課表裡，名稱有「物理」的課不只一門（「普通物理」、「物理實驗」），不確定你指的是哪一門。請把課名說完整，或直接說「交作業」要幾點提醒。',
+  );
+  assert.equal(
+    say(mind(MON_0955, { records: sameDay }), '明天物理下課後提醒我交作業', MON_0955).reply.text,
+    `好，明天 09:00 提醒你「物理下課後 交作業」。${PICKED_NOTE}`,
+  );
+  // Once the first of them is next, it is the one.
+  const TUE_1230 = at('2026-12-08T12:30:00+08:00');
+  assert.equal(
+    say(mind(TUE_1230, { records: sameDay }), '物理下課後提醒我交作業', TUE_1230).reply.text,
+    '好，今天 15:00 提醒你「交作業」。\n依你的課表，「普通物理」15:00 下課。',
+  );
+});
+
+test('a stretch said with the class time is counted from it, and the reply says so', () => {
+  for (const [sentence, reply, line] of [
+    ['上課前五分鐘提醒我帶講義', '好，今天 10:05 提醒你「帶講義」。\n依你的課表，「微積分」10:10 上課，我提前 5 分鐘提醒。', '帶講義@2026-12-07 10:05'],
+    ['上課十分鐘前提醒我帶講義', '好，今天 10:00 提醒你「帶講義」。\n依你的課表，「微積分」10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+    ['英文上課前二十分鐘提醒我出門', '好，今天 14:50 提醒你「出門」。\n依你的課表，「英文」15:10 上課，我提前 20 分鐘提醒。', '出門@2026-12-07 14:50'],
+    ['英文上課前一個半小時提醒我出門', '好，今天 13:40 提醒你「出門」。\n依你的課表，「英文」15:10 上課，我提前 1 小時 30 分鐘提醒。', '出門@2026-12-07 13:40'],
+    ['英文上課前兩小時提醒我出門', '好，今天 13:10 提醒你「出門」。\n依你的課表，「英文」15:10 上課，我提前 2 小時提醒。', '出門@2026-12-07 13:10'],
+    ['下課後十分鐘提醒我打電話', '好，今天 12:10 提醒你「打電話」。\n依你的課表，「微積分」12:00 下課，我在下課後 10 分鐘提醒。', '打電話@2026-12-07 12:10'],
+    ['下課十分鐘後提醒我打電話', '好，今天 12:10 提醒你「打電話」。\n依你的課表，「微積分」12:00 下課，我在下課後 10 分鐘提醒。', '打電話@2026-12-07 12:10'],
+    // Counted the other way.
+    ['下課前五分鐘提醒我問問題', '好，今天 11:55 提醒你「問問題」。\n依你的課表，「微積分」12:00 下課，我提前 5 分鐘提醒。', '問問題@2026-12-07 11:55'],
+    ['上課後十分鐘提醒我開錄音', '好，今天 10:20 提醒你「開錄音」。\n依你的課表，「微積分」10:10 上課，我在上課後 10 分鐘提醒。', '開錄音@2026-12-07 10:20'],
+    // With a day, or a class by its place in the day.
+    ['明天上課前半小時提醒我出門', '好，明天 07:40 提醒你「出門」。\n依你的課表，「物理」明天 08:10 上課，我提前 30 分鐘提醒。', '出門@2026-12-08 07:40'],
+    ['明天下課後十分鐘提醒我打電話', '好，明天 10:10 提醒你「打電話」。\n依你的課表，「物理」明天 10:00 下課，我在下課後 10 分鐘提醒。', '打電話@2026-12-08 10:10'],
+    [
+      '最後一堂下課前五分鐘提醒我問問題',
+      '好，今天 16:55 提醒你「問問題」。\n依你的課表，今天最後一堂是「英文」，17:00 下課，我提前 5 分鐘提醒。',
+      '問問題@2026-12-07 16:55',
+    ],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+    // The sentence offered for taking it back cancels it.
+    const undo = set.reply.suggestions.find((text) => /^取消/u.test(text));
+    assert.ok(undo, sentence);
+    assert.deepEqual(reminderLines(say(set.state, undo, MON_0955 + MINUTE).state), [], `${sentence}: ${undo}`);
+  }
+  // A time that has gone by is said, and another is asked for.
+  const late = say(mind(MON_0955), '上課前半小時提醒我出門', MON_0955);
+  assert.equal(late.reply.text, '依你的課表，「微積分」10:10 上課，提前 30 分鐘（09:40）已經過了，「出門」要幾點提醒？');
+  assert.deepEqual(reminderLines(late.state), []);
+  assert.equal(say(late.state, '下午兩點半', MON_0955 + MINUTE).reply.text, '好，今天 14:30 提醒你「出門」。');
+  const ending = at('2026-12-07T11:57:00+08:00');
+  assert.equal(
+    say(mind(ending), '下課前五分鐘提醒我問問題', ending).reply.text,
+    '依你的課表，「微積分」12:00 下課，提前 5 分鐘（11:55）已經過了，「問問題」要幾點提醒？',
+  );
+  // A repeat does not ask: it begins at its next time, on a weekday where that is what repeats.
+  const daily = say(mind(MON_0955), '每天上課前半小時提醒我出門', MON_0955);
+  assert.equal(daily.reply.text, '好，明天 09:40 提醒你「出門」，之後每天同一時間都會提醒。\n依你的課表，「微積分」10:10 上課，我提前 30 分鐘提醒。');
+  assert.deepEqual(
+    daily.state.reminders.map((item) => [item.text, item.at, item.repeat]),
+    [['出門', at('2026-12-08T09:40:00+08:00'), 'daily']],
+  );
+  const friday = at('2026-12-11T09:55:00+08:00');
+  const weekdays = say(mind(friday, { records: [row('f', '微積分', 5, '10:10', '12:00', '主顧 101')] }), '平日上課前半小時提醒我出門', friday);
+  assert.equal(weekdays.reply.text, '好，週一 09:40 提醒你「出門」，之後平日同一時間都會提醒。\n依你的課表，「微積分」10:10 上課，我提前 30 分鐘提醒。');
+  assert.deepEqual(
+    weekdays.state.reminders.map((item) => [item.text, item.at, item.repeat]),
+    [['出門', at('2026-12-14T09:40:00+08:00'), 'weekdays']],
+  );
+  // A repeat whose time is still ahead today begins today, as before.
+  assert.deepEqual(
+    say(mind(MON_0955), '每天下課前五分鐘提醒我問問題', MON_0955).state.reminders.map((item) => [item.at, item.repeat]),
+    [[at('2026-12-07T11:55:00+08:00'), 'daily']],
+  );
+  // With no stretch said, a class about to begin is still reminded of at once.
+  const soon = at('2026-12-07T10:05:00+08:00');
+  assert.deepEqual(reminderLines(say(mind(soon), '上課前提醒我帶講義', soon).state), ['帶講義@2026-12-07 10:06']);
+  // Waiting for the end of class is not part of the task.
+  assert.equal(say(mind(MON_0955), '等下課後提醒我交作業', MON_0955).reply.text, '好，今天 12:00 提醒你「交作業」。\n依你的課表，「微積分」12:00 下課。');
+});
+
+test('a class said by its place in the day is that one of the day', () => {
+  for (const [sentence, reply, line] of [
+    ['最後一堂下課後提醒我買晚餐', '好，今天 17:00 提醒你「買晚餐」。\n依你的課表，今天最後一堂是「英文」，17:00 下課。', '買晚餐@2026-12-07 17:00'],
+    ['今天最後一堂課下課後提醒我買晚餐', '好，今天 17:00 提醒你「買晚餐」。\n依你的課表，今天最後一堂是「英文」，17:00 下課。', '買晚餐@2026-12-07 17:00'],
+    ['最後一節下課後提醒我買晚餐', '好，今天 17:00 提醒你「買晚餐」。\n依你的課表，今天最後一堂是「英文」，17:00 下課。', '買晚餐@2026-12-07 17:00'],
+    ['最後一堂上課前提醒我帶課本', '好，今天 15:00 提醒你「帶課本」。\n依你的課表，今天最後一堂是「英文」，15:10 上課，我提前 10 分鐘提醒。', '帶課本@2026-12-07 15:00'],
+    ['第一堂上課前提醒我帶講義', '好，今天 10:00 提醒你「帶講義」。\n依你的課表，今天第一堂是「微積分」，10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+    ['第一節上課前提醒我帶講義', '好，今天 10:00 提醒你「帶講義」。\n依你的課表，今天第一堂是「微積分」，10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+    ['第二堂下課後提醒我去找教授', '好，今天 17:00 提醒你「去找教授」。\n依你的課表，今天第二堂是「英文」，17:00 下課。', '去找教授@2026-12-07 17:00'],
+    ['明天第一堂課上課前提醒我帶講義', '好，明天 08:00 提醒你「帶講義」。\n依你的課表，明天第一堂是「物理」，08:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-08 08:00'],
+    ['明天最後一堂下課後提醒我交作業', '好，明天 10:00 提醒你「交作業」。\n依你的課表，明天最後一堂是「物理」，10:00 下課。', '交作業@2026-12-08 10:00'],
+    // "下一堂" is the class coming.
+    ['下一堂課下課後提醒我交作業', '好，今天 12:00 提醒你「交作業」。\n依你的課表，「微積分」12:00 下課。', '交作業@2026-12-07 12:00'],
+    ['下一堂課上課前十分鐘提醒我帶講義', '好，今天 10:00 提醒你「帶講義」。\n依你的課表，「微積分」10:10 上課，我提前 10 分鐘提醒。', '帶講義@2026-12-07 10:00'],
+  ]) {
+    const set = say(mind(MON_0955), sentence, MON_0955);
+    assert.equal(set.reply.text, reply, sentence);
+    assert.deepEqual(reminderLines(set.state), [line], sentence);
+  }
+  // During a class, the next one is the one after it.
+  const during = at('2026-12-07T10:30:00+08:00');
+  assert.equal(say(mind(during), '下一堂課下課後提醒我交作業', during).reply.text, '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。');
+  // The one meant is over, or has begun: that is said, and the time asked for.
+  const noon = at('2026-12-07T13:00:00+08:00');
+  assert.equal(say(mind(noon), '第一堂下課後提醒我買午餐', noon).reply.text, '依你的課表，今天第一堂是「微積分」，12:00 已經下課了，「買午餐」要幾點提醒？');
+  assert.equal(say(mind(noon), '第一堂上課前提醒我帶講義', noon).reply.text, '依你的課表，今天第一堂是「微積分」，10:10 已經上課了，「帶講義」要幾點提醒？');
+  const evening = at('2026-12-07T17:30:00+08:00');
+  const over = say(mind(evening), '最後一堂下課後提醒我買晚餐', evening);
+  assert.equal(over.reply.text, '依你的課表，今天最後一堂是「英文」，17:00 已經下課了，「買晚餐」要幾點提醒？');
+  assert.deepEqual(reminderLines(over.state), []);
+  assert.equal(say(over.state, '六點', evening + MINUTE).reply.text, '好，今天 18:00 提醒你「買晚餐」。');
+  // No such class today, or no class coming: the time is asked for.
+  assert.equal(say(mind(MON_0955), '第三堂下課後提醒我去找教授', MON_0955).reply.text, '我在今天的課表裡找不到可以對照的課，「去找教授」要幾點提醒？');
+  assert.equal(say(mind(evening), '下一堂課下課後提醒我交作業', evening).reply.text, '我在今天的課表裡找不到可以對照的課，「交作業」要幾點提醒？');
+  // Another day that shows no such class: the day alone, as it was read.
+  const SUN_2000 = at('2026-12-06T20:00:00+08:00');
+  assert.equal(say(mind(SUN_2000), '明天第三堂上課前提醒我帶課本', SUN_2000).reply.text, `好，明天 09:00 提醒你「第三堂上課前 帶課本」。${PICKED_NOTE}`);
+  assert.equal(say(mind(SUN_2000), '週三最後一堂下課後提醒我買晚餐', SUN_2000).reply.text, `好，週三 09:00 提醒你「最後一堂下課後 買晚餐」。${PICKED_NOTE}`);
+  // "第一節" after class counts periods, which the timetable does not give: read as before.
+  assert.deepEqual(reminderLines(say(mind(MON_0955), '第一節下課後提醒我買午餐', MON_0955).state), ['第一節 買午餐@2026-12-07 12:00']);
+});
+
+test('a class said in answer to "要什麼時候提醒你" is the time asked for', () => {
+  const asked = say(mind(MON_0955), '提醒我交作業', MON_0955);
+  assert.equal(asked.reply.text, '好，「交作業」要什麼時候提醒你？');
+  for (const [answer, reply, line] of [
+    ['英文下課後', '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。', '交作業@2026-12-07 17:00'],
+    ['英文下課後吧', '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。', '交作業@2026-12-07 17:00'],
+    ['英文下課後交作業', '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。', '交作業@2026-12-07 17:00'],
+    ['明天下課後', '好，明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['最後一堂下課後', '好，今天 17:00 提醒你「交作業」。\n依你的課表，今天最後一堂是「英文」，17:00 下課。', '交作業@2026-12-07 17:00'],
+    ['下課後十分鐘', '好，今天 12:10 提醒你「交作業」。\n依你的課表，「微積分」12:00 下課，我在下課後 10 分鐘提醒。', '交作業@2026-12-07 12:10'],
+    ['英文上課前二十分鐘', '好，今天 14:50 提醒你「交作業」。\n依你的課表，「英文」15:10 上課，我提前 20 分鐘提醒。', '交作業@2026-12-07 14:50'],
+  ]) {
+    const set = say(asked.state, answer, MON_0955 + MINUTE);
+    assert.equal(set.reply.text, reply, answer);
+    assert.deepEqual(reminderLines(set.state), [line], answer);
+  }
+  // A question with no task yet takes the class the same way, with a task or without.
+  const open = say(mind(MON_0955), '設定提醒', MON_0955);
+  assert.equal(say(open.state, '英文下課後', MON_0955 + MINUTE).reply.text, '好，今天 17:00 提醒你。\n依你的課表，「英文」17:00 下課。');
+  assert.equal(say(open.state, '英文下課後交作業', MON_0955 + MINUTE).reply.text, '好，今天 17:00 提醒你「交作業」。\n依你的課表，「英文」17:00 下課。');
+  // Words that remark or put off are no answer; nor are words before 下課 that name no class of the timetable.
+  for (const words of ['英文下課了', '下課後再說', '英文下課後嗎', '我剛下課', '老師說下課後', '體育下課後', '我剛下課後十分鐘']) {
+    assert.equal(A.parseAgentAsk(words, MON_0955 + MINUTE, asked.state), null, words);
+    assert.equal(A.parseAgentAsk(words, MON_0955 + MINUTE, open.state), null, words);
+  }
+  // Without the timetable (attention off, or nothing read) only a class with no name is an answer: there is nothing
+  // to tell a course from a remark by.
+  const off = M.updateAgentMindSettings(asked.state, { enabled: false }, MON_0955);
+  assert.equal(A.parseAgentAsk('英文下課後', MON_0955 + MINUTE, off), null);
+  assert.equal(
+    say(off, '下課後', MON_0955 + MINUTE).reply.text,
+    '持續留意目前是關閉的，所以我讀不到今天的課，沒辦法對照上下課時間。「交作業」要幾點提醒？',
+  );
+});
+
+test('a class said of a reminder set for another day is the class of that day', () => {
+  const set = say(mind(MON_0955), '明天提醒我交作業', MON_0955);
+  assert.equal(set.reply.text, `好，明天 09:00 提醒你「交作業」。${PICKED_NOTE}`);
+  for (const [answer, reply, line] of [
+    ['下課後', '好，改成明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['物理下課後', '好，改成明天 10:00 提醒你「交作業」。\n依你的課表，「物理」明天 10:00 下課。', '交作業@2026-12-08 10:00'],
+    ['上課前半小時', '好，改成明天 07:40 提醒你「交作業」。\n依你的課表，「物理」明天 08:10 上課，我提前 30 分鐘提醒。', '交作業@2026-12-08 07:40'],
+    ['最後一堂下課後', '好，改成明天 10:00 提醒你「交作業」。\n依你的課表，明天最後一堂是「物理」，10:00 下課。', '交作業@2026-12-08 10:00'],
+    // Today said: today's class.
+    ['今天下課後', '好，改成今天 12:00 提醒你「交作業」。\n依你的課表，「微積分」12:00 下課。', '交作業@2026-12-07 12:00'],
+    // A class that does not meet that day: the reminder stays as it is, and why is said.
+    ['英文下課後', '我讀到的課表裡，「英文」明天沒有課。「交作業」已經設在明天 09:00，沒有更動。', '交作業@2026-12-08 09:00'],
+  ]) {
+    const moved = say(set.state, answer, MON_0955 + MINUTE);
+    assert.equal(moved.reply.text, reply, answer);
+    assert.deepEqual(reminderLines(moved.state), [line], answer);
+  }
+  // A day past what was read: only that no class was found is said.
+  const later = say(mind(MON_0955), '週三提醒我交作業', MON_0955);
+  const kept = say(later.state, '下課後', MON_0955 + MINUTE);
+  assert.equal(kept.reply.text, '我讀到的課表裡對照不到你說的課。「交作業」已經設在後天 09:00，沒有更動。');
+  assert.deepEqual(reminderLines(kept.state), ['交作業@2026-12-09 09:00']);
+  // A reminder set for later today takes today's class, as before.
+  const tonight = say(mind(MON_0955), '晚上提醒我交作業', MON_0955);
+  const sooner = say(tonight.state, '下課後', MON_0955 + MINUTE);
+  assert.equal(sooner.reply.text, '好，改成今天 12:00 提醒你「交作業」。\n依你的課表，「微積分」12:00 下課。');
+  assert.deepEqual(reminderLines(sooner.state), ['交作業@2026-12-07 12:00']);
 });

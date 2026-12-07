@@ -345,11 +345,67 @@ test('shows what it remembers, watches and will remind, each with its own way ou
   expect(value.forget).toHaveBeenLastCalledWith([memory.id]);
   fireEvent.press(screen.getByRole('button', { name: `不再留意：${watch.text}` }));
   expect(value.unwatch).toHaveBeenLastCalledWith([watch.id]);
-  fireEvent.press(screen.getByRole('button', { name: `取消提醒：${reminder.text}` }));
+  // The name of the control says when as well: tomorrow at eight, as the reminder was asked for.
+  fireEvent.press(screen.getByRole('button', { name: new RegExp(`^取消提醒：${reminder.text}（.+ 08:00）$`) }));
   expect(value.cancelReminders).toHaveBeenLastCalledWith([reminder.id]);
   expect(screen.getByText('1 個留意・1 個提醒')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
   expect(value.forget).toHaveBeenLastCalledWith('all');
+});
+
+test('words a reminder put off past midnight for the day it is read on', () => {
+  // Said on Monday evening and put off for an hour late that night: by Tuesday "明天的考試" is that day's exam.
+  const later = new Date('2026-12-08T00:05:00+08:00').getTime();
+  const state: AgentMindState = {
+    ...noticedMind(),
+    reminders: [
+      {
+        id: 'rem_00000000000000a1',
+        text: '準備明天的考試',
+        at: later + 25 * 60_000,
+        repeat: null,
+        createdAt: later - 3 * 3_600_000,
+        doneAt: null,
+      },
+      {
+        id: 'rem_00000000000000a2',
+        text: '明天要早起',
+        at: later + 22 * 3_600_000,
+        repeat: 'daily',
+        createdAt: later - 3 * 3_600_000,
+        doneAt: null,
+      },
+    ],
+  };
+  const value = perception(state, { now: later });
+  show(value);
+  openGroup('交代的留意與提醒');
+  expect(screen.getByText('準備12/8的考試')).toBeTruthy();
+  expect(screen.queryByText('準備明天的考試')).toBeNull();
+  // One that repeats is worded for every day it comes on, and keeps its words.
+  expect(screen.getByText('明天要早起')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 00:30）' }));
+  expect(value.cancelReminders).toHaveBeenLastCalledWith(['rem_00000000000000a1']);
+});
+
+test('names the control of each reminder with its time, so two that read the same are told apart', () => {
+  // Both set on Monday evening, one with the date and one with 明天: by Tuesday morning they read the same.
+  const set = new Date('2026-12-07T21:30:00+08:00').getTime();
+  const morning = new Date('2026-12-08T06:00:00+08:00').getTime();
+  const state: AgentMindState = {
+    ...noticedMind(),
+    reminders: [
+      { id: 'rem_00000000000000b1', text: '準備12/8的考試', at: set + 10 * 3_600_000, repeat: null, createdAt: set, doneAt: null },
+      { id: 'rem_00000000000000b2', text: '準備明天的考試', at: set + 11 * 3_600_000, repeat: null, createdAt: set, doneAt: null },
+    ],
+  };
+  const value = perception(state, { now: morning });
+  show(value);
+  openGroup('交代的留意與提醒');
+  expect(screen.getAllByText('準備12/8的考試')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 07:30）' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: '取消提醒：準備12/8的考試（今天 08:30）' }));
+  expect(value.cancelReminders).toHaveBeenLastCalledWith(['rem_00000000000000b2']);
 });
 
 test('reports a source it cannot read as unavailable and one it has no access to as not connected, never as empty', () => {

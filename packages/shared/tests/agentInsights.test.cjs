@@ -1404,3 +1404,58 @@ test('morning_brief does not claim nothing is due today when a windowed read sto
   assert.doesNotMatch(body(now + HOUR), /沒有要交/);
   assert.match(body(undefined), /今天沒有要交的項目/);
 });
+
+// ---------------------------------------------------------------------------
+// Eighth review: a reminder told on a later day than it was said on says the day it meant.
+// ---------------------------------------------------------------------------
+test('a reminder that comes due after midnight names the day it meant, under the id it already had', () => {
+  const said = T('2026-12-07T22:00:00');
+  const at = T('2026-12-07T23:30:00');
+  const item = { id: 'rem_00000000000000c1', text: '準備明天的考試', at, repeat: null, createdAt: said, doneAt: null };
+  const due = (now, reminder = item) => ofKind(notice({ world: world(now, []), now, reminders: [reminder] }), 'reminder')[0];
+  // The evening it was said on, the words are right as they are.
+  const evening = due(at + MIN);
+  assert.equal(evening.title, '提醒：準備明天的考試');
+  // Ten past midnight, 明天 would mean the day after: the title says the date, and it is the same item.
+  const night = due(T('2026-12-08T00:10:00'));
+  assert.equal(night.title, '提醒：準備12/8的考試');
+  assert.equal(night.id, evening.id);
+  assert.equal(night.id, `reminder:rem_00000000000000c1:${Math.trunc(at / MIN)}`);
+  // A reminder that repeats says the same words every day.
+  assert.equal(due(T('2026-12-08T00:10:00'), { ...item, repeat: 'daily' }).title, '提醒：準備明天的考試');
+  // Words that name no day from the day they were said on are left alone.
+  assert.equal(due(T('2026-12-08T00:10:00'), { ...item, text: '看明日之星' }).title, '提醒：看明日之星');
+  assert.equal(due(T('2026-12-08T00:10:00'), { ...item, text: '交週五的報告' }).title, '提醒：交週五的報告');
+});
+
+test('a missed reminder is told, and offered again, with the day it meant', () => {
+  const said = T('2026-12-07T16:00:00');
+  const noon = T('2026-12-08T12:00:00');
+  const missed = (text, minutes = 0, extra = {}) => ({
+    id: `rem_00000000000000d${minutes}`, text, at: T('2026-12-07T20:00:00') + minutes * MIN, repeat: null, createdAt: said, doneAt: null, ...extra,
+  });
+  const list = notice({ world: world(noon, []), now: noon, missedReminders: [missed('準備明天的考試'), missed('今晚倒垃圾', 1), missed('看明日之星', 2)] });
+  assert.deepEqual(
+    list.filter((entry) => entry.id.startsWith('missed:')).map((entry) => [entry.title, entry.ask]),
+    [
+      ['錯過的提醒：準備12/8的考試', '一小時後提醒我準備12/8的考試'],
+      ['錯過的提醒：12/7晚上倒垃圾', '一小時後提醒我12/7晚上倒垃圾'],
+      ['錯過的提醒：看明日之星', '一小時後提醒我看明日之星'],
+    ],
+  );
+  // What is offered sets a reminder that says the same thing, an hour from now.
+  for (const entry of list.filter((found) => found.id.startsWith('missed:'))) {
+    const again = R.parseAgentReminderRequest(entry.ask, noon);
+    assert.deepEqual([again.text, again.at], [entry.title.replace('錯過的提醒：', ''), noon + HOUR], entry.ask);
+  }
+  // A day of next week is that day until the week turns.
+  const week = (now) => notice({ world: world(now, []), now, missedReminders: [missed('交下週五的報告', 0, { at: now - 15 * HOUR })] })
+    .find((entry) => entry.id.startsWith('missed:')).title;
+  assert.equal(week(noon), '錯過的提醒：交下週五的報告');
+  assert.equal(week(T('2026-12-14T12:00:00')), '錯過的提醒：交12/18的報告');
+  // The ones that are only counted are named the same way.
+  const many = ['後天交報告', '今晚倒垃圾', '明早買早餐', '交今天的作業', '準備明天的考試'].map((text, index) => missed(text, index));
+  const rest = notice({ world: world(noon, []), now: noon, missedReminders: many }).find((entry) => entry.id.startsWith('missed:more:'));
+  assert.equal(rest.title, '還有 2 個提醒也過了時間');
+  assert.equal(rest.body, '「交12/7的作業」、「準備12/8的考試」');
+});
