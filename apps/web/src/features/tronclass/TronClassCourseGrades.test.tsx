@@ -47,6 +47,29 @@ describe('native Web course grades', () => {
     expect(screen.getByRole('button', { name: '重新讀取課程成績' }).hasAttribute('disabled')).toBe(false);
   });
 
+  it('retires the coursework view when the school confirms course access was revoked', async () => {
+    const f = fixture();
+    render(<TronClassCourseGrades {...f} courseId={10} revision={revision} courseRole="student" />);
+    await screen.findByText('0 分');
+    const error = new TronClassRequestError('TRONCLASS_COURSE_NOT_FOUND', '課程存取資格已變更。', 403);
+    f.courseGrades.mockRejectedValueOnce(error);
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取課程成績' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText('0 分')).toBeNull();
+    expect(f.onConnectionChanged).toHaveBeenCalledExactlyOnceWith(error);
+    expect(f.courseGrades).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retire the binding for a temporary course directory failure', async () => {
+    const f = fixture();
+    const error = new TronClassRequestError('SCHOOL_TIMEOUT', '校方讀取逾時。', 503);
+    f.courseGrades.mockRejectedValueOnce(error);
+    render(<TronClassCourseGrades {...f} courseId={10} revision={revision} courseRole="student" />);
+    await screen.findByRole('alert');
+    expect(f.onConnectionChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '重新讀取課程成績' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('distinguishes unavailable from an explicit publication hold', async () => {
     const f = fixture();
     f.courseGrades.mockResolvedValue({ ...grades, totalScore: { state: 'unavailable', score: null } });
