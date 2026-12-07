@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,6 +81,40 @@ describe('public Providence building geometry route', () => {
     expect(firstBody.stale).toBe(false);
     expect(await b.json()).toEqual(firstBody);
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a shared failed refresh only once even when waiting readers resume later', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'nuni-footprints-'));
+    const path = join(directory, 'last-good.json');
+    const start = Date.parse('2026-12-08T00:00:00Z');
+    // Simulate time spent persisting the first failure before the other reader
+    // resumes. The second reader must not restart the provider's retry window.
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() =>
+      start + (existsSync(path) ? 1_000 : 0));
+    try {
+      vi.stubEnv('NUNI_FOOTPRINT_LAST_GOOD_PATH', path);
+      vi.stubEnv('NUNI_OVERPASS_MIRRORS', '0');
+      let release!: (response: Response) => void;
+      const upstream = vi.fn().mockReturnValue(new Promise<Response>((resolve) => { release = resolve; }));
+      vi.stubGlobal('fetch', upstream);
+      const { GET } = await import('./route');
+      const first = GET();
+      const second = GET();
+      release(new Response('busy', { status: 429, headers: { 'Retry-After': '3600' } }));
+      const responses = await Promise.all([first, second]);
+      for (const response of responses) {
+        expect(response.status).toBe(503);
+        expect(response.headers.get('Retry-After')).toBe('3599');
+        expect(await response.json()).not.toHaveProperty('buildings');
+      }
+      expect(upstream).toHaveBeenCalledOnce();
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+        kind: 'overpass-cooldown', retryObservedAt: start, retryUntil: start + 3600_000,
+      });
+    } finally {
+      clock.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('queries only a fixed set of OSM building ways and caches the inspected outlines', async () => {
