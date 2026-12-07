@@ -2,7 +2,7 @@
   "version": 2,
   "baseline": "cc06b4da2abe1b954a0411b68ca6ea6a0788c70e",
   "workflowBlobs": {
-    ".github/workflows/admin-workspace-browser.yml": "f14c7592f90e72af960525a9e4e28d58328da26e",
+    ".github/workflows/admin-workspace-browser.yml": "725f9ec3db13ff96ad6e9d32ab5b9f2cd2090173",
     ".github/workflows/ai-workspace-browser.yml": "7af3bc23d83408f56dbd6fca523a1bd725b693aa",
     ".github/workflows/assistant-defense-drill.yml": "b83d9e57f1c02c668d7c2d143230d00400a702c4",
     ".github/workflows/assistant-plan-revision-browser.yml": "ac60144fff2942c6526da50aa8f8ea5a91eff4ee",
