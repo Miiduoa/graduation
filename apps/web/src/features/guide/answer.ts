@@ -770,9 +770,17 @@ export async function answerGuideQuestion(question: string, ctx: GuideContext): 
       links: actions.slice(0, 3).map((action) => link(ctx, action.name, action.href)),
     });
   } else {
+    // Service search matches service names, so handing it this sentence would find nothing.
+    const info = schoolId ? getPublicSchoolInfo(schoolId, ctx.schoolName) : null;
+    const website = info ? getSafePublicSchoolWebsiteUrl(info.websiteUrl) : null;
     blocks.push(
-      text('這題我還答不了。我目前能回答校內餐廳、地點、公車、圖書館和你存在這台裝置的課表；其他問題可以到服務搜尋找找。'),
-      { kind: 'links', links: [link(ctx, '搜尋所有服務', `/search?q=${encodeURIComponent(asked.slice(0, 80))}`)] },
+      text(
+        `這題我還答不了。我目前能回答校內餐廳、地點、公車、圖書館和你存在這台裝置的課表；其他事情可以從所有服務裡找${website ? '，或到學校官網查' : ''}。`,
+      ),
+      {
+        kind: 'links',
+        links: [link(ctx, '看所有服務', '/search'), ...(website ? [external('學校官網', website)] : [])],
+      },
     );
   }
   // Never suggest what was just asked, alone or as part of a longer sentence.

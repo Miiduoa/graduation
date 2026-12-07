@@ -531,11 +531,25 @@ it('drops a library request the visitor took back in the same sentence', async (
   expect(cards(where)[0]).toMatchObject({ id: 'pu-library' });
 });
 
-it('admits what it cannot answer and points to service search instead of guessing', async () => {
+it('admits what it cannot answer and offers the service directory and the school site instead of guessing', async () => {
   const answer = await answerGuideQuestion('幫我寫一首詩', context());
   expect(texts(answer)).toContain('這題我還答不了');
-  expect(links(answer)[0].href).toContain('/search?q=');
+  // Service search matches service names; sending it the whole sentence would find nothing.
+  const [directory, website] = links(answer);
+  expect(new URL(directory.href, 'https://campus.example').pathname).toBe('/search');
+  expect(new URL(directory.href, 'https://campus.example').searchParams.has('q')).toBe(false);
+  expect(directory.external).toBeUndefined();
+  expect(website).toEqual({ label: '學校官網', href: 'http://www.pu.edu.tw', external: true });
+  expect(texts(answer)).toContain('學校官網');
   expect(answer.followups.length).toBeGreaterThan(0);
+});
+
+it('does not promise a school site it cannot link to', async () => {
+  const unknown = { schoolId: 'no-such-school', schoolName: '測試大學', search: 'schoolId=no-such-school' };
+  const answer = await answerGuideQuestion('幫我寫一首詩', context(unknown));
+  expect(texts(answer)).toContain('這題我還答不了');
+  expect(texts(answer)).not.toContain('官網');
+  expect(links(answer).map((item) => item.label)).toEqual(['看所有服務']);
 });
 
 it('only suggests follow-ups the campus can answer', async () => {
