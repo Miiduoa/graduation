@@ -954,6 +954,47 @@ describe('controlled spatial camera input', () => {
     expect(captured.size).toBe(0);
   });
 
+  it.each([0, 2, 32])('ends a pen drag when tip contact ends with button mask %s', (buttons) => {
+    const { container, onCameraChange, captured, releasePointerCapture } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    pointer(container, 'pointermove', { pointerType: 'pen', clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.has(1)).toBe(true);
+    expect(pointer(container, 'pointermove', {
+      pointerType: 'pen', buttons, button: -1, clientX: 500,
+    }).defaultPrevented).toBe(false);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(captured.size).toBe(0);
+    pointer(container, 'pointerup', { pointerType: 'pen', buttons: 0, clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([2, 5])('does not rotate to the final position on pen auxiliary release %s', (button) => {
+    const { container, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    pointer(container, 'pointermove', { pointerType: 'pen', clientX: 300 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    pointer(container, 'pointerup', { pointerType: 'pen', button, buttons: 0, clientX: 700 });
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    expect(captured.size).toBe(0);
+  });
+
+  it('retains ordinary pen contact drag and final tip release', () => {
+    const { container, onCameraChange, captured } = setupControlled();
+    drawFrame();
+    pointer(container, 'pointerdown', { pointerType: 'pen' });
+    expect(pointer(container, 'pointermove', {
+      pointerType: 'pen', buttons: 1, clientX: 300,
+    }).defaultPrevented).toBe(true);
+    expect(onCameraChange).toHaveBeenCalledTimes(1);
+    pointer(container, 'pointerup', { pointerType: 'pen', button: 0, buttons: 0, clientX: 500 });
+    expect(onCameraChange).toHaveBeenCalledTimes(2);
+    expect(captured.size).toBe(0);
+  });
+
   it('allows vertical scrolling, browser pinch zoom and wheel input without camera changes', () => {
     const { container, onCameraChange, setPointerCapture } = setupControlled();
     drawFrame();

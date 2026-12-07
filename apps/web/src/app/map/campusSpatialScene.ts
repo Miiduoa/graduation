@@ -306,10 +306,11 @@ export function createCampusSpatialScene(
     if (disposed || !active || !drag || drag.pointerId !== event.pointerId) return;
     // Respect a gesture claimed elsewhere; keep any drag-click guard intact.
     if (event.defaultPrevented) { cancelDrag(); return; }
-    // Mouse pointerup fires only when the last held button is released. Stop
-    // rotating as soon as the primary button is no longer held, even if a
-    // secondary button keeps the pointer active.
-    if (event.type === 'pointermove' && event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
+    // Mouse and pen can keep a pointer active via another button after the
+    // primary button or pen tip is released. Do not rotate during hover,
+    // barrel-button-only or eraser-only movement.
+    if (event.type === 'pointermove' && (event.pointerType === 'mouse' || event.pointerType === 'pen') &&
+      (event.buttons & 1) === 0) {
       cancelDrag();
       return;
     }
@@ -337,8 +338,10 @@ export function createCampusSpatialScene(
   function onPointerUp(event: PointerEvent) {
     if (drag?.pointerId !== event.pointerId) return;
     // The final position can differ from the most recently delivered pointermove.
-    // A secondary-button release must not extend a primary-button drag.
-    if (drag.claimed && (event.pointerType !== 'mouse' || event.button === 0)) onPointerMove(event);
+    // A secondary mouse or pen button release must not extend a primary drag.
+    if (drag.claimed && ((event.pointerType !== 'mouse' && event.pointerType !== 'pen') || event.button === 0)) {
+      onPointerMove(event);
+    }
     cancelDrag();
   }
   function onPointerCancel(event: PointerEvent) {
