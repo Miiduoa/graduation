@@ -160,6 +160,17 @@ tags:
 
 # Exercise the real import route and return, not merely the entry label.
 # This does not grant guest access to another account's records or run a model.
+# Maestro counts a control visible once its frame is on the screen, but the landing
+# scroll view ends above the home-indicator inset. A control whose frame runs past that
+# edge can have its centre, the tap point, below the scroll view; the tap then never
+# reaches it and the page stays put. Lift the page by a short, slow drag so the control
+# sits well inside the scroll view before tapping it.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 66%
+    duration: 800
+- assertVisible:
+    id: school-import-start
 - tapOn:
     id: school-import-start
 - extendedWaitUntil:
