@@ -1335,12 +1335,12 @@ async def visit_fresh_directory(page, journey):
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     document_start = await page.evaluate('performance.timeOrigin')
     if journey == 'life':
-        # Explore owns the primary tab and, like the app, opens the life
-        # directory from its 「全部校園服務」 link. Follow those Next links so a
-        # fresh visit cannot pass merely because a document reload cleared the
-        # directory's memory.
-        await navigation.get_by_role('link', name='探索', exact=True).click()
-        await page.wait_for_url(lambda value: urlparse(value).path == '/explore')
+        # Today's 「校園服務」 opens the life directory from its 「全部校園服務」
+        # link (Explore lists services itself and searches the rest). Follow
+        # those Next links so a fresh visit cannot pass merely because a
+        # document reload cleared the directory's memory.
+        await navigation.get_by_role('link', name='今天', exact=True).click()
+        await page.wait_for_url(lambda value: urlparse(value).path == '/')
         link = page.get_by_role('link', name='全部校園服務', exact=True)
         await expect(link).to_be_visible()
         destination = urlparse(await link.get_attribute('href'))
