@@ -2,10 +2,12 @@
 
 import { sha256 } from 'js-sha256';
 import { createPlanProtection, type PlanProtectionEvent } from './assistantPlanProtection';
-import type { RevisionDraftScope, RevisionDraftSource } from './assistantPlanRevisionDraft';
+
+export type PlanDraftScope = { accountId: string; schoolId: string; context: string };
+export type PlanDraftSource = { key: string; events: PlanProtectionEvent[] };
 
 export type PlanDraft<C extends object> = C & {
-  version: 1; id: string; scopeKey: string; source: RevisionDraftSource; savedAt: number;
+  version: 1; id: string; scopeKey: string; source: PlanDraftSource; savedAt: number;
 };
 export type PlanDraftReadResult<D> = {
   draft: D | null; status: 'empty' | 'ready' | 'expired' | 'invalid' | 'unavailable'; message?: string;
@@ -14,11 +16,14 @@ export type PlanDraftSaveResult<D> = { ok: boolean; draft: D | null; message?: s
 export type PlanDraftClearResult = { ok: boolean; cleared: boolean; message?: string };
 export type PlanDraftSaveOptions<D> = { expected?: D | null; savedAt?: number };
 export type PlanDraftClearMatch<D> = { sourceKey?: string; id?: string; snapshot?: D | null };
-export type PlanDraftMessages = Record<'invalid' | 'inactive' | 'storage' | 'read' | 'save' | 'remove' | 'changed' | 'expired', string>;
+export type PlanDraftMessages = Record<'invalid' | 'inactive' | 'storage' | 'read' | 'save' | 'remove' | 'changed' | 'expired', string> & {
+  emptySave?: string;
+};
 type DraftPolicy<C extends object> = {
   prefix: string; ttl: number; maxBytes: number; contentFields: readonly string[];
-  contentValue(raw: unknown, source: RevisionDraftSource): C;
+  contentValue(raw: unknown, source: PlanDraftSource): C;
   isEmpty(content: C): boolean;
+  clearMatchOrder?: 'source-first' | 'id-first';
   messages: PlanDraftMessages;
 };
 const FIELDS = ['title', 'date', 'endDate', 'allDay', 'startTime', 'endTime'] as const;
@@ -50,14 +55,14 @@ export function draftDataArray(raw: unknown, limit: number): unknown[] {
     return descriptor.value;
   });
 }
-function scopeHash(scope: RevisionDraftScope): string {
+function scopeHash(scope: PlanDraftScope): string {
   const value = draftDataObject(scope, ['accountId', 'schoolId', 'context']);
   if (typeof value.accountId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value.accountId) ||
     typeof value.schoolId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(value.schoolId) || value.schoolId === 'personal' ||
     typeof value.context !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.context)) return invalid();
   return sha256(JSON.stringify([value.accountId, value.schoolId, value.context]));
 }
-export function draftSourceValue(source: unknown): RevisionDraftSource {
+export function draftSourceValue(source: unknown): PlanDraftSource {
   const value = draftDataObject(source, ['key', 'events']);
   if (typeof value.key !== 'string' || !HASH.test(value.key)) return invalid();
   return { key: value.key, events: createPlanProtection(draftDataArray(value.events, 16), []).originalEvents };
@@ -140,7 +145,7 @@ export function createPlanDraftStorage<C extends object>(policy: DraftPolicy<C>)
   }
 
   /** Read only the hashed account/school/context scope. Reading never renews the lifetime. */
-  function read(scope: RevisionDraftScope, now = Date.now()): PlanDraftReadResult<Draft> {
+  function read(scope: PlanDraftScope, now = Date.now()): PlanDraftReadResult<Draft> {
     let hash: string;
     try { hash = scopeHash(scope); validTime(now); }
     catch { return { draft: null, status: 'invalid', message: INVALID }; }
@@ -167,9 +172,10 @@ export function createPlanDraftStorage<C extends object>(policy: DraftPolicy<C>)
    * Rebinding a recovered draft supplies its original savedAt; only a new edit renews the lifetime.
    */
   function save(
-    scope: RevisionDraftScope, source: RevisionDraftSource, content: C,
+    scope: PlanDraftScope, source: PlanDraftSource, content: C,
     active: () => boolean, now = Date.now(), options?: PlanDraftSaveOptions<Draft>,
   ): PlanDraftSaveResult<Draft> {
+    let failureMessage = SAVE;
     try {
       const hash = scopeHash(scope), selected = draftSourceValue(source), edited = policy.contentValue(content, selected);
       const condition = options === undefined ? {} : draftDataObject(options, ['expected', 'savedAt']);
@@ -179,10 +185,12 @@ export function createPlanDraftStorage<C extends object>(policy: DraftPolicy<C>)
       const expected = condition.expected === undefined || condition.expected === null
         ? condition.expected : draftValue(condition.expected, hash);
       requireActive(active);
+      const empty = policy.isEmpty(edited);
+      if (empty) failureMessage = policy.messages.emptySave ?? SAVE;
       const storage = storageValue(), key = PREFIX + hash, previous = readRaw(storage, key);
       requireActive(active);
       if (expected !== undefined) requireSnapshot(previous, hash, expected);
-      if (policy.isEmpty(edited)) {
+      if (empty) {
         if (previous === null) return { ok: true, draft: null };
         if (storedValue(previous, hash).source.key !== selected.key) return { ok: true, draft: null };
         removeRaw(storage, key, previous, active);
@@ -201,12 +209,12 @@ export function createPlanDraftStorage<C extends object>(policy: DraftPolicy<C>)
       if (readRaw(storage, key) !== encoded) throw new Error(SAVE);
       requireActive(active);
       return { ok: true, draft };
-    } catch (error) { return { ok: false, draft: null, message: errorMessage(error, SAVE) }; }
+    } catch (error) { return { ok: false, draft: null, message: errorMessage(error, failureMessage) }; }
   }
 
-  /** A different source is a safe no-op; the same source requires the complete reviewed snapshot. */
+  /** Source-scoped cleanup is a no-op for another source; revision IDs may instead cover the whole scope. */
   function clear(
-    scope: RevisionDraftScope, active: () => boolean, match?: PlanDraftClearMatch<Draft>,
+    scope: PlanDraftScope, active: () => boolean, match?: PlanDraftClearMatch<Draft>,
   ): PlanDraftClearResult {
     try {
       const hash = scopeHash(scope);
@@ -220,8 +228,10 @@ export function createPlanDraftStorage<C extends object>(policy: DraftPolicy<C>)
       requireActive(active);
       if (raw !== null && (condition.sourceKey !== undefined || condition.id !== undefined || snapshot !== undefined)) {
         const existing = storedValue(raw, hash);
-        if (condition.sourceKey !== undefined && condition.sourceKey !== existing.source.key) return { ok: true, cleared: false };
-        if (condition.id !== undefined && condition.id !== existing.id) throw new Error(CHANGED);
+        const differentSource = condition.sourceKey !== undefined && condition.sourceKey !== existing.source.key;
+        const staleId = condition.id !== undefined && condition.id !== existing.id;
+        if (staleId && (policy.clearMatchOrder === 'id-first' || !differentSource)) throw new Error(CHANGED);
+        if (differentSource) return { ok: true, cleared: false };
       }
       if (snapshot !== undefined) requireSnapshot(raw, hash, snapshot);
       if (raw === null) return { ok: true, cleared: false };
