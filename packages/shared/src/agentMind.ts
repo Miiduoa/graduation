@@ -248,7 +248,9 @@ export function attendAgentMind(
   const { log, raised } = reconcileAgentInsights(state.insights, derived, now);
   let stats = state.stats;
   for (const record of raised) stats = bump(stats, record.kind, 'raised');
-  const hits = pendingAgentWatchHits(state.watches, world, now);
+  const retainedWatchIds = new Set(log.filter((record) => record.kind === 'watch_hit').map((record) => record.id));
+  const hits = pendingAgentWatchHits(state.watches, world, now).filter(({ watch, signal }) =>
+    retainedWatchIds.has(`watch:${watch.id}:${signal.id}:${signal.version.slice(0, 8)}`));
   const watches = hits.length
     ? state.watches.map((watch) =>
         markAgentWatchReported(

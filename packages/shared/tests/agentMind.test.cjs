@@ -164,6 +164,21 @@ test('a new task on a later pass is raised once as new work, and not again', () 
   assert.ok(!third.raised.some((record) => record.kind === 'new_work'));
 });
 
+test('overflow watch matches remain pending until an insight is actually retained', () => {
+  const at = T('2026-12-07T13:00:00');
+  const watch = W.createAgentWatch(W.parseAgentWatchRequest('幫我留意獎學金的公告'), at);
+  const state = M.watchInAgentMind(fresh(at), watch, at).state;
+  const announcements = Array.from({ length: 13 }, (_, i) =>
+    announcement('scholarship-' + i, '獎學金申請 ' + i, '2026-12-07T12:30:00'));
+  const first = attend(state, at, { announcements });
+  assert.equal(first.raised.filter((r) => r.kind === 'watch_hit').length, 12);
+  assert.equal(Object.keys(first.state.watches[0].reported).length, 12);
+  const second = attend(first.state, at + MINUTE, { announcements });
+  assert.equal(second.raised.filter((r) => r.kind === 'watch_hit').length, 1);
+  assert.equal(Object.keys(second.state.watches[0].reported).length, 13);
+});
+
+
 test('watch hits are raised once and the watch remembers them, even after the insight expires', () => {
   const at = T('2026-12-07T13:00:00');
   let state = fresh(at);

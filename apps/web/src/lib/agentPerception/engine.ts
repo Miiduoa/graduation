@@ -113,6 +113,8 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
   let persisted = '';
   /** updatedAt of that same stored copy. */
   let storedAt = -Infinity;
+  // An unflushed visit is valid only on the exact stored copy it extended.
+  let visitBasis: { fingerprint: string; updatedAt: number } | null = null;
   /** Fingerprint of the last state the browser refused to store (quota, private mode). */
   let refused = '';
   /** True while memory holds only a blank start that was never stored: any stored copy outranks it. */
@@ -161,7 +163,14 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     persisted = stored ? agentMindFingerprint(stored) : '';
     storedAt = stored ? stored.updatedAt : -Infinity;
     foreign = false;
-    if (stored && (!state || blank || stored.updatedAt >= state.updatedAt)) {
+    const changedDuringVisit = visitBasis !== null &&
+      (visitBasis.fingerprint !== persisted || visitBasis.updatedAt !== storedAt);
+    if (visitBasis && !changedDuringVisit && state && !blank) return state;
+    if (changedDuringVisit) {
+      visitBasis = null;
+      if (!stored) state = null; // Another tab erased the data, not just its timestamp.
+    }
+    if (stored && (changedDuringVisit || !state || blank || stored.updatedAt >= state.updatedAt)) {
       blank = false;
       const mine = own(stored, now);
       foreign = mine !== stored;
@@ -179,6 +188,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
     if (always) blank = false;
     const print = agentMindFingerprint(next);
     if (!always && print === persisted) {
+      visitBasis = null;
       // Nothing worth keeping changed, so memory is still the stored copy: keep its stamp. A pass
       // stamps `now` without saving; were memory allowed to look newer than storage, a decision
       // another tab stores with an earlier clock (the clock was set back) would lose to it and be
@@ -190,6 +200,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       const stamped = next.updatedAt < storedAt ? { ...next, updatedAt: storedAt } : next;
       const saved = writeAgentMind(scope, stamped, now);
       if (saved) {
+        visitBasis = null;
         state = saved;
         persisted = agentMindFingerprint(saved);
         storedAt = saved.updatedAt;
@@ -373,6 +384,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
           if (erased) {
             // Cleared in another tab: what this tab still holds must not bring it back.
             state = null;
+            visitBasis = null;
             ownToday = null;
             ownAnnouncements = null;
           }
@@ -439,11 +451,9 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       const recorded = recordAgentMindActivity(base, event);
       // Kept in memory and saved with the next pass: a page view is not worth waking other tabs.
       if (recorded !== base) {
-        // Strictly newer than the copy it grew from: on a tie the stored copy wins, and a visit in the
-        // same millisecond as the last save would be dropped by the next pass or flush.
-        const next = recorded.updatedAt > base.updatedAt ? recorded : { ...recorded, updatedAt: base.updatedAt + 1 };
-        state = next;
-        safely(() => options.onChange(next, now));
+        visitBasis = { fingerprint: persisted, updatedAt: storedAt };
+        state = recorded;
+        safely(() => options.onChange(recorded, now));
       }
       passSoon();
     },
@@ -457,6 +467,7 @@ export function createAgentPerceptionEngine(options: AgentPerceptionEngineOption
       // Removing first tells other tabs to drop their copy instead of keeping it alive.
       removeAgentMind(scope);
       state = null;
+      visitBasis = null;
       persisted = '';
       save(own({ ...createAgentMind(scope.schoolId, now), settings }, now), now, true);
       passSoon();

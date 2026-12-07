@@ -443,6 +443,19 @@ describe('nudge', () => {
     expect(value().nudge).toBeNull();
   });
 
+  it('ranks eligible notes instead of letting stale or dismissed notes hide the next one', () => {
+    seed(ALICE, (state) => ({ ...state, insights: [
+      insight({ id: 'announcement:stale', level: 'now', score: 99, raisedAt: NOW - 16 * MINUTE }),
+      insight({ id: 'announcement:fresh', level: 'now', score: 90, raisedAt: NOW }),
+      insight({ id: 'announcement:next', level: 'soon', score: 40, raisedAt: NOW }),
+    ] }));
+    render(tree());
+    expect(value().nudge?.id).toBe('announcement:fresh');
+    act(() => value().dismissNudge());
+    expect(value().nudge?.id).toBe('announcement:next');
+  });
+
+
   it('respects settings.nudge', () => {
     seed(ALICE, (state) => ({ ...state, settings: { ...state.settings, nudge: false }, insights: [insight()] }));
     render(tree());

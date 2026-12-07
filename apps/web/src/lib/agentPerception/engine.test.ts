@@ -1132,6 +1132,23 @@ describe('adversarial: several tabs on one stored copy', () => {
     engine.mutate((state, now) => ({ state: cancelAgentReminders(state, [id], now), result: null }));
   }
 
+  it.each([0, -90 * SECOND])('does not let a pending visit undo another tab cancellation (clock delta %s)', (delta) => {
+    const a = makeEngine().engine;
+    const b = makeEngine().engine;
+    a.start();
+    b.start();
+    const reminder = addReminder(a, NOW + 10 * MINUTE)!;
+    b.refresh();
+    b.visit('/announcements');
+    vi.setSystemTime(Date.now() + delta);
+    cancelReminder(a, reminder.id);
+    b.refresh();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(stored()?.reminders).toEqual([]);
+    expect(b.getState()?.reminders).toEqual([]);
+  });
+
+
   it('a decision another tab stores after the clock was set back is not undone by this tab', () => {
     const a = makeEngine().engine;
     const b = makeEngine().engine;

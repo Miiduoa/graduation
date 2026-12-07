@@ -184,11 +184,11 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AgentPerceptionValue>(() => {
     const enabled = !!state?.settings.enabled;
     const active = state && enabled ? activeAgentInsights(state.insights, now) : [];
-    const candidate = state ? pickAgentNudge(state, now, 'app') : null;
-    const nudge =
-      candidate && now - candidate.raisedAt < NUDGE_FRESH_MS && !nudged.includes(`${candidate.id}:${candidate.stage}`)
-        ? candidate
-        : null;
+    const nudge = state ? pickAgentNudge({
+      ...state,
+      insights: state.insights.filter((record) =>
+        now - record.raisedAt < NUDGE_FRESH_MS && !nudged.includes(`${record.id}:${record.stage}`)),
+    }, now, 'app') : null;
     return {
       ready: !!state,
       state,
@@ -202,8 +202,8 @@ export function AgentPerceptionProvider({ children }: { children: ReactNode }) {
       coverage: state && enabled ? agentCoverageLines(state.world) : [],
       notificationPermission: permission,
       dismissNudge: () => {
-        if (!candidate) return;
-        const closed = `${candidate.id}:${candidate.stage}`;
+        if (!nudge) return;
+        const closed = `${nudge.id}:${nudge.stage}`;
         // Bounded: a note older than NUDGE_FRESH_MS is never offered again anyway.
         setNudged((current) => (current.includes(closed) ? current : [...current, closed].slice(-NUDGE_MEMORY)));
       },

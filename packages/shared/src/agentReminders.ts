@@ -275,7 +275,10 @@ export function parseAgentWhen(input: string, now: number): AgentWhen | null {
   let ask = false;
   if (at <= now) {
     // 00:30 is never 12:30, and a wake-up time is never moved to the evening.
-    const laterToday = !!clock && !label && !wake && hour >= 1 && hour < 12 && at + 12 * HOUR > now;
+    // A dated digital time or a zero-padded hour is explicit. Preserve the existing
+    // next-occurrence convention only for spoken times and undated shorthand like 8:30.
+    const ambiguous = !digital || (day === null && clock?.[1].length === 1);
+    const laterToday = !!clock && ambiguous && !label && !wake && hour >= 1 && hour < 12 && at + 12 * HOUR > now;
     if (day === null) {
       // No day was named: the next time this clock time comes around.
       at += laterToday ? 12 * HOUR : DAY;
