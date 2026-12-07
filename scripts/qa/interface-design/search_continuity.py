@@ -121,8 +121,9 @@ async def check_directory_submit(page, config, report, capture):
 
 
 async def check_search_return(page, config, report, capture):
-    # History changes update page.url asynchronously, so URL checks wait like
-    # the other web-first assertions instead of reading the URL once.
+    # page.url is Playwright's cached copy and can trail a same-document history
+    # change by a step. Assertions that wait for a URL use expect(page).to_have_url,
+    # which reads location.href live; snapshots and must-stay checks read it once.
     await page.get_by_role('button', name='返回今天', exact=True).click()
     trigger = page.locator('summary[aria-label="搜尋與所有服務"]')
     if await trigger.locator('..').get_attribute('open') is None:
@@ -136,7 +137,7 @@ async def check_search_return(page, config, report, capture):
     results = page.locator('#service-search-results')
     library = results.get_by_role('link').filter(has=page.get_by_role('heading', name='圖書館', exact=True))
     await expect(library).to_have_count(1)
-    source_url = page.url
+    source_url = await page.evaluate('location.href')
     target_url = await library.evaluate('link => link.href')
     await library.focus()
     await library.press('Enter')
@@ -187,7 +188,8 @@ async def check_search_return(page, config, report, capture):
     await other.wait_for_url(target_url)
     await other.close()
     await page.bring_to_front()
-    await expect(page).to_have_url(source_url)
+    href = await page.evaluate('location.href')
+    assert href == source_url, ('Opening a new tab changed the source URL', href, source_url)
     await expect(field).to_have_value('借書')
 
     # A normal new navigation may restore saved filters, but cannot claim the
@@ -282,7 +284,8 @@ async def check_search_return(page, config, report, capture):
                     await field.dispatch_event('compositionstart')
                 await field.fill('公')
                 if composing:
-                    await expect(page).to_have_url(pushed_url)
+                    href = await page.evaluate('location.href')
+                    assert href == pushed_url, ('Composition changed the URL before it ended', href, pushed_url)
                 else:
                     await expect(page).not_to_have_url(pushed_url)
                     await field.fill('公車')
