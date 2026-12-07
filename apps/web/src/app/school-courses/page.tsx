@@ -26,6 +26,7 @@ import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/academic/academic.module.css';
 import courseStyles from './schoolCourses.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const STATUS_LABELS: Record<TronClassCourseStatus, string> = {
   ongoing: '進行中', completed: '已結束', upcoming: '未開始',
@@ -102,7 +103,7 @@ function Courses({ uid, schoolId, returnUrl }: { uid: string; schoolId: 'pu'; re
 
   const workspaceEntry = integrated
     ? <Link className="btn" href={tronClassWorkspaceHref()}>開啟我的玩課雲課程</Link>
-    : <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class ↗</a>;
+    : <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往 WOW Class<ExternalMark /></a>;
   return (
     <>
       <div className={courseStyles.toolbar}>

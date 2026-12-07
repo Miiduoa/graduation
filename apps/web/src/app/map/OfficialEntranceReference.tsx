@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { CampusMapPlaceLike } from '@campus/shared/src/providenceCampus';
 import { providenceEntranceReference } from '@campus/shared/src/providenceEntranceReferences';
 import styles from './OfficialEntranceReference.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = {
   schoolId: string;
@@ -38,6 +39,7 @@ export default function OfficialEntranceReference({
         <p className={styles.building}>{reference.sourceBuildingName}</p>
         <a className={styles.source} href={reference.sourceUrl} target="_blank" rel="noopener noreferrer">
           查看校方原表（PDF 第 {reference.page} 頁）
+          <ExternalMark glyph={false} />
         </a>
         <p className={styles.metadata}>
           查閱日期：<time dateTime={reference.retrievedAt}>{reference.retrievedAt}</time>；原表未註明更新日期。

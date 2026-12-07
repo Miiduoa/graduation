@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { CREATOR_CARD_LIMITS, EMPTY_CREATOR_CARD, type CreatorCard } from '@campus/shared/src/creatorCard';
 import { readCreatorCard, saveCreatorCard } from '@/lib/community/creatorCard';
 import styles from './CreatorProfile.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type CardState =
   | { status: 'loading' }
@@ -125,7 +126,7 @@ export function CreatorCardPanel({
           {state.value?.bio && <p className={styles.creatorBio}>{state.value.bio}</p>}
           {state.value?.linkUrl && (
             <a className={styles.creatorLink} href={state.value.linkUrl}
-              target="_blank" rel="noopener noreferrer nofollow ugc">查看作品連結</a>
+              target="_blank" rel="noopener noreferrer nofollow ugc">查看作品連結<ExternalMark glyph={false} /></a>
           )}
           {own && (
             <div className={styles.cardActions}>

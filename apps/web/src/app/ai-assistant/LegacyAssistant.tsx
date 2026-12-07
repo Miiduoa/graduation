@@ -68,6 +68,7 @@ import {
 } from '@/lib/onlineOrdering';
 import home from '../home.module.css';
 import styles from './assistant.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Message = (
   | { role: 'user'; content: string; local?: never }
@@ -500,6 +501,7 @@ export function AssistantConversation({
                       <li key={source.url}>
                         <AssistantReplyAnchor href={source.url} target="_blank" rel="noopener noreferrer">
                           {source.label}
+                          <ExternalMark glyph={false} />
                         </AssistantReplyAnchor>
                       </li>
                     ))}

@@ -19,6 +19,7 @@ import {
 import type { Cafeteria } from '@/lib/firebase';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '../storefront.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function HonestOrderPage(props: {
   params: Promise<{ id: string }>;
@@ -145,6 +146,7 @@ function OrderContent({
               >
                 {SHOWCASE_ORDER_BUTTON_TEXT}
                 <CampusIcon name="arrow" size={18} />
+                <ExternalMark glyph={false} />
               </a>
               <Link className="btn" href={backHref}>
                 再看看菜單

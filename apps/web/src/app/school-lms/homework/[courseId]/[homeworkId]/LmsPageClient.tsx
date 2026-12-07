@@ -26,6 +26,7 @@ import { StatusView } from '@/components/ui/StatusView';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from '../../../schoolLms.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function HomeworkDetailPage({ integrationEnabled = false }: { integrationEnabled?: boolean } = {}) {
   const { user, loading, error, retryAuth } = useAuth();
@@ -90,7 +91,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl, integra
   const needsLogin = reason === 'reconnect' || reason === 'permission';
   const officialLink = !integrationEnabled && (
     <a className="btn" href={`https://tronclass.pu.edu.tw/course/${courseId}/content#/activity/${homeworkId}`}
-      target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+      target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>
   );
 
   function retryHomework() {

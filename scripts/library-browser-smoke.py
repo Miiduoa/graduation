@@ -157,7 +157,7 @@ async def main():
             await expect(search).to_have_value('護理 & 健康')
             assert len(catalog_requests) == before and len(context.pages) == 1
             await capture_catalog(
-                lambda: page.get_by_role('link', name='前往官方館藏入口 ↗', exact=True).click(),
+                lambda: page.get_by_role('link', name='前往官方館藏入口（另開分頁）', exact=True).click(),
                 'web20.lib.cgu.edu.tw', '/', {},
             )
             checks.append('CGU offers its official catalog and copy handoff without pretending an unverified keyword search works')
@@ -169,7 +169,7 @@ async def main():
             await expect(page.get_by_text('國立彰化師範大學圖書與資訊處', exact=True)).to_be_visible()
             await expect(page.get_by_label('想找的書或關鍵字', exact=True)).to_have_value('')
             await expect(page.get_by_role('button', name='直接搜尋本校館藏 ↗')).to_be_disabled()
-            await expect(page.get_by_role('link', name='前往官方館藏入口 ↗', exact=True)).to_have_attribute('href', 'https://webpacx.ncue.edu.tw/')
+            await expect(page.get_by_role('link', name='前往官方館藏入口（另開分頁）', exact=True)).to_have_attribute('href', 'https://webpacx.ncue.edu.tw/')
             assert await page.locator('form[aria-label="搜尋本校館藏"] input[type="hidden"]').count() == 0
             checks.append('changing the campus through the real header control clears the previous query and search payload')
 

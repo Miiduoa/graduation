@@ -107,7 +107,7 @@ it('rechecks the same assignment when the student returns from school, keeping t
   fireEvent.click(screen.getByRole('button', { name: '準備作業' }));
   const answer = await screen.findByLabelText('作業內容');
   fireEvent.change(answer, { target: { value: '本頁草稿' } });
-  const source = screen.getByRole('link', { name: '在 TronClass 查看原作業' });
+  const source = screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' });
   expect(source.getAttribute('target')).toBe('_blank');
   fireEvent.click(source);
   fireEvent.focus(window);
@@ -594,7 +594,7 @@ it('does not open a student editor from a deep link when the fresh coursework re
   const { read, calls } = school();
   read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole: 'teacher' }] });
   render(await page());
-  await screen.findByRole('link', { name: '前往校方查看授課作業' });
+  await screen.findByRole('link', { name: '前往校方查看授課作業（另開分頁）' });
   expect(screen.queryByLabelText('作業內容')).toBeNull();
   expect(calls.filter(row => row.action === 'prepare')).toHaveLength(0);
   expect(calls.filter(row => row.action === 'submit')).toHaveLength(0);

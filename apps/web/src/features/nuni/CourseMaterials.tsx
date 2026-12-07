@@ -42,12 +42,16 @@ import { useNuniSession } from './Session';
 import { classroomCourseHref, classroomDirectoryHref } from './studyNavigation';
 import shared from './NuniApp.module.css';
 import styles from './CourseLearning.module.css';
+import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 export function CourseText({ text }: { text: string }) {
   return (
     <div className={`${shared.prose} ${styles.body}`}>
       {courseMaterialTextParts(text).map((part, index) => part.href ? (
-        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer">
+        // A web address inside the text stays exactly as written (copying keeps every character);
+        // the new tab is said in the name instead.
+        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer"
+          aria-label={`${part.text}${NEW_TAB_LABEL}`}>
           {part.text}
         </a>
       ) : part.text)}
@@ -462,6 +466,7 @@ function Materials({
                                 onClick={() => rememberRead(item.id)}
                               >
                                 {described.open.label}
+                                <ExternalMark glyph={false} />
                               </a>
                             ) : (
                               <button

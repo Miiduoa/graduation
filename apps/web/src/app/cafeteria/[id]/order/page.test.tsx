@@ -60,7 +60,7 @@ it('sends the student to the shop site and does not pretend Nuni took the order'
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/Nuni 不會產生取餐號碼/)).toBeNull();
-  const link = await screen.findByRole('link', { name: '到店家網站訂餐' });
+  const link = await screen.findByRole('link', { name: '到店家網站訂餐（另開分頁）' });
   expect(link.getAttribute('href')).toContain('utm_source=nuni');
   expect(link.getAttribute('href')).toContain('ref=nuni-pu-stall');
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -99,7 +99,7 @@ it('does not put an outbound button on javascript, userinfo, overlong, padded, h
       ),
     );
     expect(await screen.findByText('這間店還沒有可打開的訂餐連結')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: '到店家網站訂餐' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '到店家網站訂餐（另開分頁）' })).toBeNull();
     view.unmount();
   }
 });
@@ -121,7 +121,7 @@ it('keeps an outbound button for uppercase HTTPS', async () => {
       </Suspense>,
     );
   });
-  expect(await screen.findByRole('link', { name: '到店家網站訂餐' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '到店家網站訂餐（另開分頁）' })).toBeTruthy();
 });
 
 async function mountOrder() {
@@ -140,7 +140,7 @@ async function mountOrder() {
 it('shows the destination before leaving and preserves the school when returning', async () => {
   await mountOrder();
   expect(screen.getByText('shop.example')).toBeTruthy();
-  const link = screen.getByRole('link', { name: '到店家網站訂餐' });
+  const link = screen.getByRole('link', { name: '到店家網站訂餐（另開分頁）' });
   expect(link.getAttribute('target')).toBe('_blank');
   expect(screen.getByRole('link', { name: '返回店面' }).getAttribute('href')).toBe(
     '/cafeteria/stall?schoolId=pu',
@@ -156,14 +156,14 @@ it('offers retry after catalog failure instead of claiming there is no ordering 
   expect(screen.getByRole('alert').textContent).toContain('暫時無法確認店家連結');
   expect(screen.queryByText('目前沒有可使用的店家訂餐連結')).toBeNull();
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '再試一次' })));
-  expect(screen.getByRole('link', { name: '到店家網站訂餐' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到店家網站訂餐（另開分頁）' })).toBeTruthy();
   expect(loadStorefront).toHaveBeenLastCalledWith('pu', 'stall');
 });
 
 it('keeps the vendor link usable when optional click recording fails', async () => {
   vi.mocked(recordExternalOrderClick).mockRejectedValueOnce(new Error('offline'));
   await mountOrder();
-  const link = screen.getByRole('link', { name: '到店家網站訂餐' });
+  const link = screen.getByRole('link', { name: '到店家網站訂餐（另開分頁）' });
   await act(async () => fireEvent.click(link));
   expect(link.getAttribute('href')).toContain('https://shop.example/order');
   expect(screen.getByRole('status').textContent).toContain('新分頁');

@@ -16,6 +16,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import styles from './career.module.css';
 import { CareerHost } from '@/components/career/CareerHost';
+import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
   const [feed, setFeed] = useState<CareerFeed | null>(null);
   const [feedFailed, setFeedFailed] = useState(false);
@@ -48,7 +49,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
             {feed.timeline.map((item) => (
               <li key={item.url} className={careerSoon(item.date) ? styles.soon : ''}>
                 <a
-                  aria-label={`${item.date} ${item.title}，加入行事曆`}
+                  aria-label={`${item.date} ${item.title}，加入行事曆${NEW_TAB_LABEL}`}
                   href={careerCalendarUrl(item)}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -84,7 +85,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         <h2>校內工讀與實習</h2>
         {official && (
           <a href={official.url} target="_blank" rel="noopener noreferrer">
-            {official.label} ↗
+            {official.label}<ExternalMark />
           </a>
         )}
         <CareerHost schoolId={schoolId} />
@@ -101,7 +102,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
                   {a.source} · {a.date || '未提供公告日期'}
                 </span>
                 <a href={a.url} target="_blank" rel="noopener noreferrer">
-                  {a.title} ↗
+                  {a.title}<ExternalMark />
                 </a>
               </li>
             ))}
@@ -112,7 +113,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         {official && (
           <p>
             <a href={official.url} target="_blank" rel="noopener noreferrer">
-              前往校方職涯資源 ↗
+              前往校方職涯資源<ExternalMark />
             </a>
           </p>
         )}
@@ -122,7 +123,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         <p>
           來源：
           <a href="https://data.gov.tw/dataset/44062" target="_blank" rel="noopener noreferrer">
-            台灣就業通開放資料 ↗
+            台灣就業通開放資料<ExternalMark />
           </a>
           。
           {feed?.supported !== false
@@ -141,7 +142,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
               <li key={j.url}>
                 <span>台灣就業通 · {j.company}</span>
                 <a href={j.url} target="_blank" rel="noopener noreferrer">
-                  {j.title} ↗
+                  {j.title}<ExternalMark />
                 </a>
               </li>
             ))}
@@ -150,7 +151,7 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         <div className={styles.actions}>
           {CAREER_LINKS.map((link) => (
             <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">
-              {link.label} ↗
+              {link.label}<ExternalMark />
             </a>
           ))}
         </div>

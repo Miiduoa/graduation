@@ -33,6 +33,7 @@ import {
 } from './session';
 import type { GuideBlock, GuideLink, GuideSchedule } from './types';
 import styles from './GuideConversation.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type InlineDraft = { text: string; setText: Dispatch<SetStateAction<string>> };
 
@@ -103,8 +104,7 @@ function GuideLinks({ links }: { links: readonly GuideLink[] }) {
         item.external ? (
           <AssistantReplyAnchor key={item.href} href={item.href} target="_blank" rel="noopener noreferrer">
             {item.label}
-            <span className={styles.srOnly}>（另開新分頁）</span>
-            <span aria-hidden="true">↗</span>
+            <ExternalMark />
           </AssistantReplyAnchor>
         ) : (
           <AssistantReplyLink key={item.href} href={item.href}>

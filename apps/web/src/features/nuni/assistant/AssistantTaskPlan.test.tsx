@@ -50,12 +50,12 @@ describe('cross-service task results', () => {
     const raw = plan(step({ id: 'catalog', serviceId: 'library', status: 'completed', cardIds: undefined,
       href: '/library?schoolId=pu', summary: 'https://untrusted.example.org/' }));
     const view = render(<AssistantTaskPlan schoolId="pu" plan={raw} cards={[]} states={{}} />);
-    expect(screen.getByRole('link', { name: '開啟官方館藏目錄' }).getAttribute('href')).toBe('https://webpacx.lib.pu.edu.tw/');
+    expect(screen.getByRole('link', { name: '開啟官方館藏目錄（另開分頁）' }).getAttribute('href')).toBe('https://webpacx.lib.pu.edu.tw/');
     expect(screen.getByRole('link', { name: '查看來源' }).getAttribute('href')).toBe('/library?schoolId=pu');
     view.rerender(<AssistantTaskPlan schoolId="nthu" plan={raw} cards={[]} states={{}} />);
-    expect(screen.queryByRole('link', { name: '開啟官方館藏目錄' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '開啟官方館藏目錄（另開分頁）' })).toBeNull();
     view.rerender(<AssistantTaskPlan schoolId="pu" plan={plan({ ...raw.steps[0], status: 'blocked' })} cards={[]} states={{}} />);
-    expect(screen.queryByRole('link', { name: '開啟官方館藏目錄' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '開啟官方館藏目錄（另開分頁）' })).toBeNull();
   });
 
   it('keeps read-source links separate from the existing service handoff', () => {

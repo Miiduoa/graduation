@@ -1309,7 +1309,7 @@ async def check_student_card_school_scope(page, preference, saved_school):
         '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True,
     )).to_be_visible()
     await expect(page.get_by_role('link', name='登入學校帳號', exact=True)).to_have_count(0)
-    official = page.get_by_role('link', name='開啟校方學生證服務', exact=True)
+    official = page.get_by_role('link', name='開啟校方學生證服務（另開分頁）', exact=True)
     await expect(official).to_be_visible()
     await expect(official).to_have_attribute(
         'href', 'https://dorac.pu.edu.tw/var/file/59/1059/img/451/1090415NEWS.pdf',

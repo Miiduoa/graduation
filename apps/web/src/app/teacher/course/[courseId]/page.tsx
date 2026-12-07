@@ -15,6 +15,7 @@ import { TeacherAssignments } from '@/components/teaching/TeacherAssignments';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { StatusView } from '@/components/ui/StatusView';
 import local from './teacherCourse.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function TeacherCoursePage(props: {
   params: Promise<{ courseId: string }>;
@@ -108,7 +109,7 @@ export default function TeacherCoursePage(props: {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {module.resourceLabel || '開啟教材'} ↗
+                        {module.resourceLabel || '開啟教材'}<ExternalMark />
                       </a>
                     ) : (
                       <p className={local.muted}>此單元未附教材連結。</p>

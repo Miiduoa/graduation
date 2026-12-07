@@ -54,6 +54,7 @@ import {
   normalizeCampusClassroomQuery,
   resolveCampusClassroom,
 } from '@campus/shared/src/campusClassroomLookup';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type MapProps = {
   publicTask?: PublicTaskPort;
@@ -604,6 +605,7 @@ function MapContent({
           {officialMapUrl && (
             <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">
               查看校方校區平面圖
+              <ExternalMark glyph={false} />
             </a>
           )}
         </div>
@@ -620,11 +622,12 @@ function MapContent({
           {officialMapUrl && (
             <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">
               查看校方校區平面圖
+              <ExternalMark glyph={false} />
             </a>
           )}
           {fallbackMapUrl && (
             <a className="btn" href={fallbackMapUrl} target="_blank" rel="noopener noreferrer">
-              在 Google 地圖搜尋{schoolName} ↗
+              在 Google 地圖搜尋{schoolName}<ExternalMark />
             </a>
           )}
         </div>
@@ -672,10 +675,12 @@ function MapContent({
                 <a className="btn primary" href={walkingDirectionsUrl(routeEnd)}
                   aria-describedby={routeNoteId} target="_blank" rel="noopener noreferrer">
                   在 Google 地圖選擇起點
+                  <ExternalMark glyph={false} />
                 </a>
                 <a className="btn" href={appleWalkingDirectionsUrl(routeEnd)}
                   aria-describedby={routeNoteId} target="_blank" rel="noopener noreferrer">
                   在 Apple 地圖選擇起點
+                  <ExternalMark glyph={false} />
                 </a>
               </div>
               {routeReferencePlace && (
@@ -731,6 +736,7 @@ function MapContent({
               rel="noopener noreferrer"
             >
               開啟步行導航
+              <ExternalMark glyph={false} />
             </a>
             <a
               className="btn"
@@ -740,6 +746,7 @@ function MapContent({
               rel="noopener noreferrer"
             >
               使用 Apple 地圖規劃路線
+              <ExternalMark glyph={false} />
             </a>
             <button
               className="btn"
@@ -824,10 +831,12 @@ function MapContent({
               <a className="btn primary" href={walkingDirectionsUrl(classroomPlace)}
                 aria-describedby={classroomNoteId} target="_blank" rel="noopener noreferrer">
                 使用 Google 地圖前往{classroomPlace.name}
+                <ExternalMark glyph={false} />
               </a>
               <a className="btn" href={appleWalkingDirectionsUrl(classroomPlace)}
                 aria-describedby={classroomNoteId} target="_blank" rel="noopener noreferrer">
                 使用 Apple 地圖前往{classroomPlace.name}
+                <ExternalMark glyph={false} />
               </a>
               {canChooseClassroomOrigin && (
                 <button className="btn" type="button" aria-describedby={classroomNoteId}
@@ -891,7 +900,7 @@ function MapContent({
                 修改教室名稱
               </button>
               {officialMapUrl && (
-                <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">核對校方地圖</a>
+                <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">核對校方地圖<ExternalMark glyph={false} /></a>
               )}
             </div>
           )}
@@ -962,15 +971,18 @@ function MapContent({
               預載目錄中的建築與設施位置取自{' '}
               <a href={PROVIDENCE_CAMPUS_SOURCE.mapDataUrl} target="_blank" rel="noopener noreferrer">
                 OpenStreetMap 貢獻者資料
+                <ExternalMark glyph={false} />
               </a>
               （查詢日期 {PROVIDENCE_CAMPUS_SOURCE.retrievedAt}），並與{' '}
               <a href={PROVIDENCE_CAMPUS_SOURCE.officialCampusTourUrl} target="_blank" rel="noopener noreferrer">
                 校方校園地圖實境導覽
+                <ExternalMark glyph={false} />
               </a>
               交叉核對名稱；底圖上也保留 OpenStreetMap 署名。宿舍與影印只掛在已核對建築；宿舍衛浴／盥洗僅供住宿生、訪客可否使用尚未核實，未另放已核對的公共廁所座標。
               預載公車站牌取自{' '}
               <a href={PROVIDENCE_CAMPUS_SOURCE.transitDatasetUrl} target="_blank" rel="noopener noreferrer">
                 臺中市公車站牌資料
+                <ExternalMark glyph={false} />
               </a>
               （快照 {PROVIDENCE_CAMPUS_SOURCE.transitCatalogDate}）。點公車站可到公車頁看即時到站；
               出入口目前只有一筆標記、名稱待補，其他學校的地點待補，不會先用靜宜資料代替。
@@ -991,6 +1003,7 @@ function MapContent({
         {officialMapUrl && (
           <a className="btn" href={officialMapUrl} target="_blank" rel="noopener noreferrer">
             校方校區平面圖
+            <ExternalMark glyph={false} />
           </a>
         )}
         <button
@@ -1057,6 +1070,7 @@ function MapContent({
                 rel="noopener noreferrer"
               >
                 從目前位置導航
+                <ExternalMark glyph={false} />
               </a>
               <a
                 className="btn"
@@ -1066,6 +1080,7 @@ function MapContent({
                 rel="noopener noreferrer"
               >
                 使用 Apple 地圖從目前位置導航
+                <ExternalMark glyph={false} />
               </a>
             </div>
             {selected.description && <p>{selected.description}</p>}
@@ -1105,7 +1120,7 @@ function MapContent({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  查看地點來源 ↗
+                  查看地點來源<ExternalMark />
                 </a>
               )}
               {hasOfficialProvidenceLibraryGuide(publicSchool, selected) && (
@@ -1116,6 +1131,7 @@ function MapContent({
                   rel="noopener noreferrer"
                 >
                   查看校方樓層導覽
+                  <ExternalMark glyph={false} />
                 </a>
               )}
               <button

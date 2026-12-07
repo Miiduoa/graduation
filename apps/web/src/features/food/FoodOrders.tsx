@@ -33,6 +33,7 @@ import {
 import { FoodOrderReceipt } from './FoodOrderReceipt';
 import { FoodPickupAgent } from './FoodPickupAgent';
 import styles from './Food.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export function FoodOrders({
   client,
@@ -474,6 +475,7 @@ export function FoodOrderDetail({
                 Date.parse(payment.expiresAt) > now && (
                   <a href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer">
                     前往安全付款頁面
+                    <ExternalMark glyph={false} />
                   </a>
                 )}
             </div>

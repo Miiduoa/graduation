@@ -19,6 +19,7 @@ import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { FOOD_PAGE_SUBTITLE_WHEN_ORDERING_OFF } from '@campus/shared/src/foodPageCopy';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import styles from './Food.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
@@ -401,6 +402,7 @@ function FoodLocations({
                   {location.externalOrderUrl && (
                     <a href={location.externalOrderUrl} target="_blank" rel="noopener noreferrer">
                       前往店家訂餐網站
+                      <ExternalMark glyph={false} />
                     </a>
                   )}
                 </section>

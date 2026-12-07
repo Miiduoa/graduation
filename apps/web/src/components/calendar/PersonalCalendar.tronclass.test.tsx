@@ -135,7 +135,7 @@ it('keeps teaching courses reachable without treating their assignments as perso
   expect(screen.queryByText(/份作業的截止日期尚未確認/)).toBeNull();
   expect(screen.getByText('這段期間沒有已確認的個人作業或測驗截止。')).toBeTruthy();
   fireEvent.click(screen.getByText('授課課程（1）', { selector: 'summary' }));
-  expect(screen.getByRole('link', { name: '查看授課課程：資料庫' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: '查看授課課程：資料庫（另開分頁）' }).getAttribute('href'))
     .toBe('https://tronclass.pu.edu.tw/course/12/content');
 });
 
@@ -149,7 +149,7 @@ it.each(['unknown', undefined] as const)('keeps %s role data reviewable without 
   expect(screen.queryByText(/份作業的截止日期尚未確認/)).toBeNull();
   expect(screen.queryByText(/沒有.*作業或測驗截止/)).toBeNull();
   fireEvent.click(screen.getByText('查看角色待確認的課程', { selector: 'summary' }));
-  expect(screen.getByRole('link', { name: '查看角色待確認課程：資料庫' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: '查看角色待確認課程：資料庫（另開分頁）' }).getAttribute('href'))
     .toBe('https://tronclass.pu.edu.tw/course/12/content');
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
   expect(screen.queryByText(/沒有.*作業或測驗截止/)).toBeNull();

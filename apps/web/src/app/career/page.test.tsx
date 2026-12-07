@@ -79,8 +79,8 @@ it('opens the public career page with locked empty copy and official link withou
   );
   expect(screen.queryByText(/登入以使用/)).toBeNull();
   expect(screen.queryByText(/新增紀錄/)).toBeNull();
-  expect(screen.getByRole('link', { name: '到 104 找更多 ↗' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '到 Cake 找更多 ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 104 找更多（另開分頁）' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 Cake 找更多（另開分頁）' })).toBeTruthy();
 });
 it('renders sourced announcements and calendar confirmation links, not publication dates as deadlines', async () => {
   respond({
@@ -105,7 +105,7 @@ it('renders sourced announcements and calendar confirmation links, not publicati
     ],
   });
   render(<CareerPage />);
-  expect(await screen.findByText('實習公告 ↗')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '實習公告（另開分頁）' })).toBeTruthy();
   const calendar = screen.getByRole('link', { name: /加入行事曆/ });
   expect(new URL(calendar.getAttribute('href')!).searchParams.get('dates')).toBe(
     '20261208/20261209',
@@ -137,7 +137,7 @@ it('labels TaiwanJobs records and links directly to the original job page', asyn
   });
   render(<CareerPage />);
   expect(
-    (await screen.findByRole('link', { name: '開放資料職缺 ↗' })).getAttribute('href'),
+    (await screen.findByRole('link', { name: '開放資料職缺（另開分頁）' })).getAttribute('href'),
   ).toContain('job.taiwanjobs.gov.tw');
   expect(screen.getByText('台灣就業通 · 來源公司欄位')).toBeTruthy();
 });

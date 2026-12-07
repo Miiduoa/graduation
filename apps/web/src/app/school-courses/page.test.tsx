@@ -182,7 +182,7 @@ it('offers the integrated workspace to a signed-out PU student and keeps other s
   context.schoolId = 'nthu';
   view.rerender(<SchoolLmsReadonlyProvider enabled integrationEnabled><SchoolCoursesPage /></SchoolLmsReadonlyProvider>);
   expect(screen.queryByRole('link', { name: '開啟我的玩課雲課程' })).toBeNull();
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
 });
 
 it('loads the selected course state and supports keyboard status selection', async () => {
@@ -277,10 +277,10 @@ it('clears private courses immediately on account or school changes', async () =
   await screen.findByRole('heading', { name: '資料庫管理' });
   context.schoolId = 'nthu'; view.rerender(<SchoolCoursesPage />);
   expect(screen.queryByRole('heading', { name: '資料庫管理' })).toBeNull();
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
-  expect(screen.getByRole('link', { name: '清大 eeclass ↗' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eeclass（另開分頁）' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('link', { name: '前往 WOW Class ↗' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往 WOW Class（另開分頁）' })).toBeNull();
   context.schoolId = 'pu'; context.uid = null; view.rerender(<SchoolCoursesPage />);
   expect(screen.getByText('需要學校帳號')).toBeTruthy();
   expect(loadTronClassCourses).toHaveBeenCalledTimes(1);
@@ -290,7 +290,7 @@ it('opens the selected catalog and carries that campus into personal timetable i
   context.uid = null;
   context.schoolId = 'tw-nchu';
   const view = render(<SchoolCoursesPage />);
-  expect(screen.getByRole('link', { name: '中興大學課程查詢系統 ↗' }).getAttribute('href')).toBe('https://onepiece.nchu.edu.tw/cofsys/plsql/crseqry_home');
+  expect(screen.getByRole('link', { name: '中興大學課程查詢系統（另開分頁）' }).getAttribute('href')).toBe('https://onepiece.nchu.edu.tw/cofsys/plsql/crseqry_home');
   const href = screen.getByRole('link', { name: '匯入我的課表' }).getAttribute('href');
   const url = new URL(href!, 'https://campus.local');
   expect(url.pathname).toBe('/import');

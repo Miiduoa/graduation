@@ -13,6 +13,7 @@ import { findSchoolsByCode } from '@campus/shared/src/schools';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import type { SchoolSearchParams } from '@/lib/pageContext';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = {
   service?: SchoolPublicServiceKind;
@@ -162,7 +163,7 @@ export function SchoolPublicServiceLinks({ service = 'career' }: Props) {
         <p className="eyebrow">{record.name}</p>
         <h2>{serviceHeading(service)}</h2>
         <p>{course ? '開課資料與查詢方式請以校方公告為準。' : '請從學校官網查找相關單位與服務辦法。'}</p>
-        {url && <a href={url} target="_blank" rel="noopener noreferrer">{course?.label ?? `前往${record.name}官網`}</a>}
+        {url && <a href={url} target="_blank" rel="noopener noreferrer">{course?.label ?? `前往${record.name}官網`}<ExternalMark glyph={false} /></a>}
       </section>
     );
   }
@@ -176,6 +177,7 @@ export function SchoolPublicServiceLinks({ service = 'career' }: Props) {
       <p>
         <a href={link.url} target="_blank" rel="noopener noreferrer">
           {link.label}
+          <ExternalMark glyph={false} />
         </a>
       </p>
       <p style={{ color: 'var(--muted)', fontSize: 14 }}>來源：{link.sourceLabel}</p>

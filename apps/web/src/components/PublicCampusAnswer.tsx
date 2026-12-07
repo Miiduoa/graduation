@@ -16,6 +16,7 @@ import {
 } from '@/lib/transit';
 import { AssistantReplyAnchor, AssistantReplyLink } from './AssistantReplyLink';
 import styles from './PublicCampusAnswer.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 /**
  * A direct answer from public campus data, shown before any sign-in prompt or
@@ -238,8 +239,7 @@ function LibraryHoursAnswer({ libraryName, hoursUrl }: { libraryName: string; ho
           className={styles.link}
         >
           看開館時間
-          <span aria-hidden="true"> ↗</span>
-          <span className={styles.srOnly}>（另開分頁）</span>
+          <ExternalMark />
         </AssistantReplyAnchor>
         <AssistantReplyLink href={libraryHref} className={styles.secondaryLink}>
           查館藏

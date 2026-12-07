@@ -153,7 +153,7 @@ it('links the dated Providence safety corridor with a spoken limitation only for
   vi.stubGlobal('fetch', fetchMock);
   const props = { locations: places, selected: places[0], onSelect: vi.fn() };
   const view = render(<CampusSpatialExplorer school="other-school" {...props} />);
-  const name = '校方校園安全走廊（PDF 第 5 頁）';
+  const name = '校方校園安全走廊（PDF 第 5 頁）（另開分頁）';
   await open();
   expect(screen.queryByRole('link', { name })).toBeNull();
 
@@ -165,7 +165,7 @@ it('links the dated Providence safety corridor with a spoken limitation only for
   const note = document.getElementById(link.getAttribute('aria-describedby')!);
   expect(note?.textContent).toContain('2026 年 9 月校安通報');
   expect(note?.textContent).toContain('非即時道路開放、入口或無障礙導航資料');
-  const google = screen.getByRole('link', { name: '開啟步行導航' });
+  const google = screen.getByRole('link', { name: '開啟步行導航（另開分頁）' });
   expect(new URL(google.getAttribute('href')!).searchParams.get('destination')).toBe(`${places[0].lat},${places[0].lng}`);
   expect(fetchMock).not.toHaveBeenCalled();
 
@@ -181,8 +181,8 @@ it('keeps campus-wide safety references available before choosing a destination 
   const view = render(<CampusSpatialExplorer school="pu" {...props} />);
   const tour = within(await open());
   const regionName = '校方校園安全與無障礙參考';
-  const guideName = '校方無障礙設施位置資料（PDF）';
-  const corridorName = '校方校園安全走廊（PDF 第 5 頁）';
+  const guideName = '校方無障礙設施位置資料（PDF）（另開分頁）';
+  const corridorName = '校方校園安全走廊（PDF 第 5 頁）（另開分頁）';
   const region = tour.getByRole('region', { name: regionName });
   const guide = within(region).getByRole('link', { name: guideName });
   const corridor = within(region).getByRole('link', { name: corridorName });
@@ -190,24 +190,24 @@ it('keeps campus-wide safety references available before choosing a destination 
     .toContain('不代表目前地點的入口或無障礙路線已核實');
   expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
     .toContain('非即時道路開放、入口或無障礙導航資料');
-  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
 
   fireEvent.change(tour.getByRole('combobox', { name: '想去哪裡' }), { target: { value: places[0].id } });
-  expect(tour.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeTruthy();
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
   // Overview resets the camera, not the explicitly chosen destination.
-  const googleHref = tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href');
-  const appleHref = tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href');
+  const googleHref = tour.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href');
+  const appleHref = tour.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href');
   const overview = tour.getByRole('button', { name: '看全部地點' });
   fireEvent.click(overview);
   expect(overview.getAttribute('aria-pressed')).toBe('true');
   expect(tour.getByRole('combobox', { name: '想去哪裡' })).toHaveProperty('value', places[0].id);
-  expect(tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')).toBe(googleHref);
-  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')).toBe(appleHref);
+  expect(tour.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')).toBe(googleHref);
+  expect(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')).toBe(appleHref);
   expect(tour.getByRole('link', { name: guideName })).toBe(guide);
   expect(tour.getByRole('link', { name: corridorName })).toBe(corridor);
 
@@ -232,14 +232,14 @@ it.each([
   expect(tour.getByText(new RegExp(message))).toBeTruthy();
   expect(scene.create).not.toHaveBeenCalled();
   const region = tour.getByRole('region', { name: '校方校園安全與無障礙參考' });
-  const guide = within(region).getByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
-  const corridor = within(region).getByRole('link', { name: '校方校園安全走廊（PDF 第 5 頁）' });
+  const guide = within(region).getByRole('link', { name: '校方無障礙設施位置資料（PDF）（另開分頁）' });
+  const corridor = within(region).getByRole('link', { name: '校方校園安全走廊（PDF 第 5 頁）（另開分頁）' });
   expect(document.getElementById(guide.getAttribute('aria-describedby')!)?.textContent)
     .toContain('不代表目前地點的入口或無障礙路線已核實');
   expect(document.getElementById(corridor.getAttribute('aria-describedby')!)?.textContent)
     .toContain('非即時道路開放、入口或無障礙導航資料');
-  expect(tour.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(tour.queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
   expect(tour.getByRole('button', { name: '返回平面地圖' })).toBeTruthy();
   view.rerender(<CampusSpatialExplorer school="other-school" {...props} />);
   expect(screen.queryByRole('region', { name: '校方校園安全與無障礙參考' })).toBeNull();
@@ -281,13 +281,13 @@ it('disambiguates same-name campus markers before opening walking or flat-map na
   act(() => sceneSelect('same-a'));
   expect(within(dialog).getByRole('heading', { name: '教學大樓' })).toBeTruthy();
   expect(duplicateNotice.textContent).toContain('24.225, 120.58，清單第 1 項');
-  expect(new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.225,120.58');
   act(() => sceneSelect('same-c'));
   expect(duplicateNotice.textContent).toContain('24.229, 120.582，清單第 3 項');
-  expect(new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.229,120.582');
-  const appleDirections = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+  const appleDirections = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
   expect(appleDirections.origin).toBe('https://maps.apple.com');
   expect(appleDirections.searchParams.get('daddr')).toBe('24.229,120.582');
   expect(appleDirections.searchParams.get('dirflg')).toBe('w');
@@ -317,7 +317,7 @@ it('disambiguates same-name campus markers before opening walking or flat-map na
   });
   fireEvent.click(previous);
   expect(picker.value).toBe('same-c');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: '在平面地圖查看' }));
   expect(onSelect).toHaveBeenCalledWith(duplicatePlaces[2]);
 });
@@ -336,7 +336,7 @@ it('filters visible destinations without silently replacing the selected navigat
   expect(clearSearch.disabled).toBe(true);
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
   const values = () => Array.from(picker.options).map((option) => option.value);
-  const destination = () => new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  const destination = () => new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination');
 
   fireEvent.change(search, { target: { value: '乙棟　３ｆ' } });
@@ -369,7 +369,7 @@ it('filters visible destinations without silently replacing the selected navigat
   expect(dialog.queryByRole('searchbox', { name: '搜尋導覽地點' })).toBeNull();
   expect(document.activeElement).toBe(picker);
   expect(values()).toEqual(['', 'c']);
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
 
   // Expanding the filtered map must not resurrect the hidden search or a revoked destination.
   view.rerender(<CampusSpatialExplorer {...props} locations={classrooms} />);
@@ -378,7 +378,7 @@ it('filters visible destinations without silently replacing the selected navigat
   expect((dialog.getByRole('button', { name: '清除地點搜尋' }) as HTMLButtonElement).disabled).toBe(true);
   expect(values()).toEqual(['', 'a', 'b', 'c']);
   expect(picker.value).toBe('');
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   fireEvent.change(picker, { target: { value: 'c' } });
   expect(destination()).toBe('24.229,120.58');
 });
@@ -400,8 +400,8 @@ it.each(['clear', 'confirm'] as const)('hands focus from the removed %s search c
   expect(document.activeElement).toBe(picker);
   expect(picker.value).toBe('');
   expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', places[1].id]);
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(dialog.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
   expect(props.onSelect).not.toHaveBeenCalled();
 });
 
@@ -422,7 +422,7 @@ it('hands focus to the picker when a refreshed search becomes ambiguous and remo
   expect(document.activeElement).toBe(picker);
   expect(picker.value).toBe('');
   expect(dialog.getByText(/找到 2 個地點/)).toBeTruthy();
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect(props.onSelect).not.toHaveBeenCalled();
 });
 
@@ -431,7 +431,7 @@ it.each(['navigation', 'picker', 'blur'] as const)('does not recover search focu
   const view = render(<CampusSpatialExplorer {...props} locations={places} />);
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
-  const navigation = dialog.getByRole('link', { name: '開啟步行導航' });
+  const navigation = dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
   const destination = navigation.getAttribute('href');
   const focused = focusTarget === 'navigation' ? navigation : focusTarget === 'picker' ? picker : document.body;
@@ -462,7 +462,7 @@ it('hands removed search focus to the existing return action when no valid coord
   expect(document.activeElement).toBe(back);
   expect(dialog.getByText('目前沒有可用的地點座標。')).toBeTruthy();
   expect(dialog.queryByRole('combobox', { name: '想去哪裡' })).toBeNull();
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect(props.onSelect).not.toHaveBeenCalled();
   fireEvent.click(back);
   expect(screen.queryByRole('dialog', { name: '校園空間導覽' })).toBeNull();
@@ -530,7 +530,7 @@ it('finds destinations by recorded facilities without changing or starting navig
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
-  const destination = () => new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  const destination = () => new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination');
 
   fireEvent.change(search, { target: { value: '飲水機' } });
@@ -589,7 +589,7 @@ it.each([
     fireEvent.change(search, { target: { value: '資管系4F' } });
     fireEvent.click(dialog.getByRole('button', { name: '選擇：主顧樓' }));
     expect(picker.value).toBe(hall.id);
-    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
       .searchParams.get('destination')).toBe(`${hall.lat},${hall.lng}`);
   }
   expect(onSelect).not.toHaveBeenCalled();
@@ -637,20 +637,20 @@ it.each([
     expect(picker.value).toBe(siyuan.id);
     expect(dialog.getByText('思源樓 · 校方公開樓層資訊')).toBeTruthy();
     expect(dialog.getByText('管理學院辦公室：303 室。')).toBeTruthy();
-    expect(dialog.getByRole('link', { name: '查看管理學院辦公室位置' }).getAttribute('href'))
+    expect(dialog.getByRole('link', { name: '查看管理學院辦公室位置（另開分頁）' }).getAttribute('href'))
       .toBe('https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw');
-    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
       .searchParams.get('destination')).toBe(`${siyuan.lat},${siyuan.lng}`);
   }
   fireEvent.change(search, { target: { value: '' } });
   fireEvent.change(picker, { target: { value: wenxing.id } });
   expect(Boolean(dialog.queryByText('文興樓 · 校方公開樓層資訊'))).toBe(matches);
-  expect(Boolean(dialog.queryByRole('link', { name: '查看學務處辦公室位置' }))).toBe(matches);
-  expect(Boolean(dialog.queryByRole('link', { name: '查看綜合業務組辦公室位置' }))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看學務處辦公室位置（另開分頁）' }))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看綜合業務組辦公室位置（另開分頁）' }))).toBe(matches);
   expect(dialog.queryByText('思源樓 · 校方公開樓層資訊')).toBeNull();
   fireEvent.change(picker, { target: { value: siyuan.id } });
   expect(Boolean(dialog.queryByText('思源樓 · 校方公開樓層資訊'))).toBe(matches);
-  expect(Boolean(dialog.queryByRole('link', { name: '查看管理學院辦公室位置' }))).toBe(matches);
+  expect(Boolean(dialog.queryByRole('link', { name: '查看管理學院辦公室位置（另開分頁）' }))).toBe(matches);
   expect(dialog.queryByText('文興樓 · 校方公開樓層資訊')).toBeNull();
   expect(onSelect).not.toHaveBeenCalled();
 });
@@ -673,7 +673,7 @@ it.each([
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
-  const directions = () => new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  const directions = () => new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination');
   for (const value of ['討論室', '數位學習中心', '蓋夏廳', '自習室 B2F', '自習室地下2樓', '自習室 B2', '自習室 Ｂ２',
     '期刊室 B1', '期刊室 B2', '蓋夏圖書館 自習室 B2',
@@ -717,7 +717,7 @@ it.each(['pu', 'other-school'])('offers the official classroom reference only on
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
-  const classroomLink = () => dialog.queryByRole('link', { name: '查看校方教室設備及借用清單' });
+  const classroomLink = () => dialog.queryByRole('link', { name: '查看校方教室設備及借用清單（另開分頁）' });
   expect(classroomLink()).toBeNull();
   fireEvent.change(search, { target: { value: 'ZZ999' } });
   expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
@@ -729,7 +729,7 @@ it.each(['pu', 'other-school'])('offers the official classroom reference only on
     expect(classroomLink()?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(dialog.getByText(/清單不代表目前教室位置或通行路線已核實/)).toBeTruthy();
   }
-  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe(`${places[0].lat},${places[0].lng}`);
   fireEvent.change(search, { target: { value: '圖書館' } });
   expect(classroomLink()).toBeNull();
@@ -761,8 +761,8 @@ it.each([
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(matches ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
     expect(Boolean(dialog.queryByText(/依校方樓別資料尋找校舍/))).toBe(matches);
-    const codeSource = dialog.queryByRole('link', { name: '查看校方樓別簡稱表' });
-    const classroomSource = dialog.queryByRole('link', { name: '查看校方教室設備及借用清單' });
+    const codeSource = dialog.queryByRole('link', { name: '查看校方樓別簡稱表（另開分頁）' });
+    const classroomSource = dialog.queryByRole('link', { name: '查看校方教室設備及借用清單（另開分頁）' });
     expect(Boolean(codeSource)).toBe(matches);
     expect(Boolean(classroomSource)).toBe(school === 'pu');
     if (matches) {
@@ -781,13 +781,13 @@ it.each([
     fireEvent.change(search, { target: { value: query } });
     expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
     expect(dialog.queryByText(/依校方樓別資料尋找校舍/)).toBeNull();
-    expect(dialog.queryByRole('link', { name: '查看校方樓別簡稱表' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: '查看校方樓別簡稱表（另開分頁）' })).toBeNull();
   }
   if (matches) {
     fireEvent.change(search, { target: { value: 'AK303' } });
     fireEvent.click(dialog.getByRole('button', { name: '選擇：' + renyuan.name }));
     expect(picker.value).toBe(renyuan.id);
-    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+    expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
       .searchParams.get('destination')).toBe(`${renyuan.lat},${renyuan.lng}`);
   }
   expect(onSelect).not.toHaveBeenCalled();
@@ -826,7 +826,7 @@ it('confirms a unique search destination with Enter but not during IME or ambigu
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(picker.value).toBe('b');
   expect(document.activeElement).toBe(dialog.getByRole('button', { name: /^選擇：/ }));
-  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.228,120.582');
   expect(onSelect).not.toHaveBeenCalled();
 });
@@ -853,7 +853,7 @@ it('matches recorded floor aliases exactly without guessing floors from other fi
   fireEvent.change(search, { target: { value: '乙棟 13樓' } });
   expect(values()).toEqual(['', 'thirteenth']);
   expect(dialog.getByRole('button', { name: '選擇：乙棟' })).toBeTruthy();
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   fireEvent.change(search, { target: { value: '99樓' } });
   expect(values()).toEqual(['']);
   expect(dialog.getByText(/沒有符合的地點/)).toBeTruthy();
@@ -883,7 +883,7 @@ it('matches explicit basement floor aliases without mixing above-ground floors o
     fireEvent.change(search, { target: { value: query } });
     expect(values()).toEqual(['', id]);
     expect(picker.value).toBe('');
-    expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   }
   fireEvent.change(search, { target: { value: '地下99樓' } });
   expect(values()).toEqual(['']);
@@ -914,7 +914,7 @@ it('finds compact Chinese building and floor queries without inferring classroom
     fireEvent.change(search, { target: { value: query } });
     expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', expected]);
     expect(picker.value).toBe('');
-    expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   }
   for (const query of ['丙棟3F', '丙棟3 F', '甲棟 1 3 F', '甲棟 3 F 13 F',
     '丙棟，3F', '甲棟，3F101', '甲棟，1 3 F', '甲棟，3F 13F', 'A,304F']) {
@@ -931,9 +931,9 @@ it('requires an explicit selection even when destination search finds a single r
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
   expect(Array.from(picker.options).map((option) => option.value)).toEqual(['', 'library']);
   expect(picker.value).toBe('');
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   fireEvent.change(picker, { target: { value: 'library' } });
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('offers an explicit direct choice only for a unique search result and never launches navigation', async () => {
@@ -953,14 +953,14 @@ it('offers an explicit direct choice only for a unique search result and never l
   fireEvent.change(search, { target: { value: '乙棟　３ｆ' } });
   const button = dialog.getByRole('button', { name: /^選擇：討論室.*乙棟.*3F/ });
   expect(picker.value).toBe('');
-  expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   // A touch browser can dispatch click without focusing the button first.
   act(() => search.focus());
   expect(document.activeElement).toBe(search);
   fireEvent.click(button);
   expect(picker.value).toBe('b');
   expect(document.activeElement).toBe(button);
-  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.228,120.582');
   expect(onSelect).not.toHaveBeenCalled();
   fireEvent.change(search, { target: { value: '未知地點' } });
@@ -990,9 +990,9 @@ it('includes existing building and floor context in duplicate destination contro
   expect(dialog.getByRole('slider', { name: /導覽進度/ }).getAttribute('aria-valuetext')).toContain(options[1]);
   expect(dialog.getByText(/同名地點：目前選擇/).textContent).toContain('地點資料：乙棟 · 樓層：3F');
   expect(dialog.getByText(/導航僅以目前地點標記為目的地/).textContent).toContain('並非已核實的校舍入口');
-  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!)
+  expect(new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('destination')).toBe('24.227,120.581');
-  expect(new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!)
+  expect(new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!)
     .searchParams.get('daddr')).toBe('24.227,120.581');
   fireEvent.change(picker, { target: { value: 'room-c' } });
   expect(dialog.getByText(/同名地點：目前選擇/).textContent).not.toContain('地點資料：');
@@ -1007,8 +1007,8 @@ it('shows the original marker coordinate and updates both navigation destination
 
   fireEvent.change(picker, { target: { value: 'dorm' } });
   expect(within(dialog).getByText('地圖標記座標：24.228, 120.582（非建築入口）')).toBeTruthy();
-  const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+  const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
   expect(google.searchParams.get('destination')).toBe('24.228,120.582');
   expect(apple.searchParams.get('daddr')).toBe('24.228,120.582');
 });
@@ -1019,8 +1019,8 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   const view = render(<CampusSpatialExplorer {...props} mapRoute={mapRoute} />);
   const dialog = within(await open());
   const origin = () => [
-    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('origin'),
-    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!).searchParams.get('saddr'),
+    new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!).searchParams.get('origin'),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!).searchParams.get('saddr'),
   ];
   expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
   expect(dialog.getByText(/沿用平面地圖設定的起點/).textContent).toContain(places[0].name);
@@ -1040,7 +1040,7 @@ it('preserves the flat-map route origin only for the matching spatial destinatio
   expect(dialog.queryByText(/沿用平面地圖設定的起點/)).toBeNull();
   const note = dialog.getByText(/原平面地圖路線的起訖地點已無法確認，未沿用原起點/);
   expect(note.textContent).toContain('請在外部地圖確認起點後再出發');
-  for (const name of ['開啟步行導航', '開啟 Apple 地圖步行導航']) {
+  for (const name of ['開啟步行導航（另開分頁）', '開啟 Apple 地圖步行導航（另開分頁）']) {
     expect(dialog.getByRole('link', { name }).getAttribute('aria-describedby')).toBe(note.id);
   }
 
@@ -1070,8 +1070,8 @@ it('does not hand off zero-distance walking routes between distinct co-located P
   const view = render(<CampusSpatialExplorer {...props} mapRoute={[nearby, places[1]]} />);
   const dialog = within(await open());
   const links = () => [
-    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!),
-    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!),
+    new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!),
   ];
   const [google, apple] = links();
   expect(google.searchParams.get('origin')).toBeNull();
@@ -1081,7 +1081,7 @@ it('does not hand off zero-distance walking routes between distinct co-located P
   const note = dialog.getByText(/原平面地圖起訖標記座標相同，未沿用原起點/);
   expect(note.textContent).toContain('請在外部地圖確認起點後再出發');
   expect(dialog.queryByText(/沿用平面地圖設定的起點/)).toBeNull();
-  for (const name of ['開啟步行導航', '開啟 Apple 地圖步行導航']) {
+  for (const name of ['開啟步行導航（另開分頁）', '開啟 Apple 地圖步行導航（另開分頁）']) {
     expect(dialog.getByRole('link', { name }).getAttribute('aria-describedby')).toBe(note.id);
   }
   view.rerender(<CampusSpatialExplorer {...props} mapRoute={[places[0], places[1]]} />);
@@ -1098,8 +1098,8 @@ it('keeps the selected destination and valid route usable beside null cached row
   const view = render(<CampusSpatialExplorer {...props} locations={rows} />);
   const dialog = within(await open());
   const origin = () => [
-    new URL(dialog.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('origin'),
-    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!).searchParams.get('saddr'),
+    new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!).searchParams.get('origin'),
+    new URL(dialog.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!).searchParams.get('saddr'),
   ];
   expect(dialog.getByRole('heading', { name: places[1].name })).toBeTruthy();
   expect(origin()).toEqual(['24.226,120.58', '24.226,120.58']);
@@ -1173,7 +1173,7 @@ it('uses the observer during startup and restore when host coordinates are non-f
     fireEvent(window, new Event('resize'));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     bounds.mockRestore();
   }
@@ -1211,7 +1211,7 @@ it('uses the legacy default when no observer or finite host dimensions are avail
     fireEvent(window, new Event('scroll'));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     bounds.mockRestore();
   }
@@ -1252,7 +1252,7 @@ it('keeps the legacy scene active when layout viewport dimensions are unavailabl
     fireEvent(window, new Event('resize'));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     bounds.mockRestore();
   }
@@ -1297,7 +1297,7 @@ it('starts with a positive observer when layout viewport dimensions are unavaila
     fireEvent(window, new Event('resize'));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     bounds.mockRestore();
   }
@@ -1346,7 +1346,7 @@ it('uses observer visibility when host edges contradict its dimensions', async (
     fireEvent(window, new Event('resize'));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     rect.mockRestore();
   }
@@ -1376,7 +1376,7 @@ it('uses the legacy default without an observer when host edges contradict its d
     fireEvent(window, new Event('scroll'));
     await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(1));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     rect.mockRestore();
   }
@@ -1414,7 +1414,7 @@ it('uses the latest matching observation in one rapid-scroll batch', async () =>
     ], {} as IntersectionObserver));
     expect(scene.create).not.toHaveBeenCalled();
     expect(host.parentElement?.dataset.spatialState).toBe('deferred');
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     top = 40;
     act(() => intersection?.([
@@ -1464,7 +1464,7 @@ it('does not allocate offscreen WebGL or start its deadline until the canvas ent
     const graphics = within(dialog).getByRole('group', { name: '校園地點空間圖' });
     expect(graphics.parentElement?.getAttribute('data-spatial-state')).toBe('deferred');
     expect(within(dialog).getByText(/滑動至空間圖後才載入/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create).not.toHaveBeenCalled();
     expect(timerSpy.mock.calls.some(([, delay]) => delay === 12_000)).toBe(false);
 
@@ -1562,7 +1562,7 @@ it('does not start or resume WebGL when the canvas only touches the viewport edg
   notify(130, 280, 160);
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   // An empty callback is not an offscreen entry. A WebView that delivers []
   // must not pause a still-visible map or open its focus-stealing recovery UI.
@@ -1688,7 +1688,7 @@ it('uses the latest viewport state when a fast mobile scroll batches observer en
   notify(true);
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('honors the latest host entry across layout changes and ignores foreign targets', async () => {
@@ -1709,7 +1709,7 @@ it('honors the latest host entry across layout changes and ignores foreign targe
   const graphics = within(dialog).getByRole('group', { name: '校園地點空間圖' });
   expect(observedHost).toBe(graphics);
   expect(scene.create).not.toHaveBeenCalled();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   const foreign = document.createElement('div');
   act(() => intersection?.(([{ isIntersecting: true, time: 900, target: foreign }] as unknown as IntersectionObserverEntry[]), {} as IntersectionObserver));
@@ -1756,7 +1756,7 @@ it('honors the latest host entry across layout changes and ignores foreign targe
   ] as unknown as IntersectionObserverEntry[]), {} as IntersectionObserver));
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('offers an accessible way to recover a suspended scene when mobile visibility stops updating', async () => {
@@ -1798,7 +1798,7 @@ it('offers an accessible way to recover a suspended scene when mobile visibility
   expect(host.tabIndex).toBe(-1);
   expect(host.getAttribute('aria-hidden')).toBe('true');
   expect(host.hasAttribute('inert')).toBe(true);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   notify(true, 300);
   expect(within(dialog).queryByRole('button', { name: '重新啟動立體畫面' })).toBeNull();
@@ -1820,7 +1820,7 @@ it('offers an accessible way to recover a suspended scene when mobile visibility
   expect(document.activeElement).toBe(host);
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
   expect(within(dialog).queryByRole('button', { name: '重新啟動立體畫面' })).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('suspends stale observer-positive WebGL while nested dialog scroll clips the canvas', async () => {
@@ -1864,7 +1864,7 @@ it('suspends stale observer-positive WebGL while nested dialog scroll clips the 
     fireEvent.scroll(dialog);
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     hostBounds.mockRestore();
     dialogBounds.mockRestore();
@@ -1881,7 +1881,7 @@ it('keeps keyboard focus on directions instead of stealing it during offscreen 3
     selected={places[0]} onSelect={vi.fn()} />);
   const dialog = await open();
   const host = within(dialog).getByRole('group', { name: '校園地點空間圖' });
-  const directions = within(dialog).getByRole('link', { name: '開啟步行導航' });
+  const directions = within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' });
   const notify = (visible: boolean) => act(() => intersection?.([{
     target: host, isIntersecting: visible,
     intersectionRect: { width: visible ? 280 : 0, height: visible ? 160 : 0 },
@@ -1908,7 +1908,7 @@ it('keeps keyboard focus on directions instead of stealing it during offscreen 3
   notify(true);
   expect(document.activeElement).toBe(directions);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('recovers focus blurred by scene deactivation without overriding a deliberate focus move', async () => {
@@ -1921,7 +1921,7 @@ it('recovers focus blurred by scene deactivation without overriding a deliberate
     selected={places[0]} onSelect={vi.fn()} />);
   const dialog = await open();
   const host = within(dialog).getByRole('group', { name: '校園地點空間圖' });
-  const directions = within(dialog).getByRole('link', { name: '開啟步行導航' });
+  const directions = within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' });
   await waitFor(() => expect(host.tabIndex).toBe(0));
 
   // JSDOM has no layout: give observerEntry an actual visible rectangle so
@@ -1974,7 +1974,7 @@ it('moves focus from the restart button into the scene when auto-resume removes 
     selected={places[0]} onSelect={vi.fn()} />);
   const dialog = await open();
   const host = within(dialog).getByRole('group', { name: '校園地點空間圖' });
-  const directions = within(dialog).getByRole('link', { name: '開啟步行導航' });
+  const directions = within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' });
   const notify = (visible: boolean) => act(() => intersection?.([{
     target: host, isIntersecting: visible,
     intersectionRect: { width: visible ? 280 : 0, height: visible ? 160 : 0 },
@@ -1994,7 +1994,7 @@ it('moves focus from the restart button into the scene when auto-resume removes 
   expect(document.activeElement).toBe(host);
   expect(host.tabIndex).toBe(0);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('uses the last matching entry even when it has no timestamp', async () => {
@@ -2027,7 +2027,7 @@ it('uses the last matching entry even when it has no timestamp', async () => {
   notify([{ isIntersecting: true }]);
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
   expect(scene.create).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('ignores a queued visibility callback after the spatial dialog releases WebGL', async () => {
@@ -2070,15 +2070,15 @@ it('keeps Save-Data browsers marker-only until explicit 3D consent, including af
     const manual = await within(dialog).findByRole('button', { name: '仍要開啟立體畫面' });
     expect(within(dialog).getByText(/瀏覽器已開啟省流量模式/)).toBeTruthy();
     expect(scene.create).not.toHaveBeenCalled();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeTruthy();
 
     manual.focus();
     fireEvent.click(manual);
     await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(1));
     expect(within(dialog).queryByRole('button', { name: '仍要開啟立體畫面' })).toBeNull();
     expect(document.activeElement).toBe(within(dialog).getByRole('group', { name: '校園地點空間圖' }));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
     expect(screen.queryByRole('dialog', { name: '校園空間導覽' })).toBeNull();
@@ -2087,7 +2087,7 @@ it('keeps Save-Data browsers marker-only until explicit 3D consent, including af
     dialog = screen.getByRole('dialog', { name: '校園空間導覽' });
     await within(dialog).findByRole('button', { name: '仍要開啟立體畫面' });
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     if (previousConnection) Object.defineProperty(navigator, 'connection', previousConnection);
     else Reflect.deleteProperty(navigator, 'connection');
@@ -2111,8 +2111,8 @@ it('does not transfer optional Providence OSM geometry in Save-Data before expli
     expect(await within(dialog).findByText(/省流量模式已暫停下載靜宜建築輪廓/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(scene.create).not.toHaveBeenCalled();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeTruthy();
     fireEvent(window, new Event('pageshow'));
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -2128,7 +2128,7 @@ it('does not transfer optional Providence OSM geometry in Save-Data before expli
     dialog = screen.getByRole('dialog', { name: '校園空間導覽' });
     expect(await within(dialog).findByText(/省流量模式已暫停下載靜宜建築輪廓/)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: '仍要開啟立體畫面' })).toBeTruthy();
   } finally {
     if (previousConnection) Object.defineProperty(navigator, 'connection', previousConnection);
@@ -2157,7 +2157,7 @@ it('scrolls an offscreen 3D host into the modal before manual recovery', async (
 
   expect(graphics.parentElement?.dataset.spatialState).toBe('deferred');
   expect(scene.create).not.toHaveBeenCalled();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   fireEvent.click(within(dialog).getByRole('button', { name: '手動開啟立體畫面' }));
   expect(scrollToCanvas).toHaveBeenCalledExactlyOnceWith({
@@ -2185,7 +2185,7 @@ it.each(['outside the viewport', 'clipped by the dialog'])('scrolls before resta
   fireEvent.click(screen.getByRole('button', { name: '空間導覽' }));
   const dialog = screen.getByRole('dialog', { name: '校園空間導覽' });
   expect(scene.create).not.toHaveBeenCalled();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   const manual = within(dialog).getByRole('button', { name: '手動開啟立體畫面' });
   manual.focus();
   expect(document.activeElement).toBe(manual);
@@ -2228,7 +2228,7 @@ it.each(['outside the viewport', 'clipped by the dialog'])('scrolls before resta
   expect(scrollToCanvas).toHaveBeenCalledOnce();
   expect(scene.create).toHaveBeenCalledTimes(3);
   expect(scene.setActive).toHaveBeenLastCalledWith(true);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('remeasures layout on manual restart after an offscreen observer result', async () => {
@@ -2291,7 +2291,7 @@ it('keeps automatic WebGL deferred when the canvas is clipped and the observer i
     // The host overlaps the dialog border but ends above the scrollport.
     expect(scene.create).not.toHaveBeenCalled();
     expect(graphics.parentElement?.getAttribute('data-spatial-state')).toBe('deferred');
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     // Scrolling the host into the actual dialog bounds plus a fresh positive
     // observation is sufficient; do not require manual start or a second GPU.
@@ -2694,7 +2694,7 @@ it('restores manual 3D startup after a background open with no WebView visibilit
     fireEvent.click(screen.getByRole('button', { name: '空間導覽' }));
     const dialog = screen.getByRole('dialog', { name: '校園空間導覽' });
     const graphics = within(dialog).getByRole('group', { name: '校園地點空間圖' });
-    const walkingLink = within(dialog).getByRole('link', { name: '開啟步行導航' });
+    const walkingLink = within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' });
     const walkingHref = walkingLink.getAttribute('href');
     expect(walkingHref).toBeTruthy();
     expect(new URL(walkingHref!).searchParams.get('travelmode')).toBe('walking');
@@ -2713,7 +2713,7 @@ it('restores manual 3D startup after a background open with no WebView visibilit
     expect(graphics.parentElement?.getAttribute('data-spatial-state')).toBe('deferred');
     expect(within(dialog).queryByText(/目前位於背景分頁/)).toBeNull();
     expect(within(dialog).getByText(/滑動至空間圖後才載入.*可手動開啟/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')).toBe(walkingHref);
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')).toBe(walkingHref);
 
     top = 40;
     fireEvent.click(within(dialog).getByRole('button', { name: '手動開啟立體畫面' }));
@@ -2722,7 +2722,7 @@ it('restores manual 3D startup after a background open with no WebView visibilit
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     fireEvent(window, new Event('pageshow'));
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')).toBe(walkingHref);
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')).toBe(walkingHref);
   } finally {
     timerSpy.mockRestore();
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
@@ -2779,7 +2779,7 @@ it('fully tears down WebGL and page listeners if WebView observer disconnect thr
     const { unmount } = render(<CampusSpatialExplorer school="other-school"
       locations={places} selected={places[0]} onSelect={vi.fn()} />);
     const dialog = await open();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     // The WebView's broken disconnect must not interrupt the rest of cleanup.
     expect(() => unmount()).not.toThrow();
     expect(brokenDisconnect).toHaveBeenCalledTimes(1);
@@ -2831,7 +2831,7 @@ it.each(['missing', 'constructor', 'observe'] as const)(
       expect(host.parentElement?.getAttribute('data-spatial-state')).toBe('deferred');
       expect(scene.create).not.toHaveBeenCalled();
       expect(timerSpy.mock.calls.some(([, delay]) => delay === 12_000)).toBe(false);
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
       // Scroll inside the dialog: no resize event and no working observer.
       onscreen = true;
@@ -2846,7 +2846,7 @@ it.each(['missing', 'constructor', 'observe'] as const)(
       fireEvent.scroll(host.parentElement!);
       expect(scene.setActive).toHaveBeenLastCalledWith(true);
       expect(scene.create).toHaveBeenCalledTimes(1);
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
       unmount();
       const calls = scene.setActive.mock.calls.length;
@@ -2884,7 +2884,7 @@ it('uses the legacy visibility default when both observer and viewport bounds ar
     const dialog = screen.getByRole('dialog', { name: '校園空間導覽' });
     const host = within(dialog).getByRole('group', { name: '校園地點空間圖' });
     await waitFor(() => expect(host.parentElement?.getAttribute('data-spatial-state')).toBe('ready'));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     viewport.height = window.innerHeight;
     act(() => viewport.dispatchEvent(new Event('resize')));
@@ -2928,7 +2928,7 @@ it.each(['constructor', 'observe'] as const)(
     const graphics = within(dialog).getByRole('group', { name: '校園地點空間圖' });
     await waitFor(() => expect(graphics.parentElement?.getAttribute('data-spatial-state')).toBe('ready'));
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(brokenDisconnect).toHaveBeenCalledTimes(failurePoint === 'observe' ? 1 : 0);
     // Even a failed constructor can leave a queued callback in a WebView.
     // Neither failure path may let it deactivate the eager fallback scene.
@@ -2938,7 +2938,7 @@ it.each(['constructor', 'observe'] as const)(
     expect(scene.setActive).not.toHaveBeenCalledWith(false);
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
     expect(graphics.parentElement?.getAttribute('data-spatial-state')).toBe('ready');
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     fireEvent(window, new Event('pageshow'));
     expect(scene.create).toHaveBeenCalledTimes(1);
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
@@ -2972,7 +2972,7 @@ it('delays hidden-tab WebGL startup and its 12-second deadline until the tour is
     expect(graphics.getAttribute('tabindex')).toBe('0');
     fireEvent(window, new Event('pageshow'));
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     timerSpy.mockRestore();
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
@@ -3001,7 +3001,7 @@ it('pauses in-flight 3D module startup when the tab backgrounds before import se
     expect(within(dialog).getByRole('group', { name: '校園地點空間圖' }).parentElement?.getAttribute('data-spatial-state')).toBe('ready');
     fireEvent(window, new Event('pageshow'));
     expect(scene.create).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   }
@@ -3026,7 +3026,7 @@ it('defers WebGL after Safari pagehide before visibilitychange and resumes once 
     expect(scene.create).not.toHaveBeenCalled();
     expect(timerSpy.mock.calls.some(([, delay]) => delay === 12_000)).toBe(true);
     expect(within(dialog).getByRole('status').textContent).toContain('返回導覽後才會啟動立體畫面');
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     fireEvent(window, new Event('pageshow'));
     await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(1));
@@ -3173,7 +3173,7 @@ it('leaves focus alone when automatic startup removes the manual-open button but
       selected={places[0]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '空間導覽' }));
     const graphics = screen.getByRole('group', { name: '校園地點空間圖' });
-    const directions = screen.getByRole('link', { name: '開啟步行導航' });
+    const directions = screen.getByRole('link', { name: '開啟步行導航（另開分頁）' });
     directions.focus();
     top = 40;
     await act(async () => { fireEvent.scroll(window); });
@@ -3460,7 +3460,7 @@ it('pauses on layout resize and resumes on visual viewport resize when the obser
     expect(scene.setActive).toHaveBeenLastCalledWith(false);
     expect(scene.create).toHaveBeenCalledTimes(1);
     expect(within(dialog).getByRole('button', { name: '重新啟動立體畫面' })).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     vi.stubGlobal('innerHeight', height);
     act(() => viewport.dispatchEvent(new Event('resize')));
@@ -3764,7 +3764,7 @@ it.each([
     }
     expect(document.activeElement).toBe(choice);
     expect(picker.value).toBe('library');
-    expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     // Focus left the search field for a non-editable button and there is no
     // virtualKeyboard overlap, so a leftover shrunken viewport must not block 3D.
     await act(async () => vi.advanceTimersByTimeAsync(0));
@@ -3965,7 +3965,7 @@ it('pauses when a keyboard rectangle intersects the visible canvas without overl
   try {
     act(() => intersection?.([observerEntry(graphics, true)], {} as IntersectionObserver));
     expect(scene.setActive).toHaveBeenLastCalledWith(true);
-    act(() => dialog.getByRole('link', { name: '開啟步行導航' }).focus());
+    act(() => dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).focus());
     expect(document.activeElement?.tagName).not.toMatch(/^(INPUT|TEXTAREA)$/);
 
     // Some WebViews report an intersecting rectangle and omit overlaysContent.
@@ -4512,7 +4512,7 @@ it('opens graphics only on request, uses the current places, and leaves selectio
   expect(screen.queryByText('主顧樓')).toBeNull();
   expect(within(dialog).getByText(/不代表建築外觀或室內動線/)).toBeTruthy();
   expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('');
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect(scene.setView).toHaveBeenLastCalledWith({ selectedId: null, overhead: false, motion: true, dark: false, bearing: DEFAULT_SPATIAL_BEARING, zoom: 1 });
   fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
   expect(onSelect).not.toHaveBeenCalled();
@@ -4529,7 +4529,7 @@ it('connects scene markers, the progress control, directions and the original ma
   const callbacks = scene.create.mock.calls[0][2];
   act(() => callbacks.onSelect('dorm'));
   expect(within(dialog).getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
-  const directionLink = within(dialog).getByRole('link', { name: '開啟步行導航' });
+  const directionLink = within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' });
   const directions = new URL(directionLink.getAttribute('href')!);
   expect(directions.searchParams.get('destination')).toBe('24.228,120.582');
   expect(directions.searchParams.get('travelmode')).toBe('walking');
@@ -4639,7 +4639,7 @@ it('keeps real place information and navigation available after WebGL failure an
   expect(within(dialog).queryByRole('group', { name: '調整空間視角' })).toBeNull();
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
   expect(within(dialog).getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   const retry = within(dialog).getByRole('button', { name: '重試立體畫面' });
   retry.focus();
   expect(document.activeElement).toBe(retry);
@@ -4753,7 +4753,7 @@ it('preserves single-source warnings and their exact source links', async () => 
   render(<CampusSpatialExplorer school="pu" locations={[parking]} selected={parking} onSelect={vi.fn()} />);
   const dialog = await open();
   expect(within(dialog).getByText(/僅有單一資料來源/)).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '查看地點資料來源 ↗' }).getAttribute('href')).toBe(parking.sourceUrl);
+  expect(within(dialog).getByRole('link', { name: '查看地點資料來源（另開分頁）' }).getAttribute('href')).toBe(parking.sourceUrl);
   expect(within(dialog).getByRole('slider').hasAttribute('disabled')).toBe(true);
   expect(within(dialog).getByRole('button', { name: '上一個地點' }).hasAttribute('disabled')).toBe(true);
 });
@@ -4811,8 +4811,8 @@ it('opens destination details and walking navigation when the selected deep link
   });
 
   expect(tour.getByRole('heading', { name: places[0].name })).toBeTruthy();
-  const google = new URL(tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+  const google = new URL(tour.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
   const coordinates = `${places[0].lat},${places[0].lng}`;
   expect(google.searchParams.get('destination')).toBe(coordinates);
   expect(apple.searchParams.get('daddr')).toBe(coordinates);
@@ -4845,16 +4845,16 @@ it('withdraws inherited navigation when a source makes the original automatic ma
   const props = { school: 'other-school', onSelect: vi.fn() };
   const view = render(<CampusSpatialExplorer {...props} locations={places} selected={places[0]} />);
   const dialog = await open();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   // The old ID can still exist; the parent has withdrawn its automatic choice.
   view.rerender(<CampusSpatialExplorer {...props} locations={places} selected={null} />);
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('');
   expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: null }));
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
   view.rerender(<CampusSpatialExplorer {...props} locations={[...places]} selected={null} />);
   expect(within(dialog).getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('requires a fresh choice when the selected location disappears instead of using the first replacement', async () => {
@@ -4864,7 +4864,7 @@ it('requires a fresh choice when the selected location disappears instead of usi
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
   const replacement = { ...places[1], id: 'replacement-dorm' };
   view.rerender(<CampusSpatialExplorer {...props} locations={[replacement]} selected={null} />);
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect(within(dialog).queryByRole('heading', { name: '本校宿舍' })).toBeNull();
   const missingGuidance = within(dialog).getByText(/先前選擇的地點已變更或不在目前地圖範圍/);
   expect(missingGuidance.getAttribute('role')).toBe('status');
@@ -4875,8 +4875,8 @@ it('requires a fresh choice when the selected location disappears instead of usi
   expect(scene.setView).toHaveBeenLastCalledWith(expect.objectContaining({ selectedId: null }));
 
   view.rerender(<CampusSpatialExplorer {...props} locations={places} selected={places[0]} />);
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
 });
 
 it('requires a fresh choice when the source reuses an inherited POI ID at a different destination', async () => {
@@ -4884,7 +4884,7 @@ it('requires a fresh choice when the source reuses an inherited POI ID at a diff
   const props = { school: 'other-school', onSelect };
   const view = render(<CampusSpatialExplorer {...props} locations={places} selected={places[0]} />);
   const dialog = await open();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   const replacement = { ...places[0], lat: places[0].lat + 0.002, name: '新圖書館' };
   view.rerender(<CampusSpatialExplorer {...props} locations={[replacement, places[1]]} selected={places[0]} />);
@@ -4892,8 +4892,8 @@ it('requires a fresh choice when the source reuses an inherited POI ID at a diff
   // controls. A changed model intentionally disposes the previous WebGL
   // scene and asynchronously imports/creates the replacement scene, so its
   // setView() call is not guaranteed during the same React render tick.
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
   const changedGuidance = within(dialog).getByText(/先前選擇的地點已變更或不在目前地圖範圍/);
   expect(changedGuidance.getAttribute('role')).toBe('status');
   expect(changedGuidance.getAttribute('aria-atomic')).toBe('true');
@@ -4907,9 +4907,9 @@ it('requires a fresh choice when the source reuses an inherited POI ID at a diff
 
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: replacement.id } });
   expect(within(dialog).queryByText(/先前選擇的地點已變更或不在目前地圖範圍/)).toBeNull();
-  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
   expect(directions.searchParams.get('destination')).toBe(`${replacement.lat},${replacement.lng}`);
-  const updatedApple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+  const updatedApple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
   expect(updatedApple.searchParams.get('daddr')).toBe(`${replacement.lat},${replacement.lng}`);
   expect(updatedApple.searchParams.get('dirflg')).toBe('w');
   fireEvent.click(within(dialog).getByRole('button', { name: '在平面地圖查看' }));
@@ -4922,21 +4922,21 @@ it('revokes a deliberate 3D choice if its ID is reused at a changed coordinate, 
   const view = render(<CampusSpatialExplorer {...props} locations={places} />);
   const dialog = await open();
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   const movedDorm = { ...places[1], lng: places[1].lng + 0.003 };
   view.rerender(<CampusSpatialExplorer {...props} locations={[places[0], movedDorm]} />);
   expect(within(dialog).queryByText(/先前選擇的地點已變更或不在目前地圖範圍/)).toBeTruthy();
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('');
   expect(onSelect).not.toHaveBeenCalled();
 
   view.rerender(<CampusSpatialExplorer {...props} locations={places} />);
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
 
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
-  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
   expect(directions.searchParams.get('destination')).toBe(`${places[1].lat},${places[1].lng}`);
   expect(within(dialog).getByRole('heading', { name: movedDorm.name })).toBeTruthy();
 });
@@ -4948,7 +4948,7 @@ it('keeps a still-valid destination after a temporary area-too-large model recov
   const dialog = await open();
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
   expect(within(dialog).getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   await act(async () => {
     view.rerender(<CampusSpatialExplorer {...props} locations={[...places, far]} />);
@@ -4960,9 +4960,9 @@ it('keeps a still-valid destination after a temporary area-too-large model recov
     view.rerender(<CampusSpatialExplorer {...props} locations={places} />);
   });
   expect(within(dialog).getByRole('heading', { name: '本校宿舍' })).toBeTruthy();
-  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+  const directions = new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
   expect(directions.searchParams.get('destination')).toBe(`${places[1].lat},${places[1].lng}`);
-  expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeTruthy();
   expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('dorm');
 });
 
@@ -4973,7 +4973,7 @@ it.each(['changed', 'malformed'] as const)('revokes a retained destination when 
   const view = render(<CampusSpatialExplorer {...props} locations={places} />);
   const dialog = await open();
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   const duplicate = kind === 'changed'
     ? { ...places[1], lng: places[1].lng + 0.001 }
@@ -4985,11 +4985,11 @@ it.each(['changed', 'malformed'] as const)('revokes a retained destination when 
   await act(async () => {
     view.rerender(<CampusSpatialExplorer {...props} locations={places} />);
   });
-  expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
   expect((within(dialog).getByRole('combobox') as HTMLSelectElement).value).toBe('');
   fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dorm' } });
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('opens a scoped building preview with one dialog and releases the campus graphics', async () => {
@@ -5002,7 +5002,7 @@ it('opens a scoped building preview with one dialog and releases the campus grap
   expect(screen.queryByRole('dialog', { name: '校園空間導覽' })).toBeNull();
   expect(preview.textContent).toContain('本校圖書館');
   expect(scene.dispose).toHaveBeenCalledTimes(1);
-  expect(within(preview).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(within(preview).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   fireEvent.click(within(preview).getByRole('button', { name: '關閉視窗' }));
   await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(2));
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -5061,8 +5061,8 @@ it.each([true, false])('revokes navigation and isolates unsaved editor changes a
   expect(screen.queryByRole('dialog', { name: '平面圖建模預覽' })).toBeNull();
   expect(tour.getByRole('heading', { name: places[1].name })).toBeTruthy();
   expect(tour.getByRole('button', { name: '上一個地點' }).hasAttribute('disabled')).toBe(false);
-  const google = new URL(tour.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+  const google = new URL(tour.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(tour.getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
   expect(google.searchParams.get('destination')).toBe(`${places[1].lat},${places[1].lng}`);
   expect(apple.searchParams.get('daddr')).toBe(`${places[1].lat},${places[1].lng}`);
   fireEvent.click(tour.getByRole('button', { name: '平面圖建模預覽' }));
@@ -5084,7 +5084,7 @@ it('adds source-checked Providence building shapes without changing navigation o
   expect(fetchMock).toHaveBeenCalledWith('/api/public/campus-footprints', expect.objectContaining({ signal: expect.anything() }));
   // Only the loading state belongs to the live region, not its source links.
   expect(within(dialog).getByText(/正在讀取靜宜建築輪廓/).getAttribute('role')).toBe('status');
-  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者' }).closest('[role="status"]')).toBeNull();
+  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者（另開分頁）' }).closest('[role="status"]')).toBeNull();
   const outline = [
     { lat: 24.22624, lon: 120.58131 },
     { lat: 24.22624, lon: 120.58143 },
@@ -5107,14 +5107,14 @@ it('adds source-checked Providence building shapes without changing navigation o
   await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(2));
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
   expect(within(dialog).getByText(/1 棟公開建築輪廓/).getAttribute('role')).toBe('status');
-  expect(within(dialog).getByRole('link', { name: '靜宜官方校園圖與實境導覽' }).closest('[role="status"]')).toBeNull();
+  expect(within(dialog).getByRole('link', { name: '靜宜官方校園圖與實境導覽（另開分頁）' }).closest('[role="status"]')).toBeNull();
   // Both provenance labels can show the same calendar day; anchor by meaning.
   expect(within(dialog).getByText(new RegExp(`^資料讀取：${fetchedAt.slice(0, 10)}`))).toBeTruthy();
   expect(within(dialog).getByText(new RegExp(`OSM 資料庫同步：${osmBaseAt.slice(0, 10)}.*非現地查證`))).toBeTruthy();
   expect(within(dialog).getByText(/高度：12 公尺示意.*無 OSM 高度標註.*非實際樓高/)).toBeTruthy();
   expect(within(dialog).getByText(/OSM way 版本 v7.*2026-10-15/)).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者（另開分頁）' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Firestore/custom map markers can reuse a bundled source ID, but their
@@ -5137,9 +5137,9 @@ it.each([
   expect(within(dialog).getByText(/目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(within(dialog).queryByRole('button', { name: '重新讀取建築輪廓' })).toBeNull();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' })).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者' })).toBeTruthy();
+  expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）' })).toBeNull();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者（另開分頁）' })).toBeTruthy();
 });
 
 it('starts OSM loading only after a reused library ID regains its audited identity, then aborts when lost', async () => {
@@ -5157,7 +5157,7 @@ it('starts OSM loading only after a reused library ID regains its audited identi
   );
   const dialog = await open();
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   view.rerender(<CampusSpatialExplorer school="pu" locations={[library]} selected={library} onSelect={onSelect} />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -5208,8 +5208,8 @@ it('withdraws a visible OSM building when the map POI identity changes while the
   await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
   expect(within(dialog).getByText(/目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' })).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）' })).toBeNull();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -5253,8 +5253,8 @@ it('offers an opt-in dated outline for an empty filtered view of a partial publi
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(datedBuildings));
     expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
     expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權（另開分頁）' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     // Adding a live-covered POI revokes the dated view, even though a second
     // historical-only POI remains visible. Never combine their geometries.
@@ -5316,7 +5316,7 @@ it('does not claim stale outlines are visible when the current filter has none, 
     await act(async () => { rejectRefresh(new Error('offline during refresh')); });
     expect(await within(dialog).findByText(/更新未成功，目前範圍仍無可顯示的公開輪廓/)).toBeTruthy();
     expect(within(dialog).queryByText(/仍顯示先前有日期標註的舊輪廓/)).toBeNull();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     // A failed stale refresh now offers the independently dated reference,
@@ -5328,7 +5328,7 @@ it('does not claim stale outlines are visible when the current filter has none, 
       .toEqual(buildings.filter((building) => building.poiId === target.id)));
     expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: '重新讀取建築輪廓' })).toHaveLength(1);
-    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權（另開分頁）' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(3);
     fireEvent.click(within(dialog).getByRole('button', { name: '隱藏歷史建築外框參考' }));
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
@@ -5373,7 +5373,7 @@ it.each(['expired', 'east-before-window', 'east-expired', 'remaining-before-wind
     expect(within(dialog).queryByRole('button', { name: '查看 12/03 歷史建築外框' })).toBeNull();
     expect(within(dialog).queryByText('目前篩選的地點沒有已收錄的歷史建築外框參考。')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: '查看全部可用歷史建築外框' })).toBeNull();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   } finally {
@@ -5442,7 +5442,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       expect(document.activeElement).toBe(reopen);
       expect(within(dialog).queryByText(/正在讀取歷史外框參考/)).toBeNull();
       expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
       expect(retry.hasAttribute('disabled')).toBe(true);
       expect(fetchMock).toHaveBeenCalledTimes(2);
       fireEvent.click(reopen);
@@ -5467,7 +5467,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
       expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
       expect(within(dialog).queryByText(/棟歷史建築外框參考/)).toBeNull();
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
       expect(fetchMock).toHaveBeenCalledTimes(2);
       return;
     }
@@ -5481,7 +5481,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints)
       .toEqual(buildings.filter((building) => building.poiId === library.id)));
     expect(within(dialog).getByText(/資料日期：2026-12-01（非即時、非現地查證）/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'ODbL 1.0 圖資授權（另開分頁）' })).toBeTruthy();
     if (reason === 'mixed-filter') {
       expect(within(dialog).getByText(new RegExp(`此歷史參考未涵蓋：${uncovered.name}`))).toBeTruthy();
       expect(within(dialog).getByText(/外框涵蓋 1 \/ 2 筆目前範圍候選/)).toBeTruthy();
@@ -5490,7 +5490,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
     }
     expect(within(dialog).queryByText(/棟公開建築輪廓/)).toBeNull();
     expect(retry.hasAttribute('disabled')).toBe(true);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     if (reason === 'expiry-focus') {
       dateSpy.mockReturnValue(Date.parse('2026-12-08T00:00:00Z'));
       fireEvent(window, new Event('focus'));
@@ -5505,14 +5505,14 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       // implicitly navigate to the newly inherited marker.
       const picker = within(dialog).getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
       expect(picker.value).toBe('');
-      expect(within(dialog).queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-      expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+      expect(within(dialog).queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
       expect(within(dialog).getByText(/已停用導航。請重新選擇地點/)).toBeTruthy();
       fireEvent.change(picker, { target: { value: uncovered.id } });
       expect(picker.value).toBe(uncovered.id);
-      const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+      const google = new URL(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
       expect(google.searchParams.get('destination')).toBe(`${uncovered.lat},${uncovered.lng}`);
-      const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航' }).getAttribute('href')!);
+      const apple = new URL(within(dialog).getByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' }).getAttribute('href')!);
       expect(apple.searchParams.get('daddr')).toBe(`${uncovered.lat},${uncovered.lng}`);
       expect(onSelect).not.toHaveBeenCalled();
     } else if (reason === 'building-plan') {
@@ -5522,7 +5522,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       dialog = await screen.findByRole('dialog', { name: '校園空間導覽' });
       await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
       expect(within(dialog).getByRole('button', { name: '查看有日期的建築外框參考' })).toBeTruthy();
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
       expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
     } else if (reason === 'manual-dismiss') {
       fireEvent.click(dismiss);
@@ -5532,7 +5532,7 @@ it.each(['pagehide', 'expiry-focus', 'uncovered-filter', 'mixed-filter', 'manual
       expect(document.activeElement).toBe(reopenedControl);
       expect(reopenedControl.getAttribute('aria-expanded')).toBe('false');
       expect(retry.hasAttribute('disabled')).toBe(true);
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     } else {
       fireEvent(window, new Event('pagehide'));
     }
@@ -5576,7 +5576,7 @@ it('falls back after 15 seconds even if an OSM proxy ignores abort, and ignores 
     fireEvent.click(retry);
     fireEvent(window, new Event('pageshow'));
     expect(window.fetch).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create).toHaveBeenCalledTimes(1);
     expect(scene.create.mock.calls[0][2].footprints).toEqual([]);
 
@@ -5650,7 +5650,7 @@ it.each([
   expect(json).not.toHaveBeenCalled();
   expect(scene.create).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls[0][2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 
@@ -5683,7 +5683,7 @@ it.each([
   fireEvent.click(retry);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Embedded WebViews without a readable Response stream used to call json()
@@ -5726,7 +5726,7 @@ it.each(['ASCII', 'UTF-8'] as const)(
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   },
 );
 
@@ -5748,7 +5748,7 @@ it.each([null, '100', '2000001'])(
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   },
 );
 
@@ -5799,7 +5799,7 @@ it.each([
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
   }
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Fetch decodes Content-Encoding before exposing arrayBuffer(). Some embedded
@@ -5840,7 +5840,7 @@ it.each([
   }
   expect(arrayBuffer).toHaveBeenCalledTimes(length === '2000001' ? 0 : 1);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each([
@@ -5931,7 +5931,7 @@ it.each(footprintContentTypes.flatMap((contentType) =>
     expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
   }
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(valid ? buildings : []);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Preserve baseline HTTP status/size backoff; an incompatible 200 MIME is
@@ -6008,7 +6008,7 @@ it.each([
   expect(cancel).toHaveBeenCalledOnce();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(dialog.getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledOnce();
 });
 
@@ -6041,7 +6041,7 @@ it.each(['chunked', 'gzip, chunked', ''])(
     expect(cancel).toHaveBeenCalledOnce();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(dialog.getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-    expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledOnce();
   },
 );
@@ -6059,7 +6059,7 @@ it('accepts a complete chunked OSM response without a conflicting Content-Length
   expect(await dialog.findByText(/1 棟公開建築輪廓/)).toBeTruthy();
   expect(read).toHaveBeenCalledOnce();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A 200 response that explicitly declares zero bytes can never be a complete
@@ -6085,7 +6085,7 @@ it.each([null, '', 'application/octet-stream', 'text/plain', 'text/html', 'appli
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A public Wi-Fi login page or broken proxy can provide headers but never
@@ -6116,7 +6116,7 @@ it.each([
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledOnce();
 });
 
@@ -6148,7 +6148,7 @@ it('rejects redirected HTTP 200 footprints before reading even valid-looking JSO
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('accepts a small, valid non-streaming text response for legacy WebViews', async () => {
@@ -6177,7 +6177,7 @@ it('accepts a small, valid non-streaming text response for legacy WebViews', asy
   expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
   expect(textBody).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('accepts a complete, correctly sized JSON snapshot with a valid Content-Length', async () => {
@@ -6221,7 +6221,7 @@ it('accepts a complete, correctly sized JSON snapshot with a valid Content-Lengt
 // not Response.json(), which buffers without an actual byte ceiling.
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A downstream captive-portal/WebView bridge may expose inconsistent
@@ -6256,7 +6256,7 @@ it.each([
   expect(await dialog.findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(dialog.getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(json).not.toHaveBeenCalled();
   expect(fetchMock).toHaveBeenCalledOnce();
   if (delta < 0) await waitFor(() => expect(cancel).toHaveBeenCalledOnce());
@@ -6490,7 +6490,7 @@ it.each([
   expect(text).toHaveBeenCalledOnce();
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(accepted ? buildings : []);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Merge-base reads Fetch's decoded body independently of Content-Encoding.
@@ -6517,7 +6517,7 @@ it.each([
     const dialog = await open();
     expect(await within(dialog).findByText(/1 棟公開建築輪廓/)).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   },
 );
 
@@ -6555,7 +6555,7 @@ it.each([
   fireEvent.click(retry);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each([
@@ -6670,7 +6670,7 @@ it.each([
   expect(read).toHaveBeenCalledTimes(2);
   expect(releaseLock).toHaveBeenCalledTimes(1);
   expect(json).not.toHaveBeenCalled();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A downstream WebView/proxy can return an endless stream of zero-byte chunks.
@@ -6698,7 +6698,7 @@ it('stops an OSM stream of empty chunks without parsing JSON or hammering the so
   fireEvent.click(retry);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A long sequence of immediately resolved chunks must not monopolize a mobile
@@ -6737,7 +6737,7 @@ it('yields between fragmented campus outline chunks without losing valid geometr
   expect(timerObservedAt).toBeLessThan(320);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // Fetch may resolve its headers before a suspended WebView delivers the rest
@@ -6763,7 +6763,7 @@ it.each(['pagehide', 'dialog close'] as const)(
 
     if (reason === 'pagehide') {
       fireEvent(window, new Event('pagehide'));
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     } else {
       fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -6787,7 +6787,7 @@ it('keeps the spatial map usable when Providence building geometry is unavailabl
   expect(unavailableNotice.getAttribute('role')).toBe('status');
   expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).closest('[role="status"]')).toBeNull();
   expect(within(dialog).getByRole('button', { name: '在平面地圖查看' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(scene.create.mock.calls[0][2].footprints).toEqual([]);
 });
 
@@ -6814,7 +6814,7 @@ it('keeps real campus navigation when a tampered API snapshot repeats a verified
   const dialog = await open();
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' })).toBeTruthy();
   expect(scene.create).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls[0][2].footprints).toEqual([]);
@@ -6840,7 +6840,7 @@ it.each([
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
 });
 
@@ -6854,7 +6854,7 @@ it('does not rate-limit a generic application failure disguised as a rejected OS
   await waitFor(() => expect(within(dialog).getByText(/公開建築輪廓目前無法取得/)).toBeTruthy());
   expect(retry.hasAttribute('disabled')).toBe(false);
   expect(window.sessionStorage.getItem('nuni:pu:osm-footprint-cooldown-until')).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -6878,7 +6878,7 @@ it('retains a source cooldown after closing and reopening the spatial dialog', a
   expect(within(reopened).getByText(/約 1 分鐘冷卻，到期後可再試/)).toBeTruthy();
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(within(reopened).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(reopened).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('permits a deliberate retry after a restored cooldown expires, without automatic polling', async () => {
@@ -6950,7 +6950,7 @@ it.each([
   expect(text).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('keeps a dated stale outline when a subsequent HTTP 200 refresh has invalid JSON', async () => {
@@ -6990,7 +6990,7 @@ it('keeps a dated stale outline when a subsequent HTTP 200 refresh has invalid J
   fireEvent.click(retry);
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('honors the API Retry-After cooldown without hammering Overpass or blocking navigation', async () => {
@@ -7027,7 +7027,7 @@ it('honors the API Retry-After cooldown without hammering Overpass or blocking n
     const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
     expect(within(dialog).getByText(/約 10 分鐘冷卻，到期後可再試/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     fireEvent.click(retry);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -7076,7 +7076,7 @@ it.each([
     expect(retry.hasAttribute('disabled')).toBe(true);
     fireEvent.click(retry);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   });
 
 // A browser/WebView may throw while canceling a locked body. It must not
@@ -7108,7 +7108,7 @@ it.each(['throws synchronously', 'rejects asynchronously'] as const)(
     fireEvent.click(retry);
     fireEvent(window, new Event('pageshow'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   },
 );
@@ -7141,7 +7141,7 @@ it.each([
   fireEvent.click(retry);
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
 });
 
@@ -7175,7 +7175,7 @@ it.each([
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A suspended/incorrectly configured phone may disagree with the response
@@ -7206,7 +7206,7 @@ it.each([
     fireEvent.click(retry);
     fireEvent(window, new Event('pageshow'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
   });
 
@@ -7251,7 +7251,7 @@ it.each([
     expect(json).not.toHaveBeenCalled();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   });
 
 it('quarantines an in-flight OSM response on Safari pagehide even before document.hidden changes', async () => {
@@ -7275,7 +7275,7 @@ it('quarantines an in-flight OSM response on Safari pagehide even before documen
   expect(document.hidden).toBe(false);
   expect(firstSignal.aborted).toBe(true);
   expect(within(dialog).getByText(/返回導覽後才會讀取靜宜建築輪廓/).getAttribute('role')).toBe('status');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   // A proxy may ignore AbortSignal and deliver a seemingly valid snapshot.
   // That late response must not install geometry while the page is suspended.
@@ -7337,7 +7337,7 @@ it('quarantines an in-flight OSM response when a mobile tab hides without pagehi
   fireEvent(document, new Event('visibilitychange'));
   expect(firstSignal.aborted).toBe(true);
   expect(within(dialog).getByText(/返回導覽後才會讀取靜宜建築輪廓/).getAttribute('role')).toBe('status');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   // A proxy that ignores AbortSignal must not install its late valid shape.
   const buildings = parseProvidenceOsmFootprints({ elements: [{
@@ -7370,7 +7370,7 @@ it('quarantines an in-flight OSM response when a mobile tab hides without pagehi
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
   fireEvent(document, new Event('visibilitychange'));
@@ -7411,7 +7411,7 @@ it('defers an OSM request opened in a hidden mobile tab until one foreground res
   expect(deferred.getAttribute('role')).toBe('status');
   expect(within(dialog).queryByText(/正在讀取靜宜建築輪廓/)).toBeNull();
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   // A spurious pageshow while still hidden must not touch public Overpass.
   fireEvent(window, new Event('pageshow'));
@@ -7430,7 +7430,7 @@ it('defers an OSM request opened in a hidden mobile tab until one foreground res
   await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(1));
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(within(dialog).queryByText(/目前位於背景分頁/)).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('removes a hidden-tab OSM resume listener when the spatial dialog closes', async () => {
@@ -7523,7 +7523,7 @@ it.each([
   fireEvent.click(retry);
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
 });
 
@@ -7575,9 +7575,9 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     const retry = within(dialog).getByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
     expect(within(dialog).getByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓（非即時）/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '查看 OpenStreetMap 目前的建築圖徵' }).getAttribute('href')).toBe(library.sourceUrl);
+    expect(within(dialog).getByRole('link', { name: '查看 OpenStreetMap 目前的建築圖徵（另開分頁）' }).getAttribute('href')).toBe(library.sourceUrl);
     expect(within(dialog).getByText(/畫面使用舊輪廓；連結指向目前圖徵，可能已變更/)).toBeTruthy();
-    expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' })).toBeNull();
+    expect(within(dialog).queryByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）' })).toBeNull();
     const staleCooldownNotice = within(dialog).getByText(/約 10 分鐘冷卻/);
     expect(staleCooldownNotice.getAttribute('role')).toBe('status');
     expect(staleCooldownNotice.id).toBeTruthy();
@@ -7609,7 +7609,7 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(retry.hasAttribute('aria-describedby')).toBe(false);
     expect(within(dialog).getByText(/更新未成功，仍顯示先前有日期標註的舊輪廓/)).toBeTruthy();
     expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     fireEvent.click(retry);
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前有日期標註的舊輪廓/)).toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -7618,7 +7618,7 @@ it('preserves a dated stale 3D outline through cooldown, a failed refresh and re
     expect(within(dialog).queryByText(/暫用舊快照/)).toBeNull();
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前有日期標註的舊輪廓/)).toBeNull();
     expect(within(dialog).queryByText(/建築外框：暫用 .* 的 OpenStreetMap 舊輪廓/)).toBeNull();
-    expect(within(dialog).getByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓' }).getAttribute('href')).toBe(library.sourceUrl);
+    expect(within(dialog).getByRole('link', { name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）' }).getAttribute('href')).toBe(library.sourceUrl);
   } finally {
     timeoutSpy.mockRestore();
     nowSpy.mockRestore();
@@ -7669,7 +7669,7 @@ it('keeps the existing WebGL scene when an OSM refresh only updates the fetch da
   // Data date is new, but geometry and source details did not change.
   expect(scene.create).toHaveBeenCalledTimes(createdScenes);
   expect(scene.dispose).toHaveBeenCalledTimes(disposedScenes);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('releases a server cooldown after a suspended mobile tab resumes, without auto retrying', async () => {
@@ -7689,7 +7689,7 @@ it('releases a server cooldown after a suspended mobile tab resumes, without aut
     const retry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(true));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     clock += 70_000;
     fireEvent(window, new Event('pageshow'));
@@ -7735,7 +7735,7 @@ it('keeps an OSM cooldown locked if a mobile clock moves backwards before its ti
     expect(within(dialog).getByText(/約 12 分鐘冷卻/)).toBeTruthy();
     fireEvent(window, new Event('pageshow'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
     clock += 12 * 60_000 + 1;
     fireEvent(window, new Event('pageshow'));
@@ -7785,7 +7785,7 @@ it('rearms a cooldown timeout after a small clock rollback without a minute-labe
     act(() => { (rearmed![0] as () => void)(); });
     await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(false));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     timerSpy.mockRestore();
     clockSpy.mockRestore();
@@ -7817,7 +7817,7 @@ it('retries Providence building data after a temporary outage without closing th
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(scene.create).toHaveBeenCalledTimes(1);
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 
   fireEvent.click(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }));
   await waitFor(() => expect(scene.create).toHaveBeenCalledTimes(2));
@@ -7826,7 +7826,7 @@ it('retries Providence building data after a temporary outage without closing th
   expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
   expect(within(dialog).queryByRole('button', { name: '重新讀取建築輪廓' })).toBeNull();
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('does not retain an expired OSM volume when a paused clock timer misses the hard deadline', async () => {
@@ -7872,7 +7872,7 @@ it('does not retain an expired OSM volume when a paused clock timer misses the h
     expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前/)).toBeNull();
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     clockSpy.mockRestore();
   }
@@ -7926,7 +7926,7 @@ it('retains a newly stale outline throughout its first 24-hour refresh and an of
     expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
     expect(within(dialog).getByText(`資料讀取：${fetchedAt.slice(0, 10)}（暫用舊快照）`)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: '重新讀取建築輪廓' }).hasAttribute('disabled')).toBe(true);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(scene.create).toHaveBeenCalledTimes(previousSceneCount);
   } finally {
     clockSpy.mockRestore();
@@ -8029,7 +8029,7 @@ it.each(['automatic', 'manual'] as const)(
     expect(scene.create).toHaveBeenCalledTimes(previousSceneCount + 1);
     expect(within(dialog).queryByText(/暫用舊快照/)).toBeNull();
     expect(within(dialog).getByText(`資料讀取：${new Date(clock).toISOString().slice(0, 10)}`)).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     clockSpy.mockRestore();
   }
@@ -8069,7 +8069,7 @@ it('bounds the first hard-expiry timer for an already-stale OSM snapshot', async
     expect(timerSpy.mock.calls.some(([, delay]) =>
       typeof delay === 'number' && delay > day)).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     timerSpy.mockRestore();
     clockSpy.mockRestore();
@@ -8156,7 +8156,7 @@ it('keeps the hard-expiry eviction armed after a hidden soft-deadline timer', as
     // must not recreate a graphics context until the tab is visible again.
     expect(scene.create).toHaveBeenCalledTimes(sceneCountBeforeExpiry);
     expect(scene.dispose).toHaveBeenCalled();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     // Expiry must not wake the public OSM origin while in the background.
     expect(fetchMock).toHaveBeenCalledTimes(1);
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
@@ -8218,7 +8218,7 @@ it.each(['visibilitychange', 'timer'])('drops geometry at the earlier OSM replic
     expect(within(dialog).queryByText(/1 棟公開建築輪廓/)).toBeNull();
     expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
     expect(within(dialog).queryByText(new RegExp(`資料讀取：${fetchedAt.slice(0, 10)}`))).toBeNull();
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   } finally {
     timerSpy.mockRestore();
@@ -8279,7 +8279,7 @@ it.each(['failure', 'timeout'])('does not resurrect a seven-day-old outline afte
     expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
     expect(within(dialog).queryByText(/更新未成功，仍顯示先前/)).toBeNull();
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   } finally {
     timerSpy.mockRestore();
     clockSpy.mockRestore();
@@ -8311,7 +8311,7 @@ it('rejects an expired OSM API snapshot while keeping the known place and walkin
   expect(scene.create).toHaveBeenCalledTimes(1);
   expect(scene.create.mock.calls[0][2].footprints).toEqual([]);
   expect(within(dialog).getByRole('heading', { name: '蓋夏圖書館' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 
@@ -8327,7 +8327,7 @@ it.each([
   }));
   render(<CampusSpatialExplorer school={school} locations={[place]} selected={place} onSelect={vi.fn()} />);
   const dialog = await open();
-  const guide = within(dialog).queryByRole('link', { name: '校方無障礙設施位置資料（PDF）' });
+  const guide = within(dialog).queryByRole('link', { name: '校方無障礙設施位置資料（PDF）（另開分頁）' });
   expect(Boolean(guide)).toBe(visible);
   if (visible) {
     expect(guide?.getAttribute('href')).toBe('https://osachc.pu.edu.tw/var/file/67/1067/img/766567062.pdf');
@@ -8335,7 +8335,7 @@ it.each([
     expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(within(dialog).getByText(/不代表目前地點的入口或無障礙路線已核實/)).toBeTruthy();
   }
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each([
@@ -8359,8 +8359,8 @@ it.each([
     '2 樓：數位學習中心、音樂欣賞室。',
     '3、4、6、8 樓：討論室；10 樓：蓋夏廳。',
   ]) expect(Boolean(dialog.queryByText(label))).toBe(visible);
-  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽' });
-  const hours = dialog.queryByRole('link', { name: '查看各樓層開放時間' });
+  const guide = dialog.queryByRole('link', { name: '查看圖書館完整樓層導覽（另開分頁）' });
+  const hours = dialog.queryByRole('link', { name: '查看各樓層開放時間（另開分頁）' });
   expect(Boolean(guide)).toBe(visible);
   expect(Boolean(hours)).toBe(visible);
   if (visible) {
@@ -8372,7 +8372,7 @@ it.each([
     expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(dialog.getByText(/依圖書館公開樓層總覽整理/).textContent).toContain('未查證室內座標、入口或通行路線');
   }
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('uses current official Providence Hall floor unit names without inventing classroom coordinates', async () => {
@@ -8392,14 +8392,14 @@ it('uses current official Providence Hall floor unit names without inventing cla
   expect(within(dialog).getByText('6 樓：資訊學院、台灣文學系、管理碩士在職專班（EMBA）。')).toBeTruthy();
   expect(within(dialog).getByText('7 樓：會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處。')).toBeTruthy();
   expect(within(dialog).getByText('8 樓：校長室、副校長室、秘書室、研發處、人事室。')).toBeTruthy();
-  const officialUnits = within(dialog).getByRole('link', { name: '查看校史資料室主顧樓單位清單' });
+  const officialUnits = within(dialog).getByRole('link', { name: '查看校史資料室主顧樓單位清單（另開分頁）' });
   expect(officialUnits.getAttribute('href')).toBe('https://c067.pu.edu.tw/p/412-1121-4218.php');
   expect(officialUnits.getAttribute('target')).toBe('_blank');
   expect(officialUnits.getAttribute('rel')).toBe('noopener noreferrer');
   expect(within(dialog).queryByText(/資訊傳播工程學系/)).toBeNull();
   expect(within(dialog).getByText(/依校方校史資料室公開的主顧樓樓層單位資訊/).textContent)
     .toContain('這不是教室座標');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 // A colliding Firestore POI ID is not proof that the selected map marker is
@@ -8422,11 +8422,11 @@ it.each([
   expect(within(dialog).getByText(/目前篩選的地點沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(within(dialog).queryByText('主顧樓 · 校方公開樓層資訊')).toBeNull();
   expect(within(dialog).queryByText(/4 樓：資訊管理學系/)).toBeNull();
-  expect(within(dialog).queryByRole('link', { name: '查看校史資料室主顧樓單位清單' })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: '查看校史資料室主顧樓單位清單（另開分頁）' })).toBeNull();
   const notice = within(dialog).getByText(/尚未與校園已核對資料對上.*暫不顯示校方樓層單位/);
   expect(notice.getAttribute('role')).toBe('status');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).queryByRole('link', { name: '查看地點資料來源 ↗' })).toBeNull();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+  expect(within(dialog).queryByRole('link', { name: '查看地點資料來源（另開分頁）' })).toBeNull();
 });
 
 it.each([
@@ -8444,8 +8444,8 @@ it.each([
   render(<CampusSpatialExplorer school={school} locations={[selected]} selected={selected} onSelect={vi.fn()} />);
   const dialog = within(await open());
   expect(Boolean(dialog.queryByText('伯鐸樓 · 校方公開門牌參考'))).toBe(visible);
-  const foreign = dialog.queryByRole('link', { name: '查看外語學院辦公室位置' });
-  const chinese = dialog.queryByRole('link', { name: '查看中文系公布的教室位置' });
+  const foreign = dialog.queryByRole('link', { name: '查看外語學院辦公室位置（另開分頁）' });
+  const chinese = dialog.queryByRole('link', { name: '查看中文系公布的教室位置（另開分頁）' });
   expect(Boolean(foreign)).toBe(visible);
   expect(Boolean(chinese)).toBe(visible);
   for (const label of [
@@ -8462,7 +8462,7 @@ it.each([
     expect(chinese?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(dialog.getByText(/未查證室內座標、入口、開放時段或通行路線/)).toBeTruthy();
   }
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each([
@@ -8482,8 +8482,8 @@ it.each([
   expect(Boolean(dialog.queryByText('格倫樓 · 校方公開門牌參考'))).toBe(visible);
   expect(Boolean(dialog.queryByText('1 樓 102 室：食品營養學系。'))).toBe(visible);
   expect(Boolean(dialog.queryByText('603 室：觀光事業學系辦公室。'))).toBe(visible);
-  const food = dialog.queryByRole('link', { name: '查看食品營養學系公布地址' });
-  const tourism = dialog.queryByRole('link', { name: '查看觀光事業學系公布地址' });
+  const food = dialog.queryByRole('link', { name: '查看食品營養學系公布地址（另開分頁）' });
+  const tourism = dialog.queryByRole('link', { name: '查看觀光事業學系公布地址（另開分頁）' });
   expect(Boolean(food)).toBe(visible);
   expect(Boolean(tourism)).toBe(visible);
   if (visible) {
@@ -8493,7 +8493,7 @@ it.each([
     expect(tourism?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(dialog.getByText(/603 室樓層未核實/)).toBeTruthy();
   }
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each([
@@ -8519,7 +8519,7 @@ it.each([
     ['查看社會科學院公布地址', 'https://huso.pu.edu.tw/app/index.php'],
     ['查看社工系公布地址', 'https://swcw.pu.edu.tw/index.php'],
   ]) {
-    const link = dialog.queryByRole('link', { name });
+    const link = dialog.queryByRole('link', { name: `${name}（另開分頁）` });
     expect(Boolean(link)).toBe(visible);
     if (visible) {
       expect(link?.getAttribute('href')).toBe(href);
@@ -8527,7 +8527,7 @@ it.each([
     }
   }
   if (visible) expect(dialog.getByText(/樓層未核實，請以最新公告為準/)).toBeTruthy();
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('withdraws filtered-out Providence volumes and counts only buildings in the current map', async () => {
@@ -8566,7 +8566,7 @@ it('withdraws filtered-out Providence volumes and counts only buildings in the c
   // link. A field visitor can inspect the original outline without confusing
   // it with a validated entrance, room, or campus route.
   const sourceLink = within(dialog).getByRole('link', {
-    name: '查看此棟建築的 OpenStreetMap 原始輪廓',
+    name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）',
   });
   expect(sourceLink.getAttribute('href')).toBe('https://www.openstreetmap.org/way/255784049');
   expect(sourceLink.getAttribute('href')).toBe(buildings[0].sourceUrl);
@@ -8588,10 +8588,10 @@ it('withdraws filtered-out Providence volumes and counts only buildings in the c
   // A source from a filtered-out POI must never appear under a different
   // building's details, even while the old network snapshot remains cached.
   expect(within(dialog).queryByRole('link', {
-    name: '查看此棟建築的 OpenStreetMap 原始輪廓',
+    name: '查看此棟建築的 OpenStreetMap 原始輪廓（另開分頁）',
   })).toBeNull();
   expect(within(dialog).getByRole('heading', { name: zhugu.name })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -8612,8 +8612,8 @@ it('skips public footprint fetch for a bus-stop-only Providence tour, then loads
   expect(fetchMock).not.toHaveBeenCalled();
   expect(within(dialog).queryByRole('button', { name: '重新讀取建築輪廓' })).toBeNull();
   expect(within(dialog).getByRole('heading', { name: stop.name })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '© OpenStreetMap 貢獻者（另開分頁）' })).toBeTruthy();
 
   // The same open dialog receives a new map filter. Only now is requesting
   // building outlines useful; a 503 still retains the normal marker fallback.
@@ -8622,7 +8622,7 @@ it('skips public footprint fetch for a bus-stop-only Providence tour, then loads
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(await within(dialog).findByText(/公開建築輪廓目前無法取得/)).toBeTruthy();
   expect(within(dialog).queryByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeNull();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('preserves an active OSM cooldown across map filter changes in the same dialog', async () => {
@@ -8647,7 +8647,7 @@ it('preserves an active OSM cooldown across map filter changes in the same dialo
   const restoredRetry = await within(dialog).findByRole('button', { name: '重新讀取建築輪廓' });
   expect(restoredRetry.hasAttribute('disabled')).toBe(true);
   expect(within(dialog).getByText(/約 10 分鐘冷卻，到期後可再試/)).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   fireEvent(window, new Event('pageshow'));
   fireEvent.click(restoredRetry);
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -8728,7 +8728,7 @@ it('aborts an in-flight OSM download when a Providence filter changes to transit
   await waitFor(() => expect(requestSignal?.aborted).toBe(true));
   expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   fireEvent(window, new Event('pageshow'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
@@ -8745,8 +8745,8 @@ it('keeps relation-only Providence POIs navigable without requesting unsupported
   expect(fetchMock).not.toHaveBeenCalled();
   expect(within(dialog).getByText(/沒有已核對的 OSM 建築輪廓候選來源/)).toBeTruthy();
   expect(within(dialog).getByRole('heading', { name: relationPlace.name })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '查看地點資料來源 ↗' }).getAttribute('href'))
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '查看地點資料來源（另開分頁）' }).getAttribute('href'))
     .toBe('https://www.openstreetmap.org/relation/9246899');
 });
 
@@ -8783,7 +8783,7 @@ it('discloses missing audited way outlines without treating a partial OSM reply 
   expect(within(dialog).getByText(/外框涵蓋：1 \/ 2 筆目前範圍內.*非全校建築總數/)).toBeTruthy();
   expect(within(dialog).getByText(/待核對地點：主顧樓。/)).toBeTruthy();
   expect(within(dialog).getByText('高度來源：OSM 標註 0 棟；示意高度 1 棟。')).toBeTruthy();
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -8805,7 +8805,7 @@ it('keeps map chooser entries unique when blank and 未分類 category names dis
   ]);
   fireEvent.change(chooser, { target: { value: 'unknown-label' } });
   expect(chooser.value).toBe('unknown-label');
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('cancels an interrupted OSM reader after partial bytes and keeps external walking directions', async () => {
@@ -8834,7 +8834,7 @@ it('cancels an interrupted OSM reader after partial bytes and keeps external wal
   expect(releaseLock).toHaveBeenCalledOnce();
   expect(json).not.toHaveBeenCalled();
   expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual([]);
-  expect(dialog.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it.each(['coordinates', 'name', 'floor', 'duplicate', 'removed', 'unchanged', 'wide-area'] as const)(
@@ -8915,7 +8915,7 @@ it.each(['older fetch', 'older replication', 'missing replication'])('retains th
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(within(dialog).getByText(/1 棟公開建築輪廓/)).toBeTruthy();
   await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(buildings));
-  expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('renders December 3 reference only on explicit consent and never mixes dated batches', async () => {
@@ -9033,7 +9033,7 @@ it.each(['success', 'http-failure', 'timeout', 'conflict', 'all-conflict'] as co
       const count = outcome === 'all-conflict' ? expected.length : 1;
       expect(await within(dialog).findByText(`${count} 筆目前範圍的歷史建築外框有來源衝突，已隱藏其量體；地點標記與導航仍可使用。`)).toBeTruthy();
       await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(expected.slice(count)));
-      expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
       const hide = within(dialog).getByRole('button', { name: '隱藏全部歷史外框' });
       expect(hide.getAttribute('aria-expanded')).toBe('true');
       fireEvent.click(hide);
@@ -9064,7 +9064,7 @@ it.each(['success', 'http-failure', 'timeout', 'conflict', 'all-conflict'] as co
     const afterExpiry = [...(partialFailure ? [] : eastBuildings), ...remainingBuildings];
     expect(await within(dialog).findByText(`${afterExpiry.length} 棟歷史建築外框參考`)).toBeTruthy();
     await waitFor(() => expect(scene.create.mock.calls.at(-1)?.[2].footprints).toEqual(afterExpiry));
-    expect(within(dialog).getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(4);
     dateSpy.mockReturnValue(Date.parse('2026-12-10T00:00:00Z'));
     fireEvent(window, new Event('focus'));

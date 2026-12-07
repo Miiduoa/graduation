@@ -9,6 +9,7 @@ import {
   PROVIDENCE_DIRECT_CHIPS, directWaitLine, isDirectQueryText, suggestDirectDestinations,
 } from '@/lib/transit-direct';
 import css from './transit.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function LiveSignal() {
   return (
@@ -173,7 +174,7 @@ export function DirectBusSearch({ schoolId }: { schoolId: string }) {
         <div className={css.directEmpty} role="status" data-testid="direct-no-result">
           <p><strong>沒有直達車</strong></p>
           <p>從靜宜到{destinationLabel}這版找不到不用轉乘的公車，也沒有可用的轉乘建議，沒有編造班次時間。</p>
-          {mapsUrl ? <p><a href={mapsUrl} target="_blank" rel="noopener noreferrer">用 Google 地圖看更多路線 ↗</a></p> : null}
+          {mapsUrl ? <p><a href={mapsUrl} target="_blank" rel="noopener noreferrer">用 Google 地圖看更多路線<ExternalMark /></a></p> : null}
         </div>
       ) : null}
       {ready && !trips.length && transfers.length ? (
@@ -257,7 +258,7 @@ export function DirectBusSearch({ schoolId }: { schoolId: string }) {
       ) : null}
       {(trips.length || transfers.length) && mapsUrl ? (
         <p className={css.directMore}>
-          <a href={mapsUrl} target="_blank" rel="noopener noreferrer">用 Google 地圖看更多路線 ↗</a>
+          <a href={mapsUrl} target="_blank" rel="noopener noreferrer">用 Google 地圖看更多路線<ExternalMark /></a>
         </p>
       ) : null}
     </section>

@@ -176,6 +176,7 @@ import {
   getAssistantRoleProfile,
   type AssistantRoleProfileId,
 } from '@campus/shared/src/assistantRoleProfiles';
+import { ExternalMark } from '@/components/ExternalMark';
 type Step = {
   intent: AssistantIntent;
   confirmation: string;
@@ -465,6 +466,7 @@ export function Conversation({
             {source && (
               <AssistantReplyAnchor href={source} target="_blank" rel="noopener noreferrer">
                 學校官方公開導覽
+                <ExternalMark glyph={false} />
               </AssistantReplyAnchor>
             )}
             {error && <p role="alert">{error}</p>}

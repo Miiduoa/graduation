@@ -103,7 +103,7 @@ it('shows the homework description and the matching WOW Class link', async () =>
   render(<HomeworkDetailPage />);
   expect(await screen.findByRole('heading', { name: '期末專題提案' })).toBeTruthy();
   expect(await screen.findByText('請上傳提案 PDF')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '玩課雲同一筆 ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '玩課雲同一筆（另開分頁）' }).getAttribute('href')).toBe(
     'https://tronclass.pu.edu.tw/course/10001/content#/activity/20001',
   );
 });
@@ -122,7 +122,7 @@ it('removes private homework immediately on an account change and a round trip b
   expect(screen.queryByText('請上傳提案 PDF')).toBeNull();
   context.schoolId = 'nthu';
   view.rerender(<HomeworkDetailPage />);
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' })).toBeTruthy();
   expect(loadTronClassLms).toHaveBeenCalledTimes(2);
   context.schoolId = 'pu';
   view.rerender(<HomeworkDetailPage />);
@@ -156,7 +156,7 @@ it('retries a transient failure in place and bypasses cache only after the user 
   await screen.findByRole('heading', { name: '暫時無法讀取作業說明' });
   expect(loadTronClassLms).toHaveBeenCalledTimes(1);
   expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.not.objectContaining({ refresh: true }));
-  expect(screen.getByRole('link', { name: '玩課雲同一筆 ↗' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/10001/content#/activity/20001');
+  expect(screen.getByRole('link', { name: '玩課雲同一筆（另開分頁）' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/10001/content#/activity/20001');
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(await screen.findByRole('heading', { name: '期末專題提案' })).toBeTruthy();
   expect(loadTronClassLms).toHaveBeenLastCalledWith('one', expect.objectContaining({ refresh: true }));
@@ -215,6 +215,6 @@ it.each(['ready', 'missing', 'connecting', 'unavailable', 'reconnect'] as const)
     await screen.findByRole('link', { name: '回到作業清單' });
     expect(screen.getByRole('link', { name: '在 nuni 開啟作業' }).getAttribute('href'))
       .toBe('/tronclass?campus=pu&courseId=10001&homeworkId=20001');
-    expect(screen.queryByRole('link', { name: '玩課雲同一筆 ↗' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '玩課雲同一筆（另開分頁）' })).toBeNull();
   },
 );

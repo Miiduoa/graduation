@@ -82,6 +82,7 @@ import {
 } from '@/lib/todayCourseWork';
 import styles from '@/components/imports/PersonalImport.module.css';
 import workspaceStyles from './PersonalCalendar.module.css';
+import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 function CalendarDateField({
   label,
@@ -381,7 +382,7 @@ function TronClassCalendarSource({ coursework, undated }: {
           <p className={styles.note}>授課課程的作業不列入個人期限，請進入課程查看。</p>
           <ul>{teachingCourses.map(course => <li key={course.id}>
             <a href={`https://tronclass.pu.edu.tw/course/${course.id}/content`} target="_blank" rel="noopener noreferrer"
-              aria-label={`查看授課課程：${course.name}`}>{course.name} ↗</a>
+              aria-label={`查看授課課程：${course.name}${NEW_TAB_LABEL}`}>{course.name}<ExternalMark /></a>
           </li>)}</ul>
         </details>}
         {unconfirmedCourses.length > 0 && <div role="status">
@@ -389,7 +390,7 @@ function TronClassCalendarSource({ coursework, undated }: {
           <details><summary>查看角色待確認的課程</summary>
             <ul>{unconfirmedCourses.map(course => <li key={course.id}>
               <a href={`https://tronclass.pu.edu.tw/course/${course.id}/content`} target="_blank" rel="noopener noreferrer"
-                aria-label={`查看角色待確認課程：${course.name}`}>{course.name} ↗</a>
+                aria-label={`查看角色待確認課程：${course.name}${NEW_TAB_LABEL}`}>{course.name}<ExternalMark /></a>
             </li>)}</ul>
           </details>
         </div>}

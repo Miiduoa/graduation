@@ -74,7 +74,7 @@ it.each([
     submit('005076');
     expect(await screen.findByRole('heading', { name: course.title })).toBeTruthy();
     expect(screen.getByText(new RegExp(warning))).toBeTruthy();
-    expect(screen.getByRole('link', { name: '官方課程目錄' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: '官方課程目錄（另開分頁）' }).getAttribute('href'))
       .toBe('https://ccweb6.ncnu.edu.tw/student/current_semester_opened_listlist.php?cmd=resetall');
     expect(readPersonalImportDraft(importContext.scope)).toBeNull();
   } finally {
@@ -103,7 +103,7 @@ it('rechecks freshness after the device clock advances while the page stays open
       window.dispatchEvent(new Event('focus'));
     });
     expect(screen.getByText(/距離伺服器上次取得校方資料已超過 24 小時/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: '官方課程目錄' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: '官方課程目錄（另開分頁）' }).getAttribute('href'))
       .toBe('https://ccweb6.ncnu.edu.tw/student/current_semester_opened_listlist.php?cmd=resetall');
     expect(fetcher).toHaveBeenCalledTimes(1);
   } finally {
@@ -122,7 +122,7 @@ it.each([
     submit('005076');
     expect(await screen.findByRole('heading', { name: course.title })).toBeTruthy();
     expect(screen.queryByText(/距離伺服器上次取得校方資料已超過 24 小時|伺服器提供的擷取時間比此裝置時間晚超過 5 分鐘|目前沒有校方資料的擷取時間/)).toBeNull();
-    expect(screen.queryByRole('link', { name: '官方課程目錄' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '官方課程目錄（另開分頁）' })).toBeNull();
   } finally {
     now.mockRestore();
   }
@@ -1173,7 +1173,7 @@ it.each(['ncnu', 'nthu'] as const)('rejects a valid reply from the other public 
   render(<PublicCourseSearch {...(schoolId === 'nthu' ? nthuProps : props)} />);
   submit('');
   const alert = await screen.findByRole('alert');
-  expect(within(alert).getByRole('link', { name: '校方課程目錄' }).getAttribute('href')).toContain(`.${schoolId}.edu.tw/`);
+  expect(within(alert).getByRole('link', { name: '校方課程目錄（另開分頁）' }).getAttribute('href')).toContain(`.${schoolId}.edu.tw/`);
   expect(screen.queryByRole('listitem')).toBeNull();
 });
 
