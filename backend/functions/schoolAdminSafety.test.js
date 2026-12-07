@@ -55,7 +55,11 @@ describe('school administration safety', () => {
           .map((key) => ({ ref: reference(key), data: () => records.get(key) }));
         return { docs, size: docs.length };
       }
-      return { exists: records.has(ref.path), data: () => records.get(ref.path) };
+      return {
+        exists: records.has(ref.path),
+        data: () => records.get(ref.path),
+        get: (field) => records.get(ref.path)?.[field],
+      };
     };
     const write = (ref, data, merge = false) => {
       if (ref.path.includes('/adminLogs/') && auditUnavailable)

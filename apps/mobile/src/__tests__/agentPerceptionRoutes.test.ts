@@ -37,7 +37,8 @@ const publicNav = { nav: 'public' as const, schoolId: 'pu' };
 
 describe('navigator source', () => {
   it('is read correctly', () => {
-    expect([...tabs].sort()).toEqual(['Today', '校園', '學習', '我的', '訊息'].sort());
+    // Nuni is a hidden tab kept for /nuni deep links (not shown in the tab bar).
+    expect([...tabs].sort()).toEqual(['Nuni', 'Today', '校園', '學習', '我的', '訊息'].sort());
     expect(stackScreens.Today.has('TodayHome')).toBe(true);
     expect(publicScreens.has('AIChat')).toBe(true);
   });
