@@ -64,6 +64,7 @@ describe('school administration safety', () => {
     };
     const reference = (path) => ({
       path,
+      id: path.split('/').pop(),
       collection: (name) => collection(`${path}/${name}`),
       get: async () => snapshot({ path }),
       set: async (data, options) => write({ path }, data, options?.merge),
@@ -282,6 +283,52 @@ describe('school administration safety', () => {
         'schools/pu/announcement-tombstones/pub_1',
         'schools/pu/announcement-tombstones/pub_2',
       ]);
+    });
+
+    test.each([
+      { role: 'editor' },
+      { role: 'editor', status: 'inactive' },
+      { role: 'editor', status: 'active', schoolId: 'another-school' },
+      { role: 'member', status: 'active' },
+    ])('rejects announcement edits when membership changes during a transaction retry: %j', async (membership) => {
+      const path = 'schools/pu/announcements/pub_1';
+      const original = scraped('選課公告');
+      records.set(actorPath, { role: 'editor', status: 'active' });
+      records.set(path, original);
+      retryWith = [[actorPath, membership]];
+      await expect(upsertSchoolAnnouncement.run({
+        auth: { uid: 'actor' },
+        data: {
+          schoolId: 'pu',
+          announcementId: 'pub_1',
+          title: '【重要】選課公告',
+          body: '選課公告內文',
+          source: '教務處',
+          pinned: true,
+        },
+      })).rejects.toMatchObject({ code: 'permission-denied' });
+      expect(records.get(path)).toEqual(original);
+      expect(records.has('schools/pu/adminLogs/audit-one')).toBe(false);
+    });
+
+    test('allows an active editor to edit an announcement after a transaction retry', async () => {
+      const path = 'schools/pu/announcements/pub_1';
+      records.set(actorPath, { role: 'editor', status: 'active' });
+      records.set(path, scraped('選課公告'));
+      retryWith = [[actorPath, { role: 'editor', status: 'active', schoolId: 'pu' }]];
+      await expect(upsertSchoolAnnouncement.run({
+        auth: { uid: 'actor' },
+        data: {
+          schoolId: 'pu',
+          announcementId: 'pub_1',
+          title: '【重要】選課公告',
+          body: '選課公告內文',
+          source: '教務處',
+          pinned: true,
+        },
+      })).resolves.toMatchObject({ success: true, announcementId: 'pub_1' });
+      expect(records.get(path)).toMatchObject({ title: '【重要】選課公告', updatedBy: 'actor' });
+      expect(records.get('schools/pu/adminLogs/audit-one')).toMatchObject({ actorUid: 'actor' });
     });
 
     test('an edit records only the source fields the admin actually changed', async () => {

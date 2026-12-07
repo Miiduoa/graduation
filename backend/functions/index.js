@@ -2606,9 +2606,10 @@ exports.upsertSchoolAnnouncement = onCall(
     // 自動同步的公告：記下管理員實際改過的來源欄位，同步之後不再覆寫（campusAnnouncements/adminOverrides）
     await db.runTransaction(async tx => {
       const member = await tx.get(db.collection('schools').doc(schoolId).collection('members').doc(uid));
-      if (!member.exists || (member.get('status') && member.get('status') !== 'active') ||
-          !['admin', 'editor'].includes(member.get('role')))
+      const membership = member.exists ? member.data() : null;
+      if (!isActiveSchoolMembership(membership, schoolId) || !['admin', 'editor'].includes(membership.role)) {
         throw new HttpsError('permission-denied', 'School editor permission required');
+      }
       if (announcementId) {
         const existing = await tx.get(targetRef);
         if (!existing.exists) throw new HttpsError('not-found', 'Announcement not found');
