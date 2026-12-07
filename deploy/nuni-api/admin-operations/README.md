@@ -103,6 +103,7 @@ python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 
 - `@campus/contracts` 的 `platform-ops`、`user-facing-api-error` 測試通過；`@campus/api` 與 `@campus/contracts` 型別檢查通過。
 - 文案、設計、來源切片、裝置端 AI 邊界四個檢查通過。錯誤碼文案檢查在套補丁前後都是同樣的 5 項未解決，新增的錯誤碼都有對應文案。
 - 新路徑沒登入時回 401，是由上面兩個新測試檔逐條確認的。既有的「所有路徑預設都要登入」檢查在基底上就停在更前面的一條點餐路徑（見下），走不到新路徑。
+- 回歸：套完兩份補丁後重跑 52 個測試檔，包含被改動程式的既有測試、登入與帳號、權限矩陣、`app.test.ts`、migration 鏈與 schema 驗證。共 407 項：348 項通過、3 項略過（其中一個檔案需要真的 PostgreSQL）、56 項失敗。失敗的 56 項在未套補丁的基底上以同樣條件重跑，測試名稱與錯誤訊息逐項相同（見下表）。
 
 沒有驗證的：
 
@@ -111,7 +112,16 @@ python3 deploy/nuni-api/admin-operations/prepare.py --production-source <內容 
 - 正式資料庫的角色權限。
 - `runtime-grant-matrix.json` 沒有重新產生；它在基底上本來就與來源不一致。
 
-基底上原本就失敗、套補丁後仍然以同樣方式失敗的既有測試有 5 項，都與本補丁無關：`app.test.ts` 的「keeps every registered non-public route authenticated by default」與 `food-merchant-mode-gating.test.ts` 的 3 項（都是 `ONLINE_ORDERING_DISABLED`）、`school-onboarding-service.test.ts` 的「lets an operator open a provisioned tenant…」（`SCHOOL_OPS_PROXY_REQUIRED`）。
+基底上原本就失敗、套補丁後仍然以同樣方式失敗的 56 項，都與本補丁無關：
+
+| 原因                                                         | 項數 | 檔案                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ONLINE_ORDERING_DISABLED`（線上點餐尚未開放）               | 21   | `food-online-payment.test.ts`（17）、`food-merchant-mode-gating.test.ts`（3）、`app.test.ts`（1，「keeps every registered non-public route authenticated by default」停在 `POST /v1/food/quotes`）                                                           |
+| 示範資料在分階段升級途中寫入還不存在的 `assignments.unit_id` | 33   | `career-application-purge-planning-migration.test.ts`（17）、`career-outbox-v2-transition-and-suppression-migration.test.ts`（8）、`career-application-purge-execution-expand-migration.test.ts`（7）、`staff-role-seed-respects-staged-schema.test.ts`（1） |
+| `SCHOOL_OPS_PROXY_REQUIRED`                                  | 1    | `accounts/school-onboarding-service.test.ts`（「lets an operator open a provisioned tenant…」）                                                                                                                                                              |
+| `calendar-service.ts` 有 4 個事件類型沒有註冊                | 1    | `event-governance/producer-event-types-registered.test.ts`                                                                                                                                                                                                   |
+
+52 個檔案一次跑完、機器又同時在跑別的東西時，`app.test.ts`、`auth/endpoint-auth-matrix.test.ts`、`food-refund-merchant-error-semantics.test.ts`、`notifications/notification-delivery-worker.test.ts`、`registration-override-closed-loop-migration.test.ts` 會出現逾時（30 秒的 hook、15 秒的測試）。降低並行數重跑就通過，基底也是一樣。
 
 ## 啟用順序（尚未執行）
 
