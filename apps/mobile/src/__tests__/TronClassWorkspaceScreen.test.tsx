@@ -9,7 +9,7 @@ import * as nativeTransport from '../services/tronClassNativeTransport';
 import { TronClassWorkspaceScreen } from '../screens/TronClassWorkspaceScreen';
 import { TronClassSchoolForm } from '../screens/tronclass/TronClassSchoolForm';
 import { TronClassCourseExams } from '../screens/tronclass/TronClassCourseExams';
-import type { NativeTronClassClient } from '../services/tronClassIntegration';
+import { createNativeTronClassClient, type NativeTronClassClient } from '../services/tronClassIntegration';
 import {
   saveNativeTronClassPending,
   readNativeTronClassPending,
@@ -663,6 +663,29 @@ it.each(['teacher', 'unknown'] as const)('lists exam times without personal resu
   await act(async () => { view.UNSAFE_getByType(TronClassSchoolForm).props.onClose(); });
   // A non-student visit does not read the list again.
   expect(client.exams).toHaveBeenCalledTimes(1);
+});
+
+it.each(['course', 'revision', 'row'] as const)('clears cached native exam rows on a successful response with a mismatched %s', async mismatch => {
+  const bad = mismatch === 'course' ? { ...courseExams, courseId: 11 }
+    : mismatch === 'revision' ? { ...courseExams, revision: 'b'.repeat(32) }
+      : { ...courseExams, exams: courseExams.exams.map(row => ({ ...row, courseId: 11 })) };
+  const request = jest.fn(async () => courseExams as unknown)
+    .mockResolvedValueOnce(courseExams)
+    .mockResolvedValueOnce(bad)
+    .mockResolvedValueOnce(courseExams);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  const onAccessError = jest.fn();
+  const view = render(<TronClassCourseExams visible client={client} courseId={10} revision={revision}
+    courseRole="student" isBindingCurrent={() => true} onAccessError={onAccessError} />);
+  await view.findByText('已作答 · TronClass 成績 86');
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  await view.findByText('測驗資料與目前課程或連線不一致，請重新讀取。');
+  expect(view.queryByText('已作答 · TronClass 成績 86')).toBeNull();
+  expect(view.queryByText('期中測驗')).toBeNull();
+  expect(onAccessError).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取測驗' }));
+  expect(await view.findByText('已作答 · TronClass 成績 86')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 it('retires native exam rows and ignores an old binding error after switching read scope', async () => {
