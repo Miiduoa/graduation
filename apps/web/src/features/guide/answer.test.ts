@@ -1,0 +1,234 @@
+import { expect, it, vi } from 'vitest';
+import {
+  answerGuideQuestion,
+  parseBudget,
+  parseBusDestination,
+  parseShopHours,
+  type GuideContext,
+  type GuideLoaders,
+} from './answer';
+import { campusBusStops, findCampusPlaces } from './places';
+import { detectGuideTopics } from './topics';
+import type { GuideAnswer, GuideBlock, GuideCard } from './types';
+
+const shops = [
+  { id: 'brunch', name: '好好日子早午餐', location: '至善樓 1F', merchantMode: 'native_order', sourceLabel: '校方餐廳資訊' },
+  { id: 'hill', name: '早安山丘', location: '宜園 B1', intro: '宜園餐廳 · 06:00–13:30 · 04-26521951' },
+  { id: 'louisa', name: '路易莎咖啡', location: '至善樓 2F' },
+  { id: 'family', name: '全家便利商店', location: '至善樓 1F' },
+];
+const menus = [
+  { name: '起司牛肉堡套餐', cafeteriaId: 'brunch', price: 125, category: '超值套餐' },
+  { name: '鐵板麵套餐', cafeteriaId: 'brunch', price: 100, category: '超值套餐' },
+  { name: '火腿蛋餅', cafeteriaId: 'brunch', price: 40, category: '蛋餅' },
+  { name: '加蛋', cafeteriaId: 'brunch', price: 15, category: '輕食' },
+  { name: '奶茶', cafeteriaId: 'brunch', price: 25, category: '飲料' },
+];
+
+function context(overrides: Partial<GuideContext> = {}, loaders: Partial<GuideLoaders> = {}): GuideContext {
+  return {
+    schoolId: 'pu',
+    schoolName: '靜宜大學',
+    search: 'schoolId=pu&campus=pu',
+    // 09:00 in Taipei.
+    now: new Date('2026-12-07T01:00:00Z'),
+    signal: new AbortController().signal,
+    loaders: {
+      cafeterias: vi.fn(async () => ({ cafeterias: shops, menus })),
+      transit: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'not-configured' as const })),
+      schedule: vi.fn(() => ({ status: 'none' as const })),
+      courses: vi.fn(async () => null),
+      ...loaders,
+    },
+    ...overrides,
+  };
+}
+
+const cards = (answer: GuideAnswer): GuideCard[] =>
+  answer.blocks.flatMap((block) => (block.kind === 'cards' ? block.cards : []));
+const texts = (answer: GuideAnswer): string =>
+  answer.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : [])).join('\n');
+const links = (answer: GuideAnswer) =>
+  answer.blocks.flatMap((block) => (block.kind === 'links' ? block.links : []));
+const kinds = (answer: GuideAnswer): GuideBlock['kind'][] => answer.blocks.map((block) => block.kind);
+
+it.each([
+  ['現在哪裡有東西吃', ['dining']],
+  ['圖書館怎麼走？', ['library']],
+  ['公車什麼時候來？', ['bus']],
+  ['怎麼去沙鹿車站', ['bus']],
+  ['主顧樓在哪', ['place']],
+  ['宜園餐廳在哪', ['place']],
+  ['今天要上什麼課？', ['schedule']],
+  ['我要交作業', ['private']],
+  ['明天沒課，想讀書再吃飯', ['library', 'dining']],
+  ['哈囉', ['greeting']],
+  ['幫我寫一首詩', []],
+])('reads %s as %j', (question, expected) => {
+  expect(detectGuideTopics(question, 'pu')).toEqual(expected);
+});
+
+it('finds campus places by official name, short name and everyday words', () => {
+  expect(findCampusPlaces('主顧聖母堂在哪', 'pu').map((place) => place.id)).toEqual(['pu-chapel']);
+  expect(findCampusPlaces('主顧怎麼走', 'pu').map((place) => place.id)).toEqual(['pu-zhugu']);
+  expect(findCampusPlaces('哪裡可以影印', 'pu').map((place) => place.id)).toEqual(['pu-zhishan', 'pu-library']);
+  expect(findCampusPlaces('體育館', 'pu')[0]).toMatchObject({ id: 'pu-gym', category: '運動' });
+  expect(findCampusPlaces('體育館', 'pu')[0].walkMinutes).toBeGreaterThan(0);
+  // No reviewed map exists for other schools; nothing is guessed.
+  expect(findCampusPlaces('體育館', 'nthu')).toEqual([]);
+});
+
+it('merges the two sides of a road into one stop per name', () => {
+  const stops = campusBusStops('pu');
+  expect(new Set(stops.map((stop) => stop.name)).size).toBe(stops.length);
+  expect(stops.find((stop) => stop.name === '靜宜大學（英才路）')?.routes).toContain('162 往沙鹿火車站');
+  expect(stops.every((stop) => !stop.routes.includes('公車頁'))).toBe(true);
+});
+
+it('reads a budget, opening hours and a destination out of plain questions', () => {
+  expect(parseBudget('100 元以內吃什麼')).toBe(100);
+  expect(parseBudget('預算 80 的午餐')).toBe(80);
+  expect(parseBudget('有什麼好吃的')).toBeNull();
+  expect(parseShopHours(shops[1])).toEqual({ label: '06:00–13:30', from: 360, to: 810 });
+  expect(parseShopHours(shops[0])).toBeNull();
+  expect(parseBusDestination('怎麼去沙鹿車站')).toBe('沙鹿車站');
+  expect(parseBusDestination('到台中車站要搭什麼車')).toBe('台中車站');
+  expect(parseBusDestination('下一班公車')).toBe('');
+  expect(parseBusDestination('怎麼回學校')).toBe('');
+});
+
+it('lists every campus shop, open ones first, with a link to each menu', async () => {
+  const answer = await answerGuideQuestion('現在哪裡有東西吃', context());
+  expect(texts(answer)).toContain('4 家校內餐飲中，1 家現在在公告的營業時段內');
+  expect(cards(answer).map((card) => card.title)).toEqual([
+    '早安山丘', '好好日子早午餐', '路易莎咖啡', '全家便利商店',
+  ]);
+  expect(cards(answer)[0]).toMatchObject({ meta: '宜園 B1 · 06:00–13:30', tags: ['營業時段內'] });
+  expect(cards(answer)[1].link?.href).toBe('/cafeteria/brunch?schoolId=pu&campus=pu');
+  expect(cards(answer)[1].tags).toEqual(['可線上點餐']);
+});
+
+it('keeps a budget answer to real meals that fit, fullest first', async () => {
+  const answer = await answerGuideQuestion('100 元以內吃什麼', context());
+  expect(texts(answer)).toContain('「100 元以內」可以看這 1 家');
+  expect(cards(answer)).toHaveLength(1);
+  // The add-on and the 125 元 set are left out.
+  expect(cards(answer)[0].lines).toEqual(['鐵板麵套餐　$100', '火腿蛋餅　$40', '奶茶　$25']);
+});
+
+it('matches shops by what they sell and says so when nothing matches', async () => {
+  expect(cards(await answerGuideQuestion('哪裡有咖啡', context())).map((card) => card.title)).toEqual(['路易莎咖啡']);
+  expect(cards(await answerGuideQuestion('附近有超商嗎', context())).map((card) => card.title)).toEqual(['全家便利商店']);
+  const none = await answerGuideQuestion('想吃甜點', context());
+  expect(texts(none)).toContain('沒找到「甜點」，先列出全部 4 家');
+  expect(cards(none)).toHaveLength(4);
+  // "吃飯" is a meal, not a request for rice dishes.
+  expect(texts(await answerGuideQuestion('想吃飯', context()))).toContain('靜宜大學校內有 4 家餐飲');
+});
+
+it('says plainly when shop data cannot be read instead of showing an empty list', async () => {
+  const answer = await answerGuideQuestion('哪裡有東西吃', context({}, {
+    cafeterias: vi.fn(async () => { throw new Error('offline'); }),
+  }));
+  expect(texts(answer)).toContain('餐廳資料現在讀不到');
+  expect(links(answer)[0]).toEqual({ label: '看全部餐廳', href: '/cafeteria?schoolId=pu&campus=pu' });
+});
+
+it('answers where the library is and links to its official entrances', async () => {
+  const answer = await answerGuideQuestion('圖書館怎麼走', context());
+  expect(cards(answer)[0]).toMatchObject({ id: 'pu-library', title: '蓋夏圖書館' });
+  expect(cards(answer)[0].link?.href).toBe('/map?focus=pu-library&schoolId=pu&campus=pu');
+  expect(links(answer).map((item) => item.label)).toEqual([
+    '今天的開館時間', '查館藏', '空間與座位', '我的借閱', '圖書館頁面',
+  ]);
+  const book = await answerGuideQuestion('圖書館有沒有「原子習慣」', context());
+  expect(links(book)[0].label).toBe('在館藏查「原子習慣」');
+  expect(links(book)[0].href).toContain('searchInput=');
+});
+
+it('plans a bus trip to a named destination and falls back to the stop list', async () => {
+  const transit = vi.fn(async () => ({
+    status: 'ready' as const,
+    kind: 'direct' as const,
+    destination: { query: '沙鹿車站', label: '沙鹿車站', kind: 'landmark' as const, lat: 24.2, lon: 120.5 },
+    origin: { lat: 24.2, lon: 120.5 },
+    trips: [{ route: '162', boardStopName: '靜宜大學(英才路)', alightStopName: '沙鹿車站', walkMeters: 289, walkMinutes: 4, arrival: null }],
+    transfers: [],
+    googleMapsUrl: 'https://www.google.com/maps/dir/?api=1',
+    fetchedAt: '2026-12-07T01:00:00Z',
+  }));
+  const trip = await answerGuideQuestion('怎麼去沙鹿車站', context({}, { transit }));
+  expect(transit).toHaveBeenCalledWith({ action: 'direct', schoolId: 'pu', destination: '沙鹿車站' }, expect.anything());
+  expect(cards(trip)[0]).toMatchObject({
+    title: '162 路',
+    meta: '靜宜大學(英才路) 上車 → 沙鹿車站 下車',
+    lines: ['走到站牌約 4 分鐘'],
+  });
+  expect(links(trip)[0]).toMatchObject({ external: true, href: 'https://www.google.com/maps/dir/?api=1' });
+
+  const stops = await answerGuideQuestion('下一班公車', context());
+  expect(texts(stops)).toContain('現在拿不到即時到站時間');
+  expect(cards(stops).length).toBeGreaterThan(2);
+});
+
+it('shows the classes saved on this device and how to add a timetable when there are none', async () => {
+  const schedule = vi.fn(() => ({
+    status: 'ready' as const,
+    classes: [
+      { title: '微積分', startTime: '08:10', endTime: '10:00', location: '主顧 301', teacher: '王老師', status: 'ended' as const },
+      { title: '資料庫', startTime: '13:10', endTime: '15:00', location: '任垣 205', status: 'upcoming' as const },
+    ],
+  }));
+  const today = await answerGuideQuestion('今天有什麼課', context({}, { schedule }));
+  expect(schedule).toHaveBeenCalledWith(0);
+  expect(texts(today)).toContain('今天有 2 堂課');
+  expect(cards(today)[0]).toMatchObject({ title: '微積分', meta: '08:10–10:00 · 主顧 301', lines: ['王老師'] });
+
+  const next = await answerGuideQuestion('下一堂課在哪', context({}, { schedule }));
+  expect(cards(next).map((card) => card.title)).toEqual(['資料庫']);
+
+  await answerGuideQuestion('明天有什麼課', context({}, { schedule }));
+  expect(schedule).toHaveBeenLastCalledWith(1);
+
+  const empty = await answerGuideQuestion('今天有什麼課', context());
+  expect(links(empty)[0]).toEqual({ label: '匯入我的課表', href: '/import?kind=timetable&schoolId=pu&campus=pu' });
+});
+
+it('never reads account data: private topics return a sign-in step', async () => {
+  const ctx = context();
+  const answer = await answerGuideQuestion('我的成績', ctx);
+  expect(kinds(answer)).toEqual(['signin']);
+  expect(ctx.loaders.cafeterias).not.toHaveBeenCalled();
+  expect(ctx.loaders.transit).not.toHaveBeenCalled();
+});
+
+it('asks for the campus before answering a campus question, without loading anything', async () => {
+  const ctx = context({ schoolId: null, schoolName: '', search: 'campus=all' });
+  const answer = await answerGuideQuestion('圖書館怎麼走', ctx);
+  expect(answer.needsSchool).toBe(true);
+  expect(kinds(answer)).toEqual(['text', 'choose-school']);
+  expect(ctx.loaders.courses).not.toHaveBeenCalled();
+  expect(ctx.loaders.cafeterias).not.toHaveBeenCalled();
+  // A greeting needs no campus.
+  expect((await answerGuideQuestion('你好', ctx)).needsSchool).toBeUndefined();
+});
+
+it('answers several things asked at once, in the order they were asked', async () => {
+  const answer = await answerGuideQuestion('明天沒課，想讀書再吃飯', context());
+  const titles = cards(answer).map((card) => card.title);
+  expect(titles[0]).toBe('蓋夏圖書館');
+  expect(titles).toContain('早安山丘');
+});
+
+it('admits what it cannot answer and points to service search instead of guessing', async () => {
+  const answer = await answerGuideQuestion('幫我寫一首詩', context());
+  expect(texts(answer)).toContain('這題我還答不了');
+  expect(links(answer)[0].href).toContain('/search?q=');
+  expect(answer.followups.length).toBeGreaterThan(0);
+});
+
+it('does not suggest the question that was just asked', async () => {
+  const answer = await answerGuideQuestion('100 元以內吃什麼', context());
+  expect(answer.followups).not.toContain('100 元以內吃什麼');
+  expect(answer.followups).toContain('哪裡有咖啡');
+});

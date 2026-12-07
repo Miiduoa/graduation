@@ -1,0 +1,64 @@
+import { findCampusPlaces } from './places';
+import type { GuideTopic } from './types';
+
+const RULES: ReadonlyArray<readonly [GuideTopic, RegExp]> = [
+  ['private', /作業|成績|學分|gpa|點名|出席紀錄|請假|繳費|學雜費|我的通知|未讀|訊息|私訊|訂單|密碼|學生證/i],
+  ['schedule', /課表|(?:什麼|哪些|幾堂|幾節|有沒有|還有|有)課|下一?堂|上課嗎|幾點(?:上|下)課/],
+  ['dining', /吃|餐|飯|便當|麵|宵夜|飲料|咖啡|喝|餓|美食|菜單|便利商店|超商/],
+  ['library', /圖書館|圖館|館藏|借書|還書|找書|續借|自習|讀書|唸書|念書|k書/i],
+  ['bus', /公車|巴士|客運|接駁|車站|高鐵|火車|台鐵|臺鐵|捷運|搭車|坐車|班次|到站|通勤|回家/],
+  ['events', /活動|社團|講座|演講|比賽|展覽|工作坊|營隊|市集/],
+  ['announcements', /公告|最新消息|停課|放假|校曆|行事曆/],
+  ['school', /電話|地址|校址|官網|網站|聯絡方式|怎麼聯絡/],
+  ['help', /你(?:會|能|可以)(?:做|幫我?)?(?:什麼|甚麼)|(?:能|可以)(?:問|做)(?:什麼|甚麼)|怎麼用|有(?:什麼|哪些)功能|使用說明/],
+];
+
+const GREETING = /^(?:嗨|哈囉|你好|您好|hi|hello|hey|安安|早安|午安|晚安|在嗎)[\s!！~～,，。.]*$/i;
+const LOCATING = /在哪|哪裡|哪裏|哪邊|怎麼走|位置|地圖|幾樓|怎麼去|怎麼到|如何(?:去|到|前往)/;
+const TRAVEL = /怎麼(?:去|到|搭|坐)|如何(?:去|到|前往)/;
+const EATING = /吃|喝|菜單|便當|賣什麼|餓/;
+
+function normalize(question: string): string {
+  return question.normalize('NFKC').trim();
+}
+
+/**
+ * Topics a visitor is asking about, in the order they appear. Detection is
+ * deliberately literal: an unknown question falls back to service shortcuts
+ * instead of a guessed answer.
+ */
+export function detectGuideTopics(question: string, schoolId: string | null): GuideTopic[] {
+  const text = normalize(question);
+  if (!text) return [];
+  if (GREETING.test(text)) return ['greeting'];
+  const hits: Array<{ topic: GuideTopic; at: number }> = [];
+  for (const [topic, pattern] of RULES) {
+    const match = pattern.exec(text);
+    if (match) hits.push({ topic, at: match.index });
+  }
+  const has = (topic: GuideTopic) => hits.some((hit) => hit.topic === topic);
+  const places = findCampusPlaces(text, schoolId);
+  const locating = LOCATING.exec(text);
+  const onlyLibrary = places.length > 0 && places.every((place) => place.id === 'pu-library');
+  if (places.length && !(onlyLibrary && has('library'))) {
+    // "宜園餐廳在哪" asks for a place, not for every shop on campus.
+    if (locating && !EATING.test(text)) {
+      const dining = hits.findIndex((hit) => hit.topic === 'dining');
+      if (dining >= 0) hits.splice(dining, 1);
+    }
+    hits.push({ topic: 'place', at: locating?.index ?? 0 });
+  } else if (locating && !has('dining') && !has('library') && !has('bus')) {
+    // No known place was named: leaving campus is a bus question, the rest is a map search.
+    hits.push({ topic: TRAVEL.test(text) && !/教室|大樓|樓/.test(text) ? 'bus' : 'place', at: locating.index });
+  }
+  return hits
+    .sort((a, b) => a.at - b.at)
+    .map((hit) => hit.topic)
+    .filter((topic, index, all) => all.indexOf(topic) === index)
+    .slice(0, 3);
+}
+
+/** Topics that cannot be answered without knowing the campus. */
+export function topicNeedsSchool(topic: GuideTopic): boolean {
+  return topic !== 'private' && topic !== 'help' && topic !== 'greeting';
+}

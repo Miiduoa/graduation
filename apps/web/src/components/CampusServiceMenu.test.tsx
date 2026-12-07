@@ -835,7 +835,7 @@ it('opens a keyboard-dismissible assistant on the current service with a login r
   });
   const dialog = view.getByRole('dialog', { name: '校園助理' });
   expect(dialog).toBeTruthy();
-  const login = await view.findByRole('link', { name: '登入後，接著詢問校園助理' });
+  const login = await view.findByRole('link', { name: '登入帳號' });
   expect(
     new URL(login.getAttribute('href')!, window.location.origin).searchParams.get('returnUrl'),
   ).toBe('/map#campus-assistant-entry');

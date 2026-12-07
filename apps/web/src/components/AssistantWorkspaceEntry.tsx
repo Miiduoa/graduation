@@ -12,6 +12,8 @@ import { useNuniSession } from '@/features/nuni/Session';
 import { useAuth } from './AuthGuard';
 import { CampusIcon } from './CampusIcon';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { GUIDE_STARTERS } from '@/features/guide/starters';
+import { queueGuideQuestion } from '@/features/guide/session';
 import type { AssistantWorkspace } from './AssistantWorkspaceContext';
 import type { TodayAssistantHandle } from './TodayCampusEntry';
 import styles from './TodayCampusEntry.module.css';
@@ -39,17 +41,22 @@ export function AssistantWorkspaceEntry({
   const personal = Boolean(auth.user || nuni.session) && campus.status === 'ready';
   const workflow = getAssistantRoleWorkflow(preferredWorkContext);
   const placeholder = !personal
-    ? '例如：圖書館在哪裡？'
+    ? '例如：100 元以內吃什麼？'
     : workflow.id === 'teacher'
       ? TEACHING_REVIEW_PLAN_PROMPT
       : workflow.id === 'student'
         ? '例如：這週有哪些作業？'
         : workflow.placeholder;
-  const suggestions = personal
-    ? workflow.suggestions.slice(0, 3)
-    : ['找圖書館', '查公車', '找校園活動'];
+  const suggestions = personal ? workflow.suggestions.slice(0, 3) : GUIDE_STARTERS;
   const open = () => {
-    if (!workspace.paused) workspace.openWorkspace({ workContext: preferredWorkContext });
+    if (workspace.paused) return;
+    // A visitor's question is answered right away from public campus data.
+    // A signed-in draft is only carried into the assistant, never sent here.
+    if (workspace.guest && workspace.draft.trim()) {
+      queueGuideQuestion(workspace.draft);
+      workspace.setDraft('');
+    }
+    workspace.openWorkspace({ workContext: preferredWorkContext });
   };
   useImperativeHandle(ref, () => ({ openAssistant: open }));
   useEffect(() => {
@@ -98,7 +105,11 @@ export function AssistantWorkspaceEntry({
         />
         <div className={styles.composerFooter}>
           <span id={`${id}-hint`} role={workspace.paused ? 'status' : undefined}>
-            {workspace.paused ? '正在確認登入與校園…' : '內容會先確認再送出'}
+            {workspace.paused
+              ? '正在確認登入與校園…'
+              : workspace.guest
+                ? '不用登入，校園的事直接問'
+                : '內容會先確認再送出'}
           </span>
           <button
             type="submit"
@@ -119,6 +130,11 @@ export function AssistantWorkspaceEntry({
               key={text}
               type="button"
               onClick={() => {
+                if (workspace.guest) {
+                  queueGuideQuestion(text);
+                  workspace.openWorkspace({ workContext: preferredWorkContext });
+                  return;
+                }
                 workspace.setDraft(text);
                 field.current?.focus({ preventScroll: true });
               }}

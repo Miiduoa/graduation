@@ -8,6 +8,7 @@ import {
   currentSemesterStartUtc,
   rocSchoolYear,
 } from '@campus/shared/src/campusAnnouncementQuality';
+import { resetGuideSession } from '@/features/guide/session';
 import { AssistantEnabledProvider } from './AssistantEnabledProvider';
 import { AppHeader } from './AppHeader';
 import {
@@ -184,6 +185,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetGuideSession();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -550,14 +552,19 @@ it('carries a typed service search into the school assistant on Today without se
   expect(window.location.pathname + window.location.search).toBe('/?campus=pu');
 });
 
-it('leaves signed-out visitors with local shortcuts and makes no assistant requests', async () => {
+it('answers signed-out visitors from this device and public data without any assistant request', async () => {
   state.context = null;
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   render(entry());
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '我要查課表' } });
-  expect(screen.getByRole('link', { name: /課表/ })).toBeTruthy();
-  expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
+  const form = await screen.findByRole('form', { name: '傳送問題' });
+  fireEvent.change(within(form).getByRole('textbox', { name: '問校園助理' }), {
+    target: { value: '今天有什麼課' },
+  });
+  fireEvent.submit(form);
+  // No timetable is saved on this device, so the answer is the way to add one.
+  expect(await screen.findByRole('link', { name: '匯入我的課表' })).toBeTruthy();
+  expect(within(form).getByRole('textbox', { name: '問校園助理' })).toHaveProperty('value', '');
   expect(fetch).not.toHaveBeenCalled();
   expect(callCampusAssistant).not.toHaveBeenCalled();
 });
@@ -758,13 +765,13 @@ it.each(directoryStorageFailures)('closes the header panel on a service click wi
   }
 });
 
-it('keeps a guest Today assistant login in the selected campus and returns to the same disclosure', () => {
+it('keeps a guest Today assistant login in the selected campus and returns to the same disclosure', async () => {
   state.context = null;
   state.school = 'nthu';
   state.search = 'campus=nthu';
   window.history.replaceState({}, '', '/?campus=nthu');
   render(entry());
-  const link = screen.getByRole('link', { name: '登入後，接著詢問校園助理' });
+  const link = await screen.findByRole('link', { name: '登入帳號' });
   const login = new URL(link.getAttribute('href')!, window.location.origin);
   const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(destination.pathname).toBe('/');

@@ -179,10 +179,10 @@ async def check_service_navigation(page, config, report, capture):
     if config['role'] == 'guest':
         await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         assistant = page.get_by_role('dialog', name='校園助理', exact=True)
-        assistant_search = assistant.get_by_role('searchbox', name='想做什麼？', exact=True)
-        await assistant_search.fill('圖書館')
-        await assistant_search.press('Enter')
-        same_service = assistant.get_by_role('region', name='服務搜尋結果', exact=True).get_by_role('link', name='圖書館', exact=False)
+        assistant_field = assistant.get_by_role('textbox', name='問校園助理', exact=True)
+        await assistant_field.fill('圖書館')
+        await assistant_field.press('Enter')
+        same_service = assistant.get_by_role('link', name='圖書館頁面', exact=True)
         assert await same_service.evaluate('link => link.href') == page.url
         await same_service.click()
         await expect(assistant).to_have_count(0)
