@@ -191,6 +191,72 @@ test('a missing conversation is denied by client rules; prepare and an authorize
   assert.equal((await messages.get()).empty, true);
 });
 
+test('only the pair can create their thread, so their first message still opens it', async () => {
+  const outsider = environment.authenticatedContext('outsider').firestore();
+  for (const data of [
+    { type: 'dm', schoolId: 'pu', memberIds: ['outsider', 'x'] },
+    { type: 'dm', schoolId: 'pu', memberIds: ['alice', 'outsider'] },
+    { type: 'group_chat', schoolId: 'pu', memberIds: ['alice', 'bob', 'outsider'] },
+    { schoolId: 'pu', memberIds: ['outsider'] },
+  ]) {
+    await assertFails(outsider.doc(thread.path).set({ ...data, updatedAt: new Date() }));
+  }
+  assert.equal((await thread.get()).exists, false);
+  assert.deepEqual(await handlers.prepare(request()), {
+    conversationId,
+    peerUid: 'bob',
+    exists: false,
+  });
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  assert.deepEqual((await thread.get()).data().memberIds, ['alice', 'bob']);
+  for (const uid of ['alice', 'bob']) {
+    assert.equal((await assertSucceeds(inbox(uid).get({ source: 'server' }))).size, 1);
+  }
+  // An existing thread cannot be replaced by a later client create either.
+  await assertFails(
+    outsider.doc(thread.path).set({ type: 'dm', schoolId: 'pu', memberIds: ['outsider', 'x'] }),
+  );
+});
+
+test('a thread a member created from the client is the one the handlers continue', async () => {
+  const bob = environment.authenticatedContext('bob').firestore();
+  // The mobile client writes members sorted; either order names the same pair.
+  await assertSucceeds(
+    bob.doc(thread.path).set({
+      type: 'dm',
+      schoolId: 'pu',
+      memberIds: ['bob', 'alice'],
+      updatedAt: new Date(),
+      createdAt: new Date(),
+    }),
+  );
+  assert.deepEqual(await handlers.prepare(request()), {
+    conversationId,
+    peerUid: 'bob',
+    exists: true,
+  });
+  assert.deepEqual(await handlers.sendText(request()), { conversationId, messageId: textId });
+  assert.equal((await db.collection('conversations').get()).size, 1);
+  assert.equal((await messages.get()).size, 1);
+  for (const uid of ['alice', 'bob']) {
+    assert.equal((await assertSucceeds(inbox(uid).get({ source: 'server' }))).size, 1);
+  }
+});
+
+test('a conversation with more than two members never enters a DM inbox', async () => {
+  const outsider = environment.authenticatedContext('outsider').firestore();
+  const crowded = { schoolId: 'pu', memberIds: ['alice', 'outsider', 'x'], updatedAt: new Date() };
+  await assertFails(outsider.doc('conversations/crowded-dm').set({ ...crowded, type: 'dm' }));
+  await assertSucceeds(outsider.doc('conversations/crowded').set({ ...crowded, type: 'group_chat' }));
+  await assertFails(outsider.doc('conversations/crowded').update({ type: 'dm' }));
+  await assertSucceeds(outsider.doc('conversations/crowded').update({ updatedAt: new Date() }));
+  assert.equal((await assertSucceeds(inbox('alice').get({ source: 'server' }))).empty, true);
+  // Alice's real conversations are the only rows her inbox returns.
+  await handlers.sendText(request());
+  const rows = await assertSucceeds(inbox('alice').get({ source: 'server' }));
+  assert.deepEqual(rows.docs.map((entry) => entry.id), [conversationId]);
+});
+
 test('simultaneous first text sends and duplicate retries create one thread and one copy of each message', async () => {
   const bobId = 'first-bob-message-000001';
   const aliceRequest = request();
