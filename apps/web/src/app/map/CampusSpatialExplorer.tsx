@@ -1484,9 +1484,11 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
   // Reuse the timetable resolver only after ordinary destination search misses.
   // No hidden points, new coordinates, or automatic selection. Reject the whole
   // fallback if any candidate lacks a sourced identity rather than hiding ambiguity.
+  // Use the unfiltered catalogue for conflicts and stale identities; filtering
+  // the display must not turn an ambiguous classroom request into a unique match.
   const classroomMatches = school === 'pu' && searchTerms.length > 0 && textMatchingPoints.length === 0
     ? resolveCampusClassroom({ schoolId: school, query: destinationQuery,
-        locations: model.points.map((point) => point.location), publicNameLocations: locations }).matches
+        locations: model.points.map((point) => point.location), publicNameLocations: sourceLocations }).matches
     : [];
   // A bare B1/B2 suffix is a published library floor label, not evidence of
   // a room. The generic timetable resolver may accept it as a room suffix.

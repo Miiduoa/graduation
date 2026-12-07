@@ -793,6 +793,37 @@ it.each([
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+it.each(['complete', 'hidden-name', 'duplicate-id', 'relocated', 'removed', 'foreign-name'] as const)(
+  'checks classroom suggestions against the unfiltered catalogue (%s)', async (scenario) => {
+    const hall = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-zhugu')!;
+    const visible = [places[0], { ...hall }];
+    // Synthetic conflicting POI, not a claim that a real stop has this name.
+    const hidden = { ...places[1], id: 'fixture-hidden', name: 'PH303', category: '公車站', schoolId: 'pu' };
+    const foreign = { ...hidden, schoolId: 'other-school' };
+    const catalogue: MapLocation[] = scenario === 'hidden-name' ? [...visible, hidden]
+      : scenario === 'duplicate-id' ? [...visible, { ...hall }]
+      : scenario === 'relocated' ? [places[0], { ...hall, lat: hall.lat + 0.0001 }]
+      : scenario === 'removed' ? [places[0]]
+      : scenario === 'foreign-name' ? [...visible, foreign]
+      : visible;
+    const expected = scenario === 'complete' || scenario === 'foreign-name';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 503, headers: { get: () => null }, body: null,
+    }));
+    const onSelect = vi.fn();
+    render(<CampusSpatialExplorer school="pu" locations={visible} sourceLocations={catalogue}
+      selected={places[0]} onSelect={onSelect} />);
+    const dialog = within(await open());
+    fireEvent.change(dialog.getByRole('searchbox', { name: '搜尋導覽地點' }), {
+      target: { value: 'PH303' },
+    });
+    expect(dialog.getByText(expected ? /找到 1 個地點/ : /沒有符合的地點/)).toBeTruthy();
+    expect(Boolean(dialog.queryByRole('button', { name: '選擇：' + hall.name }))).toBe(expected);
+    expect((dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement).value).toBe(places[0].id);
+    expect(onSelect).not.toHaveBeenCalled();
+  },
+);
+
 it('confirms a unique search destination with Enter but not during IME or ambiguous searches', async () => {
   const rows: MapLocation[] = [
     { ...places[0], id: 'a', name: '討論室', building: '甲棟', floor: '2F' },
