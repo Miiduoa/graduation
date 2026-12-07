@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
-import { Alert, Share } from 'react-native';
+import { Alert, ScrollView, Share, StyleSheet } from 'react-native';
+import { theme } from '../ui/theme';
 import * as Haptics from 'expo-haptics';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';
 import MeAiFirstScreen from '../screens/MeAiFirstScreen';
@@ -274,6 +275,13 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Settings');
   fireEvent.press(view.getByText('個人資料'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'ProfileEdit');
+});
+
+test('my account keeps the tab-bar inset under the school sign-out row', () => {
+  const view = render(<MeAiFirstScreen />);
+  expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
+    80 + theme.space.xl,
+  );
 });
 
 test('the school sign-out control has a stable accessible target and requires confirmation', () => {

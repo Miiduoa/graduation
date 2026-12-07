@@ -5,6 +5,7 @@ import { useTheme } from '../state/theme';
 import { useOptionalAccessibility } from '../state/accessibility';
 import { useOptionalPreferences } from '../state/preferences';
 import { useSystemReduceMotionStatus } from '../hooks/useReducedMotion';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 
 type Props = { navigation?: { goBack?: () => void; navigate?: (screen: string) => void } };
 type SystemStatus = 'loading' | 'enabled' | 'disabled' | 'unavailable';
@@ -82,6 +83,7 @@ function PreferenceSwitch({
 
 export function AccessibilitySettingsScreen({ navigation }: Props) {
   const theme = useTheme();
+  const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
   const accessibility = useOptionalAccessibility();
   const preferences = useOptionalPreferences();
   // `useReducedMotion` also honours an older stored preference; the switch must show what
@@ -124,7 +126,7 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
   return (
     <AIDetailScreen
       title="無障礙設定"
-      bottomPadding={theme.space.xl}
+      bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}
     >
       <AICard title="閱讀與操作">
