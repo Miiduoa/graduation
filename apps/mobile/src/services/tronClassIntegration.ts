@@ -491,7 +491,14 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         !id(input.courseId) || !revision(input.revision))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
-      return decodeTronClassCourseGrades(await request('course-grades', target, signal), target) ?? invalid();
+      const value = await request('course-grades', target, signal);
+      // As with exams, a different valid binding revision requires workspace recovery.
+      // Never return data belonging to the other binding, even for the same course.
+      if (record(value) && value.source === 'tronclass' && value.schoolId === 'pu' &&
+        revision(value.revision) && value.revision !== target.revision) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+      return decodeTronClassCourseGrades(value, target) ?? invalid();
     },
     async courses(expectedRevision: string) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
