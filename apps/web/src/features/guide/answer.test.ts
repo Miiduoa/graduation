@@ -145,6 +145,38 @@ it('lists every campus shop, open ones first, with a link to each menu', async (
   expect(cards(answer)[1].tags).toEqual(['可線上點餐']);
 });
 
+it.each([
+  ['22:00–02:00', 1320, true],
+  ['22:00–02:00', 0, true],
+  ['22:00–02:00', 119, true],
+  ['22:00–02:00', 120, false],
+  ['22:00–02:00', 720, false],
+  ['22:00–24:00', 1439, true],
+  ['22:00–24:00', 0, false],
+  ['06:00–13:30', 360, true],
+  ['06:00–13:30', 810, false],
+  ['24:30–02:00', 0, null],
+  ['08:00–24:30', 600, null],
+  ['24:00–02:00', 0, null],
+  ['08:00–08:00', 480, null],
+  ['00:00–24:00', 0, true],
+  ['00:00–24:00', 1439, true],
+  ['未公告', 600, null],
+] as const)('reports published shop hours %s at Taipei minute %i as %s', async (openingHours, minutes, expected) => {
+  const answer = await answerGuideQuestion('現在哪裡有東西吃', context({
+    now: new Date(Date.parse('2026-12-06T16:00:00Z') + minutes * 60_000),
+  }, {
+    cafeterias: vi.fn(async () => ({
+      cafeterias: [{ id: 'night-shop', name: '測試店家', openingHours }],
+      menus: [],
+    })),
+  }));
+  expect(cards(answer)).toHaveLength(1);
+  expect(cards(answer)[0].tags).toEqual(
+    expected === null ? [] : [expected ? '營業時段內' : '現在不在營業時段'],
+  );
+});
+
 it('never presents sold-out or unavailable dishes, or add-ons, as food options', async () => {
   const cafeterias = vi.fn(async () => ({
     cafeterias: shops,

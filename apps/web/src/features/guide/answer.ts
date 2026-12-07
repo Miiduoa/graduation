@@ -106,9 +106,18 @@ export function parseShopHours(shop: GuideShop): { label: string; from: number; 
   const match = HOURS.exec(`${shop.openingHours ?? ''} ${shop.intro ?? ''}`);
   if (!match) return null;
   const [h1, m1, h2, m2] = match.slice(1).map(Number);
-  if (h1 > 24 || h2 > 24 || m1 > 59 || m2 > 59) return null;
+  if (h1 >= 24 || h2 > 24 || m1 > 59 || m2 > 59 || (h2 === 24 && m2 !== 0)) return null;
+  const from = h1 * 60 + m1;
+  const to = h2 * 60 + m2;
+  if (from === to) return null; // Equal endpoints do not establish a 24-hour schedule.
   const pad = (value: number) => String(value).padStart(2, '0');
-  return { label: `${pad(h1)}:${pad(m1)}–${pad(h2)}:${pad(m2)}`, from: h1 * 60 + m1, to: h2 * 60 + m2 };
+  return { label: `${pad(h1)}:${pad(m1)}–${pad(h2)}:${pad(m2)}`, from, to };
+}
+
+function isWithinShopHours(hours: NonNullable<ReturnType<typeof parseShopHours>>, minutes: number): boolean {
+  return hours.from < hours.to
+    ? minutes >= hours.from && minutes < hours.to
+    : minutes >= hours.from || minutes < hours.to;
 }
 
 export function parseBudget(question: string): number | null {
@@ -154,7 +163,7 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
 
   const rows = catalog.cafeterias.map((shop) => {
     const hours = parseShopHours(shop);
-    const open = hours ? nowMinutes >= hours.from && nowMinutes < hours.to : null;
+    const open = hours ? isWithinShopHours(hours, nowMinutes) : null;
     const menu = catalog.menus.filter((item) => item.cafeteriaId === shop.id);
     const offered = menu.filter(isOffered);
     // With a budget, the fullest meal that still fits comes first.
