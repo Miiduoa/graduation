@@ -229,6 +229,7 @@ body {
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
+  scroll-padding-bottom: 16px;
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
