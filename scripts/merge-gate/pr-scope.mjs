@@ -33,7 +33,10 @@ const pathRules = {
     path.startsWith('scripts/maestro/') ||
     path === 'scripts/test-env/seed.cjs' || path === 'scripts/test-env/env.sh' ||
     path === 'firebase.test.json' ||
-    path === 'packages/shared/src/wakeAwareRequest.ts' ||
+    // The mobile bundle consumes the shared workspace; the emulator loads these rules/indexes.
+    path.startsWith('packages/shared/src/') ||
+    path === 'backend/firestore/firestore.rules' ||
+    path === 'backend/firestore/firestore.indexes.json' ||
     path === '.github/workflows/maestro-e2e.yml' ||
     path === 'scripts/merge-gate/maestro-reports.py' || path === 'scripts/merge-gate/maestro-reports.test.py',
   mobile: path => path.startsWith('apps/mobile/src/') ||
