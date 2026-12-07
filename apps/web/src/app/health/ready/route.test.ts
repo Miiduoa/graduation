@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
+import primaryArtifact from '@/lib/nuni/assistantV2/toolRetrievalModel.json';
+import refinementArtifact from '@/lib/nuni/assistantV2/toolRetrievalRefinementModel.json';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -7,6 +9,18 @@ afterEach(() => {
 });
 
 describe('web readiness', () => {
+  it('reports the loaded retrieval artifacts separately from the language model', async () => {
+    vi.stubEnv('CAMPUS_LEGACY_ENABLED', 'false');
+    const response = await GET();
+    expect((await response.json()).assistantRetrieval).toEqual({
+      purpose: 'read-tool-selection',
+      schemaVersion: primaryArtifact.schemaVersion,
+      featureVersion: primaryArtifact.featureVersion,
+      primaryModelId: primaryArtifact.modelId,
+      refinementModelId: refinementArtifact.modelId,
+    });
+  });
+
   it('does not require a legacy process for standalone installations', async () => {
     vi.stubEnv('CAMPUS_LEGACY_ENABLED', 'false');
     const fetcher = vi.fn();
