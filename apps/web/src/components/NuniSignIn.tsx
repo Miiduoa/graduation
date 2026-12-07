@@ -12,6 +12,8 @@ function signInPurpose(path: string): string {
   if (path.startsWith('/merchant')) return '登入後繼續店家申請、查看審核進度與授權門市。';
   if (path === '/admin' || path.startsWith('/admin/'))
     return '登入後確認管理權限，再回到管理台。';
+  if (path === '/school/admin')
+    return '登入後回到學校管理頁。請使用平台營運人員替你加入學校時填的那個 Google 帳號。';
   if (path === '/tronclass') return '登入後會回到靜宜玩課雲連接頁，再使用自己的校方帳號取得課程資料。';
   if (path.startsWith('/classroom/course/'))
     return '登入後回到這門課，繼續查看或繳交作業。';

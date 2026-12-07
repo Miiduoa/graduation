@@ -151,6 +151,47 @@ describe('campus spatial benchmark evidence gate', () => {
     expect(validateCampusSpatialBenchmarkRows(routes).issues.join(' ')).toContain('route evidence');
   });
 
+  it.each([
+    { groundTruthLevel: 'none', routeVerified: false },
+    { groundTruthLevel: 'building', routeVerified: null },
+    { groundTruthLevel: 'building', routeVerified: true },
+  ])('rejects unsupported walking-route failure: %o', (override) => {
+    const rows = ['route-1', 'route-2', 'route-3'].flatMap(fixture)
+      .map((row): CampusSpatialBenchmarkRow => ({
+        ...row, task: 'walking-route', routeVerified: true,
+      }));
+    Object.assign(rows[0], {
+      outcome: 'incorrect', destinationLevel: 'none',
+      buildingCorrect: null, ...override,
+    });
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('walking-route outcome requires ground truth');
+    expect(result.completeTrials).toBe(2);
+    expect(result.reviewableTasks).toEqual([]);
+  });
+
+  it('keeps verified walking-route failures but not unknown observations in paired trials', () => {
+    const rows = ['route-1', 'route-2', 'route-3'].flatMap(fixture)
+      .map((row): CampusSpatialBenchmarkRow => ({
+        ...row, task: 'walking-route', routeVerified: true,
+      }));
+    Object.assign(rows[0], {
+      outcome: 'incorrect', destinationLevel: 'none',
+      buildingCorrect: null, routeVerified: false,
+    });
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(true);
+    expect(result.completeTrials).toBe(3);
+    expect(result.reviewableTasks).toEqual(['walking-route']);
+
+    Object.assign(rows[0], { outcome: 'unverified', routeVerified: null });
+    const unknown = validateCampusSpatialBenchmarkRows(rows);
+    expect(unknown.valid).toBe(true);
+    expect(unknown.completeTrials).toBe(2);
+    expect(unknown.reviewableTasks).toEqual([]);
+  });
+
   it('rejects route verification without ground truth even for incorrect outcomes', () => {
     const rows = [
       ...fixture('synthetic-1'), ...fixture('synthetic-2'), ...fixture('synthetic-3'),
@@ -471,5 +512,94 @@ describe('timetable-to-room benchmark', () => {
     expect(result.valid).toBe(true);
     expect(result.completeTrials).toBe(0);
     expect(result.reviewableTasks).toEqual([]);
+  });
+});
+
+describe('accessibility benchmark evidence', () => {
+  function accessibilityFixture(id: string, mode: 'interface' | 'physical-route'): CampusSpatialBenchmarkRow[] {
+    return fixture(id).map((row) => ({
+      ...row, task: 'accessibility', accessibilityMode: mode,
+      routeVerified: mode === 'physical-route' ? true : null,
+    }));
+  }
+
+  it('requires the accessibility mode rather than inferring physical access from UI success', () => {
+    const rows = accessibilityFixture('access-1', 'interface');
+    delete rows[0].accessibilityMode;
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('accessibility requires an explicit');
+    expect(result.completeTrials).toBe(0);
+  });
+
+  it.each(['correct', 'incorrect', 'unverified'] as const)(
+    'rejects physical route claims in an interface observation (%s)',
+    (outcome) => {
+      const rows = accessibilityFixture('access-interface-only', 'interface');
+      rows[0].outcome = outcome;
+      for (const routeVerified of [true, false]) {
+        rows[0].routeVerified = routeVerified;
+        const result = validateCampusSpatialBenchmarkRows(rows);
+        expect(result.valid).toBe(false);
+        expect(result.issues.join(' ')).toContain('interface accessibility cannot claim physical route verification');
+        expect(result.completeTrials).toBe(0);
+        expect(result.reviewableTasks).toEqual([]);
+      }
+      rows[0].routeVerified = null;
+      const interfaceOnly = validateCampusSpatialBenchmarkRows(rows);
+      expect(interfaceOnly.valid).toBe(true);
+      expect(interfaceOnly.completeTrials).toBe(outcome === 'unverified' ? 0 : 1);
+    },
+  );
+
+  it.each([null, false])('rejects physical-route success with routeVerified=%s', (routeVerified) => {
+    const rows = accessibilityFixture('access-1', 'physical-route');
+    rows[0].routeVerified = routeVerified;
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.valid).toBe(false);
+    expect(result.issues.join(' ')).toContain('physical accessibility requires route ground truth');
+    expect(result.completeTrials).toBe(0);
+  });
+
+  it('rejects an unknown or contradictory physical-route failure but accepts a measured failure', () => {
+    const rows = accessibilityFixture('access-1', 'physical-route');
+    Object.assign(rows[0], { outcome: 'incorrect', destinationLevel: 'none', buildingCorrect: null });
+    for (const routeVerified of [null, true]) {
+      rows[0].routeVerified = routeVerified;
+      expect(validateCampusSpatialBenchmarkRows(rows).valid).toBe(false);
+    }
+    rows[0].routeVerified = false;
+    expect(validateCampusSpatialBenchmarkRows(rows).completeTrials).toBe(1);
+    rows[0].outcome = 'unverified';
+    rows[0].routeVerified = null;
+    const unknown = validateCampusSpatialBenchmarkRows(rows);
+    expect(unknown.valid).toBe(true);
+    expect(unknown.completeTrials).toBe(0);
+  });
+
+  it('never pairs different accessibility modes within a trial', () => {
+    const rows = accessibilityFixture('access-1', 'interface');
+    rows[4].accessibilityMode = 'physical-route';
+    rows[4].routeVerified = true;
+    const result = validateCampusSpatialBenchmarkRows(rows);
+    expect(result.issues.join(' ')).toContain('mismatched accessibilityMode');
+    expect(result.completeTrials).toBe(0);
+  });
+
+  it('never pools interface and physical-route repetitions, even with identical scene IDs', () => {
+    const rows = [
+      ...accessibilityFixture('access-1', 'interface'),
+      ...accessibilityFixture('access-2', 'interface'),
+      ...accessibilityFixture('access-3', 'physical-route'),
+    ];
+    const mixed = validateCampusSpatialBenchmarkRows(rows);
+    expect(mixed.valid).toBe(true);
+    expect(mixed.completeTrials).toBe(3);
+    expect(mixed.reviewableTasks).toEqual([]);
+    for (const row of rows) {
+      row.accessibilityMode = 'interface';
+      row.routeVerified = null;
+    }
+    expect(validateCampusSpatialBenchmarkRows(rows).reviewableTasks).toEqual(['accessibility']);
   });
 });

@@ -10,7 +10,16 @@ const mocks = vi.hoisted(() => ({
       platformAccountId: 'account-a',
       context: 'context-a',
       isPlatformOperator: false,
-    } as null | { platformAccountId: string; context: string; isPlatformOperator: boolean },
+    } as null | {
+      platformAccountId: string;
+      context: string;
+      isPlatformOperator: boolean;
+      schoolRoles?: {
+        tenantId: string;
+        schoolName: string;
+        role: 'school_admin' | 'school_staff';
+      }[];
+    },
     loading: false,
     pendingLogout: false,
     error: '',
@@ -324,6 +333,29 @@ it('does not mount private readers for an initially unconfirmed retained session
   view.rerender(<NuniAccountPanel />);
   await screen.findByRole('form', { name: '申請學校資格' });
   expect(reads()).toHaveLength(1);
+});
+
+it('points school staff to their school page from the account page', async () => {
+  mocks.account.session!.schoolRoles = [
+    { tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' },
+  ];
+  const view = await ready();
+  expect(screen.getByText('此帳號是第一學校的學校管理員。')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /前往學校管理/ }).getAttribute('href')).toBe(
+    '/school/admin',
+  );
+  mocks.account.session!.schoolRoles = [
+    { tenantId: 'school-one', schoolName: '第一學校', role: 'school_admin' },
+    { tenantId: 'school-two', schoolName: '第二學校', role: 'school_staff' },
+  ];
+  view.rerender(<NuniAccountPanel />);
+  expect(screen.getByText('此帳號是第二學校的學校職員。')).toBeTruthy();
+  expect(
+    screen.getAllByRole('link', { name: /前往學校管理/ }).map((link) => link.getAttribute('href')),
+  ).toEqual(['/school/admin?tenantId=school-one', '/school/admin?tenantId=school-two']);
+  delete mocks.account.session!.schoolRoles;
+  view.rerender(<NuniAccountPanel />);
+  expect(screen.queryByRole('link', { name: /前往學校管理/ })).toBeNull();
 });
 
 it('unmounts identity and operator details during revalidation and rereads identity on return', async () => {

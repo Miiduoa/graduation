@@ -43,6 +43,8 @@ export function platformDestination(value?: string | null): string {
       '/merchant',
       '/merchant/apply',
       '/merchant/workspace',
+      // School staff sign in with their own Google account, not a school login.
+      '/school/admin',
     ].includes(path) ||
     /^\/cafeteria\/[^/]+$/.test(path) ||
     /^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(path)

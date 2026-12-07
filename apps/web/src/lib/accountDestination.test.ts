@@ -14,6 +14,8 @@ it.each([
   '/merchant',
   '/merchant/apply',
   '/merchant/workspace',
+  '/school/admin',
+  '/school/admin?tenantId=pu',
   '/social?campus=tw-pu',
   '/lost-found',
   '/lost-found?schoolId=pu&type=found#results',
