@@ -79,7 +79,9 @@ export function AssistantWorkspaceEntry({
       queueGuideQuestion(workspace.draft);
       workspace.setDraft('');
     }
-    workspace.openWorkspace({ workContext: preferredWorkContext });
+    // A draft already written means the person came to type it, not to read what was noticed.
+    workspace.openWorkspace({ workContext: preferredWorkContext,
+      ...(workspace.draft.trim() ? { toType: true } : {}) });
   };
   // Enter (or the send button) is an explicit send gesture. The conversation
   // still applies its own consent and readiness checks before anything leaves.

@@ -29,6 +29,9 @@ import { AssistantFollowthrough } from '@/features/nuni/assistant/AssistantFollo
 import { AssistantFollowthroughContext } from './AssistantFollowthroughContext';
 import { AgentAwarenessContext } from './AgentAwarenessContext';
 import { AwarenessBriefing } from './AwarenessBriefing';
+import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
+import { AgentNoticed } from './agentPerception/AgentNoticed';
+import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
@@ -62,6 +65,12 @@ type WorkspaceState = {
   hasStarted: boolean;
   draft: string;
   focusRequest: number;
+  /**
+   * How the latest open treats the typing field. Opened to read what the device noticed, the panel
+   * starts at its top: `quiet` gives the field focus without scrolling down to it; `hold` (a touch
+   * screen) leaves it unfocused, because focus would raise the keyboard over the list.
+   */
+  reading: 'off' | 'quiet' | 'hold';
   workContext?: AssistantWorkContext;
 };
 
@@ -82,7 +91,17 @@ function emptyWorkspace(
     hasStarted: false,
     draft: '',
     focusRequest: 0,
+    reading: 'off',
   };
+}
+
+/** A finger is the first pointer here, so focusing a text field brings up the on-screen keyboard. */
+function touchFirst(): boolean {
+  try {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
 }
 
 function isAssistantAnchor(hash: string): boolean {
@@ -204,6 +223,14 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     ? { context: nuni.session.context, accountId: nuni.session.platformAccountId, schoolId }
     : null);
   const awarenessAttention = awareness.stale || !awareness.snapshot ? 0 : currentAgentAttention(awareness.snapshot).length;
+  // What this device noticed by itself; absent where the attention layer is not mounted.
+  const perception = useOptionalAgentPerception();
+  const noticedCount = perception?.badgeCount ?? 0;
+  // Read at the moment of opening: the callers that open the workspace keep one stable callback.
+  const noticedNow = useRef(noticedCount);
+  useLayoutEffect(() => {
+    noticedNow.current = noticedCount;
+  }, [noticedCount]);
   const attentionCount = followthrough.paused || !followthrough.checkedAt
     ? 0 : followthrough.items.filter(assistantFollowthroughNeedsAttention).length;
   const [incoming, setIncoming] = useState<{
@@ -294,14 +321,20 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [ownerKey, generation, setSaved],
   );
 
-  const openWorkspace = useCallback(
-    (options?: { workContext?: AssistantWorkContext }) => {
+  /**
+   * `toRead`: the open is to see what was noticed, not to type. Decided by the caller, because only
+   * the caller knows why it opens: a count on the trigger is a reason to read, a question handed in
+   * or a return to the typing field is not.
+   */
+  const reveal = useCallback(
+    (options: { workContext?: AssistantWorkContext } | undefined, toRead: boolean) => {
       if (
         activeScope.current.ownerKey !== ownerKey ||
         activeScope.current.generation !== generation ||
         activeScope.current.paused
       )
         return;
+      const reading: WorkspaceState['reading'] = !toRead ? 'off' : touchFirst() ? 'hold' : 'quiet';
       const focused = document.activeElement;
       if (
         focused instanceof HTMLElement &&
@@ -317,12 +350,18 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
               open: true,
               hasStarted: true,
               focusRequest: previous.focusRequest + 1,
+              reading,
               ...(options?.workContext ? { workContext: options.workContext } : {}),
             }
           : previous,
       );
     },
     [ownerKey, generation, setSaved],
+  );
+  const openWorkspace = useCallback(
+    (options?: { workContext?: AssistantWorkContext; toType?: boolean }) =>
+      reveal(options, noticedNow.current > 0 && !options?.workContext && !options?.toType),
+    [reveal],
   );
 
   // One explicit send gesture, bound to this identity scope and the exact draft.
@@ -348,7 +387,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
         sendSequence.current += 1;
         setSendRequest({ scopeKey, id: sendSequence.current, prompt, expiresAt: Date.now() + 15_000 });
       }
-      openWorkspace(options);
+      // A sent draft means the person came to type, not to read what was noticed.
+      openWorkspace(prompt ? { ...options, toType: true } : options);
     },
     [ownerKey, generation, scopeKey, openWorkspace],
   );
@@ -379,9 +419,9 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     const prompt = entry.prompt.trim().slice(0, 1000);
     if (!prompt) { openWorkspace(); return true; }
     setIncoming({ scopeKey, entry: { ...entry, prompt }, replace: null, attempted: false });
-    openWorkspace();
+    reveal(undefined, false);
     return true;
-  }, [ownerKey, generation, failed, campus.status, schoolId, scopeKey, openWorkspace]);
+  }, [ownerKey, generation, failed, campus.status, schoolId, scopeKey, openWorkspace, reveal]);
 
   const replacesDraft = Boolean(pendingEntry && state.draft.trim() && state.draft !== pendingEntry.entry.prompt);
   const reviewEntry = pendingEntry && replacesDraft ? pendingEntry.entry : null;
@@ -404,7 +444,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     }
     setDraft(pendingEntry.entry.prompt);
     setSaved((current) => current.ownerKey === ownerKey && current.generation === generation
-      ? { ...current, focusRequest: current.focusRequest + 1,
+      ? { ...current, focusRequest: current.focusRequest + 1, reading: 'off',
           ...(pendingEntry.entry.workContext ? { workContext: pendingEntry.entry.workContext } : {}) }
       : current);
     setIncoming((current) => current === pendingEntry ? null : current);
@@ -439,6 +479,13 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     if (!state.open || !state.focusRequest || paused || focusedRequest.current === request) return;
     focusedRequest.current = request;
     panel.current?.focus({ preventScroll: true });
+    if (state.reading !== 'off') {
+      // What was noticed is the first thing in the panel; a place kept from last time would hide it.
+      const body = panel.current?.querySelector<HTMLElement>('[data-assistant-scroll-root]');
+      if (body) body.scrollTop = 0;
+    }
+    // `reading` is set by the same update that makes the request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeKey, state.open, state.focusRequest, paused]);
 
   const routeKey = `${pathname ?? ''}?${params?.toString() ?? ''}`;
@@ -465,11 +512,18 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       previous.scopeKey !== scopeKey;
     if (routeReady && !scopedAssistantRoute && (isAssistantAnchor(committedHash) || workspaceRoute)) {
       // Returning from login only opens the composer. It never submits a draft.
-      if (!paused && (changed || !state.hasStarted)) openWorkspace();
+      // The anchor names the typing field, so that open is to type; the assistant page may open to read.
+      if (!paused && (changed || !state.hasStarted))
+        reveal(undefined, !isAssistantAnchor(committedHash) && noticedNow.current > 0);
     } else if (changed && previous && previous.routeKey !== routeKey && !campusAliasRewrite) {
       minimize(false);
     }
-  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, ownerKey, unselectedOwnerKey, failed, schoolId, paused, state.hasStarted, openWorkspace, minimize]);
+  }, [routeKey, workspaceRoute, routeReady, scopedAssistantRoute, hash, scopeKey, ownerKey, unselectedOwnerKey, failed, schoolId, paused, state.hasStarted, reveal, minimize]);
+
+  const nudgeHidden = state.open || pagePresentation || paused;
+  // While a nudge is on screen it is what says there is something to look at; the pill beside it
+  // does not say the same count a second time.
+  const noticedToSay = perception?.nudge && !nudgeHidden ? 0 : noticedCount;
 
   const value = useMemo<AssistantWorkspace>(
     () => ({
@@ -581,7 +635,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 <blockquote>{pendingEntry.entry.prompt}</blockquote>
                 {pendingEntry.error && <p role="alert">{pendingEntry.error}</p>}
                 <div className={styles.wsHandoffActions}>
-                  <button type="button" onClick={() => { setIncoming(null); openWorkspace(); }}>保留目前任務</button>
+                  <button type="button" onClick={() => { setIncoming(null); reveal(undefined, false); }}>保留目前任務</button>
                   <button type="button" onClick={() => setIncoming((current) => current?.scopeKey === scopeKey
                     ? { ...current, replace: state.draft, attempted: false, error: undefined } : null)}>
                     {replacesDraft ? '取代草稿並帶入' : '帶入問題'}
@@ -596,6 +650,12 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
             )}
             <div hidden={paused} inert={paused}>
               <AssistantLinkNavigation.Provider value={() => minimize(false)}>
+                <AgentNoticed
+                  visible={state.open && !paused}
+                  onAsk={(prompt) => requestEntry({ prompt })}
+                  // A guest's panel has the public service finder and no conversation to type into.
+                  withField={!auth.user && !nuni.session}
+                />
                 <AwarenessBriefing awareness={awareness} />
               </AssistantLinkNavigation.Provider>
               {followthrough.scopeKey && <AssistantLinkNavigation.Provider value={() => minimize(false)}><AssistantFollowthrough
@@ -621,7 +681,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                   key={scopeKey}
                   active={state.open}
                   paused={paused}
-                  focusRequest={pendingEntry && (replacesDraft || pendingEntry.error) ? 0 : state.focusRequest}
+                  focusRequest={state.reading === 'hold' || (pendingEntry && (replacesDraft || pendingEntry.error)) ? 0 : state.focusRequest}
+                  quietFocus={state.reading === 'quiet'}
                   returnAnchor="campus-assistant-entry"
                   preferredWorkContext={state.workContext}
                   inlineDraft={{ text: state.draft, setText: setDraft }}
@@ -634,7 +695,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           </div>
         </section>
       ), portalHost)}
-      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0) && !state.open && !pagePresentation && (
+      <AgentNudge suppressed={nudgeHidden} onOpen={() => openWorkspace()} />
+      {(state.hasStarted || attentionCount > 0 || awarenessAttention > 0 || noticedToSay > 0) && !state.open && !pagePresentation && (
         <button
           type="button"
           className={styles.wsResume}
@@ -645,7 +707,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
           onClick={() => openWorkspace()}
         >
           <CampusIcon name="social" size={20} />
-          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意` : '接續任務'}</span>
+          <span>{awarenessAttention > 0 ? '有新的助理提醒' : attentionCount > 0 ? `${attentionCount} 件事需留意`
+            : noticedToSay > 0 ? `nuni 注意到 ${noticedToSay} 件事` : '接續任務'}</span>
         </button>
       )}
       </AssistantWorkspacePageHostContext.Provider>

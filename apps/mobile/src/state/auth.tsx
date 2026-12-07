@@ -874,6 +874,17 @@ export function AuthProvider(props: { children: React.ReactNode }) {
           console.warn('[auth] Campus Agent local reminder cleanup failed:', e);
           throw e;
         }),
+        // "nuni 注意到" system notifications of every owner on this phone, planned and already shown:
+        // scoped storage (their minds and ledgers) is cleared below at the same time, so the ledgers
+        // are left to that.
+        (async () => {
+          const agent = require('../services/agentPerception/notificationScheduler') as
+            typeof import('../services/agentPerception/notificationScheduler');
+          return agent.cancelAgentNotifications(null, { ledger: false, presented: true });
+        })().catch((e) => {
+          console.warn('[auth] nuni 注意到 notification cleanup failed:', e);
+          throw e;
+        }),
         clearAllCache(() => assertExpectedAccount()).catch((e) => {
           console.warn('[auth] clearAllCache failed:', e);
           throw e;

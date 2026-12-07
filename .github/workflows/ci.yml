@@ -338,6 +338,9 @@ jobs:
       - name: Test assistant services, academic data and verified execution contracts
         run: node --test packages/shared/tests/assistantServices.test.cjs packages/shared/tests/assistantTaskPlan.test.cjs packages/shared/tests/assistantRoleWorkflows.test.cjs packages/shared/tests/assistantRoleProfiles.test.cjs packages/shared/tests/assistantRoleTasks.test.cjs packages/shared/tests/assistantWorkSessionIntent.test.cjs packages/shared/tests/publicCourseWorkSessionRouting.test.cjs packages/shared/tests/importedAcademicSummary.test.cjs packages/shared/tests/assistantExecution.test.cjs packages/shared/tests/personalImportAcknowledgement.test.cjs packages/shared/tests/agentAwareness.test.cjs
 
+      - name: Test the assistant's device-side perception engine
+        run: node --test packages/shared/tests/agentPerception.test.cjs packages/shared/tests/agentPerceptionAdapters.test.cjs packages/shared/tests/agentSources.test.cjs packages/shared/tests/agentActivity.test.cjs packages/shared/tests/agentLearning.test.cjs packages/shared/tests/agentWatch.test.cjs packages/shared/tests/agentReminders.test.cjs packages/shared/tests/agentInsights.test.cjs packages/shared/tests/agentInsightLog.test.cjs packages/shared/tests/agentMind.test.cjs packages/shared/tests/agentAsk.test.cjs
+
       - name: Test PDF and Excel readers with real document fixtures
         run: pnpm test:documents
 
