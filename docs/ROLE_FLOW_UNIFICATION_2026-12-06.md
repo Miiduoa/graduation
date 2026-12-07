@@ -99,7 +99,7 @@
 
 - **公告編輯進不了校園管理。** `AdminDashboard` 原本只放行全域 `users.role=admin`。改為 `SchoolManagementGuard`，看「目前學校」的 membership 是否為 `admin` 或 `editor`。抽屜的「校園管理」入口用同一個條件。
 - **課務申訴審核的入口比規則寬。** Web 改為 `useAppealReviewAssignment()` 查詢 `courseTeachers`，與 Firestore 規則一致（見第 2 節）。
-- **課程認證只在示範資料下能用，卻對所有管理員顯示。** 正式規則不允許跨群組列出與寫入認證結果，畫面在正式環境只會失敗。入口（抽屜、校園管理、群組頁）改為只在本校管理員＋示範資料時顯示，路由改用 `SchoolManagementGuard adminOnly`。要在正式環境開放，需要後端 callable（見第 5 節）。
+- **課程認證只在示範資料下能用，卻對所有管理員顯示。** 正式規則不允許跨群組列出與寫入認證結果，畫面在正式環境只會失敗。第二批先把入口限制在本校管理員＋示範資料，路由改用 `SchoolManagementGuard adminOnly`；第三批加上後端 callable 後，正式環境也對本校管理員開放（見下方）。
 - **學分與畢業規劃對非學生顯示。** 畫面本身只服務學生，抽屜入口改為只對學生顯示。
 - **申訴可以被舊清單覆寫。** Firestore 規則原本允許教師或管理員更新任何狀態的申訴，因此學生已撤回、或已有決定的申訴，仍可能被開著舊畫面的人改掉。規則改為只能處理 `pending` 或 `reviewing` 的申訴。Emulator 測試新增撤回後核准、決定後再改的拒絕案例；舊規則下這些案例會失敗。**此項屬於安全規則變更，需要人工審查。**
 
@@ -107,7 +107,7 @@
 
 - **助教按「開始點名」只會失敗。** 只有 `owner` 與 `instructor` 能開始點名（`canStartAttendance()`）。助教在今日課程看到「點名由授課教師開始」，被拒時說明原因。
 - **教學工作的入口開到學生頁。** Web 首頁的授課課程改連 `/teacher/course/{id}`；課程頁對可授課者顯示「批改與成績」。
-- **App 發布作業的說明承諾做不到的事。** 原文寫「參考期限與單元可在網站設定」，但網站只在發布時能設定，發布後無法修改。改為說明 App 發布的項目不帶期限與單元，需要時請改到網站發布；停止收件也在網站操作。
+- **App 發布作業的說明承諾做不到的事。** 原文寫「參考期限與單元可在網站設定」，但網站只在發布時能設定，發布後無法修改。第二批先改成如實說明；第三批讓 App 也能設定期限、單元與停止收件（見下方）。
 - **授課取得方式說明不正確。** 改為說明邀請碼只會加入修課身分，助教與共同授課需由平台協助設定。
 
 ### 店家
@@ -121,49 +121,129 @@
 
 - `NuniTimetableAssistantNavigation` 原本斷言登入入口只讀 `sessions/current`。入口加入「我的工作」後會多讀授課與店家資格三項平台 API，斷言改以入口頁的這組讀取為基準，並維持「課表助理本身不多讀、不碰 Firebase、不讀其他帳號資料」的要求。
 
-## 5. 尚未處理
+## 5. 第三批：處理上一版列出的尚未處理項目（2026-12-07）
 
-### 需要上游 nuni API 或後端
+上一版文件把下列項目列為尚未處理，這一批逐項處理。上游 API 不存在的部分，只做 repo 內能做的，不假裝有功能。
 
-- **店家待補件沒有補件路徑。** 申請進入 `needs-information` 後，店家只能「申請另一間門市」，會產生重複申請；平台審核端也沒有「要求補件」的操作。需要上游補件 API。
-- **啟用後的門市無法新增菜單品項或庫存。** 需要上游 API。
-- **申請與門市只以 tenant 對應。** `locationId` 被丟棄，同一 tenant 多個地點時可能對錯。
-- **沒有邀請助教或共同授課的流程。** 目前只能由平台協助設定。
-- **課程認證需要 callable。** 正式環境要開放時，需要由後端驗證管理員身分並寫入，不能直接由用戶端寫 Firestore。核准時若已有成員加入或缺少 `section_id` 會回 409，畫面也需要對應說明。
-- **設施、宿舍、印表的工作人員沒有工單畫面。** 後端已有 `updateRepairStatus` 等 callable；抽屜的「設施與工單」「系所審核與數據」目前開到通用頁面。
+### App 身分與登入
 
-### 需要產品或權限決策
+- **讀不到學校資料時被當成訪客。**
+  - 已登入但個人資料讀取失敗（離線冷啟動、Firestore 錯誤）時，改顯示「讀不到你的學校資料」，可重試或登出。
+  - 網路恢復或 App 回到前景時自動重試。
+- **登入後角色停在舊值。** 學校登入後的重新讀取改由 AuthProvider 執行，在 `finalizePostLogin` 之後進行，不再因公開導覽卸載而被略過。
+- **冷啟動連結重播。** `launchLink` 讓冷啟動連結每次啟動只處理一次。
+- **換帳號沒有清理。**
+  - 以另一個帳號登入前，先執行與登出相同的清理：推播 token、快取、離線資料、提醒、TC／PU session。
+  - 上一個帳號還有未同步的資料時拒絕切換，並說明原因。
+- **學生兼公告編輯被改成 staff。** 後端、Web 與 shared 的角色解析改為：本校 editor 只影響校園管理權限，不改寫主要角色。學生證 claim 也因此保留。
 
-- **公告編輯兼學生，登入時角色被改寫成 `staff`。** `schoolLoginProfile` 會把顯示角色改掉，讓他失去學生與授課工具。屬於登入與授權變更，需要人工決定與審查。
-- **membership 沒有 `status` 欄位時，各處認定不同。** Web 與 authz 視為有效，Firestore 規則與 App 視為無效。需要決定預設值後統一，並補資料。
-- **公告每 20 分鐘同步會覆寫管理員的編輯、置頂與刪除。** 需要決定同步來源與手動修改的優先順序。
-- **App 學習分頁依全域角色決定。** 老師或助教一律看到「今日授課」，同時修課的人會找不到自己的作業。
-- **已封存的課程在 App 仍可操作。** 需要和網站一致的唯讀狀態。
-- **App 無法停止收件或設定期限。** 目前以說明文字導向網站；是否在 App 提供，需要產品決定。
+### 教師
 
-### App 身分與導覽
+- **學習分頁依全域角色決定。** 老師與助教的學習分頁預設「授課」，可切到「修課」查看自己修習的課程與待辦。純學生不受影響。
+- **封存課程。** nuni 課程的操作原本就有擋，真正的落差是狀態文字。封存課程的狀態列改為「課程已封存」，並說明內容仍可查看、不能新增或修改。
+- **停止收件、期限與單元。**
+  - App 可停止作業與測驗收件，有確認步驟。結果未知時重新讀取，只有確認已停止才顯示成功。
+  - 發布時可選填單元與參考期限（`YYYY-MM-DD HH:mm`，台北時間），不存在的日期會被拒。
 
-- 離線冷啟動或讀取資料失敗時，學生停在訪客殼層，沒有重試入口。
-- 從公開殼層登入學校後，導覽重新掛載，`finalizePostLogin` 之後的 `refreshProfile` 被略過，角色可能是舊的。
-- 冷啟動的深層連結會在每次導覽重新掛載時重播。
-- 以另一個 uid 登入時略過登出清理，推播 token 會留在上一個帳號。
-- 學校登入的 `/auth/account?method=school` 帳號頁只提供學校資訊。
-- 店家：抽屜的店家入口不看平台門市；`merchantAssignments` 讀取完成前的空窗；移除工作人員後不會重新檢查。
-- Web `AccountIdentity` 有重複的 React key（低優先）。
-- 宿舍權限被拒時，Web 顯示成服務中斷，App 則讓工具直接消失。
+### 店家
 
-### 結構性工作（第一輪留下）
+- **待補件。**
+  - 上游沒有補件或重新送出的 API，所以改為顯示審核說明與回覆方式，並在送出前擋下同一門市的重複申請。
+  - 平台審核頁註明只能核准或拒絕，請聯絡申請人。
+- **啟用後的菜單與庫存。** 上游沒有修改端點，畫面說明目前無法調整，不放出會失敗的按鈕。
+- **申請與門市的對應。** 改以 tenant＋location（或門市回報的 `applicationId`）對應；兩者都沒有時顯示無法確認，不猜測。
+- **App 抽屜。** 有 nuni 平台店家工作的人也看得到「平台門市與申請」。
+- **門市指派。**
+  - 讀取完成前顯示確認中，不再短暫顯示「沒有門市」。
+  - 監聽自己的 `operators/{uid}`，被移除或停用時立即停止操作並重新讀取。
+- **Web AccountIdentity 重複 key。** 改用 tenant＋application。
 
-1. **App 單一導覽殼層。** 讓訪客與 Google 帳號也使用五分頁，私人校務頁仍由學校 session 守門。這需要把 `PreAuthStack` 的公開頁併入各分頁，並重新驗證深層連結與 Maestro 流程，應獨立成一個 PR。
-2. **收斂角色列舉。** App 的 `permissions.ts`／`data/types.ts` 改為從 `packages/shared/src/roles.ts` 推導，刪除無人使用的 `useDemoRole`、`useMerchantContext`、`canonicalRoutes.ts` 與舊 i18n 分頁名稱。
-3. **助理工作情境。** Web 與 App 的情境選單改用 `availableAssistantWorkContexts()`，不再提供帳號沒有的情境。
-4. **帳號用語全面替換。** Web 仍有大量「Google 帳號」「平台帳號」字樣，應分批改用 `ACCOUNT_TERMS`，並同步測試。
+### 校方
 
-## 6. 驗證
+- **課程認證 callable。**
+  - 新增 `listCourseVerifications`／`decideCourseVerification`，只限該校有效管理員。
+  - 前置條件不符時回可辨識的 reason：已有成員加入、擁有者變更或失效、狀態已改變、已認證。
+  - 冪等寫入，以伺服器時間記錄，並寫入 adminLogs。
+  - App 改用 callable，不再顯示加入碼與 email。
+- **公告同步。**
+  - 管理員改過的來源欄位記在 `adminOverrides`。同步只 merge 未改過的欄位，且永遠不寫 `pinned`。
+  - 刪除自動同步的公告時，寫入 `announcement-tombstones`，下一輪同步不再重建與推播。
+  - 兩者都只由伺服器寫入，規則未改，另加規則測試防止日後放寬。
+- **成員資格。**
+  - 沒有 `status` 的 membership 一律視為無效，與 Firestore 規則和 App 一致。
+  - 判斷集中到 `shared/schoolMembership`，functions、Web、App 共用。
+  - 新增 `backfillSchoolMembershipStatus.js`，預設只檢視，尚未執行。
+- **工作人員工單。**
+  - App 新增工單畫面，開放條件與伺服器授權相同：本校管理員，或有效成員＋報修／列印服務角色。
+  - 抽屜「設施與工單」改開這個畫面；沒有對應功能的「系所審核與數據」已移除。
+  - 畫面說明列出的是同學存下的報修備忘，不是學校正式工單。
+- **宿舍權限被拒。** Web 與 App 都說明資格與下一步，與連線錯誤分開；App 的宿舍工作人員工具不再默默消失。
+- **Web 學校帳號頁。** 以學校帳號登入也看得到「我的工作」與 nuni 帳號的狀態和入口。
+
+### 結構
+
+- **App 單一導覽殼層。**
+  - 訪客與 nuni 帳號使用者也有五分頁（今天、探索、課務、交流、我的），登入頁內容移到「我的」。
+  - 學校殼層仍只在 `hasReadySchoolSession` 時出現。沒有學校連線時，私人頁與學校專屬連結改開「連接學校帳號」說明，不顯示學校資料、不帶連結參數。
+  - 學校連線就緒或過期時保留目前分頁。
+  - 公開殼層沒有抽屜，頭像改切到「我的」；抽屜只在掛上時才能打開。
+- **角色型別。**
+  - App 的角色型別改由 `shared/roles` 推導，行為不變（逐一比對測試）。
+  - 刪除確認無人使用的 App `demoRole`、`useMerchantContext`、shared `canonicalRoutes` 與舊 i18n 分頁名稱。
+- **助理工作情境。**
+  - Web 與 App 依「我的工作」的伺服器證據提供情境。App 另依本校 membership 為管理員與公告編輯補上「校務與課務」。
+  - 社團幹部沒有證據來源，不再提供。
+- **網頁帳號用語。** 指 nuni 平台帳號的「Google 帳號」「平台帳號」改用 `ACCOUNT_TERMS`。字面上指 Google 登入、學校 Google Workspace，以及隱私權與刪除帳號的正式用語保留不變。
+
+## 6. 尚未處理
+
+### 需要上游 nuni API
+
+- 店家線上補件、平台「要求補件」、啟用後修改菜單或庫存：上游沒有對應端點（搜尋證據見第三批店家提交說明）。
+- 邀請助教或共同授課：目前只能由平台協助設定。
+- 課程認證的開課班別（section_id）條件：Firestore 課程群組沒有對應欄位。
+
+### 需要資料處理或產品決定
+
+- 已被寫成 `role: 'staff'` 的學生兼編輯不會自動恢復，需要修資料。
+- 有 serviceRoles 的學生仍會被判成 staff；校內 admin 仍改寫為 `role: 'admin'`。這兩項和 editor 是同類問題，這次沒有一起改。
+- `backfillSchoolMembershipStatus.js` 需要先審查 dry run 再決定是否執行。執行會觸發 `onSchoolMembershipChanged`。
+- 被刪除的自動同步公告要恢復，目前只能由伺服器端刪除 tombstone，沒有 UI。
+- 學校登入後從記住的分頁開始，而不是固定回到「今天」。
+- 封存課程的收件：App 保留唯讀查看，網頁則隱藏。
+
+### 後續整理
+
+- 「我的」首頁（`LoginLandingScreen`）仍是原本的長頁，和今天、課務首頁有重複；從它推入的頁面留在「我的」堆疊，不會跨到對應分頁。
+- App 只有 nuni 課表助理有情境選單，學校路徑的助理沒有。
+- Web 助理每次掛載都會讀一次「我的工作」，沒有快取。
+- packages/shared（`schoolLogin.ts`、`assistantServices`、`assistantRoleProfiles`）與 App 部分畫面（`NuniWorkspaceScreen`、`PlatformAssistantPermissions`、`PlatformLostFoundScreen`）仍有「Google 帳號」字樣。
+- 只負責宿舍的輔導員沒有報修／列印服務角色，因此看不到工單列；他們從學習分頁或宿舍頁進入既有的宿舍工作區。
+- 批次置頂不存在的公告會建出只有 `pinned` 的空殼文件（既有行為）。
+
+## 7. 需要人工審查的變更
+
+1. **Firestore 規則：申訴只能處理 pending／reviewing（第二批）。**
+2. **授權：沒有 `status` 的 membership 一律視為無效。**
+   - 受影響的是舊版寫入、沒有 status 的成員（admin、editor、教師、學生、服務人員）。
+   - 他們會被拒絕管理員 callable、Web 建立課程或群組、宿舍流程、取消訂單等操作，直到重新登入學校（登入時會補上 `status: 'active'`），或執行 backfill。
+3. **登入角色：學生兼 editor 不再改寫為 staff。** 涉及後端、Web 與 shared 三處，學生會拿到 student 的 custom claim 與學生證 claim。
+4. **換帳號。** 有未同步離線資料時擋住切換；已登入 Firebase 時使用混合登入，會先登出。
+5. **課程認證在正式環境開放給本校管理員。** `verification` 欄位整個替換，舊用戶端寫入的 `verifiedByEmail` 等欄位會被移除。
+6. **公告。** 新增 `adminOverrides` 欄位與 `announcement-tombstones` 集合，只由伺服器寫入。
+
+## 8. 驗證
 
 本機以 Node 22 執行。以下為本次執行的結果；未合併提交以 PR Checks 為準。
 
-- Web：`apps/web` TypeScript 通過；Vitest 全套 1029 個測試檔、41853 項通過（216 項原本即略過）。
-- App：`apps/mobile` TypeScript 通過；Jest 全套 622 個測試檔、13561 項通過（1 項原本即略過）。
-- Firestore 規則：`school-responsibility-rules` 在 emulator 下 12 項通過；改動前的規則在新增案例下失敗，確認測試能抓到問題。
-- Maestro `01_onboarding` 的帳號卡標題斷言同步改為「nuni 帳號」。本機沒有模擬器，尚未實際執行原生 E2E，也沒有實機測試。
+- Functions：`pnpm test` 全套 171 個測試檔、3624 項通過。
+- App、Web：TypeScript 通過；全套結果待補（RESULTS_PENDING）。
+
+- Firestore 規則：`school-responsibility-rules` 12 項與 `announcement-sync-override-rules` 2 項在 emulator 下通過。
+- Maestro：01、02、05、`demo_oral_v4` 與共用 helper 已依新殼層更新，YAML 解析與 `scripts/maestro` 的結構測試通過。本機沒有模擬器，**沒有實際執行原生 E2E，也沒有實機測試。** 需要在模擬器上確認的項目：
+  - 公開分頁列與選校上滑手勢的距離。
+  - iOS 上 SafeAreaView 的 testID。
+  - SSO 登入後落在哪個分頁。
+  - 通知點擊後開啟的分頁。
+  - 冷啟動學校連結時，「連接學校帳號」頁是否會短暫閃現。
+  - Android 返回鍵的行為。
