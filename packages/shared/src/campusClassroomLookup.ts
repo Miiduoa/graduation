@@ -417,6 +417,17 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
     '資訊安全與網路管理實驗室', '資訊安全與網路管理實驗室(主顧411)',
     '多媒體技術與應用實驗室', '多媒體技術與應用實驗室(主顧413)',
     '人工智慧應用實驗室', '人工智慧應用實驗室(主顧415)',
+    // CSIE current lab directory: https://csie.pu.edu.tw/p/412-1110-3024.php?Lang=zh-tw
+    // Building corroboration by explicit room number in the department's older directory:
+    // https://csie.pu.edu.tw/p/404-1110-13817.php?Lang=zh-tw (both checked 2026-12-07).
+    // Use current titles, not superseded lab names; outdoor hall only, no access or floor claim.
+    '資工系專業教室', '307-資工系專業教室',
+    '數位晶片設計實驗室', '504-數位晶片設計實驗室',
+    '計算機硬體與嵌入式系統實驗室', '507-計算機硬體與嵌入式系統實驗室',
+    '高性能人工智慧與網路實驗室', '509-高性能人工智慧與網路實驗室',
+    '演算工程與智慧醫療實驗室', '513-演算工程與智慧醫療實驗室',
+    '智慧系統開發與網路安全實驗室', '517-智慧系統開發與網路安全實驗室',
+    '多媒體與軟體應用實驗室', '519-多媒體與軟體應用實驗室',
   ]],
   ['pu-jingan', ['靜安樓101演講廳', '靜安樓 101 演講廳']],
   ['pu-siyuan', ['思源樓113演講廳', '思源樓 113 演講廳']],
