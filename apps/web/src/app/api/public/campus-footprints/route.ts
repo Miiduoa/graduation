@@ -227,10 +227,16 @@ function lastGoodSnapshotPath(): string | null {
 // The persisted success response can carry a provider-requested pause.
 // Keep only a bounded absolute timestamp from that same snapshot; legacy or
 // malformed disk records must not create a new cooldown after a restart.
-function reviveRetryUntil(value: unknown, fetchedAt: number, now: number): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) &&
-    value > now && value >= fetchedAt + ERROR_COOLDOWN_MS &&
-    value <= fetchedAt + MAX_RETRY_AFTER_MS && value <= now + MAX_RETRY_AFTER_MS
+function reviveRetryUntil(value: unknown, fetchedAt: number, now: number,
+  observedAt: unknown = fetchedAt): number {
+  // A failed refresh may request a pause long after the original geometry
+  // was fetched. Validate the separate observation clock without changing
+  // the snapshot's age, and never renew a pause merely by reading the file.
+  return typeof observedAt === 'number' && Number.isSafeInteger(observedAt) &&
+    observedAt >= fetchedAt && observedAt <= now &&
+    typeof value === 'number' && Number.isSafeInteger(value) &&
+    value > now && value >= observedAt + ERROR_COOLDOWN_MS &&
+    value <= observedAt + MAX_RETRY_AFTER_MS && value <= now + MAX_RETRY_AFTER_MS
     ? value : 0;
 }
 
@@ -264,7 +270,7 @@ function reviveLastGood(value: unknown, now: number): Snapshot | null {
     osmBaseAt: parsed.osmBaseAt,
     validUntil: now,
     discardAfter,
-    retryUntil: reviveRetryUntil(record.retryUntil, Date.parse(parsed.fetchedAt), now),
+    retryUntil: reviveRetryUntil(record.retryUntil, Date.parse(parsed.fetchedAt), now, record.retryObservedAt),
   };
 }
 
@@ -279,7 +285,7 @@ function loadLastGood(now = Date.now()): Snapshot | null {
   }
 }
 
-function persistLastGood(snapshot: Snapshot): void {
+function persistLastGood(snapshot: Snapshot, retryObservedAt?: number): void {
   const path = lastGoodSnapshotPath();
   if (!path) return;
   try {
@@ -289,6 +295,7 @@ function persistLastGood(snapshot: Snapshot): void {
       fetchedAt: snapshot.fetchedAt,
       osmBaseAt: snapshot.osmBaseAt,
       retryUntil: snapshot.retryUntil,
+      ...(retryObservedAt === undefined ? {} : { retryObservedAt }),
     }));
     renameSync(tmp, path);
   } catch { /* Best-effort local last-good; memory cache still holds. */ }
@@ -775,23 +782,32 @@ export async function GET() {
       }
       await pending;
     } catch (error) {
+      const failureAt = Date.now();
       if (error instanceof OverpassRateLimitError) {
-        unavailableUntil = Date.now() + error.cooldownMs;
+        unavailableUntil = failureAt + error.cooldownMs;
       } else {
-        const assigned = shortestAssignedCooldown();
+        const assigned = shortestAssignedCooldown(failureAt);
         if (assigned > 0) {
-          unavailableUntil = Date.now() + assigned;
+          unavailableUntil = failureAt + assigned;
         } else {
           const interpreters = overpassInterpretersForFetch();
           const ready = interpreters.filter(
-            (endpoint) => (endpointRetryUntil.get(endpoint) ?? 0) <= Date.now(),
+            (endpoint) => (endpointRetryUntil.get(endpoint) ?? 0) <= failureAt,
           );
           // Leave the shared lock unset when another interpreter can still be
           // tried; otherwise keep the default pause after a hanging origin.
           unavailableUntil = ready.length > 0 && ready.length < interpreters.length
             ? 0
-            : Date.now() + ERROR_COOLDOWN_MS;
+            : failureAt + ERROR_COOLDOWN_MS;
         }
+      }
+      // Preserve the global failure pause alongside still-usable last-good
+      // geometry. Do not update fetchedAt/osmBaseAt or resurrect expired
+      // outlines. A process restart must not immediately retry a failed refresh.
+      if (cache && cache.discardAfter > failureAt && unavailableUntil > cache.retryUntil &&
+          reviveRetryUntil(unavailableUntil, Date.parse(cache.fetchedAt), failureAt, failureAt) > 0) {
+        cache.retryUntil = unavailableUntil;
+        persistLastGood(cache, failureAt);
       }
     }
   }
