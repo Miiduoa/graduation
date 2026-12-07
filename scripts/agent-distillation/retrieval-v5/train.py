@@ -40,6 +40,7 @@ from router_features import (FEATURE_VERSION, LABEL_OF_TOOL, MAX_TOOLS, ROUTED_L
 ROOT = Path(__file__).resolve().parents[3]
 # Read once, by the comparison of evaluate.mjs that reports/heldout.json records. Nothing here reads it.
 HELDOUT = Path(__file__).resolve().parent / "heldout" / "heldout.jsonl"
+HELDOUT_REFUSAL = "the held-out set is never read by training, scoring or cross-validation"
 LABELS = list(ROUTED_LABELS)
 MAX_LABELS = 3
 # A feature must occur in at least this many training rows; the first value is the widest vocabulary.
@@ -85,9 +86,22 @@ def relative(path: Path) -> str:
     return Path(os.path.relpath(path.resolve(), ROOT)).as_posix()
 
 
+def heldout_sha256() -> str:
+    plan = Path(__file__).resolve().parent / "acceptance-plan.json"
+    return json.loads(plan.read_text(encoding="utf-8"))["heldout"]["sha256"]
+
+
+def refuse_heldout(paths) -> None:
+    """No path may name the held-out set; main() checks every path argument before a file is opened."""
+    if any(Path(path).resolve() == HELDOUT for path in paths):
+        raise SystemExit(HELDOUT_REFUSAL)
+
+
 def read_jsonl(path: Path) -> list[dict]:
-    if path.resolve() == HELDOUT:
-        raise SystemExit("the held-out set is never read by training, scoring or cross-validation")
+    refuse_heldout([path])
+    # The same bytes under another name are the held-out set too.
+    if sha256(path) == heldout_sha256():
+        raise SystemExit(HELDOUT_REFUSAL)
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
@@ -803,6 +817,8 @@ def main() -> int:
     cross.add_argument("--jobs", type=int, default=1, help="splits to run in parallel; results do not depend on it")
     cross.set_defaults(run=command_crossvalidate)
     args = parser.parse_args()
+    refuse_heldout(path for value in vars(args).values()
+                   for path in (value if isinstance(value, list) else [value]) if isinstance(path, Path))
     return args.run(args)
 
 

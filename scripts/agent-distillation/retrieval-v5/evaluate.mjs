@@ -5,7 +5,7 @@
  *   node evaluate.mjs compare --baseline SHA --data FILE --output FILE [--rows FILE] [--no-runner] [--near FILE ...]
  *   node evaluate.mjs invariants --baseline SHA --data FILE [--data FILE] --output FILE
  *   node evaluate.mjs drift   --accepted SHA --data FILE [--data FILE] --output FILE
- *   node evaluate.mjs fresh   [--ref SHA] --report FILE [--report FILE]
+ *   node evaluate.mjs fresh   [--ref COMMIT] --report FILE [--report FILE]
  *
  * `compare` runs selectTools() and the assistant runner of the baseline commit and
  * of the working tree on the same rows. It scores tool availability only: no
@@ -22,7 +22,8 @@
  * Every report records the digest of each repository source its candidate was bundled
  * from. `fresh` reads those back and fails when a file of the working tree has another
  * digest, so reports are not committed for sources they were not measured on. With `--ref`
- * it compares with the files of that commit instead: the sources a report was measured on.
+ * (a commit, a tag or a branch) it compares with the files of that commit instead: the sources
+ * a report was measured on.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -162,20 +163,26 @@ async function withTemporary(callback) {
 const HELDOUT_REFUSAL = 'this is the held-out set: it was evaluated once (reports/heldout.json) and is not read again; ' +
   'see README, 驗收之後';
 
+const repositoryName = (file) => path.relative(root, path.resolve(file)).split(path.sep).join('/');
+
+/** Is this the held-out set: the path the plan names, or its bytes under another name. */
+export const isHeldout = (plan, name, digest = null) =>
+  name === plan.heldout.path || (digest !== null && digest === plan.heldout.sha256);
+
 /** Rows of the given files. The held-out set was read once, by the comparison that reports/heldout.json
- * records; a later read is a new look at the same rows, so every command refuses it and `compare` takes
- * it only when asked with --read-heldout. The file is recognised by its path or its digest before a
- * row of it is parsed. */
+ * records; a later read is a new look at the same rows. No command takes a path argument that names it
+ * (see the end of this file), and `compare` takes it as --data only when asked with --read-heldout. Here
+ * every name is checked before a file is opened, and each file is checked by its digest before a row of
+ * it is parsed, which also stops a copy under another name. */
 async function readRows(files, { heldout = 'refuse' } = {}) {
   const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const named = files.map((file) => [path.resolve(file), repositoryName(file)]);
+  if (heldout !== 'read' && named.some(([, name]) => isHeldout(plan, name))) throw new Error(HELDOUT_REFUSAL);
   const rows = [], fingerprints = {};
   let heldoutUsed = false;
-  for (const file of files) {
-    const absolute = path.resolve(file);
-    const name = path.relative(root, absolute).split(path.sep).join('/');
-    if (name === plan.heldout.path && heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
+  for (const [absolute, name] of named) {
     fingerprints[name] = sha256(await readFile(absolute));
-    if (name === plan.heldout.path || fingerprints[name] === plan.heldout.sha256) {
+    if (isHeldout(plan, name, fingerprints[name])) {
       if (heldout !== 'read') throw new Error(HELDOUT_REFUSAL);
       heldoutUsed = true;
     }
@@ -647,15 +654,17 @@ async function invariants({ baseline, data, output }) {
 /** What a rule layer that changed after the acceptance does to the selections.
  *
  * selectTools() of the accepted commit against the working tree, selection level, on training and
- * validation rows: where the rule layer, the router's eligibility and the final list differ, and which
- * rows gain or lose a required source by it. The held-out set is refused: it was used once. */
+ * validation rows: where the rule layer, the router's eligibility and the final list differ, which rows
+ * gain or lose a required source by it, and which tools the final list no longer offers or newly
+ * offers (readers and proposal cards alike). The held-out set is refused: it was used once. */
 async function drift({ accepted, data, output }) {
   const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
   const coverage = plan.harness.coverage;
   const routed = new Set(Object.keys(coverage));
   const same = (left, right) => left.length === right.length && left.every((name, index) => name === right[index]);
-  if (data.some((file) => path.relative(root, path.resolve(file)).split(path.sep).join('/') === plan.heldout.path))
-    throw new Error(HELDOUT_REFUSAL);
+  const named = data.map((file) => [path.resolve(file), repositoryName(file)]);
+  if (named.some(([, name]) => isHeldout(plan, name))) throw new Error(HELDOUT_REFUSAL);
+  if (new Set(named.map(([, name]) => name)).size !== named.length) throw new Error('a data file is given twice');
   const report = await withTemporary(async (directory) => {
     const load = (ref, student, name) => loadSystem({ ref, student, outfile: path.join(directory, name + '.mjs') });
     const then = { real: await load(accepted, 'real', 'then'), rules: await load(accepted, 'identity', 'then-rules'),
@@ -664,17 +673,38 @@ async function drift({ accepted, data, output }) {
       mark: await load(null, 'sentinel', 'now-mark') };
     const select = (system, text) => system.module.selectTools(text, false, SCHOOL);
     const empty = () => ({ rows: 0, ruleLayerChanged: 0, selectionChanged: 0, selectionChangedWithTheSameRuleLayer: 0,
-      routerNewlyConsulted: 0, routerNoLongerConsulted: 0,
+      routerNewlyConsulted: 0, routerNewlyConsultedWithAdditions: 0, routerNoLongerConsulted: 0,
       needBearingRows: 0, servedByAccepted: 0, servedNow: 0, gained: [], lost: [],
-      rowsThatNeedNothing: 0, withAdditionsByAccepted: 0, withAdditionsNow: 0 });
-    const files = {}, fingerprints = {}, total = empty();
-    for (const file of data) {
-      const absolute = path.resolve(file);
-      const name = path.relative(root, absolute).split(path.sep).join('/');
+      rowsThatNeedNothing: 0, withAdditionsByAccepted: 0, withAdditionsNow: 0,
+      selectionChangedIds: [], routerNewlyConsultedIds: [], toolsNoLongerOffered: {}, toolsNewlyOffered: {} });
+    // Per tool: the rows it left or entered the final list on, by the teacher action label of the row.
+    const tally = (table, tool, action) => {
+      const entry = table[tool] ??= { rows: 0, byTeacherAction: {} };
+      entry.rows++;
+      entry.byTeacherAction[action] = (entry.byTeacherAction[action] ?? 0) + 1;
+    };
+    // Counts add up, id lists join and the per-tool tables merge.
+    const add = (into, from) => {
+      for (const [key, value] of Object.entries(from)) {
+        if (Array.isArray(value)) into[key] = [...(into[key] ?? []), ...value];
+        else if (typeof value === 'number') into[key] = (into[key] ?? 0) + value;
+        else into[key] = add(into[key] ?? {}, value);
+      }
+      return into;
+    };
+    const sorted = (value) => (Array.isArray(value) || typeof value !== 'object' ? value
+      : Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])));
+    const tables = (count) => ({ ...count, toolsNoLongerOffered: sorted(count.toolsNoLongerOffered),
+      toolsNewlyOffered: sorted(count.toolsNewlyOffered) });
+    const files = {}, fingerprints = {}, ids = new Set();
+    let total = empty();
+    for (const [absolute, name] of named) {
       fingerprints[name] = sha256(await readFile(absolute));
-      if (fingerprints[name] === plan.heldout.sha256) throw new Error(HELDOUT_REFUSAL);
+      if (isHeldout(plan, name, fingerprints[name])) throw new Error(HELDOUT_REFUSAL);
       const count = empty();
       for (const row of await readJsonl(absolute)) {
+        if (ids.has(row.id)) throw new Error('duplicate row ids');
+        ids.add(row.id);
         const { required, optional } = gold(row);
         const need = required.filter((source) => routed.has(source));
         const rule = [select(then.rules, row.text), select(now.rules, row.text)];
@@ -685,9 +715,17 @@ async function drift({ accepted, data, output }) {
         if (!same(rule[0], rule[1])) count.ruleLayerChanged++;
         if (!same(final[0], final[1])) {
           count.selectionChanged++;
+          count.selectionChangedIds.push(row.id);
           if (same(rule[0], rule[1])) count.selectionChangedWithTheSameRuleLayer++;
+          const action = row.action || 'none';
+          for (const tool of final[0]) if (!final[1].includes(tool)) tally(count.toolsNoLongerOffered, tool, action);
+          for (const tool of final[1]) if (!final[0].includes(tool)) tally(count.toolsNewlyOffered, tool, action);
         }
-        if (consulted[1] && !consulted[0]) count.routerNewlyConsulted++;
+        if (consulted[1] && !consulted[0]) {
+          count.routerNewlyConsulted++;
+          count.routerNewlyConsultedIds.push(row.id);
+          if (final[1].length > rule[1].length) count.routerNewlyConsultedWithAdditions++;
+        }
         if (consulted[0] && !consulted[1]) count.routerNoLongerConsulted++;
         if (need.length) {
           count.needBearingRows++;
@@ -702,30 +740,40 @@ async function drift({ accepted, data, output }) {
           if (final[1].length > rule[1].length) count.withAdditionsNow++;
         }
       }
-      files[name] = count;
-      for (const [key, value] of Object.entries(count)) total[key] = Array.isArray(value) ? [...total[key], ...value] : total[key] + value;
+      files[name] = tables(count);
+      total = add(total, count);
     }
     const differing = {};
     for (const source of new Set([...Object.keys(then.real.inputs), ...Object.keys(now.real.inputs)]))
       if (then.real.inputs[source] !== now.real.inputs[source])
         differing[source] = { accepted: then.real.inputs[source] ?? null, workingTree: now.real.inputs[source] ?? null };
     return {
-      format: 'nuni-retrieval-v5-drift-v1',
+      format: 'nuni-retrieval-v5-drift-v2',
       scope: "selectTools(text, false, 'pu') of the accepted commit against the working tree, selection level; " +
         'a required source counts as served when one of its covering tools is in the list',
+      reading: {
+        selectionChangedIds: 'the rows whose final list differs',
+        routerNewlyConsulted: 'rows where selectTools() asks the router now and did not at the accepted commit; ' +
+          'WithAdditions counts those whose final list is longer than their rule-layer list',
+        toolsNoLongerOffered: 'per tool, the rows whose final list had it at the accepted commit and has it no longer, ' +
+          'by the teacher action label of the row; proposal cards are counted here and nowhere else in this report',
+        toolsNewlyOffered: 'per tool, the rows whose final list has it now and had it not at the accepted commit',
+      },
       acceptedRef: accepted, data: fingerprints, heldoutUsed: false,
       modelSha256: { accepted: then.real.inputs[routerModelPath], workingTree: now.real.inputs[routerModelPath] },
       modelUnchanged: then.real.inputs[routerModelPath] === now.real.inputs[routerModelPath],
       acceptancePlanSha256: sha256(await readFile(path.join(here, 'acceptance-plan.json'))),
-      sourcesThatDiffer: differing, files, total,
+      sourcesThatDiffer: differing, files, total: tables(total),
       candidateSources: now.real.inputs,
       languageModelCalled: false, liveUserDataUsed: false,
     };
   });
   await mkdir(path.dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 1) + '\n');
-  const { rows, ruleLayerChanged, selectionChanged, servedByAccepted, servedNow, gained, lost } = report.total;
-  console.log(JSON.stringify({ rows, ruleLayerChanged, selectionChanged, servedByAccepted, servedNow,
+  const { rows, ruleLayerChanged, selectionChanged, servedByAccepted, servedNow, gained, lost,
+    routerNewlyConsulted, routerNewlyConsultedWithAdditions } = report.total;
+  console.log(JSON.stringify({ rows, ruleLayerChanged, selectionChanged, routerNewlyConsulted,
+    routerNewlyConsultedWithAdditions, servedByAccepted, servedNow,
     gained: gained.length, lost: lost.length, sourcesThatDiffer: Object.keys(report.sourcesThatDiffer) }));
 }
 
@@ -774,6 +822,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
     } catch { throw new Error('--' + name + ': ' + values[name] + ' is not a commit of this repository'); }
   };
+  // The held-out set is refused by name wherever a path is given, as input and as output; only
+  // `compare --read-heldout` takes it, and only as --data. readRows() and drift() check again, by digest too.
+  const plan = JSON.parse(await readFile(path.join(here, 'acceptance-plan.json'), 'utf8'));
+  const names = (files) => files.filter((file) => file !== undefined).some((file) => isHeldout(plan, repositoryName(file)));
+  const dataMayBeTheHeldoutSet = command === 'compare' && values['read-heldout'] === true;
+  if (names([values.output, values.rows, values['python-scores'], ...(values.near ?? []), ...(values.report ?? [])]) ||
+      (!dataMayBeTheHeldoutSet && names(values.data ?? []))) throw new Error(HELDOUT_REFUSAL);
   if (command === 'fresh') {
     if (!values.report?.length) throw new Error('--report is required');
     await fresh({ reports: values.report.map((file) => path.resolve(file)), ref: values.ref === undefined ? null : resolved('ref') });

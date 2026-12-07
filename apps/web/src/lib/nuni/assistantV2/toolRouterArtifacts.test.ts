@@ -1,7 +1,11 @@
 // @vitest-environment node
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
 import artifact from './toolRouterModel.json';
 import {
   augmentWithToolRouter,
@@ -44,6 +48,28 @@ const DROPPED_SUGGESTIONS: [string, string][] = [
   ['餐廳現在還有開嗎', 'get_food_menu'],
 ];
 const QUIET_EXAMPLES = ['今天天氣如何', '你好啊 今天好累', '幫我講個笑話', '高鐵台中到台北末班幾點'];
+// The rows of the recorded sample for which main's rule layer had come to select differently when the
+// merged tree was measured again (README, 驗收之後), with what selectTools() gives for them there. Since
+// commit b2e129d an evening time alone makes neither a personal slot nor a personal event; since 1f9a1e6 a
+// question about the student restaurant also gets the dining reader. reports/merged-main/drift.json, the
+// record of that re-check, lists the same rows among those whose selection changed.
+const MOVED_BY_MAIN: Record<string, string[]> = {
+  'kd5-05250': ['get_today_context', 'propose_open_page', 'find_free_time'],
+  'kd5-05280': ['get_today_context', 'propose_open_page', 'find_free_time'],
+  'kd5-07883': ['get_today_context', 'propose_open_page', 'get_dining'],
+  'kd5-13020': ['get_today_context', 'propose_open_page', 'get_dining'],
+  'dev5-00090': ['get_today_context', 'propose_open_page', 'get_dining', 'get_campus_info', 'get_transit', 'get_campus_map'],
+  'dev5-00600': ['get_today_context', 'propose_open_page', 'get_dining', 'get_food_locations', 'get_food_menu'],
+  'dev5-00610': ['get_today_context', 'propose_open_page', 'get_dining', 'get_food_locations', 'get_food_menu'],
+};
+// A row that a later edit of the rule layer moves is named here with its new selection, once
+// `evaluate.mjs drift` has shown what the edit does on the training and calibration rows (README,
+// 規則層再改動時). The record of the re-check and the list above stay as they are.
+const MOVED_SINCE_THE_RECHECK: Record<string, string[]> = {};
+const RULE_LAYER_MOVED_A_ROW = 'selectTools() no longer gives the recorded selection for a row of the sample. ' +
+  'If the rule layer was edited, run `node evaluate.mjs drift` (scripts/agent-distillation/retrieval-v5/README.md, ' +
+  '規則層再改動時) to see what the edit does to the accepted model on the training and calibration rows, and ' +
+  'only then name the row, with its new selection, in MOVED_SINCE_THE_RECHECK';
 
 describe('trained tool router artifact', () => {
   it('is a schema 3 artifact whose heads fit its sorted, duplicate-free vocabulary', () => {
@@ -222,6 +248,7 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
       eligible: boolean; rule: string[]; skip: (keyof typeof TOOL_ROUTER_DOMAINS)[]; suggested: string[]; final: string[];
     }[];
     expect(sample.length).toBeGreaterThanOrEqual(400);
+    const moved: Record<string, string[]> = { ...MOVED_BY_MAIN, ...MOVED_SINCE_THE_RECHECK };
     let asked = 0;
     for (const expected of sample) {
       const text = texts.get(expected.id) as string;
@@ -236,14 +263,24 @@ describe('recorded retrieval-v5 training and acceptance evidence', () => {
       expect(routeToolLabels(question)).toEqual(expected.labels);
       // The router's part of the selection, from the rule-layer facts recorded with the sample: the rule
       // list, whether selectTools() asked the router, the labels it skipped and what the first retriever
-      // suggested. The rule layer is edited without a new model, so the sample does not call it; the
-      // examples of the next block call selectTools() itself.
+      // suggested. This part holds whatever the rule layer becomes.
       expect([expected.id, typeof expected.eligible]).toEqual([expected.id, 'boolean']);
       const built = expected.eligible
         ? augmentWithToolRouter(question, expected.rule, expected.skip, expected.suggested) : expected.rule;
       expect([expected.id, built]).toEqual([expected.id, expected.final]);
+      // And the whole chain on the row text, as the product calls it. The rule layer is edited on main
+      // without a new model, so a selection that differs from the recorded one is not by itself a fault of
+      // the router: this line is the tripwire that says the measured rows have moved.
+      expect([expected.id, selectTools(text, false, 'pu')], RULE_LAYER_MOVED_A_ROW)
+        .toEqual([expected.id, moved[expected.id] ?? expected.final]);
       if (expected.eligible) asked += 1;
     }
+    // The first list names the sample rows that the re-check lists as changed by main, all of them and no
+    // other; every named row is a row of the sample.
+    const changed = new Set<string>(json('reports/merged-main/drift.json').total.selectionChangedIds);
+    const ids = sample.map((row) => row.id);
+    expect(ids.filter((id) => changed.has(id)).sort()).toEqual(Object.keys(MOVED_BY_MAIN).sort());
+    expect(Object.keys(moved).filter((id) => !ids.includes(id))).toEqual([]);
     expect(asked).toBeGreaterThanOrEqual(400);
     expect(sample.some((row) => !row.eligible)).toBe(true);
     expect(sample.some((row) => row.suggested.length > 0 && row.suggested.some((name) => !row.final.includes(name))))
@@ -269,15 +306,18 @@ describe('recorded re-check of the accepted model on the rule layer merged from 
   const frozen = (data: Record<string, string>) =>
     Object.fromEntries(Object.keys(data).map((path) => [path, digest(read(path))]));
 
-  it('never read the held-out set and measured this artifact under the plan', () => {
+  // What a report records is what its command was given; that no command takes the held-out set is the
+  // business of the last block of this file and of test_heldout_guard.py.
+  it('records no held-out input in the re-check reports and binds them to the frozen training and calibration data', () => {
     const heldout = json('acceptance-plan.json').heldout as { path: string; sha256: string };
     const comparisons = calibration.flatMap((name) => ['compare-main-' + name, 'compare-accepted-' + name]);
-    for (const name of ['drift', 'invariants-main', 'parity', ...comparisons]) {
+    for (const name of ['drift', 'invariants-main', 'parity', 'map-skip-study', ...comparisons]) {
       const report = merged(name + '.json');
       expect(Object.keys(report.data).length).toBeGreaterThan(0);
       expect(Object.keys(report.data)).not.toContain(heldout.path);
       expect(Object.values(report.data)).not.toContain(heldout.sha256);
       expect([name, report.data]).toEqual([name, frozen(report.data)]);
+      if (name === 'map-skip-study') continue;
       const measured = name === 'drift' ? report.modelSha256.workingTree : report.modelSha256;
       expect([name, measured]).toEqual([name, model]);
       if (name !== 'parity') expect([name, report.acceptancePlanSha256]).toEqual([name, plan]);
@@ -304,6 +344,11 @@ describe('recorded re-check of the accepted model on the rule layer merged from 
     expect(drift.modelUnchanged).toBe(true);
     // The router itself is the accepted one.
     expect(merged('parity.json').runtimeSha256).toBe(json('reports/parity.json').runtimeSha256);
+    // The map study bundles selectTools() without the runner: fewer sources, each of them the same file.
+    const studied: Record<string, string> = merged('map-skip-study.json').candidateSources;
+    expect(Object.keys(studied)).toEqual(expect.arrayContaining([modelPath, ...differing]));
+    for (const [source, value] of Object.entries(studied)) expect([source, value]).toEqual([source, sources[source]]);
+    expect(Object.keys(merged('map-skip-study.json').data).sort()).toEqual(calibration.map(dataFile).sort());
   });
 
   it('stays within the limits the operating point was chosen under, against main without the router', () => {
@@ -356,6 +401,41 @@ describe('recorded re-check of the accepted model on the rule layer merged from 
     }
   });
 
+  it('names the rows main moved, those the router is newly asked about and the tools they are no longer offered', () => {
+    type Tools = Record<string, { rows: number; byTeacherAction: Record<string, number> }>;
+    type Counts = { selectionChanged: number; selectionChangedIds: string[]; routerNewlyConsulted: number;
+      routerNewlyConsultedIds: string[]; routerNewlyConsultedWithAdditions: number;
+      toolsNoLongerOffered: Tools; toolsNewlyOffered: Tools };
+    const drift = merged('drift.json') as { format: string; files: Record<string, Counts>; total: Counts };
+    expect(drift.format).toBe('nuni-retrieval-v5-drift-v2');
+    const files = Object.values(drift.files);
+    const sum = (values: number[]) => values.reduce((left, right) => left + right, 0);
+    for (const counts of [drift.total, ...files]) {
+      expect(counts.selectionChangedIds).toHaveLength(counts.selectionChanged);
+      expect(counts.routerNewlyConsultedIds).toHaveLength(counts.routerNewlyConsulted);
+      expect(counts.routerNewlyConsultedWithAdditions).toBeLessThanOrEqual(counts.routerNewlyConsulted);
+      for (const tools of [counts.toolsNoLongerOffered, counts.toolsNewlyOffered])
+        for (const [tool, count] of Object.entries(tools))
+          expect([tool, sum(Object.values(count.byTeacherAction))]).toEqual([tool, count.rows]);
+    }
+    expect(files.flatMap((counts) => counts.selectionChangedIds).sort()).toEqual([...drift.total.selectionChangedIds].sort());
+    expect(new Set(drift.total.selectionChangedIds).size).toBe(drift.total.selectionChanged);
+    expect(files.flatMap((counts) => counts.routerNewlyConsultedIds).sort())
+      .toEqual([...drift.total.routerNewlyConsultedIds].sort());
+    expect(sum(files.map((counts) => counts.routerNewlyConsultedWithAdditions)))
+      .toBe(drift.total.routerNewlyConsultedWithAdditions);
+    // The figures the README quotes (驗收之後 and 已知限制). The proposal cards main's rule layer withdrew
+    // are no reader of the router, so the plan's gates do not count them; they are counted here.
+    expect([drift.total.routerNewlyConsulted, drift.total.routerNewlyConsultedWithAdditions]).toEqual([22, 13]);
+    expect(drift.total.toolsNoLongerOffered.propose_personal_event).toEqual({
+      byTeacherAction: { create_event: 5, none: 117, other_write: 5, study_plan: 7 }, rows: 134,
+    });
+    expect(drift.total.toolsNoLongerOffered.propose_study_plan.rows).toBe(23);
+  });
+
+  // shadow-fit.json is the summary of a comparison made on scratch files that were not committed. This
+  // test binds that summary to the accepted artifact; it does not repeat the fit, and the flags it reads
+  // are what was written down that day.
   it('records that training again on the merged rule layer chooses the accepted model', () => {
     const shadow = merged('shadow-fit.json');
     expect(shadow.accepted.modelId).toBe(artifact.modelId);
@@ -516,4 +596,42 @@ describe('tool selection with the trained router', () => {
       expect(new Set(full).size).toBe(full.length);
     }
   });
+});
+
+// The held-out set was evaluated once. test_heldout_guard.py tests the refusal of both tools and is run by
+// hand; this block is the part CI runs. Every call names a file that does not exist before the held-out
+// set, so the set would stay unread even if the refusal were lost, and none of them reaches a bundle.
+describe('the evaluation script refuses the held-out set', () => {
+  const script = fileURLToPath(new URL(round + 'evaluate.mjs', root));
+  const heldout = fileURLToPath(new URL(round + 'heldout/heldout.jsonl', root));
+  const scratch = mkdtempSync(join(tmpdir(), 'nuni-heldout-guard-'));
+  const missing = join(scratch, 'no-such-file.jsonl');
+  const output = join(scratch, 'report.json');
+  const commit = '0'.repeat(40);
+  const before = statSync(heldout);
+  afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+  it.each<[string, string[]]>([
+    ['rules', ['rules', '--data', missing, '--data', heldout, '--output', output]],
+    ['compare without --read-heldout', ['compare', '--baseline', commit, '--data', missing, '--data', heldout, '--output', output]],
+    ['compare, as rows to measure nearness to', ['compare', '--baseline', commit, '--read-heldout', '--data', missing,
+      '--near', heldout, '--output', output]],
+    ['compare, as the file of per-row output', ['compare', '--baseline', commit, '--data', missing, '--output', output,
+      '--rows', heldout]],
+    ['invariants', ['invariants', '--baseline', commit, '--data', missing, '--data', heldout, '--output', output]],
+    ['parity, as data', ['parity', '--python-scores', missing, '--data', missing, '--data', heldout, '--output', output]],
+    ['parity, as reference scores', ['parity', '--python-scores', heldout, '--data', missing, '--output', output]],
+    ['drift', ['drift', '--accepted', commit, '--data', missing, '--data', heldout, '--output', output]],
+    ['fresh', ['fresh', '--report', missing, '--report', heldout]],
+    ['any command, as the file to write', ['rules', '--data', missing, '--output', heldout]],
+  ])('refuses it for %s', (_case, parameters) => {
+    const done = spawnSync(process.execPath, [script, ...parameters], { encoding: 'utf8', timeout: 60_000 });
+    // The script ran and ended on the refusal: no failure to start it, no time-out.
+    expect(done.error).toBeUndefined();
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('this is the held-out set');
+    expect(existsSync(output)).toBe(false);
+    const after = statSync(heldout);
+    expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
+  }, 90_000);
 });

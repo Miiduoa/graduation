@@ -6,8 +6,9 @@
  * lookup. The final one also asks that the rule layer lists the campus entry and that the runner reads
  * the map entry itself (see README, 選擇流程). This script bundles tools.ts twice, once as it is and once
  * with the earlier condition put back, and counts the difference on validation.jsonl and shift.jsonl.
- * It never reads the held-out set. `--ref` takes every source from that exact commit instead of the
- * working tree, so the count can be repeated on the commit the acceptance was measured on.
+ * It never reads the held-out set. `--ref` takes every source and both data files from that exact commit
+ * instead of the working tree, so the count can be repeated on the commit the acceptance was measured on.
+ * The report records the digest of each source and data file it read; `evaluate.mjs fresh` checks them.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -17,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { gold } from './evaluate.mjs';
-import { assistantDir, readJsonl, root } from './harness.mjs';
+import { assistantDir, root, sha256 } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const toolsPath = assistantDir + '/tools.ts';
@@ -30,7 +31,11 @@ const ENTRY = "export { selectTools, campusInfoPrelude, studyPlanSelect, schedul
   "export { withoutDeclinedPlanning } from './planningIntent';\n";
 const loaders = { '.ts': 'ts', '.tsx': 'tsx', '.js': 'js', '.mjs': 'js', '.json': 'json' };
 
-async function load({ ref, earlier, outfile }) {
+const at = (ref, relative) => (ref
+  ? execFileSync('git', ['show', ref + ':' + relative], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
+  : readFile(path.join(root, relative)));
+
+async function load({ ref, earlier, outfile, inputs }) {
   await build({
     absWorkingDir: root,
     stdin: { contents: ENTRY, resolveDir: path.join(root, assistantDir), loader: 'ts' },
@@ -40,9 +45,10 @@ async function load({ ref, earlier, outfile }) {
       builder.onLoad({ filter: /.*/ }, async (args) => {
         if (/(?:^|[\\/])node_modules(?:[\\/]|$)/.test(args.path)) return undefined;
         const relative = path.relative(root, args.path).split(path.sep).join('/');
-        let contents = ref
-          ? execFileSync('git', ['show', ref + ':' + relative], { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString()
-          : await readFile(args.path, 'utf8');
+        const bytes = await at(ref, relative);
+        // The digest is of the file as it is; the earlier condition is put back in memory only.
+        inputs[relative] = sha256(bytes);
+        let contents = bytes.toString('utf8');
         if (relative === toolsPath) {
           if (!contents.includes(FINAL)) throw new Error('the final skip condition is not in ' + toolsPath);
           contents = (earlier ? contents.replace(FINAL, EARLIER) : contents) + EXPOSE;
@@ -58,15 +64,20 @@ const { values } = parseArgs({ options: { ref: { type: 'string' }, output: { typ
 if (values.ref !== undefined && !/^[a-f0-9]{40}$/.test(values.ref)) throw new Error('--ref must be an exact 40-character commit');
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'nuni-map-skip-'));
 try {
-  const now = await load({ ref: values.ref, earlier: false, outfile: path.join(scratch, 'final.mjs') });
-  const before = await load({ ref: values.ref, earlier: true, outfile: path.join(scratch, 'earlier.mjs') });
+  const inputs = {};
+  const now = await load({ ref: values.ref, earlier: false, outfile: path.join(scratch, 'final.mjs'), inputs });
+  const before = await load({ ref: values.ref, earlier: true, outfile: path.join(scratch, 'earlier.mjs'), inputs });
   const same = (left, right) => left.length === right.length && left.every((name, index) => name === right[index]);
   const empty = () => ({ rows: 0, reachTheRouter: 0, skippedByEarlierCondition: 0, skippedByFinalCondition: 0, noLongerSkipped: 0,
     gainedMapReader: 0, gainedWhereRequired: 0, gainedWhereOptional: 0, gainedWhereNotNeeded: 0, lostAnyTool: 0, otherDifferences: 0 });
-  const result = { format: 'nuni-retrieval-v5-map-skip-study-v1', sources: values.ref ?? 'working tree', heldoutUsed: false, files: {}, total: empty() };
+  const result = { format: 'nuni-retrieval-v5-map-skip-study-v2', sources: values.ref ?? 'working tree', heldoutUsed: false,
+    data: {}, files: {}, total: empty() };
   for (const file of ['data/validation.jsonl', 'data/shift.jsonl']) {
     const count = empty();
-    for (const row of await readJsonl(path.join(here, file))) {
+    const name = path.relative(root, path.join(here, file)).split(path.sep).join('/');
+    const bytes = await at(values.ref, name);
+    result.data[name] = sha256(bytes);
+    for (const row of bytes.toString('utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line))) {
       count.rows += 1;
       const question = now.withoutDeclinedPlanning(row.text);
       const existing = now.__rule(question, false, 'pu');
@@ -94,6 +105,8 @@ try {
     result.files[file] = count;
     for (const key of Object.keys(count)) result.total[key] += count[key];
   }
+  // Sources load in no fixed order; sorted, the report is the same on every run.
+  result.candidateSources = Object.fromEntries(Object.keys(inputs).sort().map((source) => [source, inputs[source]]));
   const text = JSON.stringify(result, null, 1) + '\n';
   if (values.output) await writeFile(path.resolve(values.output), text);
   process.stdout.write(text);

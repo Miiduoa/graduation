@@ -1,6 +1,12 @@
 {
- "format": "nuni-retrieval-v5-drift-v1",
+ "format": "nuni-retrieval-v5-drift-v2",
  "scope": "selectTools(text, false, 'pu') of the accepted commit against the working tree, selection level; a required source counts as served when one of its covering tools is in the list",
+ "reading": {
+  "selectionChangedIds": "the rows whose final list differs",
+  "routerNewlyConsulted": "rows where selectTools() asks the router now and did not at the accepted commit; WithAdditions counts those whose final list is longer than their rule-layer list",
+  "toolsNoLongerOffered": "per tool, the rows whose final list had it at the accepted commit and has it no longer, by the teacher action label of the row; proposal cards are counted here and nowhere else in this report",
+  "toolsNewlyOffered": "per tool, the rows whose final list has it now and had it not at the accepted commit"
+ },
  "acceptedRef": "c7b94826a1d22cb1caf259a341c596ae9ef98ac0",
  "data": {
   "scripts/agent-distillation/retrieval-v5/data/train.jsonl": "sha256:a735fc9dc5a27df7e1ae4e36c6cb970a56d5dcf795283fa3d7df51bc6a4b27c4",
@@ -32,6 +38,7 @@
    "selectionChanged": 202,
    "selectionChangedWithTheSameRuleLayer": 0,
    "routerNewlyConsulted": 13,
+   "routerNewlyConsultedWithAdditions": 8,
    "routerNoLongerConsulted": 0,
    "needBearingRows": 7383,
    "servedByAccepted": 6665,
@@ -52,7 +59,336 @@
    ],
    "rowsThatNeedNothing": 1646,
    "withAdditionsByAccepted": 8,
-   "withAdditionsNow": 8
+   "withAdditionsNow": 8,
+   "selectionChangedIds": [
+    "kd5-00013",
+    "kd5-00034",
+    "kd5-00051",
+    "kd5-00090",
+    "kd5-00280",
+    "kd5-00365",
+    "kd5-00375",
+    "kd5-00393",
+    "kd5-00431",
+    "kd5-00606",
+    "kd5-00628",
+    "kd5-00652",
+    "kd5-00662",
+    "kd5-00676",
+    "kd5-00685",
+    "kd5-00693",
+    "kd5-00699",
+    "kd5-00704",
+    "kd5-00731",
+    "kd5-00792",
+    "kd5-00855",
+    "kd5-00913",
+    "kd5-00919",
+    "kd5-00923",
+    "kd5-00949",
+    "kd5-00957",
+    "kd5-00969",
+    "kd5-00981",
+    "kd5-00998",
+    "kd5-01000",
+    "kd5-01046",
+    "kd5-01057",
+    "kd5-01058",
+    "kd5-01067",
+    "kd5-01376",
+    "kd5-01428",
+    "kd5-01534",
+    "kd5-01983",
+    "kd5-02059",
+    "kd5-02458",
+    "kd5-02475",
+    "kd5-02586",
+    "kd5-02609",
+    "kd5-02639",
+    "kd5-02741",
+    "kd5-02826",
+    "kd5-02840",
+    "kd5-03355",
+    "kd5-03443",
+    "kd5-03460",
+    "kd5-03482",
+    "kd5-03682",
+    "kd5-03704",
+    "kd5-03787",
+    "kd5-04422",
+    "kd5-04454",
+    "kd5-04508",
+    "kd5-04581",
+    "kd5-04738",
+    "kd5-04832",
+    "kd5-04914",
+    "kd5-04918",
+    "kd5-04957",
+    "kd5-04989",
+    "kd5-05017",
+    "kd5-05132",
+    "kd5-05202",
+    "kd5-05349",
+    "kd5-05418",
+    "kd5-05425",
+    "kd5-05428",
+    "kd5-05454",
+    "kd5-05461",
+    "kd5-05465",
+    "kd5-05472",
+    "kd5-05474",
+    "kd5-05480",
+    "kd5-05494",
+    "kd5-05498",
+    "kd5-05506",
+    "kd5-05576",
+    "kd5-05729",
+    "kd5-05753",
+    "kd5-05791",
+    "kd5-05805",
+    "kd5-05815",
+    "kd5-06065",
+    "kd5-06120",
+    "kd5-06128",
+    "kd5-06137",
+    "kd5-06148",
+    "kd5-06154",
+    "kd5-06161",
+    "kd5-06168",
+    "kd5-06176",
+    "kd5-06180",
+    "kd5-06192",
+    "kd5-06197",
+    "kd5-06201",
+    "kd5-06205",
+    "kd5-06392",
+    "kd5-06400",
+    "kd5-06527",
+    "kd5-06528",
+    "kd5-06560",
+    "kd5-06773",
+    "kd5-06915",
+    "kd5-06949",
+    "kd5-06954",
+    "kd5-07043",
+    "kd5-07115",
+    "kd5-07124",
+    "kd5-07138",
+    "kd5-07162",
+    "kd5-07182",
+    "kd5-07207",
+    "kd5-07220",
+    "kd5-07306",
+    "kd5-07313",
+    "kd5-07345",
+    "kd5-07359",
+    "kd5-07547",
+    "kd5-07620",
+    "kd5-07638",
+    "kd5-07654",
+    "kd5-07747",
+    "kd5-07802",
+    "kd5-07901",
+    "kd5-07909",
+    "kd5-07916",
+    "kd5-07924",
+    "kd5-07942",
+    "kd5-07951",
+    "kd5-07981",
+    "kd5-07985",
+    "kd5-08010",
+    "kd5-08041",
+    "kd5-08117",
+    "kd5-08123",
+    "kd5-08326",
+    "kd5-08394",
+    "kd5-08397",
+    "kd5-08423",
+    "kd5-08453",
+    "kd5-08490",
+    "kd5-08497",
+    "kd5-08510",
+    "kd5-08533",
+    "kd5-08542",
+    "kd5-08544",
+    "kd5-08560",
+    "kd5-08565",
+    "kd5-08594",
+    "kd5-08612",
+    "kd5-08676",
+    "kd5-08715",
+    "kd5-08733",
+    "kd5-08791",
+    "kd5-08891",
+    "kd5-08922",
+    "kd5-08977",
+    "kd5-09075",
+    "kd5-09082",
+    "kd5-09108",
+    "kd5-09120",
+    "kd5-09139",
+    "kd5-09149",
+    "kd5-09160",
+    "kd5-09170",
+    "kd5-09227",
+    "kd5-09249",
+    "kd5-09285",
+    "kd5-09342",
+    "kd5-09367",
+    "kd5-09380",
+    "kd5-09484",
+    "kd5-09522",
+    "kd5-09566",
+    "kd5-09813",
+    "kd5-09888",
+    "kd5-09921",
+    "kd5-09973",
+    "kd5-10016",
+    "kd5-10666",
+    "kd5-10919",
+    "kd5-11514",
+    "kd5-11614",
+    "kd5-12125",
+    "kd5-12146",
+    "kd5-12491",
+    "kd5-12501",
+    "kd5-12562",
+    "kd5-12665",
+    "kd5-12730",
+    "kd5-12744",
+    "kd5-12748",
+    "kd5-12770",
+    "kd5-12798",
+    "kd5-12802",
+    "kd5-12811",
+    "kd5-12823",
+    "kd5-12882"
+   ],
+   "routerNewlyConsultedIds": [
+    "kd5-00923",
+    "kd5-04832",
+    "kd5-04957",
+    "kd5-04989",
+    "kd5-06949",
+    "kd5-07306",
+    "kd5-07345",
+    "kd5-09566",
+    "kd5-11514",
+    "kd5-12665",
+    "kd5-12730",
+    "kd5-12744",
+    "kd5-12802"
+   ],
+   "toolsNoLongerOffered": {
+    "find_free_time": {
+     "byTeacherAction": {
+      "create_event": 2,
+      "none": 4
+     },
+     "rows": 6
+    },
+    "get_campus_map": {
+     "byTeacherAction": {
+      "none": 5
+     },
+     "rows": 5
+    },
+    "get_course_work": {
+     "byTeacherAction": {
+      "create_event": 2,
+      "none": 9,
+      "study_plan": 1
+     },
+     "rows": 12
+    },
+    "get_day_overview": {
+     "byTeacherAction": {
+      "create_event": 2,
+      "none": 9,
+      "study_plan": 1
+     },
+     "rows": 12
+    },
+    "get_due_work": {
+     "byTeacherAction": {
+      "create_event": 2,
+      "none": 5
+     },
+     "rows": 7
+    },
+    "get_food_locations": {
+     "byTeacherAction": {
+      "none": 3
+     },
+     "rows": 3
+    },
+    "get_food_menu": {
+     "byTeacherAction": {
+      "none": 3
+     },
+     "rows": 3
+    },
+    "get_lost_found": {
+     "byTeacherAction": {
+      "none": 1
+     },
+     "rows": 1
+    },
+    "propose_open_page": {
+     "byTeacherAction": {
+      "none": 2
+     },
+     "rows": 2
+    },
+    "propose_personal_event": {
+     "byTeacherAction": {
+      "create_event": 4,
+      "none": 80,
+      "study_plan": 4
+     },
+     "rows": 88
+    },
+    "propose_study_plan": {
+     "byTeacherAction": {
+      "create_event": 3,
+      "none": 10,
+      "study_plan": 1
+     },
+     "rows": 14
+    }
+   },
+   "toolsNewlyOffered": {
+    "get_calendar": {
+     "byTeacherAction": {
+      "none": 4
+     },
+     "rows": 4
+    },
+    "get_dining": {
+     "byTeacherAction": {
+      "create_event": 1,
+      "none": 85,
+      "open_page": 1,
+      "order_food": 2,
+      "study_plan": 1
+     },
+     "rows": 90
+    },
+    "get_transit": {
+     "byTeacherAction": {
+      "none": 2
+     },
+     "rows": 2
+    },
+    "propose_open_page": {
+     "byTeacherAction": {
+      "create_event": 2,
+      "none": 9,
+      "study_plan": 1
+     },
+     "rows": 12
+    }
+   }
   },
   "scripts/agent-distillation/retrieval-v5/data/train-personas.jsonl": {
    "rows": 2867,
@@ -60,6 +396,7 @@
    "selectionChanged": 34,
    "selectionChangedWithTheSameRuleLayer": 0,
    "routerNewlyConsulted": 1,
+   "routerNewlyConsultedWithAdditions": 0,
    "routerNoLongerConsulted": 0,
    "needBearingRows": 1754,
    "servedByAccepted": 1725,
@@ -68,7 +405,100 @@
    "lost": [],
    "rowsThatNeedNothing": 675,
    "withAdditionsByAccepted": 1,
-   "withAdditionsNow": 1
+   "withAdditionsNow": 1,
+   "selectionChangedIds": [
+    "per5-00200",
+    "per5-00210",
+    "per5-00221",
+    "per5-00277",
+    "per5-00345",
+    "per5-00359",
+    "per5-00374",
+    "per5-00512",
+    "per5-00528",
+    "per5-00549",
+    "per5-00555",
+    "per5-00595",
+    "per5-00643",
+    "per5-00650",
+    "per5-00738",
+    "per5-00874",
+    "per5-00907",
+    "per5-01010",
+    "per5-01357",
+    "per5-01691",
+    "per5-01718",
+    "per5-01816",
+    "per5-01830",
+    "per5-01841",
+    "per5-02059",
+    "per5-02129",
+    "per5-02273",
+    "per5-02306",
+    "per5-02595",
+    "per5-02717",
+    "per5-02787",
+    "per5-02816",
+    "per5-02827",
+    "per5-02857"
+   ],
+   "routerNewlyConsultedIds": [
+    "per5-01691"
+   ],
+   "toolsNoLongerOffered": {
+    "find_free_time": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    },
+    "get_course_work": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    },
+    "get_day_overview": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    },
+    "get_due_work": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    },
+    "propose_personal_event": {
+     "byTeacherAction": {
+      "create_event": 1,
+      "none": 9,
+      "study_plan": 2
+     },
+     "rows": 12
+    },
+    "propose_study_plan": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    }
+   },
+   "toolsNewlyOffered": {
+    "get_dining": {
+     "byTeacherAction": {
+      "none": 19
+     },
+     "rows": 19
+    },
+    "propose_open_page": {
+     "byTeacherAction": {
+      "create_event": 1
+     },
+     "rows": 1
+    }
+   }
   },
   "scripts/agent-distillation/retrieval-v5/data/validation.jsonl": {
    "rows": 2938,
@@ -76,6 +506,7 @@
    "selectionChanged": 61,
    "selectionChangedWithTheSameRuleLayer": 0,
    "routerNewlyConsulted": 8,
+   "routerNewlyConsultedWithAdditions": 5,
    "routerNoLongerConsulted": 0,
    "needBearingRows": 1769,
    "servedByAccepted": 1228,
@@ -96,7 +527,152 @@
    ],
    "rowsThatNeedNothing": 759,
    "withAdditionsByAccepted": 22,
-   "withAdditionsNow": 22
+   "withAdditionsNow": 22,
+   "selectionChangedIds": [
+    "kd5-00104",
+    "kd5-00131",
+    "kd5-01095",
+    "kd5-01186",
+    "kd5-01187",
+    "kd5-01888",
+    "kd5-02113",
+    "kd5-02678",
+    "kd5-02939",
+    "kd5-03326",
+    "kd5-03539",
+    "kd5-03570",
+    "kd5-03580",
+    "kd5-04641",
+    "kd5-04678",
+    "kd5-05222",
+    "kd5-05224",
+    "kd5-05250",
+    "kd5-05266",
+    "kd5-05268",
+    "kd5-05280",
+    "kd5-05292",
+    "kd5-05820",
+    "kd5-05831",
+    "kd5-05835",
+    "kd5-05852",
+    "kd5-05894",
+    "kd5-06456",
+    "kd5-06481",
+    "kd5-06860",
+    "kd5-07417",
+    "kd5-07465",
+    "kd5-07499",
+    "kd5-07826",
+    "kd5-07836",
+    "kd5-07877",
+    "kd5-07883",
+    "kd5-08219",
+    "kd5-08277",
+    "kd5-08793",
+    "kd5-08806",
+    "kd5-08828",
+    "kd5-08853",
+    "kd5-08864",
+    "kd5-08882",
+    "kd5-08883",
+    "kd5-09384",
+    "kd5-09392",
+    "kd5-09452",
+    "kd5-10074",
+    "kd5-10125",
+    "kd5-10772",
+    "kd5-10828",
+    "kd5-10862",
+    "kd5-11806",
+    "kd5-12956",
+    "kd5-12962",
+    "kd5-12964",
+    "kd5-12984",
+    "kd5-13020",
+    "kd5-13039"
+   ],
+   "routerNewlyConsultedIds": [
+    "kd5-05224",
+    "kd5-05250",
+    "kd5-05266",
+    "kd5-05268",
+    "kd5-05831",
+    "kd5-12962",
+    "kd5-12984",
+    "kd5-13039"
+   ],
+   "toolsNoLongerOffered": {
+    "find_free_time": {
+     "byTeacherAction": {
+      "none": 2,
+      "other_write": 2
+     },
+     "rows": 4
+    },
+    "get_course_work": {
+     "byTeacherAction": {
+      "none": 5,
+      "other_write": 2
+     },
+     "rows": 7
+    },
+    "get_day_overview": {
+     "byTeacherAction": {
+      "none": 5,
+      "other_write": 2
+     },
+     "rows": 7
+    },
+    "get_due_work": {
+     "byTeacherAction": {
+      "none": 5,
+      "other_write": 2
+     },
+     "rows": 7
+    },
+    "propose_personal_event": {
+     "byTeacherAction": {
+      "none": 27,
+      "other_write": 5
+     },
+     "rows": 32
+    },
+    "propose_study_plan": {
+     "byTeacherAction": {
+      "none": 5,
+      "other_write": 3
+     },
+     "rows": 8
+    }
+   },
+   "toolsNewlyOffered": {
+    "get_calendar": {
+     "byTeacherAction": {
+      "none": 2
+     },
+     "rows": 2
+    },
+    "get_dining": {
+     "byTeacherAction": {
+      "none": 26,
+      "other_write": 2
+     },
+     "rows": 28
+    },
+    "get_transit": {
+     "byTeacherAction": {
+      "other_write": 1
+     },
+     "rows": 1
+    },
+    "propose_open_page": {
+     "byTeacherAction": {
+      "none": 5,
+      "other_write": 2
+     },
+     "rows": 7
+    }
+   }
   },
   "scripts/agent-distillation/retrieval-v5/data/shift.jsonl": {
    "rows": 1954,
@@ -104,6 +680,7 @@
    "selectionChanged": 13,
    "selectionChangedWithTheSameRuleLayer": 0,
    "routerNewlyConsulted": 0,
+   "routerNewlyConsultedWithAdditions": 0,
    "routerNoLongerConsulted": 0,
    "needBearingRows": 1174,
    "servedByAccepted": 991,
@@ -112,7 +689,40 @@
    "lost": [],
    "rowsThatNeedNothing": 442,
    "withAdditionsByAccepted": 13,
-   "withAdditionsNow": 13
+   "withAdditionsNow": 13,
+   "selectionChangedIds": [
+    "dev5-00081",
+    "dev5-00090",
+    "dev5-00122",
+    "dev5-00278",
+    "dev5-00317",
+    "dev5-00546",
+    "dev5-00600",
+    "dev5-00610",
+    "dev5-01105",
+    "dev5-01173",
+    "dev5-01191",
+    "dev5-01429",
+    "dev5-01618"
+   ],
+   "routerNewlyConsultedIds": [],
+   "toolsNoLongerOffered": {
+    "propose_personal_event": {
+     "byTeacherAction": {
+      "none": 1,
+      "study_plan": 1
+     },
+     "rows": 2
+    }
+   },
+   "toolsNewlyOffered": {
+    "get_dining": {
+     "byTeacherAction": {
+      "none": 11
+     },
+     "rows": 11
+    }
+   }
   }
  },
  "total": {
@@ -121,6 +731,7 @@
   "selectionChanged": 310,
   "selectionChangedWithTheSameRuleLayer": 0,
   "routerNewlyConsulted": 22,
+  "routerNewlyConsultedWithAdditions": 13,
   "routerNoLongerConsulted": 0,
   "needBearingRows": 12080,
   "servedByAccepted": 10609,
@@ -151,7 +762,462 @@
   ],
   "rowsThatNeedNothing": 3522,
   "withAdditionsByAccepted": 44,
-  "withAdditionsNow": 44
+  "withAdditionsNow": 44,
+  "selectionChangedIds": [
+   "kd5-00013",
+   "kd5-00034",
+   "kd5-00051",
+   "kd5-00090",
+   "kd5-00280",
+   "kd5-00365",
+   "kd5-00375",
+   "kd5-00393",
+   "kd5-00431",
+   "kd5-00606",
+   "kd5-00628",
+   "kd5-00652",
+   "kd5-00662",
+   "kd5-00676",
+   "kd5-00685",
+   "kd5-00693",
+   "kd5-00699",
+   "kd5-00704",
+   "kd5-00731",
+   "kd5-00792",
+   "kd5-00855",
+   "kd5-00913",
+   "kd5-00919",
+   "kd5-00923",
+   "kd5-00949",
+   "kd5-00957",
+   "kd5-00969",
+   "kd5-00981",
+   "kd5-00998",
+   "kd5-01000",
+   "kd5-01046",
+   "kd5-01057",
+   "kd5-01058",
+   "kd5-01067",
+   "kd5-01376",
+   "kd5-01428",
+   "kd5-01534",
+   "kd5-01983",
+   "kd5-02059",
+   "kd5-02458",
+   "kd5-02475",
+   "kd5-02586",
+   "kd5-02609",
+   "kd5-02639",
+   "kd5-02741",
+   "kd5-02826",
+   "kd5-02840",
+   "kd5-03355",
+   "kd5-03443",
+   "kd5-03460",
+   "kd5-03482",
+   "kd5-03682",
+   "kd5-03704",
+   "kd5-03787",
+   "kd5-04422",
+   "kd5-04454",
+   "kd5-04508",
+   "kd5-04581",
+   "kd5-04738",
+   "kd5-04832",
+   "kd5-04914",
+   "kd5-04918",
+   "kd5-04957",
+   "kd5-04989",
+   "kd5-05017",
+   "kd5-05132",
+   "kd5-05202",
+   "kd5-05349",
+   "kd5-05418",
+   "kd5-05425",
+   "kd5-05428",
+   "kd5-05454",
+   "kd5-05461",
+   "kd5-05465",
+   "kd5-05472",
+   "kd5-05474",
+   "kd5-05480",
+   "kd5-05494",
+   "kd5-05498",
+   "kd5-05506",
+   "kd5-05576",
+   "kd5-05729",
+   "kd5-05753",
+   "kd5-05791",
+   "kd5-05805",
+   "kd5-05815",
+   "kd5-06065",
+   "kd5-06120",
+   "kd5-06128",
+   "kd5-06137",
+   "kd5-06148",
+   "kd5-06154",
+   "kd5-06161",
+   "kd5-06168",
+   "kd5-06176",
+   "kd5-06180",
+   "kd5-06192",
+   "kd5-06197",
+   "kd5-06201",
+   "kd5-06205",
+   "kd5-06392",
+   "kd5-06400",
+   "kd5-06527",
+   "kd5-06528",
+   "kd5-06560",
+   "kd5-06773",
+   "kd5-06915",
+   "kd5-06949",
+   "kd5-06954",
+   "kd5-07043",
+   "kd5-07115",
+   "kd5-07124",
+   "kd5-07138",
+   "kd5-07162",
+   "kd5-07182",
+   "kd5-07207",
+   "kd5-07220",
+   "kd5-07306",
+   "kd5-07313",
+   "kd5-07345",
+   "kd5-07359",
+   "kd5-07547",
+   "kd5-07620",
+   "kd5-07638",
+   "kd5-07654",
+   "kd5-07747",
+   "kd5-07802",
+   "kd5-07901",
+   "kd5-07909",
+   "kd5-07916",
+   "kd5-07924",
+   "kd5-07942",
+   "kd5-07951",
+   "kd5-07981",
+   "kd5-07985",
+   "kd5-08010",
+   "kd5-08041",
+   "kd5-08117",
+   "kd5-08123",
+   "kd5-08326",
+   "kd5-08394",
+   "kd5-08397",
+   "kd5-08423",
+   "kd5-08453",
+   "kd5-08490",
+   "kd5-08497",
+   "kd5-08510",
+   "kd5-08533",
+   "kd5-08542",
+   "kd5-08544",
+   "kd5-08560",
+   "kd5-08565",
+   "kd5-08594",
+   "kd5-08612",
+   "kd5-08676",
+   "kd5-08715",
+   "kd5-08733",
+   "kd5-08791",
+   "kd5-08891",
+   "kd5-08922",
+   "kd5-08977",
+   "kd5-09075",
+   "kd5-09082",
+   "kd5-09108",
+   "kd5-09120",
+   "kd5-09139",
+   "kd5-09149",
+   "kd5-09160",
+   "kd5-09170",
+   "kd5-09227",
+   "kd5-09249",
+   "kd5-09285",
+   "kd5-09342",
+   "kd5-09367",
+   "kd5-09380",
+   "kd5-09484",
+   "kd5-09522",
+   "kd5-09566",
+   "kd5-09813",
+   "kd5-09888",
+   "kd5-09921",
+   "kd5-09973",
+   "kd5-10016",
+   "kd5-10666",
+   "kd5-10919",
+   "kd5-11514",
+   "kd5-11614",
+   "kd5-12125",
+   "kd5-12146",
+   "kd5-12491",
+   "kd5-12501",
+   "kd5-12562",
+   "kd5-12665",
+   "kd5-12730",
+   "kd5-12744",
+   "kd5-12748",
+   "kd5-12770",
+   "kd5-12798",
+   "kd5-12802",
+   "kd5-12811",
+   "kd5-12823",
+   "kd5-12882",
+   "per5-00200",
+   "per5-00210",
+   "per5-00221",
+   "per5-00277",
+   "per5-00345",
+   "per5-00359",
+   "per5-00374",
+   "per5-00512",
+   "per5-00528",
+   "per5-00549",
+   "per5-00555",
+   "per5-00595",
+   "per5-00643",
+   "per5-00650",
+   "per5-00738",
+   "per5-00874",
+   "per5-00907",
+   "per5-01010",
+   "per5-01357",
+   "per5-01691",
+   "per5-01718",
+   "per5-01816",
+   "per5-01830",
+   "per5-01841",
+   "per5-02059",
+   "per5-02129",
+   "per5-02273",
+   "per5-02306",
+   "per5-02595",
+   "per5-02717",
+   "per5-02787",
+   "per5-02816",
+   "per5-02827",
+   "per5-02857",
+   "kd5-00104",
+   "kd5-00131",
+   "kd5-01095",
+   "kd5-01186",
+   "kd5-01187",
+   "kd5-01888",
+   "kd5-02113",
+   "kd5-02678",
+   "kd5-02939",
+   "kd5-03326",
+   "kd5-03539",
+   "kd5-03570",
+   "kd5-03580",
+   "kd5-04641",
+   "kd5-04678",
+   "kd5-05222",
+   "kd5-05224",
+   "kd5-05250",
+   "kd5-05266",
+   "kd5-05268",
+   "kd5-05280",
+   "kd5-05292",
+   "kd5-05820",
+   "kd5-05831",
+   "kd5-05835",
+   "kd5-05852",
+   "kd5-05894",
+   "kd5-06456",
+   "kd5-06481",
+   "kd5-06860",
+   "kd5-07417",
+   "kd5-07465",
+   "kd5-07499",
+   "kd5-07826",
+   "kd5-07836",
+   "kd5-07877",
+   "kd5-07883",
+   "kd5-08219",
+   "kd5-08277",
+   "kd5-08793",
+   "kd5-08806",
+   "kd5-08828",
+   "kd5-08853",
+   "kd5-08864",
+   "kd5-08882",
+   "kd5-08883",
+   "kd5-09384",
+   "kd5-09392",
+   "kd5-09452",
+   "kd5-10074",
+   "kd5-10125",
+   "kd5-10772",
+   "kd5-10828",
+   "kd5-10862",
+   "kd5-11806",
+   "kd5-12956",
+   "kd5-12962",
+   "kd5-12964",
+   "kd5-12984",
+   "kd5-13020",
+   "kd5-13039",
+   "dev5-00081",
+   "dev5-00090",
+   "dev5-00122",
+   "dev5-00278",
+   "dev5-00317",
+   "dev5-00546",
+   "dev5-00600",
+   "dev5-00610",
+   "dev5-01105",
+   "dev5-01173",
+   "dev5-01191",
+   "dev5-01429",
+   "dev5-01618"
+  ],
+  "routerNewlyConsultedIds": [
+   "kd5-00923",
+   "kd5-04832",
+   "kd5-04957",
+   "kd5-04989",
+   "kd5-06949",
+   "kd5-07306",
+   "kd5-07345",
+   "kd5-09566",
+   "kd5-11514",
+   "kd5-12665",
+   "kd5-12730",
+   "kd5-12744",
+   "kd5-12802",
+   "per5-01691",
+   "kd5-05224",
+   "kd5-05250",
+   "kd5-05266",
+   "kd5-05268",
+   "kd5-05831",
+   "kd5-12962",
+   "kd5-12984",
+   "kd5-13039"
+  ],
+  "toolsNoLongerOffered": {
+   "find_free_time": {
+    "byTeacherAction": {
+     "create_event": 3,
+     "none": 6,
+     "other_write": 2
+    },
+    "rows": 11
+   },
+   "get_campus_map": {
+    "byTeacherAction": {
+     "none": 5
+    },
+    "rows": 5
+   },
+   "get_course_work": {
+    "byTeacherAction": {
+     "create_event": 3,
+     "none": 14,
+     "other_write": 2,
+     "study_plan": 1
+    },
+    "rows": 20
+   },
+   "get_day_overview": {
+    "byTeacherAction": {
+     "create_event": 3,
+     "none": 14,
+     "other_write": 2,
+     "study_plan": 1
+    },
+    "rows": 20
+   },
+   "get_due_work": {
+    "byTeacherAction": {
+     "create_event": 3,
+     "none": 10,
+     "other_write": 2
+    },
+    "rows": 15
+   },
+   "get_food_locations": {
+    "byTeacherAction": {
+     "none": 3
+    },
+    "rows": 3
+   },
+   "get_food_menu": {
+    "byTeacherAction": {
+     "none": 3
+    },
+    "rows": 3
+   },
+   "get_lost_found": {
+    "byTeacherAction": {
+     "none": 1
+    },
+    "rows": 1
+   },
+   "propose_open_page": {
+    "byTeacherAction": {
+     "none": 2
+    },
+    "rows": 2
+   },
+   "propose_personal_event": {
+    "byTeacherAction": {
+     "create_event": 5,
+     "none": 117,
+     "other_write": 5,
+     "study_plan": 7
+    },
+    "rows": 134
+   },
+   "propose_study_plan": {
+    "byTeacherAction": {
+     "create_event": 4,
+     "none": 15,
+     "other_write": 3,
+     "study_plan": 1
+    },
+    "rows": 23
+   }
+  },
+  "toolsNewlyOffered": {
+   "get_calendar": {
+    "byTeacherAction": {
+     "none": 6
+    },
+    "rows": 6
+   },
+   "get_dining": {
+    "byTeacherAction": {
+     "create_event": 1,
+     "none": 141,
+     "open_page": 1,
+     "order_food": 2,
+     "other_write": 2,
+     "study_plan": 1
+    },
+    "rows": 148
+   },
+   "get_transit": {
+    "byTeacherAction": {
+     "none": 2,
+     "other_write": 1
+    },
+    "rows": 3
+   },
+   "propose_open_page": {
+    "byTeacherAction": {
+     "create_event": 3,
+     "none": 14,
+     "other_write": 2,
+     "study_plan": 1
+    },
+    "rows": 20
+   }
+  }
  },
  "candidateSources": {
   "apps/web/src/features/social/api.ts": "sha256:daa32dda0094159fb1ff6e4ad3cc791b0c1978ee60bc9f132200eb95e9942729",
