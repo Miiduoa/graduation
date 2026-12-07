@@ -204,11 +204,16 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
   }
   if (!isRecord(value)) return invalidResponse();
   if (action === 'exams') {
-    // A successful response with a foreign scope is not evidence of a server-confirmed
-    // binding change. Reject it before decoding, without initiating account recovery.
+    // A different binding revision may mean that the account changed on another
+    // device. Retire workspace data and re-read status, without replaying credentials.
+    if (value.kind === 'course-exams' && isRevision(input.revision) &&
+      isRevision(value.revision) && value.revision !== input.revision) {
+      throw new TronClassRequestError('TRONCLASS_BINDING_CHANGED', 'TronClass 連線已變更，請重新讀取後再操作。', 409,
+        typeof input.revision === 'string' ? input.revision : undefined);
+    }
+    // A course-only mismatch does not establish a binding change.
     if (isId(input.courseId) && value.kind === 'course-exams' && (
       (isId(value.courseId) && value.courseId !== input.courseId) ||
-      (isRevision(input.revision) && isRevision(value.revision) && value.revision !== input.revision) ||
       (Array.isArray(value.exams) && value.exams.length <= 500 &&
         value.exams.some(row => isRecord(row) && isId(row.courseId) && row.courseId !== input.courseId))
     )) {
