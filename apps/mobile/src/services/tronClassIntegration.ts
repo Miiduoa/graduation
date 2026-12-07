@@ -501,17 +501,21 @@ export function createNativeTronClassClient(access: TronClassAccess) {
     async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = await request('exams', { courseId, revision: expectedRevision }, signal);
-      // An inconsistent successful payload is not evidence of a binding change.
-      // Keep authoritative transport errors distinct from an exam data scope error.
+      // A different binding revision may signal an account change on another device.
+      // Re-read the workspace status rather than retaining other private coursework.
+      if (record(value) && value.kind === 'course-exams' &&
+        revision(value.revision) && value.revision !== expectedRevision) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+      // Course-only scope errors do not establish an account change.
       if (record(value) && value.kind === 'course-exams' && (
         (id(value.courseId) && value.courseId !== courseId) ||
-        (revision(value.revision) && value.revision !== expectedRevision) ||
         (Array.isArray(value.exams) && value.exams.length <= 500 &&
           value.exams.some(row => record(row) && id(row.courseId) && row.courseId !== courseId))
       )) {
         throw new NuniError(502, 'TRONCLASS_EXAM_SCOPE_MISMATCH');
       }
-      return decodeTronClassCourseExams(value, courseId) ?? invalid();
+      return sameRevision(decodeTronClassCourseExams(value, courseId) ?? invalid(), expectedRevision);
     },
     async sync(expectedRevision: string, courseId?: number, signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
