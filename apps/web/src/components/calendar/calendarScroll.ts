@@ -91,12 +91,16 @@ function horizontalVisibleBounds(element: HTMLElement) {
   return { left: Math.max(visible.left, clip.left), right: Math.min(visible.right, clip.right) };
 }
 
+// Fractional layout positions and whole-pixel visual-viewport pans can leave an
+// edge a fraction of a pixel outside after a successful reveal. That is not clipping.
+const EDGE_TOLERANCE_PX = 0.5;
+
 function fitsVisibleAxis(start: number, end: number, min: number, max: number) {
   if (end <= start || max <= min) return false;
   // Require the full control when it fits, or the full available span at high zoom.
   return end - start <= max - min
-    ? start >= min && end <= max
-    : start <= min && end >= max;
+    ? start >= min - EDGE_TOLERANCE_PX && end <= max + EDGE_TOLERANCE_PX
+    : start <= min + EDGE_TOLERANCE_PX && end >= max - EDGE_TOLERANCE_PX;
 }
 
 export function isHorizontallyVisible(element: HTMLElement) {

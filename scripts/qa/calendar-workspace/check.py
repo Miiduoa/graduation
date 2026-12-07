@@ -266,7 +266,8 @@ async def assert_date_horizontally_visible(button):
       return {left, right, visibleLeft: Math.max(gridLeft, offsetLeft),
         visibleRight: Math.min(gridLeft + grid.clientWidth, offsetLeft + width)};
     }''')
-    assert state['visibleLeft'] <= state['left'] < state['right'] <= state['visibleRight'], state
+    # Matches calendarScroll.ts: a whole-pixel pan can leave an edge a fraction of a pixel outside.
+    assert state['visibleLeft'] - 0.5 <= state['left'] < state['right'] <= state['visibleRight'] + 0.5, state
 
 
 async def assert_selected_day_revealed(page, date, previous_scroll_y, report):
@@ -643,8 +644,9 @@ async def run_scenario(browser, server_url, config):
                 assert await heading.evaluate('''element => {
                   const {left, right, top, bottom} = element.getBoundingClientRect();
                   const {offsetLeft, width, offsetTop, height} = window.visualViewport;
-                  return left >= offsetLeft && right <= offsetLeft + width &&
-                    top >= offsetTop && bottom <= offsetTop + height;
+                  // Matches calendarScroll.ts: half a pixel of tolerance at each edge.
+                  return left >= offsetLeft - 0.5 && right <= offsetLeft + width + 0.5 &&
+                    top >= offsetTop - 0.5 && bottom <= offsetTop + height + 0.5;
                 }'''), 'Focus must land on the visible day heading'
                 report['checks'].append('Selecting Saturday pans to the day heading before focusing it')
 
@@ -659,8 +661,9 @@ async def run_scenario(browser, server_url, config):
                 await page.wait_for_function('''() => {
                   const {left, top, bottom} = document.activeElement.getBoundingClientRect();
                   const viewport = window.visualViewport;
-                  return left >= viewport.offsetLeft && left < viewport.offsetLeft + viewport.width &&
-                    top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height;
+                  // Matches calendarScroll.ts: half a pixel of tolerance at each edge.
+                  return left >= viewport.offsetLeft - 0.5 && left < viewport.offsetLeft + viewport.width &&
+                    top >= viewport.offsetTop - 0.5 && bottom <= viewport.offsetTop + viewport.height + 0.5;
                 }''')
                 report['checks'].append('Opening the editor from a panned viewport reveals the focused title')
                 await page.get_by_role('button', name='取消', exact=True).evaluate('button => button.click()')

@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { onVisibleViewportChange, scrollVerticallyIntoView, stickyFooterOffset, stickyHeaderOffset } from './calendarScroll';
+import {
+  isVisible,
+  onVisibleViewportChange,
+  scrollVerticallyIntoView,
+  stickyFooterOffset,
+  stickyHeaderOffset,
+} from './calendarScroll';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -132,4 +138,22 @@ it('remeasures when the visual viewport later shrinks', () => {
   expect(scrollBy).toHaveBeenCalledWith({ left: 0, top: 500 + 40 - 400, behavior: 'instant' });
   stop();
   expect(viewport.removeEventListener).toHaveBeenCalled();
+});
+
+it('treats a sub-pixel overshoot at a pinch-zoomed edge as visible', () => {
+  mockVisualViewport(666.6667, 0, 960, 233);
+  const target = document.createElement('button');
+  document.body.append(target);
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(1149.0625, 46.5, 44, 44));
+
+  expect(isVisible(target, { top: 0, bottom: 0 })).toBe(true);
+});
+
+it('still reports a control that overshoots the pinch-zoomed edge by a visible amount', () => {
+  mockVisualViewport(666.6667, 0, 960, 233);
+  const target = document.createElement('button');
+  document.body.append(target);
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(1151, 46.5, 44, 44));
+
+  expect(isVisible(target, { top: 0, bottom: 0 })).toBe(false);
 });
