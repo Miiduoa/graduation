@@ -809,7 +809,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_be_enabled()
 
     async def official_course_link(label, destination):
-        link = school.get_by_role('link', name=label, exact=True)
+        link = school.get_by_role('link', name=new_tab(label))
         await expect(link).to_be_visible()
         await expect(link).to_have_attribute('href', destination)
         await expect(link).to_have_attribute('target', '_blank')
