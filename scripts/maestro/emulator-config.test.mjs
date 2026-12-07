@@ -100,13 +100,17 @@ test('announcements flow still requires the public bulletin copy and detail afte
   assert.match(flow, /本機模擬器選課公告內容。/);
 });
 
-test('PU school picker scroll does not center an already-visible control off screen', () => {
+test('PU school picker wait does not center or probe an already-visible masthead control off screen', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
   assert.doesNotMatch(helper, /centerElement: true/);
   assert.doesNotMatch(helper, /^\s*- scrollUntilVisible:/m);
-  assert.match(helper, /notVisible:\n\s+id: school-picker-open/);
-  assert.match(helper, /direction: UP/);
-  assert.match(helper, /direction: DOWN/);
+  assert.doesNotMatch(helper, /^\s*- repeat:/m);
+  assert.doesNotMatch(helper, /notVisible:\n\s+id: school-picker-open/);
+  assert.doesNotMatch(helper, /direction: UP/);
+  assert.doesNotMatch(helper, /direction: DOWN/);
+  assert.doesNotMatch(helper, /start: 50%, 88%/);
+  assert.doesNotMatch(helper, /end: 50%, 68%/);
+  assert.match(helper, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
   assert.match(helper, /id: school-picker-open/);
   assert.match(helper, /目前瀏覽靜宜大學，選擇其他學校/);
 });
@@ -120,9 +124,14 @@ test('settings flow still requires the campus picker on the signed-in settings s
   assert.match(flow, /id: settings-export-data/);
 });
 
-test('PU school picker is lifted out of the home-indicator band before tap', () => {
+test('PU school picker stays in the sticky masthead instead of being lifted out of the home-indicator band before tap', () => {
   const helper = readFileSync('apps/mobile/.maestro/helpers/select-pu.yaml', 'utf8');
-  assert.match(helper, /start: 50%, 88%/);
-  assert.match(helper, /end: 50%, 68%/);
+  assert.doesNotMatch(helper, /start: 50%, 88%/);
+  assert.doesNotMatch(helper, /end: 50%, 68%/);
+  assert.match(helper, /extendedWaitUntil:\n\s+visible:\n\s+id: school-picker-open/);
+  assert.match(helper, /id: school-picker-open\n\s+enabled: true/);
+  assert.match(helper, /retryTapIfNoChange: true/);
+  assert.match(helper, /maxRetries: 2/);
+  assert.match(helper, /when:\n\s+notVisible:\n\s+id: school-picker-search/);
   assert.match(helper, /id: school-picker-search/);
 });
