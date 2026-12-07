@@ -640,8 +640,6 @@ describe('course exam responses', () => {
   });
 
   it.each([
-    ['another course\'s list', response([exam], { courseId: 13 })],
-    ['an exam that belongs to another course', response([{ ...exam, courseId: 13 }])],
     ['a repeated exam', response([exam, exam])],
     ['a score without the published status', response([{ ...exam, scoreStatus: 'unread' }])],
     ['a published status without a score', response([{ ...exam, score: null }])],
@@ -652,9 +650,26 @@ describe('course exam responses', () => {
     expect(() => parseTronClassResult('exams', value, { courseId: 12, revision })).toThrowError('尚未收到可確認的回覆');
   });
 
-  it('reports a replaced binding instead of showing its exams', () => {
-    expect(() => parseTronClassResult('exams', response([exam], { revision: 'b'.repeat(32) }), { courseId: 12, revision }))
-      .toThrowError('TronClass 連線已變更');
+  it.each([
+    response([exam], { courseId: 13 }),
+    response([{ ...exam, courseId: 13 }]),
+    response([exam], { revision: 'b'.repeat(32) }),
+  ])('distinguishes a successful foreign exam scope from an actual binding conflict', async value => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(value)));
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_EXAM_SCOPE_MISMATCH',
+    });
+  });
+
+  it('preserves a server-confirmed HTTP 409 binding conflict', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      error: 'TRONCLASS_BINDING_CHANGED', message: 'TronClass 連線已變更。',
+    }, { status: 409 })));
+    const client = createTronClassClient({ kind: 'platform', context: 'context-a' });
+    await expect(client.exams(12, undefined, revision)).rejects.toMatchObject({
+      code: 'TRONCLASS_BINDING_CHANGED', status: 409,
+    });
   });
 });
 
