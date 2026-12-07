@@ -30,11 +30,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, softShadowStyle } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
+import { useOptionalNuniSession } from '../state/nuniSession';
+import { useAccountWork } from '../hooks/useAccountWork';
 import { useNotifications } from '../state/notifications';
 import { usePermissions } from '../hooks/usePermissions';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { canManageSchoolContent } from '../ui/SchoolManagementGuard';
 import { courseVerificationEntryAvailable } from '../services/courseVerification';
+import { serviceTicketAccess } from '../services/serviceTickets';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   rootNavigateCampusCommunity,
@@ -101,16 +104,21 @@ export function HeaderDrawerHost() {
     can,
     isStudent,
     isTeacher,
-    isStaff,
-    isDepartmentHead,
-    isAdmin,
   } = usePermissions();
   // 店家在權限分組裡歸在 staff，但店家不是設施／工單職員；兼任店家的學生、助教或社團幹部
   // 也要能從「我的工作」進入門市，不能只看單一主要角色。
   const isVendor = auth.profile?.role === 'vendor';
-  const hasMerchantWork =
+  const schoolMerchantWork =
     isVendor || Boolean(auth.profile?.merchantAssignments?.some((a) => a.status === 'active'));
-  const facilityStaff = isStaff && !isAdmin && !isVendor;
+  // nuni 平台的門市與進駐申請不在學校 merchantAssignments 裡；只在抽屜打開時向伺服器確認，
+  // 讀取中或失敗時不顯示，避免把沒有店家工作的帳號導到空頁。
+  const nuni = useOptionalNuniSession();
+  const platformWork = useAccountWork(visible ? nuni : null, { readTeaching: false });
+  const platformMerchantWork = platformWork.roles.some((role) => role.id === 'merchant');
+  const hasMerchantWork = schoolMerchantWork || platformMerchantWork;
+  // 設施與工單看本校 membership（管理員）與 serviceRoles（報修／列印），與 callable 及規則一致；
+  // 主要角色是 staff 但沒有服務角色的帳號，伺服器一定拒絕，因此不顯示。
+  const serviceTicketWork = serviceTicketAccess(auth) !== null;
   // 校園管理看本校 membership（admin／editor），與管理頁及資料讀取同一條件。
   const canManageSchool = canManageSchoolContent(auth);
   const canVerifyCourses = courseVerificationEntryAvailable(auth);
@@ -546,7 +554,7 @@ export function HeaderDrawerHost() {
             </DrawerSection>
 
             {/* ─── 我的工作：依帳號實際資格，不依單一主要角色 ─── */}
-            {(canManageSchool || canVerifyCourses || isDepartmentHead || isTeacher || facilityStaff || hasMerchantWork) && (
+            {(canManageSchool || canVerifyCourses || isTeacher || serviceTicketWork || hasMerchantWork) && (
               <DrawerSection title={ACCOUNT_TERMS.workSection}>
                 {isTeacher && (
                   <DrawerRow
@@ -575,31 +583,31 @@ export function HeaderDrawerHost() {
                     onPress={() => go('AdminCourseVerify')}
                   />
                 )}
-                {isDepartmentHead && (
-                  <DrawerRow
-                    disabled={closing}
-                    icon="ic_analytics_chart"
-                    label="系所審核與數據"
-
-                    onPress={() => requestClose(() => rootNavigate('學習'))}
-                  />
-                )}
-                {facilityStaff && (
+                {/* 系所主管沒有獨立的審核或數據畫面；系所工作首頁就是「學習」分頁，不另列承諾不存在功能的入口。 */}
+                {serviceTicketWork && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_facilities_wrench"
-                    label="設施與工單（工作首頁）"
+                    label="設施與工單"
 
-                    onPress={() => requestClose(() => rootNavigate('學習'))}
+                    onPress={() => go('ServiceTickets')}
                   />
                 )}
-                {hasMerchantWork && (
+                {schoolMerchantWork && (
                   <DrawerRow
                     disabled={closing}
                     icon="ic_store_merchant"
                     label="店家工作台"
 
                     onPress={() => go('MerchantHub')}
+                  />
+                )}
+                {platformMerchantWork && (
+                  <DrawerRow
+                    disabled={closing}
+                    icon="ic_store_merchant"
+                    label="平台門市與申請"
+                    onPress={() => go('NuniWorkspace', { tab: 'merchant' })}
                   />
                 )}
               </DrawerSection>

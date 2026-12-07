@@ -22,6 +22,7 @@ import DataFlowDebugScreen from './DataFlowDebugScreen';
 import { AdminDashboardScreen } from './AdminDashboardScreen';
 import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 import ShopDockScreen from './ShopDockScreen';
+import { ServiceTicketsScreen } from './ServiceTicketsScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SSOLoginScreen } from './SSOLoginScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
@@ -231,6 +232,12 @@ export function MeStack() {
         name="MerchantHub"
         component={ShopDockScreen}
         options={{ title: '店家工作台', headerShown: false }}
+      />
+      {/* 畫面內依本校 membership 與 serviceRoles 守門，與 callable 授權一致。 */}
+      <Stack.Screen
+        name="ServiceTickets"
+        component={ServiceTicketsScreen}
+        options={{ title: '設施與工單', headerShown: false }}
       />
 
       <Stack.Screen

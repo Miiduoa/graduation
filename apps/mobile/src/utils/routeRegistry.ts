@@ -171,6 +171,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   CompanionCollection: '我的',
   Constellation: '我的',
   MerchantHub: '我的',
+  ServiceTickets: '我的',
   GlobalSearch: '我的',
   QRCode: '我的',
   StudentCard: '我的',
