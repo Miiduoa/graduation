@@ -435,11 +435,17 @@ class PerformanceService {
   private finishMeasurement(
     trace: PerformanceTrace | undefined,
     outcome: { success: true } | { success: false; error: unknown },
+    canRecord: () => boolean,
   ): void {
     if (!trace) return;
     try {
-      trace.putAttribute('success', String(outcome.success));
-      if (outcome.success === false) trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+      // Retired measurements may be stopped, but must not inspect or annotate outcomes.
+      if (canRecord()) {
+        trace.putAttribute('success', String(outcome.success));
+        if (outcome.success === false && canRecord()) {
+          trace.putAttribute('error_kind', httpErrorKind(outcome.error));
+        }
+      }
     } catch {
       // Failed annotation must not prevent a trace from being stopped.
     }
@@ -459,13 +465,14 @@ class PerformanceService {
     attributes?: Record<string, string>,
   ): Promise<T> {
     if (!this.isCollectionAllowed()) return fn();
+    const canRecord = this.captureCollectionPermission();
     const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = await fn();
-      this.finishMeasurement(trace, { success: true });
+      this.finishMeasurement(trace, { success: true }, canRecord);
       return result;
     } catch (error) {
-      this.finishMeasurement(trace, { success: false, error });
+      this.finishMeasurement(trace, { success: false, error }, canRecord);
       throw error;
     }
   }
@@ -475,13 +482,14 @@ class PerformanceService {
    */
   measure<T>(traceName: string, fn: () => T, attributes?: Record<string, string>): T {
     if (!this.isCollectionAllowed()) return fn();
+    const canRecord = this.captureCollectionPermission();
     const trace = this.beginMeasurement(traceName, attributes);
     try {
       const result = fn();
-      this.finishMeasurement(trace, { success: true });
+      this.finishMeasurement(trace, { success: true }, canRecord);
       return result;
     } catch (error) {
-      this.finishMeasurement(trace, { success: false, error });
+      this.finishMeasurement(trace, { success: false, error }, canRecord);
       throw error;
     }
   }

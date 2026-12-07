@@ -615,6 +615,44 @@ describe('performance collection privacy', () => {
     expect(performance.getDataStore().getHttpMetrics()).toHaveLength(1);
   });
 
+  it.each(['performance', 'data'] as const)(
+    'does not inspect retired sync or async trace errors after %s consent changes',
+    async (setting) => {
+      const readName = jest.fn(() => 'TypeError');
+      const error = new Error('original failure');
+      Object.defineProperty(error, 'name', { get: readName });
+      const retire = () => {
+        const setEnabled = setting === 'performance'
+          ? performance.setPerformanceCollectionEnabled.bind(performance)
+          : performance.setDataCollectionEnabled.bind(performance);
+        setEnabled(false);
+        setEnabled(true);
+      };
+      let rejectWork!: (reason: unknown) => void;
+      const pending = performance.measureAsync('retired-async', () =>
+        new Promise<never>((_, reject) => { rejectWork = reject; }),
+      );
+      retire();
+      rejectWork(error);
+      // Compare identity without inspecting the error through a matcher.
+      expect(await pending.catch((reason) => reason === error)).toBe(true);
+      let caught: unknown;
+      try {
+        performance.measure('retired-sync', () => {
+          retire();
+          throw error;
+        });
+      } catch (reason) {
+        caught = reason;
+      }
+      expect(caught === error).toBe(true);
+      expect(readName).not.toHaveBeenCalled();
+      expect(performance.getDataStore().getTraces()).toHaveLength(0);
+      performance.measure('fresh', () => 42);
+      expect(performance.getDataStore().getTraces()).toHaveLength(1);
+    },
+  );
+
   it('records only the error category while preserving the original sync and async errors', async () => {
     const error = new TypeError('private student-123?token=secret');
     expect(() =>
