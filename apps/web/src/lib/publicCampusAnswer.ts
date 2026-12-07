@@ -16,12 +16,14 @@ import {
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
   CAMPUS_NEXT,
+  campusDirectionEnded,
   campusEtaView,
   distanceMetres,
   hasCampusNext,
   headingBucket,
   pickCampusNext,
   type CampusEtaKind,
+  type CampusEtaView,
   type TransitArrival,
 } from './transit';
 
@@ -139,6 +141,52 @@ export type PublicBusBoard =
   | { status: 'ended' }
   | { status: 'empty' };
 
+function isCatchableKind(kind: CampusEtaKind): boolean {
+  switch (kind) {
+    case 'soon':
+    case 'live':
+    case 'scheduled':
+    case 'night':
+      return true;
+    case 'ended':
+    case 'empty':
+      return false;
+    default: {
+      const _never: never = kind;
+      return _never;
+    }
+  }
+}
+
+/** Soonest expected arrival across live countdowns and scheduled clocks. */
+function expectedDepartureAt(
+  arrival: TransitArrival | null,
+  view: CampusEtaView,
+  now: number,
+): number {
+  switch (view.kind) {
+    case 'soon':
+    case 'live': {
+      if (!arrival || arrival.seconds === null || !arrival.updatedAt) return now;
+      const timestamp = Date.parse(arrival.updatedAt);
+      const remaining = arrival.seconds - Math.max(0, now - timestamp) / 1000;
+      return now + remaining * 1000;
+    }
+    case 'scheduled':
+    case 'night': {
+      const at = arrival?.scheduledAt ? Date.parse(arrival.scheduledAt) : Number.NaN;
+      return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
+    }
+    case 'ended':
+    case 'empty':
+      return Number.POSITIVE_INFINITY;
+    default: {
+      const _never: never = view.kind;
+      return _never;
+    }
+  }
+}
+
 /** The next few departures a person can still catch, soonest first. */
 export function publicBusBoard(arrivals: TransitArrival[], now: number, limit = 3): PublicBusBoard {
   const views = pickCampusNext(arrivals, now).map((row) => ({
@@ -146,7 +194,17 @@ export function publicBusBoard(arrivals: TransitArrival[], now: number, limit = 
     view: campusEtaView(row.arrival, now),
   }));
   const rows = views
-    .filter(({ view }) => ['soon', 'live', 'scheduled', 'night'].includes(view.kind))
+    .filter(({ view }) => isCatchableKind(view.kind))
+    .sort((left, right) => {
+      const byTime =
+        expectedDepartureAt(left.row.arrival, left.view, now) -
+        expectedDepartureAt(right.row.arrival, right.view, now);
+      return (
+        byTime ||
+        left.row.route.localeCompare(right.row.route, 'zh-Hant', { numeric: true }) ||
+        left.row.heading.localeCompare(right.row.heading, 'zh-Hant')
+      );
+    })
     .slice(0, limit)
     .map(({ row, view }) => ({
       key: `${row.route}:${row.heading}`,
@@ -157,7 +215,10 @@ export function publicBusBoard(arrivals: TransitArrival[], now: number, limit = 
       kind: view.kind,
     }));
   if (rows.length) return { status: 'rows', rows };
-  return views.some(({ view }) => view.kind === 'ended')
+  return campusDirectionEnded(
+    views.map(({ row }) => row),
+    now,
+  )
     ? { status: 'ended' }
     : { status: 'empty' };
 }

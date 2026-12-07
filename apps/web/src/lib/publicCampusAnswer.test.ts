@@ -153,10 +153,80 @@ describe('publicBusBoard', () => {
     expect(board.status === 'rows' && board.rows.map((row) => row.route)).toEqual(['162', '301']);
   });
 
-  it('says the day has ended only when a route reports it', () => {
+  it('keeps the unknown answer when one route has ended and another has no arrival data', () => {
+    expect(
+      publicBusBoard(
+        [
+          arrival({ id: 'a', route: '162', status: 3 }),
+          arrival({
+            id: 'b',
+            route: '301',
+            destination: '臺中車站',
+            status: 1,
+            seconds: null,
+            scheduledAt: null,
+          }),
+        ],
+        now,
+      ),
+    ).toEqual({ status: 'empty' });
+  });
+
+  it('does not treat missing routes filled by pickCampusNext as the day having ended', () => {
     expect(publicBusBoard([arrival({ id: 'a', route: '162', status: 3 })], now)).toEqual({
-      status: 'ended',
+      status: 'empty',
     });
     expect(publicBusBoard([], now)).toEqual({ status: 'empty' });
+  });
+
+  it('says the day has ended only when every relevant route is confirmed ended', () => {
+    expect(
+      publicBusBoard(
+        [
+          arrival({ id: 'a', route: '162', status: 3 }),
+          arrival({ id: 'b', route: '301', destination: '臺中車站', status: 3 }),
+          arrival({ id: 'c', route: '368', destination: '新民高中', status: 3 }),
+          arrival({ id: 'd', route: '326', destination: '臺中榮總', status: 3 }),
+        ],
+        now,
+      ),
+    ).toEqual({ status: 'ended' });
+  });
+
+  it('sorts realtime and scheduled departures by expected time before capping the list', () => {
+    const board = publicBusBoard(
+      [
+        arrival({ id: 'a', route: '162', seconds: 20 * 60 }),
+        arrival({ id: 'b', route: '301', destination: '臺中車站', seconds: 30 * 60 }),
+        arrival({ id: 'c', route: '368', destination: '新民高中', seconds: 40 * 60 }),
+        arrival({
+          id: 'd',
+          route: '326',
+          destination: '臺中榮總',
+          status: 1,
+          scheduledAt: iso(5 * 60_000),
+        }),
+      ],
+      now,
+    );
+    expect(board.status === 'rows' && board.rows.map((row) => row.route)).toEqual([
+      '326',
+      '162',
+      '301',
+    ]);
+    expect(board).toEqual({
+      status: 'rows',
+      rows: [
+        {
+          key: '326:臺中榮總',
+          route: '326',
+          heading: '往市區',
+          eta: '表定 08:45',
+          kind: 'scheduled',
+        },
+        { key: '162:沙鹿', route: '162', heading: '往沙鹿', eta: '20 分', kind: 'live' },
+        { key: '301:台中車站', route: '301', heading: '往市區', eta: '30 分', kind: 'live' },
+      ],
+    });
   });
 });

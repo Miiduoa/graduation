@@ -783,6 +783,42 @@ it('keeps a guest Today assistant login in the selected campus and returns to th
   expect(login.searchParams.get('schoolId')).toBe('nthu');
 });
 
+it('answers a guest question from public campus data before asking them to sign in', async () => {
+  state.context = null;
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  render(entry());
+  const form = await screen.findByRole('form', { name: '傳送問題' });
+  fireEvent.change(within(form).getByRole('textbox', { name: '問校園助理' }), {
+    target: { value: '主顧樓405在哪' },
+  });
+  fireEvent.submit(form);
+  // The visitor's guide answers a place from public campus data; nothing asks them to sign in first.
+  const answer = (await screen.findByText('你問：', { exact: false })).closest('article')!;
+  const mapLink = await within(answer).findByRole('link', { name: '在地圖上看：主顧樓' });
+  expect(new URL(mapLink.getAttribute('href')!, 'https://nuni.test').searchParams.get('focus')).toBe('pu-zhugu');
+  expect(within(answer).queryByRole('link', { name: '登入後查看' })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(callCampusAssistant).not.toHaveBeenCalled();
+});
+
+it('shows a guest only the sign-in prompt and shortcuts when public data has no answer', async () => {
+  state.context = null;
+  render(entry());
+  const form = await screen.findByRole('form', { name: '傳送問題' });
+  fireEvent.change(within(form).getByRole('textbox', { name: '問校園助理' }), {
+    target: { value: '這週有哪些作業？' },
+  });
+  fireEvent.submit(form);
+  const answer = (await screen.findByText('這週有哪些作業？', { exact: false })).closest('article')!;
+  expect(await within(answer).findByText('作業、成績、通知這些個人資料，登入後才看得到。')).toBeTruthy();
+  expect(within(answer).getByRole('link', { name: '登入後查看' }).getAttribute('href')).toMatch(/^\/login\?/);
+  expect(within(answer).getByRole('link', { name: '課程與作業' })).toBeTruthy();
+  expect(within(answer).queryByRole('link', { name: /在地圖上看/ })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下一班公車' })).toBeNull();
+  expect(callCampusAssistant).not.toHaveBeenCalled();
+});
+
 it('reopens the Today assistant from a login anchor without sending a question or starting the microphone', async () => {
   const start = vi.fn();
   const ask = vi.fn(() => reply('不應自動送出'));
