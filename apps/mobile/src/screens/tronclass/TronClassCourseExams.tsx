@@ -117,9 +117,16 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       },
       (failure) => {
         if (!current()) return;
-        // Authoritative binding and session failures win; an ordinary failure
-        // after expiry retires the workspace instead of showing an error.
-        if (!tronClassConnectionLost(failure) && expired()) return;
+        // Retire private rows locally before notifying the workspace. The parent
+        // may still be refreshing the binding or the course list.
+        if (tronClassConnectionLost(failure) ||
+          (failure instanceof NuniError && failure.code === 'TRONCLASS_COURSE_NOT_FOUND')) {
+          setRead({ scope, value: null, error: nativeTronClassError(failure), loading: false });
+          onError.current(failure);
+          return;
+        }
+        // An ordinary failure after expiry retires the workspace.
+        if (expired()) return;
         // Unverifiable scope or malformed responses cannot establish that cached
         // private rows still belong to this course. Do not infer an account change.
         if (failure instanceof NuniError &&
@@ -132,7 +139,7 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
           onError.current(failure);
           return;
         }
-        // Keep the last list visible with its read time; other access errors clear it upstream.
+        // Keep the last list visible with its read time only for other failures.
         setRead(previous => ({ scope, value: previous?.scope === scope ? previous.value : null, error: nativeTronClassError(failure), loading: false }));
         onError.current(failure);
       },
