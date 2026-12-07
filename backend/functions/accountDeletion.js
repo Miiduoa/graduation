@@ -338,6 +338,10 @@ function createDeleteUserAccountHandler({
       ['_puSessions', 'ownerUid'],
       ['_puTronClassSessions', 'ownerUid'],
       ['_puTronClassLmsCache', 'ownerUid'],
+      // Blocks name both accounts. Remove the ones this account made and the
+      // ones other people made against it, so no list keeps a closed account.
+      ['friendBlocks', 'blockerUid'],
+      ['friendBlocks', 'blockedUid'],
     ])
       await deleteQuery(db, collection, field, uid);
 

@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
@@ -113,6 +114,23 @@ export async function blockUser(schoolId: string, myUid: string, otherUid: strin
 
 export async function unblockUser(myUid: string, otherUid: string) {
   await deleteDoc(doc(getDb(), 'friendBlocks', `${myUid}_${otherUid}`));
+}
+
+/**
+ * 我有沒有封鎖對方。只查得到自己記下的封鎖，對方有沒有封鎖我這裡查不到。
+ * 用查詢而不是直接讀那一筆：沒封鎖時那筆不存在，直接讀會被規則拒絕，分不出「沒封鎖」和「讀取失敗」。
+ * 一定問伺服器，連不上就丟錯，不拿離線的空結果當成沒封鎖。
+ */
+export async function hasBlockedUser(myUid: string, otherUid: string): Promise<boolean> {
+  const snap = await getDocsFromServer(
+    query(
+      collection(getDb(), 'friendBlocks'),
+      where('blockerUid', '==', myUid),
+      where('blockedUid', '==', otherUid),
+      limit(1),
+    ),
+  );
+  return !snap.empty;
 }
 
 export async function listAcceptedFriends(schoolId: string, myUid: string): Promise<Friendship[]> {

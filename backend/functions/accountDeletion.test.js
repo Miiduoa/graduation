@@ -517,6 +517,51 @@ test('deletes creator highlights across schools while preserving other users and
   expect(state.auth.deleteUser).toHaveBeenCalledWith('alice');
 });
 
+test('removes block records naming the closed account on either side and keeps every other pair', async () => {
+  const block = (blockerUid, blockedUid) => [
+    `friendBlocks/${blockerUid}_${blockedUid}`,
+    { schoolId: 'pu', blockerUid, blockedUid, createdAt: 123 },
+  ];
+  const removed = [block('alice', 'bob'), block('carol', 'alice')];
+  // More than one page in each direction.
+  for (let i = 0; i < 205; i++) removed.push(block('alice', `peer-${i}`), block(`peer-${i}`, 'alice'));
+  const retained = [
+    block('bob', 'carol'),
+    // Account IDs that only contain the closed account's ID are other people.
+    block('alice2', 'bob'),
+    block('bob', 'malice'),
+    block('al', 'ice'),
+    // Only the top-level collection is the block list.
+    ['schools/pu/friendBlocks/alice_bob', { blockerUid: 'alice', blockedUid: 'bob' }],
+  ];
+  const state = store([...removed, ...retained]);
+  await state.handler(request());
+  for (const [path] of removed) expect(state.docs.has(path)).toBe(false);
+  for (const [path, data] of retained) expect(state.docs.get(path)).toEqual(data);
+  expect(state.operations.at(-1)).toEqual(['deleteAuth', 'alice']);
+});
+
+test.each(['friendBlocks/alice_bob', 'friendBlocks/carol_alice'])(
+  'a block cleanup failure at %s keeps Auth available and finishes on retry',
+  async (path) => {
+    const state = store([
+      ['friendBlocks/alice_bob', { schoolId: 'pu', blockerUid: 'alice', blockedUid: 'bob' }],
+      ['friendBlocks/carol_alice', { schoolId: 'pu', blockerUid: 'carol', blockedUid: 'alice' }],
+      ['friendBlocks/bob_carol', { schoolId: 'pu', blockerUid: 'bob', blockedUid: 'carol' }],
+    ]);
+    state.fail('recursiveDelete', path);
+
+    await expect(state.handler(request())).rejects.toThrow('unavailable');
+    expect(state.docs.has(path)).toBe(true);
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+    expect((await state.handler(request())).success).toBe(true);
+    expect([...state.docs.keys()].filter((key) => key.startsWith('friendBlocks/'))).toEqual([
+      'friendBlocks/bob_carol',
+    ]);
+    expect(state.auth.deleteUser).toHaveBeenCalledTimes(1);
+  },
+);
+
 test('creator highlight deletion failures keep Auth available for retry', async () => {
   const path = 'schools/pu/creatorHighlights/alice';
   const state = store([[path, { postId: 'post-1' }]]);

@@ -1,14 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, ActivityIndicator, Alert, StyleSheet, type ViewStyle } from 'react-native';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { Button } from '../ui/components';
 import {
   sendFriendRequest,
   acceptFriendRequest,
   removeFriendship,
   getFriendshipBetween,
   blockUser,
+  unblockUser,
+  hasBlockedUser,
   declineFriendRequest,
   friendshipDeclinedAtMs,
   type Friendship,
@@ -29,6 +32,17 @@ export type RelationshipButtonsProps = {
   style?: ViewStyle;
 };
 
+/** 我有沒有封鎖對方：blocked 已封鎖、clear 沒封鎖、unknown 這次沒查成功。 */
+type BlockState = 'blocked' | 'clear' | 'unknown';
+
+async function readBlockState(myUid: string, otherUid: string): Promise<BlockState> {
+  try {
+    return (await hasBlockedUser(myUid, otherUid)) ? 'blocked' : 'clear';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export function RelationshipButtons(props: RelationshipButtonsProps) {
   const styles = useThemeStyleSheet(createStyles);
   const {
@@ -44,6 +58,27 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
   const nav = navigationProp as any;
   const { school } = useSchool();
   const [busy, setBusy] = useState(false);
+
+  // 查到的結果連同「是哪兩個人」一起記；換了對象或帳號，舊結果自然不算數。
+  const pair = `${myUid}\n${profileUid}`;
+  const canCheckBlock = !isFirebaseMockMode() && !!myUid && !!profileUid && myUid !== profileUid;
+  const [block, setBlock] = useState<{ pair: string; state: BlockState } | null>(null);
+  const blockState: BlockState | 'checking' = !canCheckBlock
+    ? 'clear'
+    : block?.pair === pair
+      ? block.state
+      : 'checking';
+
+  useEffect(() => {
+    if (!canCheckBlock) return;
+    let active = true;
+    void readBlockState(myUid, profileUid).then((state) => {
+      if (active) setBlock({ pair, state });
+    });
+    return () => {
+      active = false;
+    };
+  }, [canCheckBlock, myUid, profileUid, pair]);
 
   const status = friendship?.status;
   const isIncomingPending =
@@ -125,6 +160,7 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
           setBusy(true);
           try {
             await blockUser(school.id, myUid, profileUid, friendship.id);
+            setBlock({ pair, state: 'blocked' });
             const next = await getFriendshipBetween(school.id, myUid, profileUid);
             onFriendshipChange(profileUid, next);
           } catch (e: any) {
@@ -135,6 +171,35 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
         },
       },
     ]);
+  };
+
+  const onUnblock = () => {
+    Alert.alert('移除封鎖', '移除後，對方可以再送好友邀請給你。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '移除封鎖',
+        onPress: async () => {
+          setBusy(true);
+          try {
+            await unblockUser(myUid, profileUid);
+            setBlock({ pair, state: 'clear' });
+          } catch {
+            // 封鎖可能已經在別的裝置移除了：再問一次伺服器，確定沒有封鎖才當作完成。
+            const state = await readBlockState(myUid, profileUid);
+            if (state === 'clear') setBlock({ pair, state });
+            else Alert.alert('移除封鎖失敗', '這次沒有移除成功，請確認網路後再試一次。');
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const onRecheckBlock = async () => {
+    setBlock(null);
+    const state = await readBlockState(myUid, profileUid);
+    setBlock({ pair, state });
   };
 
   const onRemove = () => {
@@ -169,8 +234,13 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
 
   return (
     <View style={[styles.row, style]}>
-      {loadingRel ? (
+      {loadingRel || blockState === 'checking' ? (
         <ActivityIndicator size="small" color={theme.colors.accent} />
+      ) : blockState === 'blocked' ? (
+        <View style={styles.inline}>
+          <Text style={styles.meta}>你已封鎖此對象</Text>
+          <Button text="移除封鎖" kind="outline" size="small" loading={busy} onPress={onUnblock} />
+        </View>
       ) : isBlocked ? (
         <View style={styles.inline}>
           <Text style={styles.meta}>你已封鎖此對象</Text>
@@ -229,6 +299,12 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
           </Pressable>
         </>
       )}
+      {blockState === 'unknown' && !loadingRel ? (
+        <View style={[styles.inline, styles.ownLine]}>
+          <Text style={styles.meta}>無法確認你是否已封鎖此對象</Text>
+          <Button text="重新確認" kind="outline" size="small" onPress={onRecheckBlock} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -236,6 +312,8 @@ export function RelationshipButtons(props: RelationshipButtonsProps) {
 const createStyles = () => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  // 佔滿一整列，排在原本那排按鈕下面
+  ownLine: { flexBasis: '100%' },
   btn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   btnOutline: {
     borderWidth: 1,
