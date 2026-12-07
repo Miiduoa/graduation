@@ -258,8 +258,13 @@ export function createCampusSpatialScene(
     options.onCameraChange(normalized);
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (!canInteract() || !options.onCameraChange || event.target !== container ||
-      container.ownerDocument.activeElement !== container || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Do not rotate while an IME is handling keys or another handler has consumed them.
+    // Shift is needed to type '+' and '_' on common keyboards, but shifted
+    // navigation keys belong to the browser/assistive technology.
+    if (!canInteract() || !options.onCameraChange || event.defaultPrevented || event.isComposing ||
+      event.target !== container || container.ownerDocument.activeElement !== container ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      (event.shiftKey && event.key !== '+' && event.key !== '_')) return;
     let next: CampusSpatialCamera;
     switch (event.key) {
       case 'ArrowLeft': next = { ...requestedCamera, bearing: requestedCamera.bearing - SPATIAL_ROTATION_STEP }; break;
