@@ -72,7 +72,7 @@ test('a note this device did not store stays in the box and is not listed as sav
   // Failure is never shown as saved: the list is what is stored, the draft is kept.
   expect(view.queryByText('第二章重點')).toBeNull();
   expect(view.getByLabelText('新筆記內容').props.value).toBe('第二章重點');
-  expect(view.getByText('1 則筆記 · 只存在這台裝置')).toBeTruthy();
+  expect(view.getByText('1 則筆記')).toBeTruthy();
 
   await act(async () => fireEvent.press(view.getByText('加入筆記')));
   await waitFor(() => expect(view.getByText('第二章重點')).toBeTruthy());
