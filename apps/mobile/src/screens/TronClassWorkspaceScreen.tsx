@@ -565,6 +565,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
     setBusy('正在讀取連接狀態…');
     setError('');
     setStatusKnown(false);
+    setAwaitingBindingConsent(false);
     setSelected(null);
     setSnapshot(null);
     setCourseId(undefined);
@@ -986,13 +987,22 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
         </Pressable>
       ) : null}
       {!showConnectionSummary || managingConnection ? (
-        <AICard title={!statusKnown ? '連接狀態待確認' : awaitingBindingConsent ? '校方帳號待確認'
-          : connection?.connected ? '校方連線設定' : '連接靜宜玩課雲'}>
+        <AICard title={!statusKnown
+          ? '連接狀態待確認'
+          : awaitingBindingConsent
+            ? '校方帳號待確認'
+            : connection?.connected
+              ? '校方連線設定'
+              : '連接靜宜玩課雲'}>
           {statusKnown && connection?.connected ? (
             <Text style={copy}>
               帳號：{connection.account} · 有效至 {tronClassNativeTime(connection.expiresAt)}
             </Text>
           ) : null}
+          <Text style={copy}>
+            校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App
+            並在離頁時清除。連接不會改變你的 nuni 身分。
+          </Text>
           {(reconnecting || !connection?.connected) && statusKnown && !awaitingBindingConsent ? (
             <>
               <Text style={copy}>用靜宜大學帳號連接課程、作業、公告與教材。校方密碼僅用於這次驗證。</Text>
