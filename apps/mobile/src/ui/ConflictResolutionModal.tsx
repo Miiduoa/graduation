@@ -118,7 +118,7 @@ function ConflictItem({
           <Text style={{ color: theme.colors.muted, fontSize: 12, marginBottom: 4 }}>{field}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.colors.success, fontSize: 10, marginBottom: 2 }}>
+              <Text style={{ color: theme.colors.success, fontSize: 11, marginBottom: 2 }}>
                 本地
               </Text>
               <Text style={{ color: theme.colors.text, fontSize: 13 }} numberOfLines={2}>
@@ -127,7 +127,7 @@ function ConflictItem({
             </View>
             <View style={{ width: 1, backgroundColor: theme.colors.border }} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.colors.accent, fontSize: 10, marginBottom: 2 }}>
+              <Text style={{ color: theme.colors.accent, fontSize: 11, marginBottom: 2 }}>
                 伺服器
               </Text>
               <Text style={{ color: theme.colors.text, fontSize: 13 }} numberOfLines={2}>

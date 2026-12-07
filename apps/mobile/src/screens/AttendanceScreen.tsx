@@ -821,7 +821,7 @@ export function AttendanceScreen(props: any) {
                           <Text style={{ fontSize: 12, color: theme.colors.text, marginTop: 4 }}>
                             {req.reason}
                           </Text>
-                          <Text style={{ fontSize: 10, color: theme.colors.muted, marginTop: 4 }}>
+                          <Text style={{ fontSize: 11, color: theme.colors.muted, marginTop: 4 }}>
                             {new Date(req.submittedAt).toLocaleDateString('zh-TW')}
                           </Text>
                         </View>
@@ -963,7 +963,7 @@ export function AttendanceScreen(props: any) {
                             <Text
                               style={{
                                 color: statusColor,
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: '600',
                               }}
                             >
@@ -1607,7 +1607,7 @@ export function AttendanceScreen(props: any) {
                     </Text>
                     <Text
                       style={{
-                        fontSize: 10,
+                        fontSize: 11,
                         color: theme.colors.textSecondary,
                         marginTop: 2,
                       }}

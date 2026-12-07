@@ -347,7 +347,7 @@ export function PostComposeScreen(props: any) {
 const createStyles = () => StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700', color: theme.colors.text, marginTop: 14, marginBottom: 6 },
   hintMuted: { fontSize: 12, color: theme.colors.textSecondary, marginBottom: 8 },
-  counter: { textAlign: 'right', fontSize: 10, color: theme.colors.muted, marginTop: 4 },
+  counter: { textAlign: 'right', fontSize: 11, color: theme.colors.muted, marginTop: 4 },
 
   boardChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   chip: {
