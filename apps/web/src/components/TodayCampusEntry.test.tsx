@@ -161,6 +161,7 @@ beforeAll(async () => {
   // Their cold module transform should not consume a DOM query's wait window.
   await Promise.all([
     import('@/features/nuni/Assistant'),
+    import('@/features/guide/GuideConversation'),
     import('@/app/ai-assistant/LegacyAssistant'),
   ]);
 });

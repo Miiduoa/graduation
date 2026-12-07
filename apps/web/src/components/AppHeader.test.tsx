@@ -101,9 +101,11 @@ vi.mock('@/features/nuni/Assistant', async () => {
   };
 });
 
-// Compile the lazy entry before timing keyboard and speech interactions in jsdom.
+// Compile the lazy entry and the visitor conversation it renders before timing
+// keyboard and speech interactions in jsdom.
 beforeAll(async () => {
   await import('./TodayCampusEntry');
+  await import('@/features/guide/GuideConversation');
 }, 15000);
 
 beforeEach(() => {

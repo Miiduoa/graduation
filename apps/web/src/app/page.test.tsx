@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
@@ -145,6 +145,12 @@ const data = (name: string, extra: Partial<HomeData> = {}): HomeData => ({
   unreadCount: 0,
   ...extra,
 });
+
+// A visitor's Today input is a lazy conversation; compile it before the tests that
+// wait for it, so a cold module transform does not consume a DOM query's wait window.
+beforeAll(async () => {
+  await import('@/features/guide/GuideConversation');
+}, 15000);
 
 beforeEach(() => {
   vi.clearAllMocks();

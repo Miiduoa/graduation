@@ -66,9 +66,10 @@ vi.mock('@/lib/functionsUrl', async (original) => ({
 
 const fetcher = vi.fn();
 const originalLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks');
-// Compile the large, lazy assistant module before timing its user interactions.
+// Compile the lazy assistant modules before timing their user interactions.
 beforeAll(async () => {
   await import('@/features/nuni/Assistant');
+  await import('@/features/guide/GuideConversation');
 }, 15000);
 function Fixture() {
   const entry = useRef<TodayAssistantHandle>(null);

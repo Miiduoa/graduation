@@ -830,8 +830,10 @@ it('opens a keyboard-dismissible assistant on the current service with a login r
   const trigger = view.getByRole('button', { name: '開啟校園助理' });
   fireEvent.click(trigger);
   await act(async () => {
-    // Wait for the real lazy entry to load, including cold transforms under CI coverage.
+    // Wait for the real lazy entry and the visitor conversation it renders to load,
+    // including cold transforms under CI coverage.
     await import('./TodayCampusEntry');
+    await import('@/features/guide/GuideConversation');
   });
   const dialog = view.getByRole('dialog', { name: '校園助理' });
   expect(dialog).toBeTruthy();
