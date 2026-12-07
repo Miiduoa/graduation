@@ -21,6 +21,20 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright, expect
 
 
+async def consenting_context(browser, **kwargs):
+    """A returning visitor who already acknowledged the cookie notice, so fold checks see the page itself.
+
+    Pages pin their clock to STAMP, so the acknowledgement is dated just before it.
+    """
+    context = await browser.new_context(**kwargs)
+    saved_at = int(datetime.fromisoformat(STAMP.replace('Z', '+00:00')).timestamp() * 1000) - 60_000
+    consent = dict(version='2026-12-03', necessary=True, analytics=False, advertising=False,
+        savedAt=saved_at, expiresAt=saved_at + 180 * 24 * 60 * 60 * 1000)
+    await context.add_init_script('if (!localStorage.getItem("nuni-cookie-preferences-v1")) '
+        'localStorage.setItem("nuni-cookie-preferences-v1", ' + json.dumps(json.dumps(consent)) + ');')
+    return context
+
+
 def new_tab(label):
     """A new-tab link's name; browsers may put a space before the label when the link lays out its parts as boxes."""
     return re.compile('^' + re.escape(label) + r'\s?（另開分頁）$')
@@ -231,6 +245,13 @@ class Fixture:
                             message='合成驗收：校方活動來源暫時無法讀取。')])
                     else:
                         result['otherActivities'] = self.other_activity_payloads.get(course, [])
+            elif action == 'announcements':
+                # Today's read-only notice digest for the verified binding (shared decoder shape).
+                result = dict(kind='announcements', revision=self.connection['revision'], fetchedAt=STAMP,
+                    announcements=[dict(id='course:12:61', courseId=12, courseName=self.courses[0]['name'],
+                        title='專題進度說明', content='請在下次課堂分享實作進度。合成公告。', publishedAt=STAMP,
+                        href='https://tronclass.pu.edu.tw/course/12/content', source='course')],
+                    errors=[], partial=False)
             elif action == 'prepare':
                 row = next(item for item in self.homework if item['id'] == body['homeworkId'])
                 result = dict(source='tronclass', schoolId='pu', courseId=row['courseId'], homeworkId=row['id'],
@@ -373,7 +394,7 @@ async def expect_kept_coursework(page, status, release_pending=None):
 
 async def run_clarity_scenario(browser, origin, report, width, theme, status, denied_action):
     prefix = f'{width}-{theme}-text200-clarity'
-    context = await browser.new_context(viewport=dict(width=width, height=740),
+    context = await consenting_context(browser, viewport=dict(width=width, height=740),
         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
     fixture = Fixture('clarity', origin)
@@ -591,7 +612,7 @@ async def expect_activity_index(page):
 
 async def run_activity_index_scenario(browser, origin, report, width, theme):
     name = f'{width}-{theme}-activity-index'
-    context = await browser.new_context(viewport=dict(width=width, height=844),
+    context = await consenting_context(browser, viewport=dict(width=width, height=844),
         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
     fixture = Fixture('clarity', origin)
@@ -688,7 +709,7 @@ async def run_activity_index_scenario(browser, origin, report, width, theme):
 
 async def run_two_tab_scenario(browser, origin, report, width, theme):
     prefix = f'{width}-{theme}-two-tabs-binding'
-    context = await browser.new_context(viewport=dict(width=width, height=1000 if width > 500 else 844),
+    context = await consenting_context(browser, viewport=dict(width=width, height=1000 if width > 500 else 844),
         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
     # Observe native messages without replacing their transport or injecting events.
@@ -791,7 +812,7 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
 
 async def run_today_homework_scenario(browser, origin, report):
     name = '390-today-to-homework'
-    context = await browser.new_context(viewport=dict(width=390, height=844), service_workers='block',
+    context = await consenting_context(browser, viewport=dict(width=390, height=844), service_workers='block',
         reduced_motion='reduce', locale='zh-TW', timezone_id='Asia/Taipei')
     fixture = Fixture('today', origin)
     report['activeScenario'] = dict(name=name, actions=fixture.actions, unhandled=fixture.unhandled)
@@ -805,7 +826,9 @@ async def run_today_homework_scenario(browser, origin, report):
         home = origin + '/?campus=pu'
         target = '/tronclass?campus=pu&courseId=12&homeworkId=51'
         await page.goto(home)
-        await page.get_by_role('button', name='讀取校方待辦', exact=True).click()
+        # A verified connection is the consent to read: Today loads the school's tasks without a press.
+        await expect(page.get_by_role('button', name='重新讀取校方待辦', exact=True)).to_be_enabled()
+        await expect(page.get_by_role('button', name='讀取校方待辦', exact=True)).to_have_count(0)
         link = page.get_by_role('link', name='查看作業：' + HOMEWORK[0]['title'], exact=True)
         await expect(link).to_have_attribute('href', target)
         await link.focus()
@@ -843,7 +866,7 @@ async def run_today_homework_scenario(browser, origin, report):
         await expect(page.get_by_role('region', name='靜宜玩課雲待辦')).to_be_visible()
         assert not extra_pages, 'Opening a homework from Today must stay in the same tab'
         assert sum(row['action'] == 'prepare' for row in fixture.actions) == prepare_count, fixture.actions
-        assert all(row['action'] in ('status', 'courses', 'sync', 'prepare') for row in fixture.actions), fixture.actions
+        assert all(row['action'] in ('status', 'courses', 'sync', 'announcements', 'prepare') for row in fixture.actions), fixture.actions
         assert not fixture.unhandled and 'tronclass.pu.edu.tw' not in fixture.blocked_external
         report['scenarios'].append(dict(name=name, actions=fixture.actions, passed=True))
     finally:
@@ -951,7 +974,7 @@ async def expect_course_tasks_first(page, prefix, report):
 
 async def run_public_classroom_scenario(browser, origin, report):
     name = '390-public-coursework-entry'
-    context = await browser.new_context(viewport=dict(width=390, height=844),
+    context = await consenting_context(browser, viewport=dict(width=390, height=844),
         color_scheme='light', service_workers='block', reduced_motion='reduce',
         locale='zh-TW', timezone_id='Asia/Taipei')
     fixture = Fixture('guest', origin)
@@ -1032,7 +1055,7 @@ async def run_public_classroom_scenario(browser, origin, report):
 async def run_classroom_entry_scenario(browser, origin, report):
     name = '390-classroom-school-first'
     theme = 'light'
-    context = await browser.new_context(
+    context = await consenting_context(browser, 
         viewport=dict(width=390, height=844), color_scheme=theme,
         service_workers='block', reduced_motion='reduce', locale='zh-TW',
         timezone_id='Asia/Taipei')
@@ -1181,7 +1204,7 @@ async def run_browser(origin):
             report['browserVersion'] = browser.version
             for width, theme in [(1440, 'light'), (1440, 'dark'), (390, 'light'), (390, 'dark')]:
                 for mode in ['guest', 'connect', 'blocked', 'flow']:
-                    context = await browser.new_context(viewport=dict(width=width, height=1000 if width>500 else 844),
+                    context = await consenting_context(browser, viewport=dict(width=width, height=1000 if width>500 else 844),
                         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
                     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
                     await context.add_init_script('''(() => {
@@ -1279,10 +1302,10 @@ async def run_browser(origin):
                         if mode != 'flow':
                             await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
                             await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
-                            await expect(page.get_by_role('link', name='在 TronClass 查看原作業', exact=True)).to_be_visible()
+                            await expect(page.get_by_role('link', name=new_tab('在 TronClass 查看原作業'))).to_be_visible()
                             if mode == 'blocked':
                                 async with context.expect_page() as opened:
-                                    await page.get_by_role('link', name='在 TronClass 查看原作業', exact=True).click()
+                                    await page.get_by_role('link', name=new_tab('在 TronClass 查看原作業')).click()
                                 school_page = await opened.value
                                 await expect(school_page.get_by_role('heading', name='合成作業表單')).to_be_visible()
                                 await expect(school_page).to_have_url(HOMEWORK[0]['href'])
@@ -1366,8 +1389,15 @@ async def run_browser(origin):
             '390-public-coursework-entry',
             '390-light-activity-index', '1440-dark-activity-index',
         ]
-        assert [scenario['name'] for scenario in report['scenarios']] == expected_scenarios, \
+        tronclass_scenarios = [row for row in report['scenarios'] if row.get('kind') != 'component-fixture']
+        assert [scenario['name'] for scenario in tronclass_scenarios] == expected_scenarios, \
             'Preserve all 23 existing scenarios in order, then verify both activity-index scenarios'
+        # The campus login harness appends its own eleven component scenarios after these.
+        login_scenarios = [row['name'] for row in report['scenarios'] if row.get('kind') == 'component-fixture']
+        assert len(login_scenarios) == report['campusLogin']['scenarios'] == 11 and \
+            all(name.startswith('campus-login-') for name in login_scenarios), login_scenarios
+        assert report['scenarios'] == tronclass_scenarios + [row for row in report['scenarios']
+            if row.get('kind') == 'component-fixture'], 'Campus login scenarios run after the TronClass scenarios'
         assert not report['pageErrors'], report['pageErrors']
         report['passed'] = True
         return report
