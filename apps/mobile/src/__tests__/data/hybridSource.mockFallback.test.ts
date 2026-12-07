@@ -6,6 +6,7 @@ const mockMockProcessPayment = jest.fn();
 const mockMockEnrollCourse = jest.fn();
 const mockMockListCafeterias = jest.fn();
 const mockMockCreateActionQueueItem = jest.fn();
+const mockMockListEvents = jest.fn();
 const mockGetAdapter = jest.fn();
 const mockHasAdapter = jest.fn();
 
@@ -23,6 +24,7 @@ jest.mock('../../data/mockSource', () => ({
     enrollCourse: (...args: unknown[]) => mockMockEnrollCourse(...args),
     listCafeterias: (...args: unknown[]) => mockMockListCafeterias(...args),
     createActionQueueItem: (...args: unknown[]) => mockMockCreateActionQueueItem(...args),
+    listEvents: (...args: unknown[]) => mockMockListEvents(...args),
   },
 }));
 jest.mock('../../data/apiAdapters/AdapterRegistry', () => ({
@@ -43,6 +45,8 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   setHybridSourceSchoolContext('pu');
   mockHasAdapter.mockReturnValue(true);
+  mockGetAdapter.mockReset();
+  mockMockListEvents.mockResolvedValue([{ id: 'demo-event' }]);
   mockFirebaseProcessPayment.mockRejectedValue(outage);
   mockFirebaseEnrollCourse.mockRejectedValue(outage);
   mockFirebaseListCafeterias.mockRejectedValue(outage);
@@ -79,6 +83,12 @@ describe('even while development reads may fall back to demo data', () => {
     expect(mockMockCreateActionQueueItem).not.toHaveBeenCalled();
   });
 
+  test('an explicitly enabled fallback can show public demo rows without an adapter', async () => {
+    mockHasAdapter.mockReturnValue(false);
+    await expect(hybridSource.listEvents('pu')).resolves.toEqual([{ id: 'demo-event' }]);
+    expect(mockMockListEvents).toHaveBeenCalledTimes(1);
+  });
+
   test('a public read can still show demo data in development', async () => {
     await expect(hybridSource.listCafeterias('pu')).resolves.toEqual([{ id: 'demo-cafeteria' }]);
   });
@@ -99,6 +109,30 @@ describe('when real data is enforced', () => {
   test('a failed read surfaces the outage instead of demo rows labelled as real', async () => {
     await expect(hybridSource.listCafeterias('pu')).rejects.toBe(outage);
     expect(mockMockListCafeterias).not.toHaveBeenCalled();
+  });
+
+  test('a public read never uses demo rows when no adapter is registered', async () => {
+    mockHasAdapter.mockReturnValue(false);
+    await expect(hybridSource.listEvents('pu')).rejects.toThrow('adapter unavailable');
+    expect(mockMockListEvents).not.toHaveBeenCalled();
+  });
+
+  test('a public read never uses demo rows when the adapter cannot be loaded', async () => {
+    mockGetAdapter.mockResolvedValue(null);
+    await expect(hybridSource.listEvents('pu')).rejects.toThrow('adapter unavailable');
+    expect(mockMockListEvents).not.toHaveBeenCalled();
+  });
+
+  test('a public read never uses demo rows when the adapter lacks the method', async () => {
+    mockGetAdapter.mockResolvedValue({});
+    await expect(hybridSource.listEvents('pu')).rejects.toThrow('does not support listEvents');
+    expect(mockMockListEvents).not.toHaveBeenCalled();
+  });
+
+  test('disabling the real API cannot override a disabled mock fallback', async () => {
+    configureHybridSource({ preferRealApi: false });
+    await expect(hybridSource.listEvents('pu')).rejects.toThrow('adapter unavailable');
+    expect(mockMockListEvents).not.toHaveBeenCalled();
   });
 
   test('critical data is not replaced when the school adapter lacks the method', async () => {

@@ -244,7 +244,7 @@ async function fetchWithFallback<T>(
     isProvidenceSchoolId(publicSchoolId) && PROVIDENCE_NO_MOCK_FALLBACK_METHODS.has(apiMethod);
   const disableCriticalFallback =
     config.enforceRealDataForCriticalDomains && CRITICAL_NO_MOCK_FALLBACK_METHODS.has(apiMethod);
-  const shouldDisableFallback = disableMockFallback || disableCriticalFallback;
+  const shouldDisableFallback = !config.fallbackToMock || disableMockFallback || disableCriticalFallback;
 
   if (!config.preferRealApi || !hasAdapter(adapterSchoolId)) {
     if (shouldDisableFallback) {
@@ -256,10 +256,10 @@ async function fetchWithFallback<T>(
   try {
     const adapter = await getAdapter(adapterSchoolId);
     if (!adapter) {
-      console.warn(`[HybridSource] No adapter for ${adapterSchoolId}, using mock`);
       if (shouldDisableFallback) {
         throw new Error(`Providence adapter unavailable for ${apiMethod}`);
       }
+      console.warn(`[HybridSource] No adapter for ${adapterSchoolId}, using mock`);
       return mockMethod();
     }
 
@@ -618,7 +618,7 @@ export const hybridSource: DataSource = {
   listGrades: async (userId: string, semester?: string, schoolId?: string): Promise<Grade[]> => {
     const resolvedSchoolId = resolveSchoolId(schoolId);
     if (resolvedSchoolId === 'default') {
-      if (config.enforceRealDataForCriticalDomains) {
+      if (!config.fallbackToMock || config.enforceRealDataForCriticalDomains) {
         throw new Error('No school selected for listGrades');
       }
       return mockSource.listGrades(userId, semester);

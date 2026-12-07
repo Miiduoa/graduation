@@ -15,8 +15,8 @@
 | 情況 | 讀取 | 寫入（加退選、借還、預約、報修、付款、申請…） |
 | --- | --- | --- |
 | 真實來源丟出錯誤 | 只有 `fallbackToMock=true`（開發）才退回 | 永遠回報失敗，不假裝成功 |
-| 學校沒有轉接器 | 公開資料可用內建資料；課程、成績等關鍵資料在強制真實資料時回報失敗 | 不適用 |
-| 轉接器缺少該方法 | 同上（關鍵資料不退回） | 不適用 |
+| 學校沒有轉接器、轉接器未載入或停用真實 API | 只有 `fallbackToMock=true` 且未被關鍵資料限制時才可用示範資料；否則回報無法讀取 | 不適用 |
+| 轉接器缺少該方法 | 同上；`fallbackToMock=false` 時公開資料也不得退回示範資料 | 不適用 |
 
 檢查點是 `hybridSource.ts` 的 `assertMockFallbackAllowed()`，新增方法時請在 `catch` 第一行呼叫它，寫入方法也要加進 `WRITE_METHODS_WITHOUT_MOCK_FALLBACK`。
 
