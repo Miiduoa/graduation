@@ -48,8 +48,11 @@ tags: [demo, oral, regression]
       id: oral-exam-role-teacher
     direction: UP
     timeout: 20000
+# Settle the preceding scroll and the newly mounted role workspace before swiping.
+- waitForAnimationToEnd
 - tapOn:
     id: oral-exam-role-teacher
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: oral-exam-active-role-teacher
@@ -78,8 +81,11 @@ tags: [demo, oral, regression]
       id: oral-exam-role-merchant
     direction: UP
     timeout: 20000
+# Settle the preceding scroll and the newly mounted role workspace before swiping.
+- waitForAnimationToEnd
 - tapOn:
     id: oral-exam-role-merchant
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: oral-exam-active-role-merchant
@@ -99,8 +105,11 @@ tags: [demo, oral, regression]
       id: oral-exam-role-student
     direction: UP
     timeout: 20000
+# Settle the preceding scroll and the newly mounted role workspace before swiping.
+- waitForAnimationToEnd
 - tapOn:
     id: oral-exam-role-student
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: oral-exam-active-role-student

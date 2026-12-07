@@ -172,6 +172,8 @@ test('switching demo roles resets the scroll workspace without losing shared act
     fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
     expect(view.getByTestId('oral-exam-active-role-teacher')).toBeTruthy();
     expect(view.queryByTestId('oral-exam-active-role-student')).toBeNull();
+    expect(view.getByTestId('oral-exam-role-teacher').props.accessibilityState.selected).toBe(true);
+    expect(view.getByTestId('oral-exam-role-student').props.accessibilityState.selected).toBe(false);
     const teacherScroll = view.getByTestId('oral-exam-role-scroll');
     expect(teacherScroll).not.toBe(studentScroll);
     fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
@@ -179,6 +181,8 @@ test('switching demo roles resets the scroll workspace without losing shared act
     fireEvent.press(view.getByTestId('oral-exam-approve-leave'));
     fireEvent.press(view.getByTestId('oral-exam-role-student'));
     expect(view.getByTestId('oral-exam-active-role-student')).toBeTruthy();
+    expect(view.getByTestId('oral-exam-role-student').props.accessibilityState.selected).toBe(true);
+    expect(view.getByTestId('oral-exam-role-teacher').props.accessibilityState.selected).toBe(false);
     expect(view.getByTestId('oral-exam-role-scroll')).not.toBe(teacherScroll);
     expect(view.getAllByText(/已核准/).length).toBeGreaterThan(0);
   } finally {
