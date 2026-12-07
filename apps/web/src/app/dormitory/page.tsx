@@ -581,7 +581,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                       </article>
                     ))}
                   </div>
-                  <p className={styles.source}>資料核對：{guide.checkedAt}。以上費用不含另計冷氣電費，亦不代表有空床或可直接申請。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表<ExternalMark /></a></p>
+                  <p className={styles.source}>{/* ui-copy-allow: official fee record */}資料核對：{guide.checkedAt}。以上費用不含另計冷氣電費，亦不代表有空床或可直接申請。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表<ExternalMark /></a></p>
                 </>
               ) : (
                 <div className={styles.empty}>
