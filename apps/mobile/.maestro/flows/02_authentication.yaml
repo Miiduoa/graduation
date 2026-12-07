@@ -65,10 +65,13 @@ tags: [smoke, auth]
 - tapOn: '返回'
 - scrollUntilVisible:
     element:
-      text: '^登出學校帳號$'
+      id: me-school-sign-out
     direction: DOWN
     timeout: 20000
-- tapOn: '^登出學校帳號$'
+# Target the accessible pressable itself, not its nested text node.
+- tapOn:
+    id: me-school-sign-out
+    enabled: true
 - extendedWaitUntil:
     visible: '確定要登出學校帳號嗎？Google 帳號會保留登入。'
     timeout: 10000

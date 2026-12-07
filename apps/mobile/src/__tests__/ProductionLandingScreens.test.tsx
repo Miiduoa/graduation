@@ -273,6 +273,20 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'ProfileEdit');
 });
 
+test('the school sign-out control has a stable accessible target and requires confirmation', () => {
+  const alert = jest.spyOn(Alert, 'alert');
+  const view = render(<MeAiFirstScreen />);
+  const control = view.getByTestId('me-school-sign-out');
+  expect(control).toBe(view.getByRole('button', { name: '登出學校帳號' }));
+  fireEvent.press(control);
+  expect(alert).toHaveBeenCalledWith(
+    '登出學校帳號',
+    '確定要登出學校帳號嗎？Google 帳號會保留登入。',
+    expect.arrayContaining([expect.objectContaining({ text: '取消', style: 'cancel' })]),
+  );
+  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
+});
+
 test('confirming logout calls the real sign-out flow without navigating to a fake login state', async () => {
   const alert = jest.spyOn(Alert, 'alert');
   const view = render(<MeAiFirstScreen />);

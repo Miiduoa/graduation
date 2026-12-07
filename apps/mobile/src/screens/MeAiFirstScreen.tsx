@@ -216,8 +216,10 @@ export default function MeAiFirstScreen() {
 
       <View style={s.signOutSection}>
         <ActionPressable
+          testID="me-school-sign-out"
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
+          accessibilityLabel={busy ? '正在登出…' : '登出學校帳號'}
+          accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
           onPress={busy ? undefined : confirmLogout}
           pressScale={1}
