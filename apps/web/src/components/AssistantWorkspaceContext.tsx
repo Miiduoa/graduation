@@ -59,6 +59,8 @@ export interface AssistantWorkspace {
   identityKey: string | null;
   /** Presentation only. Both surfaces use the same mounted conversation. */
   presentation?: 'workspace' | 'companion';
+  /** No account is signed in: questions are answered from public campus data. */
+  guest?: boolean;
 }
 
 /** A page supplies a destination for the provider's existing portal container.

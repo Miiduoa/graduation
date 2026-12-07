@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
@@ -146,6 +146,12 @@ const data = (name: string, extra: Partial<HomeData> = {}): HomeData => ({
   unreadCount: 0,
   ...extra,
 });
+
+// A visitor's Today input is a lazy conversation; compile it before the tests that
+// wait for it, so a cold module transform does not consume a DOM query's wait window.
+beforeAll(async () => {
+  await import('@/features/guide/GuideConversation');
+}, 15000);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -1212,7 +1218,7 @@ it('opens the Today text input from the header and starts recording only from it
     const shortcut = screen.getByRole('button', { name: '頁首助理' });
     fireEvent.click(shortcut);
     expect(panel.open).toBe(true);
-    const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
+    const input = await screen.findByRole('textbox', { name: '問校園助理' });
     expect(document.activeElement).toBe(input);
     expect(start).not.toHaveBeenCalled();
     const mic = await screen.findByRole('button', { name: '使用語音輸入' });
@@ -1230,7 +1236,7 @@ it('focuses the Today input from the header when the browser lacks speech recogn
   state.uid = null;
   render(<HomePage />);
   fireEvent.click(screen.getByRole('button', { name: '頁首助理' }));
-  const input = await screen.findByRole('searchbox', { name: '想做什麼？' });
+  const input = await screen.findByRole('textbox', { name: '問校園助理' });
   expect(document.activeElement).toBe(input);
 });
 

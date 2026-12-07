@@ -44,6 +44,7 @@ import styles from './dormitory.module.css';
 import { DormWorkflow } from '@/components/dorm/DormWorkflow';
 import { subscribeDormCloud } from './cloud';
 import { emptyDormCloud, dormCloudDate, dormParcelReturnNotice, DORM_CLOUD_REPAIR_LABELS, DORM_PACKAGES_EMPTY } from '@campus/shared/src/dormitoryCloud';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 type View = 'overview' | 'guide' | 'repairs' | 'parcels' | 'dates' | 'checklist' | 'laundry';
 type StorageState =
@@ -920,8 +921,9 @@ export default function DormitoryPage() {
       <SiteShell title="宿舍">
         <section className={styles.panel} role={campus.status === 'error' ? 'alert' : 'status'}>
           <h2>{campus.status === 'error' ? '目前無法取得學校名錄' : '請先選擇學校'}</h2>
-          <p>從頁首選擇要查詢的校園，才能開啟該校的住宿入口與個人紀錄。</p>
+          <p>選好要查詢的學校，才能開啟該校的住宿入口與個人紀錄。</p>
         </section>
+        {campus.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
   }

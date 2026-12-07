@@ -23,6 +23,7 @@ import { loadTronClassCourses, type SchoolLmsSnapshot, type TronClassCourseStatu
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import styles from '@/components/academic/academic.module.css';
 import courseStyles from './schoolCourses.module.css';
+import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 const STATUS_LABELS: Record<TronClassCourseStatus, string> = {
   ongoing: '進行中', completed: '已結束', upcoming: '未開始',
@@ -234,7 +235,8 @@ export default function SchoolCoursesPage() {
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
         <section className={styles.status} role="alert"><h2>暫時無法確認學校與帳號</h2><p>請重新整理後再讀取課程。</p></section>
       ) : browse.status !== 'ready' || !browse.schoolId ? (
-        <section className={styles.status}><h2>請先選擇一所學校</h2><p>選擇校園後，再連線該校的學習平臺。</p></section>
+        <section className={styles.status}><h2>請先選擇一所學校</h2><p>選好學校後，再連線該校的學習平臺。</p>
+          {browse.status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}</section>
       ) : !isOfficialAcademicSchool(browse.schoolId) ? (
         <>
           {(browse.schoolId === 'ncnu' || browse.schoolId === 'nthu') && getPublicSchoolInfo(browse.schoolId, browse.schoolName) && (

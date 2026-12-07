@@ -1,0 +1,94 @@
+.signIn {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.signIn > h2,
+.signIn > p {
+  margin: 0;
+}
+
+.action {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  min-width: 0;
+  margin-block: 4px;
+}
+
+.action > div {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.action form {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.sessionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.signIn .google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding-inline: 20px;
+  font-size: var(--font-body-size);
+}
+
+.googleMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+/* Conditions of the account, kept after the action they qualify. */
+.notes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.signIn .notes p {
+  font-size: var(--font-body-sm-size);
+  line-height: 1.7;
+}
+
+.notes a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.notes a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (forced-colors: active) {
+  .notes {
+    border-color: CanvasText;
+  }
+
+  .googleMark {
+    forced-color-adjust: none;
+  }
+}

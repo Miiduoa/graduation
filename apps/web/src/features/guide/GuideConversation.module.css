@@ -1,0 +1,342 @@
+.guide {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.welcome {
+  display: grid;
+  gap: 10px;
+}
+
+.welcome h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-title-size, 1.25rem);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.welcome p,
+.text {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.7;
+}
+
+.welcome p {
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chips button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.chips button:hover {
+  border-color: var(--brand);
+  background: var(--accent-soft);
+}
+
+.thread {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.thread:empty {
+  display: none;
+}
+
+.turn {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.question {
+  justify-self: end;
+  max-width: min(100%, 34rem);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--brand);
+  color: var(--on-brand);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.answer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.loading {
+  margin: 0;
+  color: var(--muted);
+}
+
+.cardGroup {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardGroup h3 {
+  margin: 0;
+  font-size: var(--font-body-size);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.cardHead strong {
+  color: var(--text);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.meta,
+.note,
+.account {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+}
+
+.line {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.cardLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: -8px;
+  color: var(--brand);
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.links a,
+.signinLink,
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.links a:hover,
+.signinLink:hover,
+.retry:hover {
+  border-color: var(--brand);
+}
+
+.signin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+}
+
+.signin p {
+  flex: 1 1 14rem;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.signinLink {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.dock {
+  position: sticky;
+  bottom: 0;
+  /* The guide's own gap already separates it from the thread and the tools. */
+  margin-block: -6px;
+  padding: 10px 0 6px;
+  background: var(--bg);
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 24px;
+  background: var(--surface);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.composer:focus-within {
+  border-color: var(--brand);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 10rem;
+  field-sizing: content;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: max(1rem, var(--font-body-size));
+  line-height: 1.5;
+  resize: none;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The whole composer carries the focus ring, so the field itself stays clean. */
+.composer textarea:focus-visible {
+  outline: none;
+}
+
+.composer button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-brand);
+  cursor: pointer;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.composer button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.tools .account {
+  flex: 1 1 12rem;
+}
+
+.account a {
+  /* A full-height target even though it reads as part of the sentence. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.chips button:focus-visible,
+.links a:focus-visible,
+.cardLink:focus-visible,
+.signinLink:focus-visible,
+.retry:focus-visible,
+.composer button:focus-visible,
+.account a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

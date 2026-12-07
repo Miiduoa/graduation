@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { resetGuideSession } from '@/features/guide/session';
 import { useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { useLocationHash } from '@/lib/useLocationHash';
@@ -147,6 +148,12 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
   const paused = auth.loading || nuni.loading || campus.status === 'loading';
   const observableIdentity = auth.user || nuni.session || (!auth.loading && !nuni.loading)
     ? identityKey : null;
+  const guest = !auth.user && !nuni.session && !auth.loading && !nuni.loading;
+  const signedIn = Boolean(auth.user || nuni.session);
+  useEffect(() => {
+    // A visitor's public-data conversation never follows them into an account.
+    if (signedIn) resetGuideSession();
+  }, [signedIn]);
   const initialOwnerKey = JSON.stringify([identityKey, campus.schoolId, failureKey]);
   const [saved, setSaved] = useState(() =>
     emptyWorkspace(initialOwnerKey, identityKey, campus.schoolId, campus.schoolName),
@@ -478,6 +485,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       scopeKey,
       identityKey: observableIdentity,
       presentation,
+      guest,
     }),
     [
       state.open,
@@ -492,6 +500,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
       scopeKey,
       observableIdentity,
       presentation,
+      guest,
     ],
   );
 
