@@ -409,7 +409,7 @@ function OrderDraftCard({ payload }: { payload: any }) {
               key={opt.id}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected, disabled: paymentLocked }}
-              accessibilityLabel={opt.label.replace('\n', ' ')}
+              accessibilityLabel={opt.label.replace(/\n/g, ' ')}
               style={({ pressed }) => [
                 styles.payChip,
                 selected && styles.payChipSel,
