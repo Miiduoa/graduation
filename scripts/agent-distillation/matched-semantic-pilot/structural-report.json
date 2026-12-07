@@ -35,7 +35,8 @@
     "missing rotation",
     "changed message by rotation",
     "noncanonical declaration",
+    "missing historical tenant source",
     "same gold for different intent"
   ],
-  "passed": 10
+  "passed": 11
 }

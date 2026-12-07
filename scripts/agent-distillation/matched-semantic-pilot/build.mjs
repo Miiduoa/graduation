@@ -12,7 +12,7 @@ function build(schemas) {
   const d="2027-04-19", bounds={from:d,to:d};
   const tenant="realm-pilot-019", order="000419", cursor="pilot_next_019_after_000419";
   const listArgs={tenantId:tenant,state:"preparing",limit:2};
-  const listHistory=history("列出這個餐飲服務內本人製作中的訂單，每頁兩筆。", "list_food_orders",listArgs,{orders:[{id:order,locationId:"shop-pilot-019",state:"preparing",title:"蔬菜飯"}],nextCursor:cursor});
+  const listHistory=history("列出 realm-pilot-019 內本人製作中的訂單，每頁兩筆。", "list_food_orders",listArgs,{orders:[{id:order,locationId:"shop-pilot-019",state:"preparing",title:"蔬菜飯"}],nextCursor:cursor});
   const context=(known)=>history("先讀今天的校園情境。","get_today_context",{},{classes:[],due:[],events:[],now:d+"T08:00:00+08:00",school:"pu",realms:known?[{schoolId:"pu",tenantId:tenant}]:[],simulation:true});
   const cases=[
     {family:"pilot_class_calendar_deadline",split:"train-draft",tools:["get_schedule","get_calendar","get_due_work","get_today_context"],variants:[
@@ -94,6 +94,10 @@ function verify(rows,schemas) {
         if(s.format==="date")must(/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,"bad date");
       }
     }
+    if(r.family==="pilot_order_detail_cursor_filter"){
+      const prior=r.row.messages[2]?.tool_calls?.[0]?.function;
+      must(prior?.name==="list_food_orders"&&typeof prior.arguments.tenantId==="string"&&r.row.messages[1]?.content.includes(prior.arguments.tenantId),"pilot history lacks explicit tenant source");
+    }
     const last=r.row.messages.at(-1);must(last.role==="assistant"&&((last.tool_calls?.length===1&&!last.content)||(!last.tool_calls&&typeof last.content==="string"&&last.content.length>0)),"bad final target");
     const key=r.family+":"+r.rotation,g=groups.get(key)??[];
     g.push(r);groups.set(key,g);
@@ -134,6 +138,7 @@ function selfTest(schemas) {
     reject("missing rotation",a=>a.pop()),
     reject("changed message by rotation",a=>a[0].row.messages[1].content+="！"),
     reject("noncanonical declaration",a=>a[0].row.tools[0].function.parameters.required=[]),
+    reject("missing historical tenant source",a=>{const row=a.find(x=>x.family==="pilot_order_detail_cursor_filter");row.row.messages[1].content="列出本人訂單。"}),
     reject("same gold for different intent",a=>a[1].row.messages[a[1].row.messages.length-1]=a[0].row.messages.at(-1))
   ];
   return {stats,tests,passed:passed+1};
