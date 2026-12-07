@@ -117,6 +117,11 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
       },
       (failure) => {
         if (!current()) return;
+        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
+          setRead({ scope, value: null, error: '', loading: false });
+          onError.current(failure);
+          return;
+        }
         // Retire private rows locally before notifying the workspace. The parent
         // may still be refreshing the binding or the course list.
         if (tronClassConnectionLost(failure) ||
@@ -132,11 +137,6 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
         if (failure instanceof NuniError &&
           (failure.code === 'TRONCLASS_EXAM_SCOPE_MISMATCH' || failure.code === 'INVALID_RESPONSE')) {
           setRead({ scope, value: null, error: nativeTronClassError(failure), loading: false });
-          return;
-        }
-        if (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED') {
-          setRead({ scope, value: null, error: '', loading: false });
-          onError.current(failure);
           return;
         }
         // Keep the last list visible with its read time only for other failures.
